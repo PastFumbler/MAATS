@@ -30,8 +30,8 @@ when it is dealt with.
   terms of the API were not found (the "complete terms" link led to the
   website's viewer terms, which say they do not cover the API), and nothing
   says whether an app that anybody may download, each user with his own key,
-  is what the free tier is meant for. Decide, or ask Windy, before the code
-  goes public. `docs/research/cameras.md` has the details.
+  is what the free tier is meant for. The owner
+  decided this is fine for a personal app that is not advertised.
 - **Open-Meteo's free service is for non-commercial use.** Fine for this free
   app; a paid version would need their paid plan. ALERTCalifornia's licence
   (CC BY-NC-ND) is the same kind of limit for its cameras.
@@ -46,16 +46,9 @@ when it is dealt with.
   name is a registered trademark. The README says the project has no
   connection to any company; that lowers the risk of a complaint but does
   not remove it. The owner's decision, knowingly, before going public.
-- **The working notes.** `PLAN.md` and `docs/research/` were written to the
-  owner as working notes: in the first person, with details of the PC they
-  were written on (free disk space, the graphics card, installed
-  programs), long quotes of some services' terms, and a frank account of
-  which terms are a reading rather than a permission. The passages about
-  another program of the owner's were taken out of the current files on
-  2 December 2026. Whether these notes go public at all (README,
-  ARCHITECTURE and this file carry their conclusions) is the owner's
-  decision. They are also in every saved version of the repository, so
-  editing today's files does not remove them from its history.
+- **The working notes.** `PLAN.md` and `docs/research/` are kept on the
+  owner's PC only and are not in the repository; README, ARCHITECTURE and
+  this file carry their conclusions.
 - **Five press feeds that say "personal use" are on by default** (JOC,
   MarineLink, Seatrade, STAT Times, OilPrice.com; see "News: decisions and
   their reasons"). Keep as is, switch them off by default so that each
@@ -402,8 +395,8 @@ Decided (change them if you disagree; where it is one line, the line is named):
 
 - **Press stories are a headline and a link, nothing more.** The request
   asked for a "tldr inside the app". No publisher permits its text, an
-  excerpt or a summary of it inside another app (`docs/research/news.md`
-  quotes each), so the in-app text exists only for the official alerts and
+  excerpt or a summary of it inside another app (each one's terms
+  were read), so the in-app text exists only for the official alerts and
   for the chokepoint facts Planitir - MAATS works out itself. The engine never reads
   the body of a press feed at all. If that is too thin, the remedy is more
   official sources, or asking a publisher in writing.
@@ -672,15 +665,16 @@ line to undo):
   articles are read from `/rss/todayinenergy.xml`, every 6 hours. A feed is
   published to be read by feed readers, and the content is public domain,
   so this is taken as aimed at search engines. Strictly read, Planitir - MAATS is a
-  program fetching a path the site lists as off limits. Left on. To be
-  strict: `"news_off": ["eia"]`. (The oil page above is under `/dnav/`,
+  program fetching a path the site lists as off limits. Off by default since 2 December 2026 (the owner\'s choice); to
+  have it, take `"eia"` out of `"news_off"`. (The oil page above is under `/dnav/`,
   which the robots file does not name.)
 - **GDACS asks robots to visit only between 04:00 and 06:45 UTC**, at most
   one page a minute. Planitir - MAATS now asks every 30 minutes (it was 15), and "only
   if changed" whenever GDACS gives something to ask with, but still round
   the clock: disaster alerts read once a night would be of no use. Those
   robots lines are written for crawlers of the whole site; Planitir - MAATS asks one
-  address. Left on. To be strict: `"news_off": ["gdacs"]`.
+  address. Off by default since 2 December 2026 (the owner's
+  choice); to have it, take `"gdacs"` out of `"news_off"`.
 - **Earthquakes and airport delays on the map.** See "What the map shows
   now" below; if that is too quiet or too loud, the numbers are at the top
   of `engine/news/sources/usgs.py` and `faa.py`.
@@ -1074,7 +1068,7 @@ Open, for the owner:
   today, so this is a question, not a proven limit. Showing one figure a
   day with EIA's credit and date is a small use; the way to settle it is
   to ask EIA (infoctr@eia.gov). The same question touches the News panel's
-  Brent line. `docs/research/markets.md` has the details.
+  Brent line.
 - **Frankfurter's version 1 address** (the stand-by for the ECB's rates)
   is marked "deprecated", though Frankfurter says it "remains available
   indefinitely". The stand-by should move to `/v2/providers/ecb/rates`

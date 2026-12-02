@@ -5,7 +5,7 @@ publisher's name, the time, and (inside the engine) the article's address,
 which the engine opens in the PC's browser when asked. Never the article's
 text, never an excerpt, never a summary, never a picture: read_feed() does
 not even look at those parts of a feed, so none of it can reach the window.
-docs/research/news.md gives the reasons, publisher by publisher.
+Each publisher's own terms were read before it was added.
 
 Each feed is asked at most every 15 minutes, with If-None-Match /
 If-Modified-Since when the feed gave an ETag or Last-Modified, so that most

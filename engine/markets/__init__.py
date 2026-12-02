@@ -4,7 +4,7 @@ Five energy prices (Brent, WTI, natural gas, diesel, jet fuel: U.S. EIA),
 the US dollar against the euro, the pound, the yen and the yuan (European
 Central Bank) and the broad dollar index (Federal Reserve). None is live:
 every figure carries the day it is for. docs/ARCHITECTURE.md ("Markets") is
-the contract; docs/research/markets.md the research behind every choice.
+the contract.
 
     markets = make_markets("live", news)   # handed the news store: ONE Brent reader, ONE queue
     await markets.start()        # the layer was switched on: only now is anybody asked

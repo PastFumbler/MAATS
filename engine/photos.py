@@ -17,7 +17,7 @@
 It never raises and never answers an error: a photo that cannot be had is
 simply not there.
 
-Where it looks (docs/research/photos.md has the terms, word for word), and
+Where it looks, and
 what really came back on 2 December 2026:
 
   Planes

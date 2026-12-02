@@ -3,8 +3,7 @@
 Press headlines (headline, publisher, age and a link; never the article),
 official alerts with their own text and position, chokepoint traffic worked
 out from IMF PortWatch's counts, and the daily Brent oil price.
-docs/ARCHITECTURE.md ("News") is the contract; docs/research/news.md the
-research behind every choice.
+docs/ARCHITECTURE.md ("News") is the contract.
 
     news = make_news("live", switched_off=settings["news_off"])
     await news.start()          # the layer was switched on: only now is anybody asked

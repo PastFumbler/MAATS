@@ -19,8 +19,8 @@ below, and the same seven days a year before (364 days back, so that the
 weekdays match). Always filtered by chokepoint and by date, a few hundred
 rows; never a bulk download.
 
-Terms (https://www.imf.org/en/about/copyright-and-terms, quoted in
-docs/research/news.md): the data may be used and derived from if it appears
+Terms (https://www.imf.org/en/about/copyright-and-terms):
+the data may be used and derived from if it appears
 "accurately with attribution to the IMF as the source"; "If material
 transformation occurs, it must be stated explicitly"; "The IMF prohibits
 bulk download of information by automated technology without explicit

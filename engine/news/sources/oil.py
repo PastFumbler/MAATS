@@ -22,11 +22,11 @@ fetched about once a week. No key, no sign-up.
 
 Terms: EIA's reuse page says its publications are in the public domain and
 may be used and distributed, with an acknowledgment of EIA as the source and
-the date (eia.gov, copyrights and reuse; docs/research/news.md). The same
+the date (eia.gov, copyrights and reuse). The same
 page has a "Protected materials" clause for material that others license to
 EIA, and EIA takes these daily spot prices from a data company; whether that
-clause touches them is an OPEN QUESTION (docs/KNOWN-ISSUES.md, "Markets";
-docs/research/markets.md). The credit therefore names EIA and the date and
+clause touches them is an OPEN QUESTION (docs/KNOWN-ISSUES.md, "Markets").
+The credit therefore names EIA and the date and
 does not say "public domain". www.eia.gov/robots.txt (read on 2 December
 2026) does not forbid /dnav/.
 

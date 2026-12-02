@@ -191,7 +191,7 @@ sources  = [{"id": "adsbfi", "label": "adsb.fi", "kind": "planes|ships|cameras|w
 packs    = [{"id": "world-z10", "file": "world-z10.pmtiles", "kind": "basemap",
              "minzoom": 0, "maxzoom": 10, "bytes": 3830000000}]
 settings = {"map_style": "ops", "chart": "none", "units": "metric", "sound": true,
-            "cameras_on": [], "cameras_off": [], "news_off": []}
+            "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"]}
 MARKER   = [id, lat, lon, mode, kind, name]
 camera   = {"id", "name", "mode", "kind", "lat", "lon", "url", "still_url", "refresh_s",
             "direction", "source", "credit", "credit_link", "licence", "page",
@@ -582,8 +582,7 @@ plain words, for the area in view.
 
 One photo of the selected ship or plane, at the top of the details panel.
 `engine/photos.py` does every look-up; the page only loads the picture file
-itself, straight from the picture host. `docs/research/photos.md` is the
-research behind the choices.
+itself, straight from the picture host.
 
 - **The route.** `GET /api/photo/<object id>` (the same id as
   `/api/object/<id>`). The window asks it once when a details panel opens for
@@ -747,8 +746,7 @@ research behind the choices.
 
 The layer "news" (off at start, key N): what affects the movement of cargo.
 Press headlines, official alerts, chokepoint traffic and the oil price.
-`docs/research/news.md` is the research behind every choice here, and is the
-more exact text where this section is silent. This section is the contract
+This section is the contract
 the engine side and the window side are built against at the same time;
 where it and an older table above disagree (routes, `layers`, bus events,
 element ids), this section is right.
@@ -931,7 +929,8 @@ the layer is switched off and on again: its state is `error` or `stale` with
 the reason and "trying again in N min", not `connecting`.
 
 Setting `news_off`: a list of news source ids the user switched off (default
-`[]`; every news source is on by default). Checked like `cameras_off`,
+`["eia", "gdacs"]`: these two start off because their robots files ask
+programs to stay away; every other news source starts on). Checked like `cameras_off`,
 takes effect at once (the source's items leave the list). It is one more
 key of the `settings` object (`/api/state`, `PUT /api/settings`); any real or
 made-up news source id may be named, whatever `--source` is in use; 400 for
@@ -1291,8 +1290,7 @@ null only here).
 
 The layer "markets" (off at start, key M): a slim ribbon along the bottom of
 the window with the figures that move the cost of moving cargo: oil and fuel
-prices and the US dollar. `docs/research/markets.md` is the research behind
-every choice here. This section is the contract the engine side and the
+prices and the US dollar. This section is the contract the engine side and the
 window side are built against at the same time; where it and an older table
 above disagree (routes, `layers`, bus events, element ids, the bottom
 strip's credits), this section and "The credits panel" are right and the

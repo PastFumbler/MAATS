@@ -9,7 +9,7 @@ headline belongs on the map.
 lat, lon, kind. It is ours. No web lookup, no geocoding service, ever.
 
 A wrong circle is worse than none, so the matcher prefers silence
-(docs/research/news.md, "Placing stories on the map", rules 1 to 6):
+(rules 1 to 6):
 
   1. the HEADLINE only; whole words, capitalised as written; the longest
      match wins ("Strait of Hormuz" before "Hormuz", "Gulf of Aden" before

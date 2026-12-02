@@ -1,7 +1,6 @@
 # Cameras: how to add a source
 
-Read this, then `sources/finland.py` (the first real source, 60 lines). The
-research behind every source is in `docs/research/cameras.md`.
+Read this, then `sources/finland.py` (the first real source, 60 lines).
 
 ## The parts
 

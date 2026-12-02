@@ -72,8 +72,8 @@ What works today:
   left corner of the map.
 
 What does not exist yet: filters, charts, map downloads from inside the app,
-and what the foot of each toolbar lists as "later". `PLAN.md` says what is
-planned and why; `docs/ARCHITECTURE.md` is the contract the code is built
+and what the foot of each toolbar lists as "later". `docs/ARCHITECTURE.md` is
+the contract the code is built
 against; `docs/KNOWN-ISSUES.md` lists what is known to be unfinished.
 
 ## Set up from a clone
@@ -282,11 +282,12 @@ There are three kinds of item, and the difference matters:
   no summary, no picture. That is not laziness: not one of these publishers
   permits its text, a summary of it or its picture inside another app, and a
   machine-made summary is still made from their text
-  (`docs/research/news.md` quotes each one's terms). Planitir - MAATS does not even
+  (each one's terms were read). Planitir - MAATS does not even
   keep the rest of the feed in memory. When two publishers carry the same
   story in much the same words it is shown once, with "also in".
 - **Official alerts**, which may be shown in full and carry their own
-  position: disaster alerts from GDACS (orange and red, still running),
+  position: disaster alerts from GDACS (orange and red, still running; off until you
+  switch it on, see below),
   earthquakes of magnitude 6 and more from the USGS, tropical storms from
   NOAA's hurricane centre, navigation warnings from the US NGA (only those
   about something adrift, wrecked or in distress, mines, firing and rocket
@@ -380,12 +381,12 @@ The honest limits:
   topic and are filed under "Other". Some tags will simply be wrong; the
   lists were corrected once after a reviewer read a whole day's headlines
   tag by tag (`docs/KNOWN-ISSUES.md` says what was found and what is left).
-- **Three services' robots files were read strictly and not followed to
-  the letter.** The EIA's asks robots to stay out of `/rss`, where its
-  article feed lives; GDACS's asks for visits only between 04:00 and 06:45
-  UTC. Planitir - MAATS reads a feed like a feed reader and an alert like an alert
-  (GDACS every 30 minutes). Each can be switched off with one line
-  (`"news_off": ["eia"]`, `["gdacs"]`); `docs/KNOWN-ISSUES.md` has the
+- **Two sources start switched off because of their robots files.** The
+  EIA's asks robots to stay out of `/rss`, where its article feed lives;
+  GDACS's (the disaster alerts) asks for visits only between 04:00 and
+  06:45 UTC. To have them anyway, take `"eia"` and `"gdacs"` out of
+  `"news_off"` in `settings.json`; Planitir - MAATS then reads the EIA feed
+  every 6 hours and GDACS every 30 minutes. `docs/KNOWN-ISSUES.md` has the
   reasoning.
 - **Official does not mean checked.** GDACS's alerts are produced by
   algorithms and "should not be used for decision making without prior
@@ -469,9 +470,7 @@ What to know about them:
   same-day oil price, bunker (ship fuel) prices, and freight indexes such as
   the Baltic Dry Index or the Freightos, Drewry and Shanghai container
   indexes. Those are sold products. Also left out because they need a key or
-  an account: EIA's own API, FRED, and the keyed price services
-  (`docs/research/markets.md` has the whole list and the terms that were
-  read).
+  an account: EIA's own API, FRED, and the keyed price services.
 
 ## Tests
 

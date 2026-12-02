@@ -16,8 +16,8 @@ one a Point, and EVERY ONE marked `iscurrent: "false"` (the newest ended on
 3 November). So on that day GDACS gave MAATS nothing to show, which is right:
 only Orange and Red events that are still running are taken.
 
-Terms (https://www.gdacs.org/About/termofuse.aspx, as quoted in
-docs/research/news.md): the feed marks itself public domain; alerts are
+Terms (https://www.gdacs.org/About/termofuse.aspx):
+the feed marks itself public domain; alerts are
 "automatic, produced by algorithms and not reviewed by human experts" and
 "should not be used for decision making without prior confirmation of their
 validity". That wording is the credit.

@@ -29,10 +29,11 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 
 # cameras_on: opt-in camera sources the user switched on (Spain DGT is one).
 # cameras_off: camera sources that are on by default and the user switched off.
-# news_off: news sources the user switched off (every news source is on by default).
+# news_off: news sources switched off. EIA's article feed and GDACS start off (their
+# robots files ask programs to stay away); every other news source starts on.
 # news_alerts: flash a banner when serious news arrives (docs/ARCHITECTURE.md, "Alerts").
 DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric", "sound": True,
-                    "cameras_on": [], "cameras_off": [], "news_off": [], "news_alerts": True}
+                    "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_alerts": True}
 MAP_STYLES = ("ops", "dark", "light")
 
 # News (docs/ARCHITECTURE.md, "News"). The tags and their order are in

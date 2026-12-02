@@ -113,7 +113,7 @@ async def test_news_is_the_fifth_layer_and_off_at_start(start):
     state = await (await client.get("/api/state")).json()
     assert state["layers"] == layers() and list(state["layers"]) == [
         "ships", "planes", "cameras", "weather", "news", "markets"]
-    assert state["settings"] == ALL_SETTINGS and state["settings"]["news_off"] == []
+    assert state["settings"] == ALL_SETTINGS and state["settings"]["news_off"] == ["eia", "gdacs"]
     assert await listing(client) == OFF
     assert (await client.get("/api/news/n:fake-press:0000000000a1")).status == 404
     assert await news_on(client) == layers(news=True)
@@ -132,7 +132,9 @@ async def test_nothing_of_the_news_is_contacted_or_made_until_the_layer_is_on(di
         assert all(source.requests == 0 and source.state == "off" for source in engine.news.sources)
         assert engine.news.fetcher._session is None         # not even a connection pool exists yet
         assert [entry["state"] for entry in engine.news.status()] == ["off"] * 20
-        assert all(entry["kind"] == "news" and entry["enabled"] for entry in engine.news.status())
+        assert all(entry["kind"] == "news" for entry in engine.news.status())
+        # EIA's article feed and GDACS start switched off (their robots files); every other source starts on.
+        assert {entry["id"] for entry in engine.news.status() if not entry["enabled"]} == {"eia", "gdacs"}
     finally:
         await engine.news.stop()
         await engine.cameras.stop()

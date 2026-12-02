@@ -26,7 +26,7 @@ reuse page allows use with an acknowledgment of EIA as the source and the
 date, which every figure's credit gives ("Source: U.S. Energy Information
 Administration (24 Nov 2026)"). EIA takes these daily spot prices from a
 data company, and whether its "Protected materials" clause touches them is
-an OPEN QUESTION written up in docs/research/markets.md and
+an OPEN QUESTION written up in
 docs/KNOWN-ISSUES.md; the credit therefore does not say "public domain".
 
 The back-off belongs to the four sibling pages. A round in which only the

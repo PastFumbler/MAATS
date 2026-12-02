@@ -17,7 +17,7 @@ lie after the release date belongs to the year before: the turn of a year).
 Asked every 12 hours at most, "only if changed" (If-Modified-Since; checked
 on 2 December 2026: the page answered 304): the page changes once a week,
 on Monday afternoon US time. No key, no sign-up. Terms: public domain,
-"Please cite to the Board as the source" (docs/research/markets.md).
+"Please cite to the Board as the source".
 
 The page gives the index with four decimals; the ribbon shows two. The
 change is the difference of the two figures as they are shown; the per cent

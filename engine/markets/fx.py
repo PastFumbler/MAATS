@@ -17,7 +17,7 @@ it in full.
 Asked every 4 hours at most, "only if changed" (If-Modified-Since; checked
 on 2 December 2026: the ECB answered 304): the file changes once a working
 day, about 16:00 Central European time. No key, no sign-up. Terms: free use,
-"the ECB must be cited as the source" (docs/research/markets.md).
+"the ECB must be cited as the source".
 
 THE STAND-BY. On 2 December 2026 the engine's web client could not reach the
 ECB at first on this PC: a certificate error that Windows' own client did not
