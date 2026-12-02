@@ -66,7 +66,8 @@ def test_planes_are_believable():
     fleet, items, _ = run(PlaneFleet, 1, 0)
     classes = Counter(item[8] for item in items)
     assert classes[1] > 1200 and 0 < classes[2] < 150
-    cruising = [craft for craft in fleet.crafts.values() if craft.cls == 1 and craft.vertical_rate == 0]
+    cruising = [craft for craft in fleet.crafts.values()
+                if craft.cls == 1 and craft.vertical_rate == 0 and craft.role != "fixed"]
     assert len(cruising) > 900
     assert all(380 <= craft.speed <= 500 and 30000 <= craft.alt <= 41000 for craft in cruising)
     assert all(item[4] <= 150 and item[11] <= 9500 for item in items if item[8] == 2)

@@ -211,13 +211,23 @@ def matcher() -> Matcher:
     return Matcher(load_places())
 
 
+AREA_SUFFIX = " (approximate area)"
+
+
+def is_area(place: Place | str | None) -> bool:
+    """Is this one of the knowingly rough sea areas ("Sea off Malta (approximate area)")?"""
+    name = place.name if isinstance(place, Place) else place
+    return isinstance(name, str) and name.endswith(AREA_SUFFIX)
+
+
 def nearest_place(lat: float, lon: float, within_km: float) -> tuple[Place, float] | None:
     """The port, strait, canal or cargo airport of the list nearest to a
     position, with its distance in km; None when none lies within `within_km`.
     (Seas are areas, not spots, and are not looked at.)"""
     best = None
+    reach = within_km / 111.0 + 0.01     # degrees of latitude: a quick first sieve
     for place in matcher().places:
-        if place.kind == "sea":
+        if place.kind == "sea" or abs(place.lat - lat) > reach:
             continue
         a, b = math.radians(lat), math.radians(place.lat)
         half = (math.sin((b - a) / 2) ** 2

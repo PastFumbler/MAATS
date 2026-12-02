@@ -102,6 +102,11 @@ export interface Settings {
   sound: boolean;
   /** Camera source ids: opt-in sources switched on, and default sources switched off. */
   cameras_on?: string[]; cameras_off?: string[];
+  /**
+   * Flash a banner when serious news arrives (docs/ARCHITECTURE.md, "Alerts").
+   * Default true: an engine that does not send it yet means "on".
+   */
+  news_alerts?: boolean;
 }
 
 export interface State {
@@ -144,10 +149,14 @@ export type Photo =
 
 export type NewsKind = "press" | "alert" | "chokepoint";
 
-/** The fixed set of topics, in the order they are always listed. */
-export const NEWS_TAGS = ["strike", "closure", "port", "chokepoint", "weather", "security", "accident",
+/** The fixed set of topics, in the order they are always listed. "sinking" stands first (see "Sinking ships"). */
+export const NEWS_TAGS = ["sinking", "strike", "closure", "port", "chokepoint", "weather", "security", "accident",
   "oil", "trade", "air", "other"] as const;
 export type NewsTag = typeof NEWS_TAGS[number];
+
+/** Where an item tagged "sinking" stands on the map, and how that was found. */
+export const NEWS_PLACEMENTS = ["source", "ship", "headline", "area", "list"] as const;
+export type NewsPlacement = typeof NEWS_PLACEMENTS[number];
 
 /** One line of GET /api/news: an item without its text and credit. */
 export interface NewsRow {
@@ -166,12 +175,18 @@ export interface NewsRow {
   /** 0 information, 1 notice, 2 warning, 3 severe. */
   severity: 0 | 1 | 2 | 3;
   lat: number | null; lon: number | null; place: string | null;
-  /** How the position was obtained. */
-  located: "source" | "fixed" | "headline" | null;
-  /** True: the item is on the map as a pinging circle. */
+  /** How the position was obtained. "ship": the last known position of a ship the item names. */
+  located: "source" | "fixed" | "headline" | "ship" | null;
+  /** True: the item is on the map, as a pinging circle or (tagged "sinking") as a sinking marker. */
   ping: boolean;
   /** The host name of the page the engine would open, or null. The window is never given the address. */
   link_site: string | null;
+  /** Tagged "sinking". False when the engine does not say. */
+  sinking: boolean;
+  /** Only for an item tagged "sinking": how its position was found; null otherwise. */
+  placement: NewsPlacement | null;
+  /** Only with placement "ship": the ship (`s:` and nine digits), its name, and when its position was true. */
+  ship_id: string | null; ship_name: string | null; ship_ts: number | null;
 }
 
 /** Answer of GET /api/news/<id>. `text` is always null for a press story. */
@@ -191,8 +206,55 @@ export interface NewsList {
   tags: [id: NewsTag, label: string, count: number][]; oil: Oil | null;
 }
 
+/**
+ * A news item that ARRIVED while the layer was on and is serious enough to
+ * flash (docs/ARCHITECTURE.md, "Alerts"). `seen`: when the engine took it in.
+ */
+export type NewsAlert = [id: string, severity: 0 | 1 | 2 | 3, kind: NewsKind, title: string, source: string,
+  published: number, seen: number, sinking: boolean, lat: number | null, lon: number | null];
+
+/** One sinking marker on the map ("Sinking ships"). `ship_id` only with placement "ship". */
+export type NewsSink = [id: string, lat: number, lon: number, severity: 1 | 2 | 3, kind: NewsKind, title: string,
+  placement: NewsPlacement, ship_id: string | null];
+
 /** The body of the "news" message: what changed is read from the routes, never sent whole. */
-export interface NewsBrief { rev: number; total: number; pins: NewsPin[]; oil: Oil | null; }
+export interface NewsBrief {
+  rev: number; total: number; pins: NewsPin[]; oil: Oil | null;
+  /** Checked on arrival (cleanAlerts, cleanSinkings); empty while the layer is off or the engine sends none. */
+  alerts: NewsAlert[]; sinkings: NewsSink[];
+}
+
+// ---------------------------------------------------------------- search
+// See docs/ARCHITECTURE.md, "Search". Only what transmits now can be found.
+
+export type SearchMatch = "imo" | "mmsi" | "hex" | "callsign" | "registration" | "name";
+
+/** One ship or plane found. Every fact is plain text from a feed: shown with textContent only. */
+export interface SearchResult {
+  id: string; kind: 0 | 1; cls: number;
+  /** What the map's label says; null when neither a name nor a call sign is known. */
+  name: string | null;
+  match: SearchMatch; group: 0 | 1 | 2 | 3;
+  imo: string | null; mmsi: string | null; callsign: string | null; flag: string | null;
+  registration: string | null; hex: string | null; type: string | null; operator: string | null;
+  lat: number; lon: number; ts: number;
+  near: string | null; near_km: number | null;
+  /** "remote": found at adsb.fi by this very answer. */
+  from: "held" | "remote";
+}
+
+export interface SearchRemote {
+  by: "callsign" | "registration" | "hex"; value: string;
+  state: "offered" | "found" | "none" | "failed" | "busy";
+}
+
+/** Answer of GET /api/search. */
+export interface SearchAnswer {
+  q: string; key: string; now: number; short: boolean;
+  ships: "on" | "off"; planes: "on" | "off";
+  results: SearchResult[]; more: boolean;
+  remote: SearchRemote | null;
+}
 
 // ---------------------------------------------------------------- markets
 // See docs/ARCHITECTURE.md, "Markets". No figure is live: each carries the day it is for.

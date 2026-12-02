@@ -41,6 +41,7 @@ import aiohttp
 
 from .. import PLAIN_USER_AGENT
 from ..protocol import I_ALT, I_CLS, I_COURSE, I_NAME, I_SPEED, I_TS, KIND_PLANE, PLANE_CLASSES
+from ..search import normalise
 from ..world import World
 from .base import Source
 
@@ -93,6 +94,7 @@ LISTS_START_SECONDS = 2.0   # the first world list is asked this long after swit
 # user panned away from, planes that landed or flew out of range, and all
 # planes during an outage go the same way: nothing is left standing.
 KEEP_SECONDS = 60.0             # listed by a circle or as the followed plane
+FOUND_KEEP_SECONDS = 120.0      # found by the search's remote lookup, wherever it is
 KEEP_LIST_FACTOR = 2.5          # world lists: this many times their own period
 MAX_POSITION_AGE_SECONDS = 60.0  # an older position is not worth showing
 
@@ -107,6 +109,12 @@ ROUTE_BACKOFF_SECONDS = 60.0
 ROUTE_WAIT_SECONDS = 1.0         # how long the details panel waits for a route the first time
 ROUTE_UNKNOWN_SECONDS = 1800.0   # ask again about a callsign with no route after this
 ROUTE_CACHE_SIZE = 500
+# The search's remote lookup (engine/search.py): adsb.fi's own request for one
+# aircraft, by each of the three. Not asked at all while the line is paused
+# for longer than the search would wait.
+LOOKUP_PATHS = {"callsign": "v2/callsign", "registration": "v2/registration", "hex": "v2/hex"}
+LOOKUP_PAUSE_LIMIT_SECONDS = 10.0
+_LOOKUP_VALUE = re.compile(r"[A-Za-z0-9-]{1,10}")
 # Only airline-style callsigns (three letters, then the flight number) have routes.
 _AIRLINE_CALLSIGN = re.compile(r"^[A-Z]{3}[0-9][0-9A-Z]{0,4}$")
 
@@ -970,6 +978,46 @@ class AdsbFi(Source):
                 timeout=aiohttp.ClientTimeout(total=HTTP_TIMEOUT_SECONDS))
         async with self._session.get(url) as answer:
             return answer.status, dict(answer.headers), await answer.text(errors="replace")
+
+    # ---- the search
+
+    def facts(self, object_id: str) -> dict:
+        """For the search: what the feed last sent about the plane, nothing fetched."""
+        plane = self._planes.get(object_id)
+        if plane is None:
+            return {}
+        raw = plane.raw
+        code, model = _text(raw, "t"), _text(raw, "desc")
+        facts = {"callsign": callsign(raw), "registration": _text(raw, "r"),
+                 "type": f"{model} ({code})" if model and code else model or code,
+                 "operator": _text(raw, "ownOp")}
+        return {key: value for key, value in facts.items() if value}
+
+    offers_lookup = True
+
+    async def lookup(self, by: str, value: str) -> list[str] | None:
+        """Ask adsb.fi about one aircraft (docs/ARCHITECTURE.md, "The remote
+        plane lookup"), through the one line, in its next free slot. Only
+        aircraft whose own callsign, registration or address equals the value
+        and whose position is fresh count; they are kept FOUND_KEEP_SECONDS
+        even when no circle lists them. The ids put into the world, or None
+        when adsb.fi failed (or the feed is off, or its line is resting)."""
+        path = LOOKUP_PATHS.get(by)
+        if (path is None or not isinstance(value, str) or not _LOOKUP_VALUE.fullmatch(value)
+                or self._fetch is None or self._line.wait() > LOOKUP_PAUSE_LIMIT_SECONDS):
+            return None
+        data = await self._line.ask(self._fetch, f"{API}/{path}/{value}", missing_is_fine=True)
+        if data is None or self._fetch is None:
+            return None                  # failed, or the layer went off meanwhile: nothing is put in
+        aircraft = data.get("ac")
+        if not isinstance(aircraft, list):
+            aircraft = data.get("aircraft")
+        wanted = normalise(value)
+        chosen = [raw for raw in aircraft if isinstance(raw, dict) and wanted in (
+            normalise(callsign(raw)), normalise(_text(raw, "r")), normalise(_text(raw, "hex")))
+        ] if isinstance(aircraft, list) else []
+        listed = self._take(chosen, FOUND_KEEP_SECONDS, False, self._answer_time(data))
+        return sorted(listed)
 
     # ---- the details panel
 

@@ -19,6 +19,8 @@
   --news-1: #ffdd57;
   --news-2: #ff8c2e;
   --news-3: #ff4848;
+  /* A sinking ship: its own deep magenta, used for nothing else. The same as SINKING in src/palette.ts. */
+  --sinking: #d62496;
 
   /* The ribbon of market figures: a figure that rose, one that fell, and a date that is later than usual. */
   --up: #4fd1a1;
@@ -990,6 +992,200 @@ kbd {
   background: var(--panel-raised); border: 1px solid var(--line-lit);
   box-shadow: 0 0.4rem 1.2rem rgba(0, 0, 0, 0.55);
   pointer-events: none;
+}
+
+/* ---------- search (ui/search.ts) ---------- */
+
+/* Closed: one quiet button in the strip, after the Planes readout. Open: the
+   box stands OVER the strip from that button on and the list hangs under it,
+   over the map. Nothing in the strip moves, at any width. */
+#search { position: relative; align-self: stretch; display: flex; align-items: center; flex: none; }
+#search-open {
+  display: flex; align-items: center; gap: 0.4rem;
+  padding: 0.22rem 0.65rem 0.22rem 0.5rem;
+  border: 1px solid var(--line-lit); border-radius: 2px;
+  background: var(--panel-raised); color: var(--dim); cursor: pointer;
+  transition: background-color 120ms, color 120ms, border-color 120ms;
+}
+#search-open:hover { background: var(--panel-hover); color: var(--text); border-color: var(--accent); }
+#search-open .icon { width: 1.1rem; height: 1.1rem; stroke-width: 1.8; }
+#search[data-open="true"] #search-open { visibility: hidden; }
+#search-box {
+  position: absolute; z-index: 25; left: -0.45rem; top: 0.25rem;
+  width: min(32rem, calc(100vw - 2rem));
+  /* Opaque: the strip under it must not show through. */
+  background: var(--panel);
+  border: 1px solid var(--line-lit); border-top: 2px solid var(--accent);
+  box-shadow: 0 0.7rem 2rem rgba(0, 0, 0, 0.65);
+  white-space: normal;
+}
+.search-field { display: flex; align-items: center; gap: 0.5rem; padding: 0 0.3rem 0 0.6rem; height: calc(var(--strip-top) - 0.55rem); }
+.search-field > .icon { width: 1.15rem; height: 1.15rem; color: var(--accent); }
+#search-input {
+  flex: 1; min-width: 0; height: 100%; padding: 0;
+  border: 0; background: none; color: var(--text); font: inherit; font-size: 1.05rem;
+  -webkit-user-select: text; user-select: text;
+}
+#search-input::placeholder { color: var(--faint); }
+/* The browser's own clearing cross: the box has its own close button. */
+#search-input::-webkit-search-cancel-button { display: none; }
+#search-input:focus-visible { outline: none; }
+#search-close {
+  flex: none; display: grid; place-items: center; width: 1.8rem; height: 1.8rem;
+  border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
+}
+#search-close:hover { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
+#search-close .icon { width: 1rem; height: 1rem; }
+#search-status {
+  padding: 0.4rem 0.75rem 0.45rem; border-top: 1px solid var(--line);
+  font-size: 0.88rem; line-height: 1.35; color: var(--dim);
+}
+/* At most eight rows in sight; the rest scroll. */
+#search-results {
+  list-style: none; max-height: calc(8 * 3.85rem); overflow-y: auto;
+  border-top: 1px solid var(--line);
+  scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin;
+}
+.search-result {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 0.6rem; row-gap: 0.05rem;
+  align-items: baseline;
+  padding: 0.42rem 0.75rem 0.42rem 0.6rem;
+  border-left: 3px solid transparent; border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.search-result:last-child { border-bottom: 0; }
+.search-result[aria-selected="true"] { background: var(--panel-hover); border-left-color: var(--accent); }
+.search-icon { grid-row: 1 / span 3; align-self: start; width: 1.25rem; height: 1.25rem; margin-top: 0.1rem; }
+.search-name { grid-column: 2; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-name.is-match { color: var(--accent); }
+.search-age { grid-column: 3; grid-row: 1; font-size: 0.8rem; color: var(--dim); white-space: nowrap; }
+.search-facts { grid-column: 2 / 4; font-size: 0.85rem; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-facts b { font-weight: 500; color: var(--accent); }
+.search-where { grid-column: 2; font-size: 0.85rem; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-remote { grid-column: 3; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); white-space: nowrap; }
+/* At 1500 px and less the strip is nearly full, and the counters must not
+   move: the button is its magnifier alone (the word is in its tooltip), one
+   rem wide, framed by an outline that takes no room, with a wider unseen
+   area to click. The room it takes, 1.8rem with its gap, is given back to
+   the strip, exactly, by spacing that is always there: the margins after the
+   four counter units and in the clock. So whatever stands in the strip, the
+   counters stand where they stood before there was a search. */
+@media (max-width: 1500px) {
+  .search-word { display: none; }
+  #search { margin: 0 -0.8rem; }
+  #search-open {
+    position: relative; width: 1rem; height: 1rem; padding: 0; justify-content: center;
+    border: 0; background: none; color: var(--text);
+    outline: 1px solid var(--line-lit); outline-offset: 0.3rem;
+  }
+  #search-open::before { content: ""; position: absolute; inset: -0.4rem; }
+  #search-open:hover { background: none; outline-color: var(--accent); }
+  #search-open:focus-visible { outline: 2px solid var(--focus); outline-offset: 0.3rem; }
+  #search-open .icon { width: 1rem; height: 1rem; }
+  .readout output + .unit { margin-right: 0.2rem; }
+  .clock { gap: 0.4rem; }
+  .clock time + .unit { margin-left: 0.45rem; }
+}
+@media (max-width: 1250px) {
+  #search { margin: 0 -0.2rem; }
+}
+
+/* ---------- news alerts (ui/alerts.ts) ---------- */
+
+/* One banner at the top of the map, under the strip, centred over the map
+   and never wider than it: the details panel and the credits stand beside or
+   over it, never under it. It flashes its colour three times (one second
+   each, eased in and out: it draws the eye without shouting), then stays as
+   a dark banner with a coloured edge. */
+#alerts {
+  --alert-colour: var(--news-2);
+  grid-area: 2 / 2; z-index: 9; align-self: start; justify-self: center;
+  width: min(36rem, calc(100% - 2rem)); margin-top: 0.7rem;
+  background: rgba(9, 14, 22, 0.95);
+  border: 1px solid var(--line-lit); border-left: 4px solid var(--alert-colour);
+  box-shadow: 0 0.5rem 1.6rem rgba(0, 0, 0, 0.55);
+}
+#alerts[data-severity="3"] { --alert-colour: var(--news-3); }
+/* A sinking ship's colour wins over every severity. */
+#alerts[data-sinking="true"] { --alert-colour: var(--sinking); }
+@keyframes alert-flash {
+  0%, 100% { background-color: rgba(9, 14, 22, 0.95); }
+  45% { background-color: color-mix(in srgb, var(--alert-colour) 58%, #090e16); }
+}
+#alerts[data-flash="true"] { animation: alert-flash 1s ease-in-out 3; }
+.alert-head { display: flex; align-items: stretch; }
+#alert-open {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.65rem;
+  padding: 0.5rem 0.6rem 0.5rem 0.75rem; border: 0; background: none; cursor: pointer; text-align: left;
+  transition: background-color 120ms;
+}
+#alert-open:hover { background: rgba(21, 32, 48, 0.7); }
+#alert-glyph { width: 1.45rem; height: 1.45rem; color: var(--alert-colour); }
+.alert-words { min-width: 0; display: grid; gap: 0.1rem; }
+#alert-title { font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+#alert-meta { font-size: 0.85rem; color: var(--dim); }
+#alert-more, #alert-close {
+  flex: none; padding: 0 0.7rem; border: 0; border-left: 1px solid var(--line); background: none; color: var(--dim); cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+#alert-more { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; }
+#alert-more:hover, #alert-close:hover { background: var(--panel-hover); color: var(--text); }
+#alert-close { display: grid; place-items: center; width: 2.4rem; padding: 0; }
+#alert-close .icon { width: 1.05rem; height: 1.05rem; }
+#alert-list { list-style: none; border-top: 1px solid var(--line); padding: 0.2rem 0; }
+.alert-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.55rem;
+  width: 100%; padding: 0.3rem 0.75rem; border: 0; background: none; cursor: pointer; text-align: left;
+  transition: background-color 120ms;
+}
+.alert-row:hover { background: var(--panel-hover); }
+.alert-row .icon { width: 1.05rem; height: 1.05rem; color: var(--news-2); }
+.alert-row[data-severity="3"] .icon { color: var(--news-3); }
+.alert-row[data-sinking="true"] .icon { color: var(--sinking); }
+.alert-row-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.alert-row-age { font-size: 0.85rem; color: var(--dim); }
+.alert-rest { padding: 0.2rem 0.75rem 0.3rem 2.35rem; font-size: 0.85rem; color: var(--dim); }
+
+/* The News tab and the handle: how many alerts are not yet seen there, in the gravest one's colour. */
+.alert-badge {
+  --alert-colour: var(--news-2);
+  margin-left: 0.35rem; padding: 0 0.38rem; border-radius: 0.7rem;
+  background: var(--alert-colour); color: #160800; font-weight: 600; letter-spacing: 0; font-size: 0.78rem;
+}
+[data-alert-severity="3"] > .alert-badge { --alert-colour: var(--news-3); }
+[data-alert-sinking="true"] > .alert-badge { --alert-colour: var(--sinking); color: #fff; }
+@keyframes tab-flash { 0%, 100% { color: var(--dim); } 45% { color: var(--text); background-color: var(--panel-hover); } }
+#tab-news[data-flash="true"], #dock-handle[data-flash="true"] { animation: tab-flash 1s ease-in-out 3; }
+
+/* The switch for the alerts, beside "On the map only". */
+#newspanel-alerts {
+  display: flex; align-items: center; gap: 0.3rem;
+  padding: 0.12rem 0.5rem; border: 1px solid var(--line-lit); border-radius: 2px;
+  background: var(--panel-raised); color: var(--dim); cursor: pointer; font-size: 0.85rem; white-space: nowrap;
+  transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+#newspanel-alerts:hover { background: var(--panel-hover); color: var(--text); }
+#newspanel-alerts[aria-pressed="true"] { border-color: var(--accent); color: var(--text); }
+#newspanel-alerts .icon { width: 0.95rem; height: 0.95rem; }
+#newspanel-alerts[aria-pressed="true"] .icon { color: var(--accent); }
+
+/* ---------- sinking ships ---------- */
+
+/* Its own colour, used for nothing else (the same as SINKING in src/palette.ts). */
+.news-row[data-sinking="true"], .news-row[data-onmap="true"][data-sinking="true"] { border-left-color: var(--sinking); }
+.news-top-row[data-sinking="true"] { border-left-color: var(--sinking); }
+#details .news-pin.is-sinking { color: var(--sinking); }
+#newsitem-ship { margin-top: 0.8rem; }
+#newsitem-ship-gone { font-size: 0.85rem; color: var(--faint); }
+#hover-card.is-sinking .card-head .icon { color: var(--sinking); }
+
+/* With less motion asked for nothing flashes: for those three seconds the banner stands with a thicker, steady edge. */
+@media (prefers-reduced-motion: reduce) {
+  #alerts[data-flash="true"] {
+    border-left-width: 0.65rem;
+    background: color-mix(in srgb, var(--alert-colour) 16%, #090e16);
+  }
+  #tab-news[data-flash="true"], #dock-handle[data-flash="true"] { color: var(--text); }
 }
 
 @media (prefers-reduced-motion: reduce) {

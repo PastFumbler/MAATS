@@ -31,6 +31,8 @@ class World:
         self._heard: dict[str, float] = {}       # source id -> clock time of its last update
         self._changed: dict[str, list] = {}      # waiting to be sent as "upd"
         self._gone: dict[str, None] = {}         # waiting to be sent as "gone" (ordered set)
+        # Grows whenever anything changes: the search makes its index again only then.
+        self.version = 0
 
     def update(self, source_id: str, items: list[list]) -> None:
         """Take new reports from a source. Each item carries every field.
@@ -73,6 +75,7 @@ class World:
             self._extend_trail(object_id, item)
         if items:
             self._heard[source_id] = now
+            self.version += 1
 
     def _extend_trail(self, object_id: str, item: list) -> None:
         trail = self._trails.setdefault(object_id, array("d"))
@@ -111,6 +114,7 @@ class World:
             self._trails.pop(object_id, None)
             self._changed.pop(object_id, None)
             self._gone[object_id] = None
+            self.version += 1
 
     def drop_source(self, source_id: str) -> None:
         """Forget everything a source brought in (its layer was switched off)."""

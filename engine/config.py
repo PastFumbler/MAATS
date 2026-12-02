@@ -59,6 +59,8 @@ def _problem(key: str, value) -> str | None:
         return None if value in UNITS else f"units must be one of {', '.join(UNITS)}"
     if key == "sound":
         return None if isinstance(value, bool) else "sound must be true or false"
+    if key == "news_alerts":
+        return None if isinstance(value, bool) else "news_alerts must be true or false"
     if key in ("cameras_on", "cameras_off"):
         if not isinstance(value, list) or not all(isinstance(name, str) for name in value):
             return f"{key} must be a list of camera source ids"

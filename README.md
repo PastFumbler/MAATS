@@ -109,7 +109,14 @@ Airport-Data.com): that service then sees your internet address and which
 ship or plane you looked at, and it is told the app's name and the project's
 public address, nothing about you. **C** shows cameras (zoom in to
 see them) and **W** the weather readout. **1 2 3** choose the map style,
-**Esc** lets go of what you are tracking or closes the camera on show.
+**/** (or Ctrl+F) opens the search: a ship by its name, IMO or MMSI number
+or call sign ("IMO 1111117" works as well as the bare number), a plane by
+its callsign, registration or ICAO address. Only what is sending its
+position right now can be found; a plane far from the map is looked up once
+at adsb.fi when its callsign, registration or address is typed in full and
+nothing on the map already matches it (typed again a minute later, it is
+looked up again). **Esc** lets go of what you are tracking or closes the
+camera on show.
 
 `run.py --source fake` runs the same window with a made-up fleet (3,000 ships,
 1,500 planes), made-up cameras, made-up weather and made-up photos, and no internet at all;
@@ -259,7 +266,7 @@ service is for non-commercial use; Planitir - MAATS stays far inside its limits.
 
 With **News** on, the right-hand panel gains a News tab: a list, newest
 first (with the few gravest items that are on the map repeated above it,
-under "Most serious on the map"), that can be narrowed by topic (strike, closure, port, canal or strait,
+under "Most serious on the map"), that can be narrowed by topic (sinking, strike, closure, port, canal or strait,
 weather, conflict and security, accident, oil and fuel, rates and trade, air
 cargo) or to what is on the map. Nothing is fetched until you switch it on;
 everything stops when you switch it off. No key, no sign-up, no account.
@@ -322,6 +329,25 @@ motion). Hover names it; a click opens it in the News tab, and when several
 items share the spot the item lists the others under "Also at this spot on
 the map". A small "News"
 button at the edge of the map brings the panel back after you close it.
+
+**A ship sinking** (a headline or official report of a ship that sank,
+capsized, foundered, is taking on water, listing heavily, abandoned, or
+aground and breaking up) gets a marker of its own: a ship heeled over, in
+deep magenta, with a slow ring, and the "Sinking" topic. It stands at the
+named ship's last known position when Planitir - MAATS holds exactly one
+ship of that name, else at the port, strait or sea the headline names,
+else at the approximate sea area, else it is in the list only; the item
+says which. Headlines about "sinking freight rates" or a "capsized deal"
+are not sinkings, and the tests make sure of it.
+
+**Alerts.** While the app is open with News on, a serious (orange) or
+severe (red) item, or any sinking, that ARRIVES makes a banner flash at
+the top of the map for about three seconds; it then stays quietly (an
+orange one for two minutes, a red one or a sinking until you close it).
+Nothing flashes for what is already there when you switch News on, there
+is never a sound, and the banner never takes the keyboard or moves the
+map. The News tab shows how many alerts came until you open it. The
+"Alerts" switch in the News panel turns the banner off.
 
 Tried with the real feeds on 2 December 2026: about 245 items a minute
 after switching on (224 headlines after 12 stories told twice were folded

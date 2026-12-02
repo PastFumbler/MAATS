@@ -1,4 +1,4 @@
-"""Tags by keyword: which of the eleven fixed tags a headline carries.
+"""Tags by keyword: which of the twelve fixed tags a headline carries.
 
 Plain rules on the TITLE ALONE, whole words, nothing learned and nothing
 guessed by a machine. The lists are the constants below; tune them here.
@@ -31,6 +31,7 @@ Keyword rules stay keyword rules: some tags will still be wrong.
 import re
 
 from .model import DISRUPTION_TAGS, ordered_tags
+from .sinking import is_sinking
 
 # tag -> words and phrases, lower case; a trailing "*" lets the word go on
 # ("flood*" matches floods, flooding, flooded).
@@ -210,6 +211,11 @@ def tags_of(title: str) -> list[str]:
             found.add("strike")
     if (_HITS_SOMETHING.search(title) or _SHIPS_HIT.search(title)) and "security" not in found:
         found.add("accident")
+    if is_sinking(title):
+        # A ship sinking (sinking.py): an accident too, unless it was an attack.
+        found.add("sinking")
+        if "security" not in found:
+            found.add("accident")
     return ordered_tags(found)
 
 
@@ -218,7 +224,10 @@ def press_severity(tags, title: str = "") -> int:
     disruption is a notice (1); it is a warning (2) when it is a strike or a
     closure, or when its headline says that something has happened (an
     attack, a hijacking, an explosion, a sinking, a grounding ...). Never
-    severe (3): that is kept for what an official service or the counts say."""
+    severe (3): that is kept for what an official service or the counts say.
+    A sinking is always a warning."""
+    if "sinking" in tags:
+        return 2
     if not DISRUPTION_TAGS.intersection(tags):
         return 0
     if {"strike", "closure"}.intersection(tags):

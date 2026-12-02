@@ -11,7 +11,11 @@ import {
   PINS_AT_MOST, placeWords, RINGS_AT_MOST, spotsKey, spotsOfPins, summariseNews, tagButtons, TOP_AT_MOST, topRows,
 } from "./newslogic";
 import type { Dock, DockEvent } from "./newslogic";
-import type { NewsPin, SourceStatus } from "./protocol";
+import {
+  areaName, cleanSinkings, sinkKey, sinkPingAt, SINK_PERIOD_MS, sinkSpotsOf, TOP_SINKINGS_AT_MOST,
+} from "./newslogic";
+import { NEWS_TAGS } from "./protocol";
+import type { NewsPin, NewsSink, SourceStatus } from "./protocol";
 
 const id = (n: number, source = "fake-press"): string => `n:${source}:${n.toString(16).padStart(12, "0")}`;
 
@@ -421,4 +425,91 @@ test("the others at an item's spot: those of its circle, and those on the very s
   assert.deepEqual(matesOf(pins, id(2), [id(2), id(4)]).map((pin) => pin[0]), [id(1), id(3), id(4)]);
   assert.deepEqual(matesOf(pins, id(5)), []);
   assert.deepEqual(matesOf(pins, id(9)), [], "an item without a circle has no company");
+});
+
+// ---------------------------------------------------------------- sinking ships (docs/ARCHITECTURE.md, "Sinking ships")
+
+test("an item tagged sinking: its own tag first, its placement and its ship are checked on arrival", () => {
+  assert.equal(NEWS_TAGS[0], "sinking");
+  const sinking = cleanRow(row({
+    tags: ["accident", "sinking"], severity: 2, sinking: true, placement: "ship", located: "ship",
+    ship_id: "s:200000001", ship_name: "SILVER TESTWAVE", ship_ts: 1764599950, place: "SILVER TESTWAVE",
+  }))!;
+  assert.deepEqual(sinking.tags, ["sinking", "accident"]);
+  assert.equal(sinking.sinking, true);
+  assert.equal(sinking.placement, "ship");
+  assert.equal(sinking.located, "ship");
+  assert.equal(sinking.ship_id, "s:200000001");
+  assert.equal(sinking.ship_name, "SILVER TESTWAVE");
+  const plain = cleanRow(row())!;
+  assert.deepEqual([plain.sinking, plain.placement, plain.ship_id, plain.ship_name, plain.ship_ts], [false, null, null, null, null]);
+  assert.equal(cleanRow(row({ sinking: true, tags: ["sinking"], placement: "ship", ship_id: "s:123" }))!.ship_id, null);
+  assert.equal(cleanRow(row({ sinking: true, tags: ["sinking"], placement: "rumour" }))!.placement, null);
+  assert.equal(cleanRow(row({ sinking: true, tags: ["sinking"], placement: "headline", ship_id: "s:200000001" }))!.ship_id,
+    null, "a ship only with the ship placement");
+  // A sinking marker needs a position, not a severity.
+  assert.equal(cleanRow(row({ sinking: true, tags: ["sinking"], severity: 0, ping: true }))!.ping, true);
+  assert.equal(cleanRow(row({ sinking: true, tags: ["sinking"], lat: null, ping: true }))!.ping, false);
+  assert.deepEqual(tagButtons([["strike", "x", 1], ["sinking", "x", 2]]), [["sinking", "Sinking", 2], ["strike", "Strike", 1]],
+    "the Sinking chip comes first");
+});
+
+test("a sinking item says how its position was found", () => {
+  const base = { source: "Example Shipping Daily", lat: 45.8, lon: -6.2, place: "SILVER TESTWAVE" as string | null };
+  assert.equal(placeWords({ ...base, located: "ship", placement: "ship", ship_name: "SILVER TESTWAVE", ship_ts: 1000 }, 1120),
+    "Position: last known position of SILVER TESTWAVE, 2 min old");
+  assert.equal(placeWords({ ...base, located: "headline", placement: "headline", place: "Kiel Canal" }),
+    "Place named in the headline: Kiel Canal");
+  assert.equal(placeWords({ ...base, located: "headline", placement: "area", place: "Sea off Malta (approximate area)" }),
+    "Approximate sea area: Sea off Malta");
+  assert.equal(placeWords({ ...base, lat: null, lon: null, located: null, placement: "list", place: null }),
+    "In the list only: no position could be found");
+  assert.equal(placeWords({ ...base, located: "source", placement: "source", place: null, source: "Test alerts" }),
+    "Position given by Test alerts");
+  assert.equal(areaName("Sea off Cyprus (approximate area)"), "Sea off Cyprus");
+});
+
+test("sinking markers are checked on arrival", () => {
+  const good: NewsSink = [id(1), 45.8, -6.2, 2, "press", "Crew abandon ship as 'Silver Testwave' takes on water", "ship", "s:200000001"];
+  assert.deepEqual(cleanSinkings([good]), [good]);
+  assert.deepEqual(cleanSinkings(null), []);
+  assert.deepEqual(cleanSinkings([[id(2), "45", -6, 2, "press", "t", "area", null], ["n:bad", 1, 1, 2, "press", "t", "area", null],
+    [id(3), 95, 1, 2, "press", "t", "area", null]]), []);
+  const odd = cleanSinkings([[id(4), 1, 2, 0, "rumour", "", "nowhere", "s:200000001"]])[0]!;
+  assert.deepEqual(odd, [id(4), 1, 2, 2, "press", "Sinking ship", "headline", null]);
+  assert.equal(cleanSinkings([[id(5), 1, 2, 2, "press", "t", "ship", "p:000b01"]])[0]![7], null, "only a ship's id");
+  assert.equal(cleanSinkings([good, good]).length, 1);
+});
+
+test("the most serious block names the sinkings first, at most three, then the others: five in all", () => {
+  const sink = (n: number, published: number): Record<string, unknown> =>
+    row({ id: id(n), tags: ["sinking", "accident"], sinking: true, placement: "headline", severity: 2, published });
+  const rows = cleanRows([
+    row({ id: id(1), severity: 3, published: 500 }),
+    sink(2, 100), sink(3, 300), sink(4, 200), sink(5, 400),
+    row({ id: id(6), severity: 2, published: 900 }),
+    row({ id: id(7), severity: 3, published: 50 }),
+    { ...sink(8, 999), lat: null, lon: null, placement: "list" },   // not on the map
+  ]);
+  assert.deepEqual(topRows(rows).map((one) => one.id), [id(5), id(3), id(4), id(1), id(7)]);
+  assert.equal(TOP_SINKINGS_AT_MOST, 3);
+});
+
+test("sinking markers gather on their own, the newest on top", () => {
+  const sinks: NewsSink[] = [
+    [id(1), 45.80, -6.20, 2, "press", "newest", "ship", "s:200000001"],
+    [id(2), 45.81, -6.21, 2, "press", "older, a stone's throw away", "headline", null],
+    [id(3), 35.8, 14.8, 2, "press", "far off", "area", null],
+  ];
+  const world = sinkSpotsOf(sinks, 2);
+  assert.deepEqual(world.map((spot) => spot.ids), [[id(1), id(2)], [id(3)]]);
+  assert.equal(world[0]!.placement, "ship");
+  assert.equal(sinkSpotsOf(sinks, 14).length, 3, "apart when zoomed in");
+  assert.notEqual(sinkKey(world), sinkKey(sinkSpotsOf(sinks, 14)));
+  // The ring takes four seconds, not the circles' 2.4.
+  assert.equal(SINK_PERIOD_MS, 4000);
+  assert.deepEqual(sinkPingAt(0), { grow: 0, alpha: 1 });
+  assert.deepEqual(sinkPingAt(SINK_PERIOD_MS), sinkPingAt(0));
+  assert.ok(sinkPingAt(1000).grow < pingAt(1000).grow, "slower than a circle's");
+  assert.ok(SINK_PERIOD_MS > PING_PERIOD_MS);
 });

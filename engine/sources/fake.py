@@ -9,6 +9,15 @@ The same --seed, stepped at the same times, gives exactly the same fleet.
 The view is ignored (the whole made-up world is always sent); the followed
 object reports every two seconds, as a followed object will with real feeds.
 
+Besides the random craft, a few fixed ones are always there, for the search
+and the sinking-ship news to find (docs/ARCHITECTURE.md, "Search", "--source
+fake"); and one plane is there only once the search has looked it up. Every
+one of them is made up: MMSI numbers starting 200 are given to no country,
+the IMO numbers start with 1 (real ships carry numbers starting with 9 or 8),
+no country's registrations start "QX-", the addresses 000b00 to 000bff are
+given to nobody and Borealis Air does not exist. The random craft never take
+their ids, numbers or callsigns.
+
 Layout of this file: geometry, the places, the two fleets, the source.
 """
 
@@ -23,10 +32,12 @@ from ..protocol import KIND_PLANE, KIND_SHIP, PLANE_CLASSES
 from ..world import World
 from .base import Source
 
-SHIP_COUNT = 3000
-PLANE_COUNT = 1500
+SHIP_COUNT = 3000       # in all, the fixed ships included
+PLANE_COUNT = 1500      # in all, the fixed planes included (the hidden one not)
 STEP_SECONDS = 0.25
 FOLLOW_SECONDS = 2.0
+FOUND_KEEP_SECONDS = 120.0   # a plane found by the search's lookup stays this long (longer while followed)
+LOOKUP_SECONDS = 0.3         # the pretended time a lookup takes
 
 # ---------------------------------------------------------------- geometry
 
@@ -242,6 +253,7 @@ class Craft:
     reported_at: float = 0.0
     next_report: float = 0.0
     trail_seeded: bool = False
+    loops: bool = False             # goes round its track for ever (the fixed planes)
 
 
 def _pick(rng: random.Random, weighted: dict):
@@ -275,8 +287,19 @@ class Fleet:
         self.crafts: dict[str, Craft] = {}
         self.followed: str | None = None
         self._started = False
-        for _ in range(self.count):
+        fixed = self.fixed()
+        for _ in range(self.count - len(fixed)):
             self._add(self.spawn(_pick(self.rng, self.roles), now, fresh=False), now)
+        for craft in fixed:
+            self._add(craft, now)
+
+    def fixed(self) -> list[Craft]:
+        """The made-up craft that are always there (none by default)."""
+        return []
+
+    def reserved(self, candidate: str) -> bool:
+        """An id that only a fixed craft may have."""
+        return False
 
     def spawn(self, role: str, now: float, fresh: bool) -> Craft:
         """A new craft. `fresh` ones are just setting off; the others are met mid-trip."""
@@ -298,7 +321,7 @@ class Fleet:
     def new_id(self, make) -> str:
         while True:
             candidate = self.prefix + make()
-            if candidate not in self.crafts:
+            if candidate not in self.crafts and not self.reserved(candidate):
                 return candidate
 
     def follow(self, object_id: str | None) -> None:
@@ -311,6 +334,14 @@ class Fleet:
         """Everything that reports by `now`: (ITEMs, ids that are gone)."""
         items, gone = [], []
         for craft in list(self.crafts.values()):
+            if craft.role == "found":
+                # A plane the search looked up: kept a while, and while it is followed.
+                if craft.id == self.followed:
+                    craft.leaves_at = max(craft.leaves_at, now + FOUND_KEEP_SECONDS)
+                if now >= craft.leaves_at:
+                    gone.append(craft.id)
+                    del self.crafts[craft.id]
+                    continue
             if craft.next_report > now:
                 continue
             if not self._advance(craft, now):
@@ -337,7 +368,9 @@ class Fleet:
         if craft.track is None:
             return now < craft.leaves_at
         craft.dist += craft.speed * (now - craft.reported_at) / 3600
-        if craft.dist >= craft.track.length:
+        if craft.loops:
+            craft.dist %= craft.track.length
+        elif craft.dist >= craft.track.length:
             if not craft.returns:
                 return False
             craft.track, craft.dist = craft.track.reversed(), 0.0
@@ -469,6 +502,19 @@ class ShipFleet(Fleet):
         craft.leaves_at = now + hours * 3600
         return craft
 
+    def fixed(self) -> list[Craft]:
+        """The four made-up ships of the search's tests. They stay where they are."""
+        ships = []
+        for mmsi, name, cls, kind_of_ship, imo, callsign, flag, length, lat, lon, status, heading in FIXED_SHIPS:
+            facts = {"type": kind_of_ship, "flag": flag, "mmsi": mmsi, "callsign": callsign,
+                     "beam": round(length / 6.5), "draught": max(1.5, length / 22),
+                     "destination": "TEST AREA", "status": status}
+            if imo:
+                facts["imo"] = imo
+            ships.append(Craft(id=f"{self.prefix}{mmsi}", cls=cls, name=name, size=length, role="fixed",
+                               interval=(30, 120), facts=facts, lat=lat, lon=lon, heading=heading))
+        return ships
+
     def _new_ship(self, role: str, cls: int, destination: str, status: str) -> Craft:
         rng = self.rng
         country, mid, call_prefix = rng.choice(FLAGS)
@@ -487,7 +533,8 @@ class ShipFleet(Fleet):
             "destination": destination.upper(), "status": status,
         }
         if cls in (0, 1, 2, 3):  # only larger ships carry an IMO number
-            digits = f"9{rng.randrange(10 ** 5):05d}"
+            # Starting with 1: real ships carry numbers starting with 9 (or 8).
+            digits = f"1{rng.randrange(10 ** 5):05d}"
             check = sum(int(d) * weight for d, weight in zip(digits, range(7, 1, -1))) % 10
             facts["imo"] = digits + str(check)
         # Fast ferries report often; everything else is as sparse as real feeds.
@@ -522,6 +569,19 @@ class ShipFleet(Fleet):
         return rows
 
 
+# The fixed ships: MMSI, name, class, type, IMO or "", call sign, flag, length,
+# lat, lon, status, heading. All made up (see the top of this file).
+FIXED_SHIPS = (
+    ("200000001", "SILVER TESTWAVE", 1, "General cargo ship", "1111117", "QX7TW", "Malta", 120,
+     45.80, -6.20, "Not under command", 250.0),
+    ("200000002", "NORTHERN TESTER", 2, "Crude oil tanker", "1234567", "QX2NT", "Norway", 250,
+     1.20, 103.90, "At anchor", 40.0),
+    ("200000003", "TESTWAVE PILOT", 5, "Pilot vessel", "", "QX3TP", "Finland", 22,
+     60.15, 24.95, "Moored", 180.0),
+    ("200000004", "ST. TEST-ÉCLAIR", 3, "Passenger ferry", "1000007", "QX4SE", "Greece", 140,
+     37.94, 23.63, "Moored", 95.0),
+)
+
 # Aircraft: (type code, full name, wingspan in metres).
 _SHORT_HAUL = [("A320", "Airbus A320-200", 35.8), ("A20N", "Airbus A320neo", 35.8),
                ("A321", "Airbus A321-200", 35.8), ("B738", "Boeing 737-800", 35.8),
@@ -545,6 +605,20 @@ _AIRLINES = [("BRL", "Borealis Air"), ("MDN", "Meridian Airways"), ("AUP", "Auro
              ("ZPH", "Zephyr Air"), ("NVA", "Nova Atlantic"), ("PLC", "Pelican Global")]
 _REGISTRATIONS = ["G-XXXX", "D-AXXX", "N###XX", "F-GXXX", "PH-XXX", "VH-XXX", "C-GXXX",
                   "JA###X", "B-####", "A6-XXX", "9V-XXX", "OH-XXX"]
+
+# The fixed planes, and the one that is there only once the search has looked
+# it up: address, callsign, registration, class, type code, type, wingspan,
+# operator, feet, knots, and the middle of the small circle it flies round.
+FIXED_PLANES = (
+    ("000b01", "BRL204", "QX-TBA", 1, "A20N", "Airbus A320neo", 35.8, "Borealis Air", 12000, 250,
+     60.30, 24.90),
+    ("000b02", "QXTBB", "QX-TBB", 5, "GLF6", "Gulfstream G650", 30.4, "Charter operator", 9000, 220,
+     51.47, -0.45),
+)
+HIDDEN_PLANE = ("000b09", "BRL9001", "QX-FAR", 1, "B789", "Boeing 787-9", 60.1, "Borealis Air", 39000,
+                480, -30.0, -20.0)
+_RESERVED_CALLSIGNS = frozenset(("BRL204", "BRL9001"))
+CIRCLE_NM = 2.0             # how far from its middle a fixed plane flies
 
 # Squawk codes use the digits 0 to 7 only.
 _OCTAL = str.maketrans("89", "01")
@@ -601,6 +675,8 @@ class PlaneFleet(Fleet):
                 code, model, span = rng.choice(_SHORT_HAUL if short else _LONG_HAUL)
                 airline, operator = rng.choice(_AIRLINES)
                 cls, callsign = 1, f"{airline}{rng.randrange(1, 9999)}"
+                while callsign in _RESERVED_CALLSIGNS:     # those are the fixed planes'
+                    callsign = f"{airline}{rng.randrange(1, 9999)}"
                 cruise = (rng.uniform(380, 500), rng.randrange(30000, 42000, 1000), climb_nm)
         facts = {
             "callsign": callsign, "registration": registration, "type": f"{model} ({code})",
@@ -614,9 +690,41 @@ class PlaneFleet(Fleet):
                      track=track, cruise=cruise,
                      dist=0.0 if fresh else rng.uniform(0, track.length))
 
+    def reserved(self, candidate: str) -> bool:
+        return candidate.startswith("p:000b")       # 000b00 to 000bff: the fixed planes'
+
+    def fixed(self) -> list[Craft]:
+        return [self._fixed_plane(plane, "fixed") for plane in FIXED_PLANES]
+
+    def _fixed_plane(self, plane: tuple, role: str) -> Craft:
+        address, callsign, registration, cls, code, model, span, operator, feet, knots, lat, lon = plane
+        middle = (lat, lon)
+        ring = [move(middle, bearing_deg, CIRCLE_NM) for bearing_deg in range(0, 360, 30)]
+        facts = {
+            "callsign": callsign, "registration": registration, "type": f"{model} ({code})",
+            "operator": operator, "origin": "Test flight (made-up)", "destination": "Holding over the test area",
+            "squawk": "1200" if cls == 5 else "2000", "wind": 0.0, "drift": 0.0,
+        }
+        return Craft(id=f"{self.prefix}{address}", cls=cls, name=callsign, size=span, role=role,
+                     interval=(5, 15), facts=facts, track=Track(ring + ring[:1]), loops=True,
+                     cruise=(float(knots), float(feet), 0.0))
+
+    def reveal(self, now: float) -> Craft:
+        """The hidden plane, put in the fleet (or kept longer) because the search looked it up."""
+        craft = self.crafts.get(f"{self.prefix}{HIDDEN_PLANE[0]}")
+        if craft is None:
+            craft = self._fixed_plane(HIDDEN_PLANE, "found")
+            self._add(craft, now)
+        craft.leaves_at = now + FOUND_KEEP_SECONDS
+        return craft
+
     def place(self, craft: Craft) -> None:
         craft.lat, craft.lon, craft.course = craft.track.at(craft.dist)
         craft.heading = (craft.course + craft.facts["drift"]) % 360
+        if craft.role in ("fixed", "found"):
+            # Round and round its small circle, level.
+            craft.speed, craft.alt, craft.vertical_rate = craft.cruise[0], craft.cruise[1], 0
+            return
         cruise_kn, cruise_ft, climb_nm = craft.cruise
         remaining = craft.track.length - craft.dist
         # 0 on the ground, 1 at cruise: climbs after take-off, descends before landing.
@@ -693,3 +801,35 @@ class FakeSource(Source):
             craft.trail_seeded = True
             self.world.seed_trail(object_id, self._fleet.history(craft, *_HISTORY[self._fleet.kind]))
         return self._fleet.fields(craft)
+
+    def facts(self, object_id: str) -> dict:
+        craft = self._fleet.crafts.get(object_id) if self._fleet else None
+        if craft is None:
+            return {}
+        names = ("imo", "callsign", "flag", "type") if self.kind == "ships" else (
+            "callsign", "registration", "type", "operator")
+        return {name: craft.facts[name] for name in names if craft.facts.get(name)}
+
+    @property
+    def offers_lookup(self) -> bool:
+        return self.kind == "planes"
+
+    async def lookup(self, by: str, value: str) -> list[str] | None:
+        """The made-up lookup: it knows the hidden plane only (by its callsign,
+        registration or address) and answers after a pretended moment."""
+        if self.kind != "planes" or self._fleet is None:
+            return None
+        await asyncio.sleep(LOOKUP_SECONDS)
+        fleet = self._fleet
+        if fleet is None:
+            return None                         # the layer went off meanwhile
+        address, callsign, registration = HIDDEN_PLANE[:3]
+        known = {"callsign": callsign, "registration": registration.replace("-", ""), "hex": address.upper()}
+        if by not in known or "".join(c for c in str(value).upper() if c.isalnum()) != known[by]:
+            return []
+        now = time.time()
+        craft = fleet.reveal(now)
+        if craft.id == fleet.followed:
+            craft.next_report = min(craft.next_report, now)
+        self.world.update(self.id, [fleet._item(craft)])
+        return [craft.id]

@@ -247,7 +247,8 @@ async def test_a_press_feed_gives_headline_source_time_and_place(service, fetche
         "source": "Example Shipping Daily", "source_id": "press-test", "also": [],
         "published": NOW - 600, "data_date": None, "tags": ["strike", "port"], "severity": 2,
         "lat": 51.95, "lon": 4.14, "place": "Port of Rotterdam", "located": "headline", "ping": True,
-        "link_site": "news.example.com"}
+        "link_site": "news.example.com", "sinking": False, "placement": None, "ship_id": None,
+        "ship_name": None, "ship_ts": None}
     assert first.full()["text"] is None and first.full()["credit"] == "Example Shipping Daily"
     assert first.full()["credit_link"] == "https://news.example.com/"
     assert first.link == "https://news.example.com/s/1?utm_source=x"       # held, never sent

@@ -132,7 +132,8 @@ async def test_nobody_is_asked_until_the_layer_is_on_and_everything_stops_when_i
     assert feed.asked == [START]                            # every request stops
     # None of it is given out while the layer is off ...
     assert b.store.listing() == off_listing()
-    assert b.store.message() == {"t": "news", "rev": 0, "total": 0, "pins": [], "oil": None}
+    assert b.store.message() == {"t": "news", "rev": 0, "total": 0, "pins": [], "oil": None,
+                                 "alerts": [], "sinkings": []}
     assert b.store.get(listing["items"][0]["id"]) is None
     assert b.store.link_of(listing["items"][0]["id"]) is None
     assert b.store.status()[0] | {"state": "off", "count": 0, "age": None} == b.store.status()[0]
@@ -311,7 +312,10 @@ async def test_the_earlier_telling_wins_even_when_it_arrives_second(bench):
     await b.settle()
     (item,) = b.store.listing()["items"]
     assert (item["source"], item["also"]) == ("Example Freight Wire", ["Example Shipping Daily"])
-    assert item["id"].startswith("n:press-two:") and item["link_site"] == "freight.example.org"
+    # The story keeps the id it was first held under (the contract: an id stays the same for as
+    # long as the item is held; REVIEWED: a new id flashed its alert a second time).
+    assert item["id"].startswith("n:press-one:") and item["link_site"] == "freight.example.org"
+    assert b.store.link_of(item["id"]).startswith("https://freight.example.org/")
 
 
 async def test_what_is_not_the_same_story_stays_apart(bench):
@@ -471,7 +475,7 @@ async def test_the_list_is_newest_first_and_the_filters_combine(bench):
     same_minute = [item["id"] for item in everything["items"][-2:]]
     assert same_minute == sorted(same_minute)               # ties by id
     assert everything["tags"] == [
-        ["strike", "Strike", 1], ["closure", "Closure", 0], ["port", "Port", 3],
+        ["sinking", "Sinking", 0], ["strike", "Strike", 1], ["closure", "Closure", 0], ["port", "Port", 3],
         ["chokepoint", "Canal or strait", 0], ["weather", "Weather and hazards", 1],
         ["security", "Conflict and security", 0], ["accident", "Accident", 0],
         ["oil", "Oil and fuel", 0], ["trade", "Rates and trade", 1], ["air", "Air cargo", 0],
@@ -502,7 +506,7 @@ async def test_the_message_carries_the_pins_and_never_the_list(bench):
     await b.store.start()
     await b.settle()
     message = b.store.message()
-    assert set(message) == {"t", "rev", "total", "pins", "oil"} and message["t"] == "news"
+    assert set(message) == {"t", "rev", "total", "pins", "oil", "alerts", "sinkings"} and message["t"] == "news"
     assert message["total"] == PINS_MAX + 30 and len(message["pins"]) == PINS_MAX
     assert message["rev"] == b.store.rev == b.store.listing()["rev"]
     first = message["pins"][0]

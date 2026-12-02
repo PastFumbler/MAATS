@@ -2,8 +2,10 @@
 
 The shapes are the contract's (docs/ARCHITECTURE.md, "News"): `row()` is one
 line of GET /api/news, `full()` the answer of GET /api/news/<id>, `pin()` one
-circle on the map. The address an item would open is held here and NEVER
-handed out: the window only learns the host name (`link_site`).
+circle on the map, `sink()` one sinking-ship marker, `alert()` one entry of
+the alerts ("Alerts", "Sinking ships"). The address an item would open is
+held here and NEVER handed out: the window only learns the host name
+(`link_site`).
 """
 
 import hashlib
@@ -13,8 +15,11 @@ import unicodedata
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+from .sinking import is_sinking
+
 # The fixed tags, in the fixed order: (id on the wire, label the window shows).
 TAGS = (
+    ("sinking", "Sinking"),
     ("strike", "Strike"), ("closure", "Closure"), ("port", "Port"),
     ("chokepoint", "Canal or strait"), ("weather", "Weather and hazards"),
     ("security", "Conflict and security"), ("accident", "Accident"),
@@ -28,7 +33,11 @@ TAG_IDS = tuple(tag for tag, _label in TAGS)
 DISRUPTION_TAGS = frozenset(("strike", "accident", "security", "weather", "closure"))
 
 KINDS = ("press", "alert", "chokepoint")
-LOCATED = ("source", "fixed", "headline")
+LOCATED = ("source", "fixed", "headline", "ship")
+# Where a sinking item stands, best first ("Sinking ships", "placement").
+PLACEMENTS = ("source", "ship", "headline", "area", "list")
+SINKING_SEVERITY = 2            # a sinking has happened: at least a warning
+OFFICIAL_TEXT_LOOKED_AT = 500   # characters of an official text the sinking words are looked for in
 
 TITLE_MAX = 300                 # characters of a title
 PIN_TITLE_MAX = 120             # ... of the title that rides along with a pin
@@ -137,6 +146,21 @@ class NewsItem:
     also: list[str] = field(default_factory=list)
     leaves: float | None = None     # when it is dropped at the latest (Unix seconds)
     id: str = ""
+    # Sinking ships ("Sinking ships"): set by the store, None for any other item.
+    placement: str | None = None    # source | ship | headline | area | list
+    ship_id: str | None = None
+    ship_name: str | None = None
+    ship_ts: float | None = None
+    # Alerts ("Alerts"): set by the store when it takes the item in.
+    arrival: str = "fill"           # fill (in its source's first answer since switch-on) | new
+    seen: float | None = None       # when the store took it in (Unix seconds)
+    # The place it was given when made (a ship placement changes `place`):
+    # what tells two tellings of a story apart in the store.
+    spot: str | None = None
+    # ... and where that place is (only a place named in the headline): a ship
+    # of the name named is pinned only if it is near it (store._ship_named).
+    spot_lat: float | None = None
+    spot_lon: float | None = None
 
     def __post_init__(self):
         self.title = clean_line(self.title, TITLE_MAX)
@@ -153,16 +177,38 @@ class NewsItem:
             self.text = None        # ALWAYS: a publisher's words never travel
         elif self.text is not None:
             self.text = clean_text(self.text, TEXT_MAX) or None
+        # A ship sinking: by the words of a press headline (topics.tags_of), or
+        # of an official item's title and the start of its text.
+        if self.kind == "alert" and "sinking" not in self.tags and is_sinking(
+                self.title, (self.text or "")[:OFFICIAL_TEXT_LOOKED_AT], official=True):
+            self.tags = ordered_tags([*self.tags, "sinking"])
+        if "sinking" in self.tags:
+            if self.kind == "press" and "accident" not in self.tags and "security" not in self.tags:
+                self.tags = ordered_tags([*self.tags, "accident"])
+            self.severity = max(self.severity, SINKING_SEVERITY)
         self.credit = clean_line(self.credit, 400)
         if not (isinstance(self.credit_link, str) and self.credit_link.startswith("https://")):
             self.credit_link = None
         if not self.id:
             self.id = make_id(self.source_id, self.key)
+        if self.spot is None:
+            self.spot = self.place
+        if self.spot_lat is None and self.located == "headline":
+            self.spot_lat, self.spot_lon = self.lat, self.lon
+
+    @property
+    def sinking(self) -> bool:
+        return "sinking" in self.tags
 
     @property
     def ping(self) -> bool:
-        """On the map as a pinging circle: it has a position AND is a disruption."""
-        if self.lat is None or self.lon is None or self.severity < 1:
+        """On the map: it has a position AND is a disruption (a pinging
+        circle), or it is about a ship sinking (a sinking marker)."""
+        if self.lat is None or self.lon is None:
+            return False
+        if self.sinking:
+            return True
+        if self.severity < 1:
             return False
         if self.kind == "alert":
             return True
@@ -185,6 +231,8 @@ class NewsItem:
             "tags": list(self.tags), "severity": self.severity,
             "lat": self.lat, "lon": self.lon, "place": self.place, "located": self.located,
             "ping": self.ping, "link_site": self.link_site,
+            "sinking": self.sinking, "placement": self.placement, "ship_id": self.ship_id,
+            "ship_name": self.ship_name, "ship_ts": self.ship_ts,
         }
 
     def full(self) -> dict:
@@ -194,6 +242,17 @@ class NewsItem:
     def pin(self) -> list:
         return [self.id, self.lat, self.lon, self.severity, self.kind,
                 _cut(self.title, PIN_TITLE_MAX)]
+
+    def sink(self) -> list:
+        """One SINK of the "news" message: a sinking-ship marker."""
+        return [self.id, self.lat, self.lon, self.severity, self.kind,
+                _cut(self.title, PIN_TITLE_MAX), self.placement,
+                self.ship_id if self.placement == "ship" else None]
+
+    def alert(self) -> list:
+        """One ALERT of the "news" message."""
+        return [self.id, self.severity, self.kind, _cut(self.title, PIN_TITLE_MAX), self.source,
+                self.published, self.seen, self.sinking, self.lat, self.lon]
 
     def inside(self, bbox) -> bool:
         """Is its position inside (west, south, east, north)? West greater than

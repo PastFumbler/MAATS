@@ -3,8 +3,9 @@
 Besides the feeds of ships and planes it holds the camera store
 (engine/cameras, layer "cameras"), the weather readout (weather.py, layer
 "weather"), the news (engine/news, layer "news"), the market figures
-(engine/markets, layer "markets") and the photo look-up for the details
-panel (photos.py). The user's own keys (keys.py) never leave it.
+(engine/markets, layer "markets"), the photo look-up for the details
+panel (photos.py) and the search of the top strip (search.py). The user's
+own keys (keys.py) never leave it.
 
 See docs/ARCHITECTURE.md for every route and message. One Engine object holds
 all the state; `serve` runs it on a socket until told to stop.
@@ -31,6 +32,7 @@ from .config import WINDOW_DIST, Settings, data_home
 from .keys import Keys, load_keys
 from .markets import make_markets
 from .news import make_news
+from .news.fake import TEST_KINDS as NEWS_TEST_KINDS
 from .news.model import ID_PATTERN as NEWS_ID, TAG_IDS as NEWS_TAGS
 from .packs import file_response, list_packs
 from .photos import NOT_FOUND, make_photos
@@ -38,6 +40,7 @@ from .policy import page_policy
 from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_KIND, I_LAT, I_LON, I_NAME, I_SPEED,
                        I_TS, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
                        PROTOCOL_VERSION)
+from .search import LIMIT_DEFAULT, LIMIT_MAX, Q_MAX, Search
 from .sources import make_sources
 from .weather import make_weather
 from .world import World
@@ -116,6 +119,8 @@ class Engine:
         # News that affects cargo: held in memory only, asked for only while its layer is on.
         self.news = make_news(source, switched_off=self.settings.values["news_off"])
         self.news.on_change = self._news_changed
+        self.news.world = self.world                 # a sinking ship's news is placed at the ship
+        self.source_choice = source
         self._news_sent = 0.0                        # when the "news" message last went out
         self._news_waiting = False                   # one is due as soon as the 5 seconds are over
         # Market figures for the bottom ribbon: in memory only, asked for only
@@ -131,6 +136,8 @@ class Engine:
         # What opens an address in the PC's own browser (the tests put their own here).
         self.open_in_browser = webbrowser.open
         self.layers = {layer: False for layer in LAYERS}
+        # The search of the top strip: what the world holds, and one plane looked up remotely.
+        self.search = Search(self.world, self.sources, self.layers)
         self._tasks: set[asyncio.Task] = set()       # small jobs started from callbacks
         # Each connected window, with its connection so that a hung one can be cut.
         self._clients: dict[web.WebSocketResponse, asyncio.BaseTransport | None] = {}
@@ -160,9 +167,14 @@ class Engine:
             web.get("/api/news", self._get_news),
             web.get("/api/news/{id}", self._get_news_item),
             web.get("/api/markets", self._get_markets),
+            web.get("/api/search", self._get_search),
             web.get("/packs/{path:.*}", self._pack_file),
             web.get("/ws", self._websocket),
         ])
+        if self.source_choice == "fake":
+            # Made-up news that arrives now, for the tests of the alerts. With
+            # any other source this route does not exist.
+            app.add_routes([web.post("/api/test/news", self._post_test_news)])
         app.cleanup_ctx.append(self._lifetime)
         app.on_shutdown.append(self._close_down)
         return app
@@ -185,6 +197,7 @@ class Engine:
         await self.news.stop()
         await self.markets.stop()
         await self.photos.stop()
+        await self.search.close()
         tasks = list(self._tasks) + list(self._describing.values())
         for task in tasks:
             task.cancel()
@@ -357,6 +370,9 @@ class Engine:
                 await source.stop()
                 # Queues a "gone" for everything the feed had brought in.
                 self.world.drop_source(source.id)
+        if layer == "ships":
+            # A sinking ship's news follows the ship (or keeps its last known position).
+            self.news.ships_changed()
 
     async def _put_settings(self, request: web.Request) -> web.Response:
         patch = await self._json_object(request)
@@ -597,6 +613,27 @@ class Engine:
     async def _get_weather(self, request: web.Request) -> web.Response:
         return self._reply(self.weather.reading())
 
+    # -------------------------------------------------------------- search
+
+    async def _get_search(self, request: web.Request) -> web.Response:
+        """Find a ship or a plane held now (docs/ARCHITECTURE.md, "Search")."""
+        query = request.query
+        q = query.get("q")
+        limit, remote = LIMIT_DEFAULT, False
+        problem = q is None or len(q) > Q_MAX
+        if "limit" in query:
+            raw = query["limit"]
+            problem = problem or not (raw.isascii() and raw.isdigit() and 1 <= int(raw) <= LIMIT_MAX)
+            limit = int(raw) if not problem else limit
+        if "remote" in query:
+            problem = problem or query["remote"] not in ("0", "1")
+            remote = query.get("remote") == "1"
+        if problem:
+            return web.json_response(
+                {"error": f"wanted: q=<text of at most {Q_MAX} characters>, and optionally "
+                          f"limit=1 to {LIMIT_MAX} and remote=1"}, status=400)
+        return self._reply(await self.search.answer(q, limit, remote))
+
     # ---------------------------------------------------------------- news
 
     async def _get_news(self, request: web.Request) -> web.Response:
@@ -653,6 +690,18 @@ class Engine:
             log.exception("could not open the browser for news item %s", news_id)
             return web.json_response({"error": "the browser could not be opened"}, status=500)
         return web.Response(status=204)
+
+    async def _post_test_news(self, request: web.Request) -> web.Response:
+        """--source fake only: made-up items that arrive now ("Alerts")."""
+        body = await self._json_object(request)
+        kinds = body.get("add")
+        if (set(body) != {"add"} or not isinstance(kinds, list) or not 1 <= len(kinds) <= 5
+                or not all(isinstance(kind, str) and kind in NEWS_TEST_KINDS for kind in kinds)):
+            return web.json_response(
+                {"error": f'wanted: {{"add": [1 to 5 of {", ".join(NEWS_TEST_KINDS)}]}}'}, status=400)
+        if not self.layers["news"]:
+            return web.json_response({"error": "the News layer is off"}, status=409)
+        return self._reply({"ids": self.news.add_test(kinds)})
 
     def _news_changed(self) -> None:
         """The news store's on_change: tell the windows, but at most every 5 seconds."""

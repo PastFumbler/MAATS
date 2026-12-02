@@ -73,6 +73,24 @@ class Source(ABC):
         after describe(); it must not fetch anything. Default: nothing."""
         return {}
 
+    def facts(self, object_id: str) -> dict:
+        """What this feed already holds about one object, for the search
+        (engine/search.py), without fetching anything: any of "imo",
+        "callsign", "flag", "type" (ships) or "callsign", "registration",
+        "type", "operator" (planes), each a plain string. Default: nothing."""
+        return {}
+
+    # A plane source that can look one aircraft up anywhere sets this and
+    # overrides lookup(). The search's rules (spacing, keeping, waiting) are
+    # in engine/search.py, not here.
+    offers_lookup = False
+
+    async def lookup(self, by: str, value: str) -> list[str] | None:
+        """Look one aircraft up by "callsign", "registration" or "hex" and put
+        what is found into the world. The ids put there (empty when none), or
+        None when the service failed. Default: not offered."""
+        return None
+
     def set_view(self, bbox: tuple[float, float, float, float], zoom: float,
                  centre: tuple[float, float] | None = None) -> None:
         """The map view changed (at most twice a second). Override to react at

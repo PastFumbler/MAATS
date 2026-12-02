@@ -5,8 +5,9 @@ import { api } from "./api";
 import { bus } from "./bus";
 import { syncClock } from "./clock";
 import { cleanFigures } from "./marketlogic";
+import { cleanAlerts, cleanSinkings } from "./newslogic";
 import { PROTOCOL_VERSION } from "./protocol";
-import type { FromEngine, Item, Layers, Settings, State, ToEngine } from "./protocol";
+import type { FromEngine, Item, Layers, NewsBrief, Settings, State, ToEngine } from "./protocol";
 
 /** Where reports go. */
 export interface FleetSink {
@@ -72,7 +73,7 @@ export function startNet(fleet: FleetSink): Promise<void> {
 }
 
 /** What the news shows while its layer is off: nothing. */
-const NO_NEWS = { rev: 0, total: 0, pins: [], oil: null };
+const NO_NEWS: NewsBrief = { rev: 0, total: 0, pins: [], oil: null, alerts: [], sinkings: [] };
 
 /** Tells the ribbon what the engine holds; `rev` 0 and no figures while the layer is off. */
 function publishMarkets(rev: number, figures: unknown): void {
@@ -244,7 +245,11 @@ function receive(message: FromEngine, fleet: FleetSink): void {
       const pins = Array.isArray(message.pins) ? message.pins : [];
       // A message still on its way when the layer was switched off must not bring the circles back.
       const off = state !== undefined && state.layers.news !== true;
-      bus.emit("news", off ? { ...NO_NEWS } : { rev: message.rev, total: message.total, pins, oil: message.oil ?? null });
+      // The alerts and the sinking markers are checked here, once; an engine that sends none sends empty lists.
+      bus.emit("news", off ? { ...NO_NEWS } : {
+        rev: message.rev, total: message.total, pins, oil: message.oil ?? null,
+        alerts: cleanAlerts(message.alerts), sinkings: cleanSinkings(message.sinkings),
+      });
       break;
     }
     case "markets":

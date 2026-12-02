@@ -10,6 +10,17 @@ the counter `rev`, the pins and the filters.
     store.message()                       # the body of the websocket message "news"
     store.status()                        # one entry per source for the `sources` list
     await store.stop()                    # the layer was switched off
+    store.world = world                   # the ships held, for placing a sinking at its ship
+    store.ships_changed()                 # the Ships layer was switched: place sinkings again now
+
+Every item taken in is marked: "fill" when it came in its source's first
+answer since that source was started, else "new", with the moment (`seen`).
+A new item that is serious, or about a ship sinking, is an alert for ten
+minutes (docs/ARCHITECTURE.md, "Alerts"). An item about a ship sinking is
+placed by the best of: its official position, the ship it names (when the
+world holds exactly one ship of that name; kept up every 15 seconds), the
+place its headline names, the approximate sea area it names, or nowhere
+("Sinking ships").
 
 Nothing is fetched until start(), and every request stops with stop(). What
 is held stays in memory across stop() and start(), and so does each source's
@@ -19,13 +30,17 @@ nothing is given out. NOTHING HERE IS EVER WRITTEN TO DISK.
 
 import asyncio
 import logging
+import math
 import re
 import time
 
 from ..cameras.base import Busy, SourceError
+from ..protocol import I_KIND, I_LAT, I_LON, I_NAME, I_TS, KIND_SHIP
 from .base import NewsSource, link_allowed
 from .fetch import Fetcher
 from .model import CEILING, PINS_MAX, TAGS, NewsItem
+from .places import is_area
+from .sinking import ship_names
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +64,24 @@ OWN_MIN_WORDS = 4
 OWN_SECONDS = 12 * 3600.0
 ALSO_MAX = 6                        # other publishers named beside one story, at most
 IDLE_SECONDS = 30.0                 # the loop looks round at least this often
+# Alerts (docs/ARCHITECTURE.md, "Alerts").
+ALERT_SEVERITY = 2                  # severity 2 and 3 alert; so does every sinking
+ALERT_SECONDS = 10 * 60.0           # an alert stays in the message this long after it arrived
+ALERT_STALE_SECONDS = 3 * 3600.0    # published longer than this before it arrived: no alert
+ALERTS_MAX = 20
+SINKINGS_MAX = 50
+# Sinking ships: the ship placement is worked out again this often, and
+# counts as moved past this distance.
+SHIP_PLACE_SECONDS = 15.0
+SHIP_MOVED_KM = 1.0
+# A ship held is taken for the one a headline names only near the place the
+# headline names: within this for a one-word name (and never without a place),
+# within this for a longer one (_ship_named).
+ONE_WORD_NAME_KM = 500.0
+NAMED_SHIP_KM = 1000.0
+# Just after the Ships layer is switched, the ships come in over a few
+# seconds: the placements are looked at every second for this long.
+SHIP_QUICK_SECONDS = 10.0
 
 _TOKEN = re.compile(r"[a-z0-9]+")
 _NUMBER = re.compile(r"[0-9]+")
@@ -104,7 +137,7 @@ def off_listing() -> dict:
     return {"on": False, "rev": 0, "total": 0, "items": [], "tags": empty_tags(), "oil": None}
 
 
-OFF_MESSAGE = {"t": "news", "rev": 0, "total": 0, "pins": [], "oil": None}
+OFF_MESSAGE = {"t": "news", "rev": 0, "total": 0, "pins": [], "oil": None, "alerts": [], "sinkings": []}
 
 
 def note_failure(source, error, now: float) -> float:
@@ -147,6 +180,12 @@ class NewsStore:
         self.rev = 0
         self.merged = 0                 # stories found in a second feed and folded in (for the report)
         self.on_change = None
+        self.world = None               # the engine's world: the ships a sinking may be placed at
+        self._ship_task: asyncio.Task | None = None
+        self._ship_poke = asyncio.Event()
+        self._quick_until = float("-inf")       # look every second until then (ships_changed)
+        self._names_at = float("-inf")
+        self._names: dict[str, list[str]] = {}   # normalised ship name -> ids held
 
     # --------------------------------------------------------------- outside
 
@@ -163,16 +202,21 @@ class NewsStore:
         now = self._clock()
         for source in self.sources:
             self._rest(source, now)
+            source.filled = False       # its next answer is the fill again
         self._expire(now)
+        self._place_all()
         self.fetcher.join(self)
         self.rev += 1                   # from nothing to what is held: a change a window can see
         self._task = asyncio.create_task(self._run())
+        self._ship_task = asyncio.create_task(self._keep_ships_placed())
 
     async def stop(self) -> None:
         task, self._task = self._task, None
-        if task is not None:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+        ship_task, self._ship_task = self._ship_task, None
+        for running in (task, ship_task):
+            if running is not None:
+                running.cancel()
+                await asyncio.gather(running, return_exceptions=True)
         # The connections close unless the market figures are still using the queue.
         await self.fetcher.leave(self)
         for source in self.sources:
@@ -189,6 +233,7 @@ class NewsStore:
                 source.state, source.detail = "off", ""
             elif self.running and source.state == "off":
                 self._rest(source, self._clock())
+                source.filled = False
         if self.running:
             self._changed()
             self._poke.set()
@@ -269,10 +314,34 @@ class NewsStore:
 
     def message(self) -> dict:
         if not self.running:
-            return dict(OFF_MESSAGE)
+            return {**OFF_MESSAGE, "alerts": [], "sinkings": []}
         held = self._sorted()
-        pins = [item.pin() for item in held if item.ping][:PINS_MAX]
-        return {"t": "news", "rev": self.rev, "total": len(held), "pins": pins, "oil": self.oil()}
+        pins = [item.pin() for item in held if item.ping and not item.sinking][:PINS_MAX]
+        sinkings = [item.sink() for item in held if item.sinking and item.lat is not None][:SINKINGS_MAX]
+        return {"t": "news", "rev": self.rev, "total": len(held), "pins": pins, "oil": self.oil(),
+                "alerts": [item.alert() for item in self.alerts()], "sinkings": sinkings}
+
+    def alerts(self) -> list[NewsItem]:
+        """The items that alert now: arrived NEW (not in a source's first
+        answer), serious or about a sinking, taken in within ALERT_SECONDS,
+        and published at most ALERT_STALE_SECONDS before they arrived.
+        Newest arrival first."""
+        if not self.running:
+            return []
+        now = self._clock()
+        chosen = [item for item in self._visible()
+                  if item.arrival == "new" and item.seen is not None
+                  and (item.severity >= ALERT_SEVERITY or item.sinking)
+                  and now - item.seen <= ALERT_SECONDS
+                  and item.seen - item.published <= ALERT_STALE_SECONDS]
+        chosen.sort(key=lambda item: (-item.seen, item.id))
+        return chosen[:ALERTS_MAX]
+
+    def ships_changed(self) -> None:
+        """The Ships layer was switched (or a test wants it now): place the sinkings again soon."""
+        self._names_at = float("-inf")
+        self._quick_until = time.monotonic() + SHIP_QUICK_SECONDS
+        self._ship_poke.set()
 
     # ---------------------------------------------------------------- inside
 
@@ -315,6 +384,129 @@ class NewsStore:
         if item is None or item.source_id in self._off:
             return None
         return item
+
+    # ---------------------------------------------------- arrival and placement
+
+    @staticmethod
+    def _mark(item: NewsItem, source: NewsSource, now: float) -> None:
+        """An item taken in for the first time: the fill, or new."""
+        item.arrival = "new" if source.filled else "fill"
+        item.seen = now
+
+    @staticmethod
+    def _carry(held: NewsItem, item: NewsItem) -> None:
+        """An item already held comes again (changed, or told earlier by
+        another): it keeps its arrival mark, and a ship placement it had."""
+        item.arrival, item.seen = held.arrival, held.seen
+        if (item.sinking and held.placement == "ship" and item.located != "source"
+                and (item.placement != "ship" or item.ship_id == held.ship_id)):
+            item.lat, item.lon, item.located, item.place = held.lat, held.lon, held.located, held.place
+            item.placement, item.ship_id = held.placement, held.ship_id
+            item.ship_name, item.ship_ts = held.ship_name, held.ship_ts
+
+    def _ship_index(self) -> dict[str, list[str]]:
+        """Normalised name -> ids of the ships the world holds (made at most once a second)."""
+        if self.world is None:
+            return {}
+        now = time.monotonic()
+        if now - self._names_at >= 1.0:
+            names: dict[str, list[str]] = {}
+            for object_id, item in list(self.world.items.items()):
+                if item[I_KIND] == KIND_SHIP and isinstance(item[I_NAME], str):
+                    key = _normalise(item[I_NAME])
+                    if key:
+                        names.setdefault(key, []).append(object_id)
+            self._names, self._names_at = names, now
+        return self._names
+
+    def _ship_named(self, title: str, spot: tuple[float, float] | None = None) -> list | None:
+        """The one ship held that the headline names, as its ITEM, or None
+        (no name, a name not held, a name two ships carry, or two names held).
+        The engine holds only some of the world's ships, so a name may be
+        another ship's (REVIEWED: "ferry Star sinks" was pinned to a tanker
+        STAR on another ocean). So a name of ONE word is taken only when the
+        headline also names a place (`spot`) and the ship is within
+        ONE_WORD_NAME_KM of it, and a longer name is not taken when the ship
+        is more than NAMED_SHIP_KM from the place the headline names."""
+        names = self._ship_index()
+        if not names:
+            return None
+        held = {}
+        for written in ship_names(title):
+            key = _normalise(written)
+            if names.get(key):
+                held[key] = (written, names[key])
+        if len(held) != 1:
+            return None
+        written, ids = next(iter(held.values()))
+        if len(ids) != 1:
+            return None
+        ship = self.world.items.get(ids[0])
+        if ship is None:
+            return None
+        one_word = len(written.split()) == 1
+        if spot is None:
+            return None if one_word else ship
+        apart = _km(spot[0], spot[1], ship[I_LAT], ship[I_LON])
+        return ship if apart <= (ONE_WORD_NAME_KM if one_word else NAMED_SHIP_KM) else None
+
+    def _place(self, item: NewsItem) -> bool:
+        """Work out where a sinking item stands. True when that changed in a
+        way a window should hear of (another placement, or the ship moved
+        more than SHIP_MOVED_KM)."""
+        if not item.sinking:
+            item.placement = item.ship_id = item.ship_name = item.ship_ts = None
+            return False
+        before = (item.placement, item.ship_id, item.lat, item.lon)
+        if item.located == "source":
+            item.placement, item.ship_id, item.ship_name, item.ship_ts = "source", None, None, None
+            return before[0] != "source"
+        spot = (item.spot_lat, item.spot_lon) if item.spot_lat is not None and item.spot_lon is not None else None
+        ship = self._ship_named(item.title, spot)
+        if ship is not None:
+            lat, lon = ship[I_LAT], ship[I_LON]
+            moved = (item.lat is None or item.placement != "ship" or item.ship_id != ship[0]
+                     or _km(item.lat, item.lon, lat, lon) > SHIP_MOVED_KM)
+            if moved:
+                item.lat, item.lon = lat, lon
+            item.located, item.place = "ship", ship[I_NAME]
+            item.placement, item.ship_id, item.ship_name, item.ship_ts = "ship", ship[0], ship[I_NAME], ship[I_TS]
+            return moved
+        if item.placement == "ship":
+            return False                # its LAST known position stays
+        if item.located == "headline" and item.lat is not None:
+            item.placement = "area" if is_area(item.place) else "headline"
+        else:
+            item.placement = "list"
+        item.ship_id = item.ship_name = item.ship_ts = None
+        return (item.placement, item.ship_id, item.lat, item.lon) != before
+
+    def _place_all(self) -> bool:
+        changed = False
+        for item in list(self._items.values()):
+            if item.sinking:
+                changed = self._place(item) or changed
+        return changed
+
+    async def _keep_ships_placed(self) -> None:
+        """Every SHIP_PLACE_SECONDS (or at once when poked): the ship
+        placements follow their ships, and a ship that turned up takes in
+        the items that name it."""
+        try:
+            while True:
+                self._ship_poke.clear()
+                quick = time.monotonic() < self._quick_until
+                try:
+                    async with asyncio.timeout(1.0 if quick else SHIP_PLACE_SECONDS):
+                        await self._ship_poke.wait()
+                except TimeoutError:
+                    pass
+                if self._place_all():
+                    self._changed()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("placing the sinking ships stopped")
 
     def _changed(self) -> None:
         self.rev += 1
@@ -378,6 +570,7 @@ class NewsStore:
         if items is not None:
             kept = [item for item in items if isinstance(item, NewsItem) and item.source_id == source.id]
             self._take(source, kept, now)
+        source.filled = True            # what it brings from now on arrived while the layer was on
         self._expire(now)
         changed = self._signature() != before
         if getattr(source, "oil_changed", False):
@@ -389,7 +582,8 @@ class NewsStore:
     def _signature(self) -> tuple:
         """Everything a window could see of the list, to tell whether an answer changed it."""
         return tuple((item.id, item.title, tuple(item.also), item.published, item.severity,
-                      item.lat, item.lon, item.text, item.link, tuple(item.tags), item.credit)
+                      item.lat, item.lon, item.text, item.link, tuple(item.tags), item.credit,
+                      item.placement)
                      for item in self._items.values())
 
     def _take(self, source: NewsSource, items: list[NewsItem], now: float) -> bool:
@@ -403,6 +597,11 @@ class NewsStore:
                 changed = True
             for item in items:
                 held = self._items.get(item.id)
+                self._place(item)
+                if held is None:
+                    self._mark(item, source, now)
+                else:
+                    self._carry(held, item)
                 if held is None or held.full() != item.full() or held.link != item.link:
                     self._items[item.id] = item
                     changed = True
@@ -419,6 +618,8 @@ class NewsStore:
                         # The publisher changed its headline: show it as it now stands.
                         fresh = item
                         fresh.id, fresh.also, fresh.published = holder.id, holder.also, holder.published
+                        self._place(fresh)
+                        self._carry(holder, fresh)
                         self._items[holder.id] = fresh
                         self._words[holder.id] = significant_words(fresh.title)
                         changed = True
@@ -429,7 +630,9 @@ class NewsStore:
                 continue
             words = significant_words(item.title)
             twin = self._twin(item, words)
+            self._place(item)
             if twin is None:
+                self._mark(item, source, now)
                 self._add(item, words)
             elif twin.published <= item.published:
                 # Told before (mostly by another publisher): that telling stays, this name is added.
@@ -442,6 +645,11 @@ class NewsStore:
                 # This telling is the earlier one: it takes the other's place.
                 item.also = [name for name in [twin.source, *twin.also]
                              if name != item.source][:ALSO_MAX]
+                item.arrival, item.seen = twin.arrival, twin.seen     # the same story: no second alert
+                # ... and the same id: the windows know an alert, a selection and
+                # a pin by it (REVIEWED: a new id flashed the story a second time,
+                # and left a row in the banner pointing at an item no longer held).
+                item.id = twin.id
                 keys = [key for key, held_id in self._by_key.items() if held_id == twin.id]
                 self._drop(twin.id)
                 self._add(item, words)
@@ -460,11 +668,11 @@ class NewsStore:
             apart = abs(held.published - item.published)
             if apart > (OWN_SECONDS if own else MERGE_SECONDS):
                 continue
-            if item.place is not None and held.place is not None and item.place != held.place:
+            if item.spot is not None and held.spot is not None and item.spot != held.spot:
                 continue                # a walkout at one port is not the walkout at another
             if own and numbers_in(item.title) != numbers_in(held.title):
                 continue
-            same_place = item.place is not None and item.place == held.place
+            same_place = item.spot is not None and item.spot == held.spot
             if same_story(words, held_words, same_place, own):
                 return held
         return None
@@ -505,6 +713,20 @@ class NewsStore:
         while len(self._pushed_out) > 4000:
             self._pushed_out.pop(next(iter(self._pushed_out)))
         return True
+
+
+def _km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    a, b = math.radians(lat1), math.radians(lat2)
+    half = (math.sin((b - a) / 2) ** 2
+            + math.cos(a) * math.cos(b) * math.sin(math.radians(lon2 - lon1) / 2) ** 2)
+    return 12742.0 * math.asin(min(1.0, math.sqrt(half)))
+
+
+def _normalise(text) -> str:
+    # The search's own (engine/search.py), imported when first needed: the
+    # search imports the place list from this package.
+    from ..search import normalise
+    return normalise(text)
 
 
 def _minutes(seconds: float) -> str:

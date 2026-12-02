@@ -1004,6 +1004,16 @@ class OpenWaters(Source):
         await self._fetch_more(ship)
         return self._fields(ship)
 
+    def facts(self, object_id: str) -> dict:
+        """For the search: what the feed has sent about the ship, nothing fetched."""
+        mmsi = int(object_id[2:]) if object_id[:2] == "s:" and object_id[2:].isdigit() else None
+        ship = self._ships.get(mmsi)
+        if ship is None:
+            return {}
+        facts = {"imo": str(ship.imo) if ship.imo else None, "callsign": ship.callsign,
+                 "flag": ais.flag_of(ship.mmsi), "type": ais.ship_type_text(ship.type_no)}
+        return {key: value for key, value in facts.items() if value}
+
     def photo_hints(self, object_id: str) -> dict:
         """Where a photo of the ship may be found: the two Wikimedia Commons
         addresses in the service's own record of it (fetched by describe)."""

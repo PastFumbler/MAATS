@@ -1,10 +1,14 @@
-"""The made-up news of --source fake: twelve fixed items, seven of them on
-the map, and an oil price. Nobody is contacted.
+"""The made-up news of --source fake: seventeen fixed items, seven of them
+circles on the map and four sinking-ship markers, and an oil price. Nobody
+is contacted.
 
-The list is exactly the table in docs/ARCHITECTURE.md ("News", "--source
-fake"): complete the moment the layer is switched on, then unchanged (`rev`
-is 1 and stays 1). Ages are counted from the moment the engine started, so
-what a test sees does not depend on when it looks. Every address is on an
+The list is exactly the tables in docs/ARCHITECTURE.md ("News" and "Sinking
+ships", "--source fake"): complete the moment the layer is switched on, then
+unchanged (`rev` is 1 and stays 1) unless the test route POST /api/test/news
+makes an item arrive (`add_test`, "Alerts"), the setting `news_off` changes,
+or the sinking ship SILVER TESTWAVE turns up (the Ships layer). Ages are
+counted from the moment the engine started, so what a test sees does not
+depend on when it looks. Every address is on an
 example host; POST /api/open opens such an address like a real one (the
 tests put a recorder in place of the browser).
 """
@@ -56,6 +60,43 @@ ALERTS = (
      "This is made-up test data. About twenty containers were reported adrift west of Gibraltar. "
      "Ships are asked to keep a sharp lookout and to report sightings."),
 )
+# Sinking ships: (id ending, kind, title, publisher, its site, age, severity,
+# position (lat, lon, place, located) or None). Tags: sinking, accident.
+SINKINGS = (
+    ("d1", "press", "Crew abandon ship as 'Silver Testwave' takes on water in the Bay of Biscay",
+     "Example Shipping Daily", "news.example.com", 30 * MINUTE, 2, (45.5, -4.5, "Bay of Biscay", "headline")),
+    ("d2", "press", "Tug capsizes and sinks in the Kiel Canal", "Example Freight Wire", "freight.example.org",
+     3 * HOUR, 2, (54.17, 9.45, "Kiel Canal", "headline")),
+    ("d3", "press", "Fishing vessel foundered off Malta, four crew rescued", "Example Shipping Daily",
+     "news.example.com", 8 * HOUR, 2, (35.8, 14.8, "Sea off Malta (approximate area)", "headline")),
+    ("d4", "press", "MV Testmoor Grace aground and breaking up; crew taken off", "Example Freight Wire",
+     "freight.example.org", DAY, 2, None),
+    ("d5", "alert", "Navigation warning: vessel reported sinking south of Crete", "Test alerts",
+     "alerts.example.org", HOUR, 2, (34.20, 24.80, None, "source")),
+)
+SINKING_TEXT = ("This is made-up test data. A cargo vessel was reported sinking about 60 nautical miles "
+                "south of Crete. Ships in the area are asked to keep a sharp lookout and to assist if they can.")
+
+# The made-up arrivals of POST /api/test/news: kind -> (id source, title with {n}, tags, severity,
+# position (lat, lon, place, located) or None).
+TEST_KINDS = {
+    "notice": ("fake-press", "Test notice {n}: fog delays pilot boarding at the Port of Rotterdam",
+               ("weather", "port"), 1, (51.95, 4.14, "Port of Rotterdam", "headline")),
+    "serious": ("fake-press", "Test warning {n}: dock workers walk out at the Port of Antwerp",
+                ("strike", "port"), 2, (51.27, 4.32, "Port of Antwerp", "headline")),
+    "severe": ("fake-alerts", "Test severe {n}: tropical cyclone TESTTWO near the Bay of Bengal",
+               ("weather",), 3, (15.0, 88.0, None, "source")),
+    "sinking-ship": ("fake-press", "Test sinking {n}: 'Northern Tester' taking on water off Singapore",
+                     ("sinking", "accident"), 2, (1.2, 103.9, "Sea off Singapore (approximate area)", "headline")),
+    "sinking-place": ("fake-press", "Test sinking {n}: tug capsizes in the Kiel Canal",
+                      ("sinking", "accident"), 2, (54.17, 9.45, "Kiel Canal", "headline")),
+    "sinking-area": ("fake-press", "Test sinking {n}: trawler foundered off Cyprus",
+                     ("sinking", "accident"), 2, (34.5, 33.3, "Sea off Cyprus (approximate area)", "headline")),
+    "sinking-list": ("fake-press", "Test sinking {n}: MV Testmoor Grace aground and breaking up",
+                     ("sinking", "accident"), 2, None),
+}
+TEST_FIRST_NUMBER = 0xE001      # the ids of the made-up arrivals count up from 00000000e001
+
 # (id ending, name, ships a day, share of a year ago or None for "about the same", severity, lat, lon, a year ago)
 CHOKEPOINTS = (
     ("c1", "Suez Canal", 31, "45 % below the same week a year ago", 2, 30.46, 32.35, 56),
@@ -109,6 +150,18 @@ def made_up_items(started: float) -> list[NewsItem]:
                   f"The same days a year before: {before} ships a day on average.\n"
                   f"Counted to {data_day}."),
             credit=CHOKEPOINT_CREDIT))
+    for ending, kind, title, publisher, site, age, severity, position in SINKINGS:
+        lat, lon, place, located = position or (None, None, None, None)
+        source_id = "fake-press" if kind == "press" else "fake-alerts"
+        items.append(NewsItem(
+            id=f"n:{source_id}:0000000000{ending}", kind=kind, source_id=source_id, source=publisher,
+            key=f"https://{site}/story/{ending}" if kind == "press" else ending, title=title,
+            published=started - age, tags=["sinking", "accident"], severity=severity, lat=lat, lon=lon,
+            place=place, located=located,
+            link=f"https://{site}/story/{ending}" if kind == "press" else f"https://{site}/alert/{ending}",
+            text=SINKING_TEXT if kind == "alert" else None,
+            credit=publisher if kind == "press" else ALERT_CREDIT,
+            credit_link=f"https://{site}/" if kind == "press" else None))
     return items
 
 
@@ -128,6 +181,8 @@ class FakeNews(NewsStore):
         ], switched_off=switched_off, clock=clock)
         for item in made_up_items(self.started):
             self._items[item.id] = item
+        self._tests = 0                 # requests of the test route so far
+        self._test_ids = TEST_FIRST_NUMBER
 
     async def start(self) -> None:
         if self.running:
@@ -137,6 +192,41 @@ class FakeNews(NewsStore):
             source.answered = self.started
             source.next_at = math.inf
         await super().start()
-        # The made-up list never changes, so `rev` is 1 and stays 1 (only a
-        # switch in the setting `news_off` moves it on).
+        # The made-up list never changes by itself, so `rev` is 1 and stays 1
+        # (the setting `news_off`, the test route and the sinking ship's
+        # placement move it on).
         self.rev = 1
+
+    def add_test(self, kinds: list[str]) -> list[str]:
+        """POST /api/test/news: made-up items that ARRIVE NOW (marked new,
+        published and seen this moment), one per kind, all at once. The
+        caller has checked the kinds and that the layer is on."""
+        self._tests += 1
+        now = self._clock()
+        ids = []
+        for kind in kinds:
+            source_id, title, tags, severity, position = TEST_KINDS[kind]
+            lat, lon, place, located = position or (None, None, None, None)
+            item_id = f"n:{source_id}:{self._test_ids:012x}"
+            self._test_ids += 1
+            if source_id == "fake-alerts":
+                item = NewsItem(
+                    id=item_id, kind="alert", source_id=source_id, source="Test alerts", key=item_id,
+                    title=title.format(n=self._tests), published=now, tags=list(tags), severity=severity,
+                    lat=lat, lon=lon, place=place, located=located, text="This is made-up test data.",
+                    credit=ALERT_CREDIT)
+            else:
+                link = f"https://news.example.com/test/{item_id[-12:]}"
+                item = NewsItem(
+                    id=item_id, kind="press", source_id=source_id, source="Example Shipping Daily",
+                    key=link, title=title.format(n=self._tests), published=now, tags=list(tags),
+                    severity=severity, lat=lat, lon=lon, place=place, located=located, link=link,
+                    credit="Example Shipping Daily", credit_link="https://news.example.com/",
+                    leaves=now + 7 * DAY)
+            item.arrival, item.seen = "new", now
+            self._place(item)
+            self._items[item.id] = item
+            ids.append(item.id)
+        self._trim()
+        self._changed()
+        return ids

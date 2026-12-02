@@ -5,13 +5,15 @@
 // writes. The engine cleans it; this file checks it once more on arrival, so
 // that the page can rely on the shapes and never on the sender.
 
-import { NEWS_TAGS } from "./protocol";
-import type { NewsItem, NewsKind, NewsList, NewsPin, NewsRow, NewsTag, Oil, SourceStatus } from "./protocol";
+import { NEWS_PLACEMENTS, NEWS_TAGS } from "./protocol";
+import type {
+  NewsAlert, NewsItem, NewsKind, NewsList, NewsPin, NewsPlacement, NewsRow, NewsSink, NewsTag, Oil, SourceStatus,
+} from "./protocol";
 
 // ---------------------------------------------------------------- words
 
 export const TAG_LABELS: Record<NewsTag, string> = {
-  strike: "Strike", closure: "Closure", port: "Port", chokepoint: "Canal or strait",
+  sinking: "Sinking", strike: "Strike", closure: "Closure", port: "Port", chokepoint: "Canal or strait",
   weather: "Weather and hazards", security: "Conflict and security", accident: "Accident",
   oil: "Oil and fuel", trade: "Rates and trade", air: "Air cargo", other: "Other",
 };
@@ -51,9 +53,27 @@ export function newsAge(seconds: number): string {
   return days === 1 ? "1 day" : `${days} days`;
 }
 
-/** How an item's position was obtained, in words; "" when it has none. */
-export function placeWords(item: Pick<NewsRow, "located" | "place" | "source" | "lat" | "lon">): string {
+/** The name of an approximate sea area without its "(approximate area)". */
+export function areaName(place: string | null): string {
+  return (place ?? "").replace(/\s*\(approximate area\)\s*$/i, "").trim();
+}
+
+type Placed = Pick<NewsRow, "located" | "place" | "source" | "lat" | "lon">
+  & Partial<Pick<NewsRow, "placement" | "ship_name" | "ship_ts">>;
+
+/**
+ * How an item's position was obtained, in words; "" when it has none. An item
+ * tagged "sinking" says which of its placements it has, "list" included.
+ * `now` is the engine's clock (for how old a ship's last position is).
+ */
+export function placeWords(item: Placed, now = Date.now() / 1000): string {
+  if (item.placement === "list") return "In the list only: no position could be found";
   if (item.lat === null || item.lon === null) return "";
+  if (item.placement === "ship" || item.located === "ship") {
+    const age = item.ship_ts !== null && item.ship_ts !== undefined ? `, ${newsAge(now - item.ship_ts)} old` : "";
+    return `Position: last known position of ${item.ship_name ?? item.place ?? "the ship"}${age}`.replace("now old", "just now");
+  }
+  if (item.placement === "area") return `Approximate sea area: ${areaName(item.place) || "not named"}`;
   if (item.located === "headline") return `Place named in the headline: ${item.place ?? "not named"}`;
   if (item.located === "fixed") return `Position of the ${item.place ?? "chokepoint"}`;
   if (item.located === "source") return `Position given by ${item.source}${item.place ? `: ${item.place}` : ""}`;
@@ -120,8 +140,12 @@ export function cleanRow(raw: unknown): NewsRow | null {
   const tags = NEWS_TAGS.filter((tag) => Array.isArray(row.tags) && row.tags.includes(tag));
   const at = positionOf(row.lat, row.lon);
   const severity = severityOf(row.severity);
-  const located = at && ["source", "fixed", "headline"].includes(row.located as string)
+  const located = at && ["source", "fixed", "headline", "ship"].includes(row.located as string)
     ? row.located as NewsRow["located"] : null;
+  const sinking = row.sinking === true || tags.includes("sinking");
+  const placement = sinking && (NEWS_PLACEMENTS as readonly string[]).includes(row.placement as string)
+    ? row.placement as NewsPlacement : null;
+  const onShip = placement === "ship";
   return {
     id: row.id, kind: row.kind as NewsKind, title,
     source: line(row.source, 120) || "Unnamed source", source_id: line(row.source_id, 80),
@@ -133,10 +157,19 @@ export function cleanRow(raw: unknown): NewsRow | null {
     lat: at ? at[0] : null, lon: at ? at[1] : null,
     place: at ? line(row.place, 120) || null : null,
     located,
-    // A circle needs a position and a severity: that is the contract's rule, checked again here.
-    ping: row.ping === true && at !== null && severity >= 1,
+    // A circle needs a position and a severity; a sinking marker a position. The contract's rule, checked again here.
+    ping: row.ping === true && at !== null && (severity >= 1 || sinking),
     link_site: typeof row.link_site === "string" && /^[a-z0-9.-]{1,253}$/i.test(row.link_site) ? row.link_site : null,
+    sinking, placement,
+    ship_id: onShip && isShipId(row.ship_id) ? row.ship_id : null,
+    ship_name: onShip ? line(row.ship_name, 120) || null : null,
+    ship_ts: onShip ? numberOrNull(row.ship_ts) : null,
   };
+}
+
+/** A ship's id: `s:` and nine digits. */
+export function isShipId(id: unknown): id is string {
+  return typeof id === "string" && /^s:\d{9}$/.test(id);
 }
 
 /** The rows of an answer of GET /api/news, cleaned; what is not a row is left out. */
@@ -185,6 +218,51 @@ export function cleanPins(raw: unknown): NewsPin[] {
   return pins;
 }
 
+export const ALERTS_AT_MOST = 20;
+export const SINKINGS_AT_MOST = 50;
+
+/**
+ * The alerts of a "news" message, cleaned (docs/ARCHITECTURE.md, "Alerts"):
+ * a valid id, a kind, a title and two finite times, or it is left out.
+ */
+export function cleanAlerts(raw: unknown): NewsAlert[] {
+  if (!Array.isArray(raw)) return [];
+  const alerts: NewsAlert[] = [];
+  const seen = new Set<string>();
+  for (const one of raw) {
+    if (alerts.length === ALERTS_AT_MOST) break;
+    if (!Array.isArray(one) || !isNewsId(one[0]) || seen.has(one[0]) || !KINDS.includes(one[2] as string)) continue;
+    const title = line(one[3], PIN_TITLE_AT_MOST);
+    const published = numberOrNull(one[5]), arrived = numberOrNull(one[6]);
+    if (!title || published === null || arrived === null) continue;
+    seen.add(one[0]);
+    const at = positionOf(one[8], one[9]);
+    alerts.push([one[0], severityOf(one[1]), one[2] as NewsKind, title, line(one[4], 120) || "Unnamed source",
+      published, arrived, one[7] === true, at ? at[0] : null, at ? at[1] : null]);
+  }
+  return alerts;
+}
+
+/** The sinking markers of a "news" message, cleaned: a valid id and a finite position, or it is left out. */
+export function cleanSinkings(raw: unknown): NewsSink[] {
+  if (!Array.isArray(raw)) return [];
+  const sinks: NewsSink[] = [];
+  const seen = new Set<string>();
+  for (const one of raw) {
+    if (sinks.length === SINKINGS_AT_MOST) break;
+    if (!Array.isArray(one) || !isNewsId(one[0]) || seen.has(one[0])) continue;
+    const at = positionOf(one[1], one[2]);
+    if (!at) continue;
+    seen.add(one[0]);
+    const placement = (NEWS_PLACEMENTS as readonly string[]).includes(one[6] as string)
+      ? one[6] as NewsPlacement : "headline";
+    sinks.push([one[0], at[0], at[1], (severityOf(one[3]) || 2) as 1 | 2 | 3,
+      KINDS.includes(one[4] as string) ? one[4] as NewsKind : "press", line(one[5], PIN_TITLE_AT_MOST) || "Sinking ship",
+      placement, placement === "ship" && isShipId(one[7]) ? one[7] : null]);
+  }
+  return sinks;
+}
+
 /** The oil price, cleaned; null when it is not a usable figure with a date. */
 export function cleanOil(raw: unknown): Oil | null {
   if (typeof raw !== "object" || raw === null) return null;
@@ -222,16 +300,23 @@ export function filterRows(rows: readonly NewsRow[], tag: NewsTag | "", onMapOnl
 /** How many rows the "most serious" block above the list holds at most. */
 export const TOP_AT_MOST = 5;
 
+/** Of those, at most this many are sinkings. */
+export const TOP_SINKINGS_AT_MOST = 3;
+
 /**
- * The rows of the block above the newest-first list: what is on the map as a
+ * The rows of the block above the newest-first list: first the sinking ships
+ * on the map (newest first, at most three), then what is on the map as a
  * warning or as severe, the most severe first and then the newest. Without
  * it the day's gravest item can stand 180 rows down, under the newest
  * headlines about nothing much.
  */
 export function topRows(rows: readonly NewsRow[]): NewsRow[] {
-  return rows.filter((row) => row.ping && row.severity >= 2)
-    .sort((a, b) => b.severity - a.severity || b.published - a.published)
-    .slice(0, TOP_AT_MOST);
+  const sinkings = rows.filter((row) => row.ping && row.sinking)
+    .sort((a, b) => b.published - a.published)
+    .slice(0, TOP_SINKINGS_AT_MOST);
+  const others = rows.filter((row) => row.ping && !row.sinking && row.severity >= 2)
+    .sort((a, b) => b.severity - a.severity || b.published - a.published);
+  return [...sinkings, ...others].slice(0, TOP_AT_MOST);
 }
 
 /** Circles this near each other (in degrees) stand on one place. */
@@ -323,6 +408,70 @@ export function pingAt(timeMs: number): { grow: number; alpha: number } {
   const way = Math.min(1, phase / PING_MOVING_SHARE);
   return { grow: 1 - (1 - way) ** 2, alpha: (1 - way) ** 1.5 };
 }
+
+// ---------------------------------------------------------------- sinking markers on the map
+
+/** A sinking marker's ring is born, grows and fades in this long: slower than a circle's, so it reads as another thing. */
+export const SINK_PERIOD_MS = 4000;
+/** At most this many sinking rings move at once. */
+export const SINK_RINGS_AT_MOST = 12;
+
+export interface SinkSpot {
+  /** The newest item of the spot: the one a click chooses. */
+  id: string;
+  /** Every item of the spot, the newest first. */
+  ids: string[];
+  lat: number; lon: number;
+  severity: 1 | 2 | 3;
+  kind: NewsKind;
+  title: string;
+  placement: NewsPlacement;
+  ship_id: string | null;
+}
+
+/**
+ * The sinking markers drawn at a zoom: sinkings closer than `radius` pixels
+ * share one, the newest on top (sinkings come newest first). Never merged with
+ * the news circles. Given newest first; drawn in the reverse order.
+ */
+export function sinkSpotsOf(sinks: readonly NewsSink[], zoom: number, radius = SPOT_RADIUS_PIXELS): SinkSpot[] {
+  const size = WORLD_PIXELS * 2 ** zoom;
+  const spots: (SinkSpot & { x: number; y: number })[] = [];
+  for (const sink of sinks) {
+    const [x, y] = worldPixels(sink[1], sink[2], zoom);
+    const near = spots.find((spot) => {
+      const across = Math.abs(spot.x - x);
+      return Math.hypot(Math.min(across, size - across), spot.y - y) <= radius;
+    });
+    if (near) near.ids.push(sink[0]);
+    else {
+      spots.push({
+        id: sink[0], ids: [sink[0]], lat: sink[1], lon: sink[2], severity: sink[3], kind: sink[4], title: sink[5],
+        placement: sink[6], ship_id: sink[7], x, y,
+      });
+    }
+  }
+  return spots.map(({ x: _x, y: _y, ...spot }) => spot);
+}
+
+/** What says two lists of sinking spots are the same markers. */
+export function sinkKey(spots: readonly SinkSpot[]): string {
+  return spots.map((spot) => `${spot.ids.join("+")}@${spot.lat},${spot.lon}/${spot.placement}`).join("|");
+}
+
+/** Where a sinking ring is at a moment: the same shape of motion as a circle's, over its own longer period. */
+export function sinkPingAt(timeMs: number): { grow: number; alpha: number } {
+  return pingAt((timeMs / SINK_PERIOD_MS) * PING_PERIOD_MS);
+}
+
+/** A few words on a sinking marker's card: how its position was found. */
+export const SINK_PLACE_WORDS: Record<NewsPlacement, string> = {
+  source: "Position given by the source",
+  ship: "Last known position of the ship",
+  headline: "Place named in the headline",
+  area: "Approximate sea area",
+  list: "No position",
+};
 
 // ---------------------------------------------------------------- the two tabs of the panel
 

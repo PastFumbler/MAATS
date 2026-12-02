@@ -49,6 +49,12 @@ const NEWS_QUIET_AFTER_FILL_MS = 20000;
 /** The programs for the trail and the ring are prepared this long after the map has drawn itself. */
 const SELECTION_WARM_UP_AFTER_MS = 400;
 const HOVER_RING_PIXELS = 9;
+/** A ship or plane chosen in the search box is shown at least this close in, after a flight this long. */
+const GO_ZOOM_SHIP = 10;
+const GO_ZOOM_PLANE = 8;
+const GO_FLY_MS = 1500;
+/** How long the map waits for a chosen object that is not in the picture yet. */
+const GO_WAIT_MS = 3000;
 
 /**
  * Something else drawn in the fleet's overlay, underneath the ships and
@@ -98,6 +104,8 @@ export class Fleet implements FleetSink {
   private userMovedAt = -Infinity;
   /** Until when arrivals and departures are no news, because the picture is still filling in. */
   private newsQuietUntil = -Infinity;
+  /** Goes up with every "search:go": a flight overtaken by a newer choice selects nothing. */
+  private goTurn = 0;
 
   constructor(private readonly map: MapLibreMap) {
     const shapes = drawShapes();
@@ -130,6 +138,7 @@ export class Fleet implements FleetSink {
     map.addControl(this.overlay);
 
     bus.on("fleet:select", (selection) => this.select(selection?.id ?? null));
+    bus.on("search:go", (go) => void this.goTo(go));
     bus.on("state", (state) => this.setEnabled(state.layers));
     // Dragging the map away lets go of the followed object; it stays selected.
     map.on("dragstart", (event) => { if (event.originalEvent) this.selection.following = false; });
@@ -276,6 +285,38 @@ export class Fleet implements FleetSink {
   private select(id: string | null): void {
     if (id === null) this.selection.clear();
     else this.selection.select(id, this.itemOf(id) ?? undefined);
+  }
+
+  /**
+   * Chosen in the search box (or "Track" on a sinking item): flies there,
+   * zooming in to at least 10 for a ship and 8 for a plane (never out), and
+   * then selects it exactly as a click on the map does. An object not yet in
+   * the picture (a plane found at adsb.fi a moment ago) is waited for up to 3
+   * seconds; if it has not come, or has left, the search box is told.
+   */
+  private async goTo(go: { id: string; kind: 0 | 1; lat: number; lon: number }): Promise<void> {
+    const turn = ++this.goTurn;
+    const startedAt = performance.now();
+    // The camera stops following whatever it followed, or it would pull the flight back each frame.
+    this.selection.following = false;
+    const at = this.positionOf(go.id) ?? [go.lon, go.lat];
+    const zoom = Math.max(this.map.getZoom(), go.kind === KIND_SHIP ? GO_ZOOM_SHIP : GO_ZOOM_PLANE);
+    // (MapLibre jumps instead of flying for those who asked for less motion.)
+    this.map.flyTo({ center: at, zoom, duration: GO_FLY_MS });
+    await new Promise<void>((resolve) => {
+      const done = (): void => { clearTimeout(timer); this.map.off("moveend", done); resolve(); };
+      const timer = window.setTimeout(done, GO_FLY_MS + 800);
+      this.map.on("moveend", done);
+    });
+    while (turn === this.goTurn && this.itemOf(go.id) === null && performance.now() - startedAt < GO_WAIT_MS) {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    if (turn !== this.goTurn) return;
+    if (this.itemOf(go.id) === null) {
+      bus.emit("search:missed", { id: go.id });
+      return;
+    }
+    bus.emit("fleet:select", { id: go.id });
   }
 
   /** The underlay a picked layer belongs to, if any. */

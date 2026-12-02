@@ -88,6 +88,9 @@ class NewsSource(ABC):
         self.problem = ""               # why it last failed; "" once it has answered again
         self.answered: float | None = None   # when it last answered
         self.requests = 0               # runs of fetch() ever started (for the tests)
+        # Has it answered since it was (last) started? What its first answer
+        # brings is the "fill" and never alerts (store.py; docs, "Alerts").
+        self.filled = False
 
     @abstractmethod
     async def fetch(self, fetcher, now: float) -> list[NewsItem] | None:

@@ -793,7 +793,7 @@ OIL       = {"brent": 80.25, "previous": 79.9 | null, "date": "2026-11-24",
 
 | Key | Meaning |
 |---|---|
-| `id` | `n:<source id>:<hash>`: the id of the source that first gave the item, and 12 lower-case hex digits (the start of the SHA-256 of what makes the item the same item: a press story's link, an alert's own event id at its service, a chokepoint's own id at PortWatch). It always matches `^n:[a-z0-9-]+:[0-9a-f]{12}$` and stays the same for as long as the item is held |
+| `id` | `n:<source id>:<hash>`: the id of the source that first gave the item, and 12 lower-case hex digits (the start of the SHA-256 of what makes the item the same item: a press story's link, an alert's own event id at its service, a chokepoint's own id at PortWatch). It always matches `^n:[a-z0-9-]+:[0-9a-f]{12}$` and stays the same for as long as the item is held (REVIEWED: also when a slower publisher's EARLIER telling of the same press story takes the story's place: it takes the id the story was held under, so the window does not flash it a second time) |
 | `kind` | `press`, `alert` or `chokepoint` |
 | `title` | plain text, one line, at most 300 characters; markup, control characters and the unseen marks that turn the reading direction round are taken out by the engine. For `press` it is the headline exactly as published otherwise; for `chokepoint` it is the sentence Planitir - MAATS composed ("Suez Canal: 31 ships a day last week, 45 % below the same week a year ago") |
 | `source` | the publisher's or service's name, ready to show |
@@ -1782,6 +1782,849 @@ widths and scrolled out of sight. They now live in a panel.
   changes the tab.
 - **For tests** `#credits-panel` carries `data-open="true|false"`, and
   every link in it is an `a.credit-link`.
+
+## Search
+
+One box in the top strip finds a ship or a plane by its name, call sign,
+IMO or MMSI number, registration or ICAO address, and takes the map to it.
+This section, "Alerts" and "Sinking ships" are the contract the engine side
+and the window side are built against at the same time; where they and an
+older table above disagree (routes, settings, bus events, element ids, the
+order of Esc), these three sections are right.
+
+- **Only what transmits now can be found.** The engine searches the ships
+  and planes it holds at this moment (the world, `world.py`), nothing it
+  held before, and no register of ships or aircraft. A layer that is off
+  is not searched: its objects are not held.
+- **Ships: every ship held, world-wide.** With Open Waters that is the
+  sample of a wide view and every ship of the places looked at closely; it
+  can be 15,000 ships or more.
+- **Planes: those held, then one question to adsb.fi.** The engine holds
+  only the planes near the view (see "The real feeds"). When the query is
+  shaped like a callsign, a registration or an ICAO address and nothing
+  held already answers it (see "When it is asked"), the window may ask the engine to look that one
+  aircraft up at adsb.fi: at most one remote lookup per settled query (the
+  rules are under "The remote plane lookup"). A plane found that way is
+  put into the world like any other, so that it can be flown to and
+  tracked wherever it is.
+- **Nothing is contacted for a search** except that one lookup, and only
+  while the Planes layer is on: with it off, planes are not searched and
+  nobody is asked.
+
+### Route
+
+| Route | Meaning |
+|---|---|
+| `GET /api/search?q=<text>` | the search (answer below). Optional: `limit=n` (1 to 50, default 20); `remote=1` (also look the query up at adsb.fi, see below; `remote=0` is the same as leaving it out). 400 when `q` is missing or longer than 64 characters, or `limit` or `remote` is not as described. Always answered from what is held at that moment, with or without a layer on |
+
+```
+answer = {"q": "silver test", "key": "SILVERTEST", "now": 1764600000.0, "short": false,
+          "ships": "on|off", "planes": "on|off",
+          "results": [RESULT, ...], "more": false,
+          "remote": null | {"by": "callsign|registration|hex", "value": "BRL9001",
+                            "state": "offered|found|none|failed|busy"}}
+RESULT = {"id": "s:200000001", "kind": 0, "cls": 1, "name": "SILVER TESTWAVE" | null,
+          "match": "imo|mmsi|hex|callsign|registration|name", "group": 0,
+          "imo": "1111117" | null, "mmsi": "200000001" | null, "callsign": "QX7TW" | null,
+          "flag": "Malta" | null, "registration": null, "hex": null,
+          "type": "General cargo ship" | null, "operator": null,
+          "lat": 45.8, "lon": -6.2, "ts": 1764599950.0,
+          "near": "Port of Rotterdam" | null, "near_km": 12.3 | null,
+          "from": "held|remote"}
+```
+
+| Key | Meaning |
+|---|---|
+| `q` | the query as received, trimmed of spaces at both ends |
+| `key` | the query normalised (below); what was matched |
+| `now` | the engine's clock, so that the window can say how old each position is |
+| `short` | true when `key` has fewer than 2 characters: then `results` is empty and nothing was searched or asked |
+| `ships`, `planes` | whether that layer is on (and so searched) |
+| `results` | the matches in rank order, at most `limit`; `more` says there were more |
+| `id`, `kind`, `cls` | as in an ITEM |
+| `name` | what the map's label says: a ship's name; a plane's callsign, else its registration; null when neither is known |
+| `match` | the field that matched best |
+| `group` | the rank group (below), 0 best |
+| `imo`, `mmsi`, `callsign`, `flag`, `type` | a ship's facts, each a string or null. `mmsi` is the nine digits of its id; `flag` the country, as the details panel says it |
+| `callsign`, `registration`, `hex`, `type`, `operator` | a plane's facts, each a string or null. `hex` is the six digits of its id, lower case; null for a `p:~` id. A ship has `registration`, `hex` and `operator` null; a plane has `imo`, `mmsi` and `flag` null |
+| `lat`, `lon`, `ts` | its last position and when that was true, on the engine's clock, taken from the world at the moment of the answer |
+| `near`, `near_km` | the port, strait, canal or cargo airport of `engine/data/places.json` nearest to it within 100 km (`places.nearest_place`, seas left out), with the distance; both null otherwise. The window then shows the position as "45.80 N, 6.20 W" |
+| `from` | `remote` for a plane found by the remote lookup of this very answer, `held` for everything else |
+| `remote` | null when no remote lookup applies (Planes off, `short`, the query has none of the three shapes, no running plane source offers a lookup (`--source none`), the query is a ship's number written with its word ("IMO 1111117"), or something held at this moment already answers it, as "When it is asked" says: the index may be up to 5 s old, so an object it lists is only counted when the world still holds it). Otherwise the lookup the query is shaped for, and its `state`: `offered` (not asked: the request had no `remote=1`), `found` (adsb.fi, or the answer kept from a lookup less than 60 s old, has it; it is in `results` and in the world), `none` (adsb.fi knows no aircraft transmitting so now), `failed` (no answer, or the line is paused for longer than 10 s), `busy` (a remote lookup was started less than 2 s ago for another query; nothing was asked) |
+
+**Normalising.** Letters lose their accents (Unicode NFKD), everything is
+upper case, and every character that is not A to Z or 0 to 9 is left out:
+"St. Test-Éclair" is `STTESTECLAIR`, "qx-tbb" is `QXTBB`. The same is done
+to every name, call sign and registration held. Numbers are compared as
+written: an IMO number is its seven digits, an MMSI its nine, a hex
+address its six (upper case for the comparison). (REVIEWED, after the
+first build:) a query whose key is the word IMO or MMSI followed by digits
+only ("IMO 1111117", "imo:1111117", "MMSI 200000001", as the result rows
+write the numbers) is searched as the digits alone, among ships only, and
+never looked up at adsb.fi; `key` is then the digits. The word alone, or
+followed by letters ("IMO TESTER"), is searched as typed. And an IMO number
+a feed gives is kept only when its check digit is right (the first six
+digits times 7 down to 2, added, the last digit of the sum equal to the
+seventh): a placeholder such as 9999999 is shown as no IMO and found by
+nothing.
+
+**Ranking.** Every object held of a layer that is on is matched against
+`key` and put in the best group it reaches:
+
+| `group` | Matches |
+|---|---|
+| 0 | `key` is exactly its IMO number, its MMSI or its hex address |
+| 1 | `key` is exactly its name, call sign or registration |
+| 2 | its name, call sign or registration starts with `key` |
+| 3 | its name, call sign or registration holds `key` anywhere; or `key` is 4 or more digits and its IMO or MMSI starts with it |
+
+Within a group: the shorter matched field first (the closer match), then
+`name` A to Z (objects without a name last), then `id`. `match` names the
+field that put it in its group (for group 2 and 3 the name before the call
+sign before the registration). Ships and planes are ranked together.
+
+**The index** (`engine/search.py`). The answer is never worked out by
+asking every source about every object. The engine keeps, for every object
+held, one entry of its normalised name, call sign and registration and its
+numbers, and three look-up tables from IMO, MMSI and hex address to ids.
+The entries are made from the world's ITEMs and from what each source
+already holds (`Source.facts`, below); the whole index is made again on
+demand, when a search arrives and the world has changed since it was last
+made, and at most once every 5 seconds (so a ship that appeared a moment
+ago may be missing for up to 5 s). Positions are never taken from the
+index: `lat`, `lon` and `ts` come from the world at the moment of the
+answer. (BUILT SO, after the two halves were put together: "at most once
+every 5 seconds" left the box finding nothing for up to 5 s after Ships or
+Planes was switched on. Now the gap after one making is 20 times what that
+making took, between 0.5 s (`REBUILD_MIN_SECONDS`) and 5 s
+(`REBUILD_SECONDS`), so about 3 s with 15,000 ships and under 1 s with the
+fake fleet; and the index is made again at once, whatever the gap, when the
+layers or the running sources differ from those it was made under.)
+(REVIEWED: made in one go, the index held the engine's one worker, and so
+the feeds and the map updates, for 0.12 s with 15,000 made-up ships and
+0.26 s with 30,000. Now it is made `BUILD_STEP` = 2,000 objects at a time,
+the engine's other work let in between the steps; only one making runs at
+a time, and the time counted for the gap is the making's own. A search
+that comes while it is being made waits for it.)
+Measured by `tests/engine/test_search.py` with 15,000 made-up ships
+and 2,000 made-up planes, and printed: making the index must take under
+500 ms and a search under 50 ms (95 in 100 of 200 searches) on this PC; the
+figures measured are written into KNOWN-ISSUES.
+
+**`Source.facts(object_id) -> dict`** (new in `sources/base.py`, default
+`{}`): what this source already holds about one object, without fetching
+anything, as any of the keys `imo`, `callsign`, `flag`, `type` (ships) or
+`callsign`, `registration`, `type`, `operator` (planes), each a plain
+string. Open Waters and Digitraffic give their own IMO and call sign and
+`ais.flag_of(mmsi)`; adsb.fi gives `flight` (trimmed), `r`, the type as
+the details panel writes it ("`desc` (`t`)", else whichever of the two it
+sends: "Airbus A320neo (A20N)") and `ownOp` when the feed sends it; the
+fake fleet its own facts. (BUILT SO: the first text said `desc`, else `t`;
+the details panel's form was kept so that the two agree.) When two sources of a layer know an object, the one that
+has it gives first and the other fills in the keys the first lacks, as for
+the details panel.
+
+### The remote plane lookup
+
+What adsb.fi documents today (its own README, read on 2 December 2026, base
+`https://opendata.adsb.fi/api/`, answers in the ADS-B Exchange v2 shape):
+`/v2/hex/[hex]` and `/v2/icao/[hex]` (several addresses may be given,
+joined by commas), `/v2/callsign/[callsign]`, `/v2/registration/[reg]`,
+`/v2/sqk/[squawk]`, `/v2/mil`, `/v3/lat/[lat]/lon/[lon]/dist/[dist]` (up to
+250 NM; the v2 form of it is deprecated) and, for people who feed it,
+`/v2/snapshot`. One request a second for the public endpoints; answers 400,
+401, 403, 404 and 429 count towards that limit, and making many invalid
+requests earns a temporary block: so Planitir - MAATS never asks for a
+value that is not shaped like one.
+
+**Which lookup, if any.** `R` is the query trimmed and in upper case, `K`
+its `key`. The first rule that fits decides; none fits, no lookup:
+
+| # | Shape | Lookup |
+|---|---|---|
+| 1 | `R` is `^[A-Z0-9]{1,2}-[A-Z0-9]{1,5}$` ("QX-FAR", "OH-ABC") | `registration`, value `R` with its hyphen: `/v2/registration/QX-FAR` |
+| 2 | `K` is `^N[1-9][0-9]{0,4}[A-Z]{0,2}$` (a US registration) | `registration`, value `K` |
+| 3 | `K` is `^[A-Z]{3}[0-9]{1,4}[A-Z]{0,2}$` (an airline's callsign) | `callsign`, value `K`: `/v2/callsign/BRL9001` |
+| 4 | `K` is `^[0-9A-F]{6}$` | `hex`, value `K` in lower case: `/v2/hex/000b09` |
+| 5 | `K` is `^[A-Z][A-Z0-9]{2,7}$` and holds a digit | `callsign`, value `K` |
+
+So "ACA123" is looked up as a callsign, not as an address; "4CA123" and
+"ABCDEF" as addresses. A query that only names a ship ("NORDIC") is never
+sent anywhere.
+
+**When it is asked.** Only with `remote=1`, only while the Planes layer is
+on (with `--source live` that is the adsb.fi source while it runs), only
+when nothing held already answers `K` (`Index.answers_already`; REVIEWED:
+it used to be "no plane held matches `K` exactly in the field of the
+lookup", so typing "EXS44" asked adsb.fi while EXS44UW was in the list, and
+the first six digits of an MMSI were sent as an ICAO address): no plane held
+whose callsign, registration or hex address STARTS with `K`, no ship held
+whose call sign is exactly `K`, and, when `K` is all digits, no ship held
+whose IMO or MMSI starts with it; and:
+
+- through the adsb.fi source's ONE queue (`Line`, 1.2 s between any two
+  requests, shared with the circles, the followed plane and the world
+  lists, its pauses after a failure honoured); the lookup takes the next
+  free slot, ahead of the circles;
+- at most one remote lookup started in any 2 seconds, whatever it is for
+  (a second one meanwhile answers `busy` and asks nothing);
+- each `(by, value)` at most once a minute: what it answered, found or
+  not, is kept 60 s in memory and given again (`found` or `none`) without
+  a request;
+- the answer waits for the lookup at most 10 s (`failed` after that; the
+  request itself is not abandoned and its answer is kept for the next
+  time).
+
+**What counts as found.** Of the aircraft in the answer, only those with a
+position no older than 60 s (`seen_pos`) whose own callsign (`flight`,
+trimmed), registration (`r`) or address (`hex`), normalised, equals the
+value looked up. Anything else in the answer is ignored. (On 2 December
+2026 a registration lookup answered with an aircraft of another address
+that carried no position at all.)
+
+**What happens to it.** The source puts it into the world through its usual
+path (same ITEM rules, same clock correction) and keeps it 120 s
+(`FOUND_KEEP_SECONDS`) even when no circle lists it; when the user tracks
+it, the followed-plane request keeps it from then on, as for any plane.
+
+**`Source.lookup(by, value)`** (new, default: not offered): `async`, gives
+the ids it put into the world (empty when none) or None when the service
+failed. Only plane sources offer it. The caching, the 2 s rule and the
+10 s wait are in `engine/search.py`, the same for the real source and the
+fake one.
+
+**What was found (2 December 2026, about 11:50 UTC).** Three requests,
+2 seconds apart, with the plain name `MAATS/0.1 (desktop tracker)`:
+
+| Request | Answer |
+|---|---|
+| `/v3/lat/60.3179/lon/24.9496/dist/40` (to pick one aircraft to look up) | 200, 4,018 bytes in 0.16 s, 8 aircraft; keys `ac`, `ctime`, `msg` ("No error"), `now`, `ptime`, `total` |
+| `/v2/callsign/<that aircraft's callsign>` | 200, 407 bytes in 0.11 s: one aircraft, the same address, with its position; the same keys, the aircraft's fields those of the circle answer without `dir` and `dst` |
+| `/v2/registration/<its registration, which has no hyphen>` | 200, 278 bytes in 0.11 s: one entry, but of ANOTHER address and with no position (no `lat`, `lon` or `flight`; only `alt_baro`, `hex`, `messages`, `mlat`, `nac_p`, `r`, `rssi`, `seen`, `sil`, `sil_type`, `t`, `tisb`, `type`) |
+
+Not tried: a hex lookup (built and used daily for the followed plane, see
+`tests/engine/fixtures/adsbfi/hex.json`), an answer with nothing in it from
+the callsign and registration endpoints (taken to be the same empty `ac`
+list as the other endpoints give), and lower-case values. No answer was
+saved.
+
+**Checked again once built (2 December 2026, early afternoon UTC).** Four
+requests through the engine's own adsb.fi source and its line, one circle
+around Helsinki-Vantaa (19 aircraft) to pick a plane in the air, then
+`lookup` by its callsign, by its registration (a European one, WITH a
+hyphen) and by its address: each of the three found that same aircraft,
+with a fresh position, and put it into the world; each took 1.1 to 1.2 s
+(the line's spacing). So the registration request does answer properly
+for a registration written with its hyphen; the odd answer above was for
+one without. Nothing was saved.
+
+### `--source fake`
+
+The search works on the made-up fleet with no internet. Among its 3,000
+ships and 1,500 planes the fake fleet always holds these, at fixed places,
+for as long as their layer is on (they never leave and never move more
+than a few kilometres). (BUILT SO: the first text had them besides 3,000
+random ships and 1,500 random planes. They are counted in instead, with
+2,996 and 1,498 random ones, so that the counts README, the status line
+and the existing window tests give (3,000 and 1,500) stay true; the random
+craft are drawn exactly as before, the last four ships and two planes are
+simply not drawn.)
+
+| id | Name | Facts | Where |
+|---|---|---|---|
+| `s:200000001` | SILVER TESTWAVE | general cargo ship (class 1), IMO 1111117, MMSI 200000001, call sign QX7TW, flag Malta, 120 m | stopped at 45.80, -6.20 in the Bay of Biscay, status "Not under command" (the sinking ship of "Sinking ships") |
+| `s:200000002` | NORTHERN TESTER | crude oil tanker (class 2), IMO 1234567, MMSI 200000002, call sign QX2NT, flag Norway, 250 m | at anchor at 1.20, 103.90 off Singapore |
+| `s:200000003` | TESTWAVE PILOT | pilot vessel (class 5), no IMO, MMSI 200000003, call sign QX3TP, flag Finland, 22 m | moored at 60.15, 24.95, Helsinki |
+| `s:200000004` | ST. TEST-ÉCLAIR | passenger ferry (class 3), IMO 1000007, MMSI 200000004, call sign QX4SE, flag Greece, 140 m | moored at 37.94, 23.63, Piraeus |
+| `p:000b01` | BRL204 | airliner (class 1), registration QX-TBA, Airbus A320neo (A20N), operator Borealis Air | circling at 12,000 ft round 60.30, 24.90 |
+| `p:000b02` | QXTBB | business jet (class 5), registration QX-TBB, Gulfstream G650 (GLF6), operator Charter operator | circling at 9,000 ft round 51.47, -0.45 |
+
+and one plane that is NOT on the map until it is looked up: `p:000b09`,
+callsign BRL9001, registration QX-FAR, Boeing 787-9 (B789), operator
+Borealis Air, circling at 39,000 ft round -30.0, -20.0 over the South
+Atlantic. The fake planes source offers `lookup`: it answers about this
+plane (by callsign BRL9001, registration QX-FAR or hex 000b09) after a
+pretended 0.3 s, puts it into the world and keeps it as a found plane
+(120 s, `FOUND_KEEP_SECONDS` of `sources/fake.py`; while it is tracked it
+is kept 120 s past every moment it is tracked); about any other value it
+answers "none". The fake ships' source offers no lookup.
+So `q=BRL9001` answers `remote.state` `offered`, and with `remote=1`
+`found` and a result with `from` `remote`.
+
+Every one of these is made up: MMSI numbers starting 200 are given to no
+country, the IMO numbers are of a form no ship carries (1111117, 1234567
+and 1000007 pass the check digit), no country's registrations start with
+"QX-", the addresses are from a block given to nobody, and Borealis Air
+(BRL) does not exist. No random craft takes an id, name, number, call sign
+or registration of these (random MMSIs never start with 200, random
+addresses are never in 000b00 to 000bff, random callsigns skip BRL204 and
+BRL9001), and from now on the random ships' IMO numbers start with 1 (they
+started with 9, the range real ships carry). So, for tests: "1111117" finds
+SILVER TESTWAVE in group 0; "testwave" finds TESTWAVE PILOT (group 2)
+before SILVER TESTWAVE (group 3); "st test eclair" finds ST. TEST-ÉCLAIR;
+"200000002" and "qx2nt" find NORTHERN TESTER; "QX-TBB" finds the business
+jet in group 1 (its callsign and its registration are the same letters)
+with `remote` null, since a plane held already matches; "000b01" finds
+BRL204 by address in group 0. TESTWAVE PILOT stands about 15 km from the
+"Port of Helsinki" spot of the place list, so its `near` is that port.
+
+`--source none`: nothing is held, so every search answers no results.
+
+### The window
+
+- **The box.** `#search` in `#strip-top`, after the Planes readout and
+  before `#news`. Closed it is one button, `#search-open` (icon `#i-search`,
+  a magnifier; the word "Search"; tip "Find a ship or plane by name, call
+  sign, IMO, MMSI, registration or ICAO address"; `data-keys="/"`,
+  `aria-keyshortcuts="/ Control+F"`). Open it is `#search-input`
+  (`type="search"`, `role="combobox"`, `aria-expanded`,
+  `aria-controls="search-results"`, `aria-activedescendant`, placeholder
+  "Ship or plane: name, call sign, IMO, MMSI, registration"), with
+  `#search-close` beside it. `#search` carries `data-open="true|false"`.
+- **Opening.** "/" (when no text field has the keyboard), Ctrl+F (always;
+  the browser's own find is kept from opening) or a click on
+  `#search-open`: the box opens and the keyboard goes into it, the text
+  of the last search selected.
+- **As you type.** 250 ms after the last key, when the text has at least 2
+  characters that count (as normalised), the window asks `GET
+  /api/search?q=...`. Only the answer to the text now in the box is shown;
+  an older answer that arrives late is dropped. When the answer's `remote`
+  is `offered` and the text has not changed for 700 ms since the last key,
+  the window asks once more with `remote=1`, once per text: it never asks
+  `remote=1` twice for the same text, and never in a loop. The one
+  exception: an answer `busy` is asked once more, 2 s later, if the text is
+  still the same. (REVIEWED: "once per text" lasted the whole session, so a
+  callsign answered "none" before take-off, or found once and gone from the
+  view since, was never looked up again until the page was reloaded. Now a
+  text asked is remembered for 60 s, `REMOTE_KEEP_MS`, as long as the
+  engine keeps the answer; and a `failed` answer is forgotten at once, so
+  typing the text again asks again. The window still asks only after a key
+  was typed, the box was opened, or a layer was switched: never on a timer
+  of its own.)
+- **The list.** `#search-results` (`ul`, `role="listbox"`), standing under
+  the top strip over the map, at most 8 rows in sight (the rest scroll),
+  every row an `li.search-result` (`role="option"`, `id="search-r-<n>"`,
+  `data-id`, `data-kind="ship|plane"`, `data-from="held|remote"`,
+  `aria-selected`) holding: `.search-icon` (`#i-ship` or `#i-plane`, in the
+  class colour of the map), `.search-name` (`name`, or the id's number when
+  null), `.search-facts` (one line: for a ship "IMO 1111117 · MMSI
+  200000001 · QX7TW · Malta"; for a plane "QX-TBA · 000B01 · Airbus A320neo
+  (A20N) · Borealis Air"; the facts that are null left out, the field that
+  matched in bold), `.search-where` (`near`: "12 km from Port of Rotterdam",
+  or the position "45.80 N, 6.20 W") and `.search-age` ("position 40 s
+  old", "position 3 min old"). A result found remotely adds "found at
+  adsb.fi".
+- **`#search-status`** (`role="status"`), one line under the box: "Type at
+  least 2 letters or digits"; "Searching"; "Looking up BRL9001 at adsb.fi";
+  "Nothing transmitting now matches "xyz". Only ships and planes sending
+  their position now can be found."; "adsb.fi knows no plane transmitting
+  as BRL9001 now"; "adsb.fi did not answer. Type it again in a moment to
+  ask again."; "Ships are switched off: switch on Ships to search them"
+  (and the same for planes; both when both are off); "The engine did not
+  answer". Empty when the list says it all. "Looking up BRL9001 at adsb.fi"
+  shows from the moment a lookup is planned (REVIEWED: until it was sent,
+  700 ms after the last key, the line said "Nothing transmitting now
+  matches").
+- **Keys in the box.** Down and Up move the chosen row (`aria-selected`,
+  `aria-activedescendant`; past the last row back to the box); Enter
+  chooses the chosen row, or the first when none is chosen; Esc closes the
+  box (the text is kept for next time) and gives the keyboard back to
+  where it was. A click on a row chooses it. A click anywhere outside
+  `#search` closes the list. Typing in the box never triggers the single
+  key shortcuts (S, P, N ...), as for any text field.
+- **Choosing a result** closes the box and sends `search:go` with the
+  result's `id`, `kind`, `lat` and `lon`. The map side (`fleet.ts`) flies
+  there (`flyTo`, about 1.5 s; a jump with `prefers-reduced-motion:
+  reduce`), zooming in to at least 10 for a ship and 8 for a plane (never
+  out), and then sends `fleet:select` with the id, exactly as a click on
+  the map does: it is tracked, its trail drawn, its details opened, the
+  Details tab in front. When the object is not in the fleet store when
+  chosen (a plane found remotely a moment ago), the map side waits for it
+  up to 3 s; when it has not come by then, or has left, it sends
+  `search:missed` and `#search-status` says "That ship or plane is no
+  longer transmitting" (the box is opened again to show it).
+- **Bus events** (added to `bus.ts`):
+
+  | Event | Sent by | Meaning |
+  |---|---|---|
+  | `search:go` | ui (search) or ui (newspanel) | `{id, kind: 0 \| 1, lat, lon}`: take the map to this object and track it. Only the map side acts on it |
+  | `search:missed` | fleet | `{id}`: the object of a `search:go` was not in the picture within 3 s |
+
+- **The rules without a page** (`src/searchlogic.ts`, tested by
+  `src/searchlogic.test.ts`): the normalising (the same as the engine's),
+  whether a text is long enough, `cleanAnswer` (a result with an id that is
+  not `s:` nine digits or `p:` six hex digits or `p:~`, a `kind` other than
+  0 or 1, or a position that is not two finite numbers is dropped; facts
+  that are not strings are null; at most 50), the facts line, the place
+  and age words, and the status line. Nothing of a result is ever put into
+  the page as markup: `textContent` only.
+- **Esc order.** The search box handles its own Esc while the keyboard is
+  in it; the order of "The credits panel" is unchanged otherwise.
+- **As built in the window (decided there, where the above left room):**
+  - At 1500 px wide and less the closed button is the magnifier alone (the
+    word "Search" is in its tooltip), one rem wide, framed by an outline that
+    takes no room. The 1.8 rem it takes with its gap is given back exactly
+    by spacing that is always there (the margins after the four counter
+    units, the clock's spacing), so the counters stand where they stood
+    before there was a search, at every width (`edge.test.mjs` checks 1366
+    and 1000 px). Wider, it says "Search" beside the magnifier.
+  - The open box is opaque (`--panel`): the strip under it must not show
+    through.
+  - A click outside `#search` closes the whole box, not only the list (an
+    open box with no list says nothing); the keyboard stays where the click
+    put it. Choosing a result takes the keyboard out of the box to the page
+    itself (Esc then lets go of what is tracked). (REVIEWED: it used to give
+    the keyboard back to where it was before, as Esc does; after a click on
+    the Search button and Enter, that button's tooltip opened and stayed
+    over the alert banner.) Esc and the cross still give it back.
+  - With both layers off the status line is one sentence: "Ships and planes
+    are switched off: switch them on to search them".
+  - Ctrl+F means Ctrl+F only (not with Shift or Alt).
+
+### Who builds what
+
+| Side | Files |
+|---|---|
+| Engine | `engine/search.py` (new: normalising, shapes, index, ranking, the remote rules and cache), `engine/app.py` (the route), `engine/sources/base.py` (`facts`, `lookup`), `engine/sources/openwaters.py`, `digitraffic.py`, `adsbfi.py` (`facts`; adsb.fi also `lookup` and `FOUND_KEEP_SECONDS`), `engine/sources/fake.py` (the fixed craft, the hidden plane, its `lookup`, IMO numbers starting with 1); tests `tests/engine/test_search.py` (normalising, shapes, ranking, the index and its timing), `tests/engine/test_search_api.py` (the route with the fake fleet, and the remote rules against a stand-in for adsb.fi on 127.0.0.1, every aircraft made up) |
+| Window | `window/index.html` (`#search` and its parts, `#i-search`), `window/styles.css`, `src/ui/search.ts` (new), `src/searchlogic.ts` and its test (new), `src/bus.ts`, `src/protocol.ts` (the answer's types), `src/api.ts` or `src/net.ts` (the request), `src/fleet.ts` (`search:go`), `src/ui/shortcuts.ts` ("/" and Ctrl+F), `src/ui/index.ts`; tests `tests/window/search.test.mjs` (new, against `--source fake`; screenshots to `tests/artifacts/search/`) and `tests/window/harness.mjs` where it needs to know the new file |
+
+## Alerts
+
+While the app is open and the News layer is on, a NEW serious item makes a
+banner flash at the top of the map. No sound, ever.
+
+- **What alerts.** An item of severity 2 (orange, "warning") or 3 (red,
+  "severe"), and every item tagged `sinking` (see "Sinking ships"), that
+  ARRIVED while the layer was on: not one the engine found in a source's
+  first answer after the layer was switched on (or after that source was
+  switched back on in `news_off`). So switching News on, or starting the
+  app with it on, floods nobody; only what turns up later flashes. An item
+  whose `published` is more than 3 hours before it arrived does not alert
+  either (a feed that adds an old story late).
+- **Never in the way.** A banner never takes the keyboard, never changes
+  the tab, never opens or closes the panel, never moves the map, never
+  touches what is tracked or the camera on show. Only the user's click on
+  it does anything.
+
+### Engine
+
+- **Arrival.** The store marks every item as it takes it in: `fill` when
+  it came in the first successful answer of its source since that source
+  was started (the layer switched on, or the source switched back on), else
+  `new`, with the engine-clock moment it was taken in (`seen`). An item
+  already held that changes keeps its mark and its `seen`; so does a story
+  that another publisher told earlier and that takes the held telling's
+  place (one story, one alert). An answer "nothing new" (304) counts as
+  that first answer; a failed one does not. NOTE: each source's pacing
+  outlasts switching the layer off and on ("News"), so the first answer
+  after switching on may come up to that source's period later (15 minutes
+  for a press feed asked just before); what it brings is still the fill
+  and does not alert. That is the price of "nothing floods you at the
+  start".
+- **The `news` message gains `alerts`** (and `sinkings`, see "Sinking
+  ships"):
+
+  ```
+  {"t": "news", "rev": n, "total": n, "pins": [...], "oil": {...} | null,
+   "alerts": [ALERT, ...], "sinkings": [SINK, ...]}
+  ALERT = [id, severity, kind, title, source, published, seen, sinking, lat, lon]
+  ```
+
+  `alerts` holds the items marked `new` that alert (above) and were taken
+  in within the last 10 minutes, newest `seen` first (then by id), at most
+  20. The list is worked out when a message is sent; no message is sent
+  only because an alert grew older than 10 minutes. `title`
+  is cut to 120 characters like a pin's; `source` is the item's `source`;
+  `sinking` is true or false; `lat` and `lon` are the item's position or
+  both null. An item that leaves the list leaves `alerts`. Empty while the
+  layer is off (`{"t": "news", "rev": 0, "total": 0, "pins": [], "oil":
+  null, "alerts": [], "sinkings": []}`). The engine sends `alerts` whatever
+  the setting says: the setting is the window's. The protocol version
+  stays 1.
+- **Setting `news_alerts`**: true or false, default true; one more key of
+  `settings` (`/api/state`, `PUT /api/settings`, 400 when not a boolean),
+  in `DEFAULT_SETTINGS` in `protocol.py` and in `Settings` in
+  `protocol.ts`. False: no banner at all, sinking ones included (the
+  owner's switch is final); the News tab still says how many alerts came.
+
+### `--source fake`: making a new item arrive
+
+| Route | Meaning |
+|---|---|
+| `POST /api/test/news` | `--source fake` ONLY (404 with any other source, as if it did not exist). Body `{"add": [KIND, ...]}` (1 to 5 entries, `application/json` as every body), KIND one of `notice`, `serious`, `severe`, `sinking-ship`, `sinking-place`, `sinking-area`, `sinking-list`. Adds one made-up item per entry, all at once, as ARRIVED NOW (marked `new`, `published` and `seen` the moment of the request); `rev` grows by one; the `news` message follows within the usual 5 seconds. Answers `{"ids": [id, ...]}` in the order asked. 409 while the News layer is off; 400 for anything else. Nothing else in the engine can be changed through it |
+
+The items it makes, each with a fresh id `n:fake-press:<12 hex digits>`
+(or `n:fake-alerts:` for `severe`; the digits count up from
+`00000000e001`), source "Example Shipping Daily" (`news.example.com`;
+`severe` "Test alerts"), and N the running number of the request:
+
+| KIND | Title | Tags | Sev. | Position |
+|---|---|---|---|---|
+| `notice` | "Test notice N: fog delays pilot boarding at the Port of Rotterdam" | weather, port (on the wire in the fixed order: `port`, `weather`) | 1 | Port of Rotterdam (headline, 51.95, 4.14), pinged |
+| `serious` | "Test warning N: dock workers walk out at the Port of Antwerp" | strike, port | 2 | Port of Antwerp (headline, 51.27, 4.32), pinged |
+| `severe` | "Test severe N: tropical cyclone TESTTWO near the Bay of Bengal" (an `alert`, text "This is made-up test data.") | weather | 3 | 15.0, 88.0 (source), pinged |
+| `sinking-ship` | "Test sinking N: 'Northern Tester' taking on water off Singapore" | sinking, accident | 2 | the ship NORTHERN TESTER while Ships is on (placement `ship`, 1.20, 103.90); else the approximate area off Singapore (`area`, 1.2, 103.9) |
+| `sinking-place` | "Test sinking N: tug capsizes in the Kiel Canal" | sinking, accident | 2 | Kiel Canal (`headline`, 54.17, 9.45) |
+| `sinking-area` | "Test sinking N: trawler foundered off Cyprus" | sinking, accident | 2 | Sea off Cyprus (`area`, 34.5, 33.3) |
+| `sinking-list` | "Test sinking N: MV Testmoor Grace aground and breaking up" | sinking, accident | 2 | none (`list`) |
+
+So a test switches News on, waits for the list, and then makes a serious
+item arrive. The made-up list otherwise stays as "News" and "Sinking ships"
+say: its `rev` is 1 until this route, `news_off` or a ship placement (see
+"Sinking ships") moves it on.
+
+### The window
+
+- **Which alerts flash** (`src/alertlogic.ts`, no page, tested by
+  `src/alertlogic.test.ts`). The window remembers every alert id it has
+  seen in this page. The ids in the FIRST `news` message it gets after the
+  layer went on (or after the page loaded, or the link came back) are only
+  remembered, never shown. Every later id not seen before is shown, unless
+  `news_alerts` is false.
+- **The banner.** `#alerts` (`role="region"`, `aria-label="News alerts"`,
+  `aria-live="polite"`), at the top of the map, centred over it, below the
+  top strip, at most 36rem wide, never over `#details` or `#credits-panel`;
+  `hidden` while there is nothing to show. ONE banner, however many alerts:
+  - one alert: `#alert-glyph` (the severity's ping glyph `#i-ping`, or the
+    sinking glyph `#i-sinking`), `#alert-title` (the title), `#alert-meta`
+    (source and age: "Example Shipping Daily · 2 min", the age counted on
+    the engine's clock from `published`);
+  - two or more: `#alert-title` says "3 new alerts" and `#alert-more` (a
+    button, `aria-expanded`, "Show") opens `#alert-list` under it: one
+    `li > button.alert-row` per alert (`data-news`, `data-severity`,
+    `data-sinking`; glyph, title, age), sinkings and severe alerts first,
+    then the others, newest first within each (REVIEWED: newest first alone
+    put a red alert below an orange one), at most 5, then "and N more" when
+    there are more;
+  - `#alert-close` (the cross, `aria-label="Dismiss the alerts"`) puts
+    away every alert of the banner;
+  - `#alerts` carries `data-severity` (the highest of its alerts),
+    `data-sinking` ("true" when one of them is a sinking: the sinking
+    colour then wins), `data-count`, and `data-flash`.
+- **The flash.** When an alert comes (the first, or one more joining the
+  banner), `data-flash="true"` for 3 seconds: the banner's background
+  flashes in its colour three times (a CSS animation of 1 s, three times),
+  then it stays as a quiet banner: dark, with a coloured edge on the left.
+  With `prefers-reduced-motion: reduce` nothing flashes: for those 3
+  seconds it stands with a thicker steady edge of its colour instead.
+- **How long it stays.** A banner holding only severity 2 alerts goes by
+  itself 2 minutes after its newest alert came (`ALERT_QUIET_MS`); one
+  holding a severity 3 or a sinking alert stays until dismissed. Dismissed:
+  with `#alert-close`; with Esc while the keyboard is inside `#alerts`;
+  and an alert leaves the banner when it is opened (below) or, a warning
+  only, no longer in the engine's list (see the BUILT SO note at the end).
+- **A click** on the single alert, or on a row of the list, sends
+  `news:select` with `{id, from: "alert"}` (the News tab comes to the
+  front on that item, as rule 2 of "News", "The window" says: whatever is
+  tracked stays tracked) and takes that alert out of the banner. The map
+  side then flies to the item's position when it has one and nothing is
+  being followed: as for `from: "list"`, and it also zooms in to at least
+  zoom 5. While something is followed the map does not move.
+- **The News tab says so.** Until the News tab is in front with the panel
+  open, `#tab-news` and `#dock-handle` carry `data-alert="true"` and show
+  `#tab-news-alert` and `#dock-handle-alert` (the number of alerts not yet
+  seen there, in the highest alert's colour); the tab label flashes with
+  the banner (steady with reduced motion). Bringing the News tab to the
+  front clears them. They work even with `news_alerts` false (then
+  without any flashing).
+- **The switch.** `#newspanel-alerts` in the News panel's controls, a
+  button with `aria-pressed` ("Alerts" with a bell, `#i-bell`; tip "Flash
+  a banner when serious news arrives"); it sends `settings:set` with
+  `news_alerts`. Turning it off puts away a banner on show.
+- **Bus events** (added to `bus.ts`):
+
+  | Event | Sent by | Meaning |
+  |---|---|---|
+  | `news:alerts` | ui (alerts) | `{unseen: number, severity: 0 \| 2 \| 3, sinking: boolean}`: alerts not yet seen in the News tab, for the tab and the handle |
+  | `news:select` | news or ui | as before, `from` may now also be `"alert"` |
+
+  `net.ts` hands `alerts` and `sinkings` on inside the `news` event
+  (`NewsBrief` gains both, checked by `cleanAlerts` and `cleanSinkings` in
+  `src/newslogic.ts`).
+- **Esc order** (`ui/shortcuts.ts`): first, while the keyboard is inside
+  `#alerts`, Esc dismisses the banner and does nothing else; then
+  everything as in "The credits panel".
+- **As built in the window (decided there):** the flash is the banner's
+  background eased to 58 % of its colour and back, once a second, three
+  times; the quiet banner is 95 % opaque with a 4 px edge in its colour
+  (0.65 rem and a faint tint of the colour for those 3 seconds with reduced
+  motion). A banner of one alert is one button (`#alert-open`, glyph, title,
+  source and age) beside `#alert-close`; of several, the same button opens
+  the list as `#alert-more` does. The two minutes of an orange banner count
+  from when its newest alert reached this window. The tab's and the
+  handle's label flash with it (three times, when the count grows, and only
+  with `news_alerts` true); the badge is a small pill in the gravest alert's
+  colour (white on the sinking colour). BUILT SO, after the two halves were
+  put together: the engine lists an alert for 10 minutes only, but a
+  severe or sinking alert stays in the banner when the engine drops it
+  (it stays until dismissed, as the owner asked, even when nobody was at
+  the PC for those 10 minutes), and every alert stays in the "not yet seen"
+  count until the News tab is brought to the front (or News is switched
+  off). A warning (orange) still goes after its 2 minutes.
+
+### Who builds what
+
+| Side | Files |
+|---|---|
+| Engine | `engine/news/store.py` (the arrival mark, `seen`, `alerts`), `engine/news/model.py`, `engine/app.py` (the message, the test route), `engine/news/fake.py` (the test route's items), `engine/protocol.py` and `engine/config.py` (`news_alerts`); tests `tests/engine/test_alerts_api.py` (new: fill and new, the 3-hour and 10-minute rules, the message, the test route and its 404 and 409, the setting) |
+| Window | `window/index.html` (`#alerts` and its parts, `#i-bell`, the badges, `#newspanel-alerts`), `window/styles.css`, `src/ui/alerts.ts` (new), `src/alertlogic.ts` and its test (new), `src/ui/newstabs.ts` (the badges), `src/ui/newspanel.ts` (the switch), `src/ui/shortcuts.ts`, `src/news.ts` (flying for `from: "alert"`), `src/net.ts`, `src/bus.ts`, `src/protocol.ts`; tests `tests/window/alerts.test.mjs` (new, against `--source fake` and its test route; screenshots to `tests/artifacts/alerts/`) |
+
+## Sinking ships
+
+A news item about a ship sinking gets its own tag, its own marker on the
+map, a filter chip of its own and a place in "Most serious on the map",
+and it always alerts (see "Alerts").
+
+### The tag
+
+- **`sinking`**, label "Sinking", is a twelfth tag. It stands FIRST in the
+  fixed order: `sinking`, `strike`, `closure`, `port`, `chokepoint`,
+  `weather`, `security`, `accident`, `oil`, `trade`, `air`, `other`. The
+  `tags` of `GET /api/news` list all twelve. An item's kind stays `press`,
+  `alert` or `chokepoint`: `sinking` is a tag, not a kind.
+- **Given by words** (`engine/news/sinking.py`, used by `topics.py`), on
+  a press headline, and on an official item's title and the first 500
+  characters of its `text`. Whole words only. A match needs BOTH a sinking
+  phrase AND a vessel in the same headline:
+  - phrases: `sinks`, `sank`, `sunk`, `sinking`; `capsizes`, `capsized`,
+    `capsizing`; `foundered`, `foundering`; `going down`, `went down`,
+    `goes down` (only right after a vessel word or name, "is" or "has"
+    allowed between: "ferry went down"); `taking on water`, `takes on
+    water`, `took on water`, `taking water`; `listing heavily`, `listing
+    badly`, `listing dangerously`, `heavy list`, `severe list`; `abandon
+    ship`, `abandons ship`, `abandoned ship`, crew `abandon`/`abandons`/
+    `abandoned` (the) vessel or ship, `abandoned the vessel`; `aground and
+    breaking up`, `breaking up after grounding`, `broke in two`, `breaks
+    in two`, `broken in two`;
+  - a vessel: one of ship, ships, vessel, vessels, boat, boats, tanker,
+    bulk carrier, bulker, freighter, cargo ship, container ship,
+    containership, boxship, ferry, tug, tugboat, trawler, fishing vessel,
+    fishing boat, barge, dredger, yacht, dhow, ro-ro, coaster, crew,
+    sailors, seafarers; or a ship's name in one of the forms below;
+  - and NOT when, within the four words after the phrase, there is a
+    figure with `%` or "per cent"/"percent", or one of the words value,
+    price, prices, rate, rates, share, shares, stock, stocks, deal, deals,
+    plan, plans, hopes, talks, bid, profit, profits, earnings, demand,
+    market, markets, index, fund, cost, costs; nor when the phrase is the
+    bare verb `sink` or the noun `founder`/`founders` (neither is in the
+    list), nor inside a longer word ("unsinkable", "sinkhole").
+  - BUILT SO, three more rules, each found with a made-up trap: one of
+    those money words within the two words BEFORE the phrase also rules it
+    out ("Tanker stocks sank on Monday", "Index sinks as tanker demand
+    cools"; values, revenue, revenues, sales, valuation, investors, bids
+    and funds were added to the list); a threat word before the phrase
+    (threat..., vow, vows, vowed, pledge, pledges, "warns it will") rules
+    it out ("Houthis vow to see more ships sunk"); a phrase joined to
+    another word by a hyphen is another word ("abandon-ship routine").
+    The rules live in `engine/news/sinking.py`.
+  - REVIEWED, after two reviews with made-up headlines (8 of 33 traps were
+    tagged, each one a banner that stays until closed, and 4 of 33 sinkings
+    were missed; now `tests/engine/test_sinking.py` keeps the 35 sinkings
+    and 42 traps of the reviews and checks that every sinking is found and
+    no trap is tagged):
+    - more words of money and moods, before or after the phrase: morale,
+      orders, attendance, rivals, negotiations, confidence, spirits,
+      fortunes, ratings, debt, debts; and the phrases "into the red", "into
+      debt", "to a (new, record, all-time, two-year) low" and "the box
+      office" just after it ("Ferry operator sinks into the red", "Boat show
+      attendance sinks to record low", "Crew morale sinking"). "Red" alone
+      is not one: "Cargo ship sinks in Red Sea" is a sinking;
+    - history is not a sinking now: "in" or "during" and a year gone by
+      within three words after the phrase ("the ship that sank in 1912"),
+      or "the/a/its/of <year gone by>" right before it ("the 1998 sinking");
+    - "abandoned ship" naming a hulk is not one: after "a", "an", "the",
+      "ghost", "old", "derelict" ..., before "becomes", "drifts", "washed",
+      "found", "museum" ..., or in a headline that says "ghost ship";
+    - three more phrases the owner's list needs: `aground` and (up to two of
+      is, was, now, already) `breaking up` ("ran aground and is breaking
+      up", also "aground, breaking up"); `lost with all hands`; and, only
+      right after a vessel word (as "went down"), `overturns`,
+      `overturned`, `overturning` and `(partially, partly, half) submerged`
+      ("Migrant boat overturns", "Ferry partially submerged"; "Court
+      overturned the ban on ferries" is not one);
+    - in an OFFICIAL item's title or text, a sentence that speaks of a wreck
+      (`wreck`, `wrecks`), "depth over" or "marked by" is no sinking now: a
+      navigation warning about a standing wreck ("DANGEROUS WRECK, VESSEL
+      SUNK IN ...") had become a sinking banner. A sinking announced in the
+      same sentence as a wreck is missed; one in its own sentence is not.
+  - It does NOT match, and the tests say so with made-up headlines: "Sinking
+    freight rates squeeze owners", "Carrier sinks deal with rival",
+    "Capsized plans for new terminal", "Ship sinks 10 % in value", "Shares
+    in ferry operator sink", "Submarine cable cut near the strait",
+    "Unsinkable demand for boxships", "Sinking fund for new tonnage", "Rates
+    going down for tankers", "Stock listing for tanker owner", "Founders of
+    tanker firm meet", "Owners abandon plans for ship order", "Tanker ran
+    aground off Malta" (an accident, not a sinking), "Threat to sink ships
+    in the strait" (a threat). It DOES match: "Bulk carrier sinks off
+    Malta, crew rescued", "Cargo ship 'Silver Testwave' taking on water",
+    "MV Testmoor Grace capsized near the port", "Ferry listing heavily after
+    collision", "Crew abandon ship in the Bay of Biscay", "Trawler
+    foundered in heavy seas", "Tanker aground and breaking up", "Fishing
+    boat went down off Crete", "Tug sunk in the Kiel Canal".
+- **With it**: a press headline tagged `sinking` is also tagged `accident`
+  unless it is tagged `security` (a ship sunk in an attack). Any item
+  tagged `sinking` has severity at least 2 (a sinking is something that
+  has happened); an official item keeps a higher severity of its own.
+  (The older `accident` words of "News" hold "sinks", "sank", "sunk" and
+  "capsize...", so an attack headline with those words is still tagged
+  `accident` by them: "Tanker sunk in missile attack" carries `sinking`,
+  `security` and `accident`. The rule above only means that `sinking`
+  itself adds no `accident` to an attack.) The official items looked at
+  are those of kind `alert`, never `chokepoint`; their text is cut into
+  sentences and each sentence is looked at on its own.
+
+### Where it stands: `placement`
+
+The best of these, in this order, and the item says which:
+
+| `placement` | How | `located` | The window says |
+|---|---|---|---|
+| `source` | an official item whose service gave the position | `source` | "Position given by <source>" (as today) |
+| `ship` | the headline names a ship (below) that the engine holds now, by exactly one held ship whose normalised name (as in "Search") equals the normalised name in the headline: its last known position | `ship` | "Position: last known position of SILVER TESTWAVE, 2 min old" |
+| `headline` | a port, strait, canal or sea of `places.json` named in the headline, by the matcher of "Placing a press headline", that is not one of its approximate areas | `headline` | "Place named in the headline: Kiel Canal" |
+| `area` | one of the approximate sea areas of `places.json` (the entries whose name ends "(approximate area)") named in the headline | `headline` | "Approximate sea area: Sea off Malta" |
+| `list` | none of these | null | "In the list only: no position could be found" |
+
+**A ship's name in a headline** is any of: a quoted name of one to four
+words ('Silver Testwave', "Silver Testwave", with straight or curly
+quotes); `MV`, `MT`, `MS`, `M/V`, `M/T`, `SS`, `FV` or `RV` followed by one
+to four words written with a capital or in capitals ("MV Testmoor Grace");
+a vessel word followed by one to three words written with a capital,
+stopping at a word in lower case or at "in", "off", "near", "at"
+("tanker Northern Tester"); or a run of two to four words in CAPITALS of
+which one has four letters or more, in a headline that is not written all
+in capitals ("SILVER TESTWAVE"). Two held ships of that name, or two names
+in one headline that are both held, give no `ship` placement (when in
+doubt, the next rule). REVIEWED: the engine holds only some of the world's
+ships, so a name may belong to another ship than the one in the news ("ferry
+Star sinks" was pinned to a tanker STAR on another ocean). So a name of ONE
+word is taken only when the headline also names a place (`headline` or
+`area` above) and the held ship is within 500 km of it
+(`ONE_WORD_NAME_KM`); a longer name is not taken when the headline names a
+place and the ship is more than 1,000 km from it (`NAMED_SHIP_KM`); and a
+run of capitals at the very start of a headline that ends with ":"
+("BREAKING NEWS: ...") is a label, not a name. A two-word name in a headline
+with no place ("Ship carrying STAR BULK cargo sinks") can still be pinned
+to a held ship of that name: see KNOWN-ISSUES. BUILT SO: the vessel-word form is used only in a
+headline that does not write every longer word with a capital ("Tanker
+Northern Tester Sinks Off Crete" gives no name: "Sinks Off" could not be
+told from a name); every form stops at a small word (in, off, near, at,
+on, as, after, and, with, for, to, from, is, has ...) or a word of the
+sinking phrases; and a run of capitals that is only a common abbreviation
+(US, UK, EU, UN, IMO, LNG, VLCC, TEU, AIS, MSC, OPEC ...) is no name. A
+name is compared with the ships held by its normalised form, as in
+"Search".
+
+- **A ship placement is kept up.** It is worked out when the item is taken
+  in and again every 15 seconds while the layer is on (`SHIP_PLACE_SECONDS`):
+  the position follows the ship, and `rev` grows when it moved more than
+  1 km or the placement changed (BUILT SO: for 10 seconds after the Ships
+  layer is switched, while its ships come in, every second instead,
+  `SHIP_QUICK_SECONDS`). A ship placement stays when the ship is no
+  longer held (the Ships layer went off, or it stopped transmitting): it is
+  then its LAST known position, and `ship_ts` says how old. An item placed
+  by `headline`, `area` or `list` becomes a `ship` placement when the ship
+  turns up.
+- **An item not tagged `sinking`** has `placement`, `ship_id`, `ship_name`
+  and `ship_ts` null and is placed exactly as before.
+
+### The item, the routes and the message
+
+- **The item** (row and full) gains `"sinking": true|false`,
+  `"placement": "source|ship|headline|area|list" | null`, `"ship_id":
+  "s:200000001" | null`, `"ship_name": "SILVER TESTWAVE" | null` and
+  `"ship_ts": 1764599950.0 | null` (the last three only with `ship`).
+  `located` may now also be `ship`; then `place` is the ship's name.
+- **`ping`** is true for an item tagged `sinking` whenever it has a
+  position, whatever its kind and tags. Such an item is NOT in `pins` (it is
+  no news circle); it is in `sinkings`. `GET /api/news?map=1` gives every
+  item with `ping` true, circles and sinkings alike; `tag=sinking` filters
+  as any tag.
+- **`sinkings`** in the `news` message: every item tagged `sinking` that
+  has a position, newest first, at most 50:
+  `SINK = [id, lat, lon, severity, kind, title, placement, ship_id]`
+  (`title` cut to 120 characters, `ship_id` null unless `ship`).
+
+### `--source fake`
+
+The made-up news gains five items, complete with the others when the layer
+is switched on (`fill`: they never flash). So `total` is 17.
+
+| id | kind | Title | Source | Age | Tags | Sev. | Placement | `link_site` |
+|---|---|---|---|---|---|---|---|---|
+| `n:fake-press:0000000000d1` | press | Crew abandon ship as 'Silver Testwave' takes on water in the Bay of Biscay | Example Shipping Daily | 30 min | sinking, accident | 2 | `ship` at the fake ship SILVER TESTWAVE (45.80, -6.20) while the Ships layer is on; otherwise `headline`, Bay of Biscay (45.5, -4.5) | news.example.com |
+| `n:fake-press:0000000000d2` | press | Tug capsizes and sinks in the Kiel Canal | Example Freight Wire | 3 h | sinking, accident | 2 | `headline`, Kiel Canal (54.17, 9.45) | freight.example.org |
+| `n:fake-press:0000000000d3` | press | Fishing vessel foundered off Malta, four crew rescued | Example Shipping Daily | 8 h | sinking, accident | 2 | `area`, Sea off Malta (approximate area) (35.8, 14.8) | news.example.com |
+| `n:fake-press:0000000000d4` | press | MV Testmoor Grace aground and breaking up; crew taken off | Example Freight Wire | 1 day | sinking, accident | 2 | `list` (no ship of that name is held, no place) | freight.example.org |
+| `n:fake-alerts:0000000000d5` | alert | Navigation warning: vessel reported sinking south of Crete | Test alerts | 1 h | sinking, accident | 2 | `source`, 34.20, 24.80 (`place` null) | alerts.example.org |
+
+The `text` of d5 is one paragraph beginning "This is made-up test data.";
+its credit is "Test alerts (made-up data)". So, with News on: `total` 17;
+`pins` still the seven circles of "News"; `sinkings` four (d1, d5, d2, d3,
+newest first); tag counts sinking 5, strike 1, closure 0, port 2,
+chokepoint 4, weather 2, security 0, accident 7, oil 1, trade 1, air 1,
+other 0. With Ships switched on after News, d1 moves to the ship within 15
+seconds (`rev` 2; about a second as built). With Ships already on when
+News is switched on, d1 is at the ship from the first message (`rev` 1).
+
+### The window
+
+- **The marker** (`src/news.ts`, rules in `src/newslogic.ts`): one per
+  SINK, drawn in the news underlay ABOVE the news circles and under ships,
+  planes and cameras: the glyph of a ship in distress (a hull heeled over
+  on a wave line, `#i-sinking` in `index.html`, drawn on the map from the
+  same shape), about 20 px, white on a disc of the sinking colour, and a
+  ring of the same colour that grows from it and fades once every 4
+  seconds (slower than the circles' 2.4 s, so that it reads as another
+  thing). The colour is its own: a deep magenta, `SINKING` in `palette.ts`
+  (`[214, 36, 150]`) and `--sinking` in `styles.css` (`#d62496`), used for
+  nothing else. With reduced motion the ring stands still. Markers are
+  never merged with circles; two sinkings within 12 px are drawn as one
+  (the newest on top, both in its `mates`). Hover sends `news:hover` (its
+  payload gains `sinking: boolean`; the card says "Sinking ship" and the
+  placement words); a click sends `news:select` with `from: "map"`. A ship
+  or plane directly under the pointer still wins (so a click on the
+  sinking ship itself tracks the ship).
+- **For tests** `window.__maats.news` gains `sinkings()`: the markers
+  really drawn, `[{id, ids, lat, lon, placement, x, y}]`, and
+  `sinkingMoving()`, how many rings move (0 with reduced motion).
+- **As built in the window (decided there):** the disc is 10 px in radius
+  (20 px across) with the glyph 17 px on it, the ring grows from the disc to
+  30 px and fades in the first 72 % of its 4 seconds (the circles' curve,
+  slowed), at most 12 rings move at once (the newest), and with reduced
+  motion every marker has one still ring of 15 px. The pointer finds a
+  marker within 14 px. The card says "Sinking ship" and a few words of the
+  placement ("Place named in the headline", "Last known position of the
+  ship", "Approximate sea area", "Position given by the source"). In the
+  item view the kind line reads "Sinking ship. Press headline" (or
+  "Official alert"). `#newsitem-ship` asks `GET /api/object/<ship_id>` once
+  each time the item is shown to know whether the ship is held now; a
+  `search:missed` for that ship greys it out too.
+- **The News panel.** The filter chip `data-tag="sinking"` ("Sinking") is
+  there whenever such an item is, first after "All". A row of a sinking item
+  carries `data-sinking="true"`, the sinking glyph as `.news-pin` in the
+  sinking colour and that colour on its left edge. "Most serious on the
+  map" (`li.news-top`) now lists, first, the sinking items on the map
+  (newest first, at most three), then the others as before (severity 3,
+  then 2, newest first), five in all; its rows carry `data-sinking`. The
+  item view: `#newsitem-kind` adds "Sinking ship" with the glyph;
+  `#newsitem-place` gives the words of the table above (an `area` place
+  without its "(approximate area)"); with `placement` `ship`,
+  `#newsitem-ship` is a button "Track SILVER TESTWAVE" that sends
+  `search:go` with `ship_id` and the item's position (hidden otherwise,
+  and greyed out with the words "no longer transmitting" when the fleet
+  does not hold that ship).
+- **The window checks what arrives**: `cleanRow` accepts `located` `ship`,
+  the five `placement` values and `sinking`; `cleanSinkings` drops a SINK
+  without a valid id or a finite position; a `ship_id` must be `s:` and
+  nine digits or it is null.
+
+### Who builds what
+
+| Side | Files |
+|---|---|
+| Engine | `engine/news/sinking.py` (new: the words, the ship names in a headline), `engine/news/topics.py`, `engine/news/model.py` (the tag, the fields, `ping`, `SINK`), `engine/news/store.py` (placement and its upkeep against the world, `sinkings`, `tag=sinking`), `engine/news/places.py` (telling an approximate area from a place), `engine/news/fake.py` (d1 to d5), `engine/app.py` (the store is handed the world); tests `tests/engine/test_sinking.py` (new: the words with the headlines above and more, made up, both ways; ship names; the placement order with a made-up world), and the counts in `tests/engine/test_news_api.py` |
+| Window | `src/news.ts` (the marker layer, `sinkings()`), `src/newslogic.ts` and its test (the tag, the placement words, `topRows`, `cleanSinkings`, the marker spots), `src/palette.ts`, `src/protocol.ts`, `src/ui/newspanel.ts`, `src/ui/hovercard.ts`, `window/index.html` (`#i-sinking`, `#newsitem-ship`), `window/styles.css`; tests: the sinking parts of `tests/window/alerts.test.mjs` and the counts in `tests/window/news.test.mjs` |
 
 ## Keys
 

@@ -27,8 +27,8 @@ def press(title="A made-up headline", **more):
 
 # ------------------------------------------------------------------ the item
 
-def test_the_eleven_tags_in_their_fixed_order():
-    assert TAG_IDS == ("strike", "closure", "port", "chokepoint", "weather", "security", "accident",
+def test_the_twelve_tags_in_their_fixed_order():
+    assert TAG_IDS == ("sinking", "strike", "closure", "port", "chokepoint", "weather", "security", "accident",
                        "oil", "trade", "air", "other")
     assert dict(TAGS)["chokepoint"] == "Canal or strait" and dict(TAGS)["oil"] == "Oil and fuel"
     assert ordered_tags(["air", "strike", "nonsense", "port"]) == ["strike", "port", "air"]

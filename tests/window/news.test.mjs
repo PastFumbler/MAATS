@@ -3,8 +3,9 @@
 // with the contract in docs/ARCHITECTURE.md, "News": the fifth switch, the two
 // tabs of the docked panel, the list, the item view, the circles on the map.
 //
-// WHERE THE NEWS COMES FROM HERE. The contract gives `--source fake` twelve
-// fixed made-up items. This file works both ways and finds out by itself:
+// WHERE THE NEWS COMES FROM HERE. The contract gives `--source fake` seventeen
+// fixed made-up items: the twelve of "News" and the five sinking ships of
+// "Sinking ships" (d1 to d5; their own tests are in alerts.test.mjs). This file works both ways and finds out by itself:
 //
 //   - if the engine already answers the news (its /api/state has a "news"
 //     layer), everything goes to the engine untouched and what the page shows
@@ -52,12 +53,20 @@ const MIN = 60, HOUR = 3600, DAY = 86400;
 const P = (n) => `n:fake-press:0000000000a${n}`;
 const A = (n) => `n:fake-alerts:0000000000b${n}`;
 const C = (n) => `n:fake-chokepoints:0000000000c${n}`;
+/** The sinking ships of "Sinking ships": d1 to d4 are press headlines, d5 an official alert. */
+const D = (n) => (n === 5 ? `n:fake-alerts:0000000000d${n}` : `n:fake-press:0000000000d${n}`);
+/** The news circles. */
 const ON_MAP = [P(1), P(3), A(1), A(2), A(3), C(1), C(3)];
+/** The sinking items with a position: on the map too, as sinking markers, not circles (d4 is in the list only). */
+const SINKING_ON_MAP = [D(1), D(5), D(2), D(3)];
+/** Every row "on the map". */
+const ON_MAP_ROWS = [...ON_MAP, ...SINKING_ON_MAP];
 /** Newest first, ties by id: the order of the list. */
-const ORDER = [P(1), A(1), P(2), A(2), P(3), P(4), A(3), P(5), P(6), C(1), C(2), C(3)];
+const ORDER = [P(1), A(1), D(1), P(2), D(5), A(2), P(3), P(4), D(2), A(3), P(5), P(6), D(3), D(4), C(1), C(2), C(3)];
+const TOTAL = String(ORDER.length);
 const TITLE_WITH_SIGNS = "Fuel costs: is $90 < the new normal? Owners & traders disagree";
 const TAG_LABELS = {
-  strike: "Strike", closure: "Closure", port: "Port", chokepoint: "Canal or strait", weather: "Weather and hazards",
+  sinking: "Sinking", strike: "Strike", closure: "Closure", port: "Port", chokepoint: "Canal or strait", weather: "Weather and hazards",
   security: "Conflict and security", accident: "Accident", oil: "Oil and fuel", trade: "Rates and trade",
   air: "Air cargo", other: "Other",
 };
@@ -71,11 +80,12 @@ function fakeItems(start) {
     tags, severity: 0, lat: null, lon: null, place: null, located: null, ping: false, link_site: site,
     text: null, credit: source, credit_link: `https://${site}/`, ...more,
   });
-  const alert = (id, title, age, tags, severity, lat, lon, place, site, text) => ({
+  const alert = (id, title, age, tags, severity, lat, lon, place, site, text, more = {}) => ({
     id, kind: "alert", title, source: "Test alerts", source_id: "fake-alerts", also: [], published: start - age,
     data_date: null, tags, severity, lat, lon, place, located: "source", ping: true, link_site: site, text,
-    credit: "Test alerts (made-up data)", credit_link: null,
+    credit: "Test alerts (made-up data)", credit_link: null, ...more,
   });
+  const sinking = { sinking: true, severity: 2, ping: true, ship_id: null, ship_name: null, ship_ts: null };
   const counted = day(start - 2 * DAY);
   const chokepoint = (id, title, severity, lat, lon, place, lines) => ({
     id, kind: "chokepoint", title, source: "Test chokepoints", source_id: "fake-chokepoints", also: [],
@@ -108,20 +118,40 @@ function fakeItems(start) {
       "Panama Canal", "Last 7 days: 34 ships a day.\nThe same days a year ago: 35 ships a day."),
     chokepoint(C(3), "Strait of Hormuz: 12 ships a day last week, 68 % below the same week a year ago", 3, 26.57, 56.25,
       "Strait of Hormuz", "Last 7 days: 12 ships a day.\nThe same days a year ago: 38 ships a day."),
+    // "Sinking ships", --source fake. (d1 stands at the fake ship SILVER TESTWAVE while Ships is on.)
+    press(D(1), "Crew abandon ship as 'Silver Testwave' takes on water in the Bay of Biscay", "Example Shipping Daily",
+      30 * MIN, ["sinking", "accident"], "news.example.com",
+      { ...sinking, lat: 45.5, lon: -4.5, place: "Bay of Biscay", located: "headline", placement: "headline" }),
+    press(D(2), "Tug capsizes and sinks in the Kiel Canal", "Example Freight Wire", 3 * HOUR, ["sinking", "accident"],
+      "freight.example.org", { ...sinking, lat: 54.17, lon: 9.45, place: "Kiel Canal", located: "headline", placement: "headline" }),
+    press(D(3), "Fishing vessel foundered off Malta, four crew rescued", "Example Shipping Daily", 8 * HOUR,
+      ["sinking", "accident"], "news.example.com",
+      { ...sinking, lat: 35.8, lon: 14.8, place: "Sea off Malta (approximate area)", located: "headline", placement: "area" }),
+    press(D(4), "MV Testmoor Grace aground and breaking up; crew taken off", "Example Freight Wire", DAY,
+      ["sinking", "accident"], "freight.example.org", { ...sinking, ping: false, placement: "list" }),
+    alert(D(5), "Navigation warning: vessel reported sinking south of Crete", HOUR, ["sinking", "accident"], 2, 34.2, 24.8,
+      null, "alerts.example.org", "This is made-up test data: a vessel is reported sinking south of Crete.",
+      { ...sinking, placement: "source" }),
   ];
 }
 
 const rowOf = ({ text: _text, credit: _credit, credit_link: _link, ...row }) => row;
 const newestFirst = (items) => [...items].sort((a, b) => b.published - a.published || (a.id < b.id ? -1 : 1));
-const pinsOf = (items) => newestFirst(items).filter((item) => item.ping)
+// A sinking item is no circle: it has its own marker ("sinkings").
+const pinsOf = (items) => newestFirst(items).filter((item) => item.ping && !item.sinking)
   .map((item) => [item.id, item.lat, item.lon, item.severity, item.kind, item.title.slice(0, 120)]);
+const sinkingsOf = (items) => newestFirst(items).filter((item) => item.sinking && item.lat !== null)
+  .map((item) => [item.id, item.lat, item.lon, item.severity, item.kind, item.title.slice(0, 120), item.placement,
+    item.ship_id ?? null]);
 const tagsOf = (items) => TAG_ORDER.map((tag) => [tag, TAG_LABELS[tag], items.filter((item) => item.tags.includes(tag)).length]);
 /** An answer of GET /api/news for a set of items. */
 const listOf = (items, rev, oil) => ({
   on: true, rev, total: items.length, items: newestFirst(items).map(rowOf), tags: tagsOf(items), oil,
 });
 /** A "news" message for a set of items. */
-const briefOf = (items, rev, oil) => ({ t: "news", rev, total: items.length, pins: pinsOf(items), oil });
+const briefOf = (items, rev, oil) => ({
+  t: "news", rev, total: items.length, pins: pinsOf(items), oil, alerts: [], sinkings: sinkingsOf(items),
+});
 
 function gate() {
   let open;
@@ -403,14 +433,14 @@ test("b: the key N switches it on: the News tab opens with the list, newest firs
   assert.ok(Date.now() - pressed < 3000, `the list took ${Date.now() - pressed} ms to show`);
   assert.deepEqual(stage.asked.layers.at(-1), { news: true });
   assert.equal(await attr('#toolbar-left [data-layer="news"]', "aria-pressed"), "true");
-  assert.equal(await text('#toolbar-left [data-layer="news"] .tool-value'), "12");
+  assert.equal(await text('#toolbar-left [data-layer="news"] .tool-value'), TOTAL);
   assert.ok(await hidden("#start-hint"));
   // The two tabs, News in front.
   assert.ok(await visible("#dock-tabs"));
   assert.equal(await tab(), "news");
   assert.equal(await attr("#tab-news", "aria-selected"), "true");
   assert.equal(await attr("#tab-details", "aria-selected"), "false");
-  assert.equal(await text("#tab-news-count"), "12");
+  assert.equal(await text("#tab-news-count"), TOTAL);
   assert.ok(await hidden("#dock-handle"));
   assert.ok(await hidden("#newspanel-empty"));
   // The list is read without options: the window filters it itself.
@@ -461,15 +491,18 @@ test("b: the key N switches it on: the News tab opens with the list, newest firs
   assert.ok(facts.small >= 11, `the smallest words of a row are ${facts.small} px`);
   assert.ok(facts.inSight >= 3, `only ${facts.inSight} whole rows are in sight`);
 
-  // Above the newest-first list: the gravest items that are on the map, the most severe first and
-  // then the newest, one line each. They are not rows of the list: each stands in the list below too.
+  // Above the newest-first list: first the sinking ships on the map (newest first, at most three),
+  // then the gravest items that are on the map, the most severe first and then the newest: five in
+  // all, one line each. They are not rows of the list: each stands in the list below too.
   assert.equal(await text("#newspanel-list .news-top-label"), "Most serious on the map");
   const top = await page.$$eval("#newspanel-list > li.news-top .news-top-row", (rows) => rows.map((row) => ({
     id: row.dataset.top, severity: row.dataset.severity, words: row.querySelector(".news-top-title").textContent,
     oneLine: row.getBoundingClientRect().height < 40, sign: !!row.querySelector(".news-pin"),
   })));
-  assert.deepEqual(top.map((row) => row.id), [A(1), C(3), A(2), C(1)]);
-  assert.deepEqual(top.map((row) => row.severity), ["3", "3", "2", "2"]);
+  assert.deepEqual(top.map((row) => row.id), [D(1), D(5), D(2), A(1), C(3)]);
+  assert.deepEqual(top.map((row) => row.severity), ["2", "2", "2", "3", "3"]);
+  assert.deepEqual(await page.$$eval(".news-top-row", (rows) => rows.map((row) => row.dataset.sinking)),
+    ["true", "true", "true", "false", "false"]);
   assert.ok(top.every((row) => row.oneLine && row.sign && row.words.length > 10));
   assert.equal(await page.locator("#newspanel-list > li.news-top").count(), 1);
   assert.equal(await page.locator("#newspanel-list > li:first-child.news-top").count(), 1, "the block is not on top");
@@ -497,7 +530,7 @@ test("c: a press story is its headline, its publisher and its age; signs in a he
     tags: [...row.querySelectorAll(".news-tag")].map((tag) => tag.textContent),
     all: row.textContent,
   })));
-  assert.equal(press.length, 6);
+  assert.equal(press.length, 10);
   const expected = Object.fromEntries(fakeItems(0).filter((item) => item.kind === "press").map((item) => [item.id, item]));
   for (const row of press) {
     const item = expected[row.id];
@@ -514,9 +547,9 @@ test("c: a press story is its headline, its publisher and its age; signs in a he
   // The marker glyph is on exactly the rows whose item is a circle on the map.
   const marked = await page.$$eval("#newspanel-list .news-row", (rows) => rows.filter((row) => row.querySelector(".news-pin"))
     .map((row) => [row.dataset.news, row.dataset.onmap]));
-  assert.deepEqual(marked.map(([id]) => id).sort(), [...ON_MAP].sort());
+  assert.deepEqual(marked.map(([id]) => id).sort(), [...ON_MAP_ROWS].sort());
   assert.ok(marked.every(([, onmap]) => onmap === "true"));
-  assert.equal(await page.locator('#newspanel-list .news-row[data-onmap="false"]').count(), 5);
+  assert.equal(await page.locator('#newspanel-list .news-row[data-onmap="false"]').count(), ORDER.length - ON_MAP_ROWS.length);
   assert.equal(await attr(`.news-row[data-news="${A(1)}"]`, "data-severity"), "3");
   // No picture, no frame and no link anywhere in the list: a row is a button.
   assert.equal(await page.locator("#newspanel-list :is(img, iframe, a, video, object)").count(), 0);
@@ -527,7 +560,7 @@ test("d: the list can be filtered by topic and by what is on the map", async () 
     [button.dataset.tag, button.getAttribute("aria-pressed")]));
   // One button per topic that has items, in the fixed order, and "All".
   assert.deepEqual((await filters()).map(([tag]) => tag),
-    ["", "strike", "port", "chokepoint", "weather", "accident", "oil", "trade", "air"]);
+    ["", "sinking", "strike", "port", "chokepoint", "weather", "accident", "oil", "trade", "air"]);
   assert.deepEqual((await filters()).filter(([, pressed]) => pressed === "true"), [["", "true"]]);
   assert.equal(await text('#newspanel-filters [data-tag="chokepoint"]'), "Canal or strait 4");
 
@@ -551,7 +584,7 @@ test("d: the list can be filtered by topic and by what is on the map", async () 
   await save("d-filter-nothing", page.locator("#details"));
 
   await page.click('#newspanel-filters [data-tag=""]');
-  await listShows(ORDER.filter((id) => ON_MAP.includes(id)));
+  await listShows(ORDER.filter((id) => ON_MAP_ROWS.includes(id)));
   await page.click("#newspanel-onmap");
   await listShows(ORDER);
   // Filtering asks nobody.
@@ -831,7 +864,7 @@ test("j: the tabs never take a tracked ship away: Details and News side by side"
 
   // The panel is put away: the handle at the edge of the map brings the news back.
   assert.ok(await visible("#dock-handle"));
-  assert.equal(await text("#dock-handle"), "News 12");
+  assert.equal(await text("#dock-handle"), `News ${TOTAL}`);
   await save("j-handle");
   await page.click("#dock-handle");
   assert.ok(await visible("#details"));
@@ -952,14 +985,14 @@ test("l: a changed list is read again only when the News tab needs it; an item t
   const base = stage.real ? null : stage.items;
   // staged: the list changes. One story leaves, a new one arrives on top.
   const items = (base ?? fakeItems(Date.now() / 1000)).filter((item) => item.id !== P(2));
-  const fresh = { ...items.find((item) => item.id === P(4)), id: "n:fake-press:0000000000d1",
+  const fresh = { ...items.find((item) => item.id === P(4)), id: "n:fake-press:0000000000f1",
     title: "Made-up story that has just arrived", published: Date.now() / 1000 - 30 };
   let asked = stage.asked.list.length;
   stage.change([fresh, ...items], 90);
   await listShows([fresh.id, ...ORDER.filter((id) => id !== P(2))]);
   assert.equal(stage.asked.list.length, asked + 1, "one change, one reading of the list");
   assert.equal(await tab(), "news");
-  assert.equal(await text("#tab-news-count"), "12");
+  assert.equal(await text("#tab-news-count"), TOTAL);
   assert.equal(await text(`.news-row[data-news="${fresh.id}"] .news-age`), "now");
 
   // An item is open when it leaves the news: the view stays, readable, and says so.
@@ -993,7 +1026,7 @@ test("l: a changed list is read again only when the News tab needs it; an item t
   await sleep(700);
   assert.equal(stage.asked.list.length, asked, "the list was read while the News tab was not in front");
   assert.equal(await tab(), "details");
-  assert.equal(await text("#tab-news-count"), "11");
+  assert.equal(await text("#tab-news-count"), String(ORDER.length - 1));
   await page.click("#tab-news");
   await listShows(ORDER.filter((id) => id !== P(2)));
   assert.equal(stage.asked.list.length, asked + 1);
@@ -1003,7 +1036,7 @@ test("l: a changed list is read again only when the News tab needs it; an item t
   assert.ok(await hidden("#details"));
   asked = stage.asked.list.length;
   stage.change([fresh, ...items], 93);
-  await page.waitForFunction(() => document.getElementById("dock-handle-count").textContent === "12");
+  await page.waitForFunction((total) => document.getElementById("dock-handle-count").textContent === total, TOTAL);
   await sleep(500);
   assert.ok(await hidden("#details"), "a news message opened the panel");
   assert.equal(stage.asked.list.length, asked);
@@ -1045,7 +1078,7 @@ test("m: what a feed might send is never trusted: markup stays words, no article
   stage.itemInstead.set(hostileAlert.id, hostileAlert);
   stage.itemInstead.set(httpAlert.id, httpAlert);
   stage.change([hostilePress, hostileAlert, httpAlert, near, ...base], 96);
-  await until(async () => (await rowIds()).length === 16, "the staged list did not arrive");
+  await until(async () => (await rowIds()).length === ORDER.length + 4, "the staged list did not arrive");
 
   // The headline is shown as it was written, signs and all, and makes no element.
   assert.equal(await page.textContent(`.news-row[data-news="${hostilePress.id}"] .news-title`), marked);

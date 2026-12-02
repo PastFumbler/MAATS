@@ -1148,6 +1148,382 @@ Not verified:
   Not checked: how the new name looks in the taskbar and Alt+Tab (the
   same title, so it should read the same).
 
+## Search, alerts and sinking ships: the engine side (2 December 2026)
+
+What the engine now does for the three new things the owner asked for
+(the search box, flashing alerts for serious news, a separate ping for a
+sinking ship). The window side is built separately, to the same contract
+(`docs/ARCHITECTURE.md`, "Search", "Alerts", "Sinking ships").
+
+- **Search speed, measured** (`tests/engine/test_search.py`, 15,000
+  made-up ships and 2,000 made-up planes, on this PC): the index of all
+  17,000 is made in about 145 to 170 ms (slowest seen 210 ms; the target
+  was under 500 ms); 200 mixed searches took 1.2 to 1.7 ms in the middle,
+  and 95 in 100 were under 4 to 5 ms (target: under 50 ms). While the
+  whole engine test suite runs and the PC is busy, the same test measured
+  about 350 ms for the index and 7 ms for 95 in 100 searches: still inside
+  the targets, but like the adsb.fi timing test it could fail on a PC
+  that is very busy at that moment. The slowest
+  kind is a two-letter search that matches nearly everything (all 17,000
+  made-up call signs start "QX"): about 40 ms. The very first search after
+  the engine starts takes some 70 to 100 ms more, because the place list
+  (for "12 km from Port of ...") is read then.
+- **Only what transmits now can be found.** The engine has no register of
+  ships or aircraft; it searches what it holds this moment. A ship that
+  appeared a moment ago may be missing for up to 5 seconds (the index is
+  made again at most that often). A ship's IMO number and call sign can
+  only be found when its feed has sent them: Open Waters' wide view and
+  Digitraffic send them now and then, so a ship seen only for a moment may
+  be found by name and MMSI but not yet by IMO.
+- **The plane lookup at adsb.fi, checked live today.** Four real requests
+  through the engine's own adsb.fi line: one circle round Helsinki to find
+  a plane in the air, then one lookup each by its callsign, its
+  registration and its ICAO address. All three found that plane and put it
+  on the map, 1.1 to 1.2 s each (adsb.fi's spacing). The contract writer's
+  earlier try had found one oddity: a registration written WITHOUT a hyphen
+  answered with a different aircraft that had no position. So the engine
+  only takes an aircraft whose own callsign, registration or address is the
+  one asked for and whose position is under a minute old; anything else in
+  the answer is ignored.
+- **Decided: how often adsb.fi is asked.** At most one lookup started in
+  any 2 seconds (otherwise the answer says "busy" and asks nobody), each
+  answer remembered for a minute, never more than 10 seconds of waiting,
+  through the same queue as everything else adsb.fi is asked (1.2 s apart).
+  A plane found this way stays on the map 2 minutes (longer while you
+  follow it). A query is only sent when it is shaped like a registration,
+  a callsign or a six-character address; a ship's name never is.
+- **Known: a ship's call sign looks like a plane's.** "QX7TW" (a made-up
+  ship call sign) is shaped like a callsign, and a six-digit number is
+  shaped like an ICAO address. When no plane on the map matches, the window
+  may then ask adsb.fi once (it waits 0.7 s after the last key). That is
+  one harmless request, answered "none".
+- **Decided: the made-up fleet still counts 3,000 ships and 1,500 planes.**
+  The fixed test ships and planes (SILVER TESTWAVE and the others) are
+  counted in, not added, so the README, the status line and the existing
+  window tests stay right. The random ships' made-up IMO numbers now start
+  with 1 (they started with 9, which is the range real ships use).
+- **Alerts: nothing floods you at the start, and the price of that.** What
+  a news source brings in its first answer after News is switched on never
+  alerts. Each source keeps its own pace across off and on, so for a press
+  feed asked just before you switched off, that first answer can come up to
+  15 minutes after switching on; what it brings then does not alert either.
+  A story more than 3 hours old when it arrives never alerts. The engine
+  always sends the alerts; the "Alerts" switch (setting `news_alerts`,
+  on unless you turn it off) is the window's.
+- **Sinking ships: keyword rules, checked live today.** Four real press
+  feeds were read once (95 headlines). Two were about a ship sinking, and
+  both were tagged: a capsized tanker under tow, and a ro-ro ship presumed
+  sunk after an attack. No other headline was tagged, and none of the 95
+  with a sinking-like word in it was missed. Both were placed "in the list
+  only": one names "a Spanish port" and the other "off Egypt", and neither
+  is in the place list (a sea off Egypt is two seas, so it is left out on
+  purpose). Nothing was saved. Some 25 made-up trap headlines ("sinking
+  freight rates", "sinks deal", "capsized plans", "ship sinks 10 % in
+  value", "unsinkable demand", "Houthis vow to see more ships sunk" ...)
+  are in the tests and do not match. Keyword rules stay keyword rules: now
+  and then a headline will be tagged wrongly.
+- **Not verified: a sinking pinned at a real ship.** Pinning the news at
+  the named ship's last known position was tested only with made-up ships.
+  Real headlines often write every word with a capital ("Tanker Northern
+  Star Sinks Off ..."), and then the engine does not guess a ship's name
+  from them (it cannot tell "Sinks Off" from a name); a name in quotes or
+  after "MV" or "MT" is still found. So expect "place named in the
+  headline" or "list only" more often than "last known position".
+- **Known: an attack that sinks a ship is tagged "accident" too.** The older
+  accident words include "sunk", so "Tanker sunk in missile attack" carries
+  Sinking, Conflict and security, and Accident.
+- **Tests changed because the contract changed:** the made-up news grew
+  from 12 to 17 items (the tag counts and the list in
+  `tests/engine/test_news_api.py`), the tags from 11 to 12 (`sinking`
+  first), the news message gained `alerts` and `sinkings`, the item gained
+  five fields, and the settings gained `news_alerts`. The window's own
+  tests that count the made-up news (`tests/window/news.test.mjs`) need the
+  same change on the window side.
+- **Engine tests:** new `tests/engine/test_search.py`,
+  `test_search_api.py` (including a stand-in for adsb.fi on 127.0.0.1),
+  `test_sinking.py` and `test_alerts_api.py`.
+
+## Search, alerts and sinking ships: the window side (2 December 2026)
+
+What the window now shows for the same three things. Everything below was
+tried in the real page (headless Edge) against the real engine with the
+made-up fleet and the made-up news; nothing here was tried with the real
+feeds from the window.
+
+- **The search box.** "/" or Ctrl+F (or a click on the magnifier after the
+  Planes counter) opens a box over the top strip; results appear a quarter
+  of a second after you stop typing (two letters or digits at least), and
+  Up, Down, Enter and Esc work as expected. Each result says ship or plane
+  (in its map colour), its name, its numbers (IMO, MMSI, call sign, flag; or
+  registration, address, type, operator, the one that matched in amber),
+  where it is ("15 km from Port of Helsinki", or the position) and how old
+  its position is. Choosing one flies the map there (in to at least zoom 10
+  for a ship, 8 for a plane) and tracks it exactly as a click on the map
+  does. A plane found at adsb.fi says "found at adsb.fi"; adsb.fi is asked
+  once per text, 0.7 s after the last key, and never for a ship's name.
+  Measured with the made-up fleet (3,000 ships, 1,500 planes): a search
+  answers in about 5 ms; the page shows it a quarter of a second after the
+  last key.
+- **Decided: the counters never move.** At 1500 px wide and less the strip
+  is nearly full, so the closed search is the magnifier alone (the word is
+  in its tooltip) and the little room it takes is given back, exactly, by
+  tightening spacing that was always there (after the counters' small
+  words, and in the clock). Checked at 1366 and 1000 px with Ships, Planes
+  and Weather on: the counters stand to the pixel where they stood before.
+  Wider than 1500 px the button also says "Search". Open, the box covers
+  the weather and part of the strip until it is closed; that is meant.
+- **Decided: when more match than are listed** (the engine lists the best
+  20), the line under the box says "More match than are listed: type more
+  of it to narrow the list". Example: "northern" matches many made-up
+  ships before NORTHERN TESTER.
+- **Fixed when the halves were put together (was: just after Ships or
+  Planes is switched on, the search could find nothing for up to 5
+  seconds).** The engine now makes its index again at once when a layer
+  is switched, and otherwise as often as its cost allows (see "Search,
+  alerts and sinking ships: the two halves together" below).
+- **The alert banner.** A new orange or red item, or any sinking, that
+  arrives while News is on shows one banner at the top of the map: it
+  flashes its colour three times, slowly (about three seconds in all), then
+  stays dark with a coloured edge. Several at once become "2 new alerts",
+  which opens into a short list. A click opens the item in the News tab and
+  takes the map there (in to at least zoom 5) unless something is being
+  tracked. Nothing that is already there when News goes on, or when the
+  page is reloaded, ever flashes. It never takes the keyboard, the tab, the
+  map, the tracking or the camera. The News tab, or the small News button at
+  the edge of the map, shows how many alerts came that were not yet seen
+  there, until the News tab is opened. "Alerts" in the News panel switches
+  the banner off (the count on the tab stays). With "less motion" set in
+  Windows it does not flash: its edge is thicker for those three seconds.
+- **Not watched in the real page:** an orange banner going by itself after
+  2 minutes (the rule is tested on its own, with a made-up clock).
+- **The sinking marker.** A white ship heeled over on a magenta disc, with
+  a magenta ring that grows and fades once every 4 seconds (the news
+  circles take 2.4 s and are yellow, orange or red). It is drawn above the
+  circles and under ships, planes and cameras. The "Sinking" chip is the
+  first after "All"; sinkings head "Most serious on the map" (at most
+  three). The item says how its place was found, and an item placed at a
+  ship has a "Track SHIPNAME" button. Cost measured: with six sinking
+  markers and the circles on screen, a frame took 10 ms in the middle
+  (60 frames a second).
+- **Tests.** New: `tests/window/search.test.mjs` (9),
+  `tests/window/alerts.test.mjs` (13), and the window's own reckoning in
+  `src/searchlogic.test.ts` and `src/alertlogic.test.ts` plus sinking tests
+  in `src/newslogic.test.ts` (126 unit tests now, from 105).
+  `tests/window/news.test.mjs` now expects the 17 made-up items (it counted
+  12). Screenshots: `tests/artifacts/search/` and `tests/artifacts/alerts/`.
+- **Not verified:** the box and the banner on the owner's own screen and
+  scaling; a real sinking headline shown in the window; a real plane looked
+  up at adsb.fi from the box (the engine side tried the lookups live).
+
+## Search, alerts and sinking ships: the two halves together (2 December 2026)
+
+The window side and the engine side were put together and tried with the
+real feeds. Two things were changed, both written into
+`docs/ARCHITECTURE.md` as "BUILT SO":
+
+- **The search index is made again sooner.** It used to be made at most
+  every 5 seconds, so right after switching Ships or Planes on the box
+  said "Nothing transmitting now matches" for a few seconds although the
+  ship was on the map. Now it is made again at once when a layer is
+  switched, and otherwise as often as its cost allows: 20 times what the
+  last making took, between half a second and 5 seconds (about 3 s with
+  15,000 ships, under 1 s with the made-up fleet). Measured in the window
+  test: a ship found 0.8 s after Ships came back on, typing included.
+- **A red or sinking alert now really stays until you close it.** The
+  engine lists an alert for 10 minutes only, and the window used to drop
+  the banner when the engine did: a red banner left alone for 10 minutes
+  vanished without being seen. Now a red or sinking alert stays on the
+  banner until dismissed, and every alert stays counted on the News tab
+  until the News tab is opened. An orange banner still goes after 2
+  minutes. A window test (`alerts.test.mjs`, k2) checks it.
+- **Every test passes after the change**: engine 1,100 (one new), window
+  unit tests 126, window page tests 104 (one new).
+
+**Tried with the real feeds, headless Edge at 1920 x 1080 and 1366 x 768
+(about 3.5 minutes, a scratch data folder with the small test map):**
+
+- **Ships**, among 14,000 to 29,000 held: 6 ships picked across the
+  world, each searched by name, MMSI and call sign, and one also by IMO
+  (only 1 of the 6 had sent its IMO number yet): 19 searches, the ship
+  first in every list, answers in 3 to 7 ms. Chosen through the box: by
+  name, call sign, MMSI and part of a name, at both sizes. Each time the
+  map flew there (zoom 10), the ship was tracked and its details opened;
+  the list showed 0.3 to 0.8 s after the last key.
+- **Planes**, 4 held near London, each by callsign, registration and ICAO
+  address: 12 searches, the plane first every time, 2 to 7 ms. One chosen
+  by registration: flown to (zoom 8), tracked, details open. Then the map
+  was moved to Singapore and, once the London planes had left the
+  engine's picture, two were found again at adsb.fi from the box (one by
+  callsign, one by a registration with a hyphen): "found at adsb.fi",
+  listed 1.8 to 2.3 s after the last key (0.7 s of waiting for the typing
+  to stop, then adsb.fi's own spacing), flown to and tracked over the
+  Atlantic. A third, a military plane, was still held (the world-wide
+  military list keeps those), so no lookup was needed.
+- **Nothing matches**: "Nothing transmitting now matches "...". Only ships
+  and planes sending their position now can be found."
+- **Requests in those 3.5 minutes**, by host: Open Waters 132, adsb.fi 92
+  (73 circles, 10 emergency lists, 5 military lists, and only 4 single
+  lookups: the followed plane once, and 3 from the box, of which one was a
+  ship's call sign shaped like a flight's and answered "none", as
+  expected), Digitraffic 3, adsbdb 3 (routes of the planes tracked),
+  Planespotters 4 and Wikimedia Commons 1 (photos), and one or two
+  requests to each news and price source. The smallest gap measured
+  between two adsb.fi requests was 1.19 s (measured a moment after the
+  engine's own 1.2 s queue lets each go; adsb.fi asks for 1 a second).
+  Every request carried the plain app name; nothing personal.
+- **Sinking items in the real news**: 3 of 241 items. One was placed at
+  "the place named in the headline" (a sea), two in the list only (one
+  names "a Spanish port", one "off Egypt"). None named a ship in a form
+  the rules accept, so pinning at a real ship's position is still not
+  seen live. One magenta marker was on the map, in its own place in "Most
+  serious on the map".
+- **Alerts**: no new serious item arrived in those minutes, so the banner
+  was tried with the made-up news (`--source fake` and its test route) at
+  1920 x 1080, 1366 x 768 and with reduced motion: one orange alert
+  flashes then goes quiet; three at once become "3 new alerts" and open
+  into a list (sinking colour wins); the News tab and the edge button show
+  the count; a click opens the item in the News tab while the tracked ship
+  stays tracked; reduced motion gives a steady, thicker edge and still
+  sinking rings. Nothing ever took the keyboard.
+
+**The real window, once (about 40 seconds, real feeds, the owner's own
+data folder, put back exactly as it was afterwards):** no page policy
+violation, no page error, nothing tried to open a tab. Ships (12,000),
+planes, cameras (61 in view), weather, news (16 items after 38 s) and
+markets (5 figures after 38 s) all came. A real ship was found by name in
+the box, chosen, flown to and tracked. The banner was shown with two
+made-up alerts handed to the page (STAGED: no real one can be made to
+arrive), and flashed in the real window.
+
+- **Known, small: the banner can cover the map's top-left notes.** With
+  many layers on, the map shows short notes at its top left ("Open Waters
+  AIS: a sample of the ships ..."). In the real window (1586 px wide at
+  125 %) the banner, centred over the map, covers the right end of those
+  notes while it is on show.
+- **Not verified**: a real serious item arriving and flashing (none came);
+  a real sinking pinned at a real ship; an orange banner leaving by itself
+  after 2 minutes in a real page (tested with a made-up clock only); how it
+  looks on the owner's own screen beyond this one opening.
+
+## Search, alerts and sinking ships: after the two reviews (2 December 2026)
+
+Two reviews (one reading the code, one using the app as the owner would)
+found the things below. Each was checked, then fixed with a test, or is
+left for the owner with the reason. `docs/ARCHITECTURE.md` marks each
+change "REVIEWED".
+
+**Fixed:**
+
+- **"IMO 1111117" found nothing.** Only the bare digits worked, although
+  the result rows write the number with its word. Now "IMO 1111117",
+  "imo:1111117" and "MMSI 200000001" find the ship (ships only), and are
+  never sent to adsb.fi.
+- **An IMO with a wrong check digit** (a placeholder such as 9999999) was
+  shown and matched first. Now it is shown as no IMO and found by nothing.
+- **A callsign could be looked up at adsb.fi only once per session.** If
+  adsb.fi did not answer, or said "no such plane" before take-off, or the
+  plane found had left the view since, typing it again said "Nothing
+  transmitting now matches" until the app was restarted. Now the window
+  forgets a lookup after a minute (as the engine does), and forgets a
+  failed one at once. It still asks only when you type or open the box:
+  never in a loop.
+- **Part of a callsign asked adsb.fi needlessly**, and put "adsb.fi knows
+  no plane transmitting as EXS44 now" right above the plane you wanted
+  (EXS44UW); six digits of an MMSI were sent as an aircraft address; a
+  ship's call sign was sent as a flight's. Now adsb.fi is not asked when a
+  plane on the map starts with what you typed, a ship has that call sign,
+  or a ship's number starts with the digits.
+- **"Nothing transmitting now matches" for about a second** before a plane
+  was looked up. Now the line says "Looking up ... at adsb.fi" at once.
+- **Making the search list paused the whole engine** for 0.1 to 0.3 s (feeds
+  and map updates) with 15,000 to 30,000 ships. Now it is made 2,000 ships
+  at a time with the rest of the engine let in between.
+- **The same story flashed twice** when a slower publisher's earlier
+  telling arrived later: it took the story's place under a new id. Now it
+  keeps the story's id, so the window sees the same alert.
+- **NGA notices about old, standing wrecks** ("DANGEROUS WRECK, VESSEL SUNK
+  IN ...") became sinking banners and magenta markers. Now a sentence of an
+  official notice that speaks of a wreck, "depth over" or "marked by" is not
+  a sinking. The price: a real sinking reported in the same sentence as the
+  word "wreck" is missed.
+- **A sinking could be pinned to the wrong ship.** The engine holds only
+  some of the world's ships, so "ferry Star sinks" was pinned to an
+  unrelated tanker STAR on another ocean, and "BREAKING NEWS:" was read as a
+  ship's name. Now a one-word name is used only when the headline also
+  names a place and the ship is within 500 km of it; a longer name is not
+  used when the ship is more than 1,000 km from the place named; a run of
+  capitals at the start of a headline that ends with ":" is a label.
+- **Sinking word rules: false alarms and misses.** On the reviewers'
+  made-up headlines 8 of 33 traps were tagged ("Ferry operator sinks into
+  the red", "Crew morale sinking", "'Titanic' musical sinks at the box
+  office", "Abandoned ship becomes a tourist attraction" ...) and 4 of 33
+  sinkings were missed ("Migrant boat overturns", "lost with all hands",
+  "partially submerged", "ran aground and is breaking up", which the owner
+  named). Now all 35 sinkings are found and none of 42 traps is tagged;
+  the set stays in `tests/engine/test_sinking.py` and its result is printed
+  on every run. These are still word rules: new headlines will find new
+  mistakes.
+- **In the list of several alerts, a red one could sit below an orange
+  one.** Now sinkings and red alerts come first, then newest first.
+- **After choosing a result, the Search button's tooltip opened and stayed
+  over the alert banner.** Now the keyboard goes to the page after a
+  choice, not back to the button. (Esc and the cross still give it back.)
+
+**Left as they are, with the reason:**
+
+- **For the owner to decide: with "Alerts" switched off, sinking banners
+  are off too.** The request said "Sinking alerts always raise a banner";
+  the build reads the switch as final. The News tab still counts them and
+  the magenta marker is still on the map. The "Alerts" chip sits among the
+  News panel's filter chips and could be taken for a filter. Say if sinking
+  banners should show even with alerts off, or if the chip should read
+  "Flash alerts: on/off".
+- **One event can give two alerts**: an official notice and a press story
+  about the same sinking are separate items (only press stories are merged
+  with each other).
+- **Switching News off clears even red banners** not yet dismissed. Kept:
+  switching the layer off means "no news now".
+- **A two-word ship name in a headline with no place** ("Ship carrying STAR
+  BULK cargo sinks") can still be pinned to a held ship of that name, which
+  may be another ship. Without a place there is nothing to check it against.
+- **Under 1,500 px wide the Search button is the magnifier alone.** Kept as
+  designed: it has an outline, a click area of about 26 px, a tooltip and
+  the "/" shortcut, and the strip has no room for the word at 1366 px
+  without moving the counters.
+- **At 1000 x 750 the markets ribbon was seen covering the foot of the
+  credits panel** by the reviewer. This layout is older than this work, which
+  did not change it. In the run below the panel ended exactly where the
+  ribbon began (both at 695 px), so it was not seen again and nothing was
+  changed.
+
+**Tried after the fixes** (every test command: engine 1,125 passed, window
+unit tests 129, window page tests 104, typecheck and build clean):
+
+- **Live, headless Edge, about 75 seconds, scratch data folder:** 18,900
+  ships and 860 planes held. A real ship that had sent its IMO number was
+  found first by "IMO 9…", "imo:9…" and "MMSI 2…". The first five letters of
+  a plane's callsign listed that plane and sent nothing to adsb.fi. The
+  first six digits of an MMSI listed the ships and sent nothing to adsb.fi.
+  After choosing with Enter the keyboard was on the page and no tooltip was
+  open. Staged alerts (made up, handed to the page) were listed with the
+  red one first, although it was the oldest; the tracked ship stayed
+  tracked. adsb.fi got 22 requests, at least 1.20 s apart, all with the
+  plain app name.
+- **Not verified live: a plane found at adsb.fi after the fixes.** The one
+  try (a callsign that had left the view) answered "adsb.fi did not answer.
+  Type it again in a moment to ask again": adsb.fi had stopped answering a
+  few seconds before, so the engine did not queue a lookup behind a long
+  pause (as designed). It was not tried again, to stay polite. The window
+  tests check the whole path with a stand-in for adsb.fi, and the earlier
+  live run found two planes this way.
+- **The real window, once, about 14 seconds, made-up data, a scratch data
+  folder (not yours):** "IMO 1111117" found the made-up SILVER TESTWAVE;
+  Enter flew to it and tracked it, with no tooltip left open; a staged red
+  alert, sinking and warning were listed red first, then the sinking; no
+  page policy violation; nothing tried to open a tab. The two "Failed to
+  fetch" lines it logged come from the test reloading the page while it was
+  starting; the earlier real-window check logged the same two.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

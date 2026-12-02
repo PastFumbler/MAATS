@@ -61,3 +61,10 @@ export const NEWS_SEVERE: Rgb = [255, 72, 72];
 export const NEWS_COLOURS: readonly Rgb[] = [NEWS_NOTICE, NEWS_NOTICE, NEWS_WARNING, NEWS_SEVERE];
 /** The rim round the news circle whose item is open in the panel. */
 export const NEWS_CHOSEN_RIM: Rgba = [255, 255, 255, 255];
+
+/**
+ * A sinking ship ("Sinking ships"): a deep magenta, used for nothing else, so
+ * that its marker is never taken for a news circle, a ship or a plane. The
+ * same as --sinking in styles.css.
+ */
+export const SINKING: Rgb = [214, 36, 150];

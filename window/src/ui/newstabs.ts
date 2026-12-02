@@ -9,6 +9,7 @@
 // Nothing here ever tracks, follows or lets go of anything: the tabs only
 // decide which side of the panel is in front.
 
+import { FLASH_MS } from "../alertlogic";
 import { bus } from "../bus";
 import { DOCK_AT_START, dockEscape, dockStep, dockView } from "../newslogic";
 import type { Dock, DockEvent } from "../newslogic";
@@ -97,6 +98,37 @@ export function initNewsTabs(): void {
     if (tabCount.textContent !== text) tabCount.textContent = text;
     if (handleCount.textContent !== text) handleCount.textContent = text;
   }
+
+  // Alerts not yet seen in the News tab (ui/alerts.ts counts them): a badge on
+  // the tab and on the handle, in the colour of the gravest, until the News
+  // tab is in front. The label flashes with the banner when one more comes.
+  const tabAlert = byId("tab-news-alert");
+  const handleAlert = byId("dock-handle-alert");
+  let unseenBefore = 0;
+  let flashTimer = 0;
+  bus.on("news:alerts", ({ unseen, severity, sinking }) => {
+    const text = unseen > 0 ? count(unseen) : "";
+    for (const [holder, badge] of [[tabNews, tabAlert], [handle, handleAlert]] as const) {
+      holder.dataset.alert = String(unseen > 0);
+      holder.dataset.alertSeverity = String(severity);
+      holder.dataset.alertSinking = String(sinking);
+      if (badge.textContent !== text) badge.textContent = text;
+      badge.hidden = unseen === 0;
+      badge.setAttribute("aria-label", unseen === 1 ? "1 new alert" : `${text} new alerts`);
+    }
+    const flash = unseen > unseenBefore && bus.latest("state")?.settings.news_alerts !== false;
+    unseenBefore = unseen;
+    if (flash) {
+      clearTimeout(flashTimer);
+      tabNews.dataset.flash = handle.dataset.flash = "false";
+      void tabNews.offsetWidth;
+      tabNews.dataset.flash = handle.dataset.flash = "true";
+      flashTimer = window.setTimeout(() => { tabNews.dataset.flash = handle.dataset.flash = "false"; }, FLASH_MS);
+    } else if (unseen === 0) {
+      clearTimeout(flashTimer);
+      tabNews.dataset.flash = handle.dataset.flash = "false";
+    }
+  });
 
   tabDetails.addEventListener("click", () => dockDo({ type: "tab", tab: "details" }));
   tabNews.addEventListener("click", () => dockDo({ type: "tab", tab: "news" }));

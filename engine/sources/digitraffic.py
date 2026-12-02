@@ -591,6 +591,17 @@ class Digitraffic(Source):
 
     # -- the details panel
 
+    def facts(self, object_id: str) -> dict:
+        """For the search: what the ship has said about herself, nothing fetched."""
+        mmsi = int(object_id[2:]) if object_id[:2] == "s:" and object_id[2:].isdecimal() else None
+        if mmsi not in self._ships:
+            return {}
+        details = self._details.get(mmsi) or Details()
+        facts = {"imo": None if details.imo is None else str(details.imo),
+                 "callsign": details.call_sign, "flag": ais.flag_of(mmsi),
+                 "type": ais.ship_type_text(details.type_no)}
+        return {key: value for key, value in facts.items() if value}
+
     async def describe(self, object_id: str) -> list[tuple[str, str]]:
         mmsi = int(object_id[2:]) if object_id[:2] == "s:" and object_id[2:].isdecimal() else None
         ship = self._ships.get(mmsi)

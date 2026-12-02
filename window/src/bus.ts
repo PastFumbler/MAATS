@@ -46,12 +46,21 @@ export interface Events {
   /** Pointer over a news circle (x, y in page pixels; count: how many items share the spot), or null. */
   "news:hover": {
     id: string; x: number; y: number; title: string; severity: number; kind: NewsKind; count: number;
+    /** A sinking marker, not a news circle; `place` then says how its position was found. */
+    sinking: boolean; place?: string;
   } | null;
   /**
-   * Show that item in the News tab (chosen on the map or in the list), or null
-   * to close the item view. It never touches what is tracked or the camera on show.
+   * Show that item in the News tab (chosen on the map, in the list, or on the
+   * alert banner), or null to close the item view. It never touches what is
+   * tracked or the camera on show.
    */
-  "news:select": { id: string; from: "map" | "list"; mates?: string[] } | null;
+  "news:select": { id: string; from: "map" | "list" | "alert"; mates?: string[] } | null;
+  /** Alerts not yet seen in the News tab, for the tab and the handle (ui/alerts.ts). */
+  "news:alerts": { unseen: number; severity: 0 | 2 | 3; sinking: boolean };
+  /** Take the map to this object and track it (from the search box or a sinking item). Only the map side acts on it. */
+  "search:go": { id: string; kind: 0 | 1; lat: number; lon: number };
+  /** The object of a "search:go" was not in the picture within 3 seconds. */
+  "search:missed": { id: string };
   /** The body of the latest "markets" message, already checked; rev 0 and no figures while the layer is off. */
   "markets": MarketsBrief;
   /** The figure whose card is pinned open on the ribbon, or null when it is put away. It touches nothing else. */

@@ -1,6 +1,7 @@
 // The interface around the map: toolbars, strips, hover card, details panel.
 // It talks to the rest of the window only through bus.ts and api.ts.
 
+import { initAlerts } from "./alerts";
 import { initBottomStrip } from "./bottomstrip";
 import { initCameraPanel } from "./camerapanel";
 import { initCreditsPanel } from "./creditspanel";
@@ -11,6 +12,7 @@ import { initMapBar } from "./mapbar";
 import { initNewsPanel } from "./newspanel";
 import { initNewsTabs } from "./newstabs";
 import { initRibbon } from "./ribbon";
+import { initSearch } from "./search";
 import { initShortcuts } from "./shortcuts";
 import { initTooltips } from "./tooltip";
 import { initTopStrip } from "./topstrip";
@@ -20,6 +22,7 @@ import { initWeather } from "./weather";
 export function initUi(): void {
   initTooltips();
   initTopStrip();
+  initSearch();
   initWeather();
   initLayers();
   initMapBar();
@@ -32,5 +35,7 @@ export function initUi(): void {
   initDetails();
   initCameraPanel();
   initNewsPanel();
+  // After the tabs: the banner asks them whether the News tab is in front.
+  initAlerts();
   initShortcuts();
 }

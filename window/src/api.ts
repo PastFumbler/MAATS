@@ -54,4 +54,11 @@ export const api = {
    * they change; this is for a window that missed the message. Untrusted: check with cleanFigures.
    */
   getMarkets: () => call<MarketsList>("GET", "/api/markets"),
+  /**
+   * Finds ships and planes transmitting now. `remote`: also look the query up
+   * at adsb.fi (asked at most once per settled text; see ui/search.ts).
+   * Untrusted: check with cleanAnswer. `signal` gives the question up.
+   */
+  search: (q: string, remote: boolean, signal?: AbortSignal) => call<unknown>("GET",
+    `/api/search?q=${encodeURIComponent(q)}${remote ? "&remote=1" : ""}`, undefined, signal),
 };

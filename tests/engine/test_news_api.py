@@ -1,5 +1,6 @@
 """The news through the engine's own routes and websocket, with the made-up
-news of --source fake (the table in docs/ARCHITECTURE.md, "News").
+news of --source fake (the tables in docs/ARCHITECTURE.md, "News" and
+"Sinking ships").
 
 No network. Nothing here opens a browser: a recorder stands in its place.
 """
@@ -17,14 +18,17 @@ from conftest import ALL_SETTINGS, TOKEN, layers, next_message, open_ws
 from engine.app import Engine
 
 ID = re.compile(r"^n:[a-z0-9-]+:[0-9a-f]{12}$")
-TAGS_OFF = [["strike", "Strike", 0], ["closure", "Closure", 0], ["port", "Port", 0],
+TAGS_OFF = [["sinking", "Sinking", 0], ["strike", "Strike", 0], ["closure", "Closure", 0], ["port", "Port", 0],
             ["chokepoint", "Canal or strait", 0], ["weather", "Weather and hazards", 0],
             ["security", "Conflict and security", 0], ["accident", "Accident", 0],
             ["oil", "Oil and fuel", 0], ["trade", "Rates and trade", 0], ["air", "Air cargo", 0],
             ["other", "Other", 0]]
 OFF = {"on": False, "rev": 0, "total": 0, "items": [], "tags": TAGS_OFF, "oil": None}
 ROW_KEYS = {"id", "kind", "title", "source", "source_id", "also", "published", "data_date", "tags",
-            "severity", "lat", "lon", "place", "located", "ping", "link_site"}
+            "severity", "lat", "lon", "place", "located", "ping", "link_site",
+            "sinking", "placement", "ship_id", "ship_name", "ship_ts"}
+# The tag counts of the made-up list, in the fixed order (sinking first).
+COUNTS = [5, 1, 0, 2, 4, 2, 0, 7, 1, 1, 1, 0]
 
 # id ending -> (kind, title, source, age in seconds, tags, severity, lat, lon, place, located, ping, link_site)
 TABLE = {
@@ -64,7 +68,24 @@ TABLE = {
                                       "below the same week a year ago", "Test chokepoints", 172800,
                                       ["chokepoint"], 3, 26.57, 56.25, "Strait of Hormuz", "fixed",
                                       True, None),
+    # Sinking ships (with the Ships layer off: d1 at the place its headline names).
+    "fake-press:0000000000d1": ("press", "Crew abandon ship as 'Silver Testwave' takes on water in the "
+                                "Bay of Biscay", "Example Shipping Daily", 1800, ["sinking", "accident"], 2,
+                                45.5, -4.5, "Bay of Biscay", "headline", True, "news.example.com"),
+    "fake-press:0000000000d2": ("press", "Tug capsizes and sinks in the Kiel Canal", "Example Freight Wire",
+                                10800, ["sinking", "accident"], 2, 54.17, 9.45, "Kiel Canal", "headline",
+                                True, "freight.example.org"),
+    "fake-press:0000000000d3": ("press", "Fishing vessel foundered off Malta, four crew rescued",
+                                "Example Shipping Daily", 28800, ["sinking", "accident"], 2, 35.8, 14.8,
+                                "Sea off Malta (approximate area)", "headline", True, "news.example.com"),
+    "fake-press:0000000000d4": ("press", "MV Testmoor Grace aground and breaking up; crew taken off",
+                                "Example Freight Wire", 86400, ["sinking", "accident"], 2, None, None, None,
+                                None, False, "freight.example.org"),
+    "fake-alerts:0000000000d5": ("alert", "Navigation warning: vessel reported sinking south of Crete",
+                                 "Test alerts", 3600, ["sinking", "accident"], 2, 34.2, 24.8, None, "source",
+                                 True, "alerts.example.org"),
 }
+PLACEMENTS = {"d1": "headline", "d2": "headline", "d3": "area", "d4": "list", "d5": "source"}
 
 
 async def news_on(client, **more):
@@ -125,8 +146,8 @@ async def test_the_made_up_list_is_exactly_the_contracts_table(start):
     await news_on(client)
     answer = await listing(client)
     assert set(answer) == {"on", "rev", "total", "items", "tags", "oil"}
-    assert (answer["on"], answer["rev"], answer["total"], len(answer["items"])) == (True, 1, 12, 12)
-    assert [tag[2] for tag in answer["tags"]] == [1, 0, 2, 4, 2, 0, 2, 1, 1, 1, 0]
+    assert (answer["on"], answer["rev"], answer["total"], len(answer["items"])) == (True, 1, 17, 17)
+    assert [tag[2] for tag in answer["tags"]] == COUNTS
     assert [tag[:2] for tag in answer["tags"]] == [tag[:2] for tag in TAGS_OFF]
     seen = {}
     for row in answer["items"]:
@@ -138,6 +159,9 @@ async def test_the_made_up_list_is_exactly_the_contracts_table(start):
             lat, lon, place, located, ping, site), row["id"]
         assert row["published"] == pytest.approx(started - age)
         assert row["source_id"] == row["id"].split(":")[1]
+        assert row["sinking"] == ("sinking" in tags), row["id"]
+        assert row["placement"] == PLACEMENTS.get(row["id"][-2:]), row["id"]
+        assert (row["ship_id"], row["ship_name"], row["ship_ts"]) == (None, None, None)
         seen[row["id"][2:]] = row
     assert set(seen) == set(TABLE)
     # Newest first, ties by id.
@@ -166,15 +190,17 @@ async def test_the_filters_of_the_list(start):
 
     async def ids(query):
         answer = await listing(client, query)
-        assert answer["total"] == 12 and [tag[2] for tag in answer["tags"]] == [1, 0, 2, 4, 2, 0, 2, 1, 1, 1, 0]
+        assert answer["total"] == 17 and [tag[2] for tag in answer["tags"]] == COUNTS
         return [row["id"][-2:] for row in answer["items"]]
     assert await ids("?tag=port") == ["a1", "a6"]
     assert await ids("?tag=chokepoint") == ["a3", "c1", "c2", "c3"]
     assert await ids("?tag=security") == []
-    assert await ids("?map=1") == ["a1", "b1", "b2", "a3", "b3", "c1", "c3"]
+    assert await ids("?map=1") == ["a1", "b1", "d1", "d5", "b2", "a3", "d2", "b3", "d3", "c1", "c3"]
     assert await ids("?map=1&tag=chokepoint") == ["a3", "c1", "c3"]
-    assert await ids("?limit=3") == ["a1", "b1", "a2"]
-    assert await ids("?bbox=0,45,10,60") == ["a1"]                       # around Rotterdam
+    assert await ids("?tag=sinking") == ["d1", "d5", "d2", "d3", "d4"]
+    assert await ids("?map=1&tag=sinking") == ["d1", "d5", "d2", "d3"]
+    assert await ids("?limit=3") == ["a1", "b1", "d1"]
+    assert await ids("?bbox=0,45,10,60") == ["a1", "d2"]                 # around Rotterdam and Kiel
     assert await ids("?bbox=100,0,150,45") == ["b1", "b2", "a3"]
     assert await ids("?bbox=140,30,-170,50") == ["b2"]                   # across the 180 degree line
     assert await ids("?bbox=-180,-90,180,90&map=1&tag=weather&limit=1") == ["b1"]
@@ -204,8 +230,12 @@ async def test_one_item_in_full(start):
     # The title with "<", "&" and "$" arrives as written.
     assert (await item("fake-press:0000000000a5"))["title"] == \
         "Fuel costs: is $90 < the new normal? Owners & traders disagree"
-    for ending in ("a1", "a2", "a3", "a4", "a5", "a6"):
+    for ending in ("a1", "a2", "a3", "a4", "a5", "a6", "d1", "d2", "d3", "d4"):
         assert (await item(f"fake-press:0000000000{ending}"))["text"] is None
+    sinking = await item("fake-alerts:0000000000d5")
+    assert sinking["text"].startswith("This is made-up test data.") and "\n" not in sinking["text"]
+    assert (sinking["credit"], sinking["placement"], sinking["sinking"]) == (
+        "Test alerts (made-up data)", "source", True)
     storm = await item("fake-alerts:0000000000b1")
     paragraphs = storm["text"].split("\n\n")
     assert len(paragraphs) == 3 and paragraphs[0] == "This is made-up test data."
@@ -301,8 +331,14 @@ async def test_the_news_message_on_switching_and_on_connecting(start):
     status = await next_message(ws, "status")
     assert status["layers"]["news"] is True
     message = await next_message(ws, "news")
-    assert set(message) == {"t", "rev", "total", "pins", "oil"}
-    assert (message["rev"], message["total"]) == (1, 12)
+    assert set(message) == {"t", "rev", "total", "pins", "oil", "alerts", "sinkings"}
+    assert (message["rev"], message["total"]) == (1, 17)
+    assert message["alerts"] == []                           # all of it came at the switch: nothing alerts
+    assert [sink[0][-2:] for sink in message["sinkings"]] == ["d1", "d5", "d2", "d3"]
+    assert message["sinkings"][1] == ["n:fake-alerts:0000000000d5", 34.2, 24.8, 2, "alert",
+                                      "Navigation warning: vessel reported sinking south of Crete",
+                                      "source", None]
+    assert [sink[6] for sink in message["sinkings"]] == ["headline", "source", "headline", "area"]
     assert [pin[0][-2:] for pin in message["pins"]] == ["a1", "b1", "b2", "a3", "b3", "c1", "c3"]
     assert [pin[3] for pin in message["pins"]] == [1, 3, 2, 1, 1, 2, 3]
     assert message["pins"][0] == ["n:fake-press:0000000000a1", 51.95, 4.14, 1, "press",
@@ -318,7 +354,8 @@ async def test_the_news_message_on_switching_and_on_connecting(start):
     await second.close()
 
     await client.post("/api/layers", json={"news": False})
-    assert await next_message(ws, "news") == {"t": "news", "rev": 0, "total": 0, "pins": [], "oil": None}
+    assert await next_message(ws, "news") == {"t": "news", "rev": 0, "total": 0, "pins": [], "oil": None,
+                                              "alerts": [], "sinkings": []}
     # ... and one that connects with the layer off gets none.
     third = await open_ws(client)
     kinds = [json.loads(await third.receive_str())["t"] for _ in range(2)]
@@ -370,7 +407,7 @@ async def test_four_status_entries_live_while_the_layer_is_on(start):
     state = await (await client.get("/api/state")).json()
     news = [entry for entry in state["sources"] if entry["kind"] == "news"]
     assert [(entry["id"], entry["label"], entry["state"], entry["count"]) for entry in news] == [
-        ("fake-press", "Test press", "live", 6), ("fake-alerts", "Test alerts", "live", 3),
+        ("fake-press", "Test press", "live", 10), ("fake-alerts", "Test alerts", "live", 4),
         ("fake-chokepoints", "Test chokepoints", "live", 3), ("fake-oil", "Test oil price", "live", 1)]
     for entry in news:
         assert (entry["credit"], entry["link"], entry["credit_detail"]) == ("", "", "")   # like the fake fleet
@@ -389,10 +426,11 @@ async def test_a_news_source_can_be_switched_off_in_the_settings(start):
     answer = await client.put("/api/settings", json={"news_off": ["fake-press"]})
     assert answer.status == 200 and (await answer.json())["news_off"] == ["fake-press"]
     body = await listing(client)
-    assert body["total"] == 6 and {row["kind"] for row in body["items"]} == {"alert", "chokepoint"}
+    assert body["total"] == 7 and {row["kind"] for row in body["items"]} == {"alert", "chokepoint"}
     assert body["rev"] == 2
     message = await next_message(ws, "news", timeout=8)      # the windows are told (within 5 seconds)
-    assert message["total"] == 6 and [pin[0][-2:] for pin in message["pins"]] == ["b1", "b2", "b3", "c1", "c3"]
+    assert message["total"] == 7 and [pin[0][-2:] for pin in message["pins"]] == ["b1", "b2", "b3", "c1", "c3"]
+    assert [sink[0][-2:] for sink in message["sinkings"]] == ["d5"]
     assert (await client.get("/api/news/n:fake-press:0000000000a1")).status == 404
     assert (await client.post("/api/open", json={"news": "n:fake-press:0000000000a1"})).status == 404
     state = await (await client.get("/api/state")).json()
@@ -405,7 +443,7 @@ async def test_a_news_source_can_be_switched_off_in_the_settings(start):
         assert answer.status == 400 and "news_off" in (await answer.json())["error"], bad
     # A real source's id is a valid name whatever --source is in use, and the setting is kept.
     assert (await client.put("/api/settings", json={"news_off": ["press-loadstar", "gdacs"]})).status == 200
-    assert (await listing(client))["total"] == 12
+    assert (await listing(client))["total"] == 17
     await ws.close()
 
 
@@ -415,7 +453,7 @@ async def test_the_setting_is_read_at_the_start(start, home):
     client = await start(source="fake")
     await news_on(client)
     body = await listing(client)
-    assert body["total"] == 6 and {row["kind"] for row in body["items"]} == {"press"}
+    assert body["total"] == 10 and {row["kind"] for row in body["items"]} == {"press"}
 
 
 # -------------------------------------------------------------- --source none

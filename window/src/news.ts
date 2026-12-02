@@ -14,20 +14,31 @@
 // What it costs: the dots are drawn once and left alone; the rings are one
 // small layer of at most twenty circles whose size and fade are two numbers
 // handed to the graphics card each frame. Nothing is rebuilt per frame.
+//
+// A news item about a SHIP SINKING is no circle: it has a marker of its own
+// ("Sinking ships" in docs/ARCHITECTURE.md), drawn above the circles and
+// under the ships, planes and cameras: the glyph of a ship heeled over on a
+// wave line, white on a disc of deep magenta (a colour used for nothing
+// else), with a ring of the same colour that grows and fades once every four
+// seconds, slower than the circles' ring, so that it reads as another thing.
+// The same costs: the markers are drawn once; the ring is two numbers a frame.
 
 import type { Layer, PickingInfo } from "@deck.gl/core";
-import { ScatterplotLayer } from "@deck.gl/layers";
+import { IconLayer, ScatterplotLayer } from "@deck.gl/layers";
 import type { Map as MapLibreMap } from "maplibre-gl";
 
 import { bus } from "./bus";
 import { inBox } from "./camlogic";
 import type { Underlay } from "./fleet";
 import { viewBox } from "./map";
-import { cleanPins, pingAt, RINGS_AT_MOST, SPOT_RADIUS_PIXELS, spotsKey, spotsOfPins } from "./newslogic";
-import type { NewsSpot } from "./newslogic";
-import { NEWS_CHOSEN_RIM, NEWS_COLOURS, RIM_COLOUR } from "./palette";
+import {
+  cleanPins, cleanSinkings, pingAt, RINGS_AT_MOST, SINK_PLACE_WORDS, SINK_RINGS_AT_MOST, sinkKey, sinkPingAt,
+  sinkSpotsOf, SPOT_RADIUS_PIXELS, spotsKey, spotsOfPins,
+} from "./newslogic";
+import type { NewsSpot, SinkSpot } from "./newslogic";
+import { NEWS_CHOSEN_RIM, NEWS_COLOURS, RIM_COLOUR, SINKING } from "./palette";
 import type { Ink } from "./palette";
-import type { NewsPin } from "./protocol";
+import type { NewsPin, NewsSink } from "./protocol";
 import { mapScale } from "./scale";
 import { ringLayer } from "./selection";
 
@@ -50,6 +61,50 @@ const HOVER_RING_PIXELS = 12;
 const ZOOM_STEP = 0.05;
 /** How long the map takes to ease to an item chosen in the list. */
 const EASE_MS = 900;
+/** An item chosen on the alert banner is shown at least this close in. */
+const ALERT_ZOOM_AT_LEAST = 5;
+
+/** The sinking marker: its disc, the glyph on it, the ring, and the unseen disc the pointer finds. */
+const SINK_DISC_RADIUS = 10;
+const SINK_GLYPH_SIZE = 17;
+const SINK_HALO_RADIUS = 14;
+const SINK_RING_FULL = 30;
+const SINK_RING_STILL = 15;
+const SINK_RING_OPACITY_AT_MOST = 0.9;
+const SINK_RING_OPACITY_STILL = 0.6;
+const SINK_CHOSEN_RADIUS = 13;
+const SINK_FILL: [number, number, number, number] = [...SINKING, 255];
+const SINK_RING_ON_LIGHT: [number, number, number, number] = [SINKING[0] * 0.75, SINKING[1] * 0.75, SINKING[2] * 0.75, 255];
+const WHITE: [number, number, number, number] = [255, 255, 255, 255];
+
+/**
+ * The sign of a ship in distress, the same shape as #i-sinking in index.html
+ * (a 24-unit box): a hull heeled over, its mast, and the wave line it sinks
+ * into. Painted white into a small picture that deck.gl draws on the disc.
+ */
+const SINKING_HULL = "M6.1 8.7L19.3 13.5L16 16.6L6.6 13.2z";
+const SINKING_MAST = "M12.7 11.1L14.7 5.5";
+const SINKING_WAVE = "M2.5 18.6q2.4-1.7 4.8 0t4.8 0t4.8 0t4.8 0";
+const GLYPH_CELL = 64;
+const GLYPH_MAPPING = { sinking: { x: 0, y: 0, width: GLYPH_CELL, height: GLYPH_CELL, mask: true } };
+
+function drawSinkingGlyph(): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = GLYPH_CELL;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("no 2D canvas to draw the sinking glyph on");
+  context.scale(GLYPH_CELL / 24, GLYPH_CELL / 24);
+  context.fillStyle = context.strokeStyle = "#fff";
+  context.lineJoin = context.lineCap = "round";
+  context.fill(new Path2D(SINKING_HULL));
+  context.lineWidth = 1.9;
+  context.stroke(new Path2D(SINKING_MAST));
+  context.lineWidth = 2;
+  context.stroke(new Path2D(SINKING_WAVE));
+  return canvas.toDataURL();
+}
+
+const sinkPosition = (spot: SinkSpot): [number, number] => [spot.lon, spot.lat];
 
 type Rgba = [number, number, number, number];
 const fill = (spot: NewsSpot): Rgba => [...(NEWS_COLOURS[spot.severity] ?? NEWS_COLOURS[1]!), 255] as Rgba;
@@ -74,8 +129,17 @@ export class News implements Underlay {
   private spotsScale = NaN;
   private key = "";
   private selected: string | null = null;
-  private hovered: NewsSpot | null = null;
+  private hovered: NewsSpot | SinkSpot | null = null;
   private readonly calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+  /** The sinking markers: as the engine sent them, gathered into spots, and the order they are drawn in. */
+  private sinkList: NewsSink[] = [];
+  private sinkSpotList: SinkSpot[] = [];
+  private sinkDrawn: SinkSpot[] = [];
+  private sinkRinged: SinkSpot[] = [];
+  private sinkZoom = NaN;
+  private sinkScale = NaN;
+  private sinkKeyNow = "";
+  private glyph: string | null = null;
 
   /** `following` says whether the map is keeping something in its middle right now. */
   constructor(private readonly map: MapLibreMap, private readonly following: () => boolean) {
@@ -84,12 +148,19 @@ export class News implements Underlay {
       if (on === this.on) return;
       this.on = on;
       if (!on) this.switchOff();
-      else this.setPins(bus.latest("news")?.pins ?? []);
+      else {
+        this.setPins(bus.latest("news")?.pins ?? []);
+        this.setSinkings(bus.latest("news")?.sinkings ?? []);
+      }
     });
-    bus.on("news", (brief) => { if (this.on) this.setPins(brief.pins); });
+    bus.on("news", (brief) => {
+      if (!this.on) return;
+      this.setPins(brief.pins);
+      this.setSinkings(brief.sinkings);
+    });
     bus.on("news:select", (selection) => {
       this.selected = selection?.id ?? null;
-      if (selection?.from === "list") this.showOnMap(selection.id);
+      if (selection?.from === "list" || selection?.from === "alert") this.showOnMap(selection.id, selection.from);
     });
     // The map moved under a resting pointer: the card must not stay behind.
     map.on("move", () => { if (this.hovered) this.hover(null, 0, 0); });
@@ -98,7 +169,18 @@ export class News implements Underlay {
   // What fleet.ts asks for (see Underlay).
 
   layers(zoom: number, scale: number, ink: Ink, frame: number): Layer[] {
-    if (!this.on || this.pinList.length === 0) return [];
+    if (!this.on || (this.pinList.length === 0 && this.sinkList.length === 0)) return [];
+    const layers = this.pinList.length ? this.circleLayers(zoom, scale, ink) : [];
+    if (this.sinkList.length) layers.push(...this.sinkLayers(zoom, scale, ink));
+    const chosen = this.chosenSpot();
+    if (this.hovered && this.hovered !== chosen) {
+      layers.push(ringLayer("news-hover-ring", this.hovered.lon, this.hovered.lat, frame,
+        ("placement" in this.hovered ? SINK_HALO_RADIUS : HOVER_RING_PIXELS) * scale, ink.ring));
+    }
+    return layers;
+  }
+
+  private circleLayers(zoom: number, scale: number, ink: Ink): Layer[] {
     this.gather(zoom, scale);
     const still = this.calm.matches;
     const ping = still ? null : pingAt(performance.now());
@@ -156,25 +238,80 @@ export class News implements Underlay {
         stroked: false,
       }),
     ];
-    const chosen = this.chosenSpot();
-    if (this.hovered && this.hovered !== chosen) {
-      layers.push(ringLayer("news-hover-ring", this.hovered.lon, this.hovered.lat, frame,
-        HOVER_RING_PIXELS * scale, ink.ring));
-    }
     return layers;
+  }
+
+  /** The sinking markers: above the circles, under the ships, planes and cameras. */
+  private sinkLayers(zoom: number, scale: number, ink: Ink): Layer[] {
+    this.gatherSinkings(zoom, scale);
+    this.glyph ??= drawSinkingGlyph();
+    const still = this.calm.matches;
+    const ping = still ? null : sinkPingAt(performance.now());
+    const disc = SINK_DISC_RADIUS * scale;
+    const onLight = ink.label[0] < 128;
+    return [
+      new ScatterplotLayer<SinkSpot>({
+        id: "news-sink-halo",
+        data: this.sinkDrawn,
+        getPosition: sinkPosition,
+        radiusUnits: "pixels",
+        getRadius: SINK_HALO_RADIUS * scale,
+        getFillColor: [0, 0, 0, 0],
+        stroked: false,
+        pickable: true,
+      }),
+      new ScatterplotLayer<SinkSpot>({
+        id: "news-sink-rings",
+        data: still ? this.sinkDrawn : this.sinkRinged,
+        getPosition: sinkPosition,
+        radiusUnits: "pixels",
+        getRadius: ping ? disc + (SINK_RING_FULL * scale - disc) * ping.grow : SINK_RING_STILL * scale,
+        opacity: ping ? SINK_RING_OPACITY_AT_MOST * ping.alpha : SINK_RING_OPACITY_STILL,
+        filled: false,
+        stroked: true,
+        lineWidthUnits: "pixels",
+        getLineWidth: 2 * scale,
+        getLineColor: onLight ? SINK_RING_ON_LIGHT : SINK_FILL,
+        updateTriggers: { getLineColor: onLight },
+      }),
+      new ScatterplotLayer<SinkSpot>({
+        id: "news-sink-discs",
+        data: this.sinkDrawn,
+        getPosition: sinkPosition,
+        radiusUnits: "pixels",
+        getRadius: disc,
+        getFillColor: SINK_FILL,
+        stroked: true,
+        lineWidthUnits: "pixels",
+        getLineWidth: 1.5,
+        getLineColor: RIM_COLOUR,
+        pickable: true,
+      }),
+      new IconLayer<SinkSpot>({
+        id: "news-sink-glyphs",
+        data: this.sinkDrawn,
+        iconAtlas: this.glyph,
+        iconMapping: GLYPH_MAPPING,
+        getIcon: () => "sinking",
+        sizeUnits: "pixels",
+        getSize: SINK_GLYPH_SIZE * scale,
+        getPosition: sinkPosition,
+        getColor: WHITE,
+      }),
+    ];
   }
 
   /** The circle whose item is open in the panel gets a white rim, drawn above the ships so that it can be found. */
   above(_zoom: number, scale: number): Layer[] {
     const chosen = this.on ? this.chosenSpot() : undefined;
     if (!chosen) return [];
-    return [new ScatterplotLayer<NewsSpot>({
+    return [new ScatterplotLayer<NewsSpot | SinkSpot>({
       id: "news-chosen",
       data: [chosen],
-      getPosition: position,
+      getPosition: (spot) => [spot.lon, spot.lat],
       updateTriggers: { getPosition: `${chosen.lon},${chosen.lat}` },
       radiusUnits: "pixels",
-      getRadius: CHOSEN_RADIUS * scale,
+      getRadius: ("placement" in chosen ? SINK_CHOSEN_RADIUS : CHOSEN_RADIUS) * scale,
       filled: false,
       stroked: true,
       lineWidthUnits: "pixels",
@@ -184,11 +321,12 @@ export class News implements Underlay {
   }
 
   owns(layerId: string): boolean {
-    return layerId === "news-dots" || layerId === "news-halo";
+    return layerId === "news-dots" || layerId === "news-halo" || layerId === "news-sink-discs"
+      || layerId === "news-sink-halo";
   }
 
   hover(info: PickingInfo | null, pageX: number, pageY: number): void {
-    const spot = (info?.object as NewsSpot | undefined) ?? null;
+    const spot = (info?.object as NewsSpot | SinkSpot | undefined) ?? null;
     if (!spot) {
       if (!this.hovered) return;
       this.hovered = null;
@@ -198,14 +336,16 @@ export class News implements Underlay {
     }
     this.hovered = spot;
     this.map.getCanvas().style.cursor = "pointer";
+    const placement = "placement" in spot ? (spot as SinkSpot).placement : null;
     bus.emit("news:hover", {
       id: spot.id, x: pageX, y: pageY, title: spot.title, severity: spot.severity, kind: spot.kind,
-      count: spot.ids.length,
+      count: spot.ids.length, sinking: placement !== null,
+      ...(placement !== null ? { place: SINK_PLACE_WORDS[placement] } : {}),
     });
   }
 
   click(info: PickingInfo): void {
-    const spot = info.object as NewsSpot | undefined;
+    const spot = info.object as NewsSpot | SinkSpot | undefined;
     // The others of the circle go along: the panel lists them under "Also at this spot".
     if (spot) bus.emit("news:select", { id: spot.id, from: "map", mates: spot.ids.slice(1) });
   }
@@ -238,11 +378,60 @@ export class News implements Underlay {
     return this.ringed.length;
   }
 
+  /** The sinking markers really drawn right now, with where each is on the page. */
+  sinkings(): { id: string; ids: string[]; lat: number; lon: number; placement: string; x: number; y: number }[] {
+    if (!this.on) return [];
+    this.gatherSinkings(this.map.getZoom(), mapScale());
+    const corner = this.map.getContainer().getBoundingClientRect();
+    return this.sinkSpotList.map((spot) => {
+      const at = this.map.project([spot.lon, spot.lat]);
+      return {
+        id: spot.id, ids: spot.ids, lat: spot.lat, lon: spot.lon, placement: spot.placement,
+        x: corner.left + window.scrollX + at.x, y: corner.top + window.scrollY + at.y,
+      };
+    });
+  }
+
+  /** How many sinking rings move: none with reduced motion. */
+  sinkingMoving(): number {
+    if (!this.on || this.calm.matches) return 0;
+    this.gatherSinkings(this.map.getZoom(), mapScale());
+    return this.sinkRinged.length;
+  }
+
   // Inside.
 
-  private chosenSpot(): NewsSpot | undefined {
+  private chosenSpot(): NewsSpot | SinkSpot | undefined {
     const id = this.selected;
-    return id === null ? undefined : this.spotList.find((spot) => spot.ids.includes(id));
+    if (id === null) return undefined;
+    return this.sinkSpotList.find((spot) => spot.ids.includes(id)) ?? this.spotList.find((spot) => spot.ids.includes(id));
+  }
+
+  private setSinkings(raw: unknown): void {
+    // (net.ts has checked them already; checked again, it costs nothing and the layer relies on it.)
+    this.sinkList = cleanSinkings(raw);
+    this.sinkZoom = NaN;
+    if (this.sinkList.length === 0) {
+      this.sinkSpotList = this.sinkDrawn = this.sinkRinged = [];
+      this.sinkKeyNow = "";
+      if (this.hovered && "placement" in this.hovered) this.hover(null, 0, 0);
+    }
+  }
+
+  /** As gather(), for the sinking markers: they gather among themselves only, never with circles. */
+  private gatherSinkings(zoom: number, scale: number): void {
+    if (Math.abs(zoom - this.sinkZoom) < ZOOM_STEP && scale === this.sinkScale) return;
+    this.sinkZoom = zoom;
+    this.sinkScale = scale;
+    const spots = sinkSpotsOf(this.sinkList, zoom, SPOT_RADIUS_PIXELS * scale);
+    const key = sinkKey(spots);
+    if (key === this.sinkKeyNow) return;
+    this.sinkKeyNow = key;
+    this.sinkSpotList = spots;
+    // The newest on top: drawn last.
+    this.sinkDrawn = [...spots].reverse();
+    this.sinkRinged = spots.slice(0, SINK_RINGS_AT_MOST).reverse();
+    if (this.hovered && "placement" in this.hovered) this.hover(null, 0, 0);
   }
 
   private setPins(raw: unknown): void {
@@ -251,7 +440,7 @@ export class News implements Underlay {
     if (this.pinList.length === 0) {
       this.spotList = this.drawn = this.ringed = [];
       this.key = "";
-      this.hover(null, 0, 0);
+      if (this.hovered && !("placement" in this.hovered)) this.hover(null, 0, 0);
     }
   }
 
@@ -274,24 +463,38 @@ export class News implements Underlay {
     this.drawn = [...spots].reverse();
     this.ringed = spots.slice(0, RINGS_AT_MOST).reverse();
     // The circle under the pointer may have merged into another one.
-    if (this.hovered) this.hover(null, 0, 0);
+    if (this.hovered && !("placement" in this.hovered)) this.hover(null, 0, 0);
   }
 
   private switchOff(): void {
     this.setPins([]);
+    this.setSinkings([]);
     this.selected = null;
   }
 
   /**
-   * An item was chosen in the list: if its circle lies outside the view, the
-   * map eases to it, at the zoom it has. Never while something is followed:
-   * the map then belongs to the ship or plane.
+   * An item was chosen in the list: if its circle (or sinking marker) lies
+   * outside the view, the map eases to it, at the zoom it has. Chosen on the
+   * alert banner, it also comes in to at least zoom 5. Never while something
+   * is followed: the map then belongs to the ship or plane.
    */
-  private showOnMap(id: string): void {
+  private showOnMap(id: string, from: "list" | "alert"): void {
     if (!this.on || this.following()) return;
-    const pin = this.pinList.find((one) => one[0] === id);
-    if (!pin || inBox(pin[1], pin[2], viewBox(this.map))) return;
+    const at = this.whereIs(id);
+    if (!at) return;
+    const closer = from === "alert" && this.map.getZoom() < ALERT_ZOOM_AT_LEAST;
+    if (!closer && inBox(at[0], at[1], viewBox(this.map))) return;
     // (MapLibre jumps instead of gliding for those who asked for less motion.)
-    this.map.easeTo({ center: [pin[2], pin[1]], duration: EASE_MS });
+    this.map.easeTo({ center: [at[1], at[0]], duration: EASE_MS, ...(closer ? { zoom: ALERT_ZOOM_AT_LEAST } : {}) });
+  }
+
+  /** [lat, lon] of an item on the map: a circle, a sinking marker, or an alert that carries a position. */
+  private whereIs(id: string): [number, number] | null {
+    const pin = this.pinList.find((one) => one[0] === id);
+    if (pin) return [pin[1], pin[2]];
+    const sink = this.sinkList.find((one) => one[0] === id);
+    if (sink) return [sink[1], sink[2]];
+    const alert = bus.latest("news")?.alerts.find((one) => one[0] === id);
+    return alert && alert[8] !== null && alert[9] !== null ? [alert[8], alert[9]] : null;
   }
 }

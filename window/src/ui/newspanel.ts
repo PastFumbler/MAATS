@@ -52,13 +52,18 @@ function outsideLink(words: string, address: string): HTMLAnchorElement {
   return link;
 }
 
-/** The sign of a circle on the map, in the colour of its severity (see styles.css). */
-function pinSign(severity: number): SVGSVGElement {
-  const sign = icon("ping");
+/**
+ * The sign of a circle on the map, in the colour of its severity; for an item
+ * about a ship sinking, the sinking marker's glyph in its own colour (see styles.css).
+ */
+function pinSign(severity: number, sinking = false): SVGSVGElement {
+  const sign = icon(sinking ? "sinking" : "ping");
   sign.classList.add("news-pin");
+  if (sinking) sign.classList.add("is-sinking");
   sign.removeAttribute("aria-hidden");
   sign.setAttribute("role", "img");
-  sign.setAttribute("aria-label", `On the map: ${(SEVERITY_WORDS[severity] ?? SEVERITY_WORDS[1]).toLowerCase()}`);
+  sign.setAttribute("aria-label", sinking ? "On the map: a sinking ship"
+    : `On the map: ${(SEVERITY_WORDS[severity] ?? SEVERITY_WORDS[1]).toLowerCase()}`);
   return sign;
 }
 
@@ -100,6 +105,10 @@ export function initNewsPanel(): void {
   const note = byId("newsitem-note");
   const also = byId("newsitem-also");
   const credit = byId("newsitem-credit");
+  const ship = byId<HTMLButtonElement>("newsitem-ship");
+  const shipText = byId("newsitem-ship-text");
+  const shipGone = byId("newsitem-ship-gone");
+  const alertsSwitch = byId<HTMLButtonElement>("newspanel-alerts");
 
   // ---------------------------------------------------------------- the list
 
@@ -199,8 +208,9 @@ export function initNewsPanel(): void {
     choose.dataset.kind = row.kind;
     choose.dataset.severity = String(row.severity);
     choose.dataset.onmap = String(row.ping);
+    choose.dataset.sinking = String(row.sinking);
     choose.append(el("span", "news-title", row.title));
-    if (row.ping) choose.append(pinSign(row.severity));
+    if (row.ping) choose.append(pinSign(row.severity, row.sinking));
     const facts = el("span", "news-facts");
     // The topics follow the publisher and the age on the same line where there is room.
     facts.append(el("span", "news-source", sourceWords(row)), ageSpan(row.published), tagChips(row));
@@ -223,7 +233,8 @@ export function initNewsPanel(): void {
       choose.type = "button";
       choose.dataset.top = row.id;
       choose.dataset.severity = String(row.severity);
-      choose.append(pinSign(row.severity), el("span", "news-top-title", row.title), ageSpan(row.published));
+      choose.dataset.sinking = String(row.sinking);
+      choose.append(pinSign(row.severity, row.sinking), el("span", "news-top-title", row.title), ageSpan(row.published));
       block.append(choose);
     }
     return block;
@@ -235,7 +246,7 @@ export function initNewsPanel(): void {
     // Only over the whole list: a filtered list is already short.
     const top = tag === "" && !onMapOnly ? topRows(rows) : [];
     // Rebuilt only when what it says has changed: the keyboard's place in it survives a new list.
-    const key = JSON.stringify([top.map((row) => [row.id, row.title, row.severity, row.published]), shown]);
+    const key = JSON.stringify([top.map((row) => [row.id, row.title, row.severity, row.published, row.sinking]), shown]);
     if (listKey !== key) {
       listKey = key;
       const active = document.activeElement instanceof HTMLElement && list.contains(document.activeElement)
@@ -318,23 +329,32 @@ export function initNewsPanel(): void {
     itemView.dataset.news = item.id;
     itemView.dataset.kind = item.kind;
     itemView.dataset.severity = String(item.severity);
+    itemView.dataset.sinking = String(item.sinking);
 
     const kindParts: (Node | string)[] = [];
-    if (item.ping) kindParts.push(pinSign(item.severity));
-    kindParts.push(item.ping
-      ? `${kindWords(item)}, ${(SEVERITY_WORDS[item.severity] ?? "").toLowerCase()}`
-      : kindWords(item));
+    if (item.sinking) {
+      // A sinking ship says so first, with the glyph of its marker, whether or not it has a position.
+      kindParts.push(pinSign(item.severity, true), `Sinking ship. ${kindWords(item)}`);
+    } else {
+      if (item.ping) kindParts.push(pinSign(item.severity));
+      kindParts.push(item.ping
+        ? `${kindWords(item)}, ${(SEVERITY_WORDS[item.severity] ?? "").toLowerCase()}`
+        : kindWords(item));
+    }
     kindLine.replaceChildren(...kindParts);
     title.textContent = item.title;
     meta.replaceChildren(el("span", "news-source", sourceWords(item)), ageSpan(item.published), tagChips(item));
 
-    const where = placeWords(item);
+    const where = placeWords(item, engineNow());
     place.hidden = where === "";
     if (where && item.lat !== null && item.lon !== null) {
       place.replaceChildren(el("span", "", where), el("br"),
         el("span", "", `${latitude(item.lat)}, ${longitude(item.lon)}`
           + (item.ping ? "" : ". No circle on the map: it is not a disruption")));
+    } else if (where) {
+      place.replaceChildren(el("span", "", where));
     }
+    showShip(item);
 
     // A press story has no text here, ever: only its headline is MAATS's to show.
     const words = full && item.kind !== "press" ? full.text ?? "" : "";
@@ -363,10 +383,51 @@ export function initNewsPanel(): void {
     itemView.dataset.news = id;
     delete itemView.dataset.kind;
     delete itemView.dataset.severity;
+    delete itemView.dataset.sinking;
     kindLine.replaceChildren("News");
     title.textContent = "";
     meta.replaceChildren();
-    for (const part of [place, text, open, note, credit]) part.hidden = true;
+    for (const part of [place, text, open, note, credit, ship]) part.hidden = true;
+    shipOf = null;
+  }
+
+  // ---------------------------------------------------------------- the sinking ship's own button
+
+  /** The ship a sinking item stands on, while its item is on show. */
+  let shipOf: { id: string; name: string; lat: number; lon: number } | null = null;
+  let shipTurn = 0;
+
+  /**
+   * "Track SILVER TESTWAVE": only for an item placed at a ship's last known
+   * position. Greyed out, with "no longer transmitting", when the engine does
+   * not hold that ship now (asked once per showing; the answer says nothing else).
+   */
+  function showShip(item: NewsRow | NewsItem): void {
+    const wanted = item.placement === "ship" && item.ship_id !== null && item.lat !== null && item.lon !== null
+      ? { id: item.ship_id, name: item.ship_name ?? item.ship_id.slice(2), lat: item.lat, lon: item.lon } : null;
+    if (wanted === null) {
+      shipOf = null;
+      ship.hidden = true;
+      return;
+    }
+    const same = shipOf?.id === wanted.id;
+    shipOf = wanted;
+    shipText.textContent = `Track ${wanted.name}`;
+    ship.hidden = false;
+    if (same) return;
+    setShipHeld(true);
+    const mine = ++shipTurn;
+    api.getObject(wanted.id).then(
+      () => { if (mine === shipTurn) setShipHeld(true); },
+      () => { if (mine === shipTurn) setShipHeld(false); },
+    );
+  }
+
+  function setShipHeld(held: boolean): void {
+    ship.disabled = !held;
+    shipGone.hidden = held;
+    // (Written only when shown: the item view's text must say nothing it does not show.)
+    shipGone.textContent = held ? "" : "no longer transmitting";
   }
 
   /** The ids of the circle the item on show was opened from (itself among them), kept while one walks through them. */
@@ -538,6 +599,23 @@ export function initNewsPanel(): void {
     list.scrollTop = 0;
   });
   back.addEventListener("click", () => bus.emit("news:select", null));
+  ship.addEventListener("click", () => {
+    if (!shipOf || ship.disabled) return;
+    bus.emit("search:go", { id: shipOf.id, kind: 0, lat: shipOf.lat, lon: shipOf.lon });
+  });
+  // The map side could not find it after all: the button says so.
+  bus.on("search:missed", ({ id }) => { if (shipOf?.id === id) setShipHeld(false); });
+
+  // The alerts switch: the owner's word is final (no banner at all when off, sinking ones included).
+  function showAlertsSwitch(): void {
+    alertsSwitch.setAttribute("aria-pressed", String(bus.latest("state")?.settings.news_alerts !== false));
+  }
+  alertsSwitch.addEventListener("click", () => {
+    const on = bus.latest("state")?.settings.news_alerts !== false;
+    bus.emit("settings:set", { news_alerts: !on });
+  });
+  bus.on("state", showAlertsSwitch);
+  showAlertsSwitch();
   open.addEventListener("click", openPage);
   byId("newspanel-close").addEventListener("click", () => dockDo({ type: "close" }));
 

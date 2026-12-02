@@ -30,12 +30,15 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # cameras_on: opt-in camera sources the user switched on (Spain DGT is one).
 # cameras_off: camera sources that are on by default and the user switched off.
 # news_off: news sources the user switched off (every news source is on by default).
+# news_alerts: flash a banner when serious news arrives (docs/ARCHITECTURE.md, "Alerts").
 DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric", "sound": True,
-                    "cameras_on": [], "cameras_off": [], "news_off": []}
+                    "cameras_on": [], "cameras_off": [], "news_off": [], "news_alerts": True}
 MAP_STYLES = ("ops", "dark", "light")
 
 # News (docs/ARCHITECTURE.md, "News"). The tags and their order are in
-# engine/news/model.py (TAGS); a PIN is [id, lat, lon, severity, kind, title].
+# engine/news/model.py (TAGS); a PIN is [id, lat, lon, severity, kind, title];
+# a SINK [id, lat, lon, severity, kind, title, placement, ship_id]; an ALERT
+# [id, severity, kind, title, source, published, seen, sinking, lat, lon].
 NEWS_KINDS = ("press", "alert", "chokepoint")
 NEWS_LIMIT = 300                # items in one answer of GET /api/news, and held, at most
 NEWS_PUSH_SECONDS = 5.0         # the "news" message goes out at most this often

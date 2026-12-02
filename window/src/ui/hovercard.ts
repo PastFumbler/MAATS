@@ -39,8 +39,10 @@ export function initHoverCard(): void {
 
   function setIcon(iconName: string): void {
     // A headline needs its lines; everything else on the card is one line each.
-    card.classList.toggle("is-news", iconName === "ping");
-    if (iconName !== "ping") delete card.dataset.severity;
+    const news = iconName === "ping" || iconName === "sinking";
+    card.classList.toggle("is-news", news);
+    card.classList.toggle("is-sinking", iconName === "sinking");
+    if (!news) delete card.dataset.severity;
     if (iconName === shownIcon) return;
     head.replaceChildren(icon(iconName), text);
     shownIcon = iconName;
@@ -108,10 +110,13 @@ export function initHoverCard(): void {
       if (!bus.latest("fleet:hover") && !bus.latest("camera:hover")) card.hidden = true;
       return;
     }
-    setIcon("ping");
+    setIcon(hover.sinking ? "sinking" : "ping");
     card.dataset.severity = String(hover.severity);
     name.textContent = hover.title;
-    kind.textContent = `${NEWS_KIND_WORDS[hover.kind] ?? "News"}, ${(SEVERITY_WORDS[hover.severity] ?? "").toLowerCase()}`;
+    // A sinking marker says so, and how its position was found.
+    kind.textContent = hover.sinking
+      ? `Sinking ship${hover.place ? `. ${hover.place}` : ""}`
+      : `${NEWS_KIND_WORDS[hover.kind] ?? "News"}, ${(SEVERITY_WORDS[hover.severity] ?? "").toLowerCase()}`;
     fillPairs(table, []);
     foot.textContent = hover.count > 1 ? `and ${hover.count - 1} more here. Click to read` : "Click to read";
     card.hidden = false;

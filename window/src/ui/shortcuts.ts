@@ -1,5 +1,6 @@
 // Keyboard shortcuts. The same keys are shown in the tooltips (data-keys in index.html).
 
+import { dismissAlerts } from "./alerts";
 import { closeCameraSources } from "./bottomstrip";
 import { closeCamera, shrinkCamera } from "./camerapanel";
 import { closeCredits } from "./creditspanel";
@@ -8,6 +9,7 @@ import { toggleLayer } from "./layers";
 import { chooseStyle, STYLE_IDS } from "./mapbar";
 import { newsEscape } from "./newstabs";
 import { closeMarketCard } from "./ribbon";
+import { closeSearch, openSearch } from "./search";
 
 const ACTIONS: Record<string, () => void> = {
   s: () => toggleLayer("ships"),
@@ -16,12 +18,20 @@ const ACTIONS: Record<string, () => void> = {
   w: () => toggleLayer("weather"),
   n: () => toggleLayer("news"),
   m: () => toggleLayer("markets"),
-  // One step back at a time: the credits panel; then a pinned market card
-  // (neither ever touches the tracking or the tabs); then the list of camera
-  // sources; then, with the News tab in front, the news item and then the news
-  // itself (never the tracking); else a picture shown large, then the camera,
-  // then the tracking.
+  "/": openSearch,
+  // One step back at a time: the alert banner, while the keyboard is in it
+  // (and nothing else); the search box, while the keyboard is in it; the
+  // credits panel; then a pinned market card (neither ever touches the
+  // tracking or the tabs); then the list of camera sources; then, with the
+  // News tab in front, the news item and then the news itself (never the
+  // tracking); else a picture shown large, then the camera, then the tracking.
   escape: () => {
+    const active = document.activeElement;
+    if (active && document.getElementById("alerts")?.contains(active)) {
+      dismissAlerts();
+      return;
+    }
+    if (active && document.getElementById("search")?.contains(active) && closeSearch()) return;
     if (closeCredits() || closeMarketCard()) return;
     if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera()) stopFollowing();
   },
@@ -37,7 +47,17 @@ function isTyping(target: EventTarget | null): boolean {
 
 export function initShortcuts(): void {
   window.addEventListener("keydown", (event) => {
+    // Ctrl+F always opens the search box, even from a text field: the browser's own find never opens.
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
+      event.preventDefault();
+      openSearch();
+      return;
+    }
     if (event.ctrlKey || event.altKey || event.metaKey || event.repeat || isTyping(event.target)) return;
-    ACTIONS[event.key.toLowerCase()]?.();
+    const action = ACTIONS[event.key.toLowerCase()];
+    if (!action) return;
+    // "/" would otherwise be typed into the box it opens.
+    if (event.key === "/") event.preventDefault();
+    action();
   });
 }
