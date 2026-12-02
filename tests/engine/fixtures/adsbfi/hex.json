@@ -1,0 +1,16 @@
+{
+  "ac": [
+    {
+      "hex": "000a01", "type": "adsb_icao", "flight": "BRL204  ", "r": "OH-XYA", "t": "A320",
+      "desc": "AIRBUS A-320", "alt_baro": 35975, "alt_geom": 36325, "gs": 446.9, "track": 201.5,
+      "true_heading": 203.9, "baro_rate": -64, "squawk": "2217", "emergency": "none",
+      "category": "A3", "lat": 60.39, "lon": 24.853, "nic": 8, "rc": 186, "seen_pos": 0.3,
+      "alert": 0, "spi": 0, "mlat": [], "tisb": [], "messages": 48260, "seen": 0.1, "rssi": -14.0
+    }
+  ],
+  "msg": "No error",
+  "now": 1800000000000,
+  "total": 1,
+  "ctime": 1800000000000,
+  "ptime": 0
+}

@@ -1,0 +1,12 @@
+[
+  {"topic": "vessels-v2/230999901/location",
+   "payload": {"time": 1796151610, "sog": 11.6, "cog": 84.0, "navStat": 0, "rot": -9, "posAcc": true, "raim": false, "heading": 85, "lon": 24.91, "lat": 59.9505}},
+  {"topic": "vessels-v2/230999907/location",
+   "payload": {"time": 1796151611, "sog": 6.2, "cog": 301.5, "navStat": 0, "rot": 0, "posAcc": true, "raim": false, "heading": 300, "lon": 22.0, "lat": 60.2}},
+  {"topic": "vessels-v2/276999904/metadata",
+   "payload": {"timestamp": 1796151612000, "destination": "TALLINN", "name": "NIMETON KALASTAJA", "draught": 31, "eta": 789888, "posType": 1, "refA": 12, "refB": 10, "refC": 3, "refD": 3, "callSign": "ESTS4", "imo": 0, "type": 30}},
+  {"topic": "vessels-v2/230999901/metadata",
+   "payload": {"timestamp": 1796151613000, "destination": "TALLINN", "name": "TESTI YKSI", "draught": 65, "eta": 789888, "posType": 1, "refA": 100, "refB": 20, "refC": 8, "refD": 8, "callSign": "OJTS1", "imo": 9000003, "type": 70}},
+  {"topic": "vessels-v2/status",
+   "payload": {"updated": 1796151614}}
+]

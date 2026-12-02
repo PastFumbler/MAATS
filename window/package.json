@@ -1,0 +1,35 @@
+{
+  "name": "maats-window",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The page shown in the Planitir - MAATS window: map, fleet and interface.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "release": "node build.mjs --release",
+    "typecheck": "tsc --noEmit",
+    "test": "node build.mjs --tests",
+    "test:window": "node --test --test-concurrency=1 ../tests/window/e2e.test.mjs ../tests/window/edge.test.mjs ../tests/window/cameras.test.mjs ../tests/window/photos.test.mjs ../tests/window/news.test.mjs ../tests/window/markets.test.mjs",
+    "showcase": "node ../tests/window/showcase.mjs",
+    "real-window": "node ../tests/window/real-window.mjs",
+    "live-window": "node ../tests/window/live-window.mjs",
+    "dev": "node devserver.mjs"
+  },
+  "dependencies": {
+    "@deck.gl/core": "9.4.2",
+    "@deck.gl/layers": "9.4.2",
+    "@deck.gl/maplibre": "9.4.2",
+    "@luma.gl/core": "9.4.2",
+    "@luma.gl/engine": "9.4.2",
+    "@protomaps/basemaps": "5.7.2",
+    "maplibre-gl": "6.20.0",
+    "pmtiles": "4.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "esbuild": "0.28.2",
+    "playwright": "1.65.1",
+    "typescript": "7.0.2",
+    "ws": "8.23.1"
+  }
+}

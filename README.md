@@ -1,0 +1,600 @@
+# Planitir - MAATS
+
+Planitir - MAATS is a live tracker of ships and planes for the Windows
+desktop, with the feel of a
+management game: a dark operations-room map, toolbars on both sides, dots that
+become ship outlines and plane silhouettes as you zoom in, a card when you
+hover and a details panel when you click.
+
+**Not for navigation.** Planitir - MAATS is a hobby viewer. Positions can be late, wrong
+or missing. Never use it to steer a ship, fly a plane or make a safety decision.
+
+It is an independent hobby project with no connection to any company.
+
+The data folder (`%LOCALAPPDATA%\MAATS`) and the technical names (the name the app gives to online services, `MAATS/0.1`, the code's packages, files and folders) stay "MAATS".
+
+## State: real ships and planes, cameras, a weather readout, news, market figures
+
+What works today:
+
+- The window opens in about two seconds, empty, with both toolbars. Nothing
+  is fetched from anywhere until you switch a layer on.
+- The map is drawn from a map file on your own disk, in three styles
+  (Operations, Dark, Light).
+- **Ships** and **Planes** show the real world, from free public feeds that
+  need no key and no account (see "Where the data comes from").
+- Objects glide smoothly between their sparse reports. Hover shows a card;
+  click tracks the object, draws its trail and opens the details panel with
+  everything the feeds know about it.
+- At the top of the details panel stands one **photo** of the ship or plane
+  you clicked, when a free photo service has one: most planes, a minority of
+  ships (big sea-going ones mostly; in one small trial 6 of 7 planes and 5
+  of 12 large ships). Beneath it are the photographer's
+  credit and the licence; a click on the picture or the credit opens the
+  photo's own page in your browser. The photo is looked up only when you
+  click a ship or plane, never for the whole map, and the picture is loaded
+  straight from the photo service and never saved. No photo is a small quiet
+  line, not a fault. The picture is of that very ship or plane as a
+  photographer once saw it; it is not a live view, and it can be years old.
+- **Cameras** (off until you press **C**) puts public webcams on the map from
+  zoom 9 inward: about 21,000 of them from 27 sources, more with your own
+  Windy key (see "Cameras"). Click one and the details panel shows its
+  picture (renewed at the owner's pace), YouTube's own player for a live
+  stream, or, for a camera that is only a link, a button that opens the
+  owner's page in your browser. Always with the owner's credit and licence.
+  Click a picture to see it large over the map. Where one mast has several
+  cameras they share a marker, and the panel lists the views.
+  A tracked ship or plane lists the cameras within 10 km.
+- **Weather** (off until you press **W**) adds one line to the top strip: the
+  average temperature of the area in view, the wind and the conditions in
+  plain words (see "The weather readout").
+- **News** (off until you press **N**) gathers what affects the movement of
+  cargo: headlines from twelve shipping, air-cargo and oil trade publishers,
+  official alerts (strong earthquakes, storms and floods, navigation
+  warnings, US airport ground stops), how many ships a day pass twelve
+  chokepoints such as Suez, Hormuz and Panama, and the daily Brent oil
+  price. What has a place and is a disruption gets a pinging circle on the
+  map. For a press story Planitir - MAATS shows only the headline, the publisher, the
+  age and a button that opens the article in your browser; the official
+  alerts and the chokepoint facts are shown in full inside the app (see
+  "News").
+- **Markets** (off until you press **M**) adds a slim ribbon along the
+  bottom with ten figures that move the cost of moving cargo: five energy
+  prices (Brent, WTI, natural gas, diesel, jet fuel), the US dollar against
+  the euro, the pound, the yen and the yuan, and the broad dollar index.
+  None of them is a live quote and each is shown with the day it is for
+  (see "Market figures").
+- The bottom strip shows the state of each feed and the credits that must
+  stay in sight (the map's, the weather's, Windy's). The **Credits** button
+  at its right end opens a panel that lists everybody whose data is on show
+  at that moment, in full and with links (Esc closes it). A feed that has
+  something to tell you (a hint, or why it failed) says so over the top
+  left corner of the map.
+
+What does not exist yet: filters, charts, map downloads from inside the app,
+and what the foot of each toolbar lists as "later". `PLAN.md` says what is
+planned and why; `docs/ARCHITECTURE.md` is the contract the code is built
+against; `docs/KNOWN-ISSUES.md` lists what is known to be unfinished.
+
+## Set up from a clone
+
+You need Windows 10 or 11 (with the WebView2 runtime, which Windows 11 has),
+Python 3.12 and Node 24.
+
+```powershell
+# 1. Python: the engine
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+# 2. Node: the page shown in the window
+cd window
+npm ci
+npm run build
+cd ..
+
+# 3. A map. Zoom 11 (8 GB) is the size the plan recommends: ports, airports
+#    and towns are sharp. Zoom 10 is 3.8 GB, zoom 8 is 0.6 GB. Add --dry-run
+#    to see the size and the free disk space without downloading.
+.venv\Scripts\python.exe tools\get_pack.py --maxzoom 11
+
+# 4. Run, with the real feeds
+.venv\Scripts\python.exe run.py
+```
+
+The window starts empty. Press **S** for ships and **P** for planes (or use
+the switches on the left); only then does Planitir - MAATS contact a feed, and switching
+a layer off closes its connections again. Clicking a ship or plane also asks
+a photo service for one photo of it (Planespotters.net, Wikimedia Commons or
+Airport-Data.com): that service then sees your internet address and which
+ship or plane you looked at, and it is told the app's name and the project's
+public address, nothing about you. **C** shows cameras (zoom in to
+see them) and **W** the weather readout. **1 2 3** choose the map style,
+**Esc** lets go of what you are tracking or closes the camera on show.
+
+`run.py --source fake` runs the same window with a made-up fleet (3,000 ships,
+1,500 planes), made-up cameras, made-up weather and made-up photos, and no internet at all;
+the strip then says "Test data".
+
+The map and everything else Planitir - MAATS stores live in `%LOCALAPPDATA%\MAATS`, never
+in this folder. `docs/PACKS.md` explains the map files. Without a map Planitir - MAATS
+still runs, on a plain dark background.
+
+## Where the data comes from
+
+| Layer | Feed | What it covers |
+|---|---|---|
+| Planes | [adsb.fi](https://adsb.fi) | The area in view, plus military planes and planes in an emergency world-wide |
+| Ships | [Open Waters AIS](https://openwaters.io/ais/) | The world as a sample; every ship once you zoom in |
+| Ships | [Digitraffic](https://www.digitraffic.fi/en/marine-traffic/) (Fintraffic) | Finland and the Baltic around it, about 900 ships, always complete |
+
+| Cameras | 27 public sources, listed under "Cameras" | Roads, ports, airports and city views in about twenty countries |
+| Cameras | [Windy Webcams](https://www.windy.com/webcams), only with your own key | World-wide, the area in view |
+| Weather | [Open-Meteo](https://open-meteo.com/) | The area in view |
+| News | 12 trade publishers' feeds, GDACS, USGS, NOAA, NGA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
+
+All of them are free, and all but Windy need no key and no sign-up. They are
+used politely: Planitir - MAATS stays well under each service's published limits and
+backs off when a service is in trouble.
+
+The honest limits:
+
+- **Planes are only live for the area you are looking at.** adsb.fi answers
+  for one circle of 460 km radius at a time, one request a second. From about
+  zoom 6 inward (a country) you see every plane it has. Zoomed further out
+  you see only one area about 1,300 km across, and a note saying which:
+  round the plane you follow, else round the place you last zoomed in on,
+  else round the middle of the map. Over the rest of the world there are
+  only military planes (the red ones), which are shown world-wide at any
+  zoom. A whole-world live plane picture is not possible with a free feed.
+- **One copy per internet connection.** adsb.fi allows one request a second
+  per internet address. A second copy of Planitir - MAATS, or another adsb.fi tool, on
+  the same connection shares that, and the plane feed will then pause for
+  half a minute now and then.
+- **Ships depend on volunteers.** Open Waters and adsb.fi are fed by people
+  running receivers at home. Europe and North America are dense; much of
+  Asia, Africa and the open ocean is thin or empty, and that is the feed, not
+  a fault in Planitir - MAATS. At world zoom the ship dots are a sample (about 10,000
+  ships); zoom in to an area the size of the English Channel to get every one.
+  The "known" count in the top strip is everything loaded so far: the sample
+  plus every ship of the places you looked at closely in the last ten
+  minutes, so it grows as you browse and shrinks again afterwards.
+- **Positions are as old as the last report.** A plane's is usually seconds
+  old. A ship's can be minutes old, and a moored ship's hours. Planitir - MAATS moves
+  each object along its last course for a while (3 minutes for ships, 1 for
+  planes), then stops it and dims it.
+- **Ships send their own details by hand**, so destinations, arrival times
+  and even speeds can be stale or plain wrong.
+- **Routes of planes** (from, to, airline) are looked up by callsign at
+  adsbdb.com and can be out of date.
+- **Trails**: a ship's trail reaches back 24 hours where Open Waters has it;
+  a plane's starts when Planitir - MAATS first sees it.
+- **These services owe nobody anything.** They are hobby-run, with no
+  guarantee. Open Waters in particular is young. If one is down, its light in
+  the bottom strip turns to "error" with a line saying when Planitir - MAATS tries again.
+
+Open Waters offers a free personal token that raises its limits. Planitir - MAATS never
+needs one. If you have one, add `"openwaters_token": "your token"` to
+`%LOCALAPPDATA%\MAATS\settings.json` by hand. Never put it in this folder.
+
+## Cameras
+
+Planitir - MAATS shows only cameras whose owners publish them for everyone, under terms
+that allow it. It keeps no picture, never touches a list of unsecured
+cameras, and builds nothing for a source whose terms say no. Nothing is
+fetched until you switch **Cameras** on. The first time, the lists of all
+sources arrive in under a minute; they are then kept in
+`%LOCALAPPDATA%\MAATS\cameras` and asked for again at most once a day.
+
+What is covered (the bottom strip's "Cameras" entry opens the full list, with
+each source's state and a switch):
+
+- **Still pictures**, shown inside Planitir - MAATS: Finland (2,276), ALERTCalifornia
+  (1,258), British Columbia (1,045), Hong Kong (1,013), Austin (824), London
+  (804), Iowa (560), Iceland (499), Madrid (357), Toronto (336), Calgary
+  (221), Alaska's volcano and airfield cameras (196), Queensland (135),
+  AviationWX airfields (106), NOAA buoys (63), Bizkaia (60), the Great Lakes
+  (39), Iowa Mesonet (31), Lyon (15).
+- **Live streams** in YouTube's own player: 30 hand-picked ones at ports,
+  canals and airports. Nothing is fetched from YouTube until you press play.
+- **Links only** (a marker and a button that opens the owner's page in your
+  browser; Planitir - MAATS has not checked those pages): OpenStreetMap's webcam links
+  (9,901), Quebec (683), Vancouver (221), Luxembourg (94), New South Wales
+  harbour entrances (23).
+- **Off unless you switch it on** in the list of sources: Spain's DGT (1,982
+  pictures; its legal notice speaks of personal and private use, so the
+  choice is yours) and New South Wales roads (its pictures did not load when
+  checked).
+
+The honest limits:
+
+- Markers appear from zoom 9. A crowded view shows 500 at most and says so.
+- A link-only camera opens a page Planitir - MAATS has never looked at. Planitir - MAATS refuses
+  the links it can tell are a camera's own server or a directory of
+  unsecured cameras, names the site the button leads to, and says when the
+  page is not a secure one; it cannot vouch for what the page shows.
+- A picture is as fresh as its owner makes it: a new one every minute to
+  every fifteen, depending on the source. Planitir - MAATS says when it loaded the
+  picture, and never asks more often than every 30 seconds.
+- **Iowa's 690 live-video cameras show a still picture**: Planitir - MAATS cannot play
+  that kind of video yet.
+- YouTube positions are set by hand and can be a few hundred metres off. A
+  stream whose owner restarts it may stop playing until the list is updated.
+- Hong Kong's terms include an indemnity; Planitir - MAATS is a free viewer, and the
+  credit they ask for is shown with every picture.
+- ALERTCalifornia's licence is non-commercial: fine for this free app.
+
+### More cameras with your own Windy key (optional)
+
+[Windy Webcams](https://www.windy.com/webcams) lists tens of thousands of
+cameras world-wide. Planitir - MAATS ships no key. If you want them, make a free
+Webcams API key at [api.windy.com](https://api.windy.com/keys) and put it in
+a file `keys.json` in the data folder:
+
+```
+%LOCALAPPDATA%\MAATS\keys.json
+{"windy_webcams": "your key"}
+```
+
+Never put a key in this folder. Planitir - MAATS then adds a "Windy Webcams" source: it
+asks Windy for the area in view (from zoom 9), keeps each area for six hours
+in memory, and stays at a fifth of Windy's own request limit. The key is used
+only by the engine, in a request header to api.windy.com: it never reaches
+the page, a log line or an error message. On the free tier the pictures are
+small (400 by 224), and Windy asks for its line "Webcams provided by
+Windy.com" and a link back with each picture; Planitir - MAATS shows both.
+
+## The weather readout
+
+With **Weather** on, the top strip shows the temperature, the wind (speed
+and an arrow pointing where it blows to) and the conditions of the area in
+view. It is the average of nine points spread over the view, fetched from
+[Open-Meteo](https://open-meteo.com/) in one request when the view comes to
+rest, and again every 15 minutes. When the view is wider than about 1,500 km
+an average would mean nothing: the readout then gives the weather at the
+middle of the map and says "at centre". It is the model's current weather,
+not a measurement at a station, and not for navigation. Open-Meteo's free
+service is for non-commercial use; Planitir - MAATS stays far inside its limits.
+
+## News
+
+With **News** on, the right-hand panel gains a News tab: a list, newest
+first (with the few gravest items that are on the map repeated above it,
+under "Most serious on the map"), that can be narrowed by topic (strike, closure, port, canal or strait,
+weather, conflict and security, accident, oil and fuel, rates and trade, air
+cargo) or to what is on the map. Nothing is fetched until you switch it on;
+everything stops when you switch it off. No key, no sign-up, no account.
+
+There are three kinds of item, and the difference matters:
+
+- **Press headlines.** From the RSS feeds of gCaptain, Splash247, The
+  Maritime Executive, MarineLink, Seatrade Maritime, the Journal of Commerce,
+  Container News, Marine Insight, Air Cargo News, STAT Times, OilPrice.com
+  and The Loadstar, each asked at most every 15 minutes. Planitir - MAATS shows **only
+  the headline as published, the publisher's name, the age, and a button
+  that opens the article in your own browser**. No article text, no excerpt,
+  no summary, no picture. That is not laziness: not one of these publishers
+  permits its text, a summary of it or its picture inside another app, and a
+  machine-made summary is still made from their text
+  (`docs/research/news.md` quotes each one's terms). Planitir - MAATS does not even
+  keep the rest of the feed in memory. When two publishers carry the same
+  story in much the same words it is shown once, with "also in".
+- **Official alerts**, which may be shown in full and carry their own
+  position: disaster alerts from GDACS (orange and red, still running),
+  earthquakes of magnitude 6 and more from the USGS, tropical storms from
+  NOAA's hurricane centre, navigation warnings from the US NGA (only those
+  about something adrift, wrecked or in distress, mines, firing and rocket
+  areas, attacks, and satellite-navigation interference), ground stops and
+  ground delay programmes at large US airports from the FAA, and the US
+  Energy Information Administration's short daily articles about oil and
+  fuel. This is the in-app "summary": the service's own words or figures.
+  Not every one of them is on the map: an earthquake gets a circle only
+  when the USGS itself expects damage (or a port, strait or cargo airport
+  lies within 100 km), and a ground delay programme is in the list only.
+  Such items are labelled "Official report", not "Official alert".
+- **Chokepoint facts**, which Planitir - MAATS works out itself from IMF PortWatch's
+  daily counts: "Suez Canal: 31 ships a day last week, 45 % below the same
+  week a year ago". A chokepoint running under 70 % of a year ago is a
+  warning on the map, under 50 % a severe one. Always with the date the
+  counts reach, the IMF's credit, and the words that the comparison is
+  calculated by Planitir - MAATS. The newest day PortWatch lists is left out, because it is
+  often still being counted; the item says which days were counted.
+
+The **oil price** in the panel's header is the official daily Brent spot
+price, read from the US Energy Information Administration's own web page
+(public domain). It is **about a week old**, because the EIA releases the
+week's figures once a week, and is always shown with its date. No same-day
+oil price exists that may be used without a key or an account, and Planitir - MAATS
+signs up for nothing. (It was first read from FRED, the St. Louis Fed's
+data service; FRED's terms ask apps to use its keyed API, so Planitir - MAATS no
+longer contacts FRED.) If the EIA changes its page, the oil line goes
+missing until Planitir - MAATS is adjusted; it never shows a guessed price.
+
+In the window: **N** switches the news on and the right-hand panel gets two
+tabs, **Details** (the ship, plane or camera you clicked, as before) and
+**News**. Clicking a ship, plane or camera always brings Details to the
+front; reading the news never stops the tracking and never moves a map that
+is following something. A circle on the map is a disruption with a known
+place: yellow for a notice, orange for a warning (a strike, a closure, an
+attack, a sinking, a chokepoint well below last year), red for severe (a
+hurricane, a red alert, a chokepoint under half of last year), with a
+calm ring every 2.4 seconds (a still ring if Windows is set to reduce
+motion). Hover names it; a click opens it in the News tab, and when several
+items share the spot the item lists the others under "Also at this spot on
+the map". A small "News"
+button at the edge of the map brings the panel back after you close it.
+
+Tried with the real feeds on 2 December 2026: about 245 items a minute
+after switching on (224 headlines after 12 stories told twice were folded
+together, 9 official items, 12 chokepoint facts), and the circles cost no
+frames. After two reviews the map is quieter and weightier than at first:
+that day's four earthquakes (all rated "no damage expected" by the USGS)
+and three routine airport delays are in the list without a circle; what
+pulses is the Strait of Hormuz at 1 ship a day (red), two more chokepoints
+and a dozen located headlines, the attacks, the hijacking and the grounding
+in orange.
+
+The honest limits:
+
+- **Most press headlines have no place, so most get no circle, and that
+  includes most real incidents.** A headline is put on the map only when it
+  names one port, strait, canal, sea or cargo airport on Planitir - MAATS's own list
+  of about 470 places knows, and nothing suggests the name belongs to a
+  ship or a company. A country alone is not a place. "Off Bulgaria" or "off
+  the Yemeni coast" gives the sea off that short coast, marked
+  "(approximate area)"; "off Egypt" (two seas) gives nothing. In one live
+  run 27 of 224 press headlines had a place and 12 of those were
+  disruptions with a circle; a ship sunk off Egypt, an explosion in
+  Colombia and two blockade stories were in the list only. The map shows a
+  minority of the day's incidents: read the list. The item says "Place named in the
+  headline", because that is all it is: the headline's word, not a
+  position anyone measured.
+- **Keyword rules, not understanding.** Topics are given by plain word lists.
+  An opinion piece about a closure gets the same "closure" tag, and the same
+  circle, as the closure itself. About half the trade headlines match no
+  topic and are filed under "Other". Some tags will simply be wrong; the
+  lists were corrected once after a reviewer read a whole day's headlines
+  tag by tag (`docs/KNOWN-ISSUES.md` says what was found and what is left).
+- **Three services' robots files were read strictly and not followed to
+  the letter.** The EIA's asks robots to stay out of `/rss`, where its
+  article feed lives; GDACS's asks for visits only between 04:00 and 06:45
+  UTC. Planitir - MAATS reads a feed like a feed reader and an alert like an alert
+  (GDACS every 30 minutes). Each can be switched off with one line
+  (`"news_off": ["eia"]`, `["gdacs"]`); `docs/KNOWN-ISSUES.md` has the
+  reasoning.
+- **Official does not mean checked.** GDACS's alerts are produced by
+  algorithms and "should not be used for decision making without prior
+  confirmation". The navigation warnings are **not for navigation**. The
+  chokepoint counts are estimates from ships' position signals, a few days
+  behind, and the newest days can still be revised. An earthquake's weight
+  on the map is the USGS's automatic damage estimate, which can change.
+- **The US bias is real.** Airport stops are US only; storms from NOAA cover
+  the Atlantic and the eastern Pacific (elsewhere they come through GDACS).
+  Strikes, attacks and closures anywhere else reach Planitir - MAATS only as press
+  headlines: no public feed of strikes or port closures exists.
+- **Nothing is kept.** The news lives in memory only, at most 300 items and a
+  week of press. Close Planitir - MAATS and it is gone; the next start fills it again
+  in about a minute.
+- **Feeds come and go.** Each publisher and service has its own line in the
+  status list; one that stops answering is tried again later and the rest
+  carry on. To leave a publisher out for good, add its id to `"news_off"`
+  in `%LOCALAPPDATA%\MAATS\settings.json`, for example
+  `"news_off": ["press-loadstar"]` (the ids are in
+  `docs/ARCHITECTURE.md`, "News").
+
+## Market figures
+
+With **Markets** on (key **M**), a ribbon along the bottom of the window
+shows ten figures. Nothing is fetched until you switch it on; everything
+stops when you switch it off, and while it is off the ribbon takes no room.
+No key, no sign-up, no account. Each figure shows its short name, its value
+and unit, the change since the figure before it (an arrow and a colour, up
+or down), and **the day it is for**.
+
+Ten figures do not fit an ordinary window (not even one 1,920 pixels
+wide), so the ribbon moves slowly as a ticker. It stops while the pointer is on it, and
+the mouse wheel then pushes the figures along, forwards or backwards. Point
+at a figure for its card (full name, date, the figure before it, a note
+where there is one, and the credit); click to keep the card open, and
+click again or press Esc to put it away. If Windows is set to show less
+motion, nothing moves: two small arrow buttons at the ends of the ribbon
+then show that there are more figures and bring them into sight (the
+wheel and the arrow keys do the same). "Sources: ..." at the right end of
+the ribbon opens the Credits panel at the market sources. The Markets light
+in the bottom strip says "answering" rather than "live" when the services
+answer, because none of the figures is of this moment.
+
+| On the ribbon | What it is | From | How old it usually is |
+|---|---|---|---|
+| Brent, WTI | crude oil spot prices, US dollars a barrel | U.S. Energy Information Administration (EIA) | 1 to 8 days |
+| Nat gas | natural gas at Henry Hub, US dollars per million Btu | EIA | 1 to 8 days |
+| Diesel, Jet fuel | New York Harbor diesel and US Gulf Coast jet fuel, US dollars a US gallon | EIA | 1 to 8 days |
+| USD/EUR, USD/GBP, USD/JPY, USD/CNY | how many euros, pounds, yen and yuan one US dollar buys | European Central Bank | 1 day (3 over a weekend) |
+| USD index | the Federal Reserve's broad dollar index (January 2006 = 100) | Federal Reserve | 3 to 10 days |
+
+What to know about them:
+
+- **None is a live price.** EIA publishes a week's daily prices once a week
+  (on Wednesday), the Federal Reserve its index once a week (on Monday), the
+  European Central Bank one rate each working day at about 16:00 Central
+  European time. That is why every figure carries its date, and why a figure
+  older than its source normally runs is dimmed. Planitir - MAATS asks each service a
+  few times a day at most ("only if changed"), which is as often as the
+  figures change.
+- **"Up" always means a stronger dollar.** The exchange rates are written as
+  the amount of the other currency that ONE US dollar buys (0.9168 euros),
+  not the traders' way round (1.0907 dollars for a euro). The European
+  Central Bank publishes rates per euro; Planitir - MAATS recalculates them per dollar
+  and says so in the credit, as the bank's terms ask.
+- **Diesel and jet fuel are US wholesale prices**, good for the direction of
+  fuel costs. They are not what a ship pays for bunker fuel in Rotterdam or
+  Singapore.
+- **The Brent price is the same figure the News panel shows.** The engine
+  reads it in one place for both.
+- **If the European Central Bank cannot be reached at all** (this happened
+  once on the PC Planitir - MAATS was built on: a certificate that Python could not
+  check), the same rates are fetched through Frankfurter
+  (`api.frankfurter.dev`), a free open service that republishes them; the
+  figures and the status line then say so.
+- **A figure that cannot be read goes missing; it is never guessed.** If a
+  service changes the layout of its page, that figure disappears from the
+  ribbon and the status line says which source is in trouble.
+- **Nothing is kept.** The figures live in memory only.
+- **Not there, because nobody offers them free and with permission:** a
+  same-day oil price, bunker (ship fuel) prices, and freight indexes such as
+  the Baltic Dry Index or the Freightos, Drewry and Shanghai container
+  indexes. Those are sold products. Also left out because they need a key or
+  an account: EIA's own API, FRED, and the keyed price services
+  (`docs/research/markets.md` has the whole list and the terms that were
+  read).
+
+## Tests
+
+```powershell
+# The engine (pytest; no network, no window)
+.venv\Scripts\python.exe -m pytest
+
+# The window's own arithmetic, and the type check
+cd window
+npm test
+npm run typecheck
+
+# The whole thing: the real engine, the real page in headless Edge
+npm run test:window
+```
+
+No test contacts a feed, a camera service, the weather service or a news
+service: the engine tests run the real code against stand-ins with hand-made
+samples (and a made-up key), and the window tests use the fake fleet, made-up
+cameras, made-up photos and made-up news, and fail if the page asks for
+anything outside this PC. No real headline and no real article address is in
+the repository: the tests' publishers live on example hosts.
+
+`npm run test:window` needs Microsoft Edge and a small test map, fetched once
+(15 MB plus fonts) with:
+
+```powershell
+.venv\Scripts\python.exe tools\get_pack.py --home tests\data --maxzoom 5
+```
+
+It saves a screenshot of every step to `tests\artifacts\window\`.
+
+Three more commands make pictures rather than verdicts: `npm run showcase`
+(the map you really have installed, at famous places, in
+`tests\artifacts\showcase\`), `npm run real-window` (opens the real
+application window with the fake fleet for a few seconds and measures how
+fast it opened) and `npm run live-window` (opens the real window with the
+**real feeds** for about twenty seconds and saves pictures to
+`tests\artifacts\live\`). Pictures of real positions stay on your PC:
+`tests\artifacts\` is never committed.
+
+## Licence
+
+The code is under the MIT licence (the `LICENSE` file). That covers the code
+only. The data Planitir - MAATS shows belongs to its sources and comes under their
+terms, which the app follows and the credits below name. Several of them
+allow only personal or non-commercial use: adsb.fi (planes), Open Waters
+(ships, "personal use"), Open-Meteo (weather) and ALERTCalifornia's cameras
+(CC BY-NC-ND). Anyone who builds on this code for a commercial purpose needs
+other data sources or the services' own permission. Windy's cameras need
+each user's own key and come under Windy's terms.
+
+## Credits
+
+- Plane positions: [adsb.fi](https://adsb.fi), a network of volunteer
+  receivers. Plane routes by callsign: [adsbdb.com](https://www.adsbdb.com).
+- Ship positions: [Open Waters AIS](https://openwaters.io/ais/#license) and
+  the networks and receivers it gathers from; Planitir - MAATS shows the credit line
+  Open Waters sends with each ship in that ship's details, and lists them all
+  in the Credits panel.
+- Ship positions around Finland: Source: Fintraffic / digitraffic.fi, license
+  CC 4.0 BY.
+- Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
+- Photos of planes: [Planespotters.net](https://www.planespotters.net/) and
+  its photographers, each named beside the picture, which links to the
+  photo's page there; [Airport-Data.com](https://airport-data.com/) and its
+  photographers (a small thumbnail and a link, when nobody else has a photo).
+  Photos of ships, and of planes too: [Wikimedia
+  Commons](https://commons.wikimedia.org/), each under its own free licence,
+  with its author, the licence and a link to both beneath it; which picture
+  belongs to a ship is looked up in [Wikidata](https://www.wikidata.org/)
+  (CC0) or comes with the ship's Open Waters record. All rights in the
+  Planespotters and Airport-Data photos stay with their photographers. Planitir - MAATS
+  never copies or stores a photo: the window loads it from the service and
+  shows it with the credit the service asks for.
+- Market figures: Source: [U.S. Energy Information
+  Administration](https://www.eia.gov/petroleum/) (oil, gas and fuel spot
+  prices), each figure with its date, as EIA asks. Source: [European Central
+  Bank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html),
+  euro foreign exchange reference rates, recalculated per US dollar by
+  Planitir - MAATS.
+  Source: [Board of Governors of the Federal Reserve
+  System](https://www.federalreserve.gov/releases/h10/current/default.htm)
+  (release H.10; public domain). When the European Central Bank cannot be
+  reached, its rates are fetched through
+  [Frankfurter](https://frankfurter.dev/).
+- News headlines: each publisher is named beside its own headline, which
+  links to its article: [gCaptain](https://gcaptain.com/),
+  [Splash247](https://splash247.com/), [The Maritime
+  Executive](https://maritime-executive.com/),
+  [MarineLink](https://www.marinelink.com/), [Seatrade
+  Maritime](https://www.seatrade-maritime.com/), the [Journal of
+  Commerce](https://www.joc.com/), [Container
+  News](https://container-news.com/), [Marine
+  Insight](https://www.marineinsight.com/), [Air Cargo
+  News](https://www.aircargonews.net/), [STAT
+  Times](https://www.stattimes.com/), [OilPrice.com](https://oilprice.com/)
+  and [The Loadstar](https://theloadstar.com/). The headlines and articles
+  are theirs; Planitir - MAATS shows the headline and sends you to them.
+- Chokepoint counts: Source: International Monetary Fund,
+  [PortWatch](https://portwatch.imf.org/). The averages and the comparison
+  with a year before are calculated by Planitir - MAATS, not by the IMF.
+- Oil price: Source: [U.S. Energy Information
+  Administration](https://www.eia.gov/dnav/pet/hist/RBRTED.htm), Europe
+  Brent Spot Price FOB, shown with its date.
+- Alerts: [GDACS](https://www.gdacs.org/) (United Nations and European
+  Commission; produced automatically, not for decisions without
+  confirmation); earthquakes by the [U.S. Geological
+  Survey](https://earthquake.usgs.gov/); tropical storms by the NOAA/NWS
+  [National Hurricane Center](https://www.nhc.noaa.gov/) (Planitir - MAATS is not
+  endorsed by NOAA and its wording of NOAA's figures is not an official
+  product); navigation warnings by [NGA Maritime Safety
+  Information](https://msi.nga.mil/) (not for navigation); US airport status
+  by the [FAA](https://nasstatus.faa.gov/); oil and fuel articles by the
+  [U.S. Energy Information Administration](https://www.eia.gov/todayinenergy/).
+- Webcams provided by [Windy.com](https://www.windy.com/)
+  ([add a webcam](https://www.windy.com/webcams/add)), only when you use your
+  own Windy key.
+- Cameras, each credited in the words its owner asks for, shown with every
+  picture: Source: Fintraffic / digitraffic.fi, license CC 4.0 BY ·
+  ALERTCalifornia | UC San Diego · Iowa DOT · Contains information licensed
+  under the Open Government Licence – British Columbia · Traffic Snapshot
+  Images, Transport Department, Hong Kong (credit: the Government, the
+  Relevant Organisations and DATA.GOV.HK) · City of Austin · Powered by TfL
+  Open Data; contains OS data © Crown copyright and database rights 2016 and
+  Geomni UK Map data © and database rights [2019] · Icelandic Road and
+  Coastal Administration (Vegagerðin), CC BY 4.0 · Ayuntamiento de Madrid ·
+  Contains information licensed under the Open Government Licence – Toronto ·
+  Contains information licensed under the Open Government Licence – City of
+  Calgary · U.S. Geological Survey (airfield cameras: FAA) · State of
+  Queensland (Department of Transport and Main Roads) · Weather data from
+  AviationWX.org · NOAA National Data Buoy Center · Open Data Euskadi, Basque
+  Government (pictures: Bizkaiko Foru Aldundia) · NOAA GLERL · Iowa
+  Environmental Mesonet of Iowa State University · Métropole de Lyon ·
+  © OpenStreetMap contributors · Ministère des Transports et de la Mobilité
+  durable du Québec (Québec 511) · Contains information licensed under the
+  Open Government Licence – Vancouver · CITA / Administration des Ponts et
+  Chaussées · Transport for NSW · DGT (Dirección General de Tráfico). Live
+  streams play in YouTube's own player and belong to the channels named with
+  them. `engine/cameras/README.md` has each source's licence.
+- Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright)
+  contributors, as packaged by [Protomaps](https://protomaps.com) (basemap
+  tiles, styles, fonts and symbols). Fonts: Noto Sans, SIL Open Font License.
+- Drawn with [MapLibre GL JS](https://maplibre.org), [deck.gl](https://deck.gl)
+  and [PMTiles](https://github.com/protomaps/PMTiles); shown in a window by
+  [pywebview](https://pywebview.flowrl.com); served by
+  [aiohttp](https://docs.aiohttp.org).
+- The test fleet is invented. Its ship names, callsigns and airlines belong to
+  nobody; its ports, airports and aircraft types are real. Its cameras,
+  weather and news (publishers, headlines, alerts, counts and oil price) are
+  invented too. The samples the tests feed to the real connectors
+  are hand-made.

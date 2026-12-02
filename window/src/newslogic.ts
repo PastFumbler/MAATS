@@ -1,0 +1,452 @@
+// The parts of the news work that are plain reckoning: no map, no page. Kept
+// apart so that they can be tested without a browser.
+//
+// Everything the engine sends about the news started in a feed somebody else
+// writes. The engine cleans it; this file checks it once more on arrival, so
+// that the page can rely on the shapes and never on the sender.
+
+import { NEWS_TAGS } from "./protocol";
+import type { NewsItem, NewsKind, NewsList, NewsPin, NewsRow, NewsTag, Oil, SourceStatus } from "./protocol";
+
+// ---------------------------------------------------------------- words
+
+export const TAG_LABELS: Record<NewsTag, string> = {
+  strike: "Strike", closure: "Closure", port: "Port", chokepoint: "Canal or strait",
+  weather: "Weather and hazards", security: "Conflict and security", accident: "Accident",
+  oil: "Oil and fuel", trade: "Rates and trade", air: "Air cargo", other: "Other",
+};
+
+export const NEWS_KIND_WORDS: Record<NewsKind, string> = {
+  press: "Press headline", alert: "Official alert", chokepoint: "Ship traffic count",
+};
+
+export const SEVERITY_WORDS = ["Information", "Notice", "Warning", "Severe"] as const;
+
+/**
+ * What an item is, in words. An official item of severity 0 is not an alert:
+ * a background article, a routine delay programme, an earthquake its own
+ * service expects no damage from. It is called a report.
+ */
+export function kindWords(item: Pick<NewsRow, "kind" | "severity">): string {
+  return item.kind === "alert" && item.severity === 0 ? "Official report" : NEWS_KIND_WORDS[item.kind];
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2026-11-24" as "24 Nov", or with the year as "24 Nov 2026". Anything else is given back as it is. */
+export function dayWords(date: string, withYear = false): string {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const month = parts ? MONTHS[Number(parts[2]) - 1] : undefined;
+  if (!parts || !month) return date;
+  return `${Number(parts[3])} ${month}${withYear ? ` ${parts[1]}` : ""}`;
+}
+
+/** How old a news item is: "now", "12 min", "3 h", "1 day", "2 days". */
+export function newsAge(seconds: number): string {
+  const s = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  if (s < 60) return "now";
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h`;
+  const days = Math.floor(s / 86400);
+  return days === 1 ? "1 day" : `${days} days`;
+}
+
+/** How an item's position was obtained, in words; "" when it has none. */
+export function placeWords(item: Pick<NewsRow, "located" | "place" | "source" | "lat" | "lon">): string {
+  if (item.lat === null || item.lon === null) return "";
+  if (item.located === "headline") return `Place named in the headline: ${item.place ?? "not named"}`;
+  if (item.located === "fixed") return `Position of the ${item.place ?? "chokepoint"}`;
+  if (item.located === "source") return `Position given by ${item.source}${item.place ? `: ${item.place}` : ""}`;
+  return "";
+}
+
+/** The Brent line of the panel's header and what stands beside it. */
+export function oilWords(oil: Oil): { line: string; change: string; direction: "up" | "down" | "same" | "" } {
+  const line = `Brent ${oil.brent.toFixed(2)} USD a barrel, ${dayWords(oil.date)}`;
+  if (oil.previous === null) return { line, change: "", direction: "" };
+  const moved = Math.round((oil.brent - oil.previous) * 100) / 100;
+  if (moved === 0) return { line, change: "unchanged", direction: "same" };
+  return moved > 0
+    ? { line, change: `up ${moved.toFixed(2)}`, direction: "up" }
+    : { line, change: `down ${(-moved).toFixed(2)}`, direction: "down" };
+}
+
+// ---------------------------------------------------------------- checking what arrives
+
+const ID = /^n:[a-z0-9-]+:[0-9a-f]{12}$/;
+const KINDS: readonly string[] = ["press", "alert", "chokepoint"];
+const TITLE_AT_MOST = 300;
+const TEXT_AT_MOST = 4000;
+const ROWS_AT_MOST = 300;
+export const PINS_AT_MOST = 200;
+const PIN_TITLE_AT_MOST = 120;
+
+export function isNewsId(id: unknown): id is string {
+  return typeof id === "string" && ID.test(id);
+}
+
+/** Only https addresses ever become links. */
+export function isHttps(address: unknown): address is string {
+  if (typeof address !== "string" || !/^https:\/\/[^\s/]+/.test(address) || /\s/.test(address)) return false;
+  try {
+    return new URL(address).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+const words = (value: unknown, atMost: number): string =>
+  (typeof value === "string" ? value : "").slice(0, atMost);
+const line = (value: unknown, atMost: number): string => words(value, atMost).replace(/\s+/g, " ").trim();
+const numberOrNull = (value: unknown): number | null =>
+  (typeof value === "number" && Number.isFinite(value) ? value : null);
+
+function severityOf(value: unknown): 0 | 1 | 2 | 3 {
+  const n = typeof value === "number" ? Math.round(value) : 0;
+  return (n >= 3 ? 3 : n <= 0 || Number.isNaN(n) ? 0 : n) as 0 | 1 | 2 | 3;
+}
+
+function positionOf(lat: unknown, lon: unknown): [number, number] | null {
+  const a = numberOrNull(lat), o = numberOrNull(lon);
+  return a === null || o === null || Math.abs(a) > 90 || Math.abs(o) > 180 ? null : [a, o];
+}
+
+/** One row as the page uses it, or null for something that is not a news row at all. */
+export function cleanRow(raw: unknown): NewsRow | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const row = raw as Record<string, unknown>;
+  const title = line(row.title, TITLE_AT_MOST);
+  if (!isNewsId(row.id) || !KINDS.includes(row.kind as string) || !title) return null;
+  const tags = NEWS_TAGS.filter((tag) => Array.isArray(row.tags) && row.tags.includes(tag));
+  const at = positionOf(row.lat, row.lon);
+  const severity = severityOf(row.severity);
+  const located = at && ["source", "fixed", "headline"].includes(row.located as string)
+    ? row.located as NewsRow["located"] : null;
+  return {
+    id: row.id, kind: row.kind as NewsKind, title,
+    source: line(row.source, 120) || "Unnamed source", source_id: line(row.source_id, 80),
+    also: (Array.isArray(row.also) ? row.also : []).map((name) => line(name, 120)).filter(Boolean).slice(0, 8),
+    published: numberOrNull(row.published) ?? 0,
+    data_date: typeof row.data_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.data_date) ? row.data_date : null,
+    tags: tags.length ? tags : ["other"],
+    severity,
+    lat: at ? at[0] : null, lon: at ? at[1] : null,
+    place: at ? line(row.place, 120) || null : null,
+    located,
+    // A circle needs a position and a severity: that is the contract's rule, checked again here.
+    ping: row.ping === true && at !== null && severity >= 1,
+    link_site: typeof row.link_site === "string" && /^[a-z0-9.-]{1,253}$/i.test(row.link_site) ? row.link_site : null,
+  };
+}
+
+/** The rows of an answer of GET /api/news, cleaned; what is not a row is left out. */
+export function cleanRows(raw: unknown): NewsRow[] {
+  if (!Array.isArray(raw)) return [];
+  const rows: NewsRow[] = [];
+  for (const one of raw.slice(0, ROWS_AT_MOST)) {
+    const row = cleanRow(one);
+    if (row) rows.push(row);
+  }
+  return rows;
+}
+
+/**
+ * A full item, cleaned. A press story NEVER has a text here, whatever was
+ * sent: MAATS shows a publisher's headline and nothing more.
+ */
+export function cleanItem(raw: unknown): NewsItem | null {
+  const row = cleanRow(raw);
+  if (!row) return null;
+  const more = raw as Record<string, unknown>;
+  const text = row.kind === "press" ? "" : words(more.text, TEXT_AT_MOST).replace(/\r\n?/g, "\n").trim();
+  return {
+    ...row,
+    text: text || null,
+    credit: line(more.credit, 400) || row.source,
+    credit_link: isHttps(more.credit_link) ? more.credit_link : null,
+  };
+}
+
+/** The circles of a "news" message, cleaned. */
+export function cleanPins(raw: unknown): NewsPin[] {
+  if (!Array.isArray(raw)) return [];
+  const pins: NewsPin[] = [];
+  const seen = new Set<string>();
+  for (const one of raw) {
+    if (pins.length === PINS_AT_MOST) break;
+    if (!Array.isArray(one) || !isNewsId(one[0]) || seen.has(one[0])) continue;
+    const at = positionOf(one[1], one[2]);
+    const severity = severityOf(one[3]);
+    if (!at || !KINDS.includes(one[4] as string)) continue;
+    seen.add(one[0]);
+    pins.push([one[0], at[0], at[1], (severity || 1) as 1 | 2 | 3, one[4] as NewsKind,
+      line(one[5], PIN_TITLE_AT_MOST) || "News"]);
+  }
+  return pins;
+}
+
+/** The oil price, cleaned; null when it is not a usable figure with a date. */
+export function cleanOil(raw: unknown): Oil | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const oil = raw as Record<string, unknown>;
+  const brent = numberOrNull(oil.brent);
+  if (brent === null || brent <= 0 || typeof oil.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(oil.date)) return null;
+  return {
+    brent, previous: numberOrNull(oil.previous), date: oil.date,
+    credit: line(oil.credit, 200), link: isHttps(oil.link) ? oil.link : null,
+  };
+}
+
+// ---------------------------------------------------------------- the list
+
+/** The filter buttons: every tag that has items, in the fixed order, with our own label. */
+export function tagButtons(tags: unknown): [id: NewsTag, label: string, count: number][] {
+  const counts = new Map<string, number>();
+  for (const one of Array.isArray(tags) ? tags : []) {
+    if (Array.isArray(one) && typeof one[0] === "string" && typeof one[2] === "number") counts.set(one[0], one[2]);
+  }
+  return NEWS_TAGS.filter((tag) => (counts.get(tag) ?? 0) > 0)
+    .map((tag) => [tag, TAG_LABELS[tag], counts.get(tag)!]);
+}
+
+/** Counts worked out from the rows themselves, for when the answer carries none. */
+export function countTags(rows: readonly NewsRow[]): NewsList["tags"] {
+  return NEWS_TAGS.map((tag) => [tag, TAG_LABELS[tag], rows.filter((row) => row.tags.includes(tag)).length]);
+}
+
+/** The rows the list shows: of one topic (or "" for all), and only those on the map if asked. */
+export function filterRows(rows: readonly NewsRow[], tag: NewsTag | "", onMapOnly: boolean): NewsRow[] {
+  return rows.filter((row) => (tag === "" || row.tags.includes(tag)) && (!onMapOnly || row.ping));
+}
+
+/** How many rows the "most serious" block above the list holds at most. */
+export const TOP_AT_MOST = 5;
+
+/**
+ * The rows of the block above the newest-first list: what is on the map as a
+ * warning or as severe, the most severe first and then the newest. Without
+ * it the day's gravest item can stand 180 rows down, under the newest
+ * headlines about nothing much.
+ */
+export function topRows(rows: readonly NewsRow[]): NewsRow[] {
+  return rows.filter((row) => row.ping && row.severity >= 2)
+    .sort((a, b) => b.severity - a.severity || b.published - a.published)
+    .slice(0, TOP_AT_MOST);
+}
+
+/** Circles this near each other (in degrees) stand on one place. */
+const SAME_PLACE_DEGREES = 0.05;
+export const MATES_AT_MOST = 12;
+
+/**
+ * The other items at the spot of item `id`: those that shared its circle when
+ * it was clicked (`spotIds`), and those whose position is the same place.
+ * In the order of `pins` (newest first).
+ */
+export function matesOf(pins: readonly NewsPin[], id: string, spotIds: readonly string[] = []): NewsPin[] {
+  const own = pins.find((pin) => pin[0] === id);
+  if (!own) return [];
+  return pins.filter((pin) => pin[0] !== id && (spotIds.includes(pin[0])
+    || (Math.abs(pin[1] - own[1]) <= SAME_PLACE_DEGREES && Math.abs(pin[2] - own[2]) <= SAME_PLACE_DEGREES)))
+    .slice(0, MATES_AT_MOST);
+}
+
+// ---------------------------------------------------------------- circles on the map
+
+/** Circles closer together on screen than this are drawn as one. */
+export const SPOT_RADIUS_PIXELS = 12;
+/** At most this many rings move at once; the other circles keep their dot. */
+export const RINGS_AT_MOST = 20;
+
+export interface NewsSpot {
+  /** The item a click on the circle chooses: the most severe of the spot, then the newest. */
+  id: string;
+  /** Every item of the spot, the chosen one first. */
+  ids: string[];
+  lat: number; lon: number;
+  severity: 1 | 2 | 3;
+  kind: NewsKind;
+  title: string;
+}
+
+/** The map's own measure: the world is 512 pixels wide at zoom 0 and doubles with every level. */
+const WORLD_PIXELS = 512;
+const MERCATOR_LAT_AT_MOST = 85.0511;
+
+function worldPixels(lat: number, lon: number, zoom: number): [number, number] {
+  const size = WORLD_PIXELS * 2 ** zoom;
+  const clamped = Math.max(-MERCATOR_LAT_AT_MOST, Math.min(MERCATOR_LAT_AT_MOST, lat));
+  const y = Math.log(Math.tan(Math.PI / 4 + (clamped * Math.PI) / 360));
+  return [((lon + 180) / 360) * size, (0.5 - y / (2 * Math.PI)) * size];
+}
+
+/**
+ * The circles really drawn at a zoom: pins closer than `radius` pixels share
+ * one. `pins` come newest first, as the engine sends them. The spots are
+ * given most severe first, then newest: that is the order in which they are
+ * chosen to carry a moving ring, and the reverse of the order they are drawn in.
+ */
+export function spotsOfPins(pins: readonly NewsPin[], zoom: number, radius = SPOT_RADIUS_PIXELS): NewsSpot[] {
+  const size = WORLD_PIXELS * 2 ** zoom;
+  // A stable sort: among equals the newest (the earliest in the list) stays first.
+  const ranked = [...pins].sort((a, b) => b[3] - a[3]);
+  const spots: (NewsSpot & { x: number; y: number })[] = [];
+  for (const pin of ranked) {
+    const [x, y] = worldPixels(pin[1], pin[2], zoom);
+    const near = spots.find((spot) => {
+      // Across the 180 degree line two places may be neighbours too.
+      const across = Math.abs(spot.x - x);
+      return Math.hypot(Math.min(across, size - across), spot.y - y) <= radius;
+    });
+    if (near) near.ids.push(pin[0]);
+    else spots.push({ id: pin[0], ids: [pin[0]], lat: pin[1], lon: pin[2], severity: pin[3], kind: pin[4], title: pin[5], x, y });
+  }
+  return spots.map(({ x: _x, y: _y, ...spot }) => spot);
+}
+
+/** What says two lists of spots are the same circles (so that nothing need be drawn anew). */
+export function spotsKey(spots: readonly NewsSpot[]): string {
+  return spots.map((spot) => `${spot.ids.join("+")}@${spot.lat},${spot.lon}/${spot.severity}`).join("|");
+}
+
+/** One ring is born, grows and fades in this long. */
+export const PING_PERIOD_MS = 2400;
+/** The ring is on its way for this share of the period and rests, unseen, for the remainder. */
+const PING_MOVING_SHARE = 0.72;
+
+/**
+ * Where the ring is at a moment: `grow` from 0 (on the dot) to 1 (full size),
+ * quick at first and slowing, and `alpha` from 1 down to 0 as it arrives.
+ */
+export function pingAt(timeMs: number): { grow: number; alpha: number } {
+  const phase = (((timeMs % PING_PERIOD_MS) + PING_PERIOD_MS) % PING_PERIOD_MS) / PING_PERIOD_MS;
+  const way = Math.min(1, phase / PING_MOVING_SHARE);
+  return { grow: 1 - (1 - way) ** 2, alpha: (1 - way) ** 1.5 };
+}
+
+// ---------------------------------------------------------------- the two tabs of the panel
+
+/** What decides how the docked panel on the right looks. */
+export interface Dock {
+  /** The news layer is on: only then are there tabs at all. */
+  layerOn: boolean;
+  /** The news side of the panel is open (it keeps the panel open with nothing tracked). */
+  newsOpen: boolean;
+  /** The tab in front. */
+  tab: "details" | "news";
+  /** A ship or plane is tracked, or a camera is on show. */
+  hasDetails: boolean;
+  /** The news item on show in the News tab, or null for the list. */
+  item: string | null;
+}
+
+export const DOCK_AT_START: Dock = { layerOn: false, newsOpen: false, tab: "details", hasDetails: false, item: null };
+
+export type DockEvent =
+  /** The news layer went on or off. */
+  | { type: "layer"; on: boolean }
+  /** Whether anything is tracked or a camera is on show. */
+  | { type: "details"; has: boolean }
+  /** A ship, a plane or a camera was chosen. */
+  | { type: "chosen" }
+  /** The user pressed a tab, or the handle at the edge of the map. */
+  | { type: "tab"; tab: Dock["tab"] }
+  /** A news item was chosen (or, null, its view closed). */
+  | { type: "item"; id: string | null }
+  /** The news side was closed. */
+  | { type: "close" };
+
+/** The panel after something happened. The rules are those of docs/ARCHITECTURE.md, "News". */
+export function dockStep(dock: Dock, event: DockEvent): Dock {
+  switch (event.type) {
+    case "layer":
+      if (event.on === dock.layerOn) return dock;
+      // Off: no tabs, no news side. On: the News tab opens only when it takes nothing's place.
+      if (!event.on) return { ...dock, layerOn: false, newsOpen: false, tab: "details", item: null };
+      return { ...dock, layerOn: true, newsOpen: !dock.hasDetails, tab: dock.hasDetails ? "details" : "news", item: null };
+    case "details":
+      if (event.has === dock.hasDetails) return dock;
+      // Nothing left to show under Details: the open news side comes to the front.
+      if (!event.has && dock.tab === "details" && dock.newsOpen) return { ...dock, hasDetails: false, tab: "news" };
+      return { ...dock, hasDetails: event.has };
+    case "chosen":
+      return dock.tab === "details" ? dock : { ...dock, tab: "details" };
+    case "tab":
+      if (event.tab === "details") return dock.tab === "details" ? dock : { ...dock, tab: "details" };
+      return dock.layerOn ? { ...dock, newsOpen: true, tab: "news" } : dock;
+    case "item":
+      if (!dock.layerOn) return dock;
+      if (event.id === null) return dock.item === null ? dock : { ...dock, item: null };
+      return { ...dock, newsOpen: true, tab: "news", item: event.id };
+    case "close":
+      return { ...dock, newsOpen: false, tab: "details", item: null };
+  }
+}
+
+/**
+ * What Esc does to the panel while the news has a say: from an item back to
+ * the list, from the list the news side closes. Null when Esc is not the
+ * news's to handle (the Details tab is in front with something on it): then
+ * it does what it always did. It never stops any tracking.
+ */
+export function dockEscape(dock: Dock): Dock | null {
+  if (!dock.layerOn || !dock.newsOpen) return null;
+  if (dock.tab === "news") return dock.item === null ? dockStep(dock, { type: "close" }) : { ...dock, item: null };
+  // The Details tab with nothing on it: one step back is to put the panel away.
+  return dock.hasDetails ? null : dockStep(dock, { type: "close" });
+}
+
+export interface DockView {
+  panelHidden: boolean; tabsShown: boolean; tab: Dock["tab"]; handleShown: boolean; emptyShown: boolean;
+}
+
+export function dockView(dock: Dock): DockView {
+  const newsSide = dock.layerOn && dock.newsOpen;
+  const tab = newsSide && dock.tab === "news" ? "news" : "details";
+  const panelHidden = !dock.hasDetails && !newsSide;
+  return {
+    panelHidden, tab,
+    tabsShown: dock.layerOn,
+    handleShown: dock.layerOn && panelHidden,
+    emptyShown: !panelHidden && tab === "details" && !dock.hasDetails,
+  };
+}
+
+// ---------------------------------------------------------------- the bottom strip
+
+export interface NewsSummary {
+  /** One state for all news sources together. */
+  state: SourceStatus["state"];
+  /** Sources in use, how many of them have answered, and how many did not answer last time. */
+  used: number; answered: number; failing: number; loading: number;
+  /** Every news source the engine knows. */
+  total: number;
+  /** The names of those in use. */
+  names: string[];
+}
+
+/** Sums the news sources up for the one "News" light. */
+export function summariseNews(sources: readonly SourceStatus[]): NewsSummary {
+  const used = sources.filter((source) => source.state !== "off");
+  const count = (...states: SourceStatus["state"][]): number =>
+    used.filter((source) => states.includes(source.state)).length;
+  let state: SourceStatus["state"] = "off";
+  if (count("live", "stale")) state = "live";
+  else if (count("connecting")) state = "connecting";
+  else if (count("error")) state = "error";
+  return {
+    state, used: used.length, total: sources.length,
+    answered: count("live", "stale"), failing: count("error", "stale"), loading: count("connecting"),
+    names: used.map((source) => source.label),
+  };
+}
+
+/**
+ * The news sources the bottom strip credits by name: the official services
+ * and data whose items are on show. Publishers are named beside their own
+ * headlines instead.
+ */
+export function creditedNews(sources: readonly SourceStatus[]): SourceStatus[] {
+  return sources.filter((source) => source.kind === "news" && source.state !== "off" && source.count > 0
+    && !!source.credit && !source.id.startsWith("press-"));
+}

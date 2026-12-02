@@ -1,0 +1,83 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": 230990010,
+      "geometry": {"type": "Point", "coordinates": [24.9, 60.05]},
+      "properties": {
+        "beam": 30, "callsign": "OJZZ", "cog": 352.7, "destination": "EEVAN-FIHEL",
+        "draught": 7, "eta": "12-01 19:30", "flag": "FI", "heading": 351, "imo": 1111117,
+        "kind": "vessel", "length": 200, "mmsi": 230990010, "msg_type": "PositionReport",
+        "name": "SAMPLE FERRY", "nav_status": 0, "seen": "2030-01-01T12:00:00Z", "sog": 22.5,
+        "source": "digitraffic", "station": "digitraffic",
+        "to_bow": 20, "to_port": 15, "to_starboard": 15, "to_stern": 180, "type": 61
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 636990020,
+      "geometry": {"type": "Point", "coordinates": [25.1, 60.1]},
+      "properties": {
+        "callsign": "D5ZZ9", "flag": "LR", "kind": "vessel", "mmsi": 636990020,
+        "msg_type": "ShipStaticData", "name": "INVENTED TANKER  ", "nav_status": 1,
+        "seen": "2030-01-01T11:58:20Z", "sog": 0, "source": "aishub", "station": "aishub",
+        "to_bow": 150, "to_port": 16, "to_starboard": 16, "to_stern": 33, "length": 183,
+        "beam": 32, "type": 80
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 230990030,
+      "geometry": {"type": "Point", "coordinates": [25, 60]},
+      "properties": {
+        "flag": "FI", "kind": "vessel", "mmsi": 230990030,
+        "msg_type": "StandardClassBPositionReport", "seen": "2030-01-01T11:59:30.5Z",
+        "sog": 4.2, "cog": 90, "source": "udp:0123456789ab", "station": "udp:0123456789ab"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 992301234,
+      "geometry": {"type": "Point", "coordinates": [24.95, 60.12]},
+      "properties": {
+        "kind": "aton", "mmsi": 992301234, "msg_type": "AidsToNavigationReport",
+        "name": "MADE UP BUOY", "seen": "2030-01-01T11:59:00Z", "sog": 0,
+        "source": "digitraffic", "station": "digitraffic", "type": 9
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 123,
+      "geometry": {"type": "Point", "coordinates": [24.96, 60.13]},
+      "properties": {
+        "kind": "vessel", "mmsi": 123, "msg_type": "PositionReport", "name": "BAD NUMBER",
+        "seen": "2030-01-01T11:59:00Z", "sog": 1, "source": "aishub", "station": "aishub"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 244990040,
+      "geometry": {"type": "Point", "coordinates": [181, 91]},
+      "properties": {
+        "kind": "vessel", "mmsi": 244990040, "msg_type": "PositionReport", "name": "NO FIX",
+        "seen": "2030-01-01T11:59:00Z", "sog": 1, "source": "aishub", "station": "aishub"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 244990050,
+      "geometry": null,
+      "properties": {
+        "kind": "vessel", "mmsi": 244990050, "msg_type": "ShipStaticData",
+        "name": "NEVER PLACED", "seen": "2030-01-01T11:59:00Z", "source": "aishub",
+        "station": "aishub"
+      }
+    }
+  ],
+  "attribution": {
+    "aishub": "Open Waters AIS (https://openwaters.io/ais/). AISHub (https://www.aishub.net)",
+    "digitraffic": "Open Waters AIS (https://openwaters.io/ais/). Source: Fintraffic / digitraffic.fi, license CC 4.0 BY",
+    "udp": "Open Waters AIS (https://openwaters.io/ais/)"
+  }
+}

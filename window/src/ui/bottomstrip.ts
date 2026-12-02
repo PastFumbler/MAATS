@@ -1,0 +1,443 @@
+// Bottom strip: the link to the engine, one status light per source, the
+// credits that must stay in sight, and the button that opens all the others.
+// What a source has to say in words (a hint, or why it failed) is also written
+// over the corner of the map, where there is room to read it. The camera
+// sources are many: they share one light, and a list that opens from it.
+// The news sources (a dozen publishers and a handful of official services)
+// share one light too, and so do the markets sources; who they are is in the
+// light's tooltip.
+//
+// Three credits must be in sight for as long as their data is: the map's
+// always, Open-Meteo's while the weather readout shows, and Windy's while its
+// cameras are on the map. Those are kept in the strip (#credits-kept), which
+// gives way to nothing. Every other credit is in the credits panel
+// (creditspanel.ts), opened with the "Credits" button: with every layer on
+// they did not all fit here. #credits holds only the "Test data" badge.
+//
+// The kept credits take much of the line, so the lights are fitted to what is
+// left (fitLights below), at every width: a light gives up its figures first,
+// then the words "live" and "off" (its shape and colour say those), then every
+// state word, and only then is a long source name replaced by what the source
+// is for ("Ships", "Planes", "Weather"). No letter of a name is cut while
+// anything else could still go; the full name is always in the tooltip and in
+// the credits panel.
+
+import { bus } from "../bus";
+import { summariseCameras, switchCameraSource } from "../camlogic";
+import { summariseMarkets } from "../marketlogic";
+import { summariseNews } from "../newslogic";
+import { CAMERAS_FROM_ZOOM } from "../protocol";
+import type { SourceStatus, State } from "../protocol";
+import { ago, count } from "./format";
+import { byId, el, icon, watch } from "./kit";
+import { setTip } from "./tooltip";
+
+const STATE_WORDS: Record<SourceStatus["state"], string> = {
+  off: "off", connecting: "connecting", live: "live", stale: "old list", error: "error",
+};
+/** A live source whose newest report is older than this says so in the strip. */
+const QUIET_SECONDS = 30;
+/** What a light says when its source's own name does not fit: what the source is for. */
+const KIND_WORDS: Partial<Record<SourceStatus["kind"], string>> = { ships: "Ships", planes: "Planes", weather: "Weather" };
+/** How far the lights have given way, from 0 (everything shown) to this (short names). */
+const FIT_LEVELS = 4;
+
+function sourceLight(source: SourceStatus, short: string): HTMLLIElement {
+  const item = el("li");
+  item.dataset.state = source.state;
+  item.dataset.source = source.id;
+  item.append(
+    icon(`state-${source.state}`),
+    el("span", "source-label", source.label),
+    // Shown in place of the name only when the name does not fit (styles.css, data-fit="4").
+    el("span", "source-short", short),
+    el("span", "source-state", STATE_WORDS[source.state]),
+  );
+
+  // The strip is one line high and shared with the credits: it shows the
+  // count, and how old the newest report is once that is worth knowing. What
+  // the source says in words is over the map (see notes) and in the tooltip.
+  const facts: string[] = [];
+  // The weather is one reading, not a number of things on the map.
+  const counted = source.state === "live" && source.kind !== "weather";
+  if (counted) facts.push(count(source.count));
+  const newest = source.age !== null && source.state !== "off" ? `newest ${ago(source.age)}` : "";
+  if (newest && source.age! >= QUIET_SECONDS && source.kind !== "weather") facts.push(newest);
+  if (facts.length) item.append(el("span", "source-detail", facts.join(", ")));
+  const told = [source.label, STATE_WORDS[source.state], counted ? count(source.count) : "", source.detail, newest];
+  setTip(item, told.filter(Boolean).join(", "));
+  return item;
+}
+
+const sourcesWord = (n: number): string => (n === 1 ? "1 source" : `${n} sources`);
+
+const camerasOf = (state: State): SourceStatus[] => state.sources.filter((source) => source.kind === "cameras");
+
+/** The one light all camera sources share. It is a button: it opens the list of them. */
+function cameraLight(sources: SourceStatus[], listOpen: boolean): HTMLLIElement {
+  const sum = summariseCameras(sources);
+  const item = el("li", "is-button");
+  item.dataset.state = sum.state;
+  item.dataset.source = "cameras";
+  item.tabIndex = 0;
+  item.setAttribute("role", "button");
+  item.setAttribute("aria-expanded", String(listOpen));
+  item.setAttribute("aria-controls", "camera-sources");
+  item.append(icon(`state-${sum.state}`), el("span", "source-label", "Cameras"),
+    el("span", "source-state", STATE_WORDS[sum.state]));
+  const facts = sum.used ? [`${count(sum.count)} from ${sourcesWord(sum.used)}`] : [sourcesWord(sum.total)];
+  if (sum.loading) facts.push(`${sum.loading} still loading`);
+  if (sum.failing) facts.push(`${sum.failing} not answering`);
+  item.append(el("span", "source-detail", facts.join(", ")));
+  const told = sum.used
+    ? `${count(sum.count)} cameras known, from ${sum.used} of ${sourcesWord(sum.total)}`
+      + (sum.loading ? `; ${sum.loading} lists are still being fetched` : "")
+      + (sum.failing ? `; ${sum.failing} did not answer` : "")
+    : `${sum.total === 1 ? "1 camera source" : `${sum.total} camera sources`}, not in use while Cameras is off`;
+  setTip(item, `${told}. Click for the list.`);
+  return item;
+}
+
+const newsOf = (state: State): SourceStatus[] => state.sources.filter((source) => source.kind === "news");
+
+/** The one light all news sources share: how many of them have answered, and who they are. */
+function newsLight(sources: SourceStatus[], total: number): HTMLLIElement {
+  const sum = summariseNews(sources);
+  const item = el("li");
+  item.dataset.state = sum.state;
+  item.dataset.source = "news";
+  item.tabIndex = 0;
+  item.append(icon(`state-${sum.state}`), el("span", "source-label", "News"),
+    el("span", "source-state", STATE_WORDS[sum.state]));
+  const facts = sum.used ? [`${count(total)} from ${sum.answered} of ${sourcesWord(sum.used)}`] : [sourcesWord(sum.total)];
+  if (sum.loading) facts.push(`${sum.loading} still loading`);
+  item.append(el("span", "source-detail", facts.join(", ")));
+  const quiet = sources.filter((source) => source.state === "error" || source.state === "stale")
+    .map((source) => source.label);
+  const told = sum.used
+    ? `${count(total)} news items from ${sum.answered} of ${sourcesWord(sum.used)}: ${sum.names.join(", ")}`
+      + (sum.loading ? `. ${sum.loading} ${sum.loading === 1 ? "has" : "have"} not answered yet` : "")
+      + (quiet.length ? `. Not answering just now: ${quiet.join(", ")}` : "")
+    : `${sum.total === 1 ? "1 news source" : `${sum.total} news sources`}, not in use while News is off`;
+  setTip(item, `${told}.`);
+  return item;
+}
+
+const marketsOf = (state: State): SourceStatus[] => state.sources.filter((source) => source.kind === "markets");
+/** The Markets light's word for sources that answer. */
+export const MARKETS_ANSWERING = "answering";
+
+/** The one light all markets sources share: how many figures from how many of them, and who they are. */
+function marketsLight(sources: SourceStatus[], figures: number): HTMLLIElement {
+  const sum = summariseMarkets(sources);
+  const item = el("li");
+  item.dataset.state = sum.state;
+  item.dataset.source = "markets";
+  item.tabIndex = 0;
+  // Not "live": the sources are answering, but no figure of theirs is of this moment.
+  item.append(icon(`state-${sum.state}`), el("span", "source-label", "Markets"),
+    el("span", "source-state", sum.state === "live" ? MARKETS_ANSWERING : STATE_WORDS[sum.state]));
+  const facts = sum.used ? [`${count(figures)} from ${sum.answered} of ${sourcesWord(sum.used)}`] : [sourcesWord(sum.total)];
+  if (sum.loading) facts.push(`${sum.loading} still loading`);
+  item.append(el("span", "source-detail", facts.join(", ")));
+  const quiet = sources.filter((source) => source.state === "error" || source.state === "stale");
+  // What a source says although it answered (a figure it left out, the stand-by it used).
+  const noted = sources.filter((source) => source.state === "live" && source.detail)
+    .map((source) => source.detail.replace(/\.$/, ""));
+  const told = sum.used
+    ? `${figures === 1 ? "1 market figure" : `${count(figures)} market figures`} from ${sum.answered} of ${sourcesWord(sum.used)}: ${sum.names.join(", ")}`
+      + (sum.loading ? `. ${sum.loading} ${sum.loading === 1 ? "has" : "have"} not answered yet` : "")
+      // Why, in the source's own words: there is no line over the map for one source of several.
+      + (quiet.length ? `. Not answering just now: ${quiet.map((source) =>
+        (source.detail ? `${source.label} (${source.detail.replace(/\.$/, "")})` : source.label)).join(", ")}` : "")
+      + (noted.length ? `. ${noted.join(". ")}` : "")
+      + ". None of these figures is live: each carries its date"
+    : `${sum.total === 1 ? "1 markets source" : `${sum.total} markets sources`}, not in use while Markets is off`;
+  setTip(item, `${told}.`);
+  return item;
+}
+
+/** The list behind the Cameras light: every source, its state, what went wrong, and its switch. */
+function cameraList(sources: SourceStatus[]): HTMLElement[] {
+  const sum = summariseCameras(sources);
+  const head = el("header");
+  head.append(el("h2", "section-label", "Camera sources"),
+    el("p", "", sum.used
+      ? `${count(sum.count)} cameras from ${sum.used} of ${sourcesWord(sum.total)}`
+      : "Switch Cameras on at the left to fetch the lists"));
+  const list = el("ul");
+  for (const source of sources) {
+    const row = el("li");
+    row.dataset.state = source.state;
+    row.dataset.source = source.id;
+    const facts: string[] = [];
+    if (source.state === "live" || source.state === "stale") {
+      facts.push(count(source.count));
+      if (source.age !== null) facts.push(`list from ${ago(source.age)}`);
+    }
+    row.append(icon(`state-${source.state}`), el("span", "source-label", source.label),
+      el("span", "source-detail", facts.join(", ")), el("span", "source-state", STATE_WORDS[source.state]));
+    // Without the engine's word on whether a source is in use there is nothing to switch.
+    if (source.enabled !== undefined) {
+      const flip = el("button", "source-switch", source.enabled ? "in use" : "not used");
+      flip.type = "button";
+      flip.setAttribute("role", "switch");
+      flip.setAttribute("aria-checked", String(source.enabled));
+      flip.setAttribute("aria-label", `Use ${source.label}`);
+      flip.dataset.switch = source.id;
+      row.append(flip);
+    }
+    // Why it failed; and for a source that is off unless asked for, the reason it is.
+    const words = [source.error || source.detail, source.default_on === false ? source.licence : ""]
+      .filter(Boolean).join(" ");
+    if (words) row.append(el("p", "source-words", words));
+    setTip(row, [source.credit, source.licence ? `Licence: ${source.licence}` : ""].filter(Boolean).join(". "));
+    list.append(row);
+  }
+  return [head, list];
+}
+
+/** One line over the map for each running source that has something to say. */
+function notes(state: State): HTMLElement[] {
+  const line = (id: string, label: string, words: string, error = false): HTMLElement => {
+    const made = el("p", error ? "is-error" : "");
+    made.dataset.source = id;
+    made.append(el("b", "", label), words);
+    return made;
+  };
+  const lines = state.sources
+    // The camera sources would fill the map with lines, and so would the news and the markets sources: they share the ones below.
+    .filter((source) => source.detail && source.state !== "off" && source.kind !== "cameras" && source.kind !== "news"
+      && source.kind !== "markets")
+    .map((source) => line(source.id, source.label, source.detail, source.state === "error"));
+  if (state.layers.cameras) {
+    const zoom = bus.latest("view")?.zoom;
+    const shown = bus.latest("cameras:shown");
+    if (zoom !== undefined && zoom < CAMERAS_FROM_ZOOM) {
+      lines.push(line("cameras", "Cameras", "Zoom in to see cameras"));
+    } else if (shown?.more) {
+      lines.push(line("cameras", "Cameras", "Too many here to show them all: zoom in to see the rest"));
+    }
+    // One source or two not answering is in the strip's light and its list;
+    // only when none of them answered is it said here, over the map.
+    const sum = summariseCameras(camerasOf(state));
+    // Lists still on their way (the first start, or the daily fetch): an
+    // empty map then does not mean that there are no cameras here.
+    if (sum.loading) {
+      lines.push(line("cameras-loading", "Cameras",
+        `Fetching the camera lists: ${sum.used - sum.loading} of ${sum.used} are in`));
+    }
+    if (sum.state === "error") {
+      lines.push(line("cameras-failing", "Cameras",
+        "No camera source answered. Click Cameras in the bottom strip to see why", true));
+    }
+  }
+  if (state.layers.news) {
+    // One publisher not answering is in the light's tooltip; only when nobody answered is it said here.
+    const sum = summariseNews(newsOf(state));
+    if (sum.state === "error") {
+      lines.push(line("news-failing", "News", "No news source answered. Planitir - MAATS keeps trying", true));
+    }
+  }
+  if (state.layers.markets) {
+    // One source not answering is in the light's tooltip; only when none answered is it said here.
+    if (summariseMarkets(state.sources).state === "error") {
+      lines.push(line("markets-failing", "Markets", "No market source answered. Planitir - MAATS keeps trying", true));
+    }
+  }
+  return lines;
+}
+
+/** A link that opens outside the window: target=_blank is handed to the PC's own browser. */
+function creditLink(words: string, address: string, tip: string): HTMLAnchorElement {
+  const link = el("a", "", words);
+  link.href = address;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  setTip(link, tip);
+  return link;
+}
+
+/** The id of the Windy Webcams source (it exists only with the user's own key). */
+const WINDY = "windy";
+
+/** The credits that must never be out of sight while their data is on show. */
+function keptCredits(state: State): HTMLElement[] {
+  const map = el("span", "credit-group", "Map: © OpenStreetMap contributors, Protomaps");
+  map.dataset.credit = "map";
+  const lines: HTMLElement[] = [map];
+  // The weather's credit says what it is by itself ("Weather data by Open-Meteo.com").
+  for (const source of state.sources) {
+    if (source.kind !== "weather" || !source.credit || source.state === "off") continue;
+    const group = el("span", "credit-group");
+    group.dataset.credit = source.id;
+    group.append(/^https:\/\//.test(source.link)
+      ? creditLink(source.credit, source.link, source.credit_detail || source.credit) : source.credit);
+    lines.push(group);
+  }
+  // Windy's terms ask for its line, in its own words, wherever its cameras are shown.
+  const inView = state.layers.cameras ? bus.latest("cameras:shown")?.sources ?? [] : [];
+  const windy = camerasOf(state).find((source) => source.id === WINDY && source.credit);
+  if (windy && inView.includes(WINDY)) {
+    const group = el("span", "credit-group");
+    group.dataset.credit = WINDY;
+    const tip = [windy.credit, windy.licence ? `Licence: ${windy.licence}` : ""].filter(Boolean).join(". ");
+    group.append(/^https:\/\//.test(windy.link) ? creditLink(windy.credit, windy.link, tip) : windy.credit);
+    lines.push(group);
+  }
+  return lines;
+}
+
+/** What is left of the strip's other credits: the badge that says the data on show is made up. */
+function testBadge(state: State): HTMLElement[] {
+  const testData = state.sources.some((source) => source.id.startsWith("fake") && source.state !== "off");
+  return testData ? [el("span", "credit-test", "Test data")] : [];
+}
+
+/** Rebuilds a list only when what it says has changed, so that a tooltip or a
+ *  keyboard focus on it survives the status messages that arrive every second. */
+function fill(target: HTMLElement, children: HTMLElement[]): void {
+  const html = children.map((child) => child.outerHTML).join("");
+  if (target.dataset.shown === html) return;
+  target.dataset.shown = html;
+  target.replaceChildren(...children);
+}
+
+let closeList: () => boolean = () => false;
+
+/** Closes the list of camera sources if it is open. True if it was. */
+export function closeCameraSources(): boolean {
+  return closeList();
+}
+
+export function initBottomStrip(): void {
+  const strip = byId("strip-bottom");
+  const link = byId("link");
+  const linkIcon = byId<SVGUseElement>("link-icon");
+  const linkText = byId("link-text");
+  const sources = byId("sources");
+  const creditArea = byId("credits");
+  const keptArea = byId("credits-kept");
+  const noteArea = byId("source-notes");
+  const listArea = byId("camera-sources");
+  let listOpen = false;
+
+  function render(): void {
+    const state = bus.latest("state");
+    if (!state) return;
+    const cameras = camerasOf(state);
+    const single = state.sources
+      .filter((source) => source.kind !== "cameras" && source.kind !== "news" && source.kind !== "markets");
+    const lights = single.map((source) => {
+      // "Ships", or "Ships 1" and "Ships 2" where two sources do the same job.
+      const word = KIND_WORDS[source.kind] ?? source.label;
+      const same = single.filter((other) => other.kind === source.kind);
+      return sourceLight(source, same.length > 1 ? `${word} ${same.indexOf(source) + 1}` : word);
+    });
+    if (cameras.length) lights.push(cameraLight(cameras, listOpen));
+    else listOpen = false;
+    const news = newsOf(state);
+    if (news.length) lights.push(newsLight(news, state.layers.news ? bus.latest("news")?.total ?? 0 : 0));
+    const markets = marketsOf(state);
+    if (markets.length) {
+      lights.push(marketsLight(markets, state.layers.markets ? bus.latest("markets")?.figures.length ?? 0 : 0));
+    }
+    // A rebuilt list must not take the keyboard away from the switch just pressed.
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.switch : undefined;
+    const lightFocused = document.activeElement instanceof HTMLElement
+      && document.activeElement.dataset.source === "cameras" && sources.contains(document.activeElement);
+    fill(sources, lights);
+    if (lightFocused) sources.querySelector<HTMLElement>('li[data-source="cameras"]')?.focus();
+    fill(listArea, listOpen ? cameraList(cameras) : []);
+    listArea.hidden = !listOpen;
+    if (focused) listArea.querySelector<HTMLElement>(`[data-switch="${CSS.escape(focused)}"]`)?.focus();
+    if (listOpen) placeList();
+    fill(keptArea, keptCredits(state));
+    fill(creditArea, testBadge(state));
+    const lines = notes(state);
+    fill(noteArea, lines);
+    noteArea.hidden = lines.length === 0;
+    fitLights();
+  }
+
+  /** What the lights were last fitted to: they are fitted again only when this changes. */
+  let fitted = "";
+
+  /**
+   * Gives the lights as much as fits beside the credits that never give way:
+   * the first level at which every light has its natural width. Measured, a
+   * few times at most, only when the lights, the kept credits or the strip's
+   * width have changed; never per frame.
+   */
+  function fitLights(): void {
+    const key = [sources.dataset.shown, keptArea.dataset.shown, creditArea.dataset.shown, strip.clientWidth].join("|");
+    if (key === fitted) return;
+    fitted = key;
+    strip.dataset.measuring = "true";
+    for (let level = 0; level <= FIT_LEVELS; level++) {
+      sources.dataset.fit = String(level);
+      if (sources.scrollWidth <= sources.clientWidth + 1) break;
+    }
+    delete strip.dataset.measuring;
+  }
+
+  /** The list stands on the strip, its left edge under the Cameras light where there is room. */
+  function placeList(): void {
+    const light = sources.querySelector('li[data-source="cameras"]');
+    const left = light ? light.getBoundingClientRect().left : 0;
+    listArea.style.left = `${Math.max(0, Math.min(left, window.innerWidth - listArea.offsetWidth))}px`;
+  }
+
+  function setOpen(open: boolean): void {
+    if (open === listOpen) return;
+    listOpen = open;
+    render();
+  }
+  closeList = () => {
+    if (!listOpen) return false;
+    setOpen(false);
+    return true;
+  };
+
+  const onLight = (event: Event): boolean => event.target instanceof Element
+    && event.target.closest('li[data-source="cameras"]') !== null;
+  sources.addEventListener("click", (event) => { if (onLight(event)) setOpen(!listOpen); });
+  sources.addEventListener("keydown", (event) => {
+    if (!onLight(event) || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    setOpen(!listOpen);
+  });
+  // A click anywhere else puts the list away.
+  document.addEventListener("mousedown", (event) => {
+    if (listOpen && event.target instanceof Node && !listArea.contains(event.target) && !onLight(event)) setOpen(false);
+  });
+  window.addEventListener("resize", () => {
+    if (listOpen) placeList();
+  });
+  new ResizeObserver(fitLights).observe(strip);
+  // The switches: a source is put in or taken out of the two lists in the settings.
+  listArea.addEventListener("click", (event) => {
+    const flip = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-switch]") : null;
+    const state = bus.latest("state");
+    const source = state?.sources.find((one) => one.kind === "cameras" && one.id === flip?.dataset.switch);
+    if (!flip || !state || !source) return;
+    bus.emit("settings:set", switchCameraSource(state.settings, source, flip.getAttribute("aria-checked") !== "true"));
+  });
+
+  watch("state", render);
+  bus.on("view", render);
+  bus.on("cameras:shown", render);
+  bus.on("news", render);
+  bus.on("markets", render);
+
+  watch("net:link", ({ up }) => {
+    link.dataset.link = up ? "up" : "down";
+    linkIcon.setAttribute("href", up ? "#i-link" : "#i-warn");
+    linkText.textContent = up
+      ? "Engine connected"
+      : "Engine connection lost. Positions are no longer updating.";
+    // In a narrow window "Engine connected" is only its sign: the words are one hover away.
+    setTip(link, linkText.textContent);
+    strip.classList.toggle("is-stale", !up);
+  });
+}

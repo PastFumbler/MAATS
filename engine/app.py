@@ -1,0 +1,834 @@
+"""The aiohttp application: the page, the API, the websocket and the map packs.
+
+Besides the feeds of ships and planes it holds the camera store
+(engine/cameras, layer "cameras"), the weather readout (weather.py, layer
+"weather"), the news (engine/news, layer "news"), the market figures
+(engine/markets, layer "markets") and the photo look-up for the details
+panel (photos.py). The user's own keys (keys.py) never leave it.
+
+See docs/ARCHITECTURE.md for every route and message. One Engine object holds
+all the state; `serve` runs it on a socket until told to stop.
+"""
+
+import asyncio
+import hmac
+import json
+import logging
+import math
+import socket
+import time
+import webbrowser
+from pathlib import Path
+
+from aiohttp import WSCloseCode, WSMsgType, web
+
+from . import __version__
+from .cameras import CameraSource, CameraStore, all_sources
+from .cameras.fake import FakeCameras
+from .cameras.links import why_not
+from .cameras.sources import windy
+from .config import WINDOW_DIST, Settings, data_home
+from .keys import Keys, load_keys
+from .markets import make_markets
+from .news import make_news
+from .news.model import ID_PATTERN as NEWS_ID, TAG_IDS as NEWS_TAGS
+from .packs import file_response, list_packs
+from .photos import NOT_FOUND, make_photos
+from .policy import page_policy
+from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_KIND, I_LAT, I_LON, I_NAME, I_SPEED,
+                       I_TS, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
+                       PROTOCOL_VERSION)
+from .sources import make_sources
+from .weather import make_weather
+from .world import World
+
+log = logging.getLogger(__name__)
+
+COOKIE = "maats"
+BROADCAST_SECONDS = 0.25
+# The most camera markers one answer carries; "more" says when there were more.
+CAMERA_LIMIT = 500
+# "Cameras near" in a ship's or plane's details: how far, and how many.
+NEAR_KM = 10.0
+NEAR_LIMIT = 5
+# Cameras that stand on one spot (several views from one mast) are drawn as
+# one marker; a camera's record names the others. How near counts as one spot.
+SAME_PLACE_KM = 0.016
+SAME_PLACE_LIMIT = 24
+# A window that takes longer than this to accept a message has hung; it is
+# dropped rather than allowed to hold everything up.
+SEND_TIMEOUT_SECONDS = 5.0
+# On the way out, how long a request still being answered may take.
+SHUTDOWN_SECONDS = 2.0
+# How long the details panel waits for a feed's description of an object.
+DESCRIBE_SECONDS = 10.0
+# Detail rows that are about one feed's own report of an object. They are shown
+# when that feed's report is the one on the map, never borrowed from another feed.
+OWN_REPORT_ROWS = ("Heard through", "Ship details reported", "Position from")
+CREDIT_ROW = "Data credit"
+
+
+def _compact(message: dict) -> str:
+    return json.dumps(message, separators=(",", ":"))
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def make_camera_sources(choice: str, keys: Keys) -> list[CameraSource]:
+    """The camera sources for the --source flag. Nothing here contacts
+    anything: a source is only asked once the Cameras layer is on."""
+    if choice == "fake":
+        return [FakeCameras()]
+    if choice != "live":
+        return []
+    sources = all_sources()
+    key = keys.get(windy.KEY_NAME)
+    if key:
+        # Windy exists only for a user who has put his own key in keys.json.
+        sources.append(windy.WindyWebcams(key, redact=keys.redact))
+    return sources
+
+
+class Engine:
+    def __init__(self, token: str, source: str = "none", seed: int = 0,
+                 dist: Path = WINDOW_DIST):
+        home = data_home()
+        self.token = token
+        self.dist = dist
+        self.packs_dir = home / "packs"
+        self.settings = Settings(home / "settings.json")
+        self.world = World()
+        self.sources = make_sources(source, self.world, seed)
+        # The user's own keys. They stay in the engine: every text that
+        # leaves it (answers, messages) goes through self.keys.redact.
+        self.keys = load_keys(home)
+        self.camera_sources = make_camera_sources(source, self.keys)
+        self.cameras = CameraStore(home / "cameras", self.camera_sources,
+                                   switched_on=self.settings.values["cameras_on"],
+                                   switched_off=self.settings.values["cameras_off"])
+        self.cameras.on_change = self._status_changed
+        self.weather = make_weather(source)
+        self.weather.on_change = self._weather_changed
+        # One photo of a ship or plane, looked for when its details panel opens.
+        self.photos = make_photos(source)
+        # News that affects cargo: held in memory only, asked for only while its layer is on.
+        self.news = make_news(source, switched_off=self.settings.values["news_off"])
+        self.news.on_change = self._news_changed
+        self._news_sent = 0.0                        # when the "news" message last went out
+        self._news_waiting = False                   # one is due as soon as the 5 seconds are over
+        # Market figures for the bottom ribbon: in memory only, asked for only
+        # while their layer is on. Handed the news: ONE reader of the Brent
+        # page and ONE polite queue for both.
+        self.markets = make_markets(source, self.news)
+        self.markets.on_change = self._markets_changed
+        self._markets_sent = 0.0                     # when the "markets" message last went out
+        self._markets_waiting = False
+        # Descriptions being made right now, by object id: the details and the
+        # photo of one object are asked for together and share one of them.
+        self._describing: dict[str, asyncio.Task] = {}
+        # What opens an address in the PC's own browser (the tests put their own here).
+        self.open_in_browser = webbrowser.open
+        self.layers = {layer: False for layer in LAYERS}
+        self._tasks: set[asyncio.Task] = set()       # small jobs started from callbacks
+        # Each connected window, with its connection so that a hung one can be cut.
+        self._clients: dict[web.WebSocketResponse, asyncio.BaseTransport | None] = {}
+        # Layer switches run one at a time: stopping a real feed takes a while,
+        # and a second switch overtaking it would leave the layer on but empty.
+        self._switching = asyncio.Lock()
+        self._status_sent: dict | None = None
+        # Remembered so a feed started later knows what the user is looking at.
+        self._view: tuple | None = None
+        self._followed: str | None = None
+
+    def build_app(self) -> web.Application:
+        app = web.Application(middlewares=[self._guard])
+        app.add_routes([
+            web.get("/", self._page),
+            web.get("/assets/{path:.*}", self._asset),
+            web.get("/api/state", self._get_state),
+            web.post("/api/layers", self._post_layers),
+            web.put("/api/settings", self._put_settings),
+            web.get("/api/object/{id}", self._get_object),
+            web.get("/api/cameras", self._get_cameras),
+            web.get("/api/camera/{id}", self._get_camera),
+            web.post("/api/open", self._post_open),
+            web.get("/api/photo/{id}", self._get_photo),
+            web.get("/api/photo-sample/{name}", self._photo_sample),
+            web.get("/api/weather", self._get_weather),
+            web.get("/api/news", self._get_news),
+            web.get("/api/news/{id}", self._get_news_item),
+            web.get("/api/markets", self._get_markets),
+            web.get("/packs/{path:.*}", self._pack_file),
+            web.get("/ws", self._websocket),
+        ])
+        app.cleanup_ctx.append(self._lifetime)
+        app.on_shutdown.append(self._close_down)
+        return app
+
+    async def _lifetime(self, app: web.Application):
+        broadcaster = asyncio.create_task(self._broadcast_forever())
+        yield
+        broadcaster.cancel()
+        await asyncio.gather(broadcaster, return_exceptions=True)
+
+    async def _close_down(self, app: web.Application) -> None:
+        """Stop the feeds and hang up on the windows. This runs before aiohttp
+        waits for open connections to finish, and a websocket never finishes
+        by itself: left for later, it would hold the shutdown up for as long
+        as a page stays open."""
+        for source in self.sources:
+            await source.stop()
+        await self.cameras.stop()
+        await self.weather.stop()
+        await self.news.stop()
+        await self.markets.stop()
+        await self.photos.stop()
+        tasks = list(self._tasks) + list(self._describing.values())
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await asyncio.gather(*(self._hang_up(client) for client in list(self._clients)))
+
+    def _soon(self, work) -> None:
+        """Start a small job from a plain callback, and keep hold of it until it is done."""
+        task = asyncio.get_running_loop().create_task(work)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    def _text(self, message) -> str:
+        """JSON for the window. Whatever is in it, no key leaves the engine."""
+        return self.keys.redact(_compact(message))
+
+    def _reply(self, data, status: int = 200) -> web.Response:
+        return web.Response(text=self._text(data), status=status, content_type="application/json")
+
+    async def _hang_up(self, client: web.WebSocketResponse) -> None:
+        try:
+            async with asyncio.timeout(SHUTDOWN_SECONDS):
+                await client.close(code=WSCloseCode.GOING_AWAY)
+        except (ConnectionError, RuntimeError, TimeoutError):
+            self._cut(client)
+
+    def _cut(self, client: web.WebSocketResponse) -> None:
+        """Drop a window without waiting for it to agree: one that has hung never would."""
+        transport = self._clients.pop(client, None)
+        if transport is not None:
+            transport.abort()
+
+    # ------------------------------------------------------------ safety
+
+    def _token_matches(self, offered: str | None) -> bool:
+        return offered is not None and hmac.compare_digest(offered.encode(), self.token.encode())
+
+    @web.middleware
+    async def _guard(self, request: web.Request, handler):
+        """Only the page opened with the right token gets in without the cookie.
+
+        And only as itself: a request that names another site as its origin,
+        or that reached this port under another name, is refused whatever
+        cookie it carries. The cookie is then not the only lock on the door."""
+        port = request.transport.get_extra_info("sockname")[1]
+        own = f"127.0.0.1:{port}"
+        origin = request.headers.get("Origin")
+        if request.headers.get("Host") != own or (origin is not None and origin != f"http://{own}"):
+            return web.json_response({"error": "wrong origin"}, status=403)
+        signed_in = self._token_matches(request.cookies.get(COOKIE))
+        opening = request.path == "/" and self._token_matches(request.query.get("token"))
+        if not (signed_in or opening):
+            return web.json_response({"error": "not signed in"}, status=401)
+        return await handler(request)
+
+    # ------------------------------------------------------- page and files
+
+    async def _page(self, request: web.Request) -> web.StreamResponse:
+        try:
+            reply = file_response(self.dist, "index.html", cache_control="no-cache")
+        except web.HTTPNotFound:
+            # The window has not been built yet. Still sign the caller in, so
+            # the API can be used from a plain browser or a test.
+            reply = web.Response(status=404, text="The window is not built: window/dist/index.html is missing.")
+        if self._token_matches(request.query.get("token")):
+            reply.set_cookie(COOKIE, self.token, httponly=True, samesite="Strict", path="/")
+        # What the page may load, and from where: see policy.py, the one place to adjust it.
+        port = request.transport.get_extra_info("sockname")[1]
+        reply.headers["Content-Security-Policy"] = page_policy(port, self.cameras.page_policy(),
+                                                            self.photos.picture_sources())
+        return reply
+
+    async def _asset(self, request: web.Request) -> web.StreamResponse:
+        # no-cache: the page is rebuilt often and the files are local anyway.
+        return file_response(self.dist, request.match_info["path"], cache_control="no-cache")
+
+    async def _pack_file(self, request: web.Request) -> web.StreamResponse:
+        path = request.match_info["path"]
+        # A pack can be replaced by a newer download under the same name; the
+        # map must never mix cached pieces of the old file with the new one.
+        no_store = path.lower().endswith(".pmtiles")
+        return file_response(self.packs_dir, path, cache_control="no-store" if no_store else None)
+
+    # ----------------------------------------------------------------- API
+
+    def _status(self) -> dict:
+        sources = [s.status() for s in self.sources]
+        slow = self.cameras.status() + ([self.weather.status()] if self.weather.listed else [])
+        slow += self.news.status() + self.markets.status()
+        for entry in slow:
+            # Camera lists are hours old, the weather, the news and the markets minutes: say the
+            # age in whole minutes, or the status would be sent again every second.
+            if entry["age"] is not None:
+                entry["age"] -= entry["age"] % 60
+        return {"layers": dict(self.layers), "sources": sources + slow}
+
+    async def _get_state(self, request: web.Request) -> web.Response:
+        return self._reply({
+            "version": __version__, **self._status(),
+            "packs": list_packs(self.packs_dir), "settings": dict(self.settings.values),
+        })
+
+    async def _json_object(self, request: web.Request) -> dict:
+        # Only JSON, said to be JSON: a form on some other web page cannot send that.
+        if request.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType(
+                text=_compact({"error": "the body must be sent as application/json"}),
+                content_type="application/json")
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            raise web.HTTPBadRequest(text=_compact({"error": "the body must be a JSON object"}),
+                                     content_type="application/json")
+        return body
+
+    async def _post_layers(self, request: web.Request) -> web.Response:
+        wanted = await self._json_object(request)
+        for layer, on in wanted.items():
+            if layer not in LAYERS or not isinstance(on, bool):
+                return web.json_response({"error": f"bad layer switch: {layer}"}, status=400)
+        async with self._switching:
+            news_switched = "news" in wanted and self.layers["news"] != wanted["news"]
+            markets_switched = "markets" in wanted and self.layers["markets"] != wanted["markets"]
+            for layer, on in wanted.items():
+                if self.layers[layer] != on:
+                    self.layers[layer] = on
+                    await self._switch(layer, on)
+            await self._send_changes()  # at once: a switched-off layer should vanish without delay
+            await self._send_status()
+            if news_switched:
+                await self._send_news()  # at once as well, after the status
+            if markets_switched:
+                await self._send_markets()
+            return web.json_response(self.layers)
+
+    async def _switch(self, layer: str, on: bool) -> None:
+        if layer == "cameras":
+            # start() returns at once: the lists arrive in the background.
+            await (self.cameras.start() if on else self.cameras.stop())
+            return
+        if layer == "weather":
+            if on:
+                if self._view:
+                    self.weather.set_view(*self._view)
+                await self.weather.start()
+            else:
+                await self.weather.stop()
+            return
+        if layer == "news":
+            # start() returns at once: the feeds are asked in the background, one at a time.
+            await (self.news.start() if on else self.news.stop())
+            # The Brent page changes hands: the markets ask it while the news does not.
+            self.markets.poke()
+            return
+        if layer == "markets":
+            # start() returns at once too: the figures arrive in the background.
+            await (self.markets.start() if on else self.markets.stop())
+            return
+        for source in self.sources:
+            if source.kind != layer:
+                continue
+            if on:
+                if self._view:
+                    source.set_view(*self._view)
+                source.set_follow(self._followed)
+                await source.start()
+            else:
+                await source.stop()
+                # Queues a "gone" for everything the feed had brought in.
+                self.world.drop_source(source.id)
+
+    async def _put_settings(self, request: web.Request) -> web.Response:
+        patch = await self._json_object(request)
+        try:
+            values = self.settings.merge(patch)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        if "cameras_on" in patch or "cameras_off" in patch:
+            self.cameras.set_switches(values["cameras_on"], values["cameras_off"])
+            self._status_changed()
+        if "news_off" in patch:
+            self.news.set_switches(values["news_off"])
+            self.markets.poke()         # "oil" switched off or on there: who asks the Brent page changes
+            self._status_changed()
+        return self._reply(values)
+
+    async def _get_object(self, request: web.Request) -> web.Response:
+        object_id = request.match_info["id"]
+        source = next((s for s in self.sources if s.id == self.world.owner(object_id)), None)
+        if source is None:
+            raise web.HTTPNotFound()
+        fields, told_by = await self._describe_once(source, object_id)
+        item = self.world.items.get(object_id)  # asked again: describing may have taken a while
+        if item is None:
+            raise web.HTTPNotFound()
+        # The stored trail is thinned; make it end where the object was last reported.
+        trail = self.world.trail(object_id)
+        if not trail or trail[-1][2] < item[I_TS]:
+            trail.append([item[I_LAT], item[I_LON], item[I_TS]])
+        # The cameras that may show it, nearest first (none while that layer is off).
+        near = [[camera.id, camera.name, km, camera.mode]
+                for camera, km in self.cameras.near(item[I_LAT], item[I_LON], NEAR_KM, NEAR_LIMIT)]
+        return self._reply({
+            "id": object_id, "kind": item[I_KIND], "cls": item[I_CLS], "name": item[I_NAME],
+            "fields": fields,
+            "lat": item[I_LAT], "lon": item[I_LON], "speed_kn": item[I_SPEED],
+            "course": item[I_COURSE], "ts": item[I_TS],
+            "source": ", ".join(told_by), "trail": trail, "cameras_near": near,
+        })
+
+    async def _describe_once(self, owner, object_id: str) -> tuple[list, list[str]]:
+        """_describe, shared: whoever asks about an object while it is being
+        described waits for that same description. (The panel asks for the
+        details and the photo together; a feed that fetches its record of a
+        ship must have it in hand before the photo is looked for.)"""
+        task = self._describing.get(object_id)
+        if task is None:
+            task = asyncio.get_running_loop().create_task(self._describe(owner, object_id))
+            self._describing[object_id] = task
+
+            def done(finished: asyncio.Task) -> None:
+                if self._describing.get(object_id) is finished:
+                    del self._describing[object_id]
+            task.add_done_callback(done)
+        # Shielded: one caller going away must not take the description from the other.
+        return await asyncio.shield(task)
+
+    async def _describe(self, owner, object_id: str) -> tuple[list, list[str]]:
+        """The detail rows of an object, and the labels of the feeds they came
+        from. The feed whose report is on the map speaks first; any other
+        running feed of the same layer that knows the object adds the rows the
+        first one lacks (a second ship feed may know the owner or the photo)."""
+        others = [s for s in self.sources
+                  if s is not owner and s.kind == owner.kind and s.state != "off"]
+
+        async def ask(source) -> list:
+            try:
+                async with asyncio.timeout(DESCRIBE_SECONDS):
+                    return [tuple(row) for row in await source.describe(object_id)]
+            except Exception:  # one feed's trouble must not empty the panel
+                log.exception("source %s could not describe %s", source.id, object_id)
+                return []
+
+        answers = await asyncio.gather(*(ask(source) for source in [owner, *others]))
+        fields, told_by = list(answers[0]), [owner.label]
+        have = {label for label, _ in fields}
+        for source, rows in zip(others, answers[1:]):
+            added = False
+            for label, value in rows:
+                if label == CREDIT_ROW or label in OWN_REPORT_ROWS or label in have:
+                    continue
+                fields.append((label, value))
+                have.add(label)
+                added = True
+            if not added:
+                continue
+            told_by.append(source.label)
+            # What was borrowed is credited too: one credit row, at the foot,
+            # naming everybody once (one feed's credit may include the other's).
+            first = next((row for row in fields if row[0] == CREDIT_ROW), None)
+            if first is not None:
+                fields.remove(first)
+            names: list[str] = []
+            for credit in (first[1] if first else "", dict(rows).get(CREDIT_ROW, "")):
+                names += [name for name in credit.split(". ") if name and name not in names]
+            if names:
+                fields.append((CREDIT_ROW, ". ".join(names)))
+        return fields, told_by
+
+    # -------------------------------------------------------------- photos
+
+    async def _get_photo(self, request: web.Request) -> web.Response:
+        """One photo of a ship or plane, for the top of its details panel
+        (shape in docs/ARCHITECTURE.md, "Photos"). Asked only when a panel
+        opens. Whatever goes wrong, the answer is "none found", never an error."""
+        object_id = request.match_info["id"]
+        owner = next((s for s in self.sources if s.id == self.world.owner(object_id)), None)
+        if owner is None:
+            return self._reply(NOT_FOUND)
+        hints: dict = {}
+        if self.photos.needs_hints:
+            # What the feeds know of it: the registration, the IMO number, and
+            # where a feed's own record says a picture is.
+            try:
+                fields, _ = await self._describe_once(owner, object_id)
+            except Exception:
+                log.exception("could not describe %s for its photo", object_id)
+                fields = []
+            rows = {row[0]: row[1] for row in fields}
+            hints = {"registration": rows.get("Registration"), "imo": rows.get("IMO")}
+            for source in self.sources:
+                if source.kind != owner.kind or source.state == "off":
+                    continue
+                try:
+                    hints.update({k: v for k, v in source.photo_hints(object_id).items() if v})
+                except Exception:
+                    log.exception("source %s gave no photo hints for %s", source.id, object_id)
+        return self._reply(await self.photos.look(object_id, hints))
+
+    async def _photo_sample(self, request: web.Request) -> web.Response:
+        """A made-up picture for the made-up photos of --source fake (404 otherwise)."""
+        picture = self.photos.sample(request.match_info["name"])
+        if picture is None:
+            raise web.HTTPNotFound()
+        return web.Response(body=picture, content_type="image/svg+xml", headers={
+            "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff",
+            # A drawing, nothing else: opened by itself it may load and run nothing.
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+
+    # ------------------------------------------------- cameras and weather
+
+    async def _get_cameras(self, request: web.Request) -> web.Response:
+        """The camera markers inside a box: nothing while the layer is off or
+        the map is zoomed out further than CAMERA_MIN_ZOOM."""
+        try:
+            bbox = [float(value) for value in request.query.get("bbox", "").split(",")]
+            zoom = float(request.query.get("zoom", ""))
+        except ValueError:
+            bbox, zoom = [], math.nan
+        if len(bbox) != 4 or not all(map(math.isfinite, [*bbox, zoom])):
+            return web.json_response(
+                {"error": "wanted: bbox=west,south,east,north and zoom, as numbers"}, status=400)
+        found = []
+        if self.layers["cameras"] and zoom >= CAMERA_MIN_ZOOM:
+            # A source that is asked per view (Windy) fetches what it lacks
+            # here first; a slow one is not waited for long.
+            await self.cameras.look(bbox, zoom)
+            found = self.cameras.query(bbox, CAMERA_LIMIT + 1)
+        # The name rides along as a sixth value, so that the window's hover
+        # card needs no request of its own (for Windy it would cost one of theirs).
+        return self._reply({"cameras": [[*camera.marker(), camera.name] for camera in found[:CAMERA_LIMIT]],
+                            "more": len(found) > CAMERA_LIMIT, "min_zoom": CAMERA_MIN_ZOOM})
+
+    async def _get_camera(self, request: web.Request) -> web.Response:
+        """Everything the details panel shows of one camera."""
+        record = await self.cameras.describe_fresh(request.match_info["id"])
+        if record is None:
+            raise web.HTTPNotFound()
+        credit = record["credit"]
+        if record["mode"] == "youtube" and record["extra"]:
+            # A stream belongs to its channel, which is named in `extra`.
+            credit = f"{record['extra']}. {credit}".rstrip(". ")
+        # The other cameras on the same spot (they share one marker), this one included.
+        same = sorted([other.id, other.name, other.mode, other.direction] for other, _ in
+                      self.cameras.near(record["lat"], record["lon"], SAME_PLACE_KM, SAME_PLACE_LIMIT))
+        return self._reply({
+            "id": record["id"], "name": record["name"], "mode": record["mode"],
+            "kind": record["kind"], "lat": record["lat"], "lon": record["lon"],
+            "url": record["url"], "still_url": record["still"], "refresh_s": record["refresh_s"],
+            "direction": record["direction"], "source": record["source_label"],
+            "credit": credit, "credit_link": record["credit_link"], "licence": record["licence"],
+            "page": record["page"],
+            # Beyond the contract's list; each may be null.
+            "source_id": record["source"], "bearing": record["bearing"], "extra": record["extra"],
+            "list_fetched": record["list_fetched"],      # when the source's list was fetched
+            "player": record.get("player"),              # the owner's player, to show in a frame (Windy)
+            "updated": record.get("updated"),            # when the picture was taken, where the source says
+            "reask": record.get("reask", False),         # true: ask again for each new picture (addresses expire)
+            "credit_also": record.get("credit_also"),    # a second credit link the terms ask for (Windy)
+            "same_place": same if len(same) > 1 else [],  # [[id, name, mode, direction], ...]
+        })
+
+    async def _post_open(self, request: web.Request) -> web.Response:
+        """Open a camera's own page, the page of a ship's or plane's photo,
+        or the page of a news item, in the PC's browser. The window names
+        the camera, the object or the item; the address is the one the
+        engine holds for it, never one the window sends."""
+        body = await self._json_object(request)
+        camera_id, photo_of, news_id = body.get("camera"), body.get("photo"), body.get("news")
+        named = [value for value in (camera_id, photo_of, news_id) if value is not None]
+        if len(named) != 1 or not isinstance(named[0], str):
+            return web.json_response(
+                {"error": 'wanted exactly one of: {"camera": "<id>"}, {"photo": "<object id>"}, '
+                          '{"news": "<id>"}'}, status=400)
+        if photo_of is not None:
+            return await self._open_photo_page(photo_of)
+        if news_id is not None:
+            return await self._open_news_page(news_id)
+        camera = self.cameras.get(camera_id)
+        if camera is None:
+            raise web.HTTPNotFound()
+        # A link-only camera's `url` IS its page (its `page`, if it has one,
+        # is only a page about it, such as its OpenStreetMap entry).
+        address = camera.url if camera.mode == "link" else camera.page
+        if address is None or why_not(address) is not None:
+            return web.json_response({"error": "this camera has no page to open"}, status=404)
+        try:
+            await asyncio.to_thread(self.open_in_browser, address)
+        except Exception:
+            log.exception("could not open the browser for camera %s", camera_id)
+            return web.json_response({"error": "the browser could not be opened"}, status=500)
+        return web.Response(status=204)
+
+    async def _open_photo_page(self, object_id: str) -> web.Response:
+        """The page of the photo last answered for this object: only one the
+        photo look-up holds, and only on a photo service's own page host
+        (photos.page_of checks both)."""
+        address = self.photos.page_of(object_id)
+        if address is None:
+            return web.json_response({"error": "there is no photo page to open"}, status=404)
+        try:
+            await asyncio.to_thread(self.open_in_browser, address)
+        except Exception:
+            log.exception("could not open the browser for the photo of %s", object_id)
+            return web.json_response({"error": "the browser could not be opened"}, status=500)
+        return web.Response(status=204)
+
+    async def _get_weather(self, request: web.Request) -> web.Response:
+        return self._reply(self.weather.reading())
+
+    # ---------------------------------------------------------------- news
+
+    async def _get_news(self, request: web.Request) -> web.Response:
+        """The news list (docs/ARCHITECTURE.md, "News"): newest first, with
+        the optional filters bbox, tag, map and limit. As if there were
+        nothing while the layer is off."""
+        query = request.query
+        bbox = tag = None
+        map_only, limit = False, NEWS_LIMIT
+        try:
+            if "bbox" in query:
+                bbox = [float(value) for value in query["bbox"].split(",")]
+                if (len(bbox) != 4 or not all(map(math.isfinite, bbox)) or bbox[1] > bbox[3]
+                        or abs(bbox[1]) > 90 or abs(bbox[3]) > 90):
+                    raise ValueError
+            if "tag" in query:
+                tag = query["tag"]
+                if tag not in NEWS_TAGS:
+                    raise ValueError
+            if "map" in query:
+                if query["map"] != "1":
+                    raise ValueError
+                map_only = True
+            if "limit" in query:
+                if not query["limit"].isascii() or not query["limit"].isdigit():
+                    raise ValueError
+                limit = int(query["limit"])
+                if not 1 <= limit <= NEWS_LIMIT:
+                    raise ValueError
+        except ValueError:
+            return web.json_response(
+                {"error": "wanted, all optional: bbox=west,south,east,north as numbers, "
+                          f"tag=one of {', '.join(NEWS_TAGS)}, map=1, limit=1 to {NEWS_LIMIT}"},
+                status=400)
+        return self._reply(self.news.listing(bbox, tag, map_only, limit))
+
+    async def _get_news_item(self, request: web.Request) -> web.Response:
+        """Everything the News tab shows of one item. 404 while the layer is off."""
+        item = self.news.get(request.match_info["id"])
+        if item is None:
+            raise web.HTTPNotFound()
+        return self._reply(item)
+
+    async def _open_news_page(self, news_id: str) -> web.Response:
+        """The page of a news item (a press article, an alert's own page):
+        only the address the news store holds for that id, https, on a host
+        its source declares, and passed by links.py once more (link_of)."""
+        address = self.news.link_of(news_id) if NEWS_ID.match(news_id) else None
+        if address is None:
+            return web.json_response({"error": "this news item has no page to open"}, status=404)
+        try:
+            await asyncio.to_thread(self.open_in_browser, address)
+        except Exception:
+            log.exception("could not open the browser for news item %s", news_id)
+            return web.json_response({"error": "the browser could not be opened"}, status=500)
+        return web.Response(status=204)
+
+    def _news_changed(self) -> None:
+        """The news store's on_change: tell the windows, but at most every 5 seconds."""
+        if self._news_waiting:
+            return
+        self._news_waiting = True
+        self._soon(self._send_news_when_due())
+
+    async def _send_news_when_due(self) -> None:
+        try:
+            wait = self._news_sent + NEWS_PUSH_SECONDS - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+        finally:
+            self._news_waiting = False
+        if self.layers["news"]:
+            await self._send_news()
+
+    async def _send_news(self) -> None:
+        """The "news" message: the counter, the count and the pins. Never the list."""
+        self._news_sent = time.monotonic()
+        await self._send(self.news.message())
+
+    # -------------------------------------------------------------- markets
+
+    async def _get_markets(self, request: web.Request) -> web.Response:
+        """The market figures (docs/ARCHITECTURE.md, "Markets"), in their
+        fixed order. As if there were none while the layer is off."""
+        return self._reply(self.markets.listing())
+
+    def _markets_changed(self) -> None:
+        """The markets store's on_change: tell the windows, but at most every 5 seconds."""
+        if self._markets_waiting:
+            return
+        self._markets_waiting = True
+        self._soon(self._send_markets_when_due())
+
+    async def _send_markets_when_due(self) -> None:
+        try:
+            wait = self._markets_sent + MARKETS_PUSH_SECONDS - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+        finally:
+            self._markets_waiting = False
+        if self.layers["markets"]:
+            await self._send_markets()
+
+    async def _send_markets(self) -> None:
+        """The "markets" message: the counter and the whole list (ten small objects)."""
+        self._markets_sent = time.monotonic()
+        await self._send(self.markets.message())
+
+    def _status_changed(self) -> None:
+        """The camera store's on_change: tell the windows now rather than at the next round."""
+        self._soon(self._send_status_if_new())
+
+    async def _send_status_if_new(self) -> None:
+        if self._status() != self._status_sent:
+            await self._send_status()
+
+    def _weather_changed(self, reading: dict) -> None:
+        self._soon(self._send({"t": "weather", **reading}))
+
+    # ----------------------------------------------------------- websocket
+
+    async def _websocket(self, request: web.Request) -> web.StreamResponse:
+        # Any web page in the user's browser may open a websocket to this
+        # port; only our own page, served from this very socket, is let in.
+        port = request.transport.get_extra_info("sockname")[1]
+        if request.headers.get("Origin") != f"http://127.0.0.1:{port}":
+            return web.json_response({"error": "wrong origin"}, status=403)
+
+        ws = web.WebSocketResponse(heartbeat=30)
+        await ws.prepare(request)
+        try:
+            await ws.send_str(_compact({"t": "hello", "v": PROTOCOL_VERSION, "now": time.time()}))
+            await ws.send_str(self._text({"t": "status", **self._status()}))
+            if self.layers["weather"]:
+                await ws.send_str(self._text({"t": "weather", **self.weather.reading()}))
+            if self.layers["news"]:
+                await ws.send_str(self._text(self.news.message()))
+            if self.layers["markets"]:
+                await ws.send_str(self._text(self.markets.message()))
+            # A page opened or reloaded while layers are on gets the whole
+            # picture. It joins the others in the same breath as the picture is
+            # taken: were it to join after the (slow) send, the changes
+            # broadcast meanwhile would never reach it.
+            picture = _compact(
+                {"t": "upd", "now": time.time(), "items": list(self.world.items.values())})
+            self._clients[ws] = request.transport
+            if self.world.items:
+                await ws.send_str(picture)
+            async for frame in ws:
+                if frame.type == WSMsgType.TEXT:
+                    self._from_window(frame.data)
+        finally:
+            self._clients.pop(ws, None)
+        return ws
+
+    def _from_window(self, text: str) -> None:
+        """Handle a "view" or "follow" message; anything malformed is ignored."""
+        try:
+            message = json.loads(text)
+        except ValueError:
+            return
+        if not isinstance(message, dict):
+            return
+        if message.get("t") == "view":
+            bbox, zoom = message.get("bbox"), message.get("zoom")
+            if (isinstance(bbox, list) and len(bbox) == 4 and all(map(_is_number, bbox))
+                    and _is_number(zoom)):
+                # The middle of the screen as [lon, lat]: optional, and left out when malformed.
+                centre = message.get("center")
+                if (isinstance(centre, list) and len(centre) == 2 and all(map(_is_number, centre))
+                        and -90 <= centre[1] <= 90):
+                    centre = (centre[1], centre[0])
+                else:
+                    centre = None
+                self._view = (tuple(bbox), zoom, centre)
+                for source in self.sources:
+                    source.set_view(*self._view)
+                self.weather.set_view(*self._view)       # costs nothing while its layer is off
+        elif message.get("t") == "follow":
+            followed = message.get("id")
+            if followed is None or isinstance(followed, str):
+                self._followed = followed
+                for source in self.sources:
+                    source.set_follow(followed)
+
+    async def _send(self, message: dict) -> None:
+        text = self._text(message)
+        await asyncio.gather(*(self._send_to(client, text) for client in list(self._clients)))
+
+    async def _send_to(self, client: web.WebSocketResponse, text: str) -> None:
+        """Each window on its own, so that one that has stopped reading cannot
+        keep the others waiting."""
+        try:
+            async with asyncio.timeout(SEND_TIMEOUT_SECONDS):
+                await client.send_str(text)
+        except (ConnectionError, RuntimeError, TimeoutError):  # it closed under us, or hung
+            self._cut(client)
+
+    async def _send_status(self) -> None:
+        self._status_sent = self._status()
+        await self._send({"t": "status", **self._status_sent})
+
+    async def _send_changes(self) -> None:
+        items, gone = self.world.drain()
+        if gone:
+            await self._send({"t": "gone", "ids": gone})
+        if items:
+            await self._send({"t": "upd", "now": time.time(), "items": items})
+
+    async def _broadcast_forever(self) -> None:
+        """About four times a second, send what changed in the world; and the
+        status whenever it differs from the one last sent."""
+        while True:
+            await asyncio.sleep(BROADCAST_SECONDS)
+            try:
+                await self._send_changes()
+                if self._status() != self._status_sent:
+                    await self._send_status()
+            except Exception:
+                log.exception("broadcast failed")
+
+
+async def serve(engine: Engine, sock: socket.socket, on_ready=None,
+                stop: asyncio.Event | None = None) -> None:
+    """Run the engine on an already bound socket until `stop` is set (or for ever)."""
+    # No access log: the first request carries the token in its address.
+    runner = web.AppRunner(engine.build_app(), access_log=None, shutdown_timeout=SHUTDOWN_SECONDS)
+    await runner.setup()
+    try:
+        await web.SockSite(runner, sock).start()
+        if on_ready:
+            on_ready()
+        await (stop or asyncio.Event()).wait()
+    finally:
+        await runner.cleanup()

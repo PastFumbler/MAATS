@@ -1,0 +1,206 @@
+// What the credits panel lists: every credit for what is on at this moment,
+// in full, grouped by layer. Plain reckoning, no page: tested without a
+// browser. See docs/ARCHITECTURE.md, "The credits panel".
+//
+// Every word here came from a source's own status entry (or a photo's answer)
+// by way of the engine. Words stay words; an address becomes a link only when
+// it is https.
+
+import { creditedNews, isHttps } from "./newslogic";
+import type { SourceStatus, State } from "./protocol";
+
+export const CREDIT_GROUPS = ["map", "ships", "planes", "cameras", "weather", "photos", "news", "markets"] as const;
+export type CreditGroupName = typeof CREDIT_GROUPS[number];
+
+export function isCreditGroup(name: unknown): name is CreditGroupName {
+  return typeof name === "string" && (CREDIT_GROUPS as readonly string[]).includes(name);
+}
+
+const HEADINGS: Record<CreditGroupName, string> = {
+  map: "Map", ships: "Ships", planes: "Planes", cameras: "Cameras", weather: "Weather", photos: "Photos",
+  news: "News", markets: "Markets",
+};
+
+/** One credit: whose it is, what its terms ask to be said, and where they are written. */
+export interface CreditLine {
+  /** The source's id (`data-source`). */
+  source: string;
+  words: string;
+  /** The licence, where the source has one to state, and where it is written out. */
+  licence?: string;
+  licenceLink?: string | null;
+  /** An https address, or null for plain words. */
+  link: string | null;
+  /** What the link says. */
+  linkWords: string;
+  /** Cameras: this source's cameras are on the map right now. */
+  inView?: boolean;
+  /** Photos: the ship or plane whose photo it is; its page is opened through the engine. */
+  photoOf?: string;
+}
+
+/** A line that only heads the lines after it ("In view now"). */
+export interface CreditHead {
+  head: string;
+  /**
+   * Set where the lines after it (this many) are folded away behind one click:
+   * a long list of camera sources that are in use but not on the map must not
+   * push Weather, Photos, News and Markets three screens down.
+   */
+  fold?: number;
+}
+
+/** More lines than this under "Other sources in use" are folded. */
+export const FOLD_ABOVE = 3;
+
+export interface CreditGroup {
+  name: CreditGroupName;
+  heading: string;
+  rows: (CreditLine | CreditHead)[];
+}
+
+/** The photo now on show in the details panel, as `photo:shown` carries it. */
+export interface PhotoShown {
+  id: string; credit: string; licence: string | null; licence_link: string | null; source: string;
+  /** The photo's own page (https), where the engine gave one. */
+  page?: string | null;
+}
+
+export const TEST_DATA_WORDS = "Test data: made up by Planitir - MAATS, from nobody.";
+
+const isFake = (source: SourceStatus): boolean => source.id.startsWith("fake");
+const inUse = (source: SourceStatus): boolean => source.state !== "off";
+
+/** An address as it is nice to read on a link: "openwaters.io/ais", never longer than a short line. */
+export function siteWords(address: string): string {
+  let shown = address.replace(/^https:\/\/(www\.)?/, "").replace(/[?#].*$/, "").replace(/\/$/, "");
+  try {
+    shown = decodeURI(shown);
+  } catch {
+    // not a tidy address: shown as it is
+  }
+  return shown.length > 40 ? shown.split("/")[0]! : shown;
+}
+
+function lineOf(source: SourceStatus, words: string): CreditLine {
+  const link = isHttps(source.link) ? source.link : null;
+  return { source: source.id, words, link, linkWords: link ? siteWords(link) : "" };
+}
+
+/** Made-up sources say so in one line; the others are listed. */
+function rowsOf(sources: readonly SourceStatus[], line: (source: SourceStatus) => CreditLine | null): CreditLine[] {
+  const rows: CreditLine[] = [];
+  const fake = sources.find(isFake);
+  if (fake) rows.push({ source: fake.id, words: TEST_DATA_WORDS, link: null, linkWords: "" });
+  for (const source of sources) {
+    if (isFake(source)) continue;
+    const made = line(source);
+    if (made) rows.push(made);
+  }
+  return rows;
+}
+
+const full = (source: SourceStatus): CreditLine | null =>
+  (source.credit ? lineOf(source, source.credit_detail || source.credit) : null);
+
+export interface CreditsInput {
+  state: Pick<State, "layers" | "sources">;
+  /** The ids of the camera sources whose cameras are on the map now. */
+  camerasInView: readonly string[];
+  photo: PhotoShown | null;
+}
+
+/** The groups that have something to say, in the fixed order. */
+export function creditGroups({ state, camerasInView, photo }: CreditsInput): CreditGroup[] {
+  const { layers, sources } = state;
+  const groups: CreditGroup[] = [];
+  const add = (name: CreditGroupName, rows: (CreditLine | CreditHead)[]): void => {
+    if (rows.length) groups.push({ name, heading: HEADINGS[name], rows });
+  };
+  const used = (kind: SourceStatus["kind"]): SourceStatus[] =>
+    sources.filter((source) => source.kind === kind && inUse(source));
+
+  // The map is always on show.
+  add("map", [
+    { source: "openstreetmap", words: "© OpenStreetMap contributors",
+      link: "https://www.openstreetmap.org/copyright", linkWords: "openstreetmap.org/copyright" },
+    { source: "protomaps", words: "Protomaps", link: "https://protomaps.com/", linkWords: "protomaps.com" },
+  ]);
+  add("ships", rowsOf(used("ships"), full));
+  add("planes", rowsOf(used("planes"), full));
+
+  if (layers.cameras) {
+    const cameraLine = (source: SourceStatus): CreditLine | null => {
+      if (!source.credit) return null;
+      const made = lineOf(source, source.credit);
+      if (source.licence) made.licence = source.licence;
+      if (camerasInView.includes(source.id)) made.inView = true;
+      return made;
+    };
+    const all = rowsOf(used("cameras"), cameraLine);
+    const seen = all.filter((row) => row.inView);
+    const rest = all.filter((row) => !row.inView);
+    const folded = rest.length > FOLD_ABOVE;
+    const second: CreditHead = { head: seen.length ? "Other sources in use" : "Sources in use, none on the map now" };
+    if (folded) second.fold = rest.length;
+    add("cameras", [
+      ...(seen.length ? [{ head: "In view now" }, ...seen] : []),
+      // The second heading only where there is a first to tell it from, or a long list to fold.
+      ...(rest.length && (seen.length || folded) ? [second] : []),
+      ...rest,
+    ]);
+  }
+
+  add("weather", rowsOf(used("weather"), full));
+
+  if (photo && photo.credit) {
+    const page = isHttps(photo.page) ? photo.page : null;
+    const line: CreditLine = {
+      source: photo.source || "photo", words: photo.credit, link: page,
+      linkWords: page ? `The photo's page at ${photo.source || siteWords(page).split("/")[0]}` : "", photoOf: photo.id,
+    };
+    if (photo.licence) {
+      line.licence = photo.licence;
+      line.licenceLink = isHttps(photo.licence_link) ? photo.licence_link : null;
+    }
+    if (!page && photo.source) line.words = `${photo.credit} (${photo.source})`;
+    add("photos", [line]);
+  }
+
+  if (layers.news) {
+    const news = used("news");
+    const official = rowsOf(news.filter((source) => isFake(source) || creditedNews([source]).length > 0), full);
+    // Publishers are named, each with the way to its own site: the headline is theirs.
+    const press = news.filter((source) => source.id.startsWith("press-") && source.count > 0)
+      .map((source) => lineOf(source, source.credit || source.label));
+    add("news", [...official, ...(press.length ? [{ head: "Headlines from:" }, ...press] : [])]);
+  }
+
+  if (layers.markets) add("markets", rowsOf(used("markets"), full));
+  return groups;
+}
+
+/**
+ * A credit's words, cut where a web address stands in them, so that the panel
+ * can make each address a link (Open Waters asks for AISHub to be credited
+ * "with a link"). Only https addresses; brackets and full stops around one are
+ * left as words.
+ */
+export function wordsAndLinks(words: string): { text: string; link: string | null }[] {
+  const parts: { text: string; link: string | null }[] = [];
+  let at = 0;
+  for (const found of words.matchAll(/https:\/\/[^\s<>"'()]+/g)) {
+    const address = found[0].replace(/[.,;:]+$/, "");
+    if (!isHttps(address)) continue;
+    if (found.index > at) parts.push({ text: words.slice(at, found.index), link: null });
+    parts.push({ text: siteWords(address), link: address });
+    at = found.index + address.length;
+  }
+  if (at < words.length) parts.push({ text: words.slice(at), link: null });
+  return parts;
+}
+
+/** A key that changes exactly when the panel would look different. */
+export function creditsKey(groups: readonly CreditGroup[]): string {
+  return JSON.stringify(groups);
+}

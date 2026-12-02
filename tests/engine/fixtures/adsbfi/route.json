@@ -1,0 +1,16 @@
+{
+  "response": {
+    "flightroute": {
+      "callsign": "BRL204", "callsign_icao": "BRL204", "callsign_iata": "BX204",
+      "airline": {"name": "Borealis Air", "icao": "BRL", "iata": "BX", "country": "Finland",
+                  "country_iso": "FI", "callsign": "BOREALIS"},
+      "origin": {"country_iso_name": "FI", "country_name": "Finland", "elevation": 179,
+                 "iata_code": "HEL", "icao_code": "EFHK", "latitude": 60.3172, "longitude": 24.963301,
+                 "municipality": "Helsinki", "name": "Helsinki Vantaa Airport"},
+      "destination": {"country_iso_name": "ES", "country_name": "Spain", "elevation": 1998,
+                      "iata_code": "MAD", "icao_code": "LEMD", "latitude": 40.471926,
+                      "longitude": -3.56264, "municipality": "Madrid",
+                      "name": "Adolfo Suarez Madrid-Barajas Airport"}
+    }
+  }
+}

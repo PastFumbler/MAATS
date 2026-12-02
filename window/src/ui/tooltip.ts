@@ -1,0 +1,65 @@
+// Tooltips for anything carrying data-tip (and optionally data-keys, a keyboard
+// shortcut). Shown beside the control, on the side its container names with
+// data-tip-side, after a short pause on hover and at once on keyboard focus.
+
+import { byId, el } from "./kit";
+
+const HOVER_DELAY_MS = 350;
+const GAP = 8;
+
+/** Gives an element a tooltip; screen readers get the same words as its description. */
+export function setTip(target: HTMLElement, text: string): void {
+  target.dataset.tip = text;
+  target.setAttribute("aria-description", text);
+}
+
+export function initTooltips(): void {
+  const tip = byId("tooltip");
+  let timer = 0;
+
+  for (const target of document.querySelectorAll<HTMLElement>("[data-tip]")) {
+    setTip(target, target.dataset.tip ?? "");
+  }
+
+  function show(target: HTMLElement): void {
+    tip.replaceChildren(el("span", "", target.dataset.tip));
+    if (target.dataset.keys) tip.append(el("kbd", "", target.dataset.keys));
+    tip.hidden = false;
+
+    const box = target.getBoundingClientRect();
+    const side = target.closest<HTMLElement>("[data-tip-side]")?.dataset.tipSide ?? "down";
+    let left = box.left + box.width / 2 - tip.offsetWidth / 2;
+    let top = box.top + box.height / 2 - tip.offsetHeight / 2;
+    if (side === "right") left = box.right + GAP;
+    if (side === "left") left = box.left - GAP - tip.offsetWidth;
+    if (side === "down") top = box.bottom + GAP;
+    if (side === "up") top = box.top - GAP - tip.offsetHeight;
+    left = Math.max(GAP, Math.min(left, window.innerWidth - tip.offsetWidth - GAP));
+    top = Math.max(GAP, Math.min(top, window.innerHeight - tip.offsetHeight - GAP));
+    tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  }
+
+  function hide(): void {
+    clearTimeout(timer);
+    tip.hidden = true;
+  }
+
+  const tipTarget = (event: Event): HTMLElement | null =>
+    event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tip]") : null;
+
+  document.addEventListener("mouseover", (event) => {
+    const target = tipTarget(event);
+    hide();
+    if (target) timer = window.setTimeout(() => show(target), HOVER_DELAY_MS);
+  });
+  document.addEventListener("focusin", (event) => {
+    const target = tipTarget(event);
+    if (target?.matches(":focus-visible")) show(target);
+  });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("mousedown", hide);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") hide();
+  });
+  document.documentElement.addEventListener("mouseleave", hide);
+}

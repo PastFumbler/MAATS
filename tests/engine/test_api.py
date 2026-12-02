@@ -1,0 +1,257 @@
+"""The HTTP routes and websocket messages, with and without the fake source."""
+
+import asyncio
+import json
+
+from conftest import ALL_SETTINGS, layers, next_message, open_ws
+from engine import __version__
+
+SOURCE_KEYS = {"id", "label", "kind", "state", "detail", "count", "age",
+               "credit", "link", "credit_detail"}
+
+
+def check_item(item):
+    """An ITEM has exactly the contract's 12 fields, each of the right type."""
+    assert isinstance(item, list) and len(item) == 12
+    oid, kind, lat, lon, speed, course, ts, heading, cls, name, size, alt = item
+    number = (int, float)
+    assert isinstance(oid, str) and oid[:2] == ("s:", "p:")[kind]
+    assert kind in (0, 1) and type(kind) is int
+    assert isinstance(lat, float) and -90 <= lat <= 90
+    assert isinstance(lon, float) and -180 <= lon <= 180
+    assert isinstance(speed, number) and speed >= 0
+    assert course is None or (isinstance(course, number) and 0 <= course <= 360)
+    assert isinstance(ts, float)
+    assert heading is None or (isinstance(heading, number) and 0 <= heading <= 360)
+    assert type(cls) is int and 0 <= cls <= (7, 5)[kind]
+    assert name is None or isinstance(name, str)
+    assert size is None or isinstance(size, number)
+    if kind == 0:
+        assert alt is None
+    else:
+        assert alt is None or isinstance(alt, number)   # a real plane may not say how high it is
+
+
+async def test_state_shape_with_no_source(start):
+    client = await start()
+    state = await (await client.get("/api/state")).json()
+    assert state == {
+        "version": __version__,
+        "layers": layers(),
+        "sources": [],
+        "packs": [],
+        "settings": ALL_SETTINGS,
+    }
+
+
+async def test_state_lists_fake_sources_as_off(start):
+    client = await start(source="fake")
+    state = await (await client.get("/api/state")).json()
+    assert [s["id"] for s in state["sources"]] == [
+        "fake-ships", "fake-planes", "fake-cameras", "fake-weather",
+        "fake-press", "fake-alerts", "fake-chokepoints", "fake-oil", "fake-markets"]
+    for source in state["sources"]:
+        assert set(source) >= SOURCE_KEYS
+        assert source["state"] == "off" and source["count"] == 0 and source["age"] is None
+    assert [s["kind"] for s in state["sources"]] == ["ships", "planes", "cameras", "weather",
+                                                     "news", "news", "news", "news", "markets"]
+    assert [s["label"] for s in state["sources"]] == [
+        "Test ships", "Test planes", "Test cameras", "Test weather",
+        "Test press", "Test alerts", "Test chokepoints", "Test oil price", "Test markets"]
+    # A camera source says a little more about itself, a news source whether
+    # it is switched on; the others exactly the usual.
+    ships, planes, cameras, weather, *news, markets = state["sources"]
+    assert set(ships) == set(planes) == set(weather) == set(markets) == SOURCE_KEYS
+    assert set(cameras) == SOURCE_KEYS | {"error", "licence", "default_on", "enabled"}
+    assert all(set(entry) == SOURCE_KEYS | {"enabled"} for entry in news)
+
+
+async def test_state_lists_installed_packs(start, home):
+    header = bytearray(127)
+    header[:8] = b"PMTiles\x03"
+    header[100], header[101] = 0, 10
+    (home / "packs" / "world-z10.pmtiles").write_bytes(bytes(header) + b"tiles")
+    (home / "packs" / "broken.pmtiles").write_bytes(b"not a pack")
+    client = await start()
+    state = await (await client.get("/api/state")).json()
+    assert state["packs"] == [{"id": "world-z10", "file": "world-z10.pmtiles", "kind": "basemap",
+                               "minzoom": 0, "maxzoom": 10, "bytes": 132}]
+
+
+async def test_layers_switch_without_a_source(start):
+    client = await start()
+    ws = await open_ws(client)
+    reply = await client.post("/api/layers", json={"ships": True})
+    assert reply.status == 200 and await reply.json() == layers(ships=True)
+    reply = await client.post("/api/layers", json={"planes": True, "ships": False})
+    assert await reply.json() == layers(planes=True)
+    assert await (await client.post("/api/layers", json={})).json() == layers(planes=True)
+    # Nothing is ever sent but the hello and the status.
+    await asyncio.sleep(0.7)
+    await ws.close()
+    kinds = {json.loads(frame.data)["t"] async for frame in ws if isinstance(frame.data, str)}
+    assert kinds <= {"hello", "status"}
+
+
+async def test_layers_reject_bad_bodies(start):
+    client = await start(source="fake")
+    for body in ({"ships": "yes"}, {"boats": True}, {"ships": 1}, [True], "ships"):
+        assert (await client.post("/api/layers", json=body)).status == 400, body
+    as_json = {"Content-Type": "application/json"}
+    assert (await client.post("/api/layers", data=b"{not json", headers=as_json)).status == 400
+    # Only a body that says it is JSON is read at all (a form on another web page cannot say so).
+    for kind in ("text/plain", "application/x-www-form-urlencoded", "multipart/form-data"):
+        reply = await client.post("/api/layers", data=b'{"ships": true}', headers={"Content-Type": kind})
+        assert reply.status == 415, kind
+    assert (await client.post("/api/layers", data=b'{"ships": true}')).status == 415
+    assert (await client.put("/api/settings", data=b'{"sound": false}',
+                             headers={"Content-Type": "text/plain"})).status == 415
+    state = await (await client.get("/api/state")).json()
+    assert state["layers"] == layers()
+
+
+async def test_switching_a_layer_starts_and_stops_the_fake_source(start):
+    client = await start(source="fake")
+    ws = await open_ws(client)
+    await next_message(ws, "hello")
+
+    assert await (await client.post("/api/layers", json={"ships": True})).json() == \
+        layers(ships=True)
+
+    # The full picture arrives as an ordinary upd batch.
+    upd = await next_message(ws, "upd")
+    assert isinstance(upd["now"], float)
+    assert len(upd["items"]) == 3000
+    for item in upd["items"]:
+        check_item(item)
+        assert item[1] == 0
+    ids = {item[0] for item in upd["items"]}
+    assert len(ids) == 3000
+
+    status = await next_message(ws, "status")
+    while status["sources"][0]["state"] != "live":
+        status = await next_message(ws, "status")
+    ships, planes = status["sources"][:2]
+    assert status["layers"] == layers(ships=True)
+    assert ships["count"] == 3000 and ships["age"] == 0
+    assert planes["state"] == "off" and planes["count"] == 0
+
+    state = await (await client.get("/api/state")).json()
+    assert state["sources"][0]["state"] == "live"
+
+    # Off: the window is told they are all gone, and then hears nothing more.
+    assert await (await client.post("/api/layers", json={"ships": False})).json() == \
+        layers()
+    gone = await next_message(ws, "gone")
+    assert set(gone["ids"]) >= ids
+    status = await next_message(ws, "status")
+    while status["layers"]["ships"]:
+        status = await next_message(ws, "status")
+    assert status["sources"][0]["state"] == "off" and status["sources"][0]["count"] == 0
+
+    await asyncio.sleep(1.0)
+    await ws.close()
+    late = [json.loads(frame.data)["t"] async for frame in ws if isinstance(frame.data, str)]
+    assert "upd" not in late
+
+
+async def test_planes_arrive_and_keep_reporting(start):
+    client = await start(source="fake")
+    ws = await open_ws(client)
+    await client.post("/api/layers", json={"planes": True})
+    first = await next_message(ws, "upd")
+    assert len(first["items"]) == 1500
+    for item in first["items"]:
+        check_item(item)
+        assert item[1] == 1
+    # 1,500 planes reporting every 5 to 15 seconds: a batch follows within moments.
+    second = await next_message(ws, "upd")
+    assert 0 < len(second["items"]) < 1500
+    assert second["now"] > first["now"]
+    await ws.close()
+
+
+async def test_a_page_opened_later_gets_the_whole_picture(start):
+    client = await start(source="fake")
+    await client.post("/api/layers", json={"ships": True, "planes": True})
+    await asyncio.sleep(0.5)
+    ws = await open_ws(client)
+    upd = await next_message(ws, "upd")
+    assert len(upd["items"]) == 4500
+    await ws.close()
+
+
+async def test_object_detail(start):
+    client = await start(source="fake")
+    ws = await open_ws(client)
+    await client.post("/api/layers", json={"ships": True, "planes": True})
+    items = []
+    while len(items) < 4500:
+        items += (await next_message(ws, "upd"))["items"]
+    moving_ship = next(i for i in items if i[1] == 0 and i[8] == 1 and i[4] > 5)  # at sea
+    plane = next(i for i in items if i[1] == 1)
+
+    for item, wanted, source in (
+            (moving_ship, ["Type", "Flag", "MMSI", "Call sign", "Length and beam", "Draught",
+                           "Destination", "Status", "Speed", "Course", "Heading"], "Test ships"),
+            (plane, ["Callsign", "Registration", "Type", "Operator", "Origin", "Destination",
+                     "Altitude", "Ground speed", "Vertical rate", "Squawk"], "Test planes")):
+        reply = await client.get(f"/api/object/{item[0]}")
+        assert reply.status == 200
+        detail = await reply.json()
+        assert set(detail) == {"id", "kind", "cls", "name", "fields", "lat", "lon", "speed_kn",
+                               "course", "ts", "source", "trail", "cameras_near"}
+        assert detail["cameras_near"] == []        # the Cameras layer is off
+        assert detail["id"] == item[0] and detail["kind"] == item[1] and detail["cls"] == item[8]
+        assert detail["name"] == item[9] and detail["source"] == source
+        labels = [label for label, _ in detail["fields"]]
+        assert [label for label in labels if label in wanted] == wanted  # present, in this order
+        assert all(isinstance(value, str) and value for _, value in detail["fields"])
+        trail = detail["trail"]
+        assert len(trail) >= 2 and all(len(point) == 3 for point in trail)
+        assert [p[2] for p in trail] == sorted(p[2] for p in trail)
+        assert trail[-1] == [detail["lat"], detail["lon"], detail["ts"]]
+
+    assert (await client.get("/api/object/s:000000000")).status == 404
+    assert (await client.get("/api/object/nonsense")).status == 404
+    await ws.close()
+
+
+async def test_followed_object_reports_often(start):
+    client = await start(source="fake")
+    ws = await open_ws(client)
+    await client.post("/api/layers", json={"ships": True})
+    items = (await next_message(ws, "upd"))["items"]
+    ship = next(i for i in items if i[4] > 5)[0]  # ships report every 30 to 120 s otherwise
+    await ws.send_str(json.dumps({"t": "follow", "id": ship}))
+    await ws.send_str(json.dumps({"t": "view", "bbox": [-10, 40, 10, 60], "zoom": 5.2}))
+    await ws.send_str("not json")                      # ignored, must not break the link
+    await ws.send_str(json.dumps({"t": "view", "bbox": "everywhere"}))
+    reports = 0
+    async with asyncio.timeout(10):
+        while reports < 2:
+            upd = await next_message(ws, "upd")
+            reports += sum(1 for item in upd["items"] if item[0] == ship)
+    await ws.close()
+
+
+async def test_settings_merge_persist_and_reject(start, home):
+    client = await start()
+    reply = await client.put("/api/settings", json={"map_style": "dark", "sound": False})
+    assert reply.status == 200
+    assert await reply.json() == {**ALL_SETTINGS, "map_style": "dark", "sound": False}
+    assert json.loads((home / "settings.json").read_text(encoding="utf-8"))["map_style"] == "dark"
+
+    for bad in ({"colour": "red"}, {"map_style": "neon"}, {"units": "furlongs"}, {"sound": "yes"},
+                {"sound": 1}, {"chart": ""}, {"chart": 7}, {"map_style": "light", "nope": 1},
+                ["map_style"]):
+        assert (await client.put("/api/settings", json=bad)).status == 400, bad
+    assert (await client.put("/api/settings", data=b"null",
+                             headers={"Content-Type": "application/json"})).status == 400
+    state = await (await client.get("/api/state")).json()
+    assert state["settings"]["map_style"] == "dark"  # a refused change alters nothing
+
+    # A new engine on the same data folder reads the saved settings back.
+    again = await start()
+    state = await (await again.get("/api/state")).json()
+    assert state["settings"] == {**ALL_SETTINGS, "map_style": "dark", "sound": False}

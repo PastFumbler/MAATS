@@ -1,0 +1,30 @@
+{
+  "attribution": {
+    "digitraffic": "Open Waters AIS (https://openwaters.io/ais/). Source: Fintraffic / digitraffic.fi, license CC 4.0 BY"
+  },
+  "geometry": {"coordinates": [24.9, 60.05], "type": "Point"},
+  "id": 230990010,
+  "properties": {
+    "beam": 30, "callsign": "OJZZ", "cog": 352.7, "destination": "EEVAN-FIHEL", "draught": 7,
+    "eta": "12-01 19:30", "first_seen": "2029-08-20T16:57:51Z", "flag": "FI", "heading": 351,
+    "imo": 1111117, "kind": "vessel", "length": 200, "mmsi": 230990010,
+    "msg_type": "PositionReport", "name": "SAMPLE FERRY", "nav_status": 0,
+    "near": "Helsinki, Finland", "seen": "2030-01-01T12:00:00Z", "sog": 22.5,
+    "source": "digitraffic", "station": "digitraffic",
+    "to_bow": 20, "to_port": 15, "to_starboard": 15, "to_stern": 180, "type": 61,
+    "particulars": {
+      "callsign": "OJZZ", "ship_type": "roll-on/roll-off passenger ship",
+      "builder": "Invented Shipyard", "yard_number": "0000", "year_built": 2017,
+      "gross_tonnage": 49000, "length": 199.5, "beam": 30.6, "draught": 7.1,
+      "registry": "Finland", "home_port": "Helsinki", "operator": "Sample Line",
+      "wikipedia": "https://en.wikipedia.org/wiki/Example",
+      "commons_category": "https://commons.wikimedia.org/wiki/Category:Example",
+      "image": "https://commons.wikimedia.org/wiki/File:Example.jpg"
+    },
+    "provenance": {"builder": "wikidata", "operator": "wikidata", "year_built": "wikidata"},
+    "sources": {
+      "wikidata": {"credit": "Wikidata", "license": "CC0-1.0", "url": "https://www.wikidata.org/wiki/Q0"}
+    }
+  },
+  "type": "Feature"
+}

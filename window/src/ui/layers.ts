@@ -1,0 +1,74 @@
+// Left toolbar, "what to show": the Ships, Planes, Cameras, Weather, News and
+// Markets switches, and the hint over the empty map.
+
+import { bus } from "../bus";
+import { summariseCameras } from "../camlogic";
+import { switchWords } from "../marketlogic";
+import { CAMERAS_FROM_ZOOM } from "../protocol";
+import type { Layers } from "../protocol";
+import { count } from "./format";
+import { byId, watch } from "./kit";
+
+type LayerName = keyof Layers;
+const LAYER_NAMES: readonly LayerName[] = ["ships", "planes", "cameras", "weather", "news", "markets"];
+
+/** Asks for a layer to be flipped. The switch itself moves when net.ts publishes the new state. */
+export function toggleLayer(name: LayerName): void {
+  const state = bus.latest("state");
+  if (state) bus.emit("layers:set", { [name]: !state.layers[name] });
+}
+
+export function initLayers(): void {
+  const toolbar = byId("toolbar-left");
+  const hint = byId("start-hint");
+
+  const buttons = LAYER_NAMES.map((name) => {
+    const button = toolbar.querySelector<HTMLButtonElement>(`button[data-layer="${name}"]`);
+    const value = button?.querySelector<HTMLElement>(".tool-value");
+    if (!button || !value) throw new Error(`index.html has no switch for ${name}`);
+    button.addEventListener("click", () => toggleLayer(name));
+    return { name, button, value };
+  });
+
+  function render(): void {
+    const layers = bus.latest("state")?.layers;
+    const counts = bus.latest("fleet:counts");
+    /** What a switch that is on says under its name. */
+    const told = (name: LayerName): string => {
+      if (name === "weather") return "on";
+      if (name === "news") {
+        // How many items are held. None yet while the sources are on their first answer: that is not "no news".
+        const total = bus.latest("news")?.total ?? 0;
+        const waiting = bus.latest("state")?.sources
+          .some((source) => source.kind === "news" && source.state === "connecting") ?? false;
+        return total === 0 && waiting ? "loading" : count(total);
+      }
+      if (name === "markets") {
+        // How many figures are held; none yet while a source is on its first answer.
+        return switchWords(bus.latest("markets")?.figures.length ?? 0, bus.latest("state")?.sources ?? []);
+      }
+      if (name !== "cameras") return count(counts?.[name] ?? 0);
+      // Cameras are only drawn close in; the number is of those in view.
+      if ((bus.latest("view")?.zoom ?? 0) < CAMERAS_FROM_ZOOM) return "zoom in";
+      const shown = bus.latest("cameras:shown");
+      // No camera yet while lists are still on their way: that is not "none here".
+      const sources = bus.latest("state")?.sources.filter((source) => source.kind === "cameras") ?? [];
+      if (!shown?.count && summariseCameras(sources).loading) return "loading";
+      return `${count(shown?.count ?? 0)}${shown?.more ? "+" : ""}`;
+    };
+    for (const { name, button, value } of buttons) {
+      const on = layers?.[name] ?? false;
+      button.setAttribute("aria-pressed", String(on));
+      const text = on ? told(name) : "off";
+      if (value.textContent !== text) value.textContent = text;
+    }
+    hint.hidden = !layers || LAYER_NAMES.some((name) => layers[name]);
+  }
+
+  watch("state", render);
+  watch("fleet:counts", render);
+  watch("view", render);
+  watch("cameras:shown", render);
+  watch("news", render);
+  watch("markets", render);
+}

@@ -1,0 +1,125 @@
+// The card that appears beside the pointer while it is over a ship, a plane, a camera or a news circle.
+
+import { bus, type Events } from "../bus";
+import { KIND_WORDS, MODE_WORDS, sourceOfCamera } from "../camlogic";
+import { NEWS_KIND_WORDS, SEVERITY_WORDS } from "../newslogic";
+import { I, KIND_PLANE, type Item } from "../protocol";
+import { ago, className, count, course, kindIcon, kindName, NO_VALUE, secondsSince, speed } from "./format";
+import { byId, el, fillPairs, icon } from "./kit";
+
+const GAP = 16;     // between the pointer and the card
+const MARGIN = 8;   // between the card and the edge of the window
+
+function rows(item: Item): [string, string][] {
+  const isPlane = item[I.kind] === KIND_PLANE;
+  const altitude = item[I.alt];
+  const length = item[I.size];
+  return [
+    ["Speed", speed(item[I.speed])],
+    ["Course", course(item[I.course])],
+    isPlane
+      ? ["Altitude", altitude === null ? NO_VALUE : `${count(Math.round(altitude))} ft`]
+      : ["Length", length === null ? NO_VALUE : `${count(Math.round(length))} m`],
+    ["Last report", ago(secondsSince(item[I.ts]))],
+  ];
+}
+
+export function initHoverCard(): void {
+  const card = byId("hover-card");
+  const name = el("p", "card-name");
+  const kind = el("p", "card-kind");
+  const text = el("div", "card-text");
+  text.append(name, kind);
+  const head = el("div", "card-head");
+  const table = el("dl", "pairs");
+  let shownIcon = "";
+
+  const foot = el("p", "card-foot", "Click to track");
+  card.append(head, table, foot);
+
+  function setIcon(iconName: string): void {
+    // A headline needs its lines; everything else on the card is one line each.
+    card.classList.toggle("is-news", iconName === "ping");
+    if (iconName !== "ping") delete card.dataset.severity;
+    if (iconName === shownIcon) return;
+    head.replaceChildren(icon(iconName), text);
+    shownIcon = iconName;
+  }
+
+  function fill(item: Item): void {
+    setIcon(kindIcon(item[I.kind]));
+    foot.textContent = "Click to track";
+    name.textContent = item[I.name] ?? item[I.id];
+    kind.textContent = `${kindName(item[I.kind])}, ${className(item[I.kind], item[I.cls]).toLowerCase()}`;
+    fillPairs(table, rows(item));
+  }
+
+  /**
+   * Below and to the right of the pointer; flipped to the other side where it
+   * would leave the window. Flipping (rather than sliding) is what keeps the
+   * card from ever lying under the pointer.
+   */
+  function place(x: number, y: number): void {
+    const width = card.offsetWidth;
+    const height = card.offsetHeight;
+    let left = x + GAP;
+    let top = y + GAP;
+    if (left + width > window.innerWidth - MARGIN) left = x - GAP - width;
+    if (top + height > window.innerHeight - MARGIN) top = y - GAP - height;
+    left = Math.max(MARGIN, left);
+    top = Math.max(MARGIN, top);
+    card.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  }
+
+  function show(hover: Events["fleet:hover"]): void {
+    if (!hover) {
+      card.hidden = true;
+      return;
+    }
+    fill(hover.item);
+    card.hidden = false;
+    place(hover.x, hover.y);
+  }
+
+  bus.on("fleet:hover", show);
+
+  // A camera: its name (asked for once the pointer rests), what kind it is, whose it is.
+  bus.on("camera:hover", (hover) => {
+    if (!hover) {
+      // A ship or plane (or a news circle) may have taken the card over meanwhile.
+      if (!bus.latest("fleet:hover") && !bus.latest("news:hover")) card.hidden = true;
+      return;
+    }
+    setIcon("camera");
+    foot.textContent = hover.count > 1 ? `${hover.count} cameras here. Click to view them`
+      : hover.mode === "link" ? "Click for its link" : "Click to view";
+    name.textContent = hover.name || "Camera";
+    kind.textContent = KIND_WORDS[hover.kind] ?? KIND_WORDS.other;
+    const sourceId = sourceOfCamera(hover.id);
+    const source = bus.latest("state")?.sources.find((one) => one.kind === "cameras" && one.id === sourceId);
+    fillPairs(table, [["Shows", MODE_WORDS[hover.mode] ?? ""], ["Source", source?.label ?? sourceId]]);
+    card.hidden = false;
+    place(hover.x, hover.y);
+  });
+  // A news circle: the headline or the alert's title, what kind of item it is, how many share the spot.
+  bus.on("news:hover", (hover) => {
+    if (!hover) {
+      // A ship, a plane or a camera may have taken the card over meanwhile.
+      if (!bus.latest("fleet:hover") && !bus.latest("camera:hover")) card.hidden = true;
+      return;
+    }
+    setIcon("ping");
+    card.dataset.severity = String(hover.severity);
+    name.textContent = hover.title;
+    kind.textContent = `${NEWS_KIND_WORDS[hover.kind] ?? "News"}, ${(SEVERITY_WORDS[hover.severity] ?? "").toLowerCase()}`;
+    fillPairs(table, []);
+    foot.textContent = hover.count > 1 ? `and ${hover.count - 1} more here. Click to read` : "Click to read";
+    card.hidden = false;
+    place(hover.x, hover.y);
+  });
+  // The pointer may rest on one object for a long time: keep "last report" honest.
+  setInterval(() => {
+    const hover = bus.latest("fleet:hover");
+    if (hover && !card.hidden) fill(hover.item);
+  }, 1000);
+}

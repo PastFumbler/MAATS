@@ -1,0 +1,66 @@
+"""Shared fixtures. Every test runs against a temporary data folder, never the real one."""
+
+import asyncio
+import json
+
+import pytest
+
+from engine.app import Engine
+
+TOKEN = "test-token"
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path, monkeypatch):
+    """The data folder (MAATS_HOME) for this test."""
+    folder = tmp_path / "home"
+    (folder / "packs").mkdir(parents=True)
+    monkeypatch.setenv("MAATS_HOME", str(folder))
+    return folder
+
+
+@pytest.fixture
+def dist(tmp_path):
+    """A stand-in for window/dist with a page and one script."""
+    folder = tmp_path / "dist"
+    folder.mkdir()
+    (folder / "index.html").write_text("<!doctype html><title>MAATS</title>", encoding="utf-8")
+    (folder / "app.js").write_text("console.log('maats')", encoding="utf-8")
+    return folder
+
+
+@pytest.fixture
+def start(aiohttp_client, dist):
+    """Start an engine and return a client for it; signed in unless told otherwise."""
+    async def start_engine(source="none", seed=1, signed_in=True, dist=dist):
+        engine = Engine(token=TOKEN, source=source, seed=seed, dist=dist)
+        client = await aiohttp_client(engine.build_app())
+        client.engine = engine  # for the tests that look inside
+        if signed_in:
+            await client.get(f"/?token={TOKEN}")
+        return client
+    return start_engine
+
+
+def layers(**on):
+    """The layers object of the contract: every switch off but the ones named."""
+    return {"ships": False, "planes": False, "cameras": False, "weather": False, "news": False,
+            "markets": False, **on}
+
+
+ALL_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric", "sound": True,
+                "cameras_on": [], "cameras_off": [], "news_off": []}
+
+
+async def open_ws(client):
+    """The websocket, opened the way the engine's own page would."""
+    return await client.ws_connect("/ws", headers={"Origin": f"http://127.0.0.1:{client.port}"})
+
+
+async def next_message(ws, kind, timeout=5.0):
+    """The next websocket message of one kind, skipping the others."""
+    async with asyncio.timeout(timeout):
+        while True:
+            message = json.loads(await ws.receive_str())
+            if message["t"] == kind:
+                return message

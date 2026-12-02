@@ -1,0 +1,29 @@
+{
+  "attribution": {
+    "digitraffic": "Open Waters AIS (https://openwaters.io/ais/). Source: Fintraffic / digitraffic.fi, license CC 4.0 BY"
+  },
+  "geometry": {
+    "coordinates": [[24.75, 59.5], [24.8, 59.7], [24.85, 59.9], [24.9, 60.04]],
+    "type": "LineString"
+  },
+  "id": 230990010,
+  "properties": {
+    "breaks": [],
+    "cog": [5.0, 7.6, 6.1, 352.0],
+    "from": "2029-12-31T12:00:00Z",
+    "heading": [5, 6, 6, null],
+    "interval": 2,
+    "mmsi": 230990010,
+    "name": "SAMPLE FERRY",
+    "nav_status": [0, 0, 0, 0],
+    "points": 4,
+    "simplified": true,
+    "sog": [22.2, 22.3, 21.9, 22.5],
+    "times": ["2030-01-01T10:30:00Z", "2030-01-01T11:00:00Z", "2030-01-01T11:30:00Z",
+              "2030-01-01T11:59:00Z"],
+    "to": "2030-01-01T12:00:00Z",
+    "tolerance_m": 908.2,
+    "truncated": false
+  },
+  "type": "Feature"
+}

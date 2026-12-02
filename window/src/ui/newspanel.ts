@@ -1,0 +1,555 @@
+// The News tab of the docked panel: the list (newest first, with filters, and
+// above it the few most serious items that are on the map), and one item at a
+// time (with the other items of its spot on the map, if any).
+//
+// What is shown of a press story is its headline, its publisher, its age and a
+// button that has the ENGINE open the article in the PC's browser. Never its
+// text: no publisher permits that, the engine does not keep it, and should one
+// ever arrive it is dropped on the way in (cleanItem in newslogic.ts). Official
+// alerts and MAATS's own chokepoint figures are shown in full, with the credit
+// their source asks for.
+//
+// Everything a feed sent is put on the page as plain text (textContent), and
+// nothing of it is ever an address this window goes to: the window holds no
+// article address at all. The only links are a credit's home page and the oil
+// price's source, and only when they are https.
+
+import { api } from "../api";
+import { bus } from "../bus";
+import { engineNow } from "../clock";
+import {
+  cleanItem, cleanOil, cleanPins, cleanRows, countTags, dayWords, filterRows, isNewsId, kindWords, matesOf, newsAge,
+  oilWords, placeWords, SEVERITY_WORDS, tagButtons, TAG_LABELS, topRows,
+} from "../newslogic";
+import { NEWS_TAGS } from "../protocol";
+import type { NewsItem, NewsList, NewsRow, NewsTag, Oil } from "../protocol";
+import { latitude, longitude } from "./format";
+import { byId, el, icon } from "./kit";
+import { dockDo, dockNow, newsInFront, onDock } from "./newstabs";
+import { setTip } from "./tooltip";
+
+/** After a list that could not be read, or was read before the engine had the layer on. */
+const RETRY_MS = 4000;
+/** The ages on show are written again this often. */
+const AGES_EVERY_MS = 20 * 1000;
+/** How long "Opened in your browser" stays. */
+const OPENED_SHOWN_MS = 6000;
+
+const GONE = "This item is no longer in the news.";
+const NO_ANSWER = "The engine did not answer.";
+
+/** A short word for what an item is, where it is not a publisher's headline. */
+function kindChip(row: Pick<NewsRow, "kind" | "severity">): string {
+  return row.kind === "press" ? "" : row.kind === "chokepoint" ? "Traffic count" : kindWords(row);
+}
+
+/** A link that opens outside the window: target=_blank is handed to the PC's own browser. */
+function outsideLink(words: string, address: string): HTMLAnchorElement {
+  const link = el("a", "", words);
+  link.href = address;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  return link;
+}
+
+/** The sign of a circle on the map, in the colour of its severity (see styles.css). */
+function pinSign(severity: number): SVGSVGElement {
+  const sign = icon("ping");
+  sign.classList.add("news-pin");
+  sign.removeAttribute("aria-hidden");
+  sign.setAttribute("role", "img");
+  sign.setAttribute("aria-label", `On the map: ${(SEVERITY_WORDS[severity] ?? SEVERITY_WORDS[1]).toLowerCase()}`);
+  return sign;
+}
+
+function sourceWords(row: Pick<NewsRow, "source" | "also">): string {
+  return row.also.length ? `${row.source}, also in ${row.also.join(", ")}` : row.source;
+}
+
+function ageSpan(published: number): HTMLElement {
+  const age = el("span", "news-age", newsAge(engineNow() - published));
+  age.dataset.published = String(published);
+  return age;
+}
+
+function tagChips(row: Pick<NewsRow, "kind" | "tags" | "severity">): HTMLElement {
+  const chips = el("span", "news-tags");
+  if (kindChip(row)) chips.append(el("span", "news-tag is-kind", kindChip(row)));
+  for (const tag of row.tags) chips.append(el("span", "news-tag", TAG_LABELS[tag]));
+  return chips;
+}
+
+export function initNewsPanel(): void {
+  const oilLine = byId("newspanel-oil");
+  const listView = byId("newspanel-listview");
+  const filters = byId("newspanel-filters");
+  const onMap = byId<HTMLButtonElement>("newspanel-onmap");
+  const empty = byId("newspanel-empty");
+  const list = byId("newspanel-list");
+  const itemView = byId("newspanel-item");
+  const back = byId<HTMLButtonElement>("newsitem-back");
+  const body = byId("newsitem-body");
+  const notice = byId("newsitem-notice");
+  const kindLine = byId("newsitem-kind");
+  const title = byId("newsitem-title");
+  const meta = byId("newsitem-meta");
+  const place = byId("newsitem-place");
+  const text = byId("newsitem-text");
+  const open = byId<HTMLButtonElement>("newsitem-open");
+  const openText = byId("newsitem-open-text");
+  const note = byId("newsitem-note");
+  const also = byId("newsitem-also");
+  const credit = byId("newsitem-credit");
+
+  // ---------------------------------------------------------------- the list
+
+  let rows: NewsRow[] = [];
+  let tags: NewsList["tags"] = [];
+  let listOil: Oil | null = null;
+  /** A list has been read since the layer was switched on. */
+  let loaded = false;
+  let failed = false;
+  /** The `rev` the list on show was read for. */
+  let heldRev = -1;
+  let asking = false;
+  let retryTimer = 0;
+  /** Goes up when the layer goes off: answers still on their way are dropped. */
+  let turn = 0;
+  let tag: NewsTag | "" = "";
+  let onMapOnly = false;
+  /** What the filters, the list and the oil line say right now: each is rebuilt only when that changes. */
+  let filtersKey = "", listKey = "", oilKey = "";
+
+  const wantedRev = (): number => bus.latest("news")?.rev ?? 0;
+
+  /** Reads the list when the News tab is in front and what it shows is not the engine's latest. */
+  async function readList(): Promise<void> {
+    if (asking || !newsInFront() || (loaded && heldRev === wantedRev())) return;
+    clearTimeout(retryTimer);
+    asking = true;
+    const mine = turn, rev = wantedRev();
+    let again = false;
+    let answer: NewsList | undefined;
+    let refused = false;
+    try {
+      answer = await api.getNews();
+    } catch (error) {
+      console.warn("could not read the news", error);
+      refused = true;
+    }
+    asking = false;
+    // The layer went off (and perhaps on again) while the engine was thinking: that answer is of no use.
+    if (mine !== turn) return void readList();
+    if (refused) {
+      failed = true;
+      again = true;
+    } else {
+      failed = false;
+      if (answer?.on === true) {
+        rows = cleanRows(answer.items);
+        tags = Array.isArray(answer.tags) ? answer.tags : countTags(rows);
+        listOil = cleanOil(answer.oil);
+        loaded = true;
+        heldRev = rev;
+      } else {
+        // The switch was flipped a moment ago and the engine has not caught up: ask once more soon.
+        again = true;
+      }
+    }
+    showOil();
+    showList();
+    checkItemHeld();
+    // The engine's "news" message came in while this question was under way (the
+    // question had overtaken the switch): the engine has caught up, so ask at
+    // once and do not leave "Fetching the news" standing for four seconds.
+    if (again && !refused && rev !== wantedRev()) void readList();
+    else if (again) retryTimer = window.setTimeout(() => void readList(), RETRY_MS);
+    // Something changed while this was under way.
+    else if (heldRev !== wantedRev()) void readList();
+  }
+
+  function showFilters(): void {
+    const counted = tagButtons(tags);
+    if (tag !== "" && !counted.some(([id]) => id === tag)) tag = "";
+    const key = JSON.stringify([counted, tag]);
+    if (filtersKey !== key) {
+      filtersKey = key;
+      const focused = document.activeElement instanceof HTMLElement && filters.contains(document.activeElement)
+        ? document.activeElement.dataset.tag : undefined;
+      const button = (id: string, label: string, n: number | null): HTMLButtonElement => {
+        const made = el("button", "news-filter");
+        made.type = "button";
+        made.dataset.tag = id;
+        made.setAttribute("aria-pressed", String(id === tag));
+        made.append(el("span", "", label));
+        if (n !== null) made.append(" ", el("span", "news-filter-count", String(n)));
+        return made;
+      };
+      filters.replaceChildren(button("", "All", null), ...counted.map(([id, label, n]) => button(id, label, n)));
+      if (focused !== undefined) filters.querySelector<HTMLElement>(`[data-tag="${focused}"]`)?.focus();
+    }
+    onMap.setAttribute("aria-pressed", String(onMapOnly));
+  }
+
+  function rowOf(row: NewsRow): HTMLLIElement {
+    const line = el("li");
+    const choose = el("button", "news-row");
+    choose.type = "button";
+    choose.dataset.news = row.id;
+    choose.dataset.kind = row.kind;
+    choose.dataset.severity = String(row.severity);
+    choose.dataset.onmap = String(row.ping);
+    choose.append(el("span", "news-title", row.title));
+    if (row.ping) choose.append(pinSign(row.severity));
+    const facts = el("span", "news-facts");
+    // The topics follow the publisher and the age on the same line where there is room.
+    facts.append(el("span", "news-source", sourceWords(row)), ageSpan(row.published), tagChips(row));
+    choose.append(facts);
+    line.append(choose);
+    return line;
+  }
+
+  /**
+   * The block above the list: the most serious items on the map, whatever
+   * their age. It is the list's first entry and scrolls away with it. Its
+   * buttons are not rows of the list (class and data attribute differ): every
+   * item in it stands in the newest-first list below as well.
+   */
+  function topOf(top: NewsRow[]): HTMLLIElement {
+    const block = el("li", "news-top");
+    block.append(el("p", "news-top-label", "Most serious on the map"));
+    for (const row of top) {
+      const choose = el("button", "news-top-row");
+      choose.type = "button";
+      choose.dataset.top = row.id;
+      choose.dataset.severity = String(row.severity);
+      choose.append(pinSign(row.severity), el("span", "news-top-title", row.title), ageSpan(row.published));
+      block.append(choose);
+    }
+    return block;
+  }
+
+  function showList(): void {
+    showFilters();
+    const shown = filterRows(rows, tag, onMapOnly);
+    // Only over the whole list: a filtered list is already short.
+    const top = tag === "" && !onMapOnly ? topRows(rows) : [];
+    // Rebuilt only when what it says has changed: the keyboard's place in it survives a new list.
+    const key = JSON.stringify([top.map((row) => [row.id, row.title, row.severity, row.published]), shown]);
+    if (listKey !== key) {
+      listKey = key;
+      const active = document.activeElement instanceof HTMLElement && list.contains(document.activeElement)
+        ? document.activeElement : null;
+      const focused = active?.dataset.news, focusedTop = active?.dataset.top;
+      list.replaceChildren(...(top.length ? [topOf(top)] : []), ...shown.map(rowOf));
+      if (focused) focusRow(focused);
+      else if (focusedTop && isNewsId(focusedTop)) {
+        list.querySelector<HTMLElement>(`[data-top="${focusedTop}"]`)?.focus({ preventScroll: true });
+      }
+    }
+    list.hidden = shown.length === 0;
+    empty.hidden = !list.hidden;
+    const fetching = bus.latest("state")?.sources
+      .some((source) => source.kind === "news" && source.state === "connecting") ?? false;
+    let words = "Nothing matches these filters";
+    if (!loaded) words = failed ? "The engine did not answer. Trying again" : "Fetching the news";
+    else if (rows.length === 0) words = fetching ? "Fetching the news" : "No news at the moment";
+    if (empty.textContent !== words) empty.textContent = words;
+  }
+
+  function focusRow(id: string): void {
+    if (!isNewsId(id)) return;
+    list.querySelector<HTMLElement>(`[data-news="${id}"]`)?.focus({ preventScroll: false });
+  }
+
+  /** The Brent price in the header: always with its date, and whose figure it is. */
+  function showOil(): void {
+    // The engine sends the figure with every change; the list's own is only for before the first message.
+    const brief = bus.latest("news");
+    const oil = !dockNow().layerOn ? null : brief && brief.rev > 0 ? cleanOil(brief.oil) : listOil;
+    const key = JSON.stringify(oil);
+    if (oilKey === key) return;
+    oilKey = key;
+    oilLine.hidden = oil === null;
+    if (oil === null) {
+      oilLine.replaceChildren();
+      return;
+    }
+    const said = oilWords(oil);
+    const parts: HTMLElement[] = [el("span", "oil-line", said.line)];
+    if (said.change) {
+      const change = el("span", "oil-change", said.change);
+      change.dataset.direction = said.direction;
+      parts.push(change);
+    }
+    if (oil.credit) {
+      const who = el("span", "oil-credit");
+      who.append(oil.link ? outsideLink(oil.credit, oil.link) : oil.credit);
+      parts.push(who);
+    }
+    oilLine.replaceChildren(...parts);
+    setTip(oilLine, `${oil.credit ? `${oil.credit}. ` : ""}The official daily price of Brent crude oil for `
+      + `${dayWords(oil.date, true)}. It is published about a week late`
+      + `${said.change ? `; "${said.change}" is against the figure before it` : ""}.`);
+  }
+
+  // ---------------------------------------------------------------- one item
+
+  /** The item on show, or null while the list is. */
+  let shownId: string | null = null;
+  /** Goes up whenever another item is shown: late answers of an earlier one are dropped. */
+  let itemTurn = 0;
+  let noticeTimer = 0;
+  /** The notice on show says that the item is gone (and may be taken back if it returns). */
+  let saidGone = false;
+
+  function showNotice(words: string, alarm = false, lastsMs = 0): void {
+    clearTimeout(noticeTimer);
+    saidGone = words === GONE;
+    if (notice.textContent !== words) notice.textContent = words;
+    notice.hidden = words === "";
+    notice.classList.toggle("is-alarm", alarm);
+    if (lastsMs) noticeTimer = window.setTimeout(() => showNotice(""), lastsMs);
+  }
+
+  /** Fills the item view from a row (the engine's answer is still on its way) or from the full item. */
+  function fillItem(item: NewsRow | NewsItem): void {
+    const full = "credit" in item ? item : null;
+    itemView.dataset.news = item.id;
+    itemView.dataset.kind = item.kind;
+    itemView.dataset.severity = String(item.severity);
+
+    const kindParts: (Node | string)[] = [];
+    if (item.ping) kindParts.push(pinSign(item.severity));
+    kindParts.push(item.ping
+      ? `${kindWords(item)}, ${(SEVERITY_WORDS[item.severity] ?? "").toLowerCase()}`
+      : kindWords(item));
+    kindLine.replaceChildren(...kindParts);
+    title.textContent = item.title;
+    meta.replaceChildren(el("span", "news-source", sourceWords(item)), ageSpan(item.published), tagChips(item));
+
+    const where = placeWords(item);
+    place.hidden = where === "";
+    if (where && item.lat !== null && item.lon !== null) {
+      place.replaceChildren(el("span", "", where), el("br"),
+        el("span", "", `${latitude(item.lat)}, ${longitude(item.lon)}`
+          + (item.ping ? "" : ". No circle on the map: it is not a disruption")));
+    }
+
+    // A press story has no text here, ever: only its headline is MAATS's to show.
+    const words = full && item.kind !== "press" ? full.text ?? "" : "";
+    text.textContent = words;
+    text.hidden = words === "";
+
+    open.hidden = item.link_site === null;
+    openText.textContent = item.link_site === null ? "" : `Open at ${item.link_site}`;
+    note.hidden = item.kind !== "press";
+
+    const lines: HTMLElement[] = [];
+    if (full) {
+      const who = el("span");
+      who.append(full.credit_link ? outsideLink(full.credit, full.credit_link) : full.credit);
+      lines.push(who);
+    }
+    if (item.kind === "chokepoint" && item.data_date) {
+      lines.push(el("span", "", `Data to ${dayWords(item.data_date, true)}`));
+    }
+    credit.replaceChildren(...lines);
+    credit.hidden = lines.length === 0;
+  }
+
+  /** What stands in the item view before anything is known of the item. */
+  function blankItem(id: string): void {
+    itemView.dataset.news = id;
+    delete itemView.dataset.kind;
+    delete itemView.dataset.severity;
+    kindLine.replaceChildren("News");
+    title.textContent = "";
+    meta.replaceChildren();
+    for (const part of [place, text, open, note, credit]) part.hidden = true;
+  }
+
+  /** The ids of the circle the item on show was opened from (itself among them), kept while one walks through them. */
+  let spotGroup: string[] = [];
+
+  /** "Also at this spot": the other items of the circle, each a button. A circle may stand for several. */
+  function showMates(id: string): void {
+    const selection = bus.latest("news:select");
+    if (selection && selection.id === id && selection.mates) spotGroup = [id, ...selection.mates];
+    else if (!spotGroup.includes(id)) spotGroup = [];
+    const mates = matesOf(cleanPins(bus.latest("news")?.pins), id, spotGroup);
+    also.hidden = mates.length === 0;
+    // Nothing at all stands here for an item alone on its spot: not even the heading.
+    if (mates.length === 0) {
+      also.replaceChildren();
+      return;
+    }
+    const alsoList = el("ul");
+    alsoList.id = "newsitem-also-list";
+    alsoList.append(...mates.map((pin) => {
+      const line = el("li");
+      const choose = el("button", "news-mate");
+      choose.type = "button";
+      choose.dataset.mate = pin[0];
+      choose.dataset.severity = String(pin[3]);
+      choose.append(pinSign(pin[3]), el("span", "", pin[5]));
+      line.append(choose);
+      return line;
+    }));
+    also.replaceChildren(el("p", "section-label", "Also at this spot on the map"), alsoList);
+  }
+
+  function showItem(id: string): void {
+    const mine = ++itemTurn;
+    shownId = id;
+    showNotice("");
+    open.disabled = false;
+    body.scrollTop = 0;
+    // The row is shown at once; a circle's own title when the list has not been read yet.
+    const row = rows.find((one) => one.id === id);
+    const pin = bus.latest("news")?.pins.find((one) => Array.isArray(one) && one[0] === id);
+    if (row) fillItem(row);
+    else {
+      blankItem(id);
+      if (pin && typeof pin[5] === "string") title.textContent = pin[5];
+    }
+    showMates(id);
+    // Read once, when the item is chosen.
+    api.getNewsItem(id).then(
+      (answer) => {
+        if (mine !== itemTurn) return;
+        const item = cleanItem(answer);
+        if (item && item.id === id) fillItem(item);
+        else showNotice(NO_ANSWER, true);
+      },
+      (error) => {
+        if (mine !== itemTurn) return;
+        // api.ts reports a refusal as "... answered <status>".
+        const gone = error instanceof Error && error.message.endsWith(" 404");
+        showNotice(gone ? GONE : `${NO_ANSWER} Go back to the list and choose it again.`, !gone);
+      },
+    );
+  }
+
+  /** A new list is in: an item on show that is no longer in it says so, and stays readable. */
+  function checkItemHeld(): void {
+    if (shownId === null || !loaded) return;
+    const held = rows.some((row) => row.id === shownId);
+    if (!held && !saidGone) showNotice(GONE);
+    else if (held && saidGone) showNotice("");
+  }
+
+  /** Asks the engine to open the item's page. Only the id is sent; the window goes nowhere. */
+  function openPage(): void {
+    const id = shownId, mine = itemTurn;
+    if (id === null) return;
+    open.disabled = true;
+    api.openNews(id).then(
+      () => { if (mine === itemTurn) showNotice("Opened in your browser.", false, OPENED_SHOWN_MS); },
+      (error) => {
+        if (mine !== itemTurn) return;
+        const status = error instanceof Error ? error.message.slice(-4) : "";
+        showNotice(status === " 404" ? GONE : status === " 500" ? "The browser could not be opened." : NO_ANSWER,
+          status !== " 404");
+      },
+    ).finally(() => { if (mine === itemTurn) open.disabled = false; });
+  }
+
+  // ---------------------------------------------------------------- what moves it
+
+  function arrange(now = dockNow()): void {
+    itemView.hidden = now.item === null;
+    listView.hidden = now.item !== null;
+  }
+
+  onDock((now, before) => {
+    if (!now.layerOn && before.layerOn) {
+      // The layer went off: nothing of the news is kept on the page.
+      turn++;
+      itemTurn++;
+      clearTimeout(retryTimer);
+      rows = [];
+      tags = [];
+      listOil = null;
+      loaded = failed = false;
+      heldRev = -1;
+      tag = "";
+      onMapOnly = false;
+      shownId = null;
+      spotGroup = [];
+      also.hidden = true;
+      also.replaceChildren();
+      blankItem("");
+      showNotice("");
+      showOil();
+      showList();
+    }
+    arrange(now);
+    if (now.item !== before.item) {
+      if (now.item !== null) showItem(now.item);
+      else {
+        itemTurn++;
+        const left = shownId;
+        shownId = null;
+        showNotice("");
+        // Back in the list, the keyboard stands on the row it came from.
+        if (left && newsInFront() && itemView.contains(document.activeElement)) focusRow(left);
+      }
+    }
+    void readList();
+  });
+
+  // A new figure or a new count never changes the tab or closes an item: it only
+  // has the list read again when the News tab is the one in front.
+  bus.on("news", () => {
+    showOil();
+    void readList();
+  });
+  // "Fetching the news" depends on whether sources are still on their first answer.
+  bus.on("state", () => { if (dockNow().layerOn && newsInFront()) showList(); });
+
+  also.addEventListener("click", (event) => {
+    const id = event.target instanceof Element
+      ? event.target.closest<HTMLElement>("[data-mate]")?.dataset.mate : undefined;
+    if (!id || !isNewsId(id)) return;
+    // The circle's company goes along, so that one can walk through all of them.
+    bus.emit("news:select", { id, from: "map", mates: spotGroup.filter((one) => one !== id) });
+    body.focus({ preventScroll: true });
+  });
+  list.addEventListener("click", (event) => {
+    const chosen = event.target instanceof Element
+      ? event.target.closest<HTMLElement>("[data-news], [data-top]") : null;
+    const id = chosen?.dataset.news ?? chosen?.dataset.top;
+    if (!id || !isNewsId(id)) return;
+    bus.emit("news:select", { id, from: "list" });
+    back.focus({ preventScroll: true });
+  });
+  filters.addEventListener("click", (event) => {
+    const chosen = event.target instanceof Element
+      ? event.target.closest<HTMLElement>("[data-tag]")?.dataset.tag : undefined;
+    if (chosen === undefined) return;
+    tag = (NEWS_TAGS as readonly string[]).includes(chosen) ? chosen as NewsTag : "";
+    showList();
+    list.scrollTop = 0;
+  });
+  onMap.addEventListener("click", () => {
+    onMapOnly = !onMapOnly;
+    showList();
+    list.scrollTop = 0;
+  });
+  back.addEventListener("click", () => bus.emit("news:select", null));
+  open.addEventListener("click", openPage);
+  byId("newspanel-close").addEventListener("click", () => dockDo({ type: "close" }));
+
+  window.setInterval(() => {
+    if (!newsInFront()) return;
+    for (const age of byId("newspanel").querySelectorAll<HTMLElement>(".news-age")) {
+      const words = newsAge(engineNow() - Number(age.dataset.published));
+      if (age.textContent !== words) age.textContent = words;
+    }
+  }, AGES_EVERY_MS);
+
+  arrange();
+  showOil();
+  showList();
+}

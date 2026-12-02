@@ -1,0 +1,38 @@
+// Wires the window together. Nothing is shown and no layer is on until the
+// user asks: the map opens empty and the fleet waits for reports.
+
+import type { Map as MapLibreMap } from "maplibre-gl";
+
+import { bus } from "./bus";
+import { Cameras } from "./cameras";
+import { Fleet } from "./fleet";
+import { startMap } from "./map";
+import { startNet } from "./net";
+import { News } from "./news";
+import { initUi } from "./ui/index";
+import { marketsProbe } from "./ui/ribbon";
+
+declare global {
+  interface Window {
+    /** For tests and the console. `ready` resolves when the first map style has loaded. */
+    __maats: {
+      map: MapLibreMap; fleet: Fleet; cameras: Cameras; news: News; bus: typeof bus; ready: Promise<void>;
+      /** The ribbon: the figures held, and whether its ticker is moving right now. */
+      markets: typeof marketsProbe;
+    };
+  }
+}
+
+initUi();
+
+const { map, ready, stateTried } = startMap();
+const fleet = new Fleet(map);
+// The news circles and the cameras are drawn in the fleet's overlay, underneath
+// it: the circles lowest, so that a camera, a ship or a plane wins the pointer.
+const news = new News(map, () => fleet.following);
+fleet.addUnderlay(news);
+const cameras = new Cameras(map);
+fleet.addUnderlay(cameras);
+void startNet(fleet).then(stateTried);
+
+window.__maats = { map, fleet, cameras, news, bus, ready, markets: marketsProbe };

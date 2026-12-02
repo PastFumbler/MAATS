@@ -1,0 +1,28 @@
+{
+  "ac": [
+    {
+      "hex": "000b01", "type": "adsb_icao", "flight": "TEST11  ", "r": "XX-0011", "t": "K35R",
+      "dbFlags": 1, "desc": "BOEING KC-135R Stratotanker", "alt_baro": 27000, "gs": 410.0,
+      "track": 45.0, "squawk": "3301", "emergency": "none", "category": "A5",
+      "lat": -12.5, "lon": 130.9, "nic": 8, "rc": 186, "seen_pos": 2.0,
+      "alert": 0, "spi": 0, "mlat": [], "tisb": [], "messages": 800, "seen": 0.5, "rssi": -20.0
+    },
+    {
+      "hex": "000b02", "type": "adsb_icao", "r": "XX-0012", "t": "ZZZZ", "dbFlags": 1,
+      "alt_baro": 5000, "gs": 140.0, "track": 300.0, "category": "A1",
+      "lat": 35.0, "lon": -106.0, "nic": 8, "rc": 186, "seen_pos": 9.0,
+      "alert": 0, "spi": 0, "mlat": [], "tisb": [], "messages": 60, "seen": 4.0, "rssi": -28.0
+    },
+    {
+      "hex": "000b03", "type": "mode_s", "flight": "TEST13  ", "t": "H60", "dbFlags": 1,
+      "alt_baro": 1200, "squawk": "4000",
+      "lastPosition": {"lat": 51.0, "lon": 7.0, "nic": 8, "rc": 186, "seen_pos": 412.0},
+      "alert": 0, "spi": 0, "mlat": [], "tisb": [], "messages": 15, "seen": 30.0, "rssi": -33.0
+    }
+  ],
+  "msg": "No error",
+  "now": 1800000000000,
+  "total": 3,
+  "ctime": 1800000000000,
+  "ptime": 0
+}

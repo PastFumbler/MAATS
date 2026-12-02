@@ -1,0 +1,369 @@
+<!doctype html>
+<!-- The page skeleton. The element ids #map, #toolbar-left, #toolbar-right, #strip-top,
+     #strip-bottom, #markets (the ribbon of market figures, directly above the bottom strip),
+     #credits-panel, #hover-card and #details are fixed by docs/ARCHITECTURE.md.
+     #details has two forms: a ship or plane (.form-object) or a camera (.form-camera),
+     and, while the News layer is on, two tabs: those details, or the news (.tab-news).
+     Everything here is static; src/ui/*.ts fills in the live parts. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Planitir - MAATS</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- No icon file: without this the browser would ask the engine for /favicon.ico. -->
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <!-- Icons, drawn for Planitir - MAATS. Used everywhere as <svg class="icon"><use href="#i-name"/></svg>. -->
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-ship" viewBox="0 0 24 24"><path d="M2.5 15h19l-2.6 4.5H5.1zM7 15v-4h7.5v4M10 11V7h3v4M17.5 15v-2.5"/></symbol>
+    <symbol id="i-plane" viewBox="0 0 24 24"><path d="M12 2.5c.8 0 1.3 1 1.3 2.4V9l7.2 4.6v1.9l-7.2-2.2v4.6l2.2 1.7v1.4L12 20l-3.5 1v-1.4l2.2-1.7v-4.6l-7.2 2.2v-1.9L10.7 9V4.9c0-1.4.5-2.4 1.3-2.4z"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.5 8.5h3.2L8.3 6h7.4l1.6 2.5h3.2v10h-17z"/><circle cx="12" cy="13.3" r="3.3"/></symbol>
+    <symbol id="i-weather" viewBox="0 0 24 24"><path d="M8 19h8.7a3.4 3.4 0 0 0 .5-6.76A4.9 4.9 0 0 0 7.9 11.3 3.9 3.9 0 0 0 8 19zM5.3 9.2a3.4 3.4 0 0 1 5.6-3M7.6 2.8v1.3M3.2 4.6l.9.9M1.9 9h1.3M12.2 4.7l-.8.8"/></symbol>
+    <!-- Points up: weather.ts turns it to where the wind is going. -->
+    <symbol id="i-wind" viewBox="0 0 24 24"><path d="M12 20.5V4M6.5 9.5L12 4l5.5 5.5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M13.5 4.5h6v6M19.5 4.5L11 13M17 14v5.5H4.5V7H10"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M19.5 12h-15M10 6.5L4.5 12l5.5 5.5"/></symbol>
+    <symbol id="i-news" viewBox="0 0 24 24"><path d="M4.5 5h12v14h-10a2 2 0 0 1-2-2zM16.5 9.5h3V17a2 2 0 0 1-2 2h-1M7.5 9h6M7.5 12.5h6M7.5 16h3.5"/></symbol>
+    <!-- The same sign as a news circle on the map: a dot with its ring. -->
+    <symbol id="i-ping" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="8.5"/></symbol>
+    <!-- A price going its way: the Markets switch and the ribbon's own sign. -->
+    <symbol id="i-markets" viewBox="0 0 24 24"><path d="M3.5 19.5h17M4.5 15.5l4.5-5 3.5 3 6.5-8M15 5.5h4v4"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.5L21.5 20h-19zM12 10v5M12 17.3v.4"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M9.5 14.5l5-5M8 11l-2.5 2.5a3.54 3.54 0 0 0 5 5L13 16M16 13l2.5-2.5a3.54 3.54 0 0 0-5-5L11 8"/></symbol>
+    <!-- Source lights: five different shapes, so the state never depends on colour alone. -->
+    <symbol id="i-state-stale" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 6a6 6 0 0 1 0 12z" fill="currentColor"/></symbol>
+    <symbol id="i-state-off" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/></symbol>
+    <symbol id="i-state-connecting" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" stroke-dasharray="3.1 3.2"/></symbol>
+    <symbol id="i-state-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/><circle cx="12" cy="12" r="9.5" opacity=".45"/></symbol>
+    <symbol id="i-state-error" viewBox="0 0 24 24"><path d="M12 4l9 16H3z" fill="currentColor"/></symbol>
+  </svg>
+
+  <header id="strip-top" data-tip-side="down">
+    <!-- The app's name is "Planitir - MAATS": PLANITIR, with MAATS under it, in the toolbar's width. -->
+    <h1 class="wordmark" aria-label="Planitir - MAATS"><span class="wordmark-main">Planitir</span><span class="wordmark-sub">MAATS</span></h1>
+    <div class="readout" data-layer="ships">
+      <svg class="icon" aria-hidden="true"><use href="#i-ship"/></svg>
+      <span class="readout-name">Ships</span>
+      <output data-count="ships" data-tip="Ships loaded so far: a sample of the world, and every ship of the places you looked at closely in the last ten minutes">&ndash;</output><span class="unit">known</span>
+      <output data-count="shipsInView">&ndash;</output><span class="unit">in view</span>
+    </div>
+    <div class="readout" data-layer="planes">
+      <svg class="icon" aria-hidden="true"><use href="#i-plane"/></svg>
+      <span class="readout-name">Planes</span>
+      <output data-count="planes" data-tip="Planes loaded: those in and around the view, and military planes world-wide">&ndash;</output><span class="unit">known</span>
+      <output data-count="planesInView">&ndash;</output><span class="unit">in view</span>
+    </div>
+    <!-- The latest arrival or departure; topstrip.ts fills it in. -->
+    <p id="news" role="status" hidden>
+      <span class="unit">Latest</span><time id="news-time"></time><span id="news-text"></span>
+    </p>
+    <!-- The weather of the area in view; ui/weather.ts fills it in. -->
+    <div class="readout" id="weather" data-layer="weather">
+      <svg class="icon" aria-hidden="true"><use href="#i-weather"/></svg>
+      <span class="readout-name">Weather</span>
+      <output id="weather-temp">&ndash;</output>
+      <span id="weather-wind" hidden>
+        <svg class="icon" id="weather-arrow" aria-hidden="true"><use href="#i-wind"/></svg>
+        <output id="weather-speed"></output>
+      </span>
+      <span id="weather-text" hidden></span>
+      <span class="unit" id="weather-scope" hidden></span>
+    </div>
+    <div class="clock">
+      <span class="unit">UTC</span><time id="clock-utc"></time>
+      <span class="unit">Local</span><time id="clock-local"></time>
+    </div>
+  </header>
+
+  <nav id="toolbar-left" class="toolbar" aria-label="What to show" data-tip-side="right">
+    <h2 class="section-label">Show</h2>
+    <button type="button" class="tool" data-layer="ships" aria-pressed="false"
+            aria-keyshortcuts="S" data-tip="Show or hide ships" data-keys="S">
+      <svg class="icon" aria-hidden="true"><use href="#i-ship"/></svg>
+      <span class="tool-label">Ships</span>
+      <span class="tool-value">off</span>
+    </button>
+    <button type="button" class="tool" data-layer="planes" aria-pressed="false"
+            aria-keyshortcuts="P" data-tip="Show or hide planes" data-keys="P">
+      <svg class="icon" aria-hidden="true"><use href="#i-plane"/></svg>
+      <span class="tool-label">Planes</span>
+      <span class="tool-value">off</span>
+    </button>
+    <button type="button" class="tool" data-layer="cameras" aria-pressed="false"
+            aria-keyshortcuts="C" data-tip="Show or hide cameras (they appear when you zoom in)" data-keys="C">
+      <svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>
+      <span class="tool-label">Cameras</span>
+      <span class="tool-value">off</span>
+    </button>
+    <button type="button" class="tool" data-layer="weather" aria-pressed="false"
+            aria-keyshortcuts="W" data-tip="Show or hide the weather of the area in view, in the top strip" data-keys="W">
+      <svg class="icon" aria-hidden="true"><use href="#i-weather"/></svg>
+      <span class="tool-label">Weather</span>
+      <span class="tool-value">off</span>
+    </button>
+    <button type="button" class="tool" data-layer="news" aria-pressed="false"
+            aria-keyshortcuts="N" data-tip="Show or hide news that affects cargo" data-keys="N">
+      <svg class="icon" aria-hidden="true"><use href="#i-news"/></svg>
+      <span class="tool-label">News</span>
+      <span class="tool-value">off</span>
+    </button>
+    <button type="button" class="tool" data-layer="markets" aria-pressed="false"
+            aria-keyshortcuts="M" data-tip="Show or hide oil prices and the dollar, in a ribbon at the bottom" data-keys="M">
+      <svg class="icon" aria-hidden="true"><use href="#i-markets"/></svg>
+      <span class="tool-label">Markets</span>
+      <span class="tool-value">off</span>
+    </button>
+    <p class="later" tabindex="0"
+       data-tip="Not built yet: switches of their own for military aircraft, emergencies, ports and airports.">4 more later</p>
+  </nav>
+
+  <main id="map" aria-label="Map"></main>
+
+  <!-- Shown over the empty map until a layer is switched on. -->
+  <p id="start-hint" hidden>
+    Nothing is shown yet. Switch on <b>Ships</b>, <b>Planes</b>, <b>Cameras</b>, <b>Weather</b>, <b>News</b>
+    or <b>Markets</b> on the left, or press <kbd>S</kbd>, <kbd>P</kbd>, <kbd>C</kbd>, <kbd>W</kbd>, <kbd>N</kbd>
+    or <kbd>M</kbd>.
+  </p>
+
+  <!-- What the running sources have to say (a hint, or why one failed); bottomstrip.ts fills it. -->
+  <div id="source-notes" role="status" hidden></div>
+
+  <!-- At the right edge of the map while the News layer is on and the panel is put away: brings the news back. -->
+  <button type="button" id="dock-handle" hidden>
+    <svg class="icon" aria-hidden="true"><use href="#i-news"/></svg>
+    <span>News</span> <span id="dock-handle-count"></span>
+  </button>
+
+  <aside id="details" aria-label="Details of what you are tracking, and the news" data-form="object"
+         data-tab="details" data-has="false" hidden>
+    <!-- Only while the News layer is on: with it off the panel is as it always was. -->
+    <div id="dock-tabs" role="tablist" aria-label="What the panel shows" hidden>
+      <button type="button" role="tab" id="tab-details" aria-selected="true" aria-controls="details">Details</button>
+      <button type="button" role="tab" id="tab-news" aria-selected="false" aria-controls="newspanel">News
+        <span id="tab-news-count"></span></button>
+    </div>
+    <p id="details-empty" hidden>Nothing is selected. Click a ship, a plane or a camera on the map.</p>
+
+    <header class="details-head form-object">
+      <svg class="icon" aria-hidden="true"><use id="details-icon" href="#i-ship"/></svg>
+      <div>
+        <p class="section-label">Tracking</p>
+        <h2 id="details-title"></h2>
+        <p id="details-kind"></p>
+      </div>
+    </header>
+    <p id="details-notice" class="form-object" role="status" hidden></p>
+    <div class="details-body form-object" tabindex="0" aria-label="Details">
+      <!-- One photo of the ship or plane (ui/photo.ts). The stage is always the same
+           shape and the credit keeps its room, so the panel does not jump. -->
+      <figure id="details-photo" data-state="idle">
+        <div id="details-photo-stage"></div>
+        <figcaption id="details-photo-credit"></figcaption>
+      </figure>
+      <dl id="details-fields" class="pairs"></dl>
+      <h3 class="section-label">Position</h3>
+      <dl id="details-position" class="pairs"></dl>
+      <h3 class="section-label">Data</h3>
+      <dl id="details-data" class="pairs"></dl>
+      <!-- Only while the cameras layer is on and the engine names some. -->
+      <h3 class="section-label" id="details-near-label" hidden>Cameras nearby</h3>
+      <ul id="details-near" hidden></ul>
+      <!-- Whose data this is, in the words the feeds ask for. -->
+      <p id="details-credit" hidden></p>
+    </div>
+    <footer class="details-foot form-object">
+      <button type="button" id="details-stop" class="action" aria-keyshortcuts="Escape">
+        Stop tracking <kbd>Esc</kbd>
+      </button>
+    </footer>
+
+    <!-- The camera form; ui/camerapanel.ts fills it in. -->
+    <header class="details-head form-camera">
+      <svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>
+      <div>
+        <p class="section-label">Camera</p>
+        <h2 id="camera-title"></h2>
+        <p id="camera-kind"></p>
+      </div>
+    </header>
+    <p id="camera-notice" class="form-camera" role="status" hidden></p>
+    <div class="details-body form-camera" tabindex="0" aria-label="Camera">
+      <!-- The other cameras on the same spot (several views from one mast), as buttons. -->
+      <div id="camera-views" role="group" aria-label="Cameras at this place" hidden></div>
+      <!-- The picture, the player, or the words that say there is none. A click
+           on a picture moves #camera-media over the map; the stage keeps its place. -->
+      <div id="camera-stage">
+        <p id="camera-stage-note">Shown large over the map</p>
+        <div id="camera-media"></div>
+      </div>
+      <p id="camera-age" role="status" hidden></p>
+      <div id="camera-actions"></div>
+      <p id="camera-note" hidden></p>
+      <dl id="camera-facts" class="pairs"></dl>
+      <!-- Whose camera this is, in the words its source asks for, and its licence. -->
+      <p id="camera-credit"></p>
+    </div>
+    <footer class="details-foot form-camera">
+      <button type="button" id="camera-close" class="action" aria-keyshortcuts="Escape">
+        <svg class="icon" id="camera-close-icon" aria-hidden="true" hidden><use href="#i-back"/></svg>
+        <span id="camera-close-text">Close camera</span> <kbd>Esc</kbd>
+      </button>
+    </footer>
+
+    <!-- The News tab; ui/newspanel.ts fills it in. Everything in it that came from
+         a feed is put in as plain text. A press story is its headline, its
+         publisher and its age, and a button that opens the article in the PC's browser. -->
+    <section id="newspanel" class="tab-news" aria-label="News">
+      <header class="details-head">
+        <svg class="icon" aria-hidden="true"><use href="#i-news"/></svg>
+        <div>
+          <p class="section-label">News</p>
+          <h2 id="newspanel-title">What affects cargo</h2>
+        </div>
+        <button type="button" id="newspanel-close" aria-label="Close the news" title="Close the news (Esc)">
+          <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </header>
+      <!-- The official daily Brent price, always with its date. -->
+      <p id="newspanel-oil" hidden></p>
+
+      <div id="newspanel-listview">
+        <div class="news-controls">
+          <div id="newspanel-filters" role="group" aria-label="Show one topic"></div>
+          <button type="button" id="newspanel-onmap" aria-pressed="false">
+            <svg class="icon" aria-hidden="true"><use href="#i-ping"/></svg>
+            <span>On the map only</span>
+          </button>
+        </div>
+        <p id="newspanel-empty" role="status">Fetching the news</p>
+        <ul id="newspanel-list" aria-label="News, newest first"></ul>
+      </div>
+
+      <article id="newspanel-item" aria-labelledby="newsitem-title" hidden>
+        <button type="button" id="newsitem-back" aria-keyshortcuts="Escape">
+          <svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>
+          <span>All news</span> <kbd>Esc</kbd>
+        </button>
+        <div id="newsitem-body" tabindex="0" aria-label="The news item">
+          <p id="newsitem-notice" role="status" hidden></p>
+          <p id="newsitem-kind" class="section-label"></p>
+          <h3 id="newsitem-title"></h3>
+          <p id="newsitem-meta"></p>
+          <p id="newsitem-place" hidden></p>
+          <p id="newsitem-text" hidden></p>
+          <button type="button" id="newsitem-open" class="action" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-open"/></svg>
+            <span id="newsitem-open-text"></span>
+          </button>
+          <p id="newsitem-note" hidden>The article opens in your browser. Planitir - MAATS shows only the headline.</p>
+          <div id="newsitem-also" hidden></div>
+          <p id="newsitem-credit"></p>
+        </div>
+      </article>
+    </section>
+  </aside>
+
+  <nav id="toolbar-right" class="toolbar" aria-label="The map" data-tip-side="left">
+    <h2 class="section-label" id="style-label">Map style</h2>
+    <div role="group" aria-labelledby="style-label">
+      <button type="button" class="tool" data-style="ops" aria-pressed="false"
+              aria-keyshortcuts="1" data-tip="Operations: near-black land, deep blue sea" data-keys="1">
+        <span class="swatch swatch-ops"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+        <span class="tool-label">Operations</span>
+      </button>
+      <button type="button" class="tool" data-style="dark" aria-pressed="false"
+              aria-keyshortcuts="2" data-tip="Dark: a neutral dark map" data-keys="2">
+        <span class="swatch swatch-dark"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+        <span class="tool-label">Dark</span>
+      </button>
+      <button type="button" class="tool" data-style="light" aria-pressed="false"
+              aria-keyshortcuts="3" data-tip="Light: a bright daytime map" data-keys="3">
+        <span class="swatch swatch-light"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+        <span class="tool-label">Light</span>
+      </button>
+    </div>
+    <p id="no-map" role="status" tabindex="0" hidden
+       data-tip="Run tools\get_pack.py to download a map, then start Planitir - MAATS again. The README has the steps.">
+      <svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg>
+      No map installed
+    </p>
+    <p class="later" tabindex="0"
+       data-tip="Not built yet: sea charts, overlays, map downloads and bookmarks.">4 more later</p>
+  </nav>
+
+  <!-- The ribbon of market figures (ui/ribbon.ts): one line, directly above the bottom strip,
+       only while the Markets layer is on. Hidden, it takes no room. No figure in it is live:
+       each carries the day it is for. Everything in it is put in as plain text. -->
+  <section id="markets" role="region" aria-label="Market figures" data-moving="false" data-ticker="false"
+           data-tip-side="up" hidden>
+    <p class="markets-label" aria-hidden="true">
+      <svg class="icon" aria-hidden="true"><use href="#i-markets"/></svg>
+      <span>Markets</span>
+    </p>
+    <!-- Only while the list stands still with more figures than fit (less motion was asked for):
+         the two arrows say that there is more, and bring it. -->
+    <button type="button" id="markets-back" class="markets-step" aria-label="Earlier figures"
+            data-tip="More figures to the left" hidden>&#9664;</button>
+    <div id="markets-view">
+      <ul id="markets-track" aria-label="Market figures, each with the day it is for"></ul>
+      <p id="markets-empty" role="status" hidden>Fetching the market figures</p>
+    </div>
+    <button type="button" id="markets-on" class="markets-step" aria-label="More figures"
+            data-tip="More figures to the right" hidden>&#9654;</button>
+    <!-- Never moves: keeps whose figures these are in sight beside them. Opens the credits. -->
+    <button type="button" id="markets-sources" aria-controls="credits-panel"
+            data-tip="Who these figures come from. Click for the credits in full" hidden></button>
+  </section>
+
+  <footer id="strip-bottom" data-tip-side="up">
+    <p id="link" role="status" data-link="waiting">
+      <svg class="icon" aria-hidden="true"><use id="link-icon" href="#i-link"/></svg>
+      <span id="link-text">Connecting to the engine</span>
+    </p>
+    <ul id="sources" aria-label="Data sources"></ul>
+    <!-- Credits that stay in sight while their data is on show (the map, weather, Windy).
+         Every other credit is in the panel that "Credits" opens. #credits holds only the "Test data" badge. -->
+    <p id="credits-kept"></p>
+    <p id="credits"></p>
+    <button type="button" id="credits-button" aria-expanded="false" aria-controls="credits-panel"
+            data-tip="Who the data on show comes from">Credits</button>
+  </footer>
+
+  <!-- Every credit for what is on show, in full, grouped by layer (ui/creditspanel.ts).
+       Stands on the bottom strip, over the right end of the map. Built only while open. -->
+  <section id="credits-panel" role="dialog" aria-label="Planitir - MAATS credits" data-open="false" hidden>
+    <header>
+      <h2 class="section-label">Planitir - MAATS credits</h2>
+      <p>Who the data on show comes from</p>
+      <button type="button" id="credits-close" aria-label="Close the credits" title="Close the credits (Esc)">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </header>
+    <div id="credits-list" tabindex="0" aria-label="Credits, by layer"></div>
+  </section>
+
+  <!-- The card of one market figure: stands on the ribbon above its figure (ui/ribbon.ts). -->
+  <div id="market-card" data-pinned="false" hidden>
+    <p id="market-card-name"></p>
+    <p id="market-card-value"></p>
+    <p id="market-card-date"></p>
+    <p id="market-card-previous"></p>
+    <p id="market-card-note" hidden></p>
+    <p id="market-card-credit"></p>
+  </div>
+
+  <!-- Every camera source and its state; opened from "Cameras" in the bottom strip. -->
+  <section id="camera-sources" aria-label="Camera sources" hidden></section>
+
+  <div id="hover-card" hidden></div>
+  <div id="tooltip" role="tooltip" hidden></div>
+
+  <script type="module" src="/assets/app.js"></script>
+</body>
+</html>

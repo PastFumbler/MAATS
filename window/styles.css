@@ -1,0 +1,997 @@
+/* The operations-room look. One accent colour (amber), cool near-black panels,
+   thin lit separators. Sizes are in rem so the whole interface scales a little
+   with the window: 13px at 1366 wide, up to 17px on very wide screens. */
+
+:root {
+  --ink: #04070c;          /* behind everything, and the map before it loads */
+  --panel: #090e16;
+  --panel-raised: #0f1722;
+  --panel-hover: #152030;
+  --line: #1a2838;         /* quiet separators */
+  --line-lit: #3a6694;     /* the luminous ones */
+  --text: #d5dfea;
+  --dim: #8696aa;
+  --faint: #5f7087;        /* what cannot be used yet */
+  --accent: #ffb84d;
+  --alarm: #ff8370;
+  --focus: #a9d4ff;
+  /* News by severity: a notice, a warning, severe. The same three as in src/palette.ts. */
+  --news-1: #ffdd57;
+  --news-2: #ff8c2e;
+  --news-3: #ff4848;
+
+  /* The ribbon of market figures: a figure that rose, one that fell, and a date that is later than usual. */
+  --up: #4fd1a1;
+  --down: #ff6f7d;
+  --late: #ff8c2e;
+
+  --bar: 6rem;             /* toolbar width */
+  --strip-top: 2.6rem;
+  --strip-bottom: 2.1rem;
+  --ribbon: 0rem;          /* the height the markets ribbon takes: none while it is hidden */
+  --details: 23rem;
+
+  font-size: clamp(13px, 0.25vw + 9.6px, 17px);
+}
+
+/* While the ribbon is on show it has its line, and whatever stands on the bottom strip stands on it. */
+:root:has(#markets:not([hidden])) { --ribbon: 2.1rem; }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: grid;
+  grid-template-columns: var(--bar) minmax(0, 1fr) auto var(--bar);
+  grid-template-rows: var(--strip-top) minmax(0, 1fr) var(--ribbon) var(--strip-bottom);
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--text);
+  /* Bahnschrift ships with Windows: a DIN face, the lettering of signs and instruments. */
+  font-family: Bahnschrift, "Segoe UI", system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#strip-top { grid-area: 1 / 1 / 2 / -1; }
+#toolbar-left { grid-area: 2 / 1; }
+#map, #start-hint, #source-notes, #dock-handle { grid-area: 2 / 2; }
+#details { grid-area: 2 / 3; }
+#toolbar-right { grid-area: 2 / 4; }
+#markets { grid-area: 3 / 1 / 4 / -1; }
+#strip-bottom { grid-area: 4 / 1 / 5 / -1; }
+
+#map { position: relative; min-width: 0; min-height: 0; background: var(--ink); }
+
+h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; font: inherit; }
+button { font: inherit; color: inherit; }
+
+.sprite { position: absolute; width: 0; height: 0; }
+.icon {
+  width: 1.5rem; height: 1.5rem; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.5;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* Bahnschrift has no true small capitals (the browser would fake them by
+   shrinking, digits included), so the small-caps labels are set as small,
+   widely spaced capitals. */
+.section-label, .unit, .tool-value, .source-state {
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  color: var(--dim);
+}
+
+kbd {
+  display: inline-block; min-width: 1.5em; padding: 0 0.35em;
+  border: 1px solid var(--line-lit); border-radius: 3px;
+  font: inherit; font-size: 0.85em; text-align: center; color: var(--text);
+  background: var(--panel-raised);
+}
+
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+/* The map takes the keyboard focus when it is clicked, and any shortcut pressed
+   after that would light the bright frame around the whole map. It gets a quiet
+   one instead, enough to show a keyboard user where the Tab key has landed. */
+#map canvas:focus-visible { outline: none; }
+#map:has(canvas:focus-visible)::after {
+  content: ""; position: absolute; inset: 0; z-index: 1;
+  border: 1px solid var(--line-lit); pointer-events: none;
+}
+
+/* ---------- top strip ---------- */
+
+#strip-top {
+  position: relative;
+  display: flex; align-items: center; gap: 2.4rem;
+  padding: 0 1.1rem 0 0;
+  background: var(--panel);
+  white-space: nowrap;
+}
+/* The lit edge under the strip: brightest under the name, fading along the window. */
+#strip-top::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+  background: linear-gradient(90deg, var(--line-lit), var(--line) 45%, var(--line));
+}
+
+/* "Planitir - MAATS" in the toolbar's width, so that it never pushes the
+   counters: PLANITIR as the main word, and MAATS under it, small and widely
+   spaced between two lit hairlines. In a 1000 px window the strip is full and
+   the name gives up a little of its width; PLANITIR still fits in what is left. */
+.wordmark {
+  width: var(--bar); min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0.2rem; line-height: 1;
+}
+.wordmark-main {
+  font-size: 1rem; font-weight: 600; letter-spacing: 0.08em; text-indent: 0.08em; text-transform: uppercase;
+}
+.wordmark-sub {
+  display: flex; align-items: center; gap: 0.3rem;
+  font-size: 0.6rem; font-weight: 500; letter-spacing: 0.4em; color: var(--dim);
+}
+.wordmark-sub::before, .wordmark-sub::after { content: ""; width: 0.6rem; height: 1px; background: var(--line-lit); }
+/* The space after the last letter would push the word off centre. */
+.wordmark-sub::after { margin-left: -0.4em; }
+
+.readout { display: flex; align-items: baseline; gap: 0.45rem; color: var(--dim); }
+.readout .icon { width: 1.2rem; height: 1.2rem; align-self: center; }
+.readout-name { margin-right: 0.3rem; }
+.readout output {
+  min-width: 3.4rem; text-align: right;
+  font-size: 1.15rem; font-weight: 500; color: var(--faint);
+}
+.readout output + .unit { margin-right: 0.5rem; }
+.readout.is-on { color: var(--text); }
+.readout.is-on output { color: var(--text); }
+
+/* The weather of the area in view: temperature, wind (the arrow points where
+   it is going), the conditions in words, and what area the figures are for.
+   Dim while off; half-lit when the reading has grown old. */
+#weather { gap: 0.55rem; }
+#weather output { min-width: 0; }
+#weather-temp { min-width: 2.2rem; }
+#weather-wind { display: flex; align-items: baseline; gap: 0.3rem; }
+#weather-arrow { width: 1rem; height: 1rem; align-self: center; stroke-width: 2; color: var(--accent); }
+#weather-text { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+#weather.is-stale output, #weather.is-stale #weather-text { color: var(--dim); }
+#weather.is-stale #weather-arrow { color: var(--dim); }
+/* In a narrow window the words go first (they are in the tooltip), then the
+   names. "At centre" stays at every width: without it one point's weather
+   would pass for the whole view's. */
+@media (max-width: 1500px) {
+  #weather:not(.is-centre) #weather-scope, #weather .readout-name { display: none; }
+}
+@media (max-width: 1250px) {
+  #strip-top { gap: 1.2rem; }
+  #weather-text, .readout-name { display: none; }
+}
+
+/* The latest arrival or departure takes the room between the counters and the clock. */
+#news {
+  flex: 1; min-width: 0; overflow: hidden;
+  display: flex; align-items: baseline; gap: 0.6rem;
+  color: var(--dim);
+}
+#news time { color: var(--text); }
+/* Lit while it is new, then it settles. */
+#news-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; transition: color 1.5s; }
+#news.is-fresh #news-text { color: var(--accent); }
+
+.clock { margin-left: auto; display: flex; align-items: baseline; gap: 0.45rem; }
+.clock time { font-size: 1.15rem; font-weight: 500; }
+.clock time + .unit { margin-left: 0.9rem; }
+
+/* ---------- toolbars ---------- */
+
+.toolbar {
+  position: relative;
+  display: flex; flex-direction: column;
+  padding: 0.5rem 0;
+  background: var(--panel);
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+/* The lit edge facing the map. */
+.toolbar::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 1px;
+  background: linear-gradient(180deg, var(--line-lit), var(--line) 60%);
+}
+#toolbar-left::after { right: 0; }
+#toolbar-right::after { left: 0; }
+
+.toolbar .section-label { padding: 0.2rem 0 0.3rem; text-align: center; }
+.toolbar hr { width: 55%; margin: 0.5rem auto; border: 0; border-top: 1px solid var(--line); }
+
+.tool {
+  position: relative;
+  display: grid; justify-items: center; gap: 0.1rem;
+  width: 100%; padding: 0.55rem 0.2rem 0.45rem;
+  border: 0; background: none; color: var(--dim);
+  cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+.tool .icon { width: 1.75rem; height: 1.75rem; }
+.tool-label { font-size: 0.92rem; }
+.tool-value { line-height: 1.25rem; }
+.tool:hover { background: var(--panel-hover); color: var(--text); }
+
+/* On: a lit bar on the window's outer edge, amber icon, and the count in place of "off". */
+.tool[aria-pressed="true"] { color: var(--text); background: var(--panel-raised); }
+.tool[aria-pressed="true"]::before {
+  content: ""; position: absolute; top: 0.35rem; bottom: 0.35rem; width: 3px;
+  background: var(--accent); box-shadow: 0 0 0.7rem rgba(255, 184, 77, 0.55);
+}
+#toolbar-left .tool[aria-pressed="true"]::before { left: 0; }
+#toolbar-right .tool[aria-pressed="true"]::before { right: 0; }
+.tool[aria-pressed="true"] > .icon { color: var(--accent); }
+.tool[aria-pressed="true"] .tool-value { font-size: 0.95rem; letter-spacing: 0; color: var(--text); }
+
+/* Cannot be used right now (a map style with no map installed). */
+.tool[aria-disabled="true"] { color: var(--faint); cursor: default; }
+.tool[aria-disabled="true"]:hover { background: none; color: var(--faint); }
+.tool[aria-disabled="true"] .swatch { opacity: 0.35; }
+
+/* In a low window the six switches sit a little closer, so that none is pushed out of sight. */
+@media (max-height: 640px) {
+  .tool { padding: 0.38rem 0.2rem 0.28rem; }
+  .tool .icon { width: 1.55rem; height: 1.55rem; }
+  .toolbar .swatch { height: 1.55rem; }
+}
+
+/* What is not built yet: one quiet line at the foot of each toolbar. */
+.later {
+  margin-top: auto; padding: 0.5rem 0.2rem 0.2rem;
+  font-size: 0.74rem; text-align: center; color: var(--faint);
+}
+
+/* Map style swatches: a corner of land over sea in that style's colours. */
+.swatch {
+  display: grid; place-items: center;
+  width: 2.9rem; height: 1.75rem; margin-bottom: 0.15rem;
+  border: 1px solid var(--line-lit); border-radius: 2px;
+}
+.swatch .icon { width: 1.2rem; height: 1.2rem; stroke-width: 2.4; visibility: hidden; }
+.swatch-ops { background: linear-gradient(140deg, #18222f 0 46%, #0a1a30 47%); color: var(--accent); }
+.swatch-dark { background: linear-gradient(140deg, #34383f 0 46%, #1b1e23 47%); color: var(--accent); }
+.swatch-light { background: linear-gradient(140deg, #f1f0e8 0 46%, #a5c6e6 47%); color: #1c2a3a; }
+.tool[aria-pressed="true"] .swatch { border-color: var(--accent); }
+.tool[aria-pressed="true"] .swatch .icon { visibility: visible; }
+
+#no-map {
+  display: grid; justify-items: center; gap: 0.2rem;
+  margin: 0.4rem 0.4rem 0; padding: 0.45rem 0.3rem;
+  border: 1px solid var(--accent); border-radius: 2px;
+  font-size: 0.88rem; line-height: 1.2; text-align: center; color: var(--accent);
+}
+#no-map .icon { width: 1.2rem; height: 1.2rem; }
+
+/* ---------- start hint ---------- */
+
+#start-hint {
+  z-index: 2; align-self: start; justify-self: start;
+  max-width: 24rem; margin: 1.1rem 1.2rem; padding: 0.7rem 0.9rem;
+  border-left: 2px solid var(--accent);
+  background: rgba(9, 14, 22, 0.88);
+  color: var(--dim); pointer-events: none;
+}
+#start-hint b { font-weight: 500; color: var(--text); }
+
+/* ---------- what the sources say, over the corner of the map ---------- */
+
+#source-notes {
+  z-index: 2; align-self: start; justify-self: start;
+  display: grid; gap: 0.3rem;
+  max-width: min(34rem, calc(100% - 2.4rem)); margin: 0.9rem 1.2rem;
+  pointer-events: none;
+}
+#source-notes p {
+  padding: 0.3rem 0.7rem;
+  border-left: 2px solid var(--line-lit);
+  background: rgba(9, 14, 22, 0.88);
+  font-size: 0.92rem; color: var(--dim);
+}
+#source-notes b { margin-right: 0.6rem; font-weight: 500; color: var(--text); }
+#source-notes p.is-error { border-left-color: var(--alarm); color: var(--text); }
+
+/* ---------- bottom strip ---------- */
+
+#strip-bottom {
+  display: flex; align-items: stretch;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  font-size: 0.92rem; white-space: nowrap; color: var(--dim);
+}
+#strip-bottom .icon { width: 1.05rem; height: 1.05rem; }
+
+#link {
+  display: flex; align-items: center; gap: 0.45rem;
+  padding: 0 1rem; border-right: 1px solid var(--line);
+}
+#link[data-link="up"] { color: var(--text); }
+#link[data-link="down"] {
+  background: var(--alarm); color: #1b0500; font-weight: 600;
+}
+
+/* The lights give way (see below) before the credits that must stay in sight do. */
+#sources { display: flex; list-style: none; min-width: 0; }
+#link { flex: none; }
+/* Squeezed for room, a light keeps at least its shape: that is its state. */
+#sources li {
+  display: flex; align-items: center; gap: 0.45rem;
+  padding: 0 1rem; border-right: 1px solid var(--line);
+  min-width: 3.1rem; overflow: hidden;
+}
+/* Squeezed for room, a source gives up its details first, then its name. */
+.source-label { color: var(--text); flex: 0 1 auto; min-width: 2.5rem; overflow: hidden; text-overflow: ellipsis; }
+.source-state { flex: none; }
+.source-detail { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* What the source is for ("Ships"): in place of its name only when the name does not fit. */
+.source-short { display: none; color: var(--text); flex: 0 1 auto; min-width: 2.5rem; overflow: hidden; text-overflow: ellipsis; }
+#sources li[data-state="off"] .source-short { color: var(--dim); }
+/* The lights are fitted to the room the kept credits leave (bottomstrip.ts,
+   fitLights), at every width. Step by step a light gives up: 1 its figures;
+   2 the words "live" and "off", which its shape and colour say; 3 every state
+   word; 4 a long name, for what the source is for. Nothing of a name is cut
+   while one of the earlier steps would do. */
+#strip-bottom[data-measuring] #sources li { flex: none; }
+/* (While measuring, the "Test data" badge holds its room: the lights' extras go before it does.) */
+#strip-bottom[data-measuring] #credits { flex-shrink: 0; }
+#sources:is([data-fit="1"], [data-fit="2"], [data-fit="3"], [data-fit="4"]) .source-detail { display: none; }
+#sources:is([data-fit="2"], [data-fit="3"], [data-fit="4"]) li:is([data-state="off"], [data-state="live"]) .source-state { display: none; }
+#sources:is([data-fit="3"], [data-fit="4"]) .source-state { display: none; }
+#sources[data-fit="4"] .source-label:has(+ .source-short) { display: none; }
+#sources[data-fit="4"] .source-short { display: inline; }
+#sources li[data-state="off"] .source-label { color: var(--dim); }
+#sources li[data-state="live"] .icon { color: var(--accent); }
+#sources li[data-state="stale"] .icon { color: var(--dim); }
+/* The camera sources' shared light is a button: it opens the list of them. */
+#sources li.is-button { cursor: pointer; transition: background-color 120ms; }
+#sources li.is-button:hover, #sources li.is-button[aria-expanded="true"] { background: var(--panel-hover); }
+
+/* The list of camera sources, standing on the bottom strip. */
+#camera-sources {
+  position: fixed; left: 0; bottom: calc(var(--strip-bottom) + var(--ribbon)); z-index: 15;
+  display: flex; flex-direction: column;
+  width: min(38rem, 100vw);
+  max-height: min(34rem, calc(100vh - var(--strip-top) - var(--strip-bottom) - var(--ribbon) - 1rem));
+  background: rgba(9, 14, 22, 0.97);
+  border: 1px solid var(--line-lit); border-top-color: var(--accent); border-bottom: 0;
+  box-shadow: 0 -0.4rem 1.6rem rgba(0, 0, 0, 0.6);
+  font-size: 0.92rem;
+}
+#camera-sources header {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 1rem;
+  padding: 0.6rem 0.9rem 0.5rem; border-bottom: 1px solid var(--line);
+}
+#camera-sources header p { color: var(--dim); }
+#camera-sources ul {
+  list-style: none; min-height: 0; overflow-y: auto; padding: 0.3rem 0;
+  scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin;
+}
+#camera-sources li {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: baseline; gap: 0.1rem 0.7rem;
+  padding: 0.28rem 0.9rem;
+}
+#camera-sources li .icon { width: 1.05rem; height: 1.05rem; align-self: center; color: var(--dim); }
+#camera-sources li[data-state="live"] .icon { color: var(--accent); }
+#camera-sources li[data-state="error"] .icon, #camera-sources li[data-state="error"] .source-state { color: var(--alarm); }
+#camera-sources li[data-state="connecting"] .icon { animation: turn 2.4s linear infinite; }
+#camera-sources li[data-state="off"] .source-label { color: var(--dim); }
+#camera-sources .source-label { white-space: nowrap; }
+#camera-sources .source-state, #camera-sources .source-detail { white-space: nowrap; }
+#camera-sources .source-detail { color: var(--dim); }
+.source-words { grid-column: 2 / -1; color: var(--dim); font-size: 0.88rem; overflow-wrap: anywhere; }
+#camera-sources li[data-state="error"] .source-words { color: var(--text); }
+.source-switch {
+  min-width: 5.2rem; padding: 0.1rem 0.5rem;
+  border: 1px solid var(--line-lit); border-radius: 2px;
+  background: var(--panel-raised); color: var(--dim); cursor: pointer;
+  font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em;
+}
+.source-switch[aria-checked="true"] { border-color: var(--accent); color: var(--text); }
+.source-switch:hover { background: var(--panel-hover); }
+#sources li[data-state="error"] .icon,
+#sources li[data-state="error"] .source-state { color: var(--alarm); }
+#sources li[data-state="connecting"] .icon { animation: turn 2.4s linear infinite; }
+/* Seven lights and the credits share one line. What a light shows is decided
+   by the room there is (data-fit above), not by the window's width alone: the
+   figures are always in its tooltip, and "off" and "live" are also said by
+   the shape and the colour. Below 1500 px the lights stand closer, and
+   "Engine connected" is only its sign ("connection lost" is always written out). */
+@media (max-width: 1500px) {
+  #sources li { padding: 0 0.8rem; }
+  #link[data-link="up"] #link-text { display: none; }
+}
+@media (max-width: 1250px) {
+  #sources li { padding: 0 0.7rem; min-width: 2.5rem; }
+}
+/* With the engine gone the lights are old news. */
+#strip-bottom.is-stale #sources { opacity: 0.45; }
+
+@keyframes turn { to { transform: rotate(360deg); } }
+
+/* The credits that never give way: the map's, Open-Meteo's while the weather
+   shows, Windy's while its cameras are on the map. The lights shrink before
+   these do. Every other credit is in the panel that the "Credits" button opens. */
+#credits-kept {
+  flex: none; margin-left: auto; padding: 0 1.1rem;
+  display: flex; align-items: center; gap: 1.2rem;
+  font-size: 0.88rem;
+}
+#credits-kept:empty { padding: 0; }
+#credits-kept a { color: var(--text); text-decoration: underline; text-decoration-color: var(--line-lit); text-underline-offset: 0.2em; }
+#credits-kept a:hover { text-decoration-color: var(--accent); }
+/* Only the "Test data" badge lives here now. In a wide window the lights'
+   figures give way to it (see the end of this block). Below 1500 px, where a
+   light is only its shape and its name, the badge gives way before a light
+   loses a letter, and wholly: when it no longer fits it wraps onto a second
+   line that is never in sight (the empty first item is what lets it wrap),
+   so it is never shown cut in half. */
+#credits {
+  display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start;
+  padding: 0 1.1rem 0 0; font-size: 0.88rem;
+  flex: 0 1000 auto; min-width: 0; overflow: hidden;
+}
+#credits::before { content: ""; width: 0; height: calc(var(--strip-bottom) - 1px); }
+#credits:empty { display: none; }
+#credits > * { flex: none; }
+@media (min-width: 1501px) {
+  #credits { flex-shrink: 0; }
+}
+.credit-test { padding: 0 0.45rem; border: 1px solid var(--dim); border-radius: 2px; color: var(--text); }
+#credits-button {
+  flex: none; padding: 0 1.1rem;
+  border: 0; border-left: 1px solid var(--line); background: none; color: var(--text); cursor: pointer;
+  font-size: 0.88rem;
+  transition: background-color 120ms;
+}
+#credits-button:hover, #credits-button[aria-expanded="true"] { background: var(--panel-hover); }
+#credits-button[aria-expanded="true"] { box-shadow: inset 0 2px var(--accent); }
+@media (max-width: 1250px) {
+  #credits-kept { gap: 0.9rem; padding: 0 0.8rem; }
+  #credits-button { padding: 0 0.8rem; }
+}
+
+/* ---------- the credits panel ---------- */
+
+/* Stands on the bottom strip (and on the ribbon when that is there), over the
+   right end of the map; creditspanel.ts gives it the map's right edge. Never
+   taller than the map: what does not fit scrolls inside it. */
+#credits-panel {
+  position: fixed; right: var(--bar); bottom: calc(var(--strip-bottom) + var(--ribbon)); z-index: 16;
+  display: flex; flex-direction: column;
+  width: min(30rem, calc(100vw - 2 * var(--bar)));
+  max-height: calc(100vh - var(--strip-top) - var(--strip-bottom) - var(--ribbon));
+  background: rgba(9, 14, 22, 0.97);
+  border: 1px solid var(--line-lit); border-top-color: var(--accent); border-bottom: 0;
+  box-shadow: 0 -0.4rem 1.6rem rgba(0, 0, 0, 0.6);
+  font-size: 0.92rem;
+  -webkit-user-select: text; user-select: text;
+}
+/* The title ("Planitir - MAATS credits") over one plain line, the close button beside both. */
+#credits-panel header {
+  flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 0.9rem; row-gap: 0.1rem;
+  padding: 0.45rem 0.5rem 0.45rem 0.9rem; border-bottom: 1px solid var(--line);
+}
+#credits-panel header h2 { grid-area: 1 / 1; }
+#credits-panel header p { grid-area: 2 / 1; min-width: 0; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#credits-close {
+  grid-area: 1 / 2 / 3 / 3; display: grid; place-items: center; width: 1.9rem; height: 1.9rem;
+  border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
+}
+#credits-close:hover { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
+#credits-close .icon { width: 1.15rem; height: 1.15rem; }
+#credits-list {
+  position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0.2rem 0 0.7rem;
+  scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin;
+}
+.credits-group { padding: 0.55rem 0.9rem 0; }
+.credits-group h3 {
+  padding-bottom: 0.22rem; border-bottom: 1px solid var(--line);
+  font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; color: var(--accent);
+}
+.credits-group ul { list-style: none; }
+.credit-line {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.05rem 0.7rem;
+  padding: 0.32rem 0 0.32rem 0.6rem; border-left: 2px solid transparent;
+  line-height: 1.4; overflow-wrap: anywhere;
+}
+.credit-line + .credit-line { border-top: 1px solid rgba(26, 40, 56, 0.6); }
+.credit-line[data-inview="true"] { border-left-color: var(--accent); }
+.credit-words { flex-basis: 100%; color: var(--text); }
+.credit-licence { font-size: 0.88rem; color: var(--dim); }
+.credit-link { font-size: 0.88rem; color: var(--focus); text-underline-offset: 0.2em; }
+.credit-licence a { color: inherit; text-underline-offset: 0.2em; }
+.credit-head { padding: 0.45rem 0 0.1rem; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim); }
+.credit-words a { color: var(--focus); text-underline-offset: 0.2em; }
+/* "Other sources in use (23)": a long list that is not about what is on the
+   map, folded behind one click so that the groups after it are near. */
+.credit-fold {
+  display: flex; align-items: center; gap: 0.45rem; width: 100%; margin-top: 0.3rem; padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line); border-radius: 2px; background: none; color: var(--text); cursor: pointer;
+  font: inherit; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; text-align: left;
+}
+.credit-fold:hover { background: var(--panel-hover); border-color: var(--line-lit); }
+.credit-fold::before { content: "+"; width: 0.8rem; color: var(--accent); font-size: 1rem; line-height: 1; }
+.credit-fold[aria-expanded="true"]::before { content: "\2212"; }
+.credit-fold span { color: var(--dim); }
+
+/* ---------- the ribbon of market figures ---------- */
+
+/* One line directly above the bottom strip, only while Markets is on. A
+   trading desk's ticker, kept calm: figures in tabular digits, each with the
+   day it is for, because none of them is live. */
+#markets {
+  position: relative; display: flex; align-items: stretch; min-width: 0;
+  background: var(--ink);
+  border-top: 1px solid var(--line);
+  font-size: 0.92rem; line-height: 1.2; white-space: nowrap; color: var(--dim);
+}
+.markets-label {
+  flex: none; display: flex; align-items: center; gap: 0.4rem;
+  width: var(--bar); justify-content: center;
+  border-right: 1px solid var(--line); background: var(--panel);
+  font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em;
+}
+.markets-label .icon { width: 1.05rem; height: 1.05rem; color: var(--accent); }
+#markets-view { position: relative; flex: 1; min-width: 0; display: flex; }
+/* The two arrows of the standing list (less motion was asked for and the
+   figures do not all fit): they say that there is more, and bring it. */
+.markets-step {
+  flex: none; width: 2rem; padding: 0; border: 0; background: var(--panel); color: var(--accent); cursor: pointer;
+  font-size: 0.8rem; line-height: 1;
+  transition: background-color 120ms;
+}
+#markets-back { border-right: 1px solid var(--line); }
+#markets-on { border-left: 1px solid var(--line); }
+.markets-step:hover:not(:disabled) { background: var(--panel-hover); }
+.markets-step:disabled { color: var(--faint); cursor: default; }
+/* Standing still: all in sight, or (for those who asked for less motion) pushed sideways by hand. */
+#markets[data-ticker="false"] #markets-view { overflow-x: auto; scrollbar-width: none; }
+/* Running: nothing here can be scrolled; the list itself moves. */
+#markets[data-ticker="true"] #markets-view { overflow: clip; }
+/* (Positioned, so that ribbon.ts measures every figure from the start of the list.) */
+#markets-track { position: relative; flex: none; display: flex; list-style: none; }
+#markets-track li { flex: none; display: flex; border-right: 1px solid var(--line); }
+/* A small gap where the oil and fuel prices end and the dollar begins. */
+#markets-track li[data-gap="true"] { margin-left: 0.9rem; border-left: 1px solid var(--line); }
+#markets-empty { align-self: center; padding: 0 1rem; }
+
+/* The ticker: ONE animation of the list's transform, which the browser runs
+   off the page's own thread. No script runs per frame and nothing is laid
+   out again; ribbon.ts only says how far a round is and how long it takes. */
+@keyframes ticker { to { transform: translate3d(var(--ticker-shift, 0px), 0, 0); } }
+#markets[data-ticker="true"] #markets-track {
+  animation: ticker var(--ticker-time, 60s) linear infinite;
+  will-change: transform;
+}
+#markets[data-ticker="true"][data-moving="false"] #markets-track { animation-play-state: paused; }
+/* The figures come out of, and go into, the dark at both ends. */
+#markets[data-ticker="true"] #markets-view::before, #markets[data-ticker="true"] #markets-view::after {
+  content: ""; position: absolute; top: 0; bottom: 0; z-index: 1; width: 1.4rem; pointer-events: none;
+}
+#markets[data-ticker="true"] #markets-view::before { left: 0; background: linear-gradient(90deg, var(--ink), transparent); }
+#markets[data-ticker="true"] #markets-view::after { right: 0; background: linear-gradient(270deg, var(--ink), transparent); }
+
+.market {
+  display: flex; align-items: baseline; gap: 0.45rem;
+  padding: 0.42rem 0.95rem 0; border: 0; background: none; color: var(--dim); cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms;
+}
+.market:hover { background: var(--panel-hover); }
+.market[aria-pressed="true"] { background: var(--panel-raised); box-shadow: inset 0 2px var(--accent); }
+.market-name { color: var(--text); }
+.market-value { font-size: 1.08rem; font-weight: 500; color: var(--text); }
+.market-unit { font-size: 0.74rem; letter-spacing: 0.04em; }
+.market-arrow { margin-right: 0.3rem; font-size: 0.72em; }
+/* (The equals sign of an unchanged figure is no arrow: at its full size, or it reads as a dash.) */
+.market[data-dir="flat"] .market-arrow { font-size: 1em; }
+.market[data-dir="up"] .market-change { color: var(--up); }
+.market[data-dir="down"] .market-change { color: var(--down); }
+.market-change:empty { display: none; }
+/* The date is part of every figure at every width. A daily figure's is quiet;
+   one that is days old stands out; one later than its source usually runs is
+   dimmed as a whole and its date is lit as a warning. */
+.market-date { font-size: 0.82rem; }
+.market[data-age="days"] .market-date { color: var(--text); }
+.market[data-age="old"] .market-name, .market[data-age="old"] .market-value { color: var(--dim); }
+.market[data-age="old"] .market-change { color: var(--faint); }
+.market[data-age="old"] .market-date { color: var(--late); }
+
+#markets-sources {
+  flex: none; position: relative; z-index: 2; padding: 0 1.1rem;
+  border: 0; border-left: 1px solid var(--line); background: var(--panel); color: var(--dim); cursor: pointer;
+  font-size: 0.88rem;
+  transition: background-color 120ms, color 120ms;
+}
+#markets-sources:hover { background: var(--panel-hover); color: var(--text); }
+@media (max-width: 1250px) {
+  .markets-label span { display: none; }
+  #markets-sources { padding: 0 0.8rem; }
+}
+
+/* The card of one figure, standing on the ribbon above it. While it is only
+   pointed at, the card never takes the pointer; pinned, its link can be clicked. */
+#market-card {
+  position: fixed; left: 0; top: 0; z-index: 18;
+  width: 20rem; max-width: calc(100vw - 1rem); padding: 0.65rem 0.85rem 0.6rem;
+  background: rgba(9, 14, 22, 0.97);
+  border: 1px solid var(--line-lit); border-top-color: var(--accent);
+  box-shadow: 0 -0.4rem 1.6rem rgba(0, 0, 0, 0.6);
+  white-space: normal; overflow-wrap: anywhere;
+  pointer-events: none;
+}
+#market-card[data-pinned="true"] { pointer-events: auto; -webkit-user-select: text; user-select: text; }
+#market-card-name { color: var(--dim); line-height: 1.25; }
+#market-card-value { margin: 0.1rem 0 0.35rem; font-size: 1.3rem; font-weight: 600; }
+#market-card-previous { color: var(--dim); }
+#market-card[data-age="old"] #market-card-date { color: var(--late); }
+#market-card-note { margin-top: 0.4rem; padding-left: 0.55rem; border-left: 2px solid var(--line-lit); font-size: 0.92rem; color: var(--dim); }
+#market-card-credit { margin-top: 0.5rem; padding-top: 0.4rem; border-top: 1px solid var(--line); font-size: 0.88rem; line-height: 1.4; color: var(--dim); }
+#market-card-credit a { color: var(--focus); text-underline-offset: 0.2em; }
+
+/* ---------- hover card ---------- */
+
+#hover-card {
+  position: fixed; left: 0; top: 0; z-index: 20;
+  width: 17rem; padding: 0.7rem 0.85rem 0.6rem;
+  background: rgba(9, 14, 22, 0.96);
+  border: 1px solid var(--line-lit); border-top-color: var(--accent);
+  box-shadow: 0 0.6rem 1.8rem rgba(0, 0, 0, 0.6);
+  pointer-events: none;   /* the card must never take the hover away from the map */
+}
+.card-head { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 0.5rem; }
+.card-head .icon { color: var(--accent); }
+.card-text { min-width: 0; }
+.card-name { font-size: 1.15rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-kind { color: var(--dim); }
+.card-foot { margin-top: 0.5rem; padding-top: 0.4rem; border-top: 1px solid var(--line); font-size: 0.88rem; color: var(--dim); }
+
+/* Label and value pairs: the hover card and the details panel share this table. */
+/* A long label wraps rather than squeeze every value into a sliver. */
+.pairs { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); gap: 0.22rem 1rem; }
+.pairs dt { color: var(--dim); overflow-wrap: anywhere; }
+.pairs dd { text-align: right; overflow-wrap: anywhere; }
+.pairs a { color: var(--focus); text-underline-offset: 0.2em; }
+
+/* ---------- details panel ---------- */
+
+#details {
+  display: flex; flex-direction: column;
+  width: var(--details); min-height: 0;
+  background: var(--panel);
+  border-left: 1px solid var(--line-lit);
+  -webkit-user-select: text; user-select: text;
+}
+.details-head {
+  display: flex; gap: 0.8rem; align-items: flex-start;
+  padding: 0.9rem 1rem 0.8rem;
+  border-bottom: 1px solid var(--line);
+}
+.details-head .icon { width: 2rem; height: 2rem; margin-top: 1.1rem; color: var(--accent); }
+.details-head > div { min-width: 0; }
+#details-title, #camera-title { font-size: 1.45rem; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
+#details-kind, #camera-kind { color: var(--dim); }
+
+#details-notice {
+  padding: 0.55rem 1rem;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid var(--alarm);
+  background: var(--panel-raised);
+}
+
+.details-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0.8rem 1rem 1rem; scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin; }
+.details-body .section-label { margin: 1.1rem 0 0.4rem; padding-bottom: 0.25rem; border-bottom: 1px solid var(--line); }
+.details-body .pairs { row-gap: 0.4rem; }
+
+#details-credit { margin-top: 0.9rem; font-size: 0.88rem; line-height: 1.45; color: var(--dim); overflow-wrap: anywhere; }
+#details-credit a { color: var(--focus); text-underline-offset: 0.2em; }
+
+/* The photo of the ship or plane. Its place (the stage) is always the same
+   shape and the credit beneath keeps room for two lines, so that the panel
+   does not jump when a photo arrives, is not found or fails. The picture is
+   fitted whole into the place, whatever its own shape: nothing is cut off. */
+#details-photo { margin: 0 0 0.9rem; }
+#details-photo-stage {
+  position: relative; aspect-ratio: 3 / 2;
+  display: grid; place-items: center; overflow: hidden;
+  background: var(--ink); border: 1px solid var(--line);
+}
+.photo-link { position: absolute; inset: 0; display: grid; place-items: center; }
+.photo-link:focus-visible { outline-offset: -2px; }
+.photo-link img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+/* A picture far smaller than the place (a 150 px thumbnail): at its own size, not blown up to a blur. */
+.photo-link img.own-size { position: static; width: auto; height: auto; max-width: 100%; max-height: 100%; }
+.photo-blank { display: grid; justify-items: center; gap: 0.35rem; padding: 0.8rem 1.2rem; text-align: center; font-size: 0.8rem; color: var(--faint); }
+.photo-blank > .icon { width: 1.9rem; height: 1.9rem; opacity: 0.55; }
+#details-photo[data-state="failed"] .photo-blank { color: var(--dim); }
+/* Room for three lines, always: a long credit takes two and the licence one
+   more, and the words below must not move when they come. */
+#details-photo-credit {
+  display: grid; align-content: start; gap: 0.1rem;
+  min-height: calc(4.2em + 0.2rem); margin-top: 0.4rem;
+  font-size: 0.85rem; line-height: 1.4; color: var(--dim); overflow-wrap: anywhere;
+}
+#details-photo-credit a { color: var(--focus); text-underline-offset: 0.2em; }
+#details-photo-credit b { font-weight: 400; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.13em; margin-right: 0.4rem; }
+
+/* One panel, two forms: a ship or plane, or a camera. */
+#details[data-form="object"] .form-camera, #details[data-form="camera"] .form-object { display: none; }
+
+/* Cameras near what is tracked: each line is a button that shows that camera. */
+#details-near { list-style: none; display: grid; gap: 0.3rem; }
+.near {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 0.8rem;
+  width: 100%; padding: 0.35rem 0.6rem;
+  border: 1px solid var(--line); border-radius: 2px;
+  background: var(--panel-raised); cursor: pointer; text-align: left;
+  transition: background-color 120ms, border-color 120ms;
+}
+.near:hover { background: var(--panel-hover); border-color: var(--accent); }
+.near-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.near-facts { flex: none; color: var(--dim); font-size: 0.88rem; }
+
+/* The camera form. The picture's place (the stage) is always the same shape,
+   so that the panel does not jump when a picture arrives or fails. The picture
+   is fitted whole into it, whatever its own shape: nothing is cut off. */
+#camera-stage {
+  position: relative; aspect-ratio: 16 / 9;
+  background: var(--ink); border: 1px solid var(--line);
+}
+#camera-stage-note { position: absolute; inset: 0; display: grid; place-items: center; font-size: 0.88rem; color: var(--faint); }
+#camera-media {
+  position: absolute; inset: 0;
+  display: grid; place-items: center; overflow: hidden;
+  background: var(--ink);
+}
+#camera-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+/* Windy's pictures: at their own size or smaller, never stretched. */
+#camera-media img.own-size { margin: auto; width: auto; height: auto; max-width: 100%; max-height: 100%; }
+#camera-media img.can-enlarge { cursor: zoom-in; }
+#camera-media img.opens-page { cursor: pointer; }
+/* A picture shown large: over the whole map, at its own size where there is room. */
+#camera-media.is-large {
+  position: fixed; z-index: 12;
+  left: var(--bar); top: var(--strip-top); bottom: calc(var(--strip-bottom) + var(--ribbon));
+  right: calc(var(--details) + var(--bar));
+  background: rgba(4, 7, 12, 0.92);
+}
+#camera-media.is-large img { object-fit: scale-down; cursor: zoom-out; }
+/* The cameras that share one spot. */
+#camera-views { margin-bottom: 0.6rem; }
+.view-count { margin-bottom: 0.35rem; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim); }
+.view-row { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.view {
+  padding: 0.25rem 0.6rem; max-width: 100%;
+  border: 1px solid var(--line-lit); border-radius: 2px;
+  background: var(--panel-raised); color: var(--dim); cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.view:hover { background: var(--panel-hover); color: var(--text); }
+.view[aria-pressed="true"] { border-color: var(--accent); color: var(--text); cursor: default; }
+.camera-frame { width: 100%; height: 100%; border: 0; display: block; }
+.camera-blank { display: grid; justify-items: center; gap: 0.4rem; padding: 0.8rem 1.2rem; text-align: center; color: var(--dim); }
+.camera-blank > .icon { width: 1.8rem; height: 1.8rem; color: var(--faint); }
+.camera-blank-head { color: var(--text); font-weight: 500; }
+.camera-blank .action { width: auto; padding: 0.5rem 1rem; color: var(--text); }
+.camera-blank p { font-size: 0.88rem; }
+#camera-age { margin-top: 0.4rem; font-size: 0.88rem; color: var(--dim); }
+#camera-age.is-alarm { color: var(--alarm); }
+#camera-actions { display: grid; gap: 0.4rem; margin-top: 0.7rem; }
+#camera-actions:empty { display: none; }
+.action .icon { width: 1.15rem; height: 1.15rem; }
+.action:disabled { color: var(--faint); cursor: default; }
+#camera-note { margin-top: 0.5rem; font-size: 0.88rem; line-height: 1.45; color: var(--dim); }
+#camera-facts { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line); }
+#camera-credit { display: grid; gap: 0.25rem; margin-top: 0.9rem; font-size: 0.88rem; line-height: 1.45; color: var(--dim); overflow-wrap: anywhere; }
+#camera-credit b { font-weight: 400; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; margin-right: 0.4rem; }
+#camera-credit a { color: var(--focus); text-underline-offset: 0.2em; }
+#camera-notice {
+  padding: 0.55rem 1rem;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid var(--line-lit);
+  background: var(--panel-raised);
+}
+
+/* ---------- the panel's two tabs, and the news ---------- */
+
+/* The tabs are there only while the News layer is on. What belongs to a tab
+   is shown only with that tab in front; with nothing tracked and no camera on
+   show, the Details tab holds one line that says so. */
+#details[data-tab="details"] .tab-news,
+#details[data-tab="news"] .form-object, #details[data-tab="news"] .form-camera,
+#details[data-has="false"] .form-object, #details[data-has="false"] .form-camera { display: none; }
+
+#dock-tabs { flex: none; display: flex; background: var(--ink); border-bottom: 1px solid var(--line); }
+#dock-tabs [role="tab"] {
+  flex: 1; padding: 0.5rem 0.4rem 0.4rem;
+  border: 0; border-bottom: 2px solid transparent; background: none; color: var(--dim); cursor: pointer;
+  font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.13em;
+  transition: background-color 120ms, color 120ms;
+}
+#dock-tabs [role="tab"]:hover { background: var(--panel-hover); color: var(--text); }
+#dock-tabs [role="tab"][aria-selected="true"] { background: var(--panel); color: var(--text); border-bottom-color: var(--accent); }
+#tab-news-count, #dock-handle-count { margin-left: 0.3rem; letter-spacing: 0; color: var(--dim); }
+#details-empty { padding: 1.3rem 1rem; color: var(--dim); }
+
+/* At the right edge of the map while the panel is put away. */
+#dock-handle {
+  z-index: 2; justify-self: end; align-self: start;
+  display: flex; align-items: center; gap: 0.4rem;
+  margin-top: 0.9rem; padding: 0.4rem 0.7rem;
+  border: 1px solid var(--line-lit); border-right: 0; border-left: 2px solid var(--accent);
+  background: rgba(9, 14, 22, 0.92); cursor: pointer;
+  transition: background-color 120ms;
+}
+#dock-handle:hover { background: var(--panel-hover); }
+#dock-handle .icon { width: 1.15rem; height: 1.15rem; color: var(--accent); }
+
+#newspanel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#newspanel .details-head { flex: none; padding: 0.7rem 0.6rem 0.6rem 1rem; }
+#newspanel .details-head > .icon { margin-top: 0.9rem; }
+#newspanel .details-head > div { flex: 1; }
+#newspanel-title { font-size: 1.25rem; font-weight: 600; line-height: 1.15; }
+#newspanel-close {
+  flex: none; display: grid; place-items: center; width: 2rem; height: 2rem;
+  border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
+}
+#newspanel-close:hover { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
+#newspanel-close .icon { width: 1.15rem; height: 1.15rem; margin: 0; color: inherit; }
+
+/* The oil price: the figure and its date on one line, whose figure it is beneath. */
+#newspanel-oil {
+  flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.05rem 0.6rem;
+  padding: 0.4rem 1rem 0.45rem; border-bottom: 1px solid var(--line); background: var(--panel-raised);
+}
+.oil-change { font-size: 0.88rem; color: var(--dim); }
+.oil-credit { flex-basis: 100%; font-size: 0.8rem; color: var(--dim); overflow-wrap: anywhere; }
+.oil-credit a { color: inherit; text-decoration-color: var(--line-lit); text-underline-offset: 0.2em; }
+.oil-credit a:hover { color: var(--text); text-decoration-color: var(--accent); }
+
+#newspanel-listview { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* The topics and "On the map only" share their lines, to leave the list its room. */
+.news-controls { flex: none; display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0.55rem 1rem; border-bottom: 1px solid var(--line); }
+#newspanel-filters { display: contents; }
+.news-filter, #newspanel-onmap {
+  display: flex; align-items: center; gap: 0.3rem;
+  padding: 0.12rem 0.5rem; border: 1px solid var(--line-lit); border-radius: 2px;
+  background: var(--panel-raised); color: var(--dim); cursor: pointer; font-size: 0.85rem; white-space: nowrap;
+  transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+.news-filter:hover, #newspanel-onmap:hover { background: var(--panel-hover); color: var(--text); }
+.news-filter[aria-pressed="true"], #newspanel-onmap[aria-pressed="true"] { border-color: var(--accent); color: var(--text); }
+.news-filter-count { font-size: 0.78rem; color: var(--faint); }
+.news-filter[aria-pressed="true"] .news-filter-count { color: var(--dim); }
+#newspanel-onmap .icon { width: 0.95rem; height: 0.95rem; }
+#newspanel-onmap[aria-pressed="true"] .icon { color: var(--accent); }
+#newspanel-empty { padding: 1.1rem 1rem; color: var(--dim); }
+
+#newspanel-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin; }
+.news-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 0.5rem;
+  width: 100%; padding: 0.6rem 0.9rem 0.6rem 0.8rem;
+  border: 0; border-left: 3px solid transparent; border-bottom: 1px solid var(--line);
+  background: none; cursor: pointer; text-align: left;
+  -webkit-user-select: text; user-select: text;
+  transition: background-color 120ms;
+}
+.news-row:hover { background: var(--panel-hover); }
+/* A row whose item is a circle on the map carries that circle's colour and its sign. */
+.news-row[data-onmap="true"][data-severity="1"] { border-left-color: var(--news-1); }
+.news-row[data-onmap="true"][data-severity="2"] { border-left-color: var(--news-2); }
+.news-row[data-onmap="true"][data-severity="3"] { border-left-color: var(--news-3); }
+.news-title { grid-column: 1; line-height: 1.3; overflow-wrap: anywhere; }
+/* Above the list: the few most serious items that are on the map. One line each. */
+.news-top { padding: 0.45rem 0 0.35rem; border-bottom: 1px solid var(--line-lit); background: var(--panel-raised); }
+.news-top-label { padding: 0 0.9rem 0.2rem 0.8rem; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim); }
+.news-top-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.5rem;
+  width: 100%; padding: 0.28rem 0.9rem 0.28rem 0.8rem;
+  border: 0; border-left: 3px solid transparent; background: none; cursor: pointer; text-align: left;
+  transition: background-color 120ms;
+}
+.news-top-row:hover { background: var(--panel-hover); }
+.news-top-row[data-severity="2"] { border-left-color: var(--news-2); }
+.news-top-row[data-severity="3"] { border-left-color: var(--news-3); }
+.news-top-row .news-pin, .news-mate .news-pin { grid-column: auto; grid-row: auto; flex: none; width: 1rem; height: 1rem; margin: 0; }
+/* (With the item's id in front: the glyphs of its companions keep their own colour, not the item's.) */
+.news-top-row[data-severity="2"] .news-pin, #newspanel-item .news-mate[data-severity="2"] .news-pin { color: var(--news-2); }
+.news-top-row[data-severity="3"] .news-pin, #newspanel-item .news-mate[data-severity="3"] .news-pin { color: var(--news-3); }
+#newspanel-item .news-mate[data-severity="1"] .news-pin { color: var(--news-1); }
+.news-top-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.news-top-row .news-age { font-size: 0.85rem; color: var(--dim); }
+.news-pin { grid-column: 2; grid-row: 1; width: 1.15rem; height: 1.15rem; margin-top: 0.05rem; }
+.news-row[data-severity="1"] .news-pin, #newspanel-item[data-severity="1"] .news-pin { color: var(--news-1); }
+.news-row[data-severity="2"] .news-pin, #newspanel-item[data-severity="2"] .news-pin { color: var(--news-2); }
+.news-row[data-severity="3"] .news-pin, #newspanel-item[data-severity="3"] .news-pin { color: var(--news-3); }
+.news-facts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.6rem; font-size: 0.85rem; color: var(--dim); }
+.news-source { min-width: 0; overflow-wrap: anywhere; }
+.news-age { flex: none; color: var(--text); }
+.news-tags { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.news-tag {
+  padding: 0 0.35rem; border: 1px solid var(--line); border-radius: 2px;
+  font-size: 0.74rem; line-height: 1.45; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim);
+}
+/* What kind of item it is, where it is not a publisher's headline. */
+.news-tag.is-kind { border-color: var(--line-lit); color: var(--text); }
+
+/* One item. */
+#newspanel-item { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#newsitem-back {
+  flex: none; display: flex; align-items: center; gap: 0.5rem;
+  width: 100%; padding: 0.45rem 1rem; border: 0; border-bottom: 1px solid var(--line);
+  background: var(--panel-raised); color: var(--dim); cursor: pointer; text-align: left;
+  transition: background-color 120ms, color 120ms;
+}
+#newsitem-back:hover { background: var(--panel-hover); color: var(--text); }
+#newsitem-back .icon { width: 1.15rem; height: 1.15rem; }
+#newsitem-back kbd { margin-left: auto; }
+#newsitem-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0.9rem 1rem 1rem; scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin; }
+#newsitem-notice { margin-bottom: 0.8rem; padding: 0.5rem 0.7rem; border-left: 3px solid var(--line-lit); background: var(--panel-raised); }
+#newsitem-notice.is-alarm { border-left-color: var(--alarm); }
+#newsitem-kind { display: flex; align-items: center; gap: 0.4rem; }
+#newsitem-kind .news-pin { width: 1.05rem; height: 1.05rem; margin: 0; }
+#newsitem-title { margin: 0.3rem 0 0.5rem; font-size: 1.25rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+#newsitem-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.6rem; color: var(--dim); }
+#newsitem-meta .news-tags { flex-basis: 100%; }
+#newsitem-place { margin-top: 0.8rem; padding: 0.4rem 0.7rem; border-left: 2px solid var(--line-lit); background: var(--panel-raised); font-size: 0.92rem; overflow-wrap: anywhere; }
+#newsitem-text { margin-top: 0.9rem; white-space: pre-wrap; line-height: 1.5; overflow-wrap: anywhere; }
+#newsitem-open { margin-top: 1rem; }
+#newsitem-note { margin-top: 0.5rem; font-size: 0.88rem; line-height: 1.45; color: var(--dim); }
+#newsitem-also { margin-top: 1rem; padding-top: 0.7rem; border-top: 1px solid var(--line); }
+#newsitem-also-list { list-style: none; margin-top: 0.3rem; }
+.news-mate {
+  display: flex; align-items: flex-start; gap: 0.5rem; width: 100%; padding: 0.35rem 0.4rem;
+  border: 0; border-radius: 2px; background: none; cursor: pointer; text-align: left; line-height: 1.3;
+  overflow-wrap: anywhere; transition: background-color 120ms;
+}
+.news-mate:hover { background: var(--panel-hover); }
+.news-mate .news-pin { margin-top: 0.12rem; }
+#newsitem-credit { margin-top: 1rem; padding-top: 0.7rem; border-top: 1px solid var(--line); font-size: 0.88rem; line-height: 1.45; color: var(--dim); overflow-wrap: anywhere; }
+#newsitem-credit::before { content: "Credit"; display: block; margin-bottom: 0.15rem; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; }
+#newsitem-credit a { color: var(--focus); text-underline-offset: 0.2em; }
+#newsitem-credit span { display: block; }
+
+/* The hover card over a news circle: a headline needs its lines. */
+#hover-card.is-news .card-head { align-items: flex-start; }
+#hover-card.is-news .card-name { font-size: 1rem; font-weight: 500; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
+#hover-card.is-news .card-kind { margin-top: 0.25rem; font-size: 0.88rem; }
+#hover-card.is-news .pairs { display: none; }
+#hover-card.is-news[data-severity="1"] .card-head .icon { color: var(--news-1); }
+#hover-card.is-news[data-severity="2"] .card-head .icon { color: var(--news-2); }
+#hover-card.is-news[data-severity="3"] .card-head .icon { color: var(--news-3); }
+
+.details-foot { padding: 0.7rem 1rem; border-top: 1px solid var(--line); }
+.action {
+  display: flex; justify-content: center; align-items: center; gap: 0.6rem;
+  width: 100%; padding: 0.5rem;
+  border: 1px solid var(--line-lit); border-radius: 2px;
+  background: var(--panel-raised); cursor: pointer;
+  transition: background-color 120ms, border-color 120ms;
+}
+.action:hover { background: var(--panel-hover); border-color: var(--accent); }
+.action:focus-visible { outline-offset: 2px; }
+
+/* ---------- tooltip ---------- */
+
+#tooltip {
+  position: fixed; left: 0; top: 0; z-index: 30;
+  display: flex; align-items: center; gap: 0.7rem;
+  max-width: 22rem; padding: 0.4rem 0.65rem;
+  background: var(--panel-raised); border: 1px solid var(--line-lit);
+  box-shadow: 0 0.4rem 1.2rem rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

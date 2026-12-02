@@ -1,0 +1,70 @@
+"""run.py: starting and stopping, with the native window replaced by a stand-in."""
+
+import socket
+import sys
+import urllib.error
+import urllib.request
+
+import engine.shell
+import run
+
+
+def test_run_serves_the_window_its_address_and_stops_when_it_closes(monkeypatch):
+    seen = {}
+
+    def stand_in_window(url, debug_port):
+        # What the real window does first: load the address it was given.
+        seen["url"], seen["debug_port"] = url, debug_port
+        try:
+            with urllib.request.urlopen(url, timeout=5) as reply:
+                seen["status"], seen["cookie"] = reply.status, reply.headers["Set-Cookie"]
+        except urllib.error.HTTPError as error:  # 404 when window/dist is not built
+            seen["status"], seen["cookie"] = error.code, error.headers["Set-Cookie"]
+
+    monkeypatch.setattr(engine.shell, "open_window", stand_in_window)
+    monkeypatch.setattr(sys, "argv", ["run.py", "--source", "fake", "--seed", "3"])
+    assert run.main() == 0
+
+    assert seen["url"].startswith("http://127.0.0.1:") and "/?token=" in seen["url"]
+    token = seen["url"].split("token=")[1]
+    assert len(token) >= 32                      # random, and long enough not to be guessed
+    assert seen["debug_port"] is None            # remote debugging is off unless asked for
+    assert seen["status"] in (200, 404)
+    assert seen["cookie"].startswith(f"maats={token};")
+
+
+def test_each_start_makes_a_new_token(monkeypatch):
+    urls = []
+    monkeypatch.setattr(engine.shell, "open_window", lambda url, debug_port: urls.append(url))
+    monkeypatch.setattr(sys, "argv", ["run.py"])
+    assert run.main() == 0 and run.main() == 0
+    assert urls[0].split("token=")[1] != urls[1].split("token=")[1]
+
+
+def test_a_port_already_in_use_is_reported_not_crashed_on(monkeypatch, capsys):
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        port = taken.getsockname()[1]
+        monkeypatch.setattr(sys, "argv", ["run.py", "--no-window", "--port", str(port)])
+        assert run.main() == 1
+    assert f"port {port}" in capsys.readouterr().err
+
+
+def test_the_app_is_called_planitir_maats_where_people_see_it_and_maats_where_programs_do(monkeypatch, tmp_path):
+    import engine
+    import engine.config
+    from pathlib import Path
+
+    # What a person sees: the window's title bar and the page's title.
+    assert engine.APP_NAME == "Planitir - MAATS"
+    assert engine.shell.WINDOW_TITLE == "Planitir - MAATS"
+    page = (Path(run.__file__).parent / "window" / "index.html").read_text(encoding="utf-8")
+    assert "<title>Planitir - MAATS</title>" in page
+    assert 'aria-label="Planitir - MAATS"' in page
+    # What programs see stays: the services know the app as MAATS/0.1, and the
+    # user's keys and maps stay in the MAATS data folder.
+    assert engine.user_agent() == "MAATS/0.1 (desktop tracker)"
+    assert engine.user_agent(with_address=True) == f"MAATS/0.1 ({engine.PROJECT_URL})"
+    monkeypatch.delenv("MAATS_HOME", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert engine.config.data_home() == tmp_path / "MAATS"

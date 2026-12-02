@@ -1,0 +1,94 @@
+{
+  "welcome": {
+    "type": "welcome", "sub": "anon:192.0.2.1", "role": "anonymous",
+    "terms": "https://github.com/openwatersio/aiscast/blob/main/docs/contributor-agreement.md",
+    "limits": {"conns": 2, "rate": 20, "area": 100, "mmsis": 10, "publish": false,
+               "connects_per_min": 20}
+  },
+  "position": {
+    "type": "event", "id": "00000000000000000000000000000001",
+    "time": "2030-01-01T12:00:10Z", "source": "digitraffic", "license": "CC-BY-4.0",
+    "attribution": "Open Waters AIS (https://openwaters.io/ais/). Source: Fintraffic / digitraffic.fi, license CC 4.0 BY",
+    "station": "digitraffic", "channel": "", "nmea": ["!AIVDM,1,1,,A,INVENTED,0*00"],
+    "mmsi": 230990010, "msg_type": "PositionReport", "lat": 60.051, "lon": 24.899,
+    "message": {
+      "MessageID": 1, "RepeatIndicator": 0, "UserID": 230990010, "Valid": true,
+      "NavigationalStatus": 0, "RateOfTurn": -12, "Sog": 22.4, "PositionAccuracy": true,
+      "Longitude": 24.899, "Latitude": 60.051, "Cog": 352, "TrueHeading": 351,
+      "Timestamp": 10, "SpecialManoeuvreIndicator": 0, "Spare": 0, "Raim": false,
+      "CommunicationState": 0
+    },
+    "synthesized": true
+  },
+  "class_b_position": {
+    "type": "event", "id": "00000000000000000000000000000002",
+    "time": "2030-01-01T12:00:12.354689961Z", "source": "aisstream",
+    "license": "aisstream-io-terms",
+    "attribution": "Open Waters AIS (https://openwaters.io/ais/). aisstream.io",
+    "station": "aisstream", "channel": "", "nmea": ["!AIVDM,1,1,,A,INVENTED,0*00"],
+    "mmsi": 230990030, "msg_type": "StandardClassBPositionReport", "lat": 60.0005,
+    "lon": 25.002,
+    "message": {
+      "MessageID": 18, "RepeatIndicator": 0, "UserID": 230990030, "Valid": true, "Spare1": 0,
+      "Sog": 102.3, "PositionAccuracy": false, "Longitude": 25.002, "Latitude": 60.0005,
+      "Cog": 360, "TrueHeading": 511, "Timestamp": 12, "Spare2": 0, "ClassBUnit": false,
+      "ClassBDisplay": false, "ClassBDsc": true, "ClassBBand": true, "ClassBMsg22": true,
+      "AssignedMode": false, "Raim": true, "CommunicationStateIsItdma": true,
+      "CommunicationState": 84698
+    },
+    "synthesized": true
+  },
+  "static": {
+    "type": "event", "id": "00000000000000000000000000000003",
+    "time": "2030-01-01T12:00:13.974Z", "source": "digitraffic", "license": "CC-BY-4.0",
+    "attribution": "Open Waters AIS (https://openwaters.io/ais/). Source: Fintraffic / digitraffic.fi, license CC 4.0 BY",
+    "station": "digitraffic", "channel": "",
+    "nmea": ["!AIVDM,2,1,2,A,INVENTED,0*00", "!AIVDM,2,2,2,A,INVENTED,2*00"],
+    "mmsi": 636990020, "msg_type": "ShipStaticData", "lat": 60.1, "lon": 25.1,
+    "message": {
+      "MessageID": 5, "RepeatIndicator": 0, "UserID": 636990020, "Valid": true,
+      "AisVersion": 0, "ImoNumber": 1111117, "CallSign": "D5ZZ9  ",
+      "Name": "RENAMED TANKER@@@@@", "Type": 81,
+      "Dimension": {"A": 150, "B": 40, "C": 16, "D": 16}, "FixType": 3,
+      "Eta": {"Month": 10, "Day": 8, "Hour": 13, "Minute": 0}, "MaximumStaticDraught": 6.5,
+      "Destination": "FIHEL", "Dte": false, "Spare": false
+    },
+    "synthesized": true
+  },
+  "class_b_static": {
+    "type": "event", "id": "00000000000000000000000000000004",
+    "time": "2030-01-01T12:00:14Z", "source": "udp:0123456789ab", "license": "CC0-1.0",
+    "attribution": "Open Waters AIS (https://openwaters.io/ais/)",
+    "station": "udp:0123456789ab", "channel": "B", "nmea": ["!AIVDM,1,1,,B,INVENTED,0*00"],
+    "mmsi": 230990030, "msg_type": "StaticDataReport", "lat": 60.0005, "lon": 25.002,
+    "message": {
+      "MessageID": 24, "RepeatIndicator": 0, "UserID": 230990030, "Valid": true,
+      "Reserved": 0, "PartNumber": true,
+      "ReportA": {"Valid": false, "Name": ""},
+      "ReportB": {"Valid": true, "ShipType": 36, "VendorIDName": "XXX", "VenderIDModel": 1,
+                  "VenderIDSerial": 1, "CallSign": "OJ0000",
+                  "Dimension": {"A": 5, "B": 7, "C": 2, "D": 2}, "FixType": 1, "Spare": 0}
+    },
+    "synthesized": false
+  },
+  "base_station": {
+    "type": "event", "id": "00000000000000000000000000000005",
+    "time": "2030-01-01T12:00:15Z", "source": "digitraffic", "license": "CC-BY-4.0",
+    "attribution": "Open Waters AIS (https://openwaters.io/ais/). Source: Fintraffic / digitraffic.fi, license CC 4.0 BY",
+    "station": "digitraffic", "channel": "A", "nmea": ["!AIVDM,1,1,,A,INVENTED,0*00"],
+    "mmsi": 2300999, "msg_type": "BaseStationReport", "lat": 60.2, "lon": 25.0,
+    "message": {"MessageID": 4, "RepeatIndicator": 0, "UserID": 2300999, "Valid": true,
+                "Longitude": 25.0, "Latitude": 60.2}
+  },
+  "no_fix_position": {
+    "type": "event", "id": "00000000000000000000000000000006",
+    "time": "2030-01-01T12:00:16Z", "source": "aishub", "license": "aishub-terms",
+    "attribution": "Open Waters AIS (https://openwaters.io/ais/). AISHub (https://www.aishub.net)",
+    "station": "aishub", "channel": "", "nmea": ["!AIVDM,1,1,,A,INVENTED,0*00"],
+    "mmsi": 244990040, "msg_type": "PositionReport",
+    "message": {"MessageID": 1, "UserID": 244990040, "Valid": true, "NavigationalStatus": 15,
+                "RateOfTurn": -128, "Sog": 102.3, "PositionAccuracy": false, "Longitude": 181,
+                "Latitude": 91, "Cog": 360, "TrueHeading": 511, "Timestamp": 60}
+  },
+  "refusal": {"error": "bbox not allowed for this key", "type": "error"}
+}

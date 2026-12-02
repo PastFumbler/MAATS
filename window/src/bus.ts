@@ -1,0 +1,92 @@
+// The only way the window's modules talk to each other.
+// See docs/ARCHITECTURE.md, "The window's internal contract". Do not change
+// the event names or payloads without changing that table too.
+
+import type { CreditGroupName, PhotoShown } from "./creditlogic";
+import type {
+  CameraKind, CameraMode, Item, Layers, MarketsBrief, NewsBrief, NewsKind, Settings, State, Weather,
+} from "./protocol";
+
+export interface Events {
+  /** Answer of /api/state, and every later status message merged into it. */
+  "state": State;
+  /** The user toggled a layer. */
+  "layers:set": Partial<Layers>;
+  /** The user chose a map style. */
+  "style:set": Settings["map_style"];
+  /** About once a second. */
+  "fleet:counts": { ships: number; planes: number; shipsInView: number; planesInView: number };
+  /** Pointer over an object (x, y in page pixels), or null when it leaves. */
+  "fleet:hover": { id: string; x: number; y: number; item: Item } | null;
+  /** An object was clicked (follow it, open details), or null to let go. */
+  "fleet:select": { id: string } | null;
+  /** One object arrived in the picture or left it (not sent while a whole layer fills or empties). */
+  "fleet:news": { id: string; kind: 0 | 1; name: string | null; what: "appeared" | "left"; at: number };
+  /** The map view settled. bbox is [west, south, east, north]. */
+  "view": { bbox: [number, number, number, number]; zoom: number; center: [number, number] };
+  /** The websocket to the engine is connected or not. */
+  "net:link": { up: boolean };
+  /** The user changed settings (camera sources on or off); net saves them. */
+  "settings:set": Partial<Settings>;
+  /** The camera markers changed: how many are in view, whether the engine held some back, whose they are. */
+  "cameras:shown": { count: number; more: boolean; sources: string[] };
+  /**
+   * Pointer over a camera marker (x, y in page pixels; name null until it is
+   * known; count: how many cameras share the marker's spot), or null.
+   */
+  "camera:hover": {
+    id: string; x: number; y: number; kind: CameraKind; mode: CameraMode; name: string | null; count: number;
+  } | null;
+  /** A camera was chosen (show it in the details panel; the map does not follow it), or null to close it. */
+  "camera:select": { id: string } | null;
+  /** The weather of the area in view, or null when the weather layer is off. */
+  "weather": Weather | null;
+  /** The body of the latest "news" message; total 0 and no pins while the news layer is off. */
+  "news": NewsBrief;
+  /** Pointer over a news circle (x, y in page pixels; count: how many items share the spot), or null. */
+  "news:hover": {
+    id: string; x: number; y: number; title: string; severity: number; kind: NewsKind; count: number;
+  } | null;
+  /**
+   * Show that item in the News tab (chosen on the map or in the list), or null
+   * to close the item view. It never touches what is tracked or the camera on show.
+   */
+  "news:select": { id: string; from: "map" | "list"; mates?: string[] } | null;
+  /** The body of the latest "markets" message, already checked; rev 0 and no figures while the layer is off. */
+  "markets": MarketsBrief;
+  /** The figure whose card is pinned open on the ribbon, or null when it is put away. It touches nothing else. */
+  "market:select": { id: string } | null;
+  /** The credits panel was asked to open (scrolled to that group when one is named) or to close. */
+  "credits:open": { open: boolean; group?: CreditGroupName };
+  /** The photo now on show in the details panel, or null when there is none. */
+  "photo:shown": PhotoShown | null;
+}
+
+type Handler<K extends keyof Events> = (payload: Events[K]) => void;
+
+const handlers: { [K in keyof Events]?: Handler<K>[] } = {};
+const last: Partial<Events> = {};
+
+export const bus = {
+  on<K extends keyof Events>(event: K, handler: Handler<K>): () => void {
+    (handlers[event] ??= [] as Handler<K>[] as never).push(handler as never);
+    return () => {
+      const list = handlers[event] as Handler<K>[] | undefined;
+      if (list) list.splice(list.indexOf(handler), 1);
+    };
+  },
+  emit<K extends keyof Events>(event: K, payload: Events[K]): void {
+    last[event] = payload;
+    for (const handler of [...((handlers[event] as Handler<K>[] | undefined) ?? [])]) {
+      try {
+        handler(payload);
+      } catch (error) {
+        console.error(`handler for "${event}" failed`, error);
+      }
+    }
+  },
+  /** The most recent payload of an event, if it has been sent at all. */
+  latest<K extends keyof Events>(event: K): Events[K] | undefined {
+    return last[event] as Events[K] | undefined;
+  },
+};

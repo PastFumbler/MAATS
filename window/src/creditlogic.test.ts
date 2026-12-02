@@ -1,0 +1,205 @@
+// Tests of what the credits panel lists. Run with "npm test".
+// Every source, name, credit and address here is made up.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  CREDIT_GROUPS, creditGroups, creditsKey, FOLD_ABOVE, isCreditGroup, siteWords, TEST_DATA_WORDS, wordsAndLinks,
+} from "./creditlogic";
+import type { CreditGroup, CreditLine, PhotoShown } from "./creditlogic";
+import type { Layers, SourceStatus } from "./protocol";
+
+const OFF: Layers = { ships: false, planes: false, cameras: false, weather: false, news: false, markets: false };
+
+function source(id: string, kind: SourceStatus["kind"], more: Partial<SourceStatus> = {}): SourceStatus {
+  return {
+    id, label: `Label of ${id}`, kind, state: "live", detail: "", count: 3, age: 5,
+    credit: `Credit of ${id}`, link: `https://${id}.example.org/terms`, credit_detail: `The full credit of ${id}.`, ...more,
+  };
+}
+
+const groupsOf = (layers: Partial<Layers>, sources: SourceStatus[], camerasInView: string[] = [],
+  photo: PhotoShown | null = null): CreditGroup[] =>
+  creditGroups({ state: { layers: { ...OFF, ...layers }, sources }, camerasInView, photo });
+const names = (groups: CreditGroup[]): string[] => groups.map((group) => group.name);
+const lines = (group: CreditGroup | undefined): CreditLine[] =>
+  (group?.rows ?? []).filter((row): row is CreditLine => !("head" in row));
+const heads = (group: CreditGroup | undefined): string[] =>
+  (group?.rows ?? []).flatMap((row) => ("head" in row ? [row.head] : []));
+const find = (groups: CreditGroup[], name: string): CreditGroup | undefined => groups.find((group) => group.name === name);
+
+test("with nothing on, the map is credited and nothing else", () => {
+  const groups = groupsOf({}, [source("a", "ships", { state: "off" }), source("m", "markets", { state: "off" })]);
+  assert.deepEqual(names(groups), ["map"]);
+  assert.deepEqual(lines(groups[0]).map((line) => [line.source, line.words, line.link]), [
+    ["openstreetmap", "© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"],
+    ["protomaps", "Protomaps", "https://protomaps.com/"],
+  ]);
+  assert.equal(groups[0]?.heading, "Map");
+});
+
+test("the groups come in the fixed order, each only when it has something to say", () => {
+  const sources = [
+    source("m", "markets"), source("n", "news"), source("w", "weather"), source("c", "cameras"),
+    source("p", "planes"), source("s", "ships"),
+  ];
+  const photo = { id: "s:1", credit: "Photo: Ada Example", licence: null, licence_link: null, source: "Example Photos" };
+  const groups = groupsOf({ ships: true, planes: true, cameras: true, weather: true, news: true, markets: true },
+    sources, [], photo);
+  assert.deepEqual(names(groups), [...CREDIT_GROUPS]);
+  assert.deepEqual(groups.map((group) => group.heading),
+    ["Map", "Ships", "Planes", "Cameras", "Weather", "Photos", "News", "Markets"]);
+  // Cameras, news and markets only while their layer is on, whatever their sources say.
+  assert.deepEqual(names(groupsOf({ ships: true }, sources, [], photo)), ["map", "ships", "planes", "weather", "photos"]);
+  assert.ok(isCreditGroup("markets") && !isCreditGroup("oil") && !isCreditGroup(undefined));
+});
+
+test("a feed is credited in full, with the link its terms ask for", () => {
+  const groups = groupsOf({ ships: true }, [
+    source("openexample", "ships"),
+    source("plain", "ships", { credit_detail: "", link: "http://plain.example.org/" }),
+    source("silent", "ships", { credit: "" }),
+    source("resting", "ships", { state: "off" }),
+    source("failing", "ships", { state: "error" }),
+  ]);
+  assert.deepEqual(lines(find(groups, "ships")).map((line) => [line.source, line.words, line.link, line.linkWords]), [
+    ["openexample", "The full credit of openexample.", "https://openexample.example.org/terms", "openexample.example.org/terms"],
+    // No full wording: the short credit. An address that is not https: plain words, no link.
+    ["plain", "Credit of plain", null, ""],
+    // A source that did not answer is still one whose data may be on show: it stays credited.
+    ["failing", "The full credit of failing.", "https://failing.example.org/terms", "failing.example.org/terms"],
+  ]);
+});
+
+test("made-up sources say so in one line, with no link", () => {
+  const groups = groupsOf({ ships: true, planes: true, news: true, markets: true }, [
+    source("fake", "ships", { credit: "", link: "", credit_detail: "" }),
+    source("fake-planes", "planes", { credit: "", link: "", credit_detail: "" }),
+    source("fake-press", "news", { credit: "" }), source("fake-alerts", "news", { credit: "" }),
+    source("fake-markets", "markets", { credit: "", count: 10 }),
+  ]);
+  for (const [name, id] of [["ships", "fake"], ["planes", "fake-planes"], ["news", "fake-press"], ["markets", "fake-markets"]]) {
+    assert.deepEqual(find(groups, name!)?.rows, [{ source: id, words: TEST_DATA_WORDS, link: null, linkWords: "" }], name);
+  }
+  assert.equal(TEST_DATA_WORDS, "Test data: made up by Planitir - MAATS, from nobody.");
+  // A made-up source that is off says nothing.
+  assert.deepEqual(names(groupsOf({ markets: true }, [source("fake-markets", "markets", { state: "off" })])), ["map"]);
+});
+
+test("cameras: those in view first, each with its licence", () => {
+  const sources = [
+    source("far", "cameras", { licence: "CC BY 4.0" }), source("near", "cameras", { licence: "Example terms" }),
+    source("unused", "cameras", { state: "off" }), source("nameless", "cameras", { credit: "" }),
+  ];
+  const cameras = find(groupsOf({ cameras: true }, sources, ["near", "unused"]), "cameras");
+  assert.deepEqual(cameras?.rows.map((row) => ("head" in row ? row.head : [row.source, row.words, row.licence, row.inView])), [
+    "In view now", ["near", "Credit of near", "Example terms", true],
+    "Other sources in use", ["far", "Credit of far", "CC BY 4.0", undefined],
+  ]);
+  // None in view (and few of them): no headings at all. All in view: only the first.
+  assert.deepEqual(heads(find(groupsOf({ cameras: true }, sources, []), "cameras")), []);
+  assert.deepEqual(heads(find(groupsOf({ cameras: true }, sources, ["near", "far"]), "cameras")), ["In view now"]);
+  assert.equal(find(groupsOf({ cameras: false }, sources, ["near"]), "cameras"), undefined);
+});
+
+test("cameras: a long list of sources with nothing on the map is folded behind its heading", () => {
+  const many = Array.from({ length: 23 }, (_, n) => source(`far-${n}`, "cameras"));
+  const rowsOf = (inView: string[], sources: SourceStatus[]) =>
+    find(groupsOf({ cameras: true }, sources, inView), "cameras")?.rows.filter((row) => "head" in row);
+  // Three in view, 23 others: the others are under one heading that says how many it folds away.
+  const near = ["a", "b", "c"].map((id) => source(id, "cameras"));
+  assert.deepEqual(rowsOf(["a", "b", "c"], [...near, ...many]),
+    [{ head: "In view now" }, { head: "Other sources in use", fold: 23 }]);
+  // Every line is still there, after its heading: folding hides, it never leaves a credit out.
+  const all = find(groupsOf({ cameras: true }, [...near, ...many], ["a", "b", "c"]), "cameras")?.rows ?? [];
+  assert.equal(all.length, 2 + 3 + 23);
+  assert.deepEqual(lines({ name: "cameras", heading: "", rows: all.slice(5) }).map((line) => line.source),
+    many.map((one) => one.id));
+  // None on the map (zoomed out): the long list is folded too, under words that say why.
+  assert.deepEqual(rowsOf([], many), [{ head: "Sources in use, none on the map now", fold: 23 }]);
+  // A short list is not worth a click: it is shown as it is.
+  assert.equal(FOLD_ABOVE, 3);
+  assert.deepEqual(rowsOf(["a"], [...near, ...many.slice(0, 1)]), [{ head: "In view now" }, { head: "Other sources in use" }]);
+  assert.deepEqual(rowsOf([], near), []);
+  assert.deepEqual(rowsOf([], many.slice(0, 4)), [{ head: "Sources in use, none on the map now", fold: 4 }]);
+});
+
+test("a web address inside a credit's words becomes a link, and only an https one", () => {
+  // (As a ship source credits those it has its data from: the address must be a link.)
+  assert.deepEqual(wordsAndLinks("Ship positions: Example AIS, with data from: Example Hub (https://www.hub.example.org); Example Coast (https://coast.example.org/ais/)."), [
+    { text: "Ship positions: Example AIS, with data from: Example Hub (", link: null },
+    { text: "hub.example.org", link: "https://www.hub.example.org" },
+    { text: "); Example Coast (", link: null },
+    { text: "coast.example.org/ais", link: "https://coast.example.org/ais/" },
+    { text: ").", link: null },
+  ]);
+  // The full stop that ends the sentence is not part of the address.
+  assert.deepEqual(wordsAndLinks("See https://example.org/terms."), [
+    { text: "See ", link: null }, { text: "example.org/terms", link: "https://example.org/terms" }, { text: ".", link: null }]);
+  // Nothing but https, and plain words stay one piece.
+  for (const plain of ["Weather data by Example-Meteo", "See http://example.org/ and javascript:alert(1)", "www.example.org", ""]) {
+    assert.deepEqual(wordsAndLinks(plain), plain ? [{ text: plain, link: null }] : []);
+  }
+  // Markup in a credit is words: nothing of it is taken into an address.
+  assert.deepEqual(wordsAndLinks('<a href="https://example.org/x">y</a>').map((part) => part.link),
+    [null, "https://example.org/x", null]);
+});
+
+test("news: the official sources that hold items in full, then the publishers by name", () => {
+  const sources = [
+    source("example-alerts", "news"), source("example-empty", "news", { count: 0 }),
+    source("press-daily", "news", { label: "Example Daily", credit: "Example Daily", link: "https://daily.example.com/" }),
+    source("press-quiet", "news", { count: 0 }), source("press-off", "news", { state: "off" }),
+  ];
+  const news = find(groupsOf({ news: true }, sources), "news");
+  assert.deepEqual(news?.rows.map((row) => ("head" in row ? row.head : [row.source, row.words, row.linkWords])), [
+    ["example-alerts", "The full credit of example-alerts.", "example-alerts.example.org/terms"],
+    "Headlines from:", ["press-daily", "Example Daily", "daily.example.com"],
+  ]);
+  assert.equal(find(groupsOf({ news: false }, sources), "news"), undefined);
+  // Only publishers: the heading and their names.
+  assert.deepEqual(heads(find(groupsOf({ news: true }, sources.slice(2)), "news")), ["Headlines from:"]);
+});
+
+test("markets: each source in use, in full, only while the layer is on", () => {
+  const sources = [source("example-prices", "markets"), source("example-rates", "markets", { state: "error", count: 0 }),
+    source("example-off", "markets", { state: "off" })];
+  assert.deepEqual(lines(find(groupsOf({ markets: true }, sources), "markets")).map((line) => line.source),
+    ["example-prices", "example-rates"]);
+  assert.equal(find(groupsOf({}, sources), "markets"), undefined);
+});
+
+test("the photo on show: its credit, its licence, and the way to its page", () => {
+  const photo = {
+    id: "p:abc123", credit: "Photo: Ada Example / Example Photos", licence: "CC BY-SA 4.0",
+    licence_link: "https://licences.example.org/by-sa/4.0/", source: "Example Photos",
+    page: "https://photos.example.org/photo/1",
+  };
+  assert.deepEqual(find(groupsOf({}, [], [], photo), "photos")?.rows, [{
+    source: "Example Photos", words: "Photo: Ada Example / Example Photos", link: "https://photos.example.org/photo/1",
+    linkWords: "The photo's page at Example Photos", photoOf: "p:abc123", licence: "CC BY-SA 4.0",
+    licenceLink: "https://licences.example.org/by-sa/4.0/",
+  }]);
+  // No page, a licence address that is not https: plain words, with the service named.
+  const plain = lines(find(groupsOf({}, [], [], { ...photo, page: null, licence_link: "http://licences.example.org/" }), "photos"))[0];
+  assert.deepEqual([plain?.words, plain?.link, plain?.licenceLink],
+    ["Photo: Ada Example / Example Photos (Example Photos)", null, null]);
+  assert.equal(find(groupsOf({}, [], [], null), "photos"), undefined);
+  assert.equal(find(groupsOf({}, [], [], { ...photo, credit: "" }), "photos"), undefined);
+});
+
+test("an address is written short on its link", () => {
+  assert.equal(siteWords("https://www.example.org/"), "example.org");
+  assert.equal(siteWords("https://example.org/ais/#license"), "example.org/ais");
+  assert.equal(siteWords("https://www.example.org/stats/policy_and_exchange_rates/euro_reference/index.en.html"), "example.org");
+  assert.equal(siteWords("https://example.org/C%C3%B4te"), "example.org/Côte");
+});
+
+test("the key changes exactly when the panel would look different", () => {
+  const sources = [source("a", "ships")];
+  assert.equal(creditsKey(groupsOf({ ships: true }, sources)), creditsKey(groupsOf({ ships: true },
+    [source("a", "ships", { count: 99, age: 50, detail: "something else" })])));
+  assert.notEqual(creditsKey(groupsOf({ ships: true }, sources)),
+    creditsKey(groupsOf({ ships: true }, [source("a", "ships", { credit_detail: "Other words." })])));
+});

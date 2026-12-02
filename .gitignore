@@ -1,0 +1,26 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node
+node_modules/
+window/dist/
+
+# Test output
+tests/artifacts/
+tests/data/
+
+# Never in the repository: map packs, recorded positions, settings, keys
+*.pmtiles
+*.mbtiles
+settings.json
+*.token
+
+# Private working notes (kept on this PC only)
+PLAN.md
+docs/research/
+
+# Keys
+keys.json

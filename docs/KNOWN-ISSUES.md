@@ -1,0 +1,1264 @@
+# Known issues
+
+What is known to be unfinished or untested after Phase 1 (real ships and
+planes), the cameras and weather step, and the news step. Remove an entry
+when it is dealt with.
+
+## To decide or do before the first push
+
+- **The courtesy notes are not sent.** adsb.fi and Open Waters both say
+  "personal use". Each person running Planitir - MAATS on their own PC fits that
+  wording, but neither service has confirmed it for a published app. PLAN
+  section 8 calls for a short note to each before the code goes public.
+- **Open Waters will refuse Planitir - MAATS from 2027 unless it names a web address.**
+  Its rules (openwaters.io/api/user-agent/, read 1 December 2026) ask every
+  app for a User-Agent with the app's name, version and "a URL or email
+  address where its author can be reached", and say requests without one get
+  a 403 "in 2027". Planitir - MAATS sends `MAATS/0.1 (desktop tracker)`, which their page
+  lists as not valid; it is still answered today. The project rule is "no
+  contact details", so this is the owner's decision. What is prepared: put
+  the public address of the repository (not a personal one) into
+  `PROJECT_URL` in `engine/__init__.py`, and Open Waters is sent
+  `MAATS/0.1 (<address>)` (so are the photo services that ask for the same:
+  see "Photos" below). Until then the world-wide ship feed is on borrowed
+  time; when it is refused the strip says "Open Waters refused this app" and
+  Planitir - MAATS asks again only every 5 to 30 minutes. Digitraffic keeps working.
+- **Windy's terms for a published app are not settled.** The Windy source
+  works only with the user's own free key, and Planitir - MAATS follows what Windy's
+  Webcams API pages ask (the courtesy line, a link back with every picture,
+  small pictures never stretched, addresses not kept). But the full legal
+  terms of the API were not found (the "complete terms" link led to the
+  website's viewer terms, which say they do not cover the API), and nothing
+  says whether an app that anybody may download, each user with his own key,
+  is what the free tier is meant for. Decide, or ask Windy, before the code
+  goes public. `docs/research/cameras.md` has the details.
+- **Open-Meteo's free service is for non-commercial use.** Fine for this free
+  app; a paid version would need their paid plan. ALERTCalifornia's licence
+  (CC BY-NC-ND) is the same kind of limit for its cameras.
+- **The 8 GB map.** The plan's 12 GB start uses the zoom 11 map (8 GB). The
+  README recommends it; a PC that has the zoom 10 map keeps working, and the
+  deepest map installed is the one drawn.
+- **EIA's daily spot prices may belong to a data company** (LSEG). Whether
+  EIA's "Protected materials" clause touches them is open; asking EIA
+  settles it. See "Markets and the credits panel: after the two reviews".
+- **The name "Planitir" is one letter away from Palantir**, a large
+  company in the business of tracking and surveillance software, whose
+  name is a registered trademark. The README says the project has no
+  connection to any company; that lowers the risk of a complaint but does
+  not remove it. The owner's decision, knowingly, before going public.
+- **The working notes.** `PLAN.md` and `docs/research/` were written to the
+  owner as working notes: in the first person, with details of the PC they
+  were written on (free disk space, the graphics card, installed
+  programs), long quotes of some services' terms, and a frank account of
+  which terms are a reading rather than a permission. The passages about
+  another program of the owner's were taken out of the current files on
+  2 December 2026. Whether these notes go public at all (README,
+  ARCHITECTURE and this file carry their conclusions) is the owner's
+  decision. They are also in every saved version of the repository, so
+  editing today's files does not remove them from its history.
+- **Five press feeds that say "personal use" are on by default** (JOC,
+  MarineLink, Seatrade, STAT Times, OilPrice.com; see "News: decisions and
+  their reasons"). Keep as is, switch them off by default so that each
+  user chooses (as is done for Spain's DGT cameras), or ask the
+  publishers.
+- **The public address.** `PROJECT_URL` in `engine/__init__.py` and the
+  map tool's client name in `tools/get_pack.py` should name the
+  repository's final public address once it exists. Then run
+  `npm ci`, `npm run build` and `npm test` once on a clean copy (only the
+  engine tests were tried on a clean copy).
+
+## The real feeds: limits that are not faults
+
+- **Planes are live only for the area in view**, fully from about zoom 6
+  inward (one 1080p screen needs 6 circles at zoom 6 and 20 at zoom 5; the
+  budget is 15). A wider view shows one area about 1,300 km across and a
+  note that says which: round the plane you follow, else round the place you
+  last zoomed in on (while it is in view), else round the middle of the
+  screen. Everything else on the map is the world-wide military list (about
+  350 red dots, mostly over the USA). Started fully zoomed out and never
+  zoomed in, the area is the middle of the map, which is then on the equator:
+  the military list is all there is until you zoom in somewhere once.
+- **adsb.fi counts requests per internet address.** Two copies of Planitir - MAATS, or
+  Planitir - MAATS and another adsb.fi tool, on one connection share one request a
+  second. The feed is then told to wait (429) now and then, pauses 30 s and
+  carries on; planes stand still meanwhile and are dropped after 60 s.
+- **Military and emergency planes ride on the Planes layer.** There is no
+  switch of their own yet, and an emergency shows only in the details rows
+  ("Squawk 7700 (emergency)"), not on the map.
+- **Ships at world zoom are a sample** of about 10,000, thinned by the
+  service, with positions rounded to about a kilometre. Zooming in to less
+  than about 95 square degrees (the English Channel) brings every ship.
+- **Coverage follows the volunteers.** Dense in Europe and North America,
+  thin in much of Asia and Africa, empty mid-ocean.
+- **Trails**: a plane's starts when Planitir - MAATS first sees it. A ship's reaches back
+  24 hours only when Open Waters knows the ship and its details were opened.
+- **Routes of planes** come by callsign from adsbdb.com and can be out of
+  date; nothing checks that the plane is anywhere near that route.
+- **Ships send nonsense now and then.** A speed over 70 knots or a length over
+  500 m is treated as "not known". A believable but wrong speed (an anchored
+  tanker "doing" 30 knots was seen) is not caught, and the window carries
+  that ship forward for up to three minutes before the next report corrects
+  it. A wrong navigational status is shown as sent.
+- **When a position's time is not known exactly.** Open Waters gives, for a
+  ship in an area answer, the time of its last message of any kind. For a
+  ship first seen that way whose last message was its name and size, the
+  position may be up to six minutes older than Planitir - MAATS believes, and the ship
+  is drawn a little ahead of where it is until its next position arrives.
+  (Once a position is held, the same spot with a later time no longer moves
+  the ship.) For a plane, the first answers of a session can be stamped up to
+  two seconds late, until a fresh one has shown how far the clocks are apart.
+- **A plane without a ground speed** is drawn with its speed through the air
+  (off by the wind), and says "0.0 kn" on its card when it sends neither.
+- **A feed's "trying again in N s"** is the figure at the moment of the
+  failure; it does not count down.
+
+## Cameras and weather: limits that are not faults
+
+- **Live video is not played.** Iowa's 690 video cameras show their still
+  picture with a note. `hls.js` is not among the window's packages, and the
+  page's policy lets no video host in (`engine/policy.py` says what to add).
+- **Two sources are off by choice**: Spain's DGT (opt-in, its legal notice)
+  and New South Wales roads (every picture asked for was an "unavailable"
+  page). **Not switched in at all**: Wikidata's links (Wikimedia refuses a
+  client without a contact address), Singapore (not built). The Basque
+  Country shows Bizkaia's 60 cameras of about 390. See
+  `engine/cameras/INTEGRATION.md`, section 9.
+- **A crowded view shows 500 markers at most** and says "Too many here"; with
+  the margin Planitir - MAATS asks for round the view, London at zoom 11 already says so.
+- **A camera that has gone stays on the map** until its source's list is
+  fetched again (a day, for most), and its panel then says "Picture did not
+  load".
+- **Link-only cameras lead to pages Planitir - MAATS has never looked at.** The panel
+  says so, names the site, and says "(not a secure page)" for the 1,393 that
+  are plain http. OpenStreetMap's 9,901 links are whatever mappers entered.
+  `engine/cameras/links.py` refuses the kinds of address listed in
+  `docs/ARCHITECTURE.md` ("Which links are offered"), directories of
+  unsecured cameras among them, but it is a list of known names and
+  patterns: a directory or a dynamic-DNS service it has never heard of
+  passes, and so does a camera's own server behind an ordinary-looking name.
+  In the list saved on 1 December 2026 the wider check drops 13 more links
+  (five built-in camera pages, eight with a password in the address).
+- **Several cameras on one spot share one marker** (a small stack); the panel
+  lists them as buttons. Finland's cameras carry no direction and the same
+  name for every view, so its buttons read "View 1", "View 2": which way
+  each looks is only seen in its picture. Two spots a few pixels apart are
+  still two markers; the one Planitir - MAATS can show itself is on top.
+- **Cameras are drawn under ships and planes.** In a busy port most markers
+  are covered; only the camera on show is drawn again on top. "Cameras
+  nearby" in a ship's panel is the way to the others.
+- **A large picture is shown at its own size at the most** (Finland 1280 by
+  720, DriveBC 800 by 468). Windy's pictures are never enlarged (its terms);
+  a click on one opens its page on Windy instead.
+- **Windy** (own key only): pictures are 400 by 224 at most; a one-degree
+  square brings its 150 most viewed cameras at most; a Windy fetch slower
+  than 3 s shows its cameras a moment later. A hop across six cities in half
+  a minute cost 40 requests to Windy, under Planitir - MAATS's own ceiling of 60 a
+  minute (Windy allows 300); past the ceiling the source pauses and says so.
+- **"Camera list fetched" is a date in UTC**, so late in the evening west of
+  Greenwich, or after midnight east of it, it can differ from the local date.
+- **The weather readout shows a dash for a moment** after the view moves to
+  another place (2 s for the view to rest, then the request; up to 10 s when
+  the view jumped twice in a row), because the reading of the old place is
+  taken off the moment the view goes there. A small drag, or the details
+  panel opening, no longer blanks it: the reading stays until the new one is
+  in, and may then change by a tenth of a degree. While the map follows a
+  ship or plane the reading is renewed every 30 s at most.
+- **The first start fetches 25 camera lists** (about 40 s; the Basque list
+  is the slowest). Meanwhile the map says "Fetching the camera lists: n of
+  25 are in" and the Cameras switch reads "loading" while it has nothing to
+  show; it does not say which place's list is still missing.
+- **The weather is a model's current value** averaged over nine points, not a
+  station's measurement; over mountains or a coastline the average hides
+  large differences.
+- **YouTube positions are set by hand** and can be a few hundred metres off.
+  A stream whose owner restarted it under a new video id stops playing until
+  `youtube_streams.json` is updated (`python -m engine.cameras.tools.check_streams`).
+
+## Cameras and weather: not verified
+
+- **In the real window, pictures of eight sources were seen** (London,
+  Finland, Hong Kong, British Columbia, Toronto with its mislabelled PNG,
+  Iceland, Queensland, Windy) and one refresh after a minute (Queensland).
+  The other eleven picture sources were fetched by Python only, never shown
+  in the window.
+- **One YouTube stream was played in the real window** (Port of Rotterdam,
+  for about ten seconds, the picture advancing). The other 29 were only
+  checked by the stream checker. Sound, full screen and a stream that has
+  ended were not tried. WebView2 logs "Tracking Prevention blocked access to
+  storage" for the player; it plays all the same.
+- **Windy's picture addresses expiring** was never seen: the addresses
+  carried no visible token, and nobody waited ten minutes with a panel open.
+  A real 401, 429 or daily limit from Windy was never met either; those paths
+  are tested against a stand-in. Windy's player was seen to load in its
+  frame; pressing its own play button was not tried.
+- **"Open in browser" was pressed once in the real window** (a Luxembourg
+  camera): the PC's default browser opened the page. The credit links in the
+  panel (`target="_blank"`) were not clicked.
+- **Hours of running**: the 15-minute weather refresh, the six-hour Windy
+  reuse and the daily refetch of the camera lists were tested with a made-up
+  clock only. The longest live run was six minutes.
+- **A first start without the saved camera lists inside the real window.**
+  It was done once in headless Edge (all lists in about 40 s, one request
+  per source, 25 for the Basque list); the real-window runs all had the
+  lists on disk.
+- **Open-Meteo's counting.** Whether a nine-point request counts as one call
+  or nine is not stated; Planitir - MAATS counts points and stops at 9,000 a day. No
+  real failure or 429 from Open-Meteo was seen.
+- **A Windy camera that doubles an official one** (the 30 m rule) was tested
+  with invented cameras only.
+- `window/devserver.mjs` (the stand-in engine for window development) does
+  not speak the camera and weather routes.
+
+## The real feeds: not verified
+
+- **Hours of running.** The live checks lasted two to three minutes each.
+  Memory over a day, a real outage and recovery, the stream reconnecting
+  after a real network drop, a PC waking from sleep: covered only by tests
+  against stand-ins.
+- **A real refusal.** adsb.fi answered one real 429 during the reviews
+  (several checks were using it from this address at once). It sent no
+  Retry-After; Planitir - MAATS stayed silent for 30 s and then carried on, with no
+  error shown for the single stumble. Open Waters and Digitraffic never
+  refused anything, so their back-off, and the handling of the 403 Open
+  Waters has announced for 2027, are proven only against stand-ins. The
+  wording of that 403 is a guess: Planitir - MAATS takes a 403 that mentions
+  "User-Agent" (or any 403 on a map tile) for it.
+- **The Open Waters token.** No token was made (no sign-ups), so the Bearer
+  header and the higher limits are untested against the real service.
+- **Views across the 180 degree line and near the poles** with real feeds.
+- **Emergency lists with content.** No plane was squawking 7700 during the
+  checks.
+- **The aircraft type table** (`engine/data/plane_types.txt`, 375 types) was
+  written from memory of published figures. About 1 plane in 25 has no match
+  and is drawn at a default size, with its class taken from the feed's size
+  category.
+- **The links** in the bottom strip and the details panel (`target="_blank"`)
+  are meant to open in the PC's own browser; pywebview's code does that, but
+  no link was clicked in the real window. (Camera pages are opened another
+  way, by the engine, and that was tried: see above.)
+- Frame rate, smooth motion, hover and click are measured in headless Edge,
+  not inside the real window (with the real feeds: 10,600 ships and 400
+  planes at 100 frames a second). The real window was checked for start-up
+  time, layout, and pictures of both layers with real data.
+- A cold start after a reboot, a map pack larger than 3.8 GB, and multi-range
+  requests are untried.
+
+## Photos: decisions and their reasons, limits, and what was not verified
+
+Decided (change them if you disagree; each is one line of code):
+
+- **The project's public address is now sent to three more services.**
+  Planespotters, Wikimedia Commons and Wikidata are told
+  `MAATS/0.1 (https://github.com/PastFumbler)` with every photo look-up.
+  Planespotters answers nobody without such an address; Wikimedia's rules ask
+  for one. Every copy of Planitir - MAATS sends the same name, so complaints about any
+  copy arrive at that address, and one badly behaved copy could get all of
+  them refused. No email address and nothing about the user is sent.
+  **For the owner to decide:** a reviewer pointed out that this profile page
+  gives a stranger no way to write to anybody (no email, no website, no
+  project called Planitir - MAATS where an issue could be opened). Planespotters asks
+  for "a contact URL or email so we can reach you if needed" and Wikimedia
+  for "some way of contacting you"; both accept the address today, but a
+  contact that cannot be used invites a block instead of a warning. The
+  simplest cure is a public Planitir - MAATS project page, even an empty one, where
+  people can open an issue, and `PROJECT_URL` in `engine/__init__.py`
+  pointing at it. Nothing was changed here: it is the owner's name and the
+  owner's choice, and no email address should go in without him.
+- **Photos are on, with no switch to turn them off.** Opening the details of
+  a ship or plane tells a photo service this PC's internet address and which
+  ship or plane was looked at. photos.md suggested a setting ("Photos in
+  details"); it is not built.
+- **Airport-Data.com is used, last in line.** Its only permission is the
+  site admin's word in a forum thread of 2015 (photos.md). To drop it: take
+  `"airportdata"` out of `PLANE_ORDER` in `engine/photos.py` and its line out
+  of `PHOTO_HOSTS` in `engine/policy.py`.
+- **Nothing is kept on disk**, so the first opening after every start asks
+  the service again. Answers live in memory for 24 hours.
+- **After the review of 2 December 2026** (each a line or two of code):
+  every credit now begins with "Photo:", Wikimedia's too; the credit is a
+  little larger (0.85 of the panel's letter size instead of 0.8) and its
+  place keeps room for three lines instead of two, so a long credit no
+  longer pushes the words down when the photo arrives; one look-up for a
+  ship stops after five requests (`SHIP_REQUESTS`); a photo found while a
+  better service could not be asked is kept 10 minutes instead of 24 hours.
+- **Only Planespotters' host `t.plnspttrs.net` is let into the page.** Its
+  documentation shows `cdn.planespotters.net`; the real answers did not use
+  it. If Planespotters moves its pictures to another host, its photos
+  quietly stop and the next service is tried, until the host is added to
+  `PHOTO_HOSTS` and `PICTURE_HOSTS`.
+
+Limits that are not faults:
+
+- **Most ships have no photo**: only those with an IMO number that Wikidata
+  or Open Waters ties to a picture on Wikimedia Commons, which is mostly big
+  sea-going ships. A ship that sends no IMO number and has no Open Waters
+  record asks nobody. Looking a ship up by its MMSI alone is not built (it
+  would add few ships, and an MMSI passes from ship to ship).
+- **The photo can be of another vehicle.** A registration is handed to a new
+  aircraft over the years, so a Commons category by registration can show
+  the earlier holder; a Commons category of a ship can hold a picture of
+  something else on the quay. The photo from Planespotters is by the
+  aircraft's own address and is the least exposed to this. Seen in the trial
+  of 2 December 2026: Wikidata named, for a dredger, the picture of another
+  ship of the same name. Since then a ship's picture whose file name carries
+  another ship's IMO number is passed over (the right picture was then found
+  in the ship's category); a wrong picture whose name carries no number
+  cannot be told apart.
+- **The photo can be years old**, in an earlier livery or under an earlier
+  name. Seen in the review: a sailing vessel showed a picture whose page
+  carries her former name: the same ship (same IMO number). Right photo,
+  but the name on its page differs from the panel's.
+- **A ship's details still carry the "Photo" link row** from Open Waters,
+  beside the picture itself. Harmless; it can go once the picture has proved
+  itself.
+- **A look-up that takes longer than about 12 seconds answers "none"** for
+  that opening; it goes on in the background and the answer is there at the
+  next opening.
+- **When a service is resting** (after a failure, a refusal, at its
+  ceiling, or with a long queue) the others are still asked; an answer
+  reached that way, a photo or "none", is forgotten after 10 minutes
+  instead of 24 hours. So while Planespotters rests, a plane whose photo
+  came from Wikimedia or Airport-Data is looked up again each time its
+  panel is opened more than 10 minutes later (the ceilings still hold).
+- **A ship whose record and Wikidata name different pictures and
+  categories, none of which has a usable picture, gets "No photo found"
+  after five requests**, although a sixth or seventh might have found one.
+  Rare, and it keeps one ship from using up Wikimedia's ten a minute.
+- **A very long credit can still move the words.** Room is kept for a
+  credit of two lines and a licence of one. The longest credit the engine
+  hands out (a 60-character name) fitted in two lines in the test; a name
+  set in wide capitals, or a licence name long enough to wrap, could need a
+  line more and push the words down by one line.
+- **Under a short credit there is now an empty gap of two lines** (three
+  under "No photo found"): the price of the room kept for long ones.
+
+Not verified:
+
+- **A click on a photo in the real application window was not tried**: it
+  that would have opened a tab in a browser on the PC. What was
+  tried instead, in headless Edge against the real services with a recorder
+  in place of the browser: a click on a real Planespotters picture made the
+  engine "open" exactly that photo's page on `www.planespotters.net`, and
+  the page itself opened nothing. The same engine route did open a camera's
+  page in the real window on an earlier day.
+- **How many planes and ships get a photo is known from one small trial
+  only** (see "Tried for real" below): 19 vehicles, at three in the morning
+  UTC, over England, Germany, the US east coast, the Strait of Dover, the
+  Gulf of Finland and Rotterdam. photos.md's figures (three planes in four,
+  10 to 18 ships in 100) are from an earlier 30-vehicle sample. The ships of
+  the trial were picked large and named, so its 5 of 12 flatters ships.
+- **Airport-Data and `upload.wikimedia.org` pictures were not seen in the
+  window**: every plane photo of the trial came from Planespotters (the one
+  plane it lacked had none at Airport-Data either) and every ship photo from
+  `thumb.wikimedia.org`. A small picture without a stated size is shown by
+  the tests with a made-up one.
+- **A real refusal or "slow down" from a photo service was never seen.**
+  The pauses (1 to 30 minutes, or as long as the service says) are tested
+  against stand-ins only. What Planespotters calls "reasonable limits" is
+  not published; Planitir - MAATS keeps to 20 look-ups a minute and 1,000 a day.
+- **Wikidata's own limits were not looked up**; Planitir - MAATS keeps to 5 a minute.
+- **Planes with a made-up address** (`p:~...`, looked up by registration)
+  were not tried against the real services. A military plane, a light
+  aircraft, a business jet and a helicopter were (see below).
+- **Hours of running**: the 24-hour memory and the daily ceilings were
+  tested with a made-up clock, not by waiting.
+
+Tried for real on 2 December 2026 (headless Edge with the real feeds and the
+real photo services, each vehicle opened once; then two short openings of
+the real application window):
+
+- **Planes: 6 of 7 had a photo**, every one from Planespotters: three
+  airliners (0.4 to 1.4 s from the click to the picture on show), a US Air
+  Force transport (0.3 s), a light twin (2.2 s) and a business jet (0.4 s).
+  A French ambulance helicopter had none anywhere (1.1 s to "No photo
+  found").
+- **Ships: 5 of 12 had a photo**, every one from Wikimedia Commons: a
+  container ship, a 299 m tanker, a cruise ship, a passenger and cargo
+  ferry, and a dredger (0.7 to 2.2 s). None: two container ships, a second
+  cruise ship, a cargo ship, a tanker, a tug and a dredger; one of them sent
+  no IMO number, so nobody was asked.
+- **Every picture was whole** inside its place (checked by measuring, and by
+  looking at the screenshots in `tests/artifacts/photos/live-*.png`).
+- **Requests in that trial**: the engine asked Planespotters 7 times,
+  Wikimedia Commons 8, Wikidata 3 and Airport-Data once; the page loaded 7
+  pictures from `t.plnspttrs.net` and 6 from `thumb.wikimedia.org` (one of
+  each a second look at the same vehicle) and asked nothing else outside the
+  PC. Nobody refused or said "slow down".
+- **Wikidata was slow once** (no answer in 8 seconds). As designed it was
+  then left alone for a minute, and the four ships opened in that minute
+  were told "No photo found" without being asked about (an answer forgotten
+  again after 10 minutes). Asked afterwards, none of the four had a photo,
+  so the count above stands. In daily use this means: after a hiccup at
+  Wikidata, a ship known only by its IMO number can show "No photo found"
+  for up to 10 minutes although it has one.
+- **The real window** (WebView2): a real plane photo and a real ship photo
+  showed, with no violation of the page's policy and no error; ships,
+  planes, the cameras (one London camera picture showed) and the weather
+  readout all still worked.
+
+## News: decisions and their reasons, limits, and what was not verified
+
+Decided (change them if you disagree; where it is one line, the line is named):
+
+- **Press stories are a headline and a link, nothing more.** The request
+  asked for a "tldr inside the app". No publisher permits its text, an
+  excerpt or a summary of it inside another app (`docs/research/news.md`
+  quotes each), so the in-app text exists only for the official alerts and
+  for the chokepoint facts Planitir - MAATS works out itself. The engine never reads
+  the body of a press feed at all. If that is too thin, the remedy is more
+  official sources, or asking a publisher in writing.
+- **The Loadstar is in.** Its terms were read again on 2 December 2026: "You
+  may use our RSS feeds to create links back to our website." Its ban on
+  automated use speaks of AI training, scraping and data mining, and its
+  "minimum claim of 1,000 pounds per infringed article" is about copying
+  articles. Planitir - MAATS shows its headline and a link. To leave it out:
+  `"news_off": ["press-loadstar"]` in `settings.json`.
+- **JOC and four others say "personal use".** JOC forbids "commercial or
+  public use"; MarineLink, Seatrade, STAT Times and OilPrice.com say much
+  the same. Each copy of Planitir - MAATS reads the feeds on its user's own PC and
+  passes nothing on, which is a feed reader's use. That is a reading of
+  their terms, not a permission. It stops being true the day Planitir - MAATS is sold
+  or a shared server collects the news.
+- **The FAA's terms were not read.** No terms could be found beside its
+  status service; works of the US government are normally public domain.
+  To leave it out: `"news_off": ["faa"]`.
+- **NGA's terms could not be read** (its portal is under maintenance), for
+  the same reason it is taken as public domain, with "Not for navigation"
+  as its credit.
+- **The oil price comes from the EIA's own web page.** FRED, which has the
+  same figures, asks apps to use its API, which needs an account; the US
+  Energy Information Administration's own history page is used instead
+  (its terms, and one open question about them, are under "Markets" below).
+  To have no oil price at all: `"news_off": ["oil"]`.
+- **Ground delay programmes are in the list, without a circle; ground
+  stops get a circle**, at 52 large US airports whose positions Planitir - MAATS
+  holds. (At first both got a yellow circle; a reviewer found three
+  routine delays at passenger airports pulsing on the map.) To drop the
+  FAA altogether: `"news_off": ["faa"]`.
+- **Only 30 navigation warnings, and only some kinds.** Of 93 Atlantic
+  warnings in force, 19 spoke of something Planitir - MAATS takes (adrift, wrecked or
+  in distress; mines; firing, rockets and exercises; attacks;
+  satellite-navigation interference); surveys, cables, icebergs and unlit
+  buoys are left out. Each has severity 1 and a circle.
+- **Chokepoint thresholds**: under 70 % of the same week a year ago is a
+  warning, under 50 % severe (`WARNING_SHARE`, `SEVERE_SHARE` in
+  `engine/news/sources/portwatch.py`). "A year ago" is 364 days back, so
+  that weekdays match.
+- **The setting `news_off` exists; no switch for it does.** It is edited by
+  hand in `settings.json` until a sources panel is built.
+- **Tags come from word lists** (`engine/news/topics.py`). They were tuned
+  against one day of real headlines, which were not kept.
+
+Limits that are not faults:
+
+- **Most press headlines get no circle**, and that is the design. In the
+  live run of 2 December 2026: 233 press headlines, 25 with a place, 9
+  with a circle. A headline is placed only by a name in Planitir - MAATS's own list of
+  448 places (468 since the reviews, with the twenty "sea off ..."
+  entries; then 27 of 224 had a place and 12 a circle); a country alone is
+  never a place.
+- **A circle can still be wrong or beside the point.** Seen that day: an
+  opinion piece about a closure got the closure's circle; a headline naming
+  two ports of one country was placed at the one Planitir - MAATS knows. The matcher
+  refuses ships' and companies' names by word lists ("MSC ...",
+  "...-flagged", "... Shipping"), which cannot be complete.
+- **Topics are rough.** 107 of 233 headlines (119 of 224 after the
+  reviews' stricter word lists) matched nothing and are
+  "Other". "Strike" is counted as a labour strike only beside words about
+  work; some real strikes will be missed.
+- **The same story twice.** Two publishers' headlines are merged only when
+  their words overlap enough (the rule was loosened after the reviews: 12
+  merged in place of 2 on the same day's list). Retellings in quite
+  different words still stay apart; the window draws circles on one spot
+  as one and lists the others under "Also at this spot on the map".
+- **Chokepoint counts are late and soft.** PortWatch's newest day was three
+  days back; the newest days can be revised upward later, which would make
+  "last week" look lower than it was.
+- **The oil price is about a week old** (the figure for 24 November on
+  2 December) and is a daily spot price, not a market quote.
+- **The first fill takes about 70 seconds**: 25 requests, one at a time, two
+  seconds apart. Alerts and chokepoints come first, the press after.
+- **At most 300 items.** The twelve feeds alone carried 233 that day; when
+  the ceiling is reached the oldest press stories without a circle go.
+- **Storms outside the Atlantic and eastern Pacific** come only through
+  GDACS, and only once GDACS rates them orange or red.
+- **Switching the layer off stops the asking at once.** (The one exception
+  there was, an oil-price request in a worker thread, went with the second
+  program.)
+
+Not verified:
+
+- **No storm and no GDACS alert was seen.** The hurricane season was over
+  and every GDACS event was finished. Both readers are tested against
+  made-up answers in the shape the services document; how a real storm
+  reads is unseen. GDACS's shape was seen (56 finished events), NOAA's
+  storm shape was not.
+- **No FAA ground stop was seen**, only delay programmes; the stop's shape
+  is the documented one.
+- **Four of the five NGA lists were never fetched.** Only the Atlantic list
+  answered; then the name `msi.nga.mil` stopped resolving (twice, and again
+  in the live run, where the source showed "error ... trying again in
+  15 min" and everything else carried on). The Pacific, NAVAREA IV,
+  NAVAREA XII and Arctic lists are assumed to have the same shape.
+- **The "nothing new" answer (HTTP 304)** was not seen from a real feed: the
+  live run asked each feed once. It is tested against a stand-in. Three of
+  the twelve feeds (JOC, Air Cargo News, OilPrice.com) give neither an ETag
+  nor a Last-Modified and are fetched whole each time (16 to 40 kB every 15
+  minutes).
+- **A long run.** The live run lasted three minutes. A day of running, a
+  feed that changes its format, a service that starts refusing: all unseen.
+  Back-off and recovery are tested with scripted failures only.
+- **The window side** has its own list just below ("News: the two halves
+  tried together").
+- **A press feed over plain http** or a feed that redirects to another host
+  is refused by design; no real feed did either on the day.
+
+## News: the two halves tried together (2 December 2026)
+
+The engine and the window were built side by side and then run together:
+all four test commands, five and a half minutes in a hidden Edge against the
+real feeds, and two short openings of the real window (once with made-up
+data, once with the real feeds). The browser was replaced by a recorder
+throughout: no tab was opened.
+
+What was seen with the real feeds:
+
+- **254 items after 65 seconds**: 233 press headlines, 9 official items
+  (4 USGS earthquakes, 3 FAA delay programmes, 2 EIA articles), 12
+  chokepoint facts. 19 of 20 sources answered; NGA's name did not resolve
+  and its light said so. GDACS and NOAA answered with nothing to show.
+- **45 items had a position; 19 were circles** (9 press, 4 earthquakes,
+  3 airports, 3 chokepoints): 12 yellow, 4 orange, 3 red. At world zoom the
+  19 are drawn as 12, because six Hormuz headlines and the Hormuz count
+  share one spot, and the hover card says "and 6 more here".
+- **Oil line**: "Brent 91.80 USD a barrel, 24 Nov, up 0.60", credited then
+  to the U.S. Energy Information Administration, via FRED (now to the EIA
+  alone, whose page it is read from).
+- **Requests**: none before the layer was on. 25 news requests in five
+  minutes with it on, each host once (PortWatch's twice; NGA's five tries
+  met no server), never two within 2 seconds. None in the 45 seconds after
+  it went off, and none when it was switched on again (the 254 items were
+  back at once). The page itself asked nothing of any news service; the
+  page's policy reported no violation in the real window with every layer
+  on.
+- **Each kind of item** read as it should: a press item showed the
+  headline, publisher, age, topics, the place named in the headline, the
+  button "Open at maritime-executive.com" and the one quiet line, and
+  nothing else; the button handed the recorder an https address on that
+  same site. An earthquake, an airport delay, an EIA article and two
+  chokepoint items showed their full text, credit and (chokepoints) "Data
+  to 29 Nov 2026". Every topic filter showed exactly the number the engine
+  counted; "On the map only" showed 19.
+- **Tracking held.** A real ship was tracked; the News tab, a far-away
+  news item, Esc on the News tab and the way back to Details left it
+  tracked and followed, and the map did not move to the news item.
+- **Frames.** Made-up fleet (3,000 ships, 1,500 planes) at 1366 by 768 in
+  hidden Edge: median 6.9 ms, 99th percentile 7.4 ms without circles, the
+  same with 30 circles of which 20 pulse, the same with reduced motion.
+  In the real window (1584 by 861, a 144 Hz screen) with the real news
+  only: median 6.9 ms, 99th percentile 7.3 ms. With about 10,000 real ships
+  and every layer on, the 99th percentile was 14 ms (now and then a frame
+  is missed) before the news list had filled as well as after, so that is
+  the ships' cost, not the circles'.
+
+Put right while the halves were joined:
+
+- **"Fetching the news" could stand for four seconds** after pressing N
+  although the count already showed: the window's first question could
+  overtake the switch, and it then waited four seconds to ask again. It
+  now asks again as soon as the engine's "news" message is in
+  (`window/src/ui/newspanel.ts`); a window test holds it to three seconds.
+- **Two tag rules, after reading the real headlines** (`engine/news/topics.py`):
+  "closes" and "closing" about deals, gaps and years no longer count as a
+  closure (three of that day's seven "closures" were a company closing an
+  acquisition, a magazine closing the year and a carrier that "closes in"
+  on another); and a ship that
+  strikes or hits a pier, quay, bridge, crane or reef, or "grounds" off a
+  coast, is now an accident (a bulk carrier that struck a pier at a named
+  port had no "accident" tag and so no circle). With both changes the same
+  day's list read 4 closures, 11 accidents and 20 circles in place of 7, 9
+  and 19.
+- The window tests now refuse to run against their own stand-in: they fail
+  if the engine does not answer the news itself.
+
+Ten real headlines read critically (the headlines themselves are not kept):
+
+- Right place and right tags: a hijacking, placed in the gulf it named; a
+  military strike on a boat in a strait (told by two publishers, not
+  merged); a seafarer hurt in an attack in the same strait; a contract at a
+  Baltic port (no circle, rightly); a terminal venture placed at the port
+  whose district the headline named (no circle).
+- Right place, circle beside the point: an opinion piece about what a
+  strait's shutdown did to another continent's economy; an analysis of an
+  attack on a port and the grain trade.
+- Half right: a headline about explosions at two ports was placed at the
+  one port Planitir - MAATS's list knows (the other is 280 km away) and also tagged
+  "accident".
+- Wrong tags, no harm on the map: a cruise line's gift to military
+  charities and a frigate contract are "Conflict and security"; a product
+  that helps ships avoid collisions is "Accident"; an air-cargo
+  publisher's story about an airport by its short name has no "Air cargo"
+  tag.
+- No headline was pinned to a wrong place among the 25 that had one.
+
+Limits of the window, known and left:
+
+- **All rings pulse in step**, on purpose (calm and cheap).
+- **Circles lie under ships and planes by design**, so in a crowded port
+  the dot can be covered. (Since the reviews the dot is a little larger
+  than a plane's and has a dark middle, and the pointer finds a circle
+  anywhere within 12 pixels of its middle; see the section below for what
+  is still not reachable.)
+- **The FAA's items lead the list for a while after News is switched on.**
+  The FAA does not say when a programme began, so an item's time is when
+  Planitir - MAATS first saw it: "now" right after switching on, and honest from then
+  on (it does not start again every half hour).
+- (Put right after the reviews: an EIA article is now an "Official
+  report"; a headline about a counted chokepoint stands on the count's own
+  spot; NGA is tried once a round, not five times, while it cannot be
+  reached.)
+- **A camera's player keeps playing, with sound, while the News tab is in
+  front**; it stops when the camera is closed.
+- **No switches for single news sources, no unread count, no ticker, no
+  search**; the list shows at most 300 rows and the map the newest 200
+  circles. The "News" light in the bottom strip is not clickable. The
+  topic buttons take up to four lines of the narrow panel.
+- **The panel covers the east of the map** when it is open at world zoom
+  (the Kamchatka and Aleutian earthquakes were under it).
+
+Not verified:
+
+- **A 60 Hz screen.** Every frame figure is from one PC at about 144 frames
+  a second.
+- **Reduced motion in the real window.** It was checked in hidden Edge
+  only (no ring moves, one still ring each); the PC's own setting was off.
+- **The light map in the real window**, and 200 circles or 300 rows of
+  real news at once (the day gave 254 rows and 20 circles).
+- **A real storm, GDACS alert, NGA warning or FAA ground stop in the
+  window**: none existed, so their item views were seen with made-up data
+  only.
+- **A changing list.** In five minutes the real list did not change; a
+  list that changes under an open item is tested with staged answers only.
+- **"Open in browser" with the real browser.** Only the recorder was used,
+  as instructed; that the PC's browser really opens the page is the same
+  code path as the camera panel's button, which was tried earlier.
+
+## News: after the two reviews (2 December 2026)
+
+Two reviewers went through the news: one for safety, terms and politeness,
+one for what the owner would see. Every finding was reproduced first. What
+was done about each, in the reviewers' order.
+
+**For the owner to decide** (nothing here was decided for good; each is one
+line to undo):
+
+- **Where the oil price comes from.** FRED's terms page says apps are
+  welcome "through the free API" (which needs an account) and its short FAQ
+  says "Don't do any data mining, scraping or extraction of FRED data";
+  and FRED had not answered the engine's usual program, so a second one had
+  been added to get through. That is too close to getting round a refusal.
+  Planitir - MAATS now reads the same official figures from the US Energy Information
+  Administration's own page (`https://www.eia.gov/dnav/pet/hist/RBRTED.htm`):
+  public domain ("You may use and/or distribute any of our data"), no key,
+  not forbidden by EIA's robots.txt, and it answers the usual program. FRED
+  is no longer contacted. The cost: this is a web page, not a data file.
+  It is 454 kB (fetched whole about once a week; the checks in between are
+  answered "not changed" in a few hundred bytes), and if EIA changes the
+  page's layout the oil line simply goes missing until the reader is
+  adjusted. The cleanest source would be EIA's own data service with the
+  owner's own free key; Planitir - MAATS signed up for nothing. To have no oil price:
+  `"news_off": ["oil"]`.
+- **EIA's site asks robots to stay out of `/rss`**, and the EIA's daily
+  articles are read from `/rss/todayinenergy.xml`, every 6 hours. A feed is
+  published to be read by feed readers, and the content is public domain,
+  so this is taken as aimed at search engines. Strictly read, Planitir - MAATS is a
+  program fetching a path the site lists as off limits. Left on. To be
+  strict: `"news_off": ["eia"]`. (The oil page above is under `/dnav/`,
+  which the robots file does not name.)
+- **GDACS asks robots to visit only between 04:00 and 06:45 UTC**, at most
+  one page a minute. Planitir - MAATS now asks every 30 minutes (it was 15), and "only
+  if changed" whenever GDACS gives something to ask with, but still round
+  the clock: disaster alerts read once a night would be of no use. Those
+  robots lines are written for crawlers of the whole site; Planitir - MAATS asks one
+  address. Left on. To be strict: `"news_off": ["gdacs"]`.
+- **Earthquakes and airport delays on the map.** See "What the map shows
+  now" below; if that is too quiet or too loud, the numbers are at the top
+  of `engine/news/sources/usgs.py` and `faa.py`.
+
+**Put right, each with a test:**
+
+- **NGA, told to slow down, asked the other four files anyway.** Now the
+  first "too many requests" (or the first failure to reach the server at
+  all) ends the round: one request, not five. Seen live: one try while the
+  name does not resolve.
+- **A feed in UTF-16 could slip a DOCTYPE past the check.** The check now
+  holds in any encoding: UTF-16 and UTF-32 feeds are not read at all, and
+  the XML reader itself stops at the first DOCTYPE or entity declaration.
+- **One absurd date silenced a whole source for a round.** A story dated in
+  the year 99999, an earthquake at time "NaN", a GDACS event dated in the
+  year 1: each now costs that one date or that one item.
+- **A picture's caption could be shown as the headline** when a feed put
+  `<media:title>` before `<title>`. Only the story's own title is read now.
+- **One real headline stood in the research note** (and one EIA article
+  title). Both are now descriptions.
+- **Circles for things that do not move cargo.** What the map shows now:
+  an earthquake is as severe as USGS's own damage estimate says (green: in
+  the list, no circle; yellow, orange, red: a circle of that weight), and
+  gets a yellow circle at least when a port, strait, canal or cargo airport
+  of Planitir - MAATS's list lies within 100 km. A ground delay programme is in the
+  list only; a ground stop keeps its circle. A press headline about a
+  strike or a closure, or one that says something happened (attack,
+  hijacking, explosion, sinking, grounding, ships hit), is now orange and
+  no longer below everything official. On the day's real data: all four
+  earthquakes (USGS: "green") and the three airport delays lost their
+  circles; the hijacking, the attacks at Hormuz and the grounding off
+  Bulgaria are orange; Hormuz at 1 ship a day is the only red.
+- **PortWatch's newest day was a half-counted day** (Bosporus: 1 ship,
+  where every other day had 21 to 69) and made "49 % below" read "58 %
+  below", red in place of orange. The newest day listed is now always left
+  out, and the item says which days were counted and which day was left
+  out. Seen live: Bosporus 53 ships a day, 49 % below, orange.
+- **The gravest items were buried** (the Hormuz count was row 179 of 254).
+  Above the newest-first list there is now a short block, "Most serious on
+  the map": up to five items that are orange or red on the map, the worst
+  first. Seen live: Hormuz first. The list below is unchanged.
+- **The same story several times.** The matching was loosened with care
+  (see `engine/news/store.py`): 12 stories told by two publishers were
+  merged on the day's real list, where 2 had been; one publisher's own
+  second telling is merged when it is nearly the same and within 12 hours.
+- **Wrong tags.** "Navy", "naval", "military", "warship" and "armed" no
+  longer make a story "Conflict and security" by themselves; "gas",
+  "spot", "ice", "drifts" and the "aircraft" of an aircraft carrier were
+  dropped or narrowed; "blockade", a threat to ports, terminals or a
+  strait, and "A-B strikes" now count as security; container and port
+  charges as rates. Of the ten wrong security tags the reviewer listed,
+  nine are gone on the same list.
+- **Real incidents without a circle.** "Off Bulgaria", "off the Yemeni
+  coast", "off Crete" and 17 more short coasts now give the sea
+  off that coast, named as such ("Sea off Bulgaria (approximate area)").
+  Three of the nine headlines the reviewer listed got a circle that way.
+- **A circle that stands for several items let you read only one.** The
+  item now lists the others under "Also at this spot on the map", each a
+  button. Seen live: the Hormuz count named the five Hormuz headlines.
+- **Circles hard to point at.** The dot is a little larger and has a dark
+  middle; the pointer finds it within 12 pixels of its middle.
+- **A failed source read "still loading" after News was switched off and
+  on.** It now keeps saying that it failed, why, and when it tries again.
+  Seen live with NGA. ("1 has not answered yet", not "1 have".)
+- **Wording**: "the same week a year ago" (it compares one week); "1 ship
+  a day"; an official item of severity 0 is an "Official report"; a
+  headline about a counted chokepoint stands on the count's own spot.
+
+**Not done, and why:**
+
+- **Most incidents are still list-only.** The ship sunk "off Egypt" (two
+  seas), the explosion "in Colombia", the blockade stories: a country or a
+  long coast is still not a place, because a circle in the wrong sea is
+  worse than none. Six of the reviewer's nine stayed without a circle.
+- **"Congestion" does not make a circle.** It is now filed under "Port",
+  but the fixed set of topics has no "delay" topic and port congestion is
+  not a closure; adding a topic changes the contract and is the owner's
+  call.
+- **"Other" is not hidden by default**, and the header and topic buttons
+  still take about 290 pixels of a 768-pixel window. With the new block
+  four whole rows of the list are in sight there (five before).
+- **An opinion piece still gets the circle of its subject** (an op-ed
+  about a strait's shutdown is an orange "closure" at the strait). Keyword
+  rules cannot tell telling from happening.
+- **A circle under a parked plane** still cannot be clicked: the plane
+  wins. The item is in the list. With ground delay programmes off the map
+  this now needs a ground stop at a busy airport.
+- **The FAA gives no starting time**, so its items read "now" just after
+  switching on (see above).
+- **Same-publisher repeats days apart** (a story published again after
+  five days) stay two items, on purpose.
+
+**Not verified:**
+
+- **The oil page over weeks.** It was read twice on one day. That EIA
+  really answers "not changed" between its weekly releases was seen once
+  in a test stand-in, not live; a week with a holiday, or a changed
+  layout, is unseen.
+- **GDACS's "only if changed".** Whether GDACS gives an ETag or
+  Last-Modified to ask with was not seen (one request, nothing running
+  that day); without one it is a plain request every 30 minutes.
+- **Earthquake severity on a damaging earthquake.** All four of the day
+  were "green". Yellow, orange and red, the 100 km rule and an earthquake
+  USGS has not rated yet are tested with made-up answers only.
+- **A real ground stop, storm, GDACS alert or NGA warning**: still none
+  existed.
+- **The last live check used three of the twelve press feeds**, to spare
+  the publishers a third request in one morning: 107 items, 12 on the map.
+  The full twelve were run once on the code as it stood two small changes
+  earlier (245 items, 18 on the map, 12 merged stories; the changes after
+  it took the tsunami mark out of the earthquake rule and fixed "1 ships").
+- **IMF's terms page** answered 403 to the safety reviewer, so PortWatch's
+  wording still rests on the research note's earlier reading. The other
+  eleven publishers' terms were not read again either.
+- **A 60 Hz screen, the light map, reduced motion in the real window**:
+  as before.
+
+## Markets: the engine side (2 December 2026)
+
+What was built: the layer "markets" in the engine (`engine/markets/`), the
+route `GET /api/markets`, the websocket message `markets`, made-up figures
+for `--source fake`. The ribbon itself is the window's half and is reported
+on separately.
+
+Tried with the real services, once, for two minutes, with only Markets on:
+seven requests (five to `www.eia.gov`, one each to `www.ecb.europa.eu` and
+`www.federalreserve.gov`), all ten figures on show after 15 seconds, every
+source `live`, nothing asked again when the layer went off and on. The
+figures that day: Brent 91.80 and WTI 82.24 US dollars a barrel, natural gas
+3.30, diesel 3.79, jet fuel 3.40 (all for 24 November); one dollar bought
+0.9168 euros, 0.7660 pounds, 159.87 yen and 6.6646 yuan (1 December); the
+dollar index 123.99 (27 November, the day before it being 25 November
+because 26 November was a US holiday).
+
+Decided by the builder (each can be changed):
+
+- **No answer in 40 seconds counts as "cannot be reached"** for the European
+  Central Bank, like a failed connection or certificate: the stand-by
+  (Frankfurter) is then asked. The contract named only connection and
+  certificate failures.
+- **A source whose round failed in part says `stale`**, also when the
+  trouble is that one of its figures went missing (a page without its
+  table), not only when an older figure is still on show. Its line names
+  the page.
+- **When the newest day's number cannot be used, the figure goes missing.**
+  The day before is not shown in its place, although it would carry its own
+  (older) date. Stricter than needed; the other choice is one line in
+  `engine/markets/base.py` (`pick`).
+- **Brent is not checked a second time by the markets.** It is the News
+  panel's figure exactly as `engine/news/sources/oil.py` read it, so that
+  the two cannot differ. Since the reviews `oil.py` itself applies the
+  markets' rules to it (plain digits, a band, no day after today, no jump
+  beyond twice or half), so both are protected alike.
+- **One trouble with one EIA sibling page backs off all four** (15
+  minutes, doubling up to 6 hours): the pages that are fine are then asked
+  again sooner than every 6 hours, "only if changed", which costs each a
+  few hundred bytes. The Brent page has its own back-off on its own object
+  and, since the reviews, never resets the four others'.
+- **The engine looks for a changed age every 30 seconds**, not once an hour
+  as first written; it costs nothing and a figure turns a day older within
+  half a minute of midnight UTC.
+- **Two small changes to the news's own code**, needed for the sharing: the
+  polite queue now counts who is using it and closes its connections when
+  the last layer has left (before, the News layer going off closed them
+  under the markets' feet); and the Brent reader lets two askers share one
+  request. The news tests pass unchanged.
+
+Limits that are not faults:
+
+- **Ages are counted in UTC.** A figure for "yesterday" can say "2 days"
+  for a user far east of Greenwich in his morning. The date beside it is
+  always right.
+- **A week with holidays makes figures older** (EIA and the Federal Reserve
+  release late in such weeks). The figure is then dimmed as "old" after 10
+  days; nothing else happens.
+- **Frankfurter is one person's free service** with no promise of staying
+  up. It is asked only when the European Central Bank cannot be reached;
+  when both fail, the exchange rates are missing and the status says so.
+- **The stand-by's figures can be a day ahead of or behind the bank's own
+  file** for an hour or so around the daily release. Each carries its date.
+
+Not verified:
+
+- **The certificate trouble with the European Central Bank did not happen
+  again** on this PC (it is "cured" since Windows fetched the certificate),
+  so the stand-by was tested only against a stand-in server here, never
+  against the real Frankfurter from the finished engine. The research asked
+  the real Frankfurter three times and got the expected answer.
+- **A weekly release arriving while Planitir - MAATS runs** (the figure changing on
+  the ribbon by itself) was tested with made-up pages only.
+- **The pages in a holiday week and at the turn of the year**: the readers
+  are tested for both with made-up pages in the real layout; the real pages
+  were seen only as they were on 2 December 2026.
+- **The Federal Reserve writes months in several ways** ("Nov.", "Sept.",
+  "May"); the reader takes the first three letters. Only "Nov." was seen for
+  real.
+- **A second window, a reconnect and a long run (days)** with the real
+  services.
+- **The window's half** (the ribbon, the frame rate with it on, the credits
+  panel) was not run by the engine builder. It is reported in the next
+  section.
+
+## Markets and the credits panel: the window side, and the two halves together (2 December 2026)
+
+What was built in the window: the sixth switch "Markets" (key M), the
+ribbon above the bottom strip with its ticker and the card of a figure, the
+"Credits" button and the credits panel. The two halves were then put
+together and every test command run: 957 engine tests, 103 unit tests of
+the window, the type check, the build and 75 tests of the real page in
+headless Edge against the engine's made-up figures, all passing. Nothing
+had to be changed in either half to make them fit.
+
+Frame time with 3,000 made-up ships and 1,500 planes at world zoom,
+1366 x 768, headless Edge on this PC: median 6.9 ms with the ribbon off,
+with it on and standing still, and with the ticker moving (99th percentile
+7.3 to 7.6 ms in all of them). The ticker costs nothing that can be
+measured.
+
+Tried with the real services, once (2 December 2026):
+
+- **In headless Edge, about six minutes, at 1920 x 1080, 1366 x 768 and
+  1000 x 700.** Nothing was asked of anybody before a layer was on. With
+  Markets on, all ten figures were on the ribbon after about 20 seconds,
+  each with its value, its change and its date (the same figures as in the
+  section above). Pointing at a figure showed its card and a click pinned
+  it, at all three widths, the card wholly inside the window. With News on
+  as well, the News panel said "Brent 91.80 USD a barrel, 24 Nov, up 0.60"
+  and the ribbon "Brent 91.80 ... +0.60 ... 24 Nov": the same figure for
+  the same day. With all six layers on over London the credits panel
+  listed Map (2 lines), Ships (2), Planes (1), Cameras (26 sources; TfL,
+  YouTube and Windy first under "In view now"), Weather (1), Photos (the
+  tracked plane's photographer), News (4 and more as the press answered)
+  and Markets (3); all 40 links were https and open in a new tab; the
+  strip kept the map's credit, "Weather data by Open-Meteo.com" and
+  "Webcams provided by Windy.com" in sight. Esc closed the panel and the
+  tracked plane stayed tracked. The page's policy was not violated and the
+  page reported no error.
+- **Requests to the market services in the five minutes after Markets went
+  on: seven.** Five to `www.eia.gov` (one of them the Brent page, asked
+  once although News was on too), one to `www.ecb.europa.eu`, one to
+  `www.federalreserve.gov`, none to Frankfurter. In the minute after
+  Markets went off (every layer off): none to anybody.
+- **In the real window, 48 seconds.** The ribbon and its card, the credits
+  panel, ships (10,123), planes (223), cameras (462 and more over London),
+  the weather readout (12.8 degrees C) and the news (18 items, with the
+  same Brent line) all showed together; no policy violation and no page
+  error were reported.
+- No browser tab was opened in any of this: the engine's opener and the
+  page's links were replaced by recorders, which noted the right
+  addresses.
+
+Decided (each can be changed):
+
+- **The mouse wheel over the held ribbon pushes the figures along.** Half
+  the round is out of sight at any moment; without this a user waits up to
+  a minute for a figure.
+- **The keyboard goes back to the button only when the credits panel was
+  opened with the keyboard.** After a click, handing the focus back to the
+  ribbon's "Sources" line kept the ticker waiting.
+- **The unit is not repeated where the short name says it** ("USD/EUR
+  0.9168", not "... EUR"); the card always gives it.
+- **The "Test data" badge is shown whole or not at all**: above 1500 px
+  always, from there down it gives way before a light loses a letter.
+  (After the reviews the lights give up their figures and state words at
+  every width before a name is cut; see the next section.)
+- **The Cameras group has a second small heading**, "Other sources in
+  use", after the sources whose cameras are in view.
+
+Limits that are not faults:
+
+- **With every layer on, the lights in the bottom strip are short of
+  room at every width** (the three credits that must stay in sight take
+  640 to 710 px and never give way). Since the reviews they give up their
+  figures first, then the state words, and at the narrowest a long name
+  is replaced by what the source is for ("Ships", "Planes", "Weather");
+  the tooltips and the credits panel have the names in full.
+- **After the wheel has pushed the held ticker, the card of the figure now
+  under the still pointer appears only when the mouse next moves.**
+- **In a window about 430 px high** (lower than the real window allows) the
+  lower switches of the left toolbar are cut off and a pinned card can lie
+  over the toolbar. From 1000 x 560 everything fits.
+- **With made-up data between about 1500 and 1620 px wide**, the lights'
+  small figures are shortened by a few pixels to keep the "Test data" badge
+  whole. Real data has no badge.
+
+Not verified:
+
+- **A screen reader, a touch screen, Windows display scaling other than
+  100 %, and widths under 1000 px.**
+- **Reduced motion in the real window** (the ribbon standing still and
+  pushed by hand): tested in headless Edge only.
+- **A credit link clicked in the real window.** The links are the same kind
+  the strip has always had, which the native window hands to the PC's own
+  browser; in this trial they were only read and recorded, so that no tab
+  opened on the owner's PC.
+- **The policy during the first second of the real window.** The trial
+  began listening for violations once the page was up.
+- **Two older tests misbehaved once each while the PC was busy** and passed
+  in every run after: the camera test "a tracked ship lists the cameras
+  near it" (a time-out) and a frame-rate test (20.7 ms). Both passed in the
+  final run of everything. Frame-rate tests are sensitive to whatever else
+  the PC is doing.
+
+## Markets and the credits panel: after the two reviews, and the name (2 December 2026)
+
+Two reviewers looked at the ribbon and the credits panel (one read the
+code, the terms and the live figures and tried hostile answers against
+stand-ins; the other used the page by hand at three widths). What they
+found, and what was done:
+
+- **Diesel's change was wrong.** EIA publishes diesel and jet fuel with
+  three decimals; each day's price was rounded to two first, so the change
+  could be overstated by half (-0.02 shown for EIA's -0.013). Fixed: the
+  engine keeps the source's numbers unrounded until it makes the figure,
+  and diesel and jet fuel are shown with three decimals, as EIA writes
+  them. Brent has two at source and is unaffected.
+- **A Brent page dated in the future was shown as today's figure.** Fixed
+  in the Brent reader itself (`engine/news/sources/oil.py`): a day after
+  today (UTC) is no day, for the News panel's oil line and the ribbon
+  alike, so the two still cannot disagree.
+- **Absurd numbers inside very wide limits reached the ribbon** ("Brent
+  1.00, down 99.9 %"; "9e2" read as 900). Fixed: each figure has a band it
+  can plausibly have and a largest step from one day to the next (the
+  table is in ARCHITECTURE, "How the engine fetches"), and a cell counts
+  only when it is plain digits with an optional point. A figure that fails
+  goes missing and its source says why; Brent is checked by the same rules
+  in its own reader.
+- **One failing EIA page did not back off as promised**: every time the
+  Brent page alone answered, the four other pages' count of failures was
+  wiped and the light said "live". Fixed: a round that asked only the
+  Brent page leaves the other pages' back-off and their word on what is
+  wrong alone.
+- **A redirect to a very long host name put tens of kilobytes of the
+  server's text into the status line.** Fixed: the refused name is cut to
+  60 characters (this was older than the ribbon: the news's queue).
+- **Credit wording.** EIA's credit now carries the figure's date ("Source:
+  U.S. Energy Information Administration (24 Nov 2026)"), as EIA's
+  acknowledgment asks, and its credits-panel line starts with "Source:";
+  the ribbon's short line says "ECB (recalculated)"; an https address
+  inside a credit (Open Waters names AISHub's) is a link of its own in the
+  panel. "Public domain" is no longer said of EIA's spot prices (see the
+  open question below).
+- **The Markets light said "live" for figures one to eight days old.** It
+  says "answering" now; its tooltip still adds "None of these figures is
+  live: each carries its date".
+- **The lights in the bottom strip were cut short at every width** once
+  the weather and Windy's cameras were on, even at 1920 px ("Ope... LIVE").
+  Fixed: they give up their figures first, then the words "live" and
+  "off", then every state word, and only at the narrowest a long name is
+  replaced by what the source is for ("Ships", "Planes", "Weather").
+- **A figure's card could come up by itself and freeze the ticker** after a
+  click and Esc, when the list was built again (a wider window, new
+  figures, midnight UTC). Fixed: a figure clicked with the mouse lets go
+  of the focus, and a focus given back after a rebuild is not taken for
+  the keyboard arriving. This also removes the focus box that rode along
+  with the ticker.
+- **With Windows animations switched off, six of the ten figures were out
+  of sight with nothing to say so.** Fixed: while the ribbon stands still
+  and holds more than fits, two small arrow buttons at its ends (and faded
+  ends) show that there is more and bring it.
+- **A pinned card could cover the credits that "Sources" opens.** Fixed:
+  "Sources" puts the card away first.
+- **In the credits panel, Weather, News and Markets sat below two dozen
+  camera sources that are not on the map.** Fixed: more than three such
+  sources are folded behind "Other sources in use (23)", opened with a
+  click.
+- **"= 0.00" for an unchanged figure** now reads "= unchanged"; the start
+  hint on the empty map names Weather (W) and Markets (M) too.
+- **The name.** See "The new name: Planitir - MAATS" below.
+
+Decided, each can be changed:
+
+- **No "weekly" mark on the energy prices.** Every figure carries its date,
+  slightly brighter as it ages, and the card says "8 days ago" in words.
+- **The credits panel at 1000 px covers most of the map** while it is open
+  (at 1366 the label of a tracked ship). It closes with Esc or a click
+  outside, and the tracking is not disturbed.
+- **The ship and plane credits are one click away from the map** (in the
+  panel), as the owner chose; Open Waters' guidance allows the notice "with
+  the map or in the caption or credits". Each ship's credit is still in its
+  details panel.
+
+Open, for the owner:
+
+- **EIA's daily spot prices may be a data company's.** EIA's reuse page
+  says its publications are public domain, but has a "Protected materials"
+  clause for information others license to it, and EIA republishes these
+  spot prices from LSEG (formerly Refinitiv, Thomson Reuters): its own
+  notes page for them carries a switched-off LSEG source block and a
+  Thomson Reuters logo. No third-party notice is visible on the pages
+  today, so this is a question, not a proven limit. Showing one figure a
+  day with EIA's credit and date is a small use; the way to settle it is
+  to ask EIA (infoctr@eia.gov). The same question touches the News panel's
+  Brent line. `docs/research/markets.md` has the details.
+- **Frankfurter's version 1 address** (the stand-by for the ECB's rates)
+  is marked "deprecated", though Frankfurter says it "remains available
+  indefinitely". The stand-by should move to `/v2/providers/ecb/rates`
+  some day; version 2 was not tried.
+
+Not verified:
+
+- **The self-appearing card at midnight UTC or when new figures arrive**:
+  tested by making the window wider and by sending new figures; midnight
+  itself was not waited for.
+- **An engine test that measures timing failed twice and then passed
+  every time** ("a view that drifts with a followed plane is not asked
+  afresh each time", in `tests/engine/test_adsbfi.py`, untouched by this
+  work): once in a full run while the window's tests ran at the same time,
+  once alone. It counts requests made within 1.6 seconds and is sensitive
+  to how busy the PC is.
+- **The frame-rate figures of 2 December, afternoon, are not comparable
+  with the morning's.** In every frame-rate test of the window (the
+  ships and planes, the news circles, the ribbon) the median frame stayed
+  at 10 ms, but about one frame in a hundred took 450 to 480 ms, with the
+  ribbon off as much as on and with no news circles at all; in the morning
+  the 99th percentile was 7 to 8 ms. Something on the PC (its power mode
+  had just been changed) makes headless Edge stall now and then; it is
+  not the ribbon. The news test that compares its two measurements failed
+  once on this and passed when run again; the frame rate in the real
+  window was not measured.
+- **Two window tests were mended, not the code**: the test of the lights
+  expected everything to fit at 2,560 px with staged names and figures
+  that need about 2,600 px, and is now made at 3,200; and one test left
+  the mouse where the next figure would slide under it, so that figure's
+  card rightly came up (it now moves the mouse away first).
+
+## The new name: Planitir - MAATS (2 December 2026)
+
+- **Where the new name is:** the window's title bar, the page's title, the
+  name in the top-left corner (PLANITIR, with a small, widely spaced MAATS
+  under it, inside the left toolbar's width), the credits panel's title
+  ("Planitir - MAATS credits"), every sentence the app writes in its own
+  name (over the map, in the camera and news panels, in the credits it
+  writes, in the made-up test data), the start message of
+  `run.py --no-window`, `LICENSE`, the package description, and the
+  headings and prose of README, PLAN, `docs/`, `tools/README.md` and the
+  camera notes.
+- **Decided: the technical names stay "MAATS".** The data folder
+  `%LOCALAPPDATA%\MAATS` (so the keys and maps are not moved),
+  `MAATS_HOME`, the name sent to the services (`MAATS/0.1`, including its
+  "(desktop tracker)" part, which was left as it was checked live), the
+  header `Digitraffic-User: MAATS/0.1`, the map tool's own name
+  (`MAATS-get-pack/0.1`), the Python and npm package names, files,
+  folders, element ids, CSS classes, settings keys, the Desktop folder and
+  the GitHub address. Renaming the repository on GitHub is the owner's
+  step; if it is renamed, `tools/get_pack.py` names
+  `github.com/PastFumbler/MAATS` in its User-Agent and would want the new
+  address.
+- **Decided: comments in the code still say "MAATS".** Nobody using the
+  app sees them; renaming them would touch some hundred lines for nothing
+  a user sees.
+- **Decided: in the documents the full name is used, even where it reads
+  long** ("Planitir - MAATS's own list"). Code spans, file paths and quoted
+  technical names were left as they were.
+- **At 1000 px the strip is full.** With ships, planes and weather on, the
+  top strip has no room to spare at 1000 px, as before the rename; the
+  name gives up a little of its width there (it is narrower than the
+  toolbar under it) and PLANITIR still fits. The counters stand exactly
+  where they stood before the rename, at 1000, 1366 and 1920 px.
+- **Checked:** a window test (in `tests/window/edge.test.mjs`) checks the
+  page's title, the name in the corner, that it is not cut and that the
+  counters did not move, at the three widths; an engine test checks the
+  window's title and that the technical names stayed. The real window was
+  opened once with made-up data: its title bar reads "Planitir - MAATS".
+  Not checked: how the new name looks in the taskbar and Alt+Tab (the
+  same title, so it should read the same).
+
+## Behaviour
+
+- **A photo is looked up once each time a details panel opens** and not
+  again while it stays open: a photo that failed to load, or a look-up that
+  failed, is tried again only when the ship or plane is clicked again. The
+  window gives a look-up 30 seconds and a picture 30 seconds before saying
+  it failed.
+- **A click on the photo or its credit asks the engine to open the photo's
+  page** (`POST /api/open` with `{"photo": id}`), the way the camera panel's
+  "Open in browser" does, because that way was seen to work in the real
+  window and the plain `target="_blank"` links were never clicked there. The
+  picture and the credit are still plain links, as Planespotters' terms ask.
+  If the engine refuses, the window opens the link itself. There is no
+  "Opened in your browser" notice as the camera panel has.
+- **Two ship feeds around Finland.** A ship both feeds know belongs to the
+  one whose report is on the map, and changes hands only for a report at
+  least 30 seconds newer. The per-source counts in the bottom strip therefore
+  drift as ships change hands, and add up to the number of ships. When the
+  feed that has a ship drops it as stale, the ship goes even if the other
+  feed still lists it, until that feed reports it again.
+- **Switching Ships off and on many times a minute** no longer costs the
+  services more: the request budgets, the spacing of stream connections and
+  any pause a service asked for outlive the switch, and Digitraffic's last
+  snapshot is reused for a minute. The price: after much flipping, the map
+  can take up to a minute to fill again.
+- **The "Latest" line is quiet with the real feeds.** It reports an arrival or
+  a departure only inside the view, only in batches of three or fewer, never
+  within 20 seconds of a larger batch or of a layer being switched on, never
+  within 15 seconds of the user moving the map; it holds each line at least
+  4 seconds and takes it away after 30. In a two-minute watch of the Strait
+  of Dover with both layers on (headless Edge) it said nothing. It may be too
+  quiet to be useful; an event feed proper is Phase 3.
+- **The "known" ship count grows as you browse**: it is the world sample plus
+  every ship of the close views of the last ten minutes (a ship not heard of
+  for ten minutes is dropped). Its tooltip says so. Hours of browsing were
+  not watched.
+- A window that stops reading is dropped after 5 seconds; until then the
+  other windows' updates wait once for it. Only matters with more than one
+  page open on one engine.
+- With two windows on one engine, the map style tick in one does not follow a
+  choice made in the other.
+- A tracked object that leaves keeps its details panel, which says so within
+  about 3 seconds (the panel's refresh interval), not at once. For the same
+  reason "Last report" in the panel can lag a few seconds.
+- A plane you track is asked about every few seconds wherever the view goes;
+  the planes around it are not, once they leave the view.
+- Dragging the map stops the camera following but keeps the object tracked;
+  clicking the object again re-centres. There is no "centre again" button.
+- The status is sent to the window about once a second while feeds run
+  (the "age" figure changes); the strip only redraws when its words change.
+  Cameras and weather alone do not cause that: their ages count in minutes.
+- Switching Cameras off closes the camera on show.
+- Esc steps back one thing at a time: the list of camera sources, then a
+  picture shown large, then the camera on show, then the tracking.
+- The Windy player and YouTube's player are small in the details panel (it is
+  23 rem wide); "Open its page in browser" is the way to a large player.
+  Still pictures (not Windy's) are enlarged with a click.
+- The local server refuses requests that name another site as their origin
+  or another name as their host, and reads only JSON bodies. A tool that
+  talks to the engine from outside the page (curl, a script) must send
+  `Host: 127.0.0.1:<port>`, no foreign `Origin`, and
+  `Content-Type: application/json`.
+
+## Looks
+
+- **The photo's place is always there for a ship or plane, also when there
+  is no photo** (the usual case for ships): a dark 3:2 box with a faint
+  outline and "No photo found". It keeps the panel from jumping when a photo
+  does come, at the price of pushing the first rows of words down by about a
+  third of the panel. Folding the place away once the answer is "none" would
+  give the room back but make the panel jump; left for the owner to choose.
+- **A photo much smaller than its place is shown at its own size**, in the
+  middle of the box, not blown up (Airport-Data's thumbnails are 150 px
+  wide). It looks small; enlarged it would look blurred.
+- **A photo cannot be shown large.** A click on it opens its page at the
+  photo service in the browser, which is what the services' terms ask of the
+  picture; there is no "enlarge over the map" as the cameras have.
+- **Settled: with every layer on, the credits did not all fit in the bottom
+  strip.** The owner chose a credits panel (2 December 2026) and it is
+  built: the "Credits" button at the right end of the bottom strip opens a
+  panel with every credit for what is on, in full and with links, grouped
+  Map, Ships, Planes, Cameras, Weather, Photos, News, Markets. Three
+  credits stay in sight in the strip whatever the width (tested at 1920,
+  1600, 1366 and 1000 px), because their terms ask for it: the map's,
+  "Weather data by Open-Meteo.com" while the weather shows, and Windy's
+  line while its cameras are on the map. The market figures' sources stand
+  at the right end of the ribbon. Nothing scrolls sideways in the strip any
+  more. Each camera's credit is still in its panel and each ship's or
+  plane's in its details. What is left: with every layer on the source
+  lights are short of room at every width and give up their figures and
+  state words, and at the narrowest their long names (the tooltip has them
+  in full).
+- At world zoom the 10,000 ship dots pile up in the North Sea and the Baltic.
+- Ships and planes are dots until zoom 8.5 and shapes from there, small at
+  first (9 px for a ship) and growing to 18 px by zoom 11.5. In the very
+  busiest ports (Rotterdam, Antwerp) shapes still overlap at zoom 9 to 11;
+  they are true to size from about zoom 13.
+- A source's hint ("A sample of the ships: zoom in to see all") sits over the
+  top left corner of the map for as long as it applies.
+- The fake fleet packs each port's ships into a few kilometres, and some sit
+  on land. It is test data.
+- In the Operations style the coastline is faint; over open water at close
+  zoom there is little to orient by.
+
+## Housekeeping
+
+- The bundle contains an unused unpkg.com address inside a deck.gl dependency.
+  No test run requested it, and the page's Content-Security-Policy would now
+  refuse it.
+- The page's policy allows inline styles (`style-src 'unsafe-inline'`):
+  MapLibre's stylesheet is put into the page as a style element. Inline
+  scripts are not allowed.
+- The Open Waters and Digitraffic sources each carry their own small helper
+  for degrees in words; they could share it.

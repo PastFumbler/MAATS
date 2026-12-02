@@ -1,0 +1,7 @@
+[
+  {"name": "TESTI YKSI", "timestamp": 1796151400000, "mmsi": 230999901, "callSign": "OJTS1", "imo": 9000003, "shipType": 70, "draught": 65, "eta": 789760, "posType": 1, "referencePointA": 100, "referencePointB": 20, "referencePointC": 8, "referencePointD": 8, "destination": "HELSINKI"},
+  {"name": "EXAMPLE FERRY   ", "timestamp": 1796151000000, "mmsi": 230999902, "callSign": "OJTS2", "imo": 0, "shipType": 60, "draught": 0, "eta": 1596, "posType": 15, "referencePointA": 60, "referencePointB": 30, "referencePointC": 10, "referencePointD": 10, "destination": ""},
+  {"name": "KOETANKKERI@@@@@", "timestamp": 1796151300000, "mmsi": 265999903, "callSign": "SATS3@@", "imo": 912974400, "shipType": 81, "draught": 255, "eta": 67649, "posType": 3, "referencePointA": 150, "referencePointB": 33, "referencePointC": 0, "referencePointD": 0, "destination": "FI PRV > SE GOT"},
+  {"name": "VANHA PROOMU", "timestamp": 1796079000000, "mmsi": 230999905, "callSign": "OJTS5", "imo": 0, "shipType": 0, "draught": 20, "eta": 0, "posType": 0, "referencePointA": 0, "referencePointB": 0, "referencePointC": 0, "referencePointD": 0, "destination": "KOTKA"},
+  {"name": "MYOHAINEN HINAAJA", "timestamp": 1796151200000, "mmsi": 230999907, "callSign": "OJTS7", "imo": 9000015, "shipType": 52, "draught": 42, "eta": 788864, "posType": 1, "referencePointA": 10, "referencePointB": 18, "referencePointC": 5, "referencePointD": 4, "destination": "TURKU"}
+]

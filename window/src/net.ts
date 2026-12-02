@@ -1,0 +1,277 @@
+// The link to the engine: the state, the websocket, and the requests the bus
+// asks for. See docs/ARCHITECTURE.md, "HTTP routes" and "Websocket messages".
+
+import { api } from "./api";
+import { bus } from "./bus";
+import { syncClock } from "./clock";
+import { cleanFigures } from "./marketlogic";
+import { PROTOCOL_VERSION } from "./protocol";
+import type { FromEngine, Item, Layers, Settings, State, ToEngine } from "./protocol";
+
+/** Where reports go. */
+export interface FleetSink {
+  update(items: Item[]): void;
+  remove(ids: string[]): void;
+  /** The connection was lost and is back: whatever was known may be out of date. */
+  reset(): void;
+}
+
+const RETRY_FIRST_MS = 250;
+const RETRY_LONGEST_MS = 4000;
+const VIEW_INTERVAL_MS = 500;
+const WEATHER_ASK_MS = 5 * 60 * 1000;
+
+type Status = Pick<State, "layers" | "sources">;
+
+let state: State | undefined;
+let stateRequests = 0;
+/** A status message that arrived while the state was being fetched. */
+let statusDuringRequest: Status | undefined;
+
+/**
+ * Layer switches the engine has not answered yet. They are sent one at a time,
+ * in the order they were asked for; until the last one is answered, what the
+ * user asked for stands in for what the engine says about those layers.
+ */
+let layerQueue: Promise<unknown> = Promise.resolve();
+let layerRequests = 0;
+let layersWished: Partial<Layers> = {};
+
+let socket: WebSocket | undefined;
+let retryMs = RETRY_FIRST_MS;
+let wasConnected = false;
+
+let view: ToEngine | undefined;
+/** The engine has not been told about `view` yet. */
+let viewUnsent = false;
+let viewTimer: number | undefined;
+let viewSentAt = -Infinity;
+let followed: string | null = null;
+
+/**
+ * Starts talking to the engine. The promise settles when the first attempt to
+ * read the state has finished, whether or not it worked.
+ */
+export function startNet(fleet: FleetSink): Promise<void> {
+  bus.on("layers:set", setLayers);
+  bus.on("style:set", saveStyle);
+  bus.on("settings:set", saveSettings);
+  // The engine sends the weather when it changes; this is only a safety net.
+  window.setInterval(() => { if (state?.layers.weather) void refreshWeather(); }, WEATHER_ASK_MS);
+  bus.on("view", ({ bbox, zoom, center }) => {
+    view = { t: "view", bbox, zoom, center };
+    viewUnsent = true;
+    scheduleView();
+  });
+  bus.on("fleet:select", (selection) => {
+    followed = selection?.id ?? null;
+    send({ t: "follow", id: followed });
+  });
+  connect(fleet);
+  return refreshState();
+}
+
+/** What the news shows while its layer is off: nothing. */
+const NO_NEWS = { rev: 0, total: 0, pins: [], oil: null };
+
+/** Tells the ribbon what the engine holds; `rev` 0 and no figures while the layer is off. */
+function publishMarkets(rev: number, figures: unknown): void {
+  bus.emit("markets", { rev: Number.isFinite(rev) && rev > 0 ? Math.floor(rev) : 0, figures: cleanFigures(figures) });
+}
+
+/**
+ * Asks for the market figures. The engine sends them by itself when the layer
+ * goes on and whenever they change; this is the safety net for a window that
+ * was not listening at that moment (the link was down, or another window
+ * switched the layer). It waits for the layer switches still on their way, so
+ * that the question never overtakes the switch it follows.
+ */
+function askMarkets(): void {
+  window.setTimeout(() => void layerQueue.then(async () => {
+    if (!state?.layers.markets) return;
+    try {
+      const answer = await api.getMarkets();
+      const held = bus.latest("markets")?.rev ?? 0;
+      // Never older than what a message has already brought.
+      if (state?.layers.markets && answer.on === true && answer.rev >= held) publishMarkets(answer.rev, answer.figures);
+    } catch (error) {
+      console.warn("could not read the market figures", error);
+    }
+  }), 0);
+}
+
+function publish(next: State): void {
+  const weatherWas = state?.layers.weather === true;
+  const newsWas = state?.layers.news === true;
+  const marketsWas = state?.layers.markets === true;
+  state = next;
+  bus.emit("state", next);
+  // Off: the circles and the count go at once, without waiting for the engine to say so.
+  if (newsWas && next.layers.news !== true && bus.latest("news")?.total !== 0) bus.emit("news", { ...NO_NEWS });
+  // The same for the ribbon: the figures go at once, and none is kept to be shown later as if it were new.
+  const marketsIs = next.layers.markets === true;
+  if (marketsWas && !marketsIs && bus.latest("markets")?.rev !== 0) publishMarkets(0, []);
+  if (marketsIs && !marketsWas) askMarkets();
+  const weatherIs = next.layers.weather === true;
+  if (weatherIs && !weatherWas) void refreshWeather();
+  // Off: the last reading is dropped, so that it is not shown again as if it were new.
+  if (!weatherIs && weatherWas) bus.emit("weather", null);
+}
+
+/** Reads the weather of the view. The engine also sends it by itself whenever it changes. */
+async function refreshWeather(): Promise<void> {
+  try {
+    const weather = await api.getWeather();
+    if (state?.layers.weather) bus.emit("weather", weather);
+  } catch (error) {
+    console.warn("could not read the weather", error);
+  }
+}
+
+function saveSettings(patch: Partial<Settings>): void {
+  api.saveSettings(patch).then(
+    (settings) => { if (state) publish({ ...state, settings }); },
+    (error) => console.error("could not save the settings", error),
+  );
+}
+
+async function refreshState(): Promise<void> {
+  const request = ++stateRequests;
+  statusDuringRequest = undefined;
+  try {
+    const fresh = await api.getState();
+    // A newer request is on its way; let that one answer.
+    if (request !== stateRequests) return;
+    // (Read through a cast: the compiler cannot see that a message may have set it meanwhile.)
+    const latest = { ...fresh, ...(statusDuringRequest as Status | undefined) };
+    publish({ ...latest, layers: { ...latest.layers, ...layersWished } });
+  } catch (error) {
+    console.error("could not read the engine's state", error);
+  }
+}
+
+function setLayers(patch: Partial<Layers>): void {
+  // With the engine gone nothing can be switched, and the strip says why.
+  if (!state || bus.latest("net:link")?.up === false) return;
+  const before = state.layers;
+  const request = ++layerRequests;
+  layersWished = { ...layersWished, ...patch };
+  // Shown at once; the engine's answer is the truth.
+  publish({ ...state, layers: { ...before, ...patch } });
+  const answered = layerQueue.then(() => api.setLayers(patch));
+  layerQueue = answered.then(
+    (layers) => {
+      // An earlier answer describes a moment the user has already moved on from.
+      if (request !== layerRequests) return;
+      layersWished = {};
+      if (state) publish({ ...state, layers });
+    },
+    async (error) => {
+      console.error("could not switch layers", error);
+      if (request !== layerRequests) return;
+      layersWished = {};
+      const published = state;
+      await refreshState();
+      // The engine could not even be asked: take the switch back.
+      if (state === published && state) publish({ ...state, layers: before });
+    },
+  );
+}
+
+function saveStyle(style: Settings["map_style"]): void {
+  api.saveSettings({ map_style: style }).then(
+    (settings) => { if (state) publish({ ...state, settings }); },
+    (error) => console.error("could not save the map style", error),
+  );
+}
+
+function connect(fleet: FleetSink): void {
+  const ws = new WebSocket(`ws://${location.host}/ws`);
+  socket = ws;
+  ws.onopen = () => {
+    retryMs = RETRY_FIRST_MS;
+    bus.emit("net:link", { up: true });
+    if (wasConnected) {
+      // The engine sends the whole picture to a new connection, so start
+      // clean rather than keep objects that left while the link was down.
+      // Whatever is tracked stays tracked and is picked up again from that picture.
+      fleet.reset();
+      void refreshState();
+      if (state?.layers.weather) void refreshWeather();
+      if (state?.layers.markets) askMarkets();
+    }
+    wasConnected = true;
+    send({ t: "follow", id: followed });
+    viewUnsent = view !== undefined;
+    scheduleView();
+  };
+  ws.onmessage = (event) => receive(JSON.parse(event.data as string) as FromEngine, fleet);
+  ws.onclose = () => {
+    if (bus.latest("net:link")?.up !== false) bus.emit("net:link", { up: false });
+    setTimeout(() => connect(fleet), retryMs);
+    retryMs = Math.min(retryMs * 2, RETRY_LONGEST_MS);
+  };
+}
+
+function receive(message: FromEngine, fleet: FleetSink): void {
+  switch (message.t) {
+    case "hello":
+      if (message.v !== PROTOCOL_VERSION) {
+        console.error(`the engine speaks protocol ${message.v}, this window ${PROTOCOL_VERSION}`);
+      }
+      syncClock(message.now);
+      break;
+    case "upd":
+      syncClock(message.now);
+      fleet.update(message.items);
+      break;
+    case "gone":
+      fleet.remove(message.ids);
+      break;
+    case "status": {
+      const status = { layers: message.layers, sources: message.sources };
+      statusDuringRequest = status;
+      if (state) publish({ ...state, ...status, layers: { ...status.layers, ...layersWished } });
+      break;
+    }
+    case "weather": {
+      const { t: _t, ...weather } = message;
+      if (state?.layers.weather) bus.emit("weather", weather);
+      break;
+    }
+    case "news": {
+      // Counts and circles only; the list itself is read from /api/news when the News tab needs it.
+      const pins = Array.isArray(message.pins) ? message.pins : [];
+      // A message still on its way when the layer was switched off must not bring the circles back.
+      const off = state !== undefined && state.layers.news !== true;
+      bus.emit("news", off ? { ...NO_NEWS } : { rev: message.rev, total: message.total, pins, oil: message.oil ?? null });
+      break;
+    }
+    case "markets":
+      // The whole list, every time. A message still on its way when the layer was
+      // switched off is dropped: the ribbon is already empty and stays so.
+      if (state !== undefined && state.layers.markets !== true) break;
+      publishMarkets(message.rev, message.figures);
+      break;
+  }
+}
+
+function send(message: ToEngine): boolean {
+  if (socket?.readyState !== WebSocket.OPEN) return false;
+  socket.send(JSON.stringify(message));
+  return true;
+}
+
+/** Sends the latest view, but never more than twice a second. */
+function scheduleView(): void {
+  if (!viewUnsent || viewTimer !== undefined) return;
+  const wait = Math.max(0, viewSentAt + VIEW_INTERVAL_MS - performance.now());
+  viewTimer = window.setTimeout(() => {
+    viewTimer = undefined;
+    // If the link is down the view stays unsent until it is back.
+    if (view && send(view)) {
+      viewUnsent = false;
+      viewSentAt = performance.now();
+    }
+  }, wait);
+}

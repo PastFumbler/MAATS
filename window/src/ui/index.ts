@@ -1,0 +1,36 @@
+// The interface around the map: toolbars, strips, hover card, details panel.
+// It talks to the rest of the window only through bus.ts and api.ts.
+
+import { initBottomStrip } from "./bottomstrip";
+import { initCameraPanel } from "./camerapanel";
+import { initCreditsPanel } from "./creditspanel";
+import { initDetails } from "./details";
+import { initHoverCard } from "./hovercard";
+import { initLayers } from "./layers";
+import { initMapBar } from "./mapbar";
+import { initNewsPanel } from "./newspanel";
+import { initNewsTabs } from "./newstabs";
+import { initRibbon } from "./ribbon";
+import { initShortcuts } from "./shortcuts";
+import { initTooltips } from "./tooltip";
+import { initTopStrip } from "./topstrip";
+import { initWeather } from "./weather";
+
+/** Called once by main.ts when the page has loaded. */
+export function initUi(): void {
+  initTooltips();
+  initTopStrip();
+  initWeather();
+  initLayers();
+  initMapBar();
+  initBottomStrip();
+  initRibbon();
+  initCreditsPanel();
+  initHoverCard();
+  // The tabs first: the details and the news both tell them what they have to show.
+  initNewsTabs();
+  initDetails();
+  initCameraPanel();
+  initNewsPanel();
+  initShortcuts();
+}

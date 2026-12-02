@@ -1,0 +1,31 @@
+"""The Planitir - MAATS engine: feeds, the live picture, the map file server, settings.
+
+The app's name is "Planitir - MAATS" wherever a person sees it (the window's
+title, the name in the top strip, every sentence and credit it writes in its own
+name). The technical names stay "MAATS": the data folder %LOCALAPPDATA%\\MAATS
+(the user's keys and maps live there and are not moved), MAATS_HOME, the name
+given to the services (PLAIN_USER_AGENT below: they already know it, and a
+product token cannot hold spaces), package, file and folder names. Comments in
+the code still say "MAATS" for short.
+"""
+
+__version__ = "0.1.0"
+
+APP_NAME = "Planitir - MAATS"
+
+# The project's public home on the web, once it has one (the GitHub address of
+# the repository, or the public profile while the repository is private).
+# Open Waters asks every app to name such an address in its User-Agent, and
+# says it will refuse apps that do not from 2027 (see docs/KNOWN-ISSUES.md).
+PROJECT_URL = "https://github.com/PastFumbler"
+
+PLAIN_USER_AGENT = "MAATS/0.1 (desktop tracker)"
+
+
+def user_agent(with_address: bool = False) -> str:
+    """How MAATS names itself to a service: the app and its version, nothing
+    about the user. `with_address` adds the project's home for the services
+    that ask for one, when there is one."""
+    if with_address and PROJECT_URL:
+        return f"MAATS/0.1 ({PROJECT_URL})"
+    return PLAIN_USER_AGENT
