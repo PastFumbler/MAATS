@@ -65,6 +65,11 @@ export interface Events {
   "markets": MarketsBrief;
   /** The figure whose card is pinned open on the ribbon, or null when it is put away. It touches nothing else. */
   "market:select": { id: string } | null;
+  /**
+   * Open the chart of that figure's past, or null to close it (ui/marketchart.ts obeys; the
+   * ribbon marks the card's Chart button). It touches nothing else.
+   */
+  "market:chart": { id: string } | null;
   /** The credits panel was asked to open (scrolled to that group when one is named) or to close. */
   "credits:open": { open: boolean; group?: CreditGroupName };
   /** The photo now on show in the details panel, or null when there is none. */

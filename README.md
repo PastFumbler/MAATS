@@ -71,7 +71,7 @@ What works today:
   something to tell you (a hint, or why it failed) says so over the top
   left corner of the map.
 
-What does not exist yet: filters, charts, map downloads from inside the app,
+What does not exist yet: filters, charts other than the market figures', map downloads from inside the app,
 and what the foot of each toolbar lists as "later". `docs/ARCHITECTURE.md` is
 the contract the code is built
 against; `docs/KNOWN-ISSUES.md` lists what is known to be unfinished.
@@ -465,7 +465,33 @@ What to know about them:
 - **A figure that cannot be read goes missing; it is never guessed.** If a
   service changes the layout of its page, that figure disappears from the
   ribbon and the status line says which source is in trouble.
-- **Nothing is kept.** The figures live in memory only.
+- **A chart of each figure.** The figure's card has a **Chart** button
+  beside its source. It opens a line chart of that figure over 1 month, 3
+  months, 1 year or 5 years, with the same source and date as the card. The
+  past prices come from the same three services (EIA's own history page of
+  each price, the European Central Bank's history file, and the Federal
+  Reserve's data download): no new service, no key. They are fetched only
+  when you first open a chart, and then at most once a day; the oil and
+  fuel charts reuse the EIA page the ribbon has already fetched, so they
+  usually cost no download of their own. Click a figure
+  on the ribbon to keep its card open, then **Chart**. Move the pointer
+  along the line (or, with the line selected, use the arrow keys, Home and
+  End) to read the price of any day. Under the line: the last price, the
+  change over the range (in the ribbon's colours, with an arrow), and the
+  highest and lowest. Switching between 1M, 3M, 1Y and 5Y asks nobody. A
+  range the source cannot fill is greyed out and says why when you point at
+  it, or shows what there is and says from when. Esc closes the chart. When
+  a service cannot be reached, the chart shows the copy kept on this PC and
+  says so; opening the chart again later checks for a newer one.
+- **What is kept.** The figures on the ribbon live in memory only. The
+  charts' past prices are kept on this PC, in
+  `%LOCALAPPDATA%\MAATS\markets\history\` (seven small files, about 300 kB
+  together, never more than five years and a month), so that a chart opens
+  at once the next time and the services are not asked again that day.
+  Once you have opened the dollar index's chart, each new dollar index
+  figure the ribbon shows is also written there, so that the chart still
+  has something to show if the Federal Reserve's download stops working.
+  Deleting that folder is harmless: it is fetched again when a chart asks.
 - **Not there, because nobody offers them free and with permission:** a
   same-day oil price, bunker (ship fuel) prices, and freight indexes such as
   the Baltic Dry Index or the Freightos, Drewry and Shanghai container

@@ -28,9 +28,32 @@ source says "the page holds no figure" and the index goes missing: MAATS
 never guesses a figure. The same goes for a figure that cannot be believed
 (dated in the future, outside 50 to 250, or more than 15 % from the one
 before it): the source then says which of those it was.
+
+THE CHART (engine/markets/history.py) reads the index's whole history from
+the Fed's Data Download Program (no key, no cookie; checked on 2 December
+2026), at most once a day and only when a chart asks:
+
+    GET https://www.federalreserve.gov/datadownload/Output.aspx?rel=H10&series=
+        122e3bcb627e8e53f1bf72a1a09cfb81&lastobs=&from=&to=&filetype=csv&label=include
+        &layout=seriescolumn&type=package
+    -> CSV (203 kB), six rows of heading, then one row per weekday since
+       2 January 2006, OLDEST first:
+
+       "Series Description","Nominal Broad Dollar Index",...
+       "Unit:","Index:_1997_Jan_100",...           (an old label: not read)
+       ...
+       "Time Period","JRXWTFB_N.B","JRXWTFN_N.B","JRXWTFO_N.B"
+       2026-11-26,ND,ND,ND                         ("ND": no figure that day)
+       2026-11-27,123.9881,116.7645,133.1282
+
+It sends no ETag and a Last-Modified of the moment asked, so it cannot be
+asked "only if changed": the whole file, once a day at most. Narrower
+addresses (from=..&to=.., lastobs=1320) answered an empty page.
 """
 
+import csv
 import re
+from collections import deque
 from datetime import date, datetime, timezone
 
 from ..cameras.base import SourceError
@@ -40,6 +63,14 @@ from .base import BY_ID, MarketSource, pick
 URL = "https://www.federalreserve.gov/releases/h10/current/default.htm"
 MAX_BYTES = 512 * 1024              # the page was 86 kB on the day it was read
 MAX_COLUMNS = 10
+# The chart's history (engine/markets/history.py).
+HISTORY_URL = ("https://www.federalreserve.gov/datadownload/Output.aspx?rel=H10"
+               "&series=122e3bcb627e8e53f1bf72a1a09cfb81&lastobs=&from=&to=&filetype=csv"
+               "&label=include&layout=seriescolumn&type=package")
+HISTORY_COLUMN = "JRXWTFB_N.B"              # the broad index; the file has two others
+HISTORY_MAX_BYTES = 1024 * 1024             # 203 kB on 2 December 2026
+HISTORY_MAX_ROWS = 10_000                   # the newest rows read, at most (5,455 then)
+HISTORY_LINE = 2000                         # characters in one line, at most
 
 _MONTHS = {name: number for number, name in enumerate(
     ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), start=1)}
@@ -82,6 +113,41 @@ def read_index(body: bytes) -> list[tuple[str, float]]:
     return rows
 
 
+def read_ddp(body: bytes) -> list[tuple[str, float | None]]:
+    """(day, index or None) for every day of the Data Download Program's CSV
+    that has something in the broad index's column, in the file's order
+    (oldest first), at most its newest HISTORY_MAX_ROWS rows. None is a cell
+    that is not a plain number (the history counts it against the file);
+    "ND" or an empty cell gives nothing. Raises SourceError when the answer
+    is not this table (an empty page, no row "Time Period", no column
+    JRXWTFB_N.B) or has a line far longer than a row."""
+    text = body.decode("utf-8-sig", "replace")
+    lines = text.splitlines()
+    if any(len(line) > HISTORY_LINE for line in lines):
+        raise SourceError("the download has a line far longer than a row of figures")
+    column = None
+    rows: deque = deque(maxlen=HISTORY_MAX_ROWS)
+    for cells in csv.reader(lines):
+        if not cells:
+            continue
+        if column is None:
+            if cells[0].strip() == "Time Period":
+                names = [cell.strip() for cell in cells]
+                if HISTORY_COLUMN not in names:
+                    raise SourceError("the download has no column for the broad index")
+                column = names.index(HISTORY_COLUMN)
+            continue
+        if len(cells) <= column:
+            continue
+        cell = cells[column].strip()
+        if cell in ("", "ND"):
+            continue
+        rows.append((cells[0].strip(), read_number(cell)))
+    if column is None:
+        raise SourceError("the download is not the table of the dollar index")
+    return list(rows)
+
+
 class FedDollar(MarketSource):
     id, label = "fed-dollar", "Fed dollar index"
     credit, link = "Federal Reserve", URL
@@ -92,6 +158,7 @@ class FedDollar(MarketSource):
     period = 12 * 3600.0
     figures = ("usd-index",)
     url = URL
+    history_url = HISTORY_URL           # the chart's (engine/markets/history.py)
 
     def __init__(self):
         super().__init__()

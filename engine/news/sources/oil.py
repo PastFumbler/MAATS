@@ -50,9 +50,19 @@ sibling pages of the ribbon (WTI, natural gas, diesel, jet fuel).
 Should EIA change the page's layout, read_prices() finds no figure, the
 source says "the page holds no price" and the oil line goes missing: MAATS
 never guesses a price.
+
+THE CHART. The same page holds every week since 1987. read_all_prices()
+reads the WHOLE page (the ribbon's read_prices() still reads only the last
+weeks) for the history of the figure (engine/markets/history.py). When this
+object receives the whole page (200), it hands the answer to each callable
+in `bodies`: the history reads it at once when it already keeps Brent's
+history, and otherwise holds it in memory for the first chart of the day,
+so the weekly release reaches the chart without a second download. Handing
+it over never asks anybody and never changes the figure.
 """
 
 import asyncio
+import logging
 import re
 from datetime import date, datetime, timedelta, timezone
 
@@ -60,10 +70,13 @@ from ...cameras.base import SourceError
 from ..base import NewsSource
 from ..model import NewsItem
 
+log = logging.getLogger(__name__)
+
 URL = "https://www.eia.gov/dnav/pet/hist/RBRTED.htm"
 PAGE = URL
 MAX_BYTES = 1024 * 1024             # the page was 454 kB on the day it was read
 TAIL_BYTES = 40_000                 # the newest weeks are the page's last rows
+MAX_WEEKS = 4000                    # weeks read from a whole page, the newest (2,054 on 2 December 2026)
 CREDIT = "U.S. Energy Information Administration"
 
 _MONTHS = {name: number for number, name in enumerate(
@@ -105,16 +118,39 @@ def read_prices(body: bytes, low: float = LOW, high: float = HIGH) -> list[tuple
     can be."""
     text = body[-TAIL_BYTES:].decode("ascii", "replace")
     rows: dict[str, float] = {}
+    for monday, cells in _weeks(text):
+        for offset, cell in enumerate(cells):
+            price = read_number(cell)
+            if price is not None and low <= price <= high:      # else: a day without a figure
+                rows[(monday + timedelta(days=offset)).isoformat()] = price
+    return sorted(rows.items())
+
+
+def _weeks(text: str):
+    """(Monday, [the cells of Monday to Friday]) for every row of the table
+    whose week can be read, in the page's order (oldest first)."""
     for year, month, day, cells in _WEEK.findall(text):
         try:
             monday = date(int(year), _MONTHS[month], int(day))
         except (KeyError, ValueError):
             continue
-        for offset, cell in enumerate(_CELL.findall(cells)):
-            price = read_number(cell)
-            if price is not None and low <= price <= high:      # else: a day without a figure
-                rows[(monday + timedelta(days=offset)).isoformat()] = price
-    return sorted(rows.items())
+        yield monday, _CELL.findall(cells)
+
+
+def read_all_prices(body: bytes) -> list[tuple[str, float | None]]:
+    """Every day of the WHOLE page that has something in its cell, for the
+    chart: (day, number), in the page's order (oldest first), at most the
+    newest MAX_WEEKS weeks. The number is None when the cell holds something
+    that is not a plain number (the history counts that against the page);
+    an empty cell is a day without a figure and gives nothing. Nothing is
+    judged here: the history checks every point itself."""
+    weeks = list(_weeks(body.decode("ascii", "replace")))[-MAX_WEEKS:]
+    rows: list[tuple[str, float | None]] = []
+    for monday, cells in weeks:
+        for offset, cell in enumerate(cells):
+            if cell.replace("&nbsp;", " ").strip():
+                rows.append(((monday + timedelta(days=offset)).isoformat(), read_number(cell)))
+    return rows
 
 
 class OilPrice(NewsSource):
@@ -134,6 +170,7 @@ class OilPrice(NewsSource):
         self.oil_changed = False
         self.previous_date: str | None = None   # the day of oil["previous"] (for the ribbon)
         self.listeners: list = []               # called (no arguments) when the figure changed
+        self.bodies: list = []                  # called with the Answer whenever the whole page came
         self._etag: str | None = None
         self._modified: str | None = None
         self._asking = asyncio.Lock()
@@ -170,6 +207,13 @@ class OilPrice(NewsSource):
                                    max_bytes=MAX_BYTES, accept="text/html")
         if not answer.changed:
             return None             # the page is as it was: the figure held stands
+        for take in list(self.bodies):
+            # The chart's history reads the same page (it judges it itself); its
+            # trouble never becomes the oil price's.
+            try:
+                take(answer)
+            except Exception:
+                log.exception("handing the Brent page to the history failed")
         # A day after today (UTC) is no day: a price is never shown as of a day that has not come.
         today = datetime.fromtimestamp(now, timezone.utc).date().isoformat()
         rows = [(day, round(price, 2)) for day, price in read_prices(answer.body) if day <= today]

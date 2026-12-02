@@ -41,14 +41,14 @@ when it is dealt with.
 - **EIA's daily spot prices may belong to a data company** (LSEG). Whether
   EIA's "Protected materials" clause touches them is open; asking EIA
   settles it. See "Markets and the credits panel: after the two reviews".
+  The chart of each figure's past (five years of EIA's daily prices, with
+  EIA's credit and date) is the same kind of use and falls under the same
+  open question; nothing has been decided about it.
 - **The name "Planitir" is one letter away from Palantir**, a large
   company in the business of tracking and surveillance software, whose
   name is a registered trademark. The README says the project has no
   connection to any company; that lowers the risk of a complaint but does
   not remove it. The owner's decision, knowingly, before going public.
-- **The working notes.** `PLAN.md` and `docs/research/` are kept on the
-  owner's PC only and are not in the repository; README, ARCHITECTURE and
-  this file carry their conclusions.
 - **Five press feeds that say "personal use" are on by default** (JOC,
   MarineLink, Seatrade, STAT Times, OilPrice.com; see "News: decisions and
   their reasons"). Keep as is, switch them off by default so that each
@@ -1068,7 +1068,9 @@ Open, for the owner:
   today, so this is a question, not a proven limit. Showing one figure a
   day with EIA's credit and date is a small use; the way to settle it is
   to ask EIA (infoctr@eia.gov). The same question touches the News panel's
-  Brent line.
+  Brent line, and the chart of each EIA figure's past (added later: up to
+  five years of daily prices, shown with the same credit and date), which
+  is the same kind of use over a longer time.
 - **Frankfurter's version 1 address** (the stand-by for the ECB's rates)
   is marked "deprecated", though Frankfurter says it "remains available
   indefinitely". The stand-by should move to `/v2/providers/ecb/rates`
@@ -1517,6 +1519,254 @@ unit tests 129, window page tests 104, typecheck and build clean):
   page policy violation; nothing tried to open a tab. The two "Failed to
   fetch" lines it logged come from the test reloading the page while it was
   starting; the earlier real-window check logged the same two.
+
+## Market charts: the engine side (2 December 2026)
+
+What was built: the past of each market figure for its chart, in
+`engine/markets/history.py` with a reader for each service (the whole EIA
+page in `engine/news/sources/oil.py`, the ECB's history ZIP in `fx.py`, the
+Federal Reserve's data download in `fed.py`), the route `GET
+/api/markets/history/<id>?range=1m|3m|1y|5y`, made-up histories for
+`--source fake` with a test route that makes them slow or failing, and an
+answer that says "no history" for `--source none`. Tests:
+`tests/engine/test_markets_history.py` and
+`tests/engine/test_markets_history_api.py` (no network; stand-ins on this
+PC and made-up prices only).
+
+Tried with the real services, once, in a scratch data folder (not yours),
+9 requests in all: each of the five EIA pages, the ECB's ZIP and the Fed's
+download gave all four ranges in full, about 1,250 days for five years; the
+ECB's ZIP and Brent's page each answered "not modified" when asked again,
+so the daily re-check costs a few hundred bytes for those. The seven files
+came to about 300 kB.
+
+Decisions, and their reasons:
+
+- **Five years and a month are kept, not five years and two weeks** (the
+  plan said 1,841 days; it is 1,861). The dollar index is often 10 or more
+  days behind, and with two weeks to spare its 5-year chart could have
+  begun on a weekend just after the oldest day kept and been marked
+  "partial" for nothing.
+- **When a fetch takes longer than 45 seconds**, the chart is answered with
+  the copy kept from before (marked as older, with a plain note) when there
+  is one; "still being fetched, try again in a moment" only when there is
+  none. The fetch goes on, and what it brings is kept.
+- **The dollar index without the Fed's download.** If the download fails
+  and none was ever kept, the chart shows the days Planitir - MAATS has
+  seen itself on the ribbon, and says so. Once a download is kept, a later
+  failure shows that kept copy instead (marked as older), which is fuller.
+- **The ECB's history file is read only as far as its first 4 MB.** The
+  newest days come first, so five years lie in its first 600 kB; the file
+  (1.9 MB today) can grow for many years without the chart breaking.
+- **One bad point costs that point; many cost the whole answer.** If more
+  than 5 % of an answer's points are not believable (not a plain number,
+  outside what the figure can be, a day that is no day or lies in the
+  future, a jump no day's trading makes), the whole answer is refused and
+  the copy kept before stays. In the real files of 2 December, no point of
+  Brent, the four exchange rates or the dollar index was refused.
+
+Limits, and what was not verified:
+
+- **The Federal Reserve's download cannot be asked "only if changed"**: it
+  sends a new date every time and no tag. It is fetched whole (203 kB), at
+  most once a day, and only when the dollar index's chart is opened.
+- **Its address is the one the Fed's own download page builds** (a package
+  of three dollar indexes, of which the broad one is read). If the Fed
+  changes it, the chart falls back to the days seen, as above, and says so.
+- **The stand-by for the ECB (Frankfurter) was not asked live for the
+  history this time**; the shape of its five-year answer was recorded the
+  same day and is what the tests use.
+- **Not verified: a whole week's turn live.** The handing over of EIA's
+  weekly page from the ribbon to the chart (so that the release reaches the
+  chart without a second download) is tested with stand-ins only; it will
+  first happen for real on EIA's next Wednesday release.
+- **EIA's "Protected materials" question** covers the charts too (see "To
+  decide or do before the first push").
+
+## Market charts: the window side (2 December 2026)
+
+What was built: the **Chart** button beside the source line of a figure's
+card (every figure: the oil and fuel prices, the four exchange rates and the
+dollar index), and the chart it opens: a panel in the middle of the map
+with the figure's name and unit, the buttons 1M, 3M, 1Y and 5Y, the line
+with light gridlines and a few dates, a crosshair that shows the day and
+value under the pointer (or under the arrow keys), and under it the last
+value, the change over the range (green up, red down, with an arrow and a
+sign, as on the ribbon), and the highest and lowest. The same source and
+date as the card stand at its foot. Files: `window/src/ui/marketchart.ts`,
+`window/src/chartlogic.ts` and its test, small additions to `ribbon.ts`,
+`api.ts`, `protocol.ts`, `bus.ts`, `shortcuts.ts`, `index.html` and
+`styles.css`; tests in `tests/window/charts.test.mjs` (13 tests, part of
+`npm run test:window`) and 21 unit tests in `chartlogic.test.ts`.
+
+What it does, as checked by the tests against the engine with made-up
+figures (the engine's own history answers, nothing staged):
+
+- The chart asks the engine once, for five years, the first time it is
+  opened for a figure; switching ranges, closing and reopening ask nothing
+  more. Switching Markets off forgets it; a figure with a new day (or a new
+  value the same day) asks once more, and so does reopening a chart that
+  showed an older copy (see "Market charts: after review").
+- The chart ends exactly on the ribbon's figure and day.
+- A range the source cannot fill is greyed out and says why when pointed at
+  ("No figures before 17 Oct 2026"), or is shown in part with "Figures from
+  ... only." under the line. 1Y is shown first; a range you choose is kept
+  for the next chart until the window closes.
+- While the engine fetches, the chart says "Fetching the history of WTI";
+  when it fails, it shows the engine's own sentence and "Try again".
+- Esc closes the chart and puts the keyboard back on the Chart button; a
+  second Esc puts the card away. The cross, a second press of the button,
+  and a click outside the chart and the card close it too. Nothing of it
+  moves the map, tracks anything or opens a tab.
+- Nothing is cut at 1920 by 1080, 1366 by 768 and 1000 by 560; at narrow
+  widths the summary goes to two columns. With 4,500 made-up ships and
+  planes on the map, the frame time was the same with the chart open (5Y),
+  and with the pointer sweeping over it, as with it closed (10 ms median).
+- Markup in a name or credit stays plain words, a link that is not https is
+  no link, and points that are not a real day with a number are left out.
+
+Decisions, and their reasons:
+
+- **A panel in the middle of the map, not a bigger card.** It is large
+  enough for five years of daily prices to read, and the card stays where
+  it is under it.
+- **The panel stands above the card**, as planned. It covers the top of the
+  pinned card (its name and value) at every size, and in a short window
+  its Chart button too: seen at 600 and 560 pixels high, not at 700 or 768.
+  Esc, the cross or a click outside closes it.
+- **A new alert banner rises above the chart** while the chart is open, so
+  that a warning or a sinking is never hidden behind it.
+- **The dates along the bottom follow how long the line really is**: a
+  range shown in part (made-up jet fuel has 39 days) gets weekly dates, not
+  two lone ones.
+
+Limits, and what was not verified:
+
+- **Tried with the real services afterwards**: see "Market charts: put
+  together and tried live" below.
+- **Not tried with a screen reader.** The plot is a slider with the day and
+  value in words, and every part has a name, but no screen reader was run.
+- **The docked panel beside the chart** (the News tab open at the same
+  time) was checked at 1366 by 768 only: the chart centres over the
+  narrower map and stays off the panel. Other sizes with it docked were not
+  checked.
+
+## Market charts: put together and tried live (2 December 2026)
+
+The window's chart tests now run against the engine's own history answers
+only (the stand-in series they carried while both sides were built at the
+same time is gone); only answers the engine never gives are still made up
+in the tests. Every test command passes: 1,179 engine tests, 150 window
+unit tests, the build, and 117 window tests.
+
+Then tried for real, in a scratch data folder (not yours), with only the
+Markets layer on, at 1920 by 1080, 1366 by 768 and 1000 by 700:
+
+- **Every figure has its Chart button and its chart**, and every range of
+  every figure was full: five years reach back to late November 2021. The
+  pointer and the keys read any day; Esc closes and gives the keyboard back
+  to the button. Nothing was cut at any of the three sizes.
+- **The chart ends on the card's figure, word for word**, for all ten, with
+  the same source line and link.
+- **Opening a chart the first time** took 0.35 to 2.9 seconds (one download
+  each, spaced 2 seconds apart to be polite); after the change below, on a
+  day the ribbon has run, 0.04 to 0.14 seconds. Opening it again: under a
+  tenth of a second, and nothing is downloaded, even after reloading the
+  window or restarting the engine the same day.
+- **Downloads, first time:** the ribbon's usual 7, then 7 for the charts
+  (the ECB's history file is 644 kB, the Fed's 203 kB; each EIA page about
+  11 kB on the wire). After the change below, the five oil and fuel charts
+  cost nothing extra. What is kept on this PC came to 301 kB.
+- **The real application window** (with made-up data) opened once: ships,
+  planes, cameras, weather, news, search, the markets ribbon and the
+  credits panel all worked, the chart opened and drew, and nothing broke
+  the page's security rules or tried to open a tab.
+
+Two things found and fixed while putting the two halves together:
+
+- **The euro's chart said 0.9212 where the card said 0.9211.** The engine
+  sent the day's rate with two more decimals than shown (0.92115), and the
+  window rounded that a second time. The engine now sends the card's own
+  figure for the card's two days.
+- **The first chart of each oil or fuel price downloaded the same EIA page
+  the ribbon had downloaded seconds before.** The engine now keeps that page
+  in memory (not on disk) until the first chart of the day reads it, so no
+  second download is needed. (The exchange rates and the dollar index come
+  from other files than the ribbon's and still need their one download.)
+
+Still not verified, or still open:
+
+- **EIA's "Protected materials" question** still covers the charts: showing
+  a chart of EIA's prices is the same kind of use as showing the figure.
+  Nothing was decided (see "To decide or do before the first push").
+- **The stand-by for the ECB (Frankfurter)** was not tried live for the
+  history; the ECB answered.
+- **EIA's weekly release reaching the chart** (the ribbon handing a new page
+  to a chart already kept) is tested with stand-ins only; it first happens
+  for real at EIA's next Wednesday release.
+- **No screen reader** was tried.
+- **The chart covers part of the pinned card**: its name and value at every
+  size, and its Chart button too when the window is short (seen at 600 and
+  560 pixels high; not at 700 or 768). Unchanged: Esc, the cross and a
+  click outside close it. (Corrected after review: this used to say "at
+  1000 by 560" only.)
+
+## Market charts: after review (2 December 2026)
+
+Two reviews of the charts found these; each is now fixed and has a test.
+
+- **A chart could keep showing an older copy for days.** When the engine
+  answered with the copy kept on this PC (the service was busy or could not
+  be reached), or with only the dollar index's own days, the window kept
+  that answer until the figure's day changed, which for the dollar index is
+  about once a week, and opening the chart again asked nothing. Now such an
+  answer is shown at once when the chart opens again, and the engine is
+  asked again behind it; the newer answer replaces it in place. A full
+  answer is still never asked again the same day. The window also asks
+  again when a figure is revised the same day (its value changes, not only
+  its day).
+- **One wrong price could throw away a whole history.** The check against
+  sudden jumps compared each day with the last day it had kept, so one wrong
+  value on the oldest day, or a spike followed by a fall, made every later
+  day look wrong and the whole history was refused. Now each day is compared
+  with its own neighbours: one wrong day costs that day only, and a move
+  that lasts two days or more is kept.
+- **One bad exchange rate cost all four.** The euro, pound, yen and yuan
+  come in one ECB file and were judged together. Now each is judged on its
+  own: the good ones are taken, and the bad one shows its older copy with a
+  note saying the ECB answered but that rate did not look right (or, with no
+  older copy, says so and when it asks again). A note no longer says the ECB
+  "could not be reached" when it did answer but sent something unusable.
+- **The dollar index's own days were kept only when its chart was opened.**
+  For the case where the Federal Reserve's download stops working, the app
+  keeps the dollar index figures it sees itself. Now every new figure the
+  ribbon brings is written down as it comes (no download, nothing asked),
+  from the first time the dollar-index chart is opened on this PC.
+- **The page could freeze** when drawing the dates under a chart two to
+  three years long in a very narrow window (a loop that never ended). It
+  cannot happen with today's real data, but could with a partial history;
+  fixed.
+- **A keyboard search left the chart over the ship it found.** Choosing a
+  search result (by keyboard or mouse) now closes the chart.
+- **"since 24 Nov 2025"** under Change no longer breaks in the middle of the
+  date.
+- **The price scale often started well below the lowest price** (Brent
+  from 59.93 drawn from 40). Gridlines at a step of 2, 20, 0.02 and so on
+  may now sit half a step over (50, 70, 90 ...) when that leaves less empty
+  room.
+- **Some test screenshots looked see-through**: they were taken during the
+  panel's short fade. The tests now wait for it to end. The app itself was
+  never see-through.
+
+Left as it is, on purpose:
+
+- **Clicking another figure on the ribbon closes the chart** (and pins that
+  figure's card) rather than switching the chart to it. Press Chart on the
+  new card to see its chart. Switching instead would be a small change if
+  you prefer it.
+- **Which rates were refused is remembered only while the engine runs.**
+  After a restart the same day, a refused rate's older copy is shown
+  without the note until the next day's download.
 
 ## Behaviour
 

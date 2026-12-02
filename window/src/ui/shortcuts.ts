@@ -7,6 +7,7 @@ import { closeCredits } from "./creditspanel";
 import { stopFollowing } from "./details";
 import { toggleLayer } from "./layers";
 import { chooseStyle, STYLE_IDS } from "./mapbar";
+import { closeMarketChart } from "./marketchart";
 import { newsEscape } from "./newstabs";
 import { closeMarketCard } from "./ribbon";
 import { closeSearch, openSearch } from "./search";
@@ -21,8 +22,9 @@ const ACTIONS: Record<string, () => void> = {
   "/": openSearch,
   // One step back at a time: the alert banner, while the keyboard is in it
   // (and nothing else); the search box, while the keyboard is in it; the
-  // credits panel; then a pinned market card (neither ever touches the
-  // tracking or the tabs); then the list of camera sources; then, with the
+  // chart of a market figure; the credits panel; then a pinned market card
+  // (none of these ever touches the tracking or the tabs); then the list of
+  // camera sources; then, with the
   // News tab in front, the news item and then the news itself (never the
   // tracking); else a picture shown large, then the camera, then the tracking.
   escape: () => {
@@ -32,7 +34,7 @@ const ACTIONS: Record<string, () => void> = {
       return;
     }
     if (active && document.getElementById("search")?.contains(active) && closeSearch()) return;
-    if (closeCredits() || closeMarketCard()) return;
+    if (closeMarketChart() || closeCredits() || closeMarketCard()) return;
     if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera()) stopFollowing();
   },
 };

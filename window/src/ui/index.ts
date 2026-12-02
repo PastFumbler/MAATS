@@ -9,6 +9,7 @@ import { initDetails } from "./details";
 import { initHoverCard } from "./hovercard";
 import { initLayers } from "./layers";
 import { initMapBar } from "./mapbar";
+import { initMarketChart } from "./marketchart";
 import { initNewsPanel } from "./newspanel";
 import { initNewsTabs } from "./newstabs";
 import { initRibbon } from "./ribbon";
@@ -28,6 +29,7 @@ export function initUi(): void {
   initMapBar();
   initBottomStrip();
   initRibbon();
+  initMarketChart();
   initCreditsPanel();
   initHoverCard();
   // The tabs first: the details and the news both tell them what they have to show.

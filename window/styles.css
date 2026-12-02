@@ -638,8 +638,126 @@ kbd {
 #market-card-previous { color: var(--dim); }
 #market-card[data-age="old"] #market-card-date { color: var(--late); }
 #market-card-note { margin-top: 0.4rem; padding-left: 0.55rem; border-left: 2px solid var(--line-lit); font-size: 0.92rem; color: var(--dim); }
-#market-card-credit { margin-top: 0.5rem; padding-top: 0.4rem; border-top: 1px solid var(--line); font-size: 0.88rem; line-height: 1.4; color: var(--dim); }
+/* The source, and the Chart button on the same line at the right, level with the source's first line. */
+#market-card-foot {
+  display: flex; align-items: baseline; gap: 0.6rem;
+  margin-top: 0.5rem; padding-top: 0.4rem; border-top: 1px solid var(--line);
+}
+#market-card-credit { flex: 1; min-width: 0; font-size: 0.88rem; line-height: 1.4; color: var(--dim); }
 #market-card-credit a { color: var(--focus); text-underline-offset: 0.2em; }
+#market-card-chart {
+  flex: none; display: inline-flex; align-items: center; gap: 0.3rem;
+  padding: 0.12rem 0.5rem 0.12rem 0.4rem;
+  border: 1px solid var(--line-lit); border-radius: 2px; background: var(--panel-raised); color: var(--dim);
+  font-size: 0.88rem; line-height: 1.4; white-space: nowrap; cursor: pointer;
+  transition: background-color 120ms, color 120ms, border-color 120ms;
+}
+#market-card-chart .icon { width: 1rem; height: 1rem; stroke-width: 1.8; }
+#market-card-chart:hover, #market-card-chart:focus-visible { background: var(--panel-hover); color: var(--focus); border-color: var(--focus); }
+#market-card-chart:focus-visible { outline-offset: 2px; }
+#market-card-chart[aria-expanded="true"] { color: var(--text); border-color: var(--accent); }
+#market-card-chart[aria-expanded="true"] .icon { color: var(--accent); }
+
+/* ---------- the chart of a market figure's past (ui/marketchart.ts) ---------- */
+
+/* Centred over the map (between the left toolbar and the right toolbar or the
+   docked panel, between the top strip and the ribbon), above the card. The
+   plot gives up height first; then the summary goes to two columns. */
+#market-chart {
+  grid-area: 2 / 2; z-index: 19; align-self: center; justify-self: center;
+  display: flex; flex-direction: column;
+  width: min(56rem, calc(100% - 2rem)); height: min(34rem, calc(100% - 2rem));
+  /* Opaque: no map label shows through the line. */
+  background: var(--panel);
+  border: 1px solid var(--line-lit); border-top-color: var(--accent);
+  box-shadow: 0 0.6rem 2.2rem rgba(0, 0, 0, 0.65);
+  container-type: inline-size;
+  -webkit-user-select: text; user-select: text;
+  animation: chart-in 140ms ease-out;
+}
+@keyframes chart-in { from { opacity: 0; } }
+/* A new alert stays in sight over the chart. */
+:root:has(#market-chart:not([hidden])) #alerts { z-index: 20; }
+#market-chart-head {
+  flex: none; display: flex; align-items: center; gap: 0.9rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.9rem; border-bottom: 1px solid var(--line);
+}
+#market-chart-names { flex: 1; min-width: 0; }
+#market-chart-title { font-size: 1.05rem; font-weight: 500; line-height: 1.25; }
+#market-chart-unit { font-size: 0.85rem; color: var(--dim); }
+#market-chart-ranges { flex: none; display: flex; gap: 0.25rem; }
+.chart-range {
+  min-width: 2.7rem; padding: 0.22rem 0.5rem;
+  border: 1px solid var(--line-lit); border-radius: 2px; background: var(--panel-raised); color: var(--dim);
+  font-size: 0.88rem; letter-spacing: 0.04em; cursor: pointer;
+  transition: background-color 120ms, color 120ms, border-color 120ms;
+}
+.chart-range:hover:not(:disabled) { background: var(--panel-hover); color: var(--text); }
+.chart-range[aria-pressed="true"] { border-color: var(--accent); color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.chart-range:disabled { border-color: var(--line); background: none; color: var(--faint); cursor: default; }
+#market-chart-close {
+  flex: none; display: grid; place-items: center; width: 1.9rem; height: 1.9rem;
+  border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
+}
+#market-chart-close:hover { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
+#market-chart-close .icon { width: 1.15rem; height: 1.15rem; }
+/* The day and value under the crosshair; the last ones while it is not out. */
+#market-chart-readout {
+  flex: none; min-height: 1.9rem; padding: 0.45rem 0.9rem 0;
+  font-size: 1.02rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#market-chart-body { position: relative; flex: 1; min-height: 8rem; margin: 0.15rem 0.3rem 0 0.2rem; }
+#market-chart-plot {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%;
+  font-size: 0.8rem; cursor: crosshair; touch-action: none;
+}
+.chart-grid line { stroke: var(--line); stroke-width: 1; shape-rendering: crispEdges; }
+.chart-axis-y, .chart-axis-x { fill: var(--dim); }
+.chart-tick { stroke: var(--line-lit); stroke-width: 1; shape-rendering: crispEdges; }
+.chart-area { fill: var(--accent); fill-opacity: 0.07; stroke: none; }
+.chart-line { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.chart-last { fill: var(--accent); stroke: var(--panel); stroke-width: 1.5; }
+.chart-cross line { stroke: var(--text); stroke-opacity: 0.5; stroke-width: 1; stroke-dasharray: 3 3; shape-rendering: crispEdges; }
+.chart-cross circle { fill: var(--panel); stroke: var(--accent); stroke-width: 2; }
+.chart-empty { fill: var(--dim); }
+/* Loading and trouble, in words, where the line would be. */
+#market-chart-status {
+  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0.7rem;
+  padding: 1rem 2rem; text-align: center; color: var(--dim);
+}
+#market-chart[data-state="error"] #market-chart-status-text { color: var(--text); }
+#market-chart-retry {
+  padding: 0.35rem 1rem; border: 1px solid var(--line-lit); border-radius: 2px;
+  background: var(--panel-raised); color: var(--text); cursor: pointer;
+}
+#market-chart-retry:hover { background: var(--panel-hover); border-color: var(--accent); }
+#market-chart-summary {
+  flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem 1.2rem;
+  padding: 0.45rem 0.9rem 0.5rem; border-top: 1px solid var(--line);
+}
+#market-chart-summary dt { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim); }
+#market-chart-summary dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.45rem; color: var(--text); }
+.chart-value { font-weight: 500; }
+.chart-day { font-size: 0.85rem; color: var(--dim); }
+.chart-arrow { margin-right: 0.3rem; font-size: 0.72em; }
+#market-chart-summary dd[data-key="change"] { display: block; }
+/* "since 24 Nov 2025" is never split across two lines; it moves down whole. */
+#market-chart-summary .chart-day { white-space: nowrap; }
+#market-chart-summary dd[data-dir="flat"] .chart-arrow { font-size: 1em; }
+#market-chart-summary dd[data-dir="up"] { color: var(--up); }
+#market-chart-summary dd[data-dir="down"] { color: var(--down); }
+@container (max-width: 44rem) {
+  #market-chart-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+#market-chart-note {
+  flex: none; margin: 0 0.9rem 0.45rem; padding-left: 0.55rem; border-left: 2px solid var(--line-lit);
+  font-size: 0.88rem; color: var(--dim);
+}
+#market-chart-credit {
+  flex: none; padding: 0.4rem 0.9rem 0.5rem; border-top: 1px solid var(--line);
+  font-size: 0.88rem; line-height: 1.4; color: var(--dim); overflow-wrap: anywhere;
+}
+#market-chart-credit a { color: var(--focus); text-underline-offset: 0.2em; }
 
 /* ---------- hover card ---------- */
 

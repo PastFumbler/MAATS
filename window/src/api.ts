@@ -2,8 +2,16 @@
 // GIVEN file: both the map side and the interface side use these; keep the signatures.
 
 import type {
-  CameraDetail, CameraList, Layers, MarketsList, NewsItem, NewsList, ObjectDetail, Photo, Settings, State, Weather,
+  CameraDetail, CameraList, Layers, MarketHistory, MarketsList, NewsItem, NewsList, ObjectDetail, Photo, Settings, State,
+  Weather,
 } from "./protocol";
+
+/** A refusal of the engine's: its status, and the plain sentence it gave (null when it gave none). */
+export class EngineSaid extends Error {
+  constructor(readonly status: number, readonly sentence: string | null) {
+    super(sentence ?? `the engine answered ${status}`);
+  }
+}
 
 async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const reply = await fetch(path, {
@@ -54,6 +62,25 @@ export const api = {
    * they change; this is for a window that missed the message. Untrusted: check with cleanFigures.
    */
   getMarkets: () => call<MarketsList>("GET", "/api/markets"),
+  /**
+   * The past of one market figure, for its chart. The engine asks the source
+   * at most once a day and only when a chart asks. Untrusted: check with
+   * cleanHistory. A refusal throws an EngineSaid carrying the engine's own
+   * sentence. `signal` gives the question up.
+   */
+  getMarketHistory: async (id: string, range: MarketHistory["range"], signal?: AbortSignal): Promise<unknown> => {
+    const path = `/api/markets/history/${encodeURIComponent(id)}?range=${range}`;
+    const reply = await fetch(path, { credentials: "same-origin", signal });
+    if (reply.ok) return reply.json();
+    let sentence: string | null = null;
+    try {
+      const said = (await reply.json()) as { error?: unknown };
+      if (typeof said.error === "string") sentence = said.error.slice(0, 240).replace(/\s+/g, " ").trim() || null;
+    } catch {
+      // Not the engine's JSON: there is no sentence to show.
+    }
+    throw new EngineSaid(reply.status, sentence);
+  },
   /**
    * Finds ships and planes transmitting now. `remote`: also look the query up
    * at adsb.fi (asked at most once per settled text; see ui/search.ts).

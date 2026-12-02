@@ -177,6 +177,7 @@ plane looks for one photo of it (see "Photos").
 | `GET /api/news` | the news list, newest first, with the optional filters `bbox`, `tag`, `map` and `limit` (see "News", "Routes"); as if there were nothing while the layer is off |
 | `GET /api/news/<id>` | one news item in full (see "News"); 404 when unknown or the layer is off |
 | `GET /api/markets` | `{"on": bool, "rev": n, "figures": [FIGURE, ...]}`: the market figures in their fixed order (see "Markets"); `{"on": false, "rev": 0, "figures": []}` while the layer is off |
+| `GET /api/markets/history/<id>?range=1m\|3m\|1y\|5y` | the past of one market figure, for its chart (see "Markets", "History and the chart"); 400 for another range, 404 for an id that is not one of the ten figures, 409 while the Markets layer is off, 502 or 503 as said there |
 | `GET /packs/<path>` | a file under the data folder's `packs/`, with correct `Range` support (206, `Accept-Ranges: bytes`, `Content-Range`), `Cache-Control: no-store` for `.pmtiles` |
 | `GET /ws` | the websocket |
 
@@ -372,6 +373,7 @@ be now:
 | `news:select` | news or ui | `{id, from: "map" | "list", mates?: [id, ...]} | null` (show that item in the News tab; null closes the item view; `mates` are the other items of the circle that was clicked). It never touches `fleet:select` or `camera:select` |
 | `markets` | net | `{rev, figures}`: the body of the latest `markets` message, already checked; `rev` 0 and no figures while the markets layer is off (see "Markets", "The window") |
 | `market:select` | ui | `{id} | null`: the figure whose card is pinned open on the ribbon, or null. It touches nothing else |
+| `market:chart` | ui (ribbon, chart) | `{id} | null`: open the chart of that figure's past, or close it (see "Markets", "History and the chart"). It touches nothing else |
 | `credits:open` | ui | `{open, group?}`: the credits panel was asked to open (at that group) or to close (see "The credits panel") |
 | `photo:shown` | ui (photo) | `{id, credit, licence, licence_link, source, page} | null`: the photo now on show in the details panel, or null |
 
@@ -1302,7 +1304,9 @@ older text is to be brought in line.
 - **Nothing is fetched until the layer is on, and every request stops when
   it is off.** What the engine holds stays in its memory while the layer is
   off (so that off and on again within a source's period asks nobody), but
-  none of it is given out. Nothing of the markets is ever written to disk.
+  none of it is given out. Nothing of the markets is ever written to disk,
+  with ONE exception: the history a chart asks for (see "History and the
+  chart"). The figures of the ribbon never are.
 - **No key, no sign-up, no account.** Left out for that or for their terms:
   EIA's API, FRED, every live quote, bunker prices and every freight index
   (markets.md, "Left out").
@@ -1681,6 +1685,479 @@ ribbon say 80.25, from 79.9, for the same day.
   credits panel.
 - **Esc** puts a pinned card away before it does anything else of the
   older order (see "The credits panel" for the whole order).
+
+### History and the chart
+
+The card of a figure gains a "Chart" button beside its source line. It
+opens a panel with a line chart of that figure's past: 1 month, 3 months,
+1 year or 5 years. This part is the contract the engine side and the window
+side build against at the same time.
+
+- **The same three services, no new one.** The history comes from the
+  services the figures already come from (and the ECB's same stand-by): no
+  key, no sign-up, no host that is not already a markets host. FRED and
+  every other service stay out (see the start of "Markets").
+- **Asked for only when a chart is.** Nothing is fetched at start, nor when
+  the layer comes on: a history file is asked for the first time a chart of
+  one of its figures is opened, and then at most once a day.
+- **Kept on this PC, never in the repository.** What was fetched is kept in
+  the data folder (`<data folder>\markets\history\`, see below). This is the
+  ONE exception to "Nothing of the markets is ever written to disk" at the
+  start of "Markets": the history alone is written; the figures of the
+  ribbon still never are.
+- **The page draws the chart itself and still fetches nothing.** One inline
+  SVG built with `document.createElementNS` and attributes, no library, no
+  outside host; `engine/policy.py` does not change.
+- **The EIA question.** A chart of EIA's spot prices is the same kind of use
+  as showing the figure. Whether EIA's "Protected materials" clause touches
+  them stays the open question it is (KNOWN-ISSUES, "Markets", which says
+  that the chart is now part of it); nothing here decides it.
+
+**What each service offers** (checked on 2 December 2026 with a few
+requests each, as `MAATS/0.1 (desktop tracker)`, no cookies; nothing of
+what came back is kept anywhere):
+
+| Figures | Address | What came back |
+|---|---|---|
+| `brent`, `wti`, `natgas`, `diesel`, `jet` | the five `/dnav/` pages the ribbon already reads (`link_of` in `eia.py`) | Brent's: 200, `text/html`, 453,879 bytes (47 kB gzipped on the wire), the whole page on one line. 2,054 rows of a week each, `<td class='B6'>&nbsp;&nbsp;2026 Nov-23 to Nov-27</td>` and five `<td class='B3'>` cells Monday to Friday (empty: no figure), from the week of 18 May 1987 to the week of 23 November 2026, oldest first. `ETag` and `Last-Modified` (25 November); asked again with both `If-None-Match` and `If-Modified-Since`: 304 (with `If-None-Match` alone and Brotli offered, a plain client got 200; the engine's queue sends both and offers gzip and deflate only). The ribbon's `read_prices` reads only the last 40,000 bytes, about three and a half years |
+| `usd-eur`, `usd-gbp`, `usd-jpy`, `usd-cny` | `https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.zip` | 200, `application/zip`, 644 kB, no `ETag`, `Last-Modified` (it moved to 14:56:53 GMT while being checked: the day's rates come at about 16:00 Central European time); asked again with `If-Modified-Since`: 304. One member, `eurofxref-hist.csv`, 1,935,926 bytes, ASCII, LF line ends: the heading `Date,USD,JPY,BGN,CYP,...,ZAR,` (41 currencies, some long gone, and a comma at the end), then one row per working day, NEWEST first, 7,148 days from 4 January 1999 to 1 December 2026; `N/A` where a currency has no rate that day. 1,281 days in the last five years, none without a USD or CNY rate. The plain `eurofxref-hist.xml` is 8,236,840 bytes (962 kB gzipped): over the queue's hard limit of 8 MB (counted unpacked), so it is not used |
+| (the same four, stand-by) | `https://api.frankfurter.dev/v1/<from>..?base=USD&symbols=EUR,GBP,JPY,CNY` | asked from 25 November 2021: 200, `application/json`, 88,164 bytes (19 kB on the wire), a weak `ETag`, `cache-control: public, max-age=86400`; `{"amount":1.0,"base":"USD","start_date":"2021-11-25","end_date":"2026-12-01","rates":{"2021-11-25":{"CNY":...,"EUR":...,"GBP":...,"JPY":...},...}}`, 1,285 days, every working day (not thinned out). Over the ribbon's 64 kB cap for the stand-by |
+| `usd-index` | the Fed's Data Download Program: `https://www.federalreserve.gov/datadownload/Output.aspx?rel=H10&series=122e3bcb627e8e53f1bf72a1a09cfb81&lastobs=&from=&to=&filetype=csv&label=include&layout=seriescolumn&type=package` (the package "H.10 Statistical Release - Daily Indexes" offered on `.../datadownload/Choose.aspx?rel=H10`) | 200, `text/csv`, `Content-Disposition: attachment; filename=FRB_H10.csv`, 203,151 bytes, CRLF line ends and none after the last row; no key, no cookie needed (the site sets two; none was sent). Six rows of heading, each starting with its name in quotes: `"Series Description"`, `"Unit:"`, `"Multiplier:"`, `"Currency:"`, `"Unique Identifier:"`, `"Time Period","JRXWTFB_N.B","JRXWTFN_N.B","JRXWTFO_N.B"`; then `2026-11-27,123.9881,...,...` per weekday, OLDEST first, 5,455 days from 2 January 2006 to 27 November 2026, 215 of them `ND` (no figure); 1,303 days in the last five years. The column `JRXWTFB_N.B` is the broad index: its figures for 16 to 27 November are those of the H.10 page, to the last digit. Its "Unit:" row says `Index:_1997_Jan_100`, which is an old label (the page and the figures say January 2006 = 100): it is not read. `Last-Modified` is the moment of the request and there is no `ETag`, so it cannot be asked "only if changed". `lastobs=10` answered (795 bytes); `from=11/01/2021&to=12/02/2026` and `lastobs=1320` each answered 200, `text/html`, empty: so the whole package is asked for |
+
+**The route.**
+
+| Route | Meaning |
+|---|---|
+| `GET /api/markets/history/<id>?range=1m\|3m\|1y\|5y` | the HISTORY of one figure below; `range` may be left out (`5y`). 400 `{"error": "range must be one of 1m, 3m, 1y, 5y"}` for any other range; 404 `{"error": "unknown figure"}` for an id that is not one of the ten; 409 `{"error": "the Markets layer is off"}` while it is off; 502 `{"error": "<plain sentence>"}` when nothing is held and the source could not be asked or its answer could not be used (the sentence says which and when it tries again); 503 `{"error": "The history is still being fetched; try again in a moment"}` when the fetch is still under way after 45 seconds and nothing is held (it goes on, and what it brings is kept); when an older copy is held, that copy is answered instead (200, `stale` true, the note "The newest history is still being fetched; this is the history kept on this PC from 1 Dec 2026.") |
+| `POST /api/test/markets-history` | `--source fake` only (with any other source the route does not exist, as `/api/test/news`): body `{"mode": "normal" \| "slow" \| "fail"}`, answers `{"mode": ...}`; 400 for anything else. From then on every history answer is given at once (`normal`, the start), after 3 seconds (`slow`), or as 502 `{"error": "Test markets: the history could not be fetched (made-up failure)."}` (`fail`) |
+
+```
+HISTORY = {"id": "brent", "range": "1y", "short": "Brent",
+           "name": "Brent crude oil, spot price (Europe, FOB)",
+           "unit": "USD/bbl", "decimals": 2,
+           "points": [["2025-11-24", 63.1], ..., ["2026-11-24", 91.8]],
+           "first": "2021-11-17" | null, "last": "2026-11-24" | null,
+           "from": "2025-11-23", "to": "2026-11-24",
+           "state": "ok|partial|none", "stale": false,
+           "via": "eia-page|ecb-file|frankfurter|fed-ddp|seen|fake|none",
+           "checked": 1796223243.0 | null,
+           "note": "..." | null,
+           "credit": "Source: U.S. Energy Information Administration (24 Nov 2026)",
+           "credit_link": "https://www.eia.gov/dnav/pet/hist/RBRTED.htm" | null,
+           "source": "U.S. EIA", "source_id": "eia-prices"}
+```
+
+| Key | Meaning |
+|---|---|
+| `id`, `short`, `name`, `unit`, `decimals` | as in the FIGURE (from `SPECS`) |
+| `range` | the range answered |
+| `points` | `[day, value]` pairs, oldest first, one per day at most, only days from `from` to `to`; `day` is `YYYY-MM-DD`, `value` a finite number rounded to `decimals + 2` places, except the two days of the ribbon's reading, which carry the FIGURE's own `value` and `previous` (see "The last point is the ribbon's") (the window shows `decimals`; the change and the per cent are worked out as the window's summary says). Days without a figure (weekends, holidays, `ND`, `N/A`, an empty cell) are simply not there: the line joins the days on either side |
+| `first`, `last` | the oldest and newest day the engine holds for this figure, whatever the range (`first` may lie up to 34 days before five years back: see "On disk and freshness"); null when it holds none |
+| `from`, `to` | the days the range covers: `to` is `last` (today on the engine's clock in UTC when there is none) and `from` is `to` minus the range's days (`1m` 31, `3m` 92, `1y` 366, `5y` 1,827), both counted in |
+| `state` | `ok`: the points reach back to `from`; `partial`: there are points, but `first` lies after `from` (or they are only the days seen, `via` `seen`); `none`: no points at all |
+| `stale` | true when the source was due and could not be asked or its answer could not be used, and an older copy from the disk is answered (`note` then says so and when it was fetched) |
+| `via` | where the points came from: the EIA page, the ECB's file, Frankfurter (the stand-by), the Fed's download, `seen` (only the days the engine kept itself, see "The dollar index's fallback"), `fake`, or `none` |
+| `checked` | when the source last answered (Unix seconds; a 304 counts), or null |
+| `note` | one plain sentence, or null: "Fetched through Frankfurter (frankfurter.dev)."; "Only the days Planitir - MAATS has kept itself: the Federal Reserve's history download did not answer."; "Could not reach <source> just now; this is the history kept on this PC from 1 Dec 2026." (`<source>` is the source's short credit without what follows in brackets: "U.S. EIA", "ECB", "Federal Reserve"; the date is that of `checked`); "<source> answered, but its newest history could not be used (<why>); this is the history kept on this PC from 1 Dec 2026." (the service answered, with something refused); "ECB answered, but its newest history of USD/JPY did not look right; this is the older history kept on this PC." (one rate refused, see "What is believed"); "The newest history is still being fetched; this is the history kept on this PC from 1 Dec 2026."; "No market sources are running, so there is no history." (`--source none`); "Made-up history: only the last 40 days." (fake `jet`) |
+| `credit`, `credit_link`, `source`, `source_id` | the figure's own, word for word, so the chart says what the card says. EIA's `credit` carries the date of the last point, which is the figure's date (see "The last point is the ribbon's"). With `--source fake`: "Test markets (made-up data)", null, "Test markets", `fake-markets` |
+
+**Where each history comes from** (`engine/markets/history.py` holds the
+rules; each reader lives with its source):
+
+| History file | Figures | Asked | Read with | Download cap | Only if changed |
+|---|---|---|---|---|---|
+| `eia-brent`, `eia-wti`, `eia-natgas`, `eia-diesel`, `eia-jet` | one each | the figure's own page (`link_of`) | `read_all_prices` in `oil.py`, over the WHOLE page (the ribbon's `read_prices` still reads only the tail), 4,000 rows of a week at most | 1 MB (unpacked) | `If-None-Match` and `If-Modified-Since` |
+| `ecb-fx` | the four rates | `eurofxref-hist.zip` | `read_ecb_history` in `fx.py`: exactly one member, named `eurofxref-hist.csv`, stored or deflated, not encrypted; only its first 4 MB are ever unpacked (read with a limit; the size the ZIP declares is neither trusted nor needed: the newest days come first, so five years lie in its first 600 kB and the file may grow past 4 MB without harm); the columns found by their names in the heading (`Date`, `USD`, `GBP`, `JPY`, `CNY`; the euro is the base); at most 10,000 rows; recalculated per dollar exactly as `read_ecb` does | 2 MB | `If-Modified-Since` |
+| (`ecb-fx`, stand-by) | the four rates | Frankfurter's time series from the oldest day kept (1,861 days back), ONLY when the ECB cannot be reached at all (the ribbon's rule: `unreachable`, not a 429, a 503 or any other answer) | `read_standby` | 512 kB | not asked; the ECB is tried first again at the next ask |
+| `fed-dollar` | `usd-index` | the Data Download Program address above | `read_ddp` in `fed.py`: the row whose first cell is `"Time Period"` names the columns; the column `JRXWTFB_N.B` is taken and no other; `ND` is no figure; at most 10,000 rows | 1 MB | cannot be (see above): the whole file, at most once a day |
+
+- **The last point is the ribbon's.** While the markets store holds the
+  figure, its reading (value on `date`, previous value on `previous_date`)
+  is laid over the history at each answer (on the same day the reading
+  wins), and days after the figure's `date` are left out of the answer. So
+  the chart ends exactly where the card does, with the same date in its
+  credit. The days laid over are also kept in the history file. In the
+  answer, the reading's two days carry the value and the previous value
+  rounded to `decimals`, exactly as the FIGURE has them (`on_show` in
+  `history.py`; added while putting the two sides together: rounded only to
+  `decimals + 2`, a rate of 0.92114979 was sent as 0.92115, which the
+  window writes "0.9212" while the card, rounding once, says "0.9211"). The
+  file keeps the reading as it came.
+- **The dollar index's fallback.** If the Fed's download does not answer,
+  answers something that is not this CSV (an empty page, as seen above for
+  other parameters, or no `JRXWTFB_N.B` column), the answer is the days
+  already in the history file plus the ribbon's reading: `via` `seen`,
+  `state` `partial`, and the note "Only the days Planitir - MAATS has kept
+  itself: the Federal Reserve's history download did not answer." It is
+  asked again at the next ask after the back-off below. This holds only
+  while no download of the Fed's is kept: once one is, a failure is
+  answered as for any other source (the kept copy, `via` `fed-ddp`,
+  `stale` true, the "Could not reach" note). The days kept are the
+  ribbon's dollar-index figures, each written into `fed-dollar.json` as it
+  comes in (the store calls `history.took(source)` after every good round;
+  it asks nobody), from the first time a dollar-index chart was opened on
+  this PC, which makes the file; before that nothing is written. (Changed
+  after review: the readings used to be written only when a chart was
+  opened, so the fallback held only the days someone happened to look.)
+- **Reuse of the EIA page.** When the ribbon's reader of an EIA page
+  (`oil.py` for Brent, `eia.py` for the four others) receives the whole
+  page (200) and the history of that figure is already held (in memory or
+  on disk), it hands the body over (a list of callables on the reader, as
+  `listeners` is) and the history reads it as if it had asked itself:
+  points, validators, `checked`. The weekly release then reaches the chart
+  without a second download. The handing over never creates a history file
+  and never asks anybody. When the history of that figure is NOT held yet,
+  the page is only kept in memory (`Kept.offered`, the last one received,
+  with when), and the first chart of that figure reads it instead of asking
+  EIA, provided the ribbon received it less than 24 hours before: `checked`
+  is then the moment the ribbon received it, its validators are kept, and
+  the file is written at that ask (a page that fails the checks is dropped
+  and EIA is asked as usual). (Added while putting the two sides together:
+  live, the first chart of each EIA figure had downloaded again the page
+  the ribbon had downloaded seconds before. Now the five EIA charts cost no
+  request at all on a day the ribbon has run.)
+
+**On disk and freshness.**
+
+- One file per history file of the table: `<data folder>\markets\history\<name>.json`
+  (`data_home()` in `engine/config.py`: `%LOCALAPPDATA%\MAATS`, or
+  `MAATS_HOME`, which every test sets). Never anything in the repository.
+- `{"v": 1, "name": "ecb-fx", "via": "ecb-file|frankfurter|eia-page|fed-ddp|seen",
+  "checked": 1796223243.0, "etag": "..." | null, "modified": "..." | null,
+  "series": {"usd-eur": [["2021-11-17", 0.8812], ...], ...}}`, UTF-8,
+  points oldest first, values as the source gave them (the exchange rates
+  recalculated per dollar, to 8 places). Written beside the file and
+  swapped in (`.json.tmp`, then `os.replace`), so a crash never leaves half
+  a file. A file that cannot be read, is of another `v`, or fails the
+  checks below is as if it were not there, and is replaced at the next
+  good answer.
+- Only days from 1,861 days before today (UTC; five years and 35 days) on
+  are kept; older ones are dropped at every write. At most 2,000 points per
+  figure. All files together stay under 1 MB (about 300 kB when checked
+  live). (Changed while building: the contract first said 1,841 days. The
+  dollar index is often 10 or more days behind today, and with only 14 days
+  to spare the first day of its 5-year range could fall on a weekend before
+  the oldest day kept, so that the range would show as "partial" for
+  nothing.)
+- **At most once a day.** A history file is asked again only when a chart
+  of one of its figures is asked for AND its `checked` is 24 hours old or
+  more; a 304 sets `checked` too. Opening, closing and reopening charts,
+  and switching ranges, ask nobody in between.
+- **After a failure** the file is not asked again for 15 minutes, then 30,
+  60 and so on up to 6 hours (the ribbon's arithmetic, kept in memory
+  only); asks meanwhile get the disk copy (`stale`) or the 502 that says
+  when it tries again.
+- **One fetch at a time per file.** Two asks for the same file at one
+  moment (two figures of the ECB's file count as the same) make ONE
+  request: the second waits and shares the outcome. Every request goes
+  through the news's one polite queue (one request at a time, 2 seconds
+  apart, only the source's declared hosts, `engine.user_agent()`, no
+  cookies). The history joins the queue as its own user for the time of a
+  fetch (`fetcher.join` / `leave`), so the layer going off does not cut a
+  fetch half-way; what it brings is still kept.
+- The history adds no status entry, never touches `rev`, the `markets`
+  message or the ribbon's pacing, and its trouble is told in the chart
+  only.
+
+**What is believed.** Everything a service sends is untrusted, as for the
+figures:
+
+- A value counts only as plain digits with an optional decimal point
+  (`read_number`) inside the figure's band in `SPECS`; a day only as a real
+  `YYYY-MM-DD` (the EIA week turned into days as `read_prices` does), not
+  after today (UTC) and not before the cut-off above. A cell with no figure
+  is simply no point. A second row for the same day is not read (the first
+  one stands).
+- A lone jump is dropped: a point further than the figure's `swing`
+  allows from EACH of its neighbours (the day before and the day after; at
+  either end, the two nearest days on its one side). Each point is judged
+  by its own neighbours. (Changed after review: the first rule measured
+  each point against the last point KEPT, walking from the oldest day, so
+  one wrong value on the oldest day, or a spike followed by a fall past the
+  swing, made every later point look wrong and the whole answer was
+  refused. Now one wrong value costs that value only, and a move that
+  lasts two days or more is kept, as the card would take each step.)
+- If more than 5 % of a figure's would-be points are dropped by these
+  rules, or fewer than 20 remain, that figure's part of the answer is
+  refused ("the history does not look like this figure's"): the disk keeps
+  what it had for it. The four exchange rates share one file but are judged
+  each on its own (`believe_each`): the rates that pass are taken, and the
+  file counts as refused (a failure, with the back-off) only when no rate
+  passes. A rate refused while the others are taken shows its older kept
+  history, `stale` true, with the note "ECB answered, but its newest
+  history of USD/JPY did not look right; this is the older history kept on
+  this PC.", or, with none kept, the 502 "Could not use the history of
+  USD/JPY: ECB answered, but the history does not look like this figure's.
+  Planitir - MAATS asks again in 24 h." (which rates were refused is kept
+  in memory only; added after review: one bad column used to cost all
+  four, with a note saying the ECB could not be reached).
+- A ZIP is opened from memory, never written out, and only the one named
+  member is read. A CSV line longer than 2,000 characters ends the reading
+  of that file as refused.
+
+**`--source fake` and `--source none`.**
+
+- `none`: while the layer is on, every one of the ten ids answers 200 with
+  no points, `state` `none`, `via` `none` and the note "No market sources
+  are running, so there is no history." (there is no figure, so no card
+  and no button). `credit`, `source` and `source_id` are "", `credit_link`
+  null, `checked` null; `to` is today. Nothing is written.
+- `fake`: nobody is contacted and nothing is written. Every fake figure has
+  a deterministic made-up series, one point for EVERY calendar day, from
+  1,841 days before its `date` up to its `date`, ending exactly on the fake
+  table's `value` (and on `previous` the day before, where there is one).
+  Going back from there, each day's value comes from the one after it by a
+  small step drawn from `random.Random("maats-history-<id>")` (deterministic
+  in every run), always inside the figure's band and its `swing`, never
+  flat over any range. So the k-th day back from a figure's `date` has the
+  same value whatever day the engine started and however often it is
+  asked. `brent` ends on the fake news's 80.25 (79.9 the day before).
+  `jet`, which has no previous value, is the PARTIAL one: its series covers
+  only the 40 calendar days up to its `date`, without the day just before
+  it (39 points: `1m` is full, `3m` partial, `1y` the same points), with
+  the note "Made-up history: only the last 40 days." `via` is `fake`,
+  `checked` the engine's start, `stale` false. Slow and failing answers for
+  the window's tests: `POST /api/test/markets-history` above.
+
+**The window.**
+
+- **The button.** `#market-card-credit` moves into a new row
+  `#market-card-foot` (flex, the credit taking the room, the button at the
+  right, aligned with the credit's first line), and beside it
+  `#market-card-chart`: `button`, the word "Chart" after a small line icon
+  (`#i-chart`, drawn in `index.html` like the other icons), in the card's
+  dim small type with the link colour on hover and focus;
+  `aria-haspopup="dialog"`, `aria-controls="market-chart"`,
+  `aria-expanded`, `aria-label` "Chart of Brent over time", tip "Show how
+  this figure moved: 1 month to 5 years". It is shown for every figure. It
+  can be clicked while the card is pinned (the card takes the pointer only
+  then).
+- **The keyboard reaches it.** While a card is pinned, Tab from its figure
+  goes into the card (the credit's link, then `#market-card-chart`),
+  Shift+Tab from there goes back to the figure, and Tab from the button
+  goes on to the next figure. The card counts as part of the ribbon for the
+  keyboard (the ticker stays still, the card stays).
+- **The panel.** `#market-chart`, a `section` with `role="dialog"`,
+  `aria-modal="false"`, `aria-labelledby="market-chart-title"`, `hidden`
+  until asked for, `data-figure`, `data-range`, `data-state="loading|ready|error"`.
+  A centred panel larger than the card: in the middle of the map's area
+  (between the left toolbar and the right edge or the docked panel, between
+  the top strip and the ribbon), `min(56rem, that width - 2rem)` wide and
+  `min(34rem, that height - 2rem)` high, above the card and below the alert
+  banner. Nothing in it is cut at 1920x1080, 1366x768 or 1000 px wide: the
+  plot gives up height first (never under 8rem), then the summary goes to
+  two columns. The app's dark panel colours (`--panel`, `--line`,
+  `--line-lit`, `--text`, `--dim`), the line in `--accent`, gridlines in
+  `--line`, up and down in `--up` and `--down` as on the ribbon (never
+  colour alone: arrow and sign too).
+
+  | Element | What it is |
+  |---|---|
+  | `#market-chart-title` | `h2`: the figure's `name` |
+  | `#market-chart-unit` | the unit as the card writes it ("USD/bbl") |
+  | `#market-chart-close` | the cross, `aria-label="Close the chart"` |
+  | `#market-chart-ranges` | `role="group"`, `aria-label="Range"`, holding four `button.chart-range[data-range="1m\|3m\|1y\|5y"]` ("1M", "3M", "1Y", "5Y"), `aria-pressed` on the one shown. A range that would show exactly the points of the next smaller range (nothing earlier exists) is `disabled` with its `title` saying why ("No figures before 23 Oct 2026"); so is one with fewer than 2 points ("Not enough figures to draw"). `1m` is never disabled while there are 2 points |
+  | `#market-chart-plot` | the drawing: one `svg` (`viewBox` in pixels of its box, drawn again only when the box's size, the range or the data change), `tabindex="0"`, `role="slider"` for the crosshair (`aria-valuemin` 0, `aria-valuemax` the last point's index, `aria-valuenow`, `aria-valuetext` "24 Nov 2026: 91.80 USD/bbl"), `aria-label` "<short> from <first day> to <last day>". Inside: `g.chart-grid` (4 to 6 light horizontal lines at round values), `text.chart-axis-y` (their values, with the figure's `decimals` at most), `text.chart-axis-x` (3 to 6 dates: day and month up to `3m`, month and year for `1y`, years for `5y`), `path.chart-line` (one path; at most two points per pixel column, the lowest and the highest of its days, so spikes stay), `g.chart-cross` (a vertical line and a dot on the point, `visibility` hidden until the pointer or the keyboard is on the plot) |
+  | `#market-chart-readout` | the day and value under the crosshair ("24 Nov 2026: 91.80 USD/bbl"); the last point when the crosshair is not out |
+  | `#market-chart-summary` | a `dl`: `dd[data-key="last"]` (the last value, unit and day), `dd[data-key="change"]` (the change over the range with arrow, sign and per cent, and the day it is counted from: "+3.20 (+3.61 %) since 25 Nov 2025"; "unchanged" when it is 0; `data-dir="up\|down\|flat"`), `dd[data-key="high"]` and `dd[data-key="low"]` (value and day; the earliest day when two are equal) |
+  | `#market-chart-note` | the answer's `note`, and for a range shown in part "Figures from 23 Oct 2026 only"; `hidden` when there is nothing to say |
+  | `#market-chart-status` | `role="status"`: "Fetching the history of Brent" while loading; on an error the engine's sentence (or "The engine did not answer") and `#market-chart-retry` ("Try again"), which asks once more; `hidden` when ready |
+  | `#market-chart-credit` | the answer's `credit`, a link (`target="_blank"`, `rel="noopener noreferrer"`) when `credit_link` is `https://`, as on the card |
+
+- **What it shows** (`src/chartlogic.ts`, no page needed, with its test):
+  `cleanHistory` checks the answer once more (the id asked for, at most
+  2,500 points, each a real `YYYY-MM-DD` and a finite number, sorted and
+  one per day; `decimals` outside 0 to 4 becomes 2; a link only when
+  `https://`); `cutRange` takes the days from `last` minus the range's days
+  (the engine's numbers above) up to `last`; `rangeState` says for each
+  range `full`, `partial` (`first` after its start) or `disabled` with the
+  reason; `summary` gives last, change (the difference of the two values as
+  shown, each rounded to `decimals`, rounded again; the per cent from the
+  values as sent, two places), high and low; `ticks` gives the round values
+  and dates of the axes; `thin` the points of the line. Every word goes in
+  with `textContent` and every number through `numberText`.
+- **One ask per figure.** The window asks `range=5y` once and cuts every
+  range from that answer itself, so switching ranges never asks the engine.
+  The answer is held in memory while the window runs and dropped when a
+  `markets` message brings that figure with another `date`, `value`,
+  `previous` or `previous_date` (a same-day revision), or the layer goes
+  off; a failed answer is not held. While the chart is open and its figure
+  changes so, it asks once more. An answer that is not the engine's last
+  word (`stale` true, or `via` `seen`) is held as "soft": when the chart
+  opens again it is shown at once AND the engine is asked again behind it
+  (a failure of that ask leaves it on show); the newer answer replaces it in
+  place. (Changed after review: such an answer used to be held until the
+  figure's day changed, about a week for the dollar index, and nothing
+  asked the engine again, so its back-off never got the chance to retry.) `api.ts` gains
+  `getMarketHistory(id, range, signal)`; `protocol.ts` gains `MarketHistory`.
+  The ask is given up after 60 seconds (the status then says so, with "Try
+  again").
+- **The range** shown first is `1y`; the range last chosen is kept while the
+  window runs (never saved). When it is disabled for a figure, the widest
+  smaller range that is not is shown.
+- **The crosshair.** The pointer over the plot puts it on the nearest day
+  (at most once per animation frame, only while the pointer moves; nothing
+  runs per frame otherwise, so the map's frame rate does not change). With
+  the plot focused: Left and Right one day, PageUp and PageDown a tenth of
+  the range, Home and End the first and last day. Leaving the plot hides it.
+- **Motion.** The panel appears without a transition, or with one fade of
+  at most 150 ms that `prefers-reduced-motion: reduce` takes away. The line
+  is never animated.
+- **Opening and closing.** `#market-card-chart` sends `market:chart` with
+  the id; the panel opens, the card stays pinned (and so the ticker stays
+  still) and the focus goes to the pressed range button. It closes with Esc,
+  with `#market-chart-close`, with a press of the button again, with a
+  mouse press outside it and outside the card, when the card is put away
+  (`market:select` null), when the figure goes missing, when the layer
+  goes off, and on `search:go` (search, by keyboard too, taking the map to
+  a ship or plane the chart would hide; added after review). After Esc, the cross or the button, the focus goes back to
+  `#market-card-chart`; after a press outside, the focus is left where that
+  press put it. A mouse press inside the panel is not "elsewhere" for the
+  ribbon (it does not put the card away). Opening, closing or using it never
+  sends `fleet:select`, `camera:select`, `news:select` or `credits:open`,
+  never changes `#details` and never moves the map.
+- **Bus events** (added to `bus.ts`):
+
+  | Event | Sent by | Meaning |
+  |---|---|---|
+  | `market:chart` | ui (ribbon, chart) | `{id} \| null`: open the chart of that figure, or close it. The chart panel obeys it; the ribbon sets `#market-card-chart`'s `aria-expanded` from it |
+
+- **Esc, the whole order,** becomes: the alert banner (while the keyboard is
+  in it); the search box (while the keyboard is in it); the chart; the
+  credits panel; a pinned market card; then as before.
+- **For tests** `window.__maats.markets` gains `chart()`: `{id, range,
+  state: "loading" | "ready" | "error", points}` (the points of the range
+  shown) or null while the panel is closed. Screenshots of the window tests
+  go to `tests/artifacts/charts/`.
+
+**Who builds what.**
+
+| Side | Files |
+|---|---|
+| Engine | `engine/markets/history.py` (new: the history files, freshness, back-off, one fetch per file, the overlay of the ribbon's reading, the cut-off and the believability rules, the answer), `engine/markets/eia.py` (the history of the four pages, the handing over of a body), `engine/news/sources/oil.py` (`read_prices` able to read the whole page; the handing over of Brent's body; nothing else of it changes), `engine/markets/fx.py` (`read_ecb_history`, the stand-by's history), `engine/markets/fed.py` (`read_ddp`, the address), `engine/markets/fake.py` (the made-up series, `jet` in part, the test modes), `engine/markets/base.py` and `__init__.py` where they need to, `engine/markets/store.py` (giving the history the readings it holds), `engine/app.py` (the two routes); tests `tests/engine/test_markets_history.py` (new: each reader on made-up bytes in the shapes recorded above, the limits, hostile data, the disk, once a day, the back-off, one fetch for two asks, the handing over, the fake series) and `tests/engine/test_markets_history_api.py` (new: the route with `--source fake` and `none`, and live against stand-ins for the services on 127.0.0.1, every price made up) |
+| Window | `window/index.html` (`#market-card-foot`, `#market-card-chart`, `#market-chart` and its parts, `#i-chart`), `window/styles.css`, `src/ui/ribbon.ts` (the button, Tab into the card, a press in the panel not being "elsewhere"), `src/ui/marketchart.ts` (new: the panel and the SVG), `src/chartlogic.ts` and its test (new), `src/bus.ts`, `src/protocol.ts`, `src/api.ts`, `src/ui/shortcuts.ts` (Esc), `src/main.ts` and `src/ui/index.ts` (the probe, starting the panel); tests `tests/window/markets.test.mjs` (or a new `tests/window/charts.test.mjs` added to `test:window`) against `--source fake`, using the test route for slow and failing answers, at 1920x1080, 1366x768 and 1000 px wide, screenshots to `tests/artifacts/charts/`, and `tests/window/harness.mjs` where it needs to know the new file |
+
+README and KNOWN-ISSUES are brought in line with this part, and so are the
+line "Nothing of the markets is ever written to disk" at the start of
+"Markets" and the table of "HTTP routes": they name this exception and the
+new route.
+
+**As built, the engine side (2 December 2026).** Built to the text above,
+with these differences, each already written into it: the days kept are
+1,861, not 1,841 (see "On disk and freshness"); a fetch still under way
+after 45 seconds answers 503 only when nothing is held, else the held copy
+marked `stale`; the dollar index shows the days seen only while no download
+of the Fed's is kept; only the first 4 MB of the ECB's CSV is unpacked,
+whatever size the ZIP declares; `--source none` answers empty credits. Also:
+the ribbon's reading is compared with the kept points to 8 places (so that a
+rate recalculated per dollar is not written again at every ask), and a page
+handed over by the ribbon is not taken while a fetch of the same history
+file is under way (that fetch brings the same page). Checked live once, in a
+scratch data folder, with 9 requests in all: the five EIA pages (Brent 454
+kB, WTI 471 kB, natural gas 340 kB, diesel 240 kB, jet fuel 419 kB, each
+reaching back well before five years, with an `ETag` and `Last-Modified`),
+the ECB's ZIP (644 kB; the day's rates of 2 December were already in it at
+16:00 UTC) and the Fed's download (203 kB) each gave every range in full
+(`state` `ok`; about 1,250 points for five years). Counted on the copies
+of Brent's page, the ECB's file and the Fed's download, the checks refuse
+no point at all; the four other EIA pages passed them (so fewer than 5 %
+of their points were refused), the exact count was not taken. The ECB's ZIP and Brent's page each answered 304 to the
+engine's own client when asked again "only if changed". The seven files came
+to 301 kB. The stand-by (Frankfurter) was not asked live this time; its
+answer's shape is the one recorded above.
+
+**As built, the window side (2 December 2026).** Built to the text above
+in `src/ui/marketchart.ts` (the panel and the SVG), `src/chartlogic.ts`
+(with `chartlogic.test.ts`), `src/ui/ribbon.ts` (the button, Tab into the
+card), `api.ts`, `protocol.ts`, `bus.ts`, `ui/shortcuts.ts`, `index.html`
+and `styles.css`; tests in `tests/window/charts.test.mjs` (part of
+`test:window`). Where the text left room, or where it had to give:
+
+- **The dates along the bottom follow the days the line covers**, not the
+  button pressed: a range shown in part (fake `jet`'s 3M is 39 days) gets
+  Mondays, as 1M does, rather than two lone "1st and 15th" dates. Full
+  ranges get exactly what the text says. The line runs from its first point
+  to its last; the empty part of a range shown in part is not drawn (the
+  note says from when the figures start).
+- **The alert banner over the chart.** The banner (`z-index` 9) has always
+  stood under the card (18) and the credits panel (16), so "above the card
+  and below the banner" could not both hold. The chart is at 19, and while it
+  is open the banner rises to 20, so a new alert is never hidden behind it.
+- **The panel is opaque** (`--panel`), not 97 % like the card: no map label
+  shows through the line.
+- **The panel covers part of the pinned card**: its name and value at every
+  size, and in a short window its Chart button too (seen at 600 and 560 px
+  high, not at 700 or 768; the panel is above the card, as the text says).
+  Esc, the cross and a press outside still close it, and Esc still gives
+  the keyboard back to the button.
+- **After review** (same day): the "since" day of the change never breaks
+  inside the date (`white-space: nowrap`); gridlines at a step of 2 times a
+  power of ten may sit half a step over (50, 70, 90) when that leaves less
+  empty room (`valueTicks`); `dayTicks` can no longer loop forever when
+  three New Years fall in a "months" span and only two dates fit.
+- **The keyboard.** Left and Right move to the next day WITH a figure (a
+  weekend has none); PageUp goes later and PageDown earlier, as on any
+  slider. With the chart open, Tab from `#market-card-chart` goes on into
+  the chart (it follows the card in the page) rather than to the next
+  figure. Shift+Tab from the figure after a pinned one goes back to the
+  pinned figure, as the page's order has it. When Esc puts a pinned card
+  away while the keyboard is in it, the keyboard goes back to its figure.
+- **Inside `#market-chart-status`** are `#market-chart-status-text` (the
+  words) and `#market-chart-retry`. While loading and after an error, the
+  summary shows dashes, so nothing jumps when the answer comes.
+- **The summary's change** is two parts: the change in the ribbon's colours
+  with arrow and sign, then "since 25 Nov 2025" in the dim type.
+- **`api.getMarketHistory`** reads the engine's `{"error": ...}` sentence on
+  a refusal and throws it as an `EngineSaid` (status and sentence), so that
+  the chart can show the engine's own words. An answer that `cleanHistory`
+  refuses (another figure's, no object at all) shows "The engine's answer
+  could not be used."; one that takes over 60 seconds shows "The engine did
+  not answer within a minute."; any other failure "The engine did not
+  answer."; each with "Try again".
+- **The window tests and the engine.** `charts.test.mjs` runs against the
+  engine's own history answers (`--source fake`) and its test route for
+  slow and failing answers; it first checks that the engine answers 409
+  while the layer is off, and stops if it does not. (The stand-in series it
+  carried while the two sides were built in parallel was removed when they
+  were put together.) Only answers the engine never gives (markup, a link
+  that is not https, points that are no points, another figure's answer)
+  are staged, each made by spoiling one of the engine's own answers.
+
+**Put together and tried live (2 December 2026).** The window's tests now
+use the engine's own answers only (above). Tried for real in a scratch data
+folder, with headless Edge against the live engine and only the Markets
+layer on:
+
+- All ten figures: each card's Chart button opened its chart, and every
+  range of every figure was full (about 22 days for 1M, 63 to 67 for 3M,
+  249 to 257 for 1Y, 1,248 to 1,282 for 5Y). The chart's last point, its
+  readout and its credit (with the link) were the card's, for every figure,
+  once the two fixes above were in (before them, the euro's chart said
+  "0.9212" against the card's "0.9211").
+- First opening, before the fixes: 0.35 to 2.9 seconds (one request each,
+  2 seconds apart in the polite queue; the second, third and fourth
+  exchange rates 41 to 48 ms, as the ECB's file was already held). After
+  them, on a fresh start with the ECB's and the Fed's files on disk and the
+  EIA pages handed over by the ribbon: 41 to 140 ms, and no request at all.
+- Second opening in the same window: 24 to 39 ms, nothing asked of the
+  engine. After reloading the page: 48 to 81 ms, nothing asked of any
+  service. After restarting the engine on the same data folder: nothing
+  asked of any service (the files are under a day old).
+- Requests, first time, before the fixes: the ribbon's 7 (5 EIA pages, the
+  ECB's 90-day file, the Fed's H.10 page) and the history's 7 (the 5 EIA
+  pages again, the ECB's ZIP of 644 kB, the Fed's download of 203 kB),
+  all as `MAATS/0.1 (desktop tracker)`. Each EIA page is about 11 kB on
+  the wire (gzip). The second start, after the fixes: the ribbon's 7 and
+  nothing else. The seven history files came to 301 kB.
+- 1920x1080, 1366x768 and 1000x700: nothing of the panel cut, the panel
+  inside the map, no sideways scrolling; the pointer and the keys (Home,
+  End, arrows, PageUp) moved the crosshair and the readout; Esc gave the
+  keyboard back to the Chart button. No policy violation, no page error,
+  no request from the page to anywhere but the engine.
+- The real window (`run.py --source fake` with a debugging port, 1586 by
+  863 at 125 %): ships, planes, cameras ("zoom in"), weather, news, search,
+  the ribbon and the credits panel worked; the chart opened and drew five
+  years; no policy violation, no page error, nothing tried to open a tab.
 
 ## The credits panel
 

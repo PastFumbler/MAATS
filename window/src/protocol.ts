@@ -289,6 +289,27 @@ export interface MarketsList { on: boolean; rev: number; figures: Figure[]; }
 /** The body of the "markets" message: the whole list, every time. */
 export interface MarketsBrief { rev: number; figures: Figure[]; }
 
+/**
+ * Answer of GET /api/markets/history/<id>?range=...: the past of one figure
+ * (docs/ARCHITECTURE.md, "History and the chart"). Untrusted: check with
+ * cleanHistory (chartlogic.ts).
+ */
+export interface MarketHistory {
+  id: string; range: "1m" | "3m" | "1y" | "5y";
+  short: string; name: string; unit: string; decimals: number;
+  /** [day YYYY-MM-DD, value], oldest first, one per day at most; days without a figure are not there. */
+  points: [string, number][];
+  first: string | null; last: string | null;
+  from: string; to: string;
+  state: "ok" | "partial" | "none";
+  stale: boolean;
+  via: "eia-page" | "ecb-file" | "frankfurter" | "fed-ddp" | "seen" | "fake" | "none";
+  checked: number | null;
+  note: string | null;
+  credit: string; credit_link: string | null;
+  source: string; source_id: string;
+}
+
 export type FromEngine =
   | { t: "hello"; v: number; now: number }
   | { t: "upd"; now: number; items: Item[] }

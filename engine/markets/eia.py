@@ -42,14 +42,26 @@ went wrong and tries again later. A page that answers but holds no figure
 (a new layout), or whose newest figure cannot be believed (dated in the
 future, outside its band, or too far from the figure before it), loses its
 figure: MAATS never guesses one.
+
+THE CHART (engine/markets/history.py). The same five pages hold every week
+since the 1980s; the history of each figure is read from its own page
+(`address_of`), the whole page, at most once a day and only when a chart
+asks. When a round here receives a whole sibling page (200), it hands the
+answer to each callable in `bodies` (with the figure's id), as oil.py does
+for Brent's page: the history reads it at once when it already keeps that
+figure's history, and otherwise holds it in memory for the first chart of
+that figure the same day. That never asks anybody.
 """
 
+import logging
 from datetime import datetime, timezone
 
 from ..cameras.base import Busy, SourceError
 from ..news.sources.oil import MAX_BYTES, read_prices
 from ..news.store import note_answer, note_failure
 from .base import BY_ID, MarketSource, Reading, pick
+
+log = logging.getLogger(__name__)
 
 PETROLEUM = "https://www.eia.gov/dnav/pet/hist/"
 PAGES = {
@@ -92,6 +104,23 @@ class EiaPrices(MarketSource):
         self.pages = [Page(figure_id, url) for figure_id, url in PAGES.items()]
         self.pages_at = 0.0             # the four sibling pages are not asked before this moment
         self._asked_pages = False       # did the round now ending ask them?
+        self.bodies: list = []          # called with (figure id, Answer) whenever a whole page came
+
+    def address_of(self, figure_id: str) -> tuple[str, tuple[str, ...]] | None:
+        """The page a figure's history is read from, and the hosts it may be on."""
+        if figure_id == "brent":
+            if self.brent is None or not hasattr(self.brent, "url"):
+                return None
+            return self.brent.url, tuple(self.brent.hosts)
+        page = next((page for page in self.pages if page.id == figure_id), None)
+        return (page.url, self.hosts) if page is not None else None
+
+    def hand_over(self, take) -> None:
+        """Have `take(figure id, Answer)` called with every whole page this
+        source (or the news's Brent object) receives."""
+        self.bodies.append(take)
+        if self.brent is not None and hasattr(self.brent, "bodies"):
+            self.brent.bodies.append(lambda answer: take("brent", answer))
 
     # The store reads `next_at` only through due_at(); it is kept as the pages' own time.
 
@@ -155,6 +184,11 @@ class EiaPrices(MarketSource):
                                    max_bytes=MAX_BYTES, accept="text/html")
         if not answer.changed:
             return                      # the page is as it was: the figure held stands
+        for take in list(self.bodies):
+            try:
+                take(page.id, answer)
+            except Exception:
+                log.exception("handing the %s page to the history failed", page.id)
         why: list[str] = []
         reading = pick(spec, read_prices(answer.body, spec.low, spec.high), today, why=why)
         if reading is None:

@@ -23,6 +23,11 @@
 // built again (new figures, another width, midnight) a focus that is given
 // back to the same figure is not taken for the keyboard arriving. Otherwise a
 // card would come up by itself and the ticker would stand still for nobody.
+//
+// A pinned card has a Chart button beside its source line; it opens the chart
+// of the figure's past (marketchart.ts) through the bus ("market:chart"). Tab
+// from a pinned figure goes into its card (the link, then the button) and on
+// to the next figure; a press inside the chart is not "elsewhere" for the card.
 
 import { bus } from "../bus";
 import {
@@ -62,6 +67,7 @@ export function initRibbon(): void {
   const cardPrevious = byId("market-card-previous");
   const cardNote = byId("market-card-note");
   const cardCredit = byId("market-card-credit");
+  const cardChart = byId<HTMLButtonElement>("market-card-chart");
   const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   let figures: Figure[] = [];
@@ -301,6 +307,9 @@ export function initRibbon(): void {
         cardCredit.replaceChildren(words.credit);
       }
     }
+    const chartLabel = `Chart of ${figure.short} over time`;
+    if (cardChart.getAttribute("aria-label") !== chartLabel) cardChart.setAttribute("aria-label", chartLabel);
+    cardChart.setAttribute("aria-expanded", String(bus.latest("market:chart")?.id === figure.id));
     card.hidden = false;
     placeCard();
   }
@@ -403,8 +412,17 @@ export function initRibbon(): void {
     anchor = button;
     bus.emit("market:select", { id });
   });
-  // The arrow keys walk along the figures, as Tab does.
+  // The arrow keys walk along the figures, as Tab does. While a card is pinned,
+  // Tab from its figure goes into the card (its link, then its Chart button).
   track.addEventListener("keydown", (event) => {
+    if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      const into = cardStops()[0];
+      if (pinned !== null && into && (document.activeElement as HTMLElement | null)?.dataset.figure === pinned) {
+        event.preventDefault();
+        into.focus();
+      }
+      return;
+    }
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     const buttons = ownButtons();
     const at = buttons.indexOf(document.activeElement as HTMLElement);
@@ -449,12 +467,53 @@ export function initRibbon(): void {
   stepOn.addEventListener("click", () => step(true));
 
   // A click anywhere else puts a pinned card away. The credits are not "elsewhere":
-  // opening or using them touches nothing of the ribbon's.
+  // opening or using them touches nothing of the ribbon's. Nor is the chart the card opened.
   document.addEventListener("mousedown", (event) => {
     if (pinned === null || !(event.target instanceof Element)) return;
     if (card.contains(event.target) || buttonOf(event.target)
-      || event.target.closest("#credits-panel, #credits-button, #markets-sources")) return;
+      || event.target.closest("#credits-panel, #credits-button, #markets-sources, #market-chart")) return;
     bus.emit("market:select", null);
+  });
+
+  // ---------------------------------------------------------------- the card's Chart button
+
+  /** What Tab reaches in a pinned card, in order: the credit's link (when it is one), then the Chart button. */
+  function cardStops(): HTMLElement[] {
+    if (card.hidden || card.dataset.pinned !== "true") return [];
+    return [...card.querySelectorAll<HTMLElement>("#market-card-credit a, #market-card-chart")];
+  }
+
+  /** The keyboard back on the ribbon: the pinned figure itself, or the next figure (or "Sources") after it. */
+  function leaveCard(back: boolean): HTMLElement | null {
+    const buttons = ownButtons();
+    const at = buttons.findIndex((button) => button.dataset.figure === pinned);
+    if (at < 0) return null;
+    if (back) return buttons[at]!;
+    return buttons[at + 1] ?? (sourcesButton.hidden ? null : sourcesButton);
+  }
+
+  card.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || event.ctrlKey || event.altKey || event.metaKey) return;
+    const stops = cardStops();
+    const at = stops.indexOf(document.activeElement as HTMLElement);
+    const out = event.shiftKey ? at === 0 : at === stops.length - 1;
+    // With the chart open, Tab from its button goes on into the chart (it follows the card in the page).
+    const intoChart = !event.shiftKey && cardChart.getAttribute("aria-expanded") === "true";
+    if (at < 0 || !out || intoChart) return;
+    const next = leaveCard(event.shiftKey);
+    if (!next) return;
+    event.preventDefault();
+    next.focus({ preventScroll: ticker });
+  });
+
+  cardChart.addEventListener("click", () => {
+    const id = card.dataset.figure;
+    if (!id || card.dataset.pinned !== "true") return;
+    // A second press closes the chart it opened.
+    bus.emit("market:chart", bus.latest("market:chart")?.id === id ? null : { id });
+  });
+  bus.on("market:chart", (chart) => {
+    cardChart.setAttribute("aria-expanded", String(chart !== null && chart.id === card.dataset.figure));
   });
 
   sourcesButton.addEventListener("click", (event) => {
@@ -466,7 +525,10 @@ export function initRibbon(): void {
 
   unpin = () => {
     if (pinned === null) return false;
+    // The keyboard was in the card: it goes back to the figure, not out of the page.
+    const figureButton = card.contains(document.activeElement) ? leaveCard(true) : null;
     bus.emit("market:select", null);
+    figureButton?.focus({ preventScroll: ticker });
     return true;
   };
 

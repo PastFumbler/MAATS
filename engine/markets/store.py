@@ -12,7 +12,9 @@ the counter `rev`, their ages, the status entries and the message.
 Nothing is fetched until start(), and every request stops with stop(). What
 is held stays in memory across stop() and start(), and so does each source's
 pacing: off and on again inside a source's period asks nobody. While stopped,
-nothing is given out. NOTHING HERE IS EVER WRITTEN TO DISK.
+nothing is given out. NOTHING HERE IS EVER WRITTEN TO DISK: the figures live
+in memory only. (The chart's history, engine/markets/history.py, is the one
+thing of the markets kept on disk.)
 """
 
 import asyncio
@@ -55,6 +57,7 @@ class MarketsStore:
         self._shown: list[dict] = []    # the figures as last counted into `rev`
         self.rev = 0
         self.on_change = None
+        self.history = None             # the chart's history (make_markets puts it here)
 
     # --------------------------------------------------------------- outside
 
@@ -89,6 +92,15 @@ class MarketsStore:
     def figures(self) -> list[dict]:
         """Every figure held, in the fixed order; nothing while the layer is off."""
         return self._figures() if self.running else []
+
+    def holder(self, figure_id: str):
+        """(the source that gives this figure, its reading held now or None);
+        (None, None) when no source gives it. For the chart's history, which
+        lays the figure on show over its past."""
+        for source in self.sources:
+            if figure_id in source.figures:
+                return source, self._held(source).get(figure_id)
+        return None, None
 
     def listing(self) -> dict:
         if not self.running:
@@ -208,3 +220,7 @@ class MarketsStore:
             return
         source.succeeded(self._clock())
         source.detail = ""
+        # The chart's history keeps the dollar index's figures as they come (history.took).
+        took = getattr(self.history, "took", None)
+        if took is not None:
+            took(source)

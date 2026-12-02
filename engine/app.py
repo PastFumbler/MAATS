@@ -30,7 +30,9 @@ from .cameras.links import why_not
 from .cameras.sources import windy
 from .config import WINDOW_DIST, Settings, data_home
 from .keys import Keys, load_keys
-from .markets import make_markets
+from .markets import RANGES as MARKET_RANGES, make_markets
+from .markets.base import BY_ID as MARKET_FIGURES
+from .markets.fake import TEST_MODES as MARKET_TEST_MODES
 from .news import make_news
 from .news.fake import TEST_KINDS as NEWS_TEST_KINDS
 from .news.model import ID_PATTERN as NEWS_ID, TAG_IDS as NEWS_TAGS
@@ -167,6 +169,7 @@ class Engine:
             web.get("/api/news", self._get_news),
             web.get("/api/news/{id}", self._get_news_item),
             web.get("/api/markets", self._get_markets),
+            web.get("/api/markets/history/{id}", self._get_market_history),
             web.get("/api/search", self._get_search),
             web.get("/packs/{path:.*}", self._pack_file),
             web.get("/ws", self._websocket),
@@ -174,7 +177,8 @@ class Engine:
         if self.source_choice == "fake":
             # Made-up news that arrives now, for the tests of the alerts. With
             # any other source this route does not exist.
-            app.add_routes([web.post("/api/test/news", self._post_test_news)])
+            app.add_routes([web.post("/api/test/news", self._post_test_news),
+                            web.post("/api/test/markets-history", self._post_test_market_history)])
         app.cleanup_ctx.append(self._lifetime)
         app.on_shutdown.append(self._close_down)
         return app
@@ -196,6 +200,7 @@ class Engine:
         await self.weather.stop()
         await self.news.stop()
         await self.markets.stop()
+        await self.markets.history.stop()
         await self.photos.stop()
         await self.search.close()
         tasks = list(self._tasks) + list(self._describing.values())
@@ -731,6 +736,30 @@ class Engine:
         """The market figures (docs/ARCHITECTURE.md, "Markets"), in their
         fixed order. As if there were none while the layer is off."""
         return self._reply(self.markets.listing())
+
+    async def _get_market_history(self, request: web.Request) -> web.Response:
+        """The past of one figure, for its chart (docs/ARCHITECTURE.md,
+        "History and the chart"). Fetched only now, at most once a day."""
+        figure_id = request.match_info["id"]
+        if figure_id not in MARKET_FIGURES:
+            return web.json_response({"error": "unknown figure"}, status=404)
+        range_name = request.query.get("range", "5y")
+        if range_name not in MARKET_RANGES:
+            return web.json_response({"error": "range must be one of 1m, 3m, 1y, 5y"}, status=400)
+        if not self.layers["markets"]:
+            return web.json_response({"error": "the Markets layer is off"}, status=409)
+        status, answer = await self.markets.history.answer(figure_id, range_name)
+        return self._reply(answer, status)
+
+    async def _post_test_market_history(self, request: web.Request) -> web.Response:
+        """--source fake only: every history answer from now on at once, slow, or failing."""
+        body = await self._json_object(request)
+        mode = body.get("mode")
+        if set(body) != {"mode"} or mode not in MARKET_TEST_MODES:
+            return web.json_response(
+                {"error": f'wanted: {{"mode": one of {", ".join(MARKET_TEST_MODES)}}}'}, status=400)
+        self.markets.history.set_mode(mode)
+        return self._reply({"mode": mode})
 
     def _markets_changed(self) -> None:
         """The markets store's on_change: tell the windows, but at most every 5 seconds."""

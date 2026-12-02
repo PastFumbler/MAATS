@@ -10,6 +10,7 @@ import { startMap } from "./map";
 import { startNet } from "./net";
 import { News } from "./news";
 import { initUi } from "./ui/index";
+import { chartProbe } from "./ui/marketchart";
 import { marketsProbe } from "./ui/ribbon";
 
 declare global {
@@ -17,8 +18,11 @@ declare global {
     /** For tests and the console. `ready` resolves when the first map style has loaded. */
     __maats: {
       map: MapLibreMap; fleet: Fleet; cameras: Cameras; news: News; bus: typeof bus; ready: Promise<void>;
-      /** The ribbon: the figures held, and whether its ticker is moving right now. */
-      markets: typeof marketsProbe;
+      /**
+       * The ribbon: the figures held, and whether its ticker is moving right now; the
+       * chart of a figure's past ({id, range, state, points}), or null while it is closed.
+       */
+      markets: typeof marketsProbe & { chart: typeof chartProbe };
     };
   }
 }
@@ -35,4 +39,4 @@ const cameras = new Cameras(map);
 fleet.addUnderlay(cameras);
 void startNet(fleet).then(stateTried);
 
-window.__maats = { map, fleet, cameras, news, bus, ready, markets: marketsProbe };
+window.__maats = { map, fleet, cameras, news, bus, ready, markets: { ...marketsProbe, chart: chartProbe } };
