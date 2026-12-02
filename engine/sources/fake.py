@@ -475,6 +475,49 @@ def destination_text(mmsi: str, port: str) -> str | None:
     return rng.choice(DESTINATION_TEXTS.get(port, OTHER_DESTINATION_TEXTS))
 
 
+# The made-up facts of the ship filter (docs/ARCHITECTURE.md, "Ship filters",
+# "--source fake"): the AIS type number, by class code (and, for the classes
+# that have several kinds of ship, by kind), the AIS class and the registry.
+_TYPE_NUMBERS = {1: {70: 80, 71: 5, 72: 5, 73: 5, 74: 5},
+                 2: {80: 60, 81: 10, 82: 10, 83: 10, 84: 10},
+                 3: {60: 85, 69: 15}, 4: {30: 1}, 7: {40: 1},
+                 0: {90: 50, 35: 25, 0: 25}}        # 35 military, 0 not reported
+_TYPE_OF_KIND = {"Tug": 52, "Pilot vessel": 50, "Offshore supply ship": 53, "Dredger": 33,
+                 "Sailing yacht": 36, "Motor yacht": 37}
+LAW_ENFORCEMENT_SHARE = 0.10    # of class 5 (tug or service): AIS type 55
+NO_CLASS_SHARE = 0.03           # "AIS class not known"
+CLASS_B_SHARE = {6: 0.9, 4: 0.4, 5: 0.2}     # small craft; every other ship is "A"
+REGISTRY_SHARE = 0.40           # of the ships with an IMO number
+REGISTRY_ELSEWHERE_SHARE = 0.15  # of those: registered elsewhere than their flag
+UNKNOWN_FLAG_SHARE = 0.05       # of the small craft (classes 5 and 6): the flag is not known
+
+
+def filter_facts(mmsi: str, cls: int, kind_of_ship: str, flag: str, has_imo: bool) -> dict:
+    """A made-up ship's type number, AIS class, registry and flag (null for a
+    few small craft, as live for an MMSI that names no country). Drawn from
+    their own generator, seeded by the ship's number, so that the fleet's own
+    draws (and with them every position, name and test) are not disturbed.
+    The flag is drawn last, so the other three are those drawn before it."""
+    rng = random.Random(f"filter:{mmsi}")
+    if cls == 5 or cls == 6:
+        type_no = _TYPE_OF_KIND[kind_of_ship]
+        if cls == 5 and rng.random() < LAW_ENFORCEMENT_SHARE:
+            type_no = 55
+    else:
+        type_no = _pick(rng, _TYPE_NUMBERS[cls])
+    if rng.random() < NO_CLASS_SHARE:
+        ais_class = None
+    else:
+        ais_class = "B" if rng.random() < CLASS_B_SHARE.get(cls, 0.0) else "A"
+    registry = None
+    if has_imo and rng.random() < REGISTRY_SHARE:
+        registry = flag
+        if rng.random() < REGISTRY_ELSEWHERE_SHARE:
+            registry = rng.choice([country for country, _, _ in FLAGS if country != flag])
+    known_flag = flag if cls not in (5, 6) or rng.random() >= UNKNOWN_FLAG_SHARE else None
+    return {"type_no": type_no, "ais_class": ais_class, "registry": registry, "flag": known_flag}
+
+
 # Which classes each role draws from, and the speed range in knots for the moving ones.
 _LANE_CLASSES = {1: 60, 2: 32, 0: 8}
 _LANE_SPEEDS = {1: (12, 22), 2: (8, 15), 0: (9, 16)}
@@ -549,6 +592,8 @@ class ShipFleet(Fleet):
                      "destination": FIXED_DESTINATIONS[mmsi], "status": status}
             if imo:
                 facts["imo"] = imo
+            type_no, ais_class, registry = FIXED_FILTER_FACTS[mmsi]
+            facts.update(type_no=type_no, ais_class=ais_class, registry=registry)
             ships.append(Craft(id=f"{self.prefix}{mmsi}", cls=cls, name=name, size=length, role="fixed",
                                interval=(30, 120), facts=facts, lat=lat, lon=lon, heading=heading))
         return ships
@@ -575,6 +620,7 @@ class ShipFleet(Fleet):
             digits = f"1{rng.randrange(10 ** 5):05d}"
             check = sum(int(d) * weight for d, weight in zip(digits, range(7, 1, -1))) % 10
             facts["imo"] = digits + str(check)
+        facts.update(filter_facts(mmsi, cls, kind_of_ship, country, "imo" in facts))
         # Fast ferries report often; everything else is as sparse as real feeds.
         interval = (8, 15) if cls == 7 else (30, 120)
         return Craft(id=f"{self.prefix}{mmsi}", cls=cls, name=name, size=length, role=role,
@@ -584,9 +630,19 @@ class ShipFleet(Fleet):
         craft.lat, craft.lon, craft.course = craft.track.at(craft.dist)
         craft.heading = craft.course
 
+    def _item(self, craft: Craft) -> list:
+        """The 16-field ship ITEM: the made-up facts of the ship filter at the end.
+        Unlike Open Waters, the registry is there from the start."""
+        facts = craft.facts
+        return super()._item(craft) + [facts["flag"], facts["type_no"], facts["ais_class"],
+                                       facts["registry"]]
+
     def fields(self, craft: Craft) -> list[tuple[str, str]]:
         facts = craft.facts
-        rows = [("Type", facts["type"]), ("Flag", facts["flag"]), ("MMSI", facts["mmsi"])]
+        rows = [("Type", facts["type"])]
+        if facts["flag"]:                    # a few small craft have none, as live
+            rows.append(("Flag", facts["flag"]))
+        rows.append(("MMSI", facts["mmsi"]))
         if "imo" in facts:
             rows.append(("IMO", facts["imo"]))
         rows += [
@@ -625,6 +681,12 @@ FIXED_SHIPS = (
 # "from > to" with two codes, and words that are no place.
 FIXED_DESTINATIONS = {"200000001": "ESTRO", "200000002": "SG QSM", "200000003": "FI QHV > FI QKO",
                       "200000004": "FOR ORDERS"}
+# Their facts for the ship filter: AIS type number, AIS class, registry
+# (docs/ARCHITECTURE.md, "Ship filters", "--source fake"). ST. TEST-ÉCLAIR
+# flies the Greek flag but is registered in Cyprus; NORTHERN TESTER's
+# registry is not known.
+FIXED_FILTER_FACTS = {"200000001": (70, "A", "Malta"), "200000002": (80, "A", None),
+                      "200000003": (50, "B", None), "200000004": (60, "A", "Cyprus")}
 
 # Aircraft: (type code, full name, wingspan in metres).
 _SHORT_HAUL = [("A320", "Airbus A320-200", 35.8), ("A20N", "Airbus A320neo", 35.8),

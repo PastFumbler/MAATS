@@ -32,6 +32,11 @@ What works today:
   and the map shows that place with a white ping, a dashed straight line
   from the ship and the distance; "Back to the ship" (or Esc) returns. This
   needs the free place lists, downloaded once (see "Ship destinations").
+- A **ship filter** (the Filter button under the Ships switch, or **F**)
+  shows only the ships you choose by flag, type, where they are registered
+  and AIS class. A line over the map then says "Filtered: 1,204 of 18,900
+  ships" with a Clear button, and the filter is remembered between starts
+  (see "Ship filter").
 - At the top of the details panel stands one **photo** of the ship or plane
   you clicked, when a free photo service has one: most planes, a minority of
   ships (big sea-going ones mostly; in one small trial 6 of 7 planes and 5
@@ -77,7 +82,7 @@ What works today:
   something to tell you (a hint, or why it failed) says so over the top
   left corner of the map.
 
-What does not exist yet: filters, charts other than the market figures', map downloads from inside the app,
+What does not exist yet: charts other than the market figures', map downloads from inside the app,
 and what the foot of each toolbar lists as "later". `docs/ARCHITECTURE.md` is
 the contract the code is built
 against; `docs/KNOWN-ISSUES.md` lists what is known to be unfinished.
@@ -129,6 +134,7 @@ nothing on the map already matches it (typed again a minute later, it is
 looked up again). **Esc** lets go of what you are tracking or closes the
 camera on show. A ship's destination, when it can be read, is a link in
 its details: a click flies the map to that place (see "Ship destinations").
+**F** (while Ships is on) opens and closes the ship filter.
 
 `run.py --source fake` runs the same window with a made-up fleet (3,000 ships,
 1,500 planes), made-up cameras, made-up weather and made-up photos, and no internet at all;
@@ -270,6 +276,48 @@ The honest limits:
 - **The line is not the route.** It is a straight line over the globe,
   across land if need be; the time is that line at today's speed.
 - Nothing is asked online to read a destination: only the file on this PC.
+
+## Ship filter
+
+The **Filter** button straight under the Ships switch (or **F**) opens a
+small panel over the map with four tabs. Each is a list of tick boxes, each
+box with the number of ships held that have it, and "All" and "None":
+
+- **Flag**: the country of the ship's MMSI number, known for nearly every
+  ship. A find box narrows the long list ("gre" finds Greece; capitals and
+  accents do not matter).
+- **Type**: ten groups (cargo, tanker, passenger, fishing, tug or service,
+  pleasure, high-speed, military or law enforcement, other, not reported);
+  the "+" beside a group shows its detailed kinds ("Cargo ship, hazard
+  category A", ...), each with its own box.
+- **Registered in**: where the ship is registered, which can differ from its
+  flag. **Known only for ships whose details you opened**: Open Waters gives
+  it only in a ship's own record, fetched when you click the ship, and
+  Digitraffic never gives it. The tab always says for how many ships it is
+  known, and "Not known" is a box of its own. It is never guessed from the
+  flag.
+- **AIS class**: A (ships) or B (small craft), from the kind of transponder.
+  Digitraffic does not say; its ships get a class only when Open Waters hears
+  them too, otherwise "Not known".
+
+A tick changes the map at once. Ships that do not pass are not drawn, take
+no hover card and no click, and are not counted: the Ships counters count
+only the ships that pass (the top strip then says "filtered" instead of
+"known"). With the panel closed, a line in the top left corner of the map
+says "Filtered: 1,204 of 18,900 ships"; its **Clear** shows every ship
+again. The search still finds every ship and marks a hidden one "hidden by
+your filter"; choose it and the map flies there and tracks it, so it shows
+while you track it. The filter is saved in `settings.json` as `ship_filter`
+and kept between starts (a broken one is ignored: no filter). Esc, the cross
+or **F** closes the panel; a click on the map does not, so you can pan and
+watch the dots change.
+
+What a new kind of value does depends on how you got there: if you started
+from everything and unticked some boxes, a flag (or type, or registry) that
+shows up later is shown, and its box comes ticked; if you pressed **None**
+and ticked some, a newcomer stays hidden, its box unticked. So unticking
+"Not known" under Registered in means "only ships whose registry is known":
+a ship joins as soon as you open its details and its registry arrives.
 
 ## Cameras
 

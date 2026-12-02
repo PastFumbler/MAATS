@@ -56,6 +56,7 @@ export class StoreLayers {
   readonly shapesId: string;
   private look: Look | undefined;
   private lookVersion = -1;
+  private lookShown = -1;
 
   constructor(private readonly store: FleetStore, name: string,
     private readonly shapes: string) {
@@ -66,13 +67,15 @@ export class StoreLayers {
   /** `scale` is how much larger than designed things are drawn (see scale.ts). */
   layers(zoom: number, scale: number): Layer[] {
     const { store } = this;
-    const { count, cols } = store;
+    // Only the shown slots (0 to shown - 1): a ship the filter holds back is not drawn or pointed at.
+    const { shown: count, cols } = store;
     if (count === 0) return [];
     // deck.gl uploads an attribute again only when handed a new wrapper object.
     // Positions change every frame; colour, rotation and size only with a report.
     const position = { value: cols.pos.subarray(0, 2 * count), size: 2 };
-    if (!this.look || this.lookVersion !== store.lookVersion) {
+    if (!this.look || this.lookVersion !== store.lookVersion || this.lookShown !== count) {
       this.lookVersion = store.lookVersion;
+      this.lookShown = count;
       this.look = {
         colour: { value: cols.colour.subarray(0, 4 * count), size: 4, normalized: true },
         angle: { value: cols.angle.subarray(0, count), size: 1 },

@@ -6,6 +6,7 @@ import { initBottomStrip } from "./bottomstrip";
 import { initCameraPanel } from "./camerapanel";
 import { initCreditsPanel } from "./creditspanel";
 import { initDetails } from "./details";
+import { initFilters } from "./filters";
 import { initHoverCard } from "./hovercard";
 import { initLayers } from "./layers";
 import { initMapBar } from "./mapbar";
@@ -26,6 +27,7 @@ export function initUi(): void {
   initSearch();
   initWeather();
   initLayers();
+  initFilters();
   initMapBar();
   initBottomStrip();
   initRibbon();

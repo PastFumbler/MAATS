@@ -94,9 +94,12 @@ window/                 the page shown in the window
   src/placelogic.ts     the plain rules of a ship's destination (checking it, its words, the
                         line's words, whether ship and place fit), tested without a browser
   src/places.ts         the shared map action "place:show": flight, ping, name and dashed line
+  src/filterlogic.ts    the plain rules of the ship filter (checking it, judging a ship, the
+                        rows, counts and words of the panel), tested without a browser
   src/ui/*.ts           toolbars, strips, hover card, details panel (ui/camerapanel.ts is
                         its camera form), the weather readout (ui/weather.ts), the ribbon
-                        of market figures (ui/ribbon.ts), the credits panel (ui/creditspanel.ts)
+                        of market figures (ui/ribbon.ts), the credits panel (ui/creditspanel.ts),
+                        the ship filter's button, panel and map note (ui/filters.ts)
 tools/get_pack.py       downloads a map pack and the fonts/symbols into the data folder
 tools/get_places.py     downloads the free place lists once and builds places/places.sqlite
 tests/engine/           pytest
@@ -109,6 +112,8 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         figures and the credits panel, against the engine's own made-up figures),
                         destinations.test.mjs (a ship's destination row and click, against the
                         engine's own made-up destinations and made-up place list),
+                        filters.test.mjs (the ship filter, against the engine's own made-up
+                        facts; also measures 20,000 ships),
                         showcase.mjs and real-window.mjs
                         (pictures, not verdicts),
                         live-window.mjs (pictures of the real window with the REAL feeds;
@@ -309,6 +314,7 @@ Engine to window:
 | 9 | name | or null |
 | 10 | size_m | length for ships, wingspan for planes, or null |
 | 11 | alt_ft | planes only (0 on the ground, null when the plane does not say), else null |
+| 12 to 15 | flag, type, ais_class, registry | ships only: a ship's ITEM has 16 positions, a plane's 12 (see "Ship filters", "The facts") |
 
 Class codes. Ships: 0 other, 1 cargo, 2 tanker, 3 passenger, 4 fishing, 5 tug or
 service, 6 pleasure, 7 high-speed. Planes: 0 other, 1 airliner, 2 light, 3
@@ -350,7 +356,10 @@ Finland). The rules, all in `world.py`:
   so an object heard by both does not change hands with every report;
 - a name, size or class already known is kept when a later report gives none;
 - only the source that has an object can remove it. A source that stops
-  hearing an object another source has leaves it on the map.
+  hearing an object another source has leaves it on the map;
+- a ship's four facts (positions 12 to 15) have rules of their own, among
+  them that a dropped report still fills in a fact the held ship lacks
+  (see "Ship filters", "The facts").
 
 ## Smooth motion (the rule that makes it feel alive)
 
@@ -3923,6 +3932,495 @@ destination asked nothing online.
 | Engine | `tools/get_places.py` (new), `engine/placedb.py` (new), `engine/destination.py` (new), `engine/data/mid.json` (the 21 `cc:` names), `engine/data/shorthand.json` (new, ours), `engine/data/fake_places.json` (new, made up), `engine/sources/fake.py` (the made-up destination texts), `engine/app.py` (open the list at start and move a `places-new.sqlite` in; `destination` in `GET /api/object`; `places` in `GET /api/state`), `engine/config.py` (the places folder), `tools/README.md` (the tool); tests `tests/engine/test_destination.py` (new: every example above and more, made up, both ways, with the made-up list and with no list), `tests/engine/test_placedb.py` (new: opening, a missing, broken, unfinished or wrong-schema file, `places-new.sqlite`, the made-up list, the lookup time), `tests/engine/test_get_places.py` (new: the tool against a stand-in on 127.0.0.1 with tiny made-up files: the downloads, `.part` files, a failed file, the Wikidata split and its at-most-7 requests, `--build-only`, `--dry-run`, `list`, `--base-url` refused for another host, `places-new.sqlite` when the file is in use; no real list is copied into the tests), and the new keys in `tests/engine/test_api.py` and `tests/engine/test_fake.py` |
 | Window | `window/index.html` (`#details-back`), `window/styles.css` (`.dest-go`, `.dest-probably`, `.dest-note`, the raw and from lines), `src/protocol.ts` (`Destination`, `Reading`, `ObjectDetail.destination`, `State.places`), `src/placelogic.ts` and its test (new), `src/places.ts` (new: the map layer and its flight), `src/fleet.ts` (letting go of the camera and following again, for `places.ts`), `src/main.ts` (wiring, `window.__maats.places`), `src/bus.ts` (`place:show`), `src/ui/details.ts` (the row, the button), `src/ui/shortcuts.ts` (Esc), `src/creditlogic.ts` and its test, `src/ui/creditspanel.ts` (the Places group); tests `tests/window/destinations.test.mjs` (new, against `--source fake`: the four fixed ships' rows, a click on TESTWAVE PILOT's destination (following stops, the map shows both, the ping, the line and its words, the ship still selected), "Back to the ship" and Esc, a moving ship's rough time, "probably" on SILVER TESTWAVE, no button for ST. TEST-ÉCLAIR, no request leaving this PC; screenshots to `tests/artifacts/destinations/`), and `tests/window/harness.mjs` where it needs to know the new file |
 | Joining the halves | `README.md` (how to fetch the place lists; the destination click; the GeoNames credit), `docs/KNOWN-ISSUES.md` (what stays unread, the Wikidata gaps, the World Port Index), and ONE run of `tools/get_places.py` into the owner's real data folder, once the tool's tests pass |
+
+## Ship filters
+
+The owner asked (2 December 2026): "For ships add filters for flag, type,
+registered in, ais class". This section is the contract the engine side and
+the window side are built against at the same time; where it and an older
+table above disagree (the ITEM, `settings`, `GET /api/state`, a search
+RESULT, bus events, element ids, the order of Esc), this section is right.
+
+### Where the filtering happens, and why
+
+- **In the window, once per report, never per frame.** The engine sends
+  every ship it holds, as today, each with four more facts (below). The
+  window judges a ship when a report of it arrives (inside the one pass it
+  already makes over the items of each `upd`, never over the whole fleet),
+  and judges the whole fleet once when the filter changes. A frame draws
+  only the ships that passed and does no judging of its own.
+- **Why not in the engine.** Every change of a tick box would then mean
+  sending the whole picture again (1.5 MB for 16,000 ships, measured below)
+  and waiting for it. In the window a change shows at once, and the panel's
+  counts, "Filtered: N of M" and the search need every ship held anyway.
+- **How (advice to the window builder; the outcome is the rule).** The
+  fleet store keeps the ships that pass in its first slots (`shown` of
+  `count`) and moves a ship across that line when its verdict changes, so
+  that the deck.gl layers, the labels, the picking and `countInView` read
+  slots `0` to `shown - 1` only. Hidden ships still move in the store: their
+  position is needed when one is tracked or chosen in the search. Whatever
+  the method: a hidden ship is not drawn, cannot be pointed at or clicked,
+  carries no label, is not counted in view and is never announced in
+  `fleet:news`.
+- **Measured, and written into KNOWN-ISSUES** by the builders, with 20,000
+  made-up ships: the size of the whole-picture `upd` before and after the
+  four facts (engine test); the frame time (median and 95 in 100) with no
+  filter and with a filter, before and after this change, and the time one
+  change of the filter takes (window tests). Required: a change of the
+  filter takes under 10 ms; frames are no slower than before by more than
+  0.5 ms.
+
+### What was measured (2 December 2026, about 22:20 local time)
+
+One short live trial, in memory only (a scratch data folder, no token,
+nothing saved): Open Waters and Digitraffic for 75 s with the whole world in
+view (Open Waters then draws from its tiles), 40 s more with the Dover
+Strait in view (Open Waters' area answer and stream), then 30 Open Waters
+ships' own records (`GET /v1/vessels/<mmsi>`), 2 s apart.
+
+| | Open Waters, world | Open Waters, + Dover Strait | Digitraffic |
+|---|---|---|---|
+| Ships held | 10,333 | 15,811 | 610 |
+| Flag known (from the MMSI) | 10,277 (99.5%), 145 countries | 15,754 (99.6%), 149 countries | 609 (99.8%), 35 countries |
+| Type not reported | 467 (4.5%) | 602 (3.8%) | 22 (3.6%) |
+| AIS class | A 9,568, B 764, not known 1 | A 14,548, B 1,158, not known 105 | not known 610: the feed has no class |
+| Registered in | 0 | 0 | 0: the feed has no registry |
+
+- **Flag.** The most common, with the Dover Strait in view: Netherlands
+  3,541, Norway 1,591, United States 1,224, Japan 859, Belgium 741, Brazil
+  599, Panama 473, Liberia 468, United Kingdom 449, Marshall Islands 430.
+- **Type.** 89 different type numbers among the 15,811 ships; the most
+  common 70 (2,663), 30 (1,431), 37 (1,388), 80 (1,354), 52 (1,303). In the
+  groups below: cargo 4,125, tug or service 2,516, pleasure 2,049, tanker
+  1,945, other 1,612, fishing 1,431, passenger 1,184, not reported 602,
+  high-speed 196, military or law 151. Digitraffic: cargo 195, tug or
+  service 159, passenger 104, tanker 67, other 54, not reported 22,
+  pleasure 5, military or law 4 (22 type numbers, among them 9 and 20).
+- **AIS class.** Open Waters' tiles carry `class` ("A" or "B") on all but 2
+  of 20,257 records. Its area answers carry no `class`: the class comes
+  from the kind of message last heard (`msg_type`); 105 ships last heard
+  through a "BinaryBroadcastMessage" stay "not known". Digitraffic sends no
+  class in its locations or its metadata (checked against the source's
+  reader and the samples of its tests; none of its 610 ships had one). 137
+  ships were held by both feeds, and Open Waters knew the class of all 137:
+  hence the world rule under "The facts".
+- **Registered in.** Never in a tile or an area answer. Only the ship's own
+  record carries it (`properties.particulars.registry`), and that record is
+  fetched only when the ship's details are opened. Of the 30 records asked
+  (20 ships with an IMO number, 10 without), 17 had particulars and 15 a
+  registry (11 of the 20 with an IMO number, 4 of the 10 without). 4 of the
+  15 differ from the country of the MMSI, and the registry names countries
+  in its own words ("The Bahamas" and "Portugal" where the flag list says
+  "Bahamas" and "Portugal (Madeira)"). DECIDED: the engine fetches no record
+  for the filter (that would be one request per ship, 16,000 of them); the
+  filter says for how many ships the registry is known, offers "Not known"
+  as a box of its own, and never guesses it from the flag. In everyday use
+  it is known for about half of the ships whose details were opened.
+- **The fleet message now.** The whole-picture `upd` with 10,806 ships:
+  980,684 bytes (90.8 bytes a ship); with 16,284: 1,460,960 bytes (89.7). The
+  four facts add about 24 bytes a ship (an estimate from the flags held:
+  27%), so about 1.8 MB becomes about 2.3 MB for 20,000 ships. The engine
+  builder's test measures it exactly.
+- **MEASURED by the engine builder** (`tests/engine/test_ship_filter.py`,
+  the last test; run with `-s` to see the line), the whole-picture `upd`
+  with 20,000 made-up ships (`--source fake`, seed 1): 1,802,525 bytes with
+  12 fields (90.1 a ship), 2,302,548 bytes with 16 (115.1 a ship): 25.0
+  bytes a ship more, +27.7%. Making the text took about 65 ms either way on
+  the build PC. The test fails should the growth pass 35 bytes a ship or the
+  message 2.6 MB. (The made-up fleet has a registry for about 30 in 100
+  ships, live Open Waters for very few, so a live message grows a little
+  less.)
+
+### The facts
+
+A ship's ITEM gains four positions; a plane's ITEM keeps its 12. The
+protocol version stays 1.
+
+| # | Name | Meaning |
+|---|---|---|
+| 12 | flag | the country of the ship's MMSI, in the words of `ais.flag_of` (the same as the details panel's "Flag" and the search's `flag`); the fake fleet gives its own; null when the MMSI names no country |
+| 13 | type | the AIS ship type number, 1 to 99; 0 when it is not reported (missing, 0, not a whole number, or outside 1 to 99) |
+| 14 | ais_class | "A" (ships) or "B" (small craft), or null when not known. Open Waters: the `class` of a tile, else from the kind of message (`_CLASS_OF_MESSAGE`; the long-range message 27 is not in it, as class A and class B "SO" sets both send it: it leaves the class as it was, so it never flips a ship between A and B). Digitraffic: always null |
+| 15 | registry | Open Waters' `particulars.registry` from the ship's own record, tidied by `ais.clean_text` and cut to 80 characters; null until that record has been fetched, and when it has none. Digitraffic: always null |
+
+`engine/protocol.py`: `I_FLAG, I_TYPE, I_AIS_CLASS, I_REGISTRY = 12, 13, 14,
+15` and `SHIP_ITEM_LENGTH = 16` (`ITEM_LENGTH` stays 12, the planes').
+`window/src/protocol.ts`: `I.flag`, `I.type`, `I.aisClass`, `I.registry`, and
+`Item` ends with the four, optional (`flag?: string | null, type?: number,
+ais_class?: "A" | "B" | null, registry?: string | null`). An `upd` still
+carries every field of its kind.
+
+World rules (`world.py`), beside those of "Websocket messages":
+
+- a ship ITEM of 12 positions is filled out with null, 0, null, null;
+- as for the name, the size and the class code: a later report that gives
+  null (or type 0) keeps the value held;
+- NEW: a report that is dropped (older than the one held, or from another
+  source and not 30 s newer) still gives the held item each of positions 12
+  to 15 that it lacks (null, or type 0). The held item is then sent again,
+  with its position unchanged and no new trail point. So a ship that
+  Digitraffic has gets its class from Open Waters.
+
+When Open Waters' record of a ship brings its registry (its details were
+opened), the ship is sent again, as it is today for a new name.
+
+### The type groups
+
+Ten groups, in this order (the panel's order), each AIS number in exactly
+one (`SHIP_TYPE_GROUPS` in `engine/protocol.py`; `ais.type_group(number)`
+gives the id):
+
+| id | Words | AIS type numbers |
+|---|---|---|
+| `cargo` | Cargo | 70 to 79 |
+| `tanker` | Tanker | 80 to 89 |
+| `passenger` | Passenger | 60 to 69 |
+| `fishing` | Fishing | 30 |
+| `tug` | Tug or service | 31 to 34, 50 to 54, 56 to 59 |
+| `pleasure` | Pleasure | 36, 37 |
+| `highspeed` | High-speed | 40 to 49 |
+| `military` | Military or law enforcement | 35, 55 |
+| `other` | Other | 1 to 29, 38, 39, 90 to 99 |
+| `none` | Not reported | 0 |
+
+The map's colours stay the class codes of "Websocket messages"; only the
+filter uses these groups. **The detailed type** (the second level) is one
+row per different wording of `ais.ship_type_text(number)` within a group,
+holding every number with that wording: "Cargo ship" is 70 and 75 to 79,
+"Cargo ship, hazard category A" is 71. The numbers that have no wording (1
+to 19, 38, 39) are one row "Number not in the AIS list" in `other`; `none`
+has the one row "Not reported" (0). The engine is the only place the
+wordings live: `GET /api/state` gains
+
+```
+ship_types = [{"id": "cargo", "label": "Cargo",
+               "kinds": [{"label": "Cargo ship", "numbers": [70, 75, 76, 77, 78, 79]},
+                         {"label": "Cargo ship, hazard category A", "numbers": [71]}, ...]},
+              ..., {"id": "none", "label": "Not reported",
+                    "kinds": [{"label": "Not reported", "numbers": [0]}]}]
+```
+
+in the order above, the kinds in the order of their lowest number.
+
+### The setting `ship_filter`
+
+One more key of `settings` (`GET /api/state`, `PUT /api/settings`), default
+`{}` (no filter), saved in `settings.json`, remembered between starts.
+The Settings panel of a later round shows the same value, so it stays this
+simple:
+
+```
+ship_filter = {"flag":     {"only": ["Finland", "Malta", null]},
+               "type":     {"except": [37, 36, 0]},
+               "registry": {"only": ["Finland"]},
+               "class":    {"only": ["A"]}}
+```
+
+- Each of the four keys is optional; a key left out means every ship passes
+  that choice. `{"only": [...]}` passes the ships whose value is in the
+  list; `{"except": [...]}` passes every ship whose value is not. A ship
+  passes the filter when it passes every choice that is there (and within
+  one choice, any value listed counts).
+- The values are those of the ITEM: `flag` and `registry` a string, or null
+  for "not known"; `type` a number 0 to 99 (0 "not reported"); `class` "A",
+  "B" or null. Strings are compared exactly as the engine sends them.
+- `{"only": []}` passes no ship at all (the user pressed "None");
+  `{"except": []}` is the same as leaving the key out.
+- **Which of the two the window writes** (CHANGED after the reviews; it
+  used to depend on how many boxes were ticked). After every change, of
+  the values listed in that choice (those of the ships held, and those
+  already in the setting), the kind follows what the user did: every one
+  ticked, the key is left out; the rule before was `only` (the user
+  pressed "None", or ticked from there), `only` with the ticked ones;
+  otherwise (no rule before, or `except`: the user unticked from
+  everything), `except` with the ones not ticked. So "only Finland" stays
+  only Finland when a ship of another flag arrives, "everything but
+  pleasure craft" lets in a value never seen before, one more untick never
+  changes what happens to a value never seen, and unticking the box "Not
+  known" of Registered in, while no registry is known yet, writes
+  `{"except": [null]}` ("only the ships whose registry is known"), which
+  lets a ship in once its registry arrives (it used to write `{"only": []}`,
+  which hid every ship for good, saved). Should the list of that kind be
+  longer than 400, the other kind is written when it fits; only with more
+  than 800 values listed is the list cut to 400 (never seen: there are
+  about 250 countries).
+- **Checked in the engine** (`ship_filter_problem(value)` in
+  `engine/protocol.py`, called from `config.py`): an object with no keys but
+  `flag`, `type`, `registry`, `class`; each value an object with exactly one
+  key, `only` or `except`, holding a list of at most 400 entries with no
+  entry twice; `flag` and `registry` entries null or a string of 1 to 80
+  characters; `type` entries whole numbers 0 to 99 (never true or false);
+  `class` entries "A", "B" or null. `PUT /api/settings` answers 400 with the
+  reason for anything else and changes nothing; a `ship_filter` in
+  `settings.json` that fails is ignored at start (no filter), as for every
+  other key. A `PUT` replaces the whole `ship_filter`; nothing inside it is
+  merged.
+- **Saving.** The window sends `settings:set` with `{"ship_filter": ...}`
+  500 ms after the last change in the panel (the map follows every tick at
+  once), and at once for Clear. Should the page go away (the window closes
+  or reloads) while a save is waiting, it is sent at once on `pagehide`
+  with `api.saveSettingsOnLeave` (a `keepalive` request, which the browser
+  finishes after the page has gone; nothing is read back).
+
+### The window
+
+- **The Filter button.** `button#ship-filter-open` in `#toolbar-left`,
+  straight under the Ships switch, one compact row: the icon `#i-filter`
+  (new, a funnel) and the word "Filter"; `aria-expanded`,
+  `aria-controls="ship-filter"`, `aria-keyshortcuts="F"`, `data-keys="F"`,
+  tip "Choose which ships to show: flag, type, registered in, AIS class".
+  While a filter is set it carries `data-active="true"` and says "Filter
+  on". While Ships is off it is `disabled`, tip "Switch on Ships to filter
+  them". It must not push anything in the toolbar out of sight at 1366 by
+  768 or at 1000 px wide (the edge tests keep passing).
+- **The panel.** `#ship-filter` (`role="dialog"`, not modal,
+  `aria-label="Ship filter"`, `data-open="true|false"`), `hidden` until
+  asked for, standing over the map beside the left toolbar at its top, at
+  most 22rem wide and never taller than the map (its list scrolls inside).
+  Head: the title "Ship filter", the line "Shows only the ships you tick.
+  The search still finds every ship.", and `#ship-filter-close` (the cross,
+  `aria-label="Close the ship filter"`). It closes with the cross, with Esc,
+  with F, with a second press of the Filter button, and when Ships is
+  switched off. A click on the map does NOT close it: the user pans and
+  watches the dots change. Opened with the keyboard, the keyboard goes into
+  it (to the tab in front) and, when it closes, back to where it was asked
+  for; opened with a click, closing it gives the focus to nothing (as the
+  credits panel does).
+- **The four choices** are tabs: `#ship-filter-tabs` (`role="tablist"`),
+  four `button[role="tab"][data-choice="flag|type|registry|class"]` with
+  the words "Flag", "Type", "Registered in", "AIS class", each with
+  `data-active="true"` and a small dot while that choice restricts; Left
+  and Right move between the tabs. Under them, for the tab in front:
+  - `#ship-filter-find` (`type="search"`, placeholder "Find a flag" or
+    "Find a registry"), only on Flag and Registered in: it narrows the rows
+    to the names holding the text (letters compared without case or
+    accents);
+  - `#ship-filter-all` "All" and `#ship-filter-none` "None": they tick or
+    untick the rows on show (with nothing in the find box: the whole
+    choice; "All" then leaves the key out);
+  - `#ship-filter-coverage`, one line, shown when some ships held have no
+    value for this choice: "Known for 2,931 of 18,900 ships". On Registered
+    in it always shows and adds: "Only ships whose details you opened. Never
+    guessed from the flag.";
+  - `#ship-filter-list` (`ul`): one `li.filter-row` per value
+    (`data-value`, the value as JSON: `"Finland"`, `null`, `70`), holding a
+    `label` with an `input[type=checkbox]`, `.filter-name` and
+    `.filter-count` (the number of ships held with that value, whatever the
+    other choices say). Flag and Registered in: by count, most first, then
+    A to Z; the row for null last, "Unknown flag" and "Not known". AIS
+    class: "A (ships)", "B (small craft)", "Not known", in that order. A
+    value in the setting that no ship held has stays listed with 0. Type:
+    one `li.filter-group` per group of `ship_types` in its order, with its
+    count, a checkbox that is mixed (`indeterminate`) when only some of its
+    detailed types are ticked, and `button.filter-expand` (`aria-expanded`)
+    that shows its detailed types as `li.filter-row.filter-sub` under it,
+    each with its count; groups that no ship held has and the setting does
+    not name are left out.
+  - Foot: `#ship-filter-summary` ("Showing 1,204 of 18,900 ships", or
+    "Showing every ship: 18,900") and `#ship-filter-clear` "Clear filter"
+    (`disabled` while nothing is set).
+  Every word is put in with `textContent`. A tick takes effect on the map
+  at once.
+- **The counts** come from the map side, which holds the ships: while the
+  panel is open it sends `ship-filter:counts` when the panel opens and
+  then at most once a second, only when something changed.
+- **The line on the map.** `#ship-filter-note` (`role="status"`), over the
+  top left corner of the map, above `#source-notes`, shown while Ships is
+  on, a filter is set and the panel is closed: `#ship-filter-note-open`, a
+  button whose words are "Filtered: 1,204 of 18,900 ships" (opens the
+  panel), and `#ship-filter-note-clear` "Clear" (tip "Show every ship
+  again"), which sets `{}`, saves at once and hides the line. N counts the
+  ships held that pass; M every ship held. While a news alert banner
+  (`#alerts`, centred at the top of the map) would lie over it (a narrow
+  map), `filters.ts` sets `--filter-note-shift` on the root, and the line
+  (and `#source-notes` under it) stand 0.4rem below the banner instead; it
+  is `0px` again when the banner goes.
+- **The counters.** `fleet:counts` gains `shipsHeld` (every ship held) and
+  `hiddenTracked` (below); `ships` and `shipsInView` count only the ships
+  that pass. The Ships readout in the top strip and the Ships switch show
+  those; while a filter is set the readout's word "known" becomes
+  "filtered" and its tip says "1,204 of 18,900 ships held pass your
+  filter".
+- **A tracked ship is always shown.** The ship being tracked is drawn,
+  with its trail, ring and label, even when it does not pass (chosen in
+  the search, or a sinking item's "Track"); it is not counted in N or in
+  view. `hiddenTracked` is its id while that is so, else null, and the
+  details panel then shows `#details-filtered` (`role="status"`): "Hidden
+  by your ship filter: shown while you track it." Let go, it disappears.
+- **The search.** It still finds every ship held. A search RESULT of a ship
+  gains `ship_facts`: positions 12 to 15 of its ITEM, taken from the world
+  at the moment of the answer (null for a plane). The window judges it
+  with the filter in force; a ship that does not pass gets
+  `data-hidden="true"` on its `li.search-result` and `.search-hidden`
+  "hidden by your filter" after its facts line. Choosing it works as for
+  any ship: the map flies there and tracks it, so it is shown.
+- **Keys.** F (when no text field has the keyboard, and only while Ships
+  is on) opens and closes the panel. In the panel: Tab moves through the
+  tabs, the find box, All, None, the boxes and the group buttons, Clear
+  and the cross; Space ticks; Enter or Space opens a group.
+- **Esc, the whole order,** becomes: the alert banner (while the keyboard
+  is in it); the search box (while the keyboard is in it); the ship filter
+  panel (while it is open; one press closes it, whatever is in its find
+  box); the chart; the credits panel; a pinned market card; then as before.
+  Esc that closes the panel never stops the tracking.
+- **Bus events** (added to `bus.ts`):
+
+  | Event | Sent by | Meaning |
+  |---|---|---|
+  | `ship-filter:set` | ui (filters) | `ShipFilter`, already checked: the filter in force from now on. Sent once at the start from `settings.ship_filter` of the first `state`, then on every change. The map side judges the whole fleet once |
+  | `ship-filter:panel` | ui (filters) | `{open: boolean}`: the panel opened or closed (the map side sends counts only while it is open) |
+  | `ship-filter:counts` | fleet | `{held, shown, flag: [[value, n], ...], type: [[number, n], ...], ais_class: [[value, n], ...], registry: [[value, n], ...]}`: ships held per value (null for "not known"), every ship held counted |
+  | `fleet:counts` | fleet | as before plus `shipsHeld` and `hiddenTracked`; also sent at once after a change of the filter |
+
+- **The rules without a page** (`src/filterlogic.ts`, tested by
+  `src/filterlogic.test.ts`): `cleanFilter` (the engine's checks again;
+  anything malformed is `{}`), a compiled judge (`Set`s, made once per
+  change of the filter) and `passes(judge, flag, type, aisClass,
+  registry)`, the only-or-except rule, the type tree from `ship_types`, the
+  finding of a row by its words, and the words of the summary, the note
+  and the coverage line.
+- **For tests** `window.__maats.fleet` gains `filtered()`: `{held, shown,
+  isShown(id)}`.
+
+### `--source fake`
+
+The made-up ships carry made-up facts, drawn from a generator of their own
+seeded by the ship's MMSI (`random.Random(f"filter:{mmsi}")`, as
+`destination_text` does), so that the fleet's own draws, and with them every
+position, name and test that exists, stay exactly as they are:
+
+- **flag**: the ship's own (`facts["flag"]`, the twenty countries of
+  `FLAGS`), except for 5 in 100 of the small craft (classes 5 and 6),
+  whose flag is null, as live for an MMSI that names no country; their
+  details have no "Flag" row (CHANGED after the reviews, so that the
+  window tests see "Unknown flag"; drawn last from the ship's own
+  generator, so every other made-up fact stays as it was);
+- **type**, by its class code and type: 1 (cargo) 70, or 71, 72, 73, 74
+  (5 in 100 each); 2 (tanker) 80 (60 in 100), or 81 to 84 (10 each); 3
+  (passenger) 60, or 69 (15 in 100); 4 (fishing) 30; 5 Tug 52, Pilot
+  vessel 50, Offshore supply ship 53, Dredger 33, but 10 in 100 of class 5
+  are 55 (law enforcement); 6 Sailing yacht 36, Motor yacht 37; 7 40; 0
+  (other) 90 (50 in 100), 35 (military, 25 in 100) or 0 (not reported, 25
+  in 100). Every number agrees with the ship's class code through
+  `ais.ship_class`;
+- **AIS class**: null for 3 in 100; else B for 90 in 100 of class 6, 40 in
+  100 of class 4 and 20 in 100 of class 5, and A for the rest;
+- **registry**: only ships with an IMO number (classes 0 to 3), 40 in 100
+  of them: the flag's country for 85 in 100 of those, another of `FLAGS`
+  for the rest; null for every other ship. Unlike Open Waters, the made-up
+  registry is there from the start: the tests need it without opening
+  details.
+
+The four fixed ships:
+
+| id | Name | flag | type | class | registry |
+|---|---|---|---|---|---|
+| `s:200000001` | SILVER TESTWAVE | Malta | 70 | A | Malta |
+| `s:200000002` | NORTHERN TESTER | Norway | 80 | A | null |
+| `s:200000003` | TESTWAVE PILOT | Finland | 50 | B | null |
+| `s:200000004` | ST. TEST-ÉCLAIR | Greece | 60 | A | Cyprus (registered elsewhere than its flag) |
+
+So, for tests: Flag "Greece" keeps ST. TEST-ÉCLAIR, Registered in "Cyprus"
+keeps it too, AIS class "B" keeps TESTWAVE PILOT, the group "Tug or service"
+keeps TESTWAVE PILOT, and "Registered in: Not known" keeps NORTHERN TESTER
+(and TESTWAVE PILOT: its registry is null too; corrected by the engine
+builder). The engine's tests check every promise above for seed 1; the
+counts are the fleet's, read by the window tests from the page, never
+written into them.
+
+A made-up ship's details panel keeps its old "Type" words: one of the 10 in
+100 tugs and service ships sent as 55 still says "Tug" (or "Pilot vessel",
+...) there, and an "other" ship sent as 35 or 0 still says "Research
+vessel" (or "Cable layer", "Heavy-lift ship"). Changing those words would
+have changed what the search and its tests show; the filter goes by the
+number only.
+
+### What the engine builder added or decided (2 December 2026)
+
+- `engine/protocol.py` also has `SHIP_FACTS_EMPTY = (None, 0, None, None)`,
+  `SHIP_FILTER_KEYS`, `SHIP_FILTER_MOST` (400), `SHIP_FILTER_TEXT_MOST` (80)
+  and `NO_TYPE_WORDS`. `ship_types()` reads the wordings from
+  `engine/sources/ais.py` when called (the sources import `protocol.py`,
+  so it cannot be imported at the top); `engine/app.py` makes the tree
+  once at start (`SHIP_TYPES`).
+- `engine/sources/ais.py`: `type_number(raw)` (1 to 99, else 0),
+  `type_group(raw)` (the group id; "none" for 0) and `registry_text(raw)`
+  (`clean_text`, cut to 80 characters).
+- The reasons `PUT /api/settings` gives for a bad `ship_filter` start with
+  `ship_filter` and name the choice (for example `ship_filter.type: each
+  entry must be a whole number from 0 to 99`). Any other key sent in the
+  same `PUT` is not saved either (as before: a `PUT` is taken whole or not
+  at all).
+- The world: a dropped report gives a fact only to a ship ITEM of 16
+  positions; the held ITEM is replaced by a new list (one already sent is
+  never changed afterwards); `world.version` still grows with every report
+  received, as before.
+- Open Waters sends a ship again when only its AIS class changed through
+  the stream (for example a ship whose class was not known, as after a
+  "binary broadcast" in an area answer, that then sends its static data
+  without moving), and when its own record brings a registry.
+- Digitraffic sends a ship again when its type number changes within the
+  same class (70 to 71: the filter's detailed types tell them apart).
+- `GET /api/search`: `ship_facts` is null for a plane, and for a ship the
+  four facts as the world holds them at the answer ([null, 0, null, null]
+  when nothing is known).
+
+### Joined and tried (2 December 2026)
+
+- **No staged answers are left.** `tests/window/filters.test.mjs` now only
+  listens to the websocket (it records the ITEMs the engine sends, for its
+  own counting) and changes nothing: the facts, `ship_types`, the saved
+  `ship_filter` and the search's `ship_facts` all come from the engine. It
+  also checks that every ship ITEM the page gets has 16 positions, the type
+  tree's ten ids in order, the facts of ST. TEST-ÉCLAIR and TESTWAVE PILOT
+  and of SILVER TESTWAVE in a search answer, and that a broken
+  `ship_filter` in `settings.json` comes back from the engine as `{}` (no
+  longer "`{}` or the broken value").
+- **Layers are not remembered between starts** (the window starts empty),
+  the filter is: after a restart the filter is in force at once, the Filter
+  button is greyed (Ships is off) but already says "Filter on", and the
+  ships that arrive when Ships is switched on are judged as they come.
+- **Tried in headless Edge** against the engine of the build copy, in a
+  scratch data folder, at 1920 by 1080 and 1366 by 768, with the made-up
+  fleet and (one short run) the real feeds: every count of the panel equal
+  to a count of the ITEMs the engine sent, on every tab; the ships shown,
+  the Ships counter and the Ships switch equal to the engine's ITEMs that
+  pass, for each choice alone and for all four at once. See KNOWN-ISSUES,
+  "Ship filters: the two halves together", for the numbers.
+
+### After the two reviews (3 December 2026)
+
+- The kind the panel writes (`only` or `except`) now follows what the user
+  did, not the number of boxes ticked (under "The setting `ship_filter`").
+- Message 27 no longer sets the AIS class (under "The facts").
+- A waiting save is sent as the page goes (under "The setting").
+- The filter's line on the map moves below a news alert banner that would
+  cover it (under "The window").
+- The fake fleet has a few small craft with an unknown flag (under
+  "`--source fake`").
+- `tests/window/filters.test.mjs` gained: i, made-up reports (STAGED, handed
+  to the page's websocket) whose class turns from B to A and back, and a
+  registry that comes later, checked on the map, the hover card and the
+  counts; j, a made-up alert banner (STAGED) at 1000, 1366 and 1920 px wide,
+  the line below it and its Clear clickable; in f, a tick and a reload at
+  once, the tick saved; in h, the 20,000 ships now come as one message
+  (STAGED) through the page's own reading, and the reading, the taking-in, a
+  second report of all of them with half changing class, a change of the
+  filter with the panel open and the page's memory are timed and printed.
+  The previous version against this one, with the same 20,000 ships, was
+  measured once by hand (KNOWN-ISSUES, "Ship filters: after the two
+  reviews").
+- `tests/engine/test_search.py`: the index build's time is held by its
+  median of five (under 0.5 s) and its slowest (under 1 s), not by the
+  slowest under 0.5 s, which failed on a busy PC.
+
+### Who builds what
+
+| Side | Files |
+|---|---|
+| Engine | `engine/protocol.py` (`I_FLAG` to `I_REGISTRY`, `SHIP_ITEM_LENGTH`, `SHIP_TYPE_GROUPS`, `ship_types()`, `ship_filter` in `DEFAULT_SETTINGS`, `ship_filter_problem`), `engine/config.py` (the check), `engine/sources/ais.py` (`type_group`, the type number as 0 to 99), `engine/sources/openwaters.py` (the four facts, `class` of a tile, the registry from the record and sending the ship again), `engine/sources/digitraffic.py` (the four facts), `engine/sources/fake.py` (the made-up facts and the fixed ships'), `engine/world.py` (filling out, keeping, and the facts of a dropped report), `engine/search.py` (`ship_facts`), `engine/app.py` (`ship_types` in `GET /api/state`); tests `tests/engine/test_ship_filter.py` (new: the setting's checks, good and bad, through `PUT /api/settings` and a broken `settings.json`; every number 0 to 99 in exactly one group and `ship_types`; each source's ITEM from its samples; the world rules; the fake fleet's promises; the size of the whole-picture `upd` with 20,000 made-up ships with 12 and with 16 fields, printed) and the tests that today expect a ship ITEM of 12 (`test_world.py`, `test_api.py`, `test_fake.py`, `test_search_api.py`, the Open Waters and Digitraffic tests) |
+| Window | `window/index.html` (`#ship-filter-open`, `#i-filter`, `#ship-filter` and its parts, `#ship-filter-note`, `#details-filtered`), `window/styles.css`, `src/ui/filters.ts` (new: the button, the panel, the note), `src/filterlogic.ts` and its test (new), `src/store.ts` (the facts per slot, shown first), `src/fleet.ts` (judging per report and per change, the tracked ship, the counts, `filtered()`), `src/layers.ts` (drawing only the shown), `src/ui/layers.ts` (the button's state), `src/ui/topstrip.ts` (the readout), `src/ui/details.ts` (`#details-filtered`), `src/ui/search.ts` and `src/searchlogic.ts` (the hidden mark), `src/ui/shortcuts.ts` (F, Esc), `src/ui/index.ts`, `src/bus.ts`, `src/protocol.ts` (`Item`, `I`, `ShipFilter`, `ShipTypeGroup`, `State.ship_types`, `Settings.ship_filter`, `SearchResult.ship_facts`), `src/main.ts`; tests `tests/window/filters.test.mjs` (new, added to `test:window`, against `--source fake`: the button, the panel and its counts against the page's fleet, ticks and their combinations, the unknown rows, All and None, the find box, the note and Clear, the counters, no hover or click on a hidden ship, the search's mark and choosing a hidden ship, the details line, remembered after a reload, a broken `ship_filter` in the test's `settings.json` giving no filter, F and Esc, at 1920 by 1080, 1366 by 768 and 1000 px wide; and the frame times and the time of a change with 20,000 made-up ships, sent to the page as one message by the test itself, printed; after the reviews also i, j and the save on leaving, see "After the two reviews"; screenshots to `tests/artifacts/filters/`), and `tests/window/harness.mjs` where it needs to know the new file |
+| Joining the halves | `README.md` (the filters; "filters" taken off what is missing), `docs/KNOWN-ISSUES.md` (Registered in known only after details are opened; Digitraffic sends no class; the measured sizes and times) |
 
 ## Keys
 

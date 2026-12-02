@@ -17,6 +17,8 @@ import re
 from functools import cache
 from pathlib import Path
 
+from ..protocol import SHIP_FILTER_TEXT_MOST, SHIP_TYPE_GROUPS
+
 _DATA = Path(__file__).resolve().parent.parent / "data"
 
 # ----------------------------------------------------------------- numbers
@@ -178,6 +180,14 @@ def clean_text(s) -> str | None:
     return s
 
 
+def registry_text(raw) -> str | None:
+    """Where a ship is registered, as a register writes it ("The Bahamas"),
+    tidied and cut to what the ship filter takes (80 characters); None when
+    not given. Never worked out from the MMSI: that is the flag."""
+    text = clean_text(raw)
+    return text[:SHIP_FILTER_TEXT_MOST].rstrip() if text else None
+
+
 # -------------------------------------------------------------------- MMSI
 
 
@@ -280,6 +290,21 @@ def _type_number(type_no) -> int | None:
     if value is None or value != int(value) or not 1 <= value <= 99:
         return None
     return int(value)
+
+
+def type_number(type_no) -> int:
+    """The AIS ship-type number as a ship's ITEM carries it: 1 to 99, or 0
+    when it is not reported (missing, 0, not a whole number, or outside 1 to 99)."""
+    return _type_number(type_no) or 0
+
+
+_GROUP_OF = {number: group_id for group_id, _, numbers in SHIP_TYPE_GROUPS for number in numbers}
+
+
+def type_group(type_no) -> str:
+    """The id of the ship filter's type group ("cargo", "military", "none", ...)
+    for an AIS ship-type number; anything not reported is "none"."""
+    return _GROUP_OF[type_number(type_no)]
 
 
 def ship_class(type_no) -> int:

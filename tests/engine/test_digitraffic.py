@@ -257,9 +257,11 @@ async def test_snapshot_gives_complete_items(feed, service):
     for item in ships.values():
         check_item(item)
     now = time.time()
-    oid, kind, lat, lon, speed, course, ts, heading, cls, name, size, alt = ships["s:230999901"]
+    oid, kind, lat, lon, speed, course, ts, heading, cls, name, size, alt, *facts = ships["s:230999901"]
     assert (kind, lat, lon, speed, course, heading) == (0, 59.95, 24.9, 11.4, 82.3, 83)
     assert (cls, name, size, alt) == (1, "TESTI YKSI", 120, None)
+    # The ship filter's facts: flag and type; this feed sends no AIS class and no registry.
+    assert facts == ["Finland", 70, None, None]
     assert now - ts == pytest.approx(5, abs=2)
     # Moored, sending "not known" for course and heading.
     moored = ships["s:230999902"]

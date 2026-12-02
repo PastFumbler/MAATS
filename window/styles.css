@@ -1315,6 +1315,150 @@ kbd {
 #newsitem-ship-gone { font-size: 0.85rem; color: var(--faint); }
 #hover-card.is-sinking .card-head .icon { color: var(--sinking); }
 
+/* ---------- the ship filter (ui/filters.ts) ---------- */
+
+/* The Filter button: one compact row straight under the Ships switch, so that
+   no switch is pushed out of sight in a low window. Amber while a filter is set. */
+#ship-filter-open {
+  display: flex; align-items: center; justify-content: center; gap: 0.3rem;
+  width: calc(100% - 0.8rem); margin: 0 0.4rem 0.3rem; padding: 0.16rem 0.2rem;
+  border: 1px solid var(--line); border-radius: 2px; background: none; color: var(--dim);
+  font-size: 0.8rem; line-height: 1.2; white-space: nowrap; cursor: pointer;
+  transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+#ship-filter-open .icon { width: 0.95rem; height: 0.95rem; }
+#ship-filter-open:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
+#ship-filter-open[aria-expanded="true"] { background: var(--panel-raised); border-color: var(--line-lit); color: var(--text); }
+#ship-filter-open[data-active="true"] { border-color: rgba(255, 184, 77, 0.6); color: var(--accent); }
+#ship-filter-open:disabled { border-color: transparent; color: var(--faint); cursor: default; }
+@media (max-height: 640px) {
+  #ship-filter-open { padding: 0.08rem 0.2rem; margin-bottom: 0.2rem; }
+}
+
+/* The panel: over the map beside the left toolbar, at its top; never wider
+   than 22rem nor taller than the map (its list scrolls inside). It lies in
+   the map's own column, so it never covers the details panel. */
+#ship-filter {
+  grid-area: 2 / 2; z-index: 10; align-self: start; justify-self: start;
+  position: relative; display: flex; flex-direction: column;
+  width: min(22rem, calc(100% - 1rem)); max-height: calc(100% - 1rem); margin: 0.5rem;
+  background: rgba(9, 14, 22, 0.97);
+  border: 1px solid var(--line-lit); border-top-color: var(--accent);
+  box-shadow: 0 0.5rem 1.6rem rgba(0, 0, 0, 0.6);
+  font-size: 0.92rem;
+}
+#ship-filter header {
+  flex: none; display: grid; row-gap: 0.1rem;
+  padding: 0.45rem 2.9rem 0.45rem 0.9rem; border-bottom: 1px solid var(--line);
+}
+#ship-filter header h2 { color: var(--text); }
+#ship-filter header p { min-width: 0; font-size: 0.85rem; line-height: 1.3; color: var(--dim); }
+/* Last in the panel (Tab reaches it after Clear), standing in the head's corner. */
+#ship-filter-close {
+  position: absolute; top: 0.5rem; right: 0.5rem;
+  display: grid; place-items: center; width: 1.9rem; height: 1.9rem;
+  border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
+}
+#ship-filter-close:hover { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
+#ship-filter-close .icon { width: 1.15rem; height: 1.15rem; }
+
+#ship-filter-tabs { flex: none; display: flex; border-bottom: 1px solid var(--line); }
+#ship-filter-tabs [role="tab"] {
+  flex: 1 1 auto; position: relative; padding: 0.45rem 0.3rem 0.4rem;
+  border: 0; border-bottom: 2px solid transparent; background: none; color: var(--dim);
+  font-size: 0.85rem; white-space: nowrap; cursor: pointer;
+}
+#ship-filter-tabs [role="tab"]:hover { background: var(--panel-hover); color: var(--text); }
+#ship-filter-tabs [role="tab"][aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); }
+/* A small dot while that choice holds ships back. */
+.filter-dot { display: none; width: 0.4rem; height: 0.4rem; margin-left: 0.3rem; border-radius: 50%; background: var(--accent); vertical-align: 0.15em; }
+#ship-filter-tabs [data-active="true"] .filter-dot { display: inline-block; }
+
+#ship-filter-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.filter-tools { flex: none; display: flex; justify-content: flex-end; gap: 0.35rem; padding: 0.5rem 0.6rem 0.35rem; }
+#ship-filter-find {
+  flex: 1; min-width: 0; padding: 0.25rem 0.45rem;
+  border: 1px solid var(--line-lit); border-radius: 2px; background: var(--ink); color: var(--text); font: inherit;
+  -webkit-user-select: text; user-select: text;
+}
+#ship-filter-find::placeholder { color: var(--faint); }
+#ship-filter-all, #ship-filter-none {
+  flex: none; padding: 0.2rem 0.6rem;
+  border: 1px solid var(--line); border-radius: 2px; background: none; color: var(--text); cursor: pointer;
+}
+#ship-filter-all:hover, #ship-filter-none:hover { background: var(--panel-hover); border-color: var(--line-lit); }
+#ship-filter-coverage, #ship-filter-nothing { flex: none; padding: 0 0.9rem 0.35rem; font-size: 0.85rem; line-height: 1.35; color: var(--dim); }
+
+#ship-filter-list {
+  flex: 1; min-height: 0; overflow-y: auto; list-style: none; padding: 0 0 0.4rem;
+  border-top: 1px solid var(--line);
+  scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin;
+}
+#ship-filter-list li { display: flex; align-items: center; border-bottom: 1px solid rgba(26, 40, 56, 0.6); }
+#ship-filter-list label {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.5rem;
+  padding: 0.28rem 0.9rem 0.28rem 0.7rem; cursor: pointer;
+}
+#ship-filter-list label:hover { background: var(--panel-hover); }
+#ship-filter-list input { flex: none; width: 0.95rem; height: 0.95rem; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.filter-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.filter-count { flex: none; color: var(--dim); }
+.filter-group .filter-name { font-weight: 500; }
+.filter-sub label { padding-left: 2rem; }
+.filter-sub .filter-name { color: var(--dim); }
+.filter-expand {
+  flex: none; display: grid; place-items: center; width: 1.9rem; align-self: stretch;
+  border: 0; border-left: 1px solid var(--line); background: none; color: var(--accent); cursor: pointer;
+  font-size: 1rem; line-height: 1;
+}
+.filter-expand::before { content: "+"; }
+.filter-expand[aria-expanded="true"]::before { content: "\2212"; }
+.filter-expand:hover { background: var(--panel-hover); }
+
+#ship-filter footer {
+  flex: none; display: flex; align-items: center; gap: 0.6rem;
+  padding: 0.45rem 0.5rem 0.45rem 0.9rem; border-top: 1px solid var(--line);
+}
+#ship-filter-summary { flex: 1; min-width: 0; color: var(--text); }
+#ship-filter-clear {
+  flex: none; padding: 0.25rem 0.7rem;
+  border: 1px solid var(--accent); border-radius: 2px; background: none; color: var(--text); cursor: pointer;
+}
+#ship-filter-clear:hover:not(:disabled) { background: var(--panel-hover); }
+#ship-filter-clear:disabled { border-color: var(--line); color: var(--faint); cursor: default; }
+
+/* "Filtered: 1,204 of 18,900 ships" with Clear, over the top left corner of the
+   map while the panel is closed. What the sources say stands under it. While a
+   news alert banner would lie over it (a narrow map), filters.ts sets
+   --filter-note-shift and both stand below the banner. */
+#ship-filter-note {
+  grid-area: 2 / 2; z-index: 3; align-self: start; justify-self: start;
+  display: flex; align-items: stretch; max-width: calc(100% - 2.4rem);
+  margin: calc(0.9rem + var(--filter-note-shift, 0px)) 1.2rem 0.9rem;
+  border-left: 2px solid var(--accent); background: rgba(9, 14, 22, 0.92);
+  font-size: 0.92rem;
+}
+#ship-filter-note button { border: 0; background: none; color: var(--text); cursor: pointer; white-space: nowrap; }
+#ship-filter-note-open { display: flex; align-items: center; gap: 0.45rem; min-width: 0; padding: 0.3rem 0.7rem; }
+#ship-filter-note-open .icon { width: 1rem; height: 1rem; color: var(--accent); }
+#ship-filter-note-text { overflow: hidden; text-overflow: ellipsis; }
+#ship-filter-note-clear { padding: 0.3rem 0.75rem; border-left: 1px solid var(--line) !important; color: var(--dim) !important; }
+#ship-filter-note button:hover { background: var(--panel-hover); color: var(--text) !important; }
+:root:has(#ship-filter-note:not([hidden])) #source-notes { margin-top: calc(3.3rem + var(--filter-note-shift, 0px)); }
+
+/* The search still finds a ship the filter hides, and says so. */
+.search-hidden { grid-column: 3; grid-row: 3; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); white-space: nowrap; }
+.search-result[data-hidden="true"] .search-name { color: var(--dim); }
+
+/* The tracked ship is one the filter would hide: shown while it is tracked. */
+#details-filtered {
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  background: var(--panel-raised);
+  font-size: 0.92rem;
+}
+
 /* With less motion asked for nothing flashes: for those three seconds the banner stands with a thicker, steady edge. */
 @media (prefers-reduced-motion: reduce) {
   #alerts[data-flash="true"] {

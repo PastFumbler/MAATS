@@ -32,7 +32,8 @@ test("objects are added, found, updated and given back as items", () => {
   store.apply(item, T0);
   store.apply(["s:2", KIND_SHIP, 10, 20, 8, 45, T0, 44, 1, "EVER TEST", 366, null], T0);
   assert.equal(store.count, 2);
-  assert.deepEqual(store.itemAt(store.slotOf("s:1")!), item);
+  // A ship's item ends with its four facts for the filter; a report without them (an older engine) gives none known.
+  assert.deepEqual(store.itemAt(store.slotOf("s:1")!), [...item, null, 0, null, null]);
   assert.equal(store.nameAt(store.slotOf("s:2")!), "EVER TEST");
   store.apply(["s:1", KIND_SHIP, 51.6, 1.25, 14, 0, T0 + 5, 2, 3, "NAMED", 120, null], T0 + 5);
   assert.equal(store.count, 2);
@@ -170,4 +171,125 @@ test("counting in view understands a box that spans the 180 degree line", () => 
   assert.equal(store.countInView([-10, -10, 10, 10]), 1);
   assert.equal(store.countInView([-180, -90, 180, 90]), 3);
   assert.deepEqual(store.slotsInView([170, -10, -170, 10], 1, []), [0]);
+});
+
+// ---------------------------------------------------------------- the ship filter's shown slots
+
+type Facts = [flag: string | null, type: number, cls: "A" | "B" | null, registry: string | null];
+
+/** A made-up ship at (lat, lon) with the four facts of the filter. */
+function ship(id: string, lat: number, lon: number, facts: Facts, ts = T0): Item {
+  return [id, KIND_SHIP, lat, lon, 0, null, ts, null, 1, `NAME ${id}`, 100, null, ...facts];
+}
+
+/** Every slot still holds what was reported for the id in it, and the slot map agrees. */
+function assertWhole(store: FleetStore, reports: Map<string, Item>): void {
+  assert.equal(store.count, reports.size);
+  for (let slot = 0; slot < store.count; slot++) {
+    const id = store.idAt(slot);
+    assert.equal(store.slotOf(id), slot, `the slot map is wrong for ${id}`);
+    assert.deepEqual(store.itemAt(slot), reports.get(id), `slot ${slot} does not hold ${id}`);
+    assert.equal(store.nameAt(slot), `NAME ${id}`);
+  }
+}
+
+test("a ship's facts are kept, given back, and changes to them are noticed", () => {
+  const store = new FleetStore(KIND_SHIP);
+  const first = ship("s:1", 5, 6, ["Finland", 70, "A", null]);
+  store.apply(first, T0);
+  assert.deepEqual(store.itemAt(0), first);
+  assert.equal(store.flagAt(0), "Finland");
+  assert.equal(store.aisClassAt(0), "A");
+  const version = store.factsVersion;
+  store.apply(ship("s:1", 5.1, 6, ["Finland", 70, "A", null], T0 + 5), T0 + 5);
+  assert.equal(store.factsVersion, version, "a new position is no change of the facts");
+  store.apply(ship("s:1", 5.1, 6, ["Finland", 70, "A", "Malta"], T0 + 6), T0 + 6);
+  assert.ok(store.factsVersion > version);
+  assert.equal(store.registryAt(0), "Malta");
+  // A type out of 0 to 99, or not a whole number, is "not reported"; an unknown class is null.
+  store.apply(ship("s:2", 0, 0, ["Greece", 140, "C" as "A", null]), T0);
+  assert.deepEqual(store.itemAt(store.slotOf("s:2")!).slice(12), ["Greece", 0, null, null]);
+  // A plane's item keeps its 12 positions.
+  const planes = new FleetStore(KIND_PLANE);
+  planes.apply(plane("p:a", 48, 11, T0), T0);
+  assert.equal(planes.itemAt(0).length, 12);
+});
+
+test("hidden ships leave the shown slots, which stay together; nothing is lost on the way", () => {
+  const store = new FleetStore(KIND_SHIP, 2);
+  const reports = new Map<string, Item>();
+  for (let i = 0; i < 12; i++) {
+    const report = ship(`s:${i}`, i, i, [i % 2 ? "Malta" : "Finland", 70 + (i % 3), i % 4 ? "A" : "B", null]);
+    reports.set(`s:${i}`, report);
+    store.apply(report, T0);
+  }
+  assert.equal(store.shown, 12, "everything is shown until told otherwise");
+  // Hide every Malta ship one at a time, as reports of them arrive.
+  for (let i = 1; i < 12; i += 2) store.setShown(store.slotOf(`s:${i}`)!, false);
+  assert.equal(store.shown, 6);
+  for (let slot = 0; slot < store.count; slot++) {
+    assert.equal(store.flagAt(slot) === "Finland", slot < store.shown, `slot ${slot} is on the wrong side`);
+  }
+  assertWhole(store, reports);
+  // Only shown slots are counted in view or offered for labels.
+  store.advance(T0);
+  assert.equal(store.countInView([-180, -90, 180, 90]), 6);
+  assert.equal(store.slotsInView([-180, -90, 180, 90], 100, []).length, 6);
+  // A newcomer joins the shown; a removed shown ship and a removed hidden one leave no gap.
+  const late = ship("s:late", 1, 1, ["Japan", 30, "B", null]);
+  reports.set("s:late", late);
+  assert.equal(store.apply(late, T0), 6);
+  assert.equal(store.shown, 7);
+  for (const id of ["s:0", "s:3"]) {
+    store.remove(id);
+    reports.delete(id);
+  }
+  assert.equal(store.shown, 6);
+  assertWhole(store, reports);
+  for (let slot = 0; slot < store.shown; slot++) assert.notEqual(store.flagAt(slot), "Malta");
+  // Shown again: it moves back across the line.
+  const again = store.setShown(store.slotOf("s:5")!, true);
+  assert.equal(again, 6);
+  assert.equal(store.shown, 7);
+  assertWhole(store, reports);
+  store.clear();
+  assert.equal(store.shown, 0);
+});
+
+test("a change of the filter sorts the whole store in one pass, moving only the ships on the wrong side", () => {
+  const store = new FleetStore(KIND_SHIP);
+  const reports = new Map<string, Item>();
+  for (let i = 0; i < 50; i++) {
+    const report = ship(`s:${i}`, i / 2, i, [i % 3 ? "Malta" : "Finland", 70, "A", null]);
+    reports.set(`s:${i}`, report);
+    store.apply(report, T0);
+  }
+  const versions = [store.slotsVersion, store.lookVersion];
+  // s:0 is Finnish and already in front: it stays where it is.
+  store.partition((slot) => store.flagAt(slot) === "Finland");
+  assert.equal(store.shown, 17);
+  assert.ok(store.slotsVersion > versions[0]! && store.lookVersion > versions[1]!, "deck.gl must read the arrays again");
+  for (let slot = 0; slot < store.count; slot++) {
+    assert.equal(store.flagAt(slot) === "Finland", slot < store.shown, `slot ${slot} is on the wrong side`);
+  }
+  assert.equal(store.idAt(0), "s:0");
+  assertWhole(store, reports);
+  // Judged again with the same verdicts: nothing moves.
+  const before = store.slotsVersion;
+  store.partition((slot) => store.flagAt(slot) === "Finland");
+  assert.equal(store.slotsVersion, before);
+  // Positions and colours went with their ships.
+  store.advance(T0);
+  for (let slot = 0; slot < store.count; slot++) {
+    const report = reports.get(store.idAt(slot))!;
+    assert.deepEqual([store.cols.pos[2 * slot + 1], store.cols.pos[2 * slot]], [report[2], report[3]]);
+  }
+  // Everything again: all shown.
+  store.partition(() => true);
+  assert.equal(store.shown, 50);
+  assertWhole(store, reports);
+  // Nothing: none shown, nothing in view.
+  store.partition(() => false);
+  assert.equal(store.shown, 0);
+  assert.equal(store.countInView([-180, -90, 180, 90]), 0);
 });

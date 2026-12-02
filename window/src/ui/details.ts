@@ -330,6 +330,15 @@ export function initDetails(): void {
   bus.on("fleet:hover", (hover) => {
     if (hover) lastHovered = hover.item;
   });
+  // A tracked ship the ship filter would hide is shown while it is tracked: the panel says so.
+  const filtered = byId("details-filtered");
+  watch("fleet:counts", (counts) => {
+    const hidden = selected !== null && counts.hiddenTracked === selected;
+    if (filtered.hidden === hidden) filtered.hidden = !hidden;
+  });
+  watch("fleet:select", (selection) => {
+    if (selection === null || selection.id !== bus.latest("fleet:counts")?.hiddenTracked) filtered.hidden = true;
+  });
   watch("fleet:select", (selection) => {
     if (selection === null) close();
     else if (selection.id !== selected) open(selection.id);

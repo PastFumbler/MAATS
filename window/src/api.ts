@@ -31,6 +31,19 @@ export const api = {
   getState: () => call<State>("GET", "/api/state"),
   setLayers: (layers: Partial<Layers>) => call<Layers>("POST", "/api/layers", layers),
   saveSettings: (patch: Partial<Settings>) => call<Settings>("PUT", "/api/settings", patch),
+  /**
+   * The same, sent while the page goes away (the window closes or reloads):
+   * the browser finishes the request after the page has gone. Nothing is
+   * read back. A body over the browser's 64 kB limit for that goes the
+   * ordinary way, which may then not arrive.
+   */
+  saveSettingsOnLeave: (patch: Partial<Settings>): void => {
+    const body = JSON.stringify(patch);
+    void fetch("/api/settings", {
+      method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body,
+      keepalive: body.length < 60_000,
+    }).catch(() => { /* the page is going: nothing to tell */ });
+  },
   getObject: (id: string) => call<ObjectDetail>("GET", `/api/object/${encodeURIComponent(id)}`),
   /** The cameras inside a box [west, south, east, north]. Empty below zoom 9. */
   getCameras: (bbox: readonly number[], zoom: number) => call<CameraList>("GET",

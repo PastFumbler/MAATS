@@ -91,6 +91,11 @@ def test_what_one_report_knows_is_not_lost_to_a_barer_one():
     # What the newer report does say wins.
     world.update("b", [["s:1", 0, 1.2, 2.0, 10.0, 90.0, 210.0, 90.0, 1, "NEW NAME", 190, None]])
     assert world.items["s:1"][8:11] == [1, "NEW NAME", 190]
+    # A ship ITEM of 12 positions is filled out with the four facts "not known"
+    # (docs/ARCHITECTURE.md, "Ship filters"); a plane's keeps its 12.
+    assert world.items["s:1"][12:] == [None, 0, None, None]
+    world.update("b", [["p:1", 1, 1.0, 2.0, 400.0, 90.0, 210.0, 90.0, 1, "PLANE", 30, 9000]])
+    assert len(world.items["p:1"]) == 12
 
 
 def test_trail_is_thinned_capped_and_can_be_seeded():
@@ -125,7 +130,7 @@ def test_settings_survive_a_damaged_file(home):
     settings = Settings(path)
     assert settings.values == {"map_style": "light", "chart": "none", "units": "metric",
                                "sound": True, "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"],
-                               "news_alerts": True}
+                               "news_alerts": True, "ship_filter": {}}
     with pytest.raises(ValueError):
         settings.merge({"map_style": "dark", "extra": 1})
     assert settings.values["map_style"] == "light"

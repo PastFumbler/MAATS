@@ -365,9 +365,11 @@ def decode_tile(data: bytes, layer: str = "vessels") -> list[tuple[float, float,
 # ---------------------------------------------------------- the ship record
 
 # Which kind of AIS transponder sends which message: the big-ship kind ("A")
-# or the small-craft kind ("B").
+# or the small-craft kind ("B"). The long-range message (27) is not here: both
+# kinds send it (class A, and class B "SO" sets), so it says nothing about the
+# class, and a ship heard through it keeps the class it had (or none).
 _CLASS_OF_MESSAGE = {
-    "PositionReport": "A", "ShipStaticData": "A", "LongRangeAisBroadcastMessage": "A",
+    "PositionReport": "A", "ShipStaticData": "A",
     "StandardClassBPositionReport": "B", "ExtendedClassBPositionReport": "B",
     "StaticDataReport": "B",
 }
@@ -415,13 +417,19 @@ class Ship:
     extra: dict | None = None        # the service's own record of it, fetched for the panel
     extra_at: float = 0.0            # when that was last tried (monotonic)
     trail_asked: bool = False
+    registry: str | None = None      # "Registered in", from the ship's own record only
+    flag: str | None = None          # the country of the MMSI (worked out once, below)
+
+    def __post_init__(self):
+        self.flag = ais.flag_of(self.mmsi)
 
     def item(self) -> list:
-        """The ship as the 12-field ITEM of the contract."""
+        """The ship as the 16-field ship ITEM of the contract ("Ship filters", "The facts")."""
         return [
             f"s:{self.mmsi}", KIND_SHIP, round(self.lat, 5), round(self.lon, 5),
             self.speed or 0.0, self.course, round(self.ts, 2), self.heading,
             ais.ship_class(self.type_no), self.name, self.length, None,
+            self.flag, ais.type_number(self.type_no), self.transponder, self.registry,
         ]
 
 
@@ -455,6 +463,11 @@ def take_particulars(ship: Ship, p: dict) -> None:
         ship.transponder = p["class"]
     elif ship.transponder is None:
         ship.transponder = _CLASS_OF_MESSAGE.get(p.get("msg_type"))
+    # Only the ship's own record has particulars (fetched when its details are
+    # opened): the registry is never in a tile or an area answer.
+    registered = p.get("particulars")
+    if isinstance(registered, dict):
+        _take(ship, "registry", ais.registry_text(registered.get("registry")))
 
 
 def take_static_message(ship: Ship, kind: str, message: dict) -> None:
@@ -979,11 +992,12 @@ class OpenWaters(Source):
                 return
             ship = self._ships[mmsi] = Ship(mmsi)
         ship.heard = time.monotonic()
+        before = (ship.name, ship.type_no, ship.length, ship.transponder)
         ship.transponder = _CLASS_OF_MESSAGE.get(kind, ship.transponder)
-        before = (ship.name, ship.type_no, ship.length)
         if static:
             take_static_message(ship, kind, message)
-        if ship.lat is not None and (moved or before != (ship.name, ship.type_no, ship.length)):
+        if ship.lat is not None and (moved or before != (ship.name, ship.type_no, ship.length,
+                                                         ship.transponder)):
             self.world.update(self.id, [ship.item()])
 
     # ------------------------------------------------------- housekeeping
@@ -1068,7 +1082,7 @@ class OpenWaters(Source):
                 before = ship.item()
                 ship.extra = p
                 take_particulars(ship, p)
-                if ship.item() != before:       # the name or the size was new to us
+                if ship.item() != before:       # the name, the size or the registry was new to us
                     self.world.update(self.id, [ship.item()])
             credits = record[1].get("attribution")
             if isinstance(credits, dict):

@@ -260,8 +260,9 @@ class Details:
     feed_time: float = 0.0
 
     def shown(self) -> tuple:
-        """The part that is drawn on the map: a change here means sending the ship again."""
-        return self.name, ais.ship_class(self.type_no), self.length
+        """The part that is drawn on the map or filtered by: a change here
+        means sending the ship again. (The class code follows from the type.)"""
+        return self.name, ais.type_number(self.type_no), self.length
 
 
 class Digitraffic(Source):
@@ -581,12 +582,15 @@ class Digitraffic(Source):
         return old is None or old.shown() != new.shown()
 
     def _item(self, mmsi: int) -> list:
+        """The 16-field ship ITEM. This feed sends neither an AIS class nor a
+        registry: both are null (docs/ARCHITECTURE.md, "Ship filters")."""
         ship, details = self._ships[mmsi], self._details.get(mmsi)
-        name, cls, length = details.shown() if details else (None, 0, None)
+        name, type_no, length = details.shown() if details else (None, 0, None)
         return [
             f"s:{mmsi}", KIND_SHIP, round(ship.lat, 5), round(ship.lon, 5),
             ship.speed or 0.0, ship.course, round(ship.ts, 2), ship.heading,
-            cls, name, length, None,
+            ais.ship_class(type_no), name, length, None,
+            ais.flag_of(mmsi), type_no, None, None,
         ]
 
     # -- the details panel

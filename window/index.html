@@ -39,6 +39,8 @@
     <symbol id="i-sinking" viewBox="0 0 24 24"><path d="M6.1 8.7L19.3 13.5L16 16.6L6.6 13.2z" fill="currentColor"/><path d="M12.7 11.1L14.7 5.5M2.5 18.6q2.4-1.7 4.8 0t4.8 0t4.8 0t4.8 0"/></symbol>
     <!-- A bell: the switch for the news alerts. -->
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14zM10 20.5h4"/></symbol>
+    <!-- A funnel: the ship filter. -->
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6.2 7.4v5.8l-3.6 1.8v-7.6z"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.5L21.5 20h-19zM12 10v5M12 17.3v.4"/></symbol>
@@ -119,6 +121,13 @@
       <span class="tool-label">Ships</span>
       <span class="tool-value">off</span>
     </button>
+    <!-- Which ships to show (ui/filters.ts): opens #ship-filter. Disabled while Ships is off. -->
+    <button type="button" id="ship-filter-open" data-active="false" aria-expanded="false" aria-controls="ship-filter"
+            aria-keyshortcuts="F" data-keys="F" data-tip="Choose which ships to show: flag, type, registered in, AIS class"
+            disabled>
+      <svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg>
+      <span id="ship-filter-open-text">Filter</span>
+    </button>
     <button type="button" class="tool" data-layer="planes" aria-pressed="false"
             aria-keyshortcuts="P" data-tip="Show or hide planes" data-keys="P">
       <svg class="icon" aria-hidden="true"><use href="#i-plane"/></svg>
@@ -182,6 +191,52 @@
   <!-- What the running sources have to say (a hint, or why one failed); bottomstrip.ts fills it. -->
   <div id="source-notes" role="status" hidden></div>
 
+  <!-- Over the top left corner of the map while a ship filter is set and its panel is closed (ui/filters.ts). -->
+  <div id="ship-filter-note" role="status" hidden>
+    <button type="button" id="ship-filter-note-open" aria-controls="ship-filter"
+            data-tip="Open the ship filter"><svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg><span
+            id="ship-filter-note-text"></span></button>
+    <button type="button" id="ship-filter-note-clear" data-tip="Show every ship again">Clear</button>
+  </div>
+
+  <!-- Which ships to show (ui/filters.ts): over the map beside the left toolbar. A click on the map
+       does not close it. The rows of the list are built while it is open; every word is plain text. -->
+  <section id="ship-filter" role="dialog" aria-label="Ship filter" data-open="false" data-tip-side="right" hidden>
+    <header>
+      <h2 class="section-label">Ship filter</h2>
+      <p>Shows only the ships you tick. The search still finds every ship.</p>
+    </header>
+    <div id="ship-filter-tabs" role="tablist" aria-label="Filter ships by">
+      <button type="button" role="tab" id="ship-filter-tab-flag" data-choice="flag" data-active="false"
+              aria-selected="true" aria-controls="ship-filter-body">Flag<span class="filter-dot" aria-hidden="true"></span></button>
+      <button type="button" role="tab" id="ship-filter-tab-type" data-choice="type" data-active="false"
+              aria-selected="false" aria-controls="ship-filter-body">Type<span class="filter-dot" aria-hidden="true"></span></button>
+      <button type="button" role="tab" id="ship-filter-tab-registry" data-choice="registry" data-active="false"
+              aria-selected="false" aria-controls="ship-filter-body">Registered in<span class="filter-dot" aria-hidden="true"></span></button>
+      <button type="button" role="tab" id="ship-filter-tab-class" data-choice="class" data-active="false"
+              aria-selected="false" aria-controls="ship-filter-body">AIS class<span class="filter-dot" aria-hidden="true"></span></button>
+    </div>
+    <div id="ship-filter-body" role="tabpanel" aria-labelledby="ship-filter-tab-flag">
+      <div class="filter-tools">
+        <input id="ship-filter-find" type="search" placeholder="Find a flag" aria-label="Find a flag"
+               autocomplete="off" spellcheck="false" maxlength="80">
+        <button type="button" id="ship-filter-all">All</button>
+        <button type="button" id="ship-filter-none">None</button>
+      </div>
+      <p id="ship-filter-coverage" hidden></p>
+      <p id="ship-filter-nothing" role="status" hidden></p>
+      <ul id="ship-filter-list" aria-label="Values, each with the number of ships held"></ul>
+    </div>
+    <footer>
+      <p id="ship-filter-summary" role="status"></p>
+      <button type="button" id="ship-filter-clear" disabled>Clear filter</button>
+    </footer>
+    <!-- Last, so that Tab reaches it after Clear; it stands in the head's corner. -->
+    <button type="button" id="ship-filter-close" aria-label="Close the ship filter" title="Close the ship filter (Esc)">
+      <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+    </button>
+  </section>
+
   <!-- At the right edge of the map while the News layer is on and the panel is put away: brings the news back. -->
   <button type="button" id="dock-handle" hidden>
     <svg class="icon" aria-hidden="true"><use href="#i-news"/></svg>
@@ -207,6 +262,8 @@
       </div>
     </header>
     <p id="details-notice" class="form-object" role="status" hidden></p>
+    <!-- Only while the ship tracked is one the ship filter would hide (ui/details.ts). -->
+    <p id="details-filtered" class="form-object" role="status" hidden>Hidden by your ship filter: shown while you track it.</p>
     <div class="details-body form-object" tabindex="0" aria-label="Details">
       <!-- One photo of the ship or plane (ui/photo.ts). The stage is always the same
            shape and the credit keeps its room, so the panel does not jump. -->

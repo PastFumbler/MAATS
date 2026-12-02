@@ -5,7 +5,7 @@
 import type { CreditGroupName, PhotoShown } from "./creditlogic";
 import type { PlaceShow } from "./placelogic";
 import type {
-  CameraKind, CameraMode, Item, Layers, MarketsBrief, NewsBrief, NewsKind, Settings, State, Weather,
+  CameraKind, CameraMode, Item, Layers, MarketsBrief, NewsBrief, NewsKind, Settings, ShipFilter, State, Weather,
 } from "./protocol";
 
 export interface Events {
@@ -15,8 +15,34 @@ export interface Events {
   "layers:set": Partial<Layers>;
   /** The user chose a map style. */
   "style:set": Settings["map_style"];
-  /** About once a second. */
-  "fleet:counts": { ships: number; planes: number; shipsInView: number; planesInView: number };
+  /**
+   * About once a second, and at once after a change of the ship filter or of
+   * what is tracked. `ships` and `shipsInView` count only the ships that pass
+   * the filter; `shipsHeld` every ship held. `hiddenTracked`: the tracked
+   * ship, while the filter would hide it (it is shown while tracked), else null.
+   */
+  "fleet:counts": {
+    ships: number; planes: number; shipsInView: number; planesInView: number;
+    shipsHeld: number; hiddenTracked: string | null;
+  };
+  /**
+   * The ship filter in force from now on, already checked (docs/ARCHITECTURE.md,
+   * "Ship filters"). Sent once at the start from the settings, then on every
+   * change in the panel. The map side judges the whole fleet once.
+   */
+  "ship-filter:set": ShipFilter;
+  /** The ship filter panel opened or closed: the map side counts the values only while it is open. */
+  "ship-filter:panel": { open: boolean };
+  /**
+   * Ships held per value of each choice (null: not known), every ship held
+   * counted, whatever the filter says. While the panel is open: when it opens,
+   * then at most once a second, only when something changed.
+   */
+  "ship-filter:counts": {
+    held: number; shown: number;
+    flag: [string | null, number][]; type: [number, number][];
+    ais_class: ["A" | "B" | null, number][]; registry: [string | null, number][];
+  };
   /** Pointer over an object (x, y in page pixels), or null when it leaves. */
   "fleet:hover": { id: string; x: number; y: number; item: Item } | null;
   /** An object was clicked (follow it, open details), or null to let go. */

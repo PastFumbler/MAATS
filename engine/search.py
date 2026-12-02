@@ -35,7 +35,8 @@ import unicodedata
 from dataclasses import dataclass
 
 from .news.places import nearest_place
-from .protocol import I_CLS, I_KIND, I_LAT, I_LON, I_NAME, I_TS, KIND_PLANE, KIND_SHIP
+from .protocol import (I_CLS, I_FLAG, I_KIND, I_LAT, I_LON, I_NAME, I_REGISTRY, I_TS, KIND_PLANE,
+                       KIND_SHIP, SHIP_ITEM_LENGTH)
 
 log = logging.getLogger(__name__)
 
@@ -458,6 +459,10 @@ class Search:
             "near": near[0].name if near else None,
             "near_km": round(near[1], 1) if near else None,
             "from": came_from,
+            # Positions 12 to 15 of the ship's ITEM at this moment (flag, type number,
+            # AIS class, registry), for the window's ship filter; null for a plane.
+            "ship_facts": list(item[I_FLAG:I_REGISTRY + 1])
+            if ship and len(item) == SHIP_ITEM_LENGTH else None,
         }
 
     # ---- the remote lookup

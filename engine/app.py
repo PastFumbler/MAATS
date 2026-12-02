@@ -43,7 +43,7 @@ from .placedb import none_state as no_places, open_places
 from .policy import page_policy
 from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_KIND, I_LAT, I_LON, I_NAME, I_SPEED,
                        I_TS, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
-                       PROTOCOL_VERSION)
+                       PROTOCOL_VERSION, ship_types)
 from .search import LIMIT_DEFAULT, LIMIT_MAX, Q_MAX, Search
 from .sources import make_sources
 from .weather import make_weather
@@ -53,6 +53,8 @@ log = logging.getLogger(__name__)
 
 COOKIE = "maats"
 BROADCAST_SECONDS = 0.25
+# The type tree of the ship filter, the same for every answer of GET /api/state.
+SHIP_TYPES = ship_types()
 # The most camera markers one answer carries; "more" says when there were more.
 CAMERA_LIMIT = 500
 # "Cameras near" in a ship's or plane's details: how far, and how many.
@@ -315,6 +317,8 @@ class Engine:
             "version": __version__, **self._status(),
             "packs": list_packs(self.packs_dir), "settings": dict(self.settings.values),
             "places": self.places.state() if self.places is not None else no_places(),
+            # The ship filter's type groups and detailed types (docs/ARCHITECTURE.md, "Ship filters").
+            "ship_types": SHIP_TYPES,
         })
 
     async def _json_object(self, request: web.Request) -> dict:

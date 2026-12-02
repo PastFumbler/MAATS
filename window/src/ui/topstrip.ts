@@ -1,11 +1,13 @@
 // Top strip: the live counters, the latest arrival or departure, and the clock.
 
 import { bus, type Events } from "../bus";
+import { isFiltering, readoutTip } from "../filterlogic";
 import type { Layers } from "../protocol";
 import { count, kindName, NO_VALUE } from "./format";
 import { byId, watch } from "./kit";
+import { setTip } from "./tooltip";
 
-type CountName = keyof Events["fleet:counts"];
+type CountName = "ships" | "shipsInView" | "planes" | "planesInView";
 const COUNTERS: readonly { layer: keyof Layers; names: readonly CountName[] }[] = [
   { layer: "ships", names: ["ships", "shipsInView"] },
   { layer: "planes", names: ["planes", "planesInView"] },
@@ -17,6 +19,11 @@ function initCounters(): void {
   for (const output of strip.querySelectorAll<HTMLElement>("output[data-count]")) {
     outputs.set(output.dataset.count as CountName, output);
   }
+  // While a ship filter is set, the Ships readout counts only the ships that
+  // pass: its word "known" says "filtered", and its tip says of how many.
+  const shipsOutput = outputs.get("ships");
+  const shipsWord = shipsOutput?.nextElementSibling as HTMLElement | null | undefined;
+  const shipsTip = shipsOutput?.dataset.tip ?? "";
 
   function render(): void {
     const layers = bus.latest("state")?.layers;
@@ -30,10 +37,20 @@ function initCounters(): void {
         if (output) output.textContent = on && counts ? count(counts[name]) : NO_VALUE;
       }
     }
+    const filtering = (layers?.ships ?? false) && isFiltering(bus.latest("ship-filter:set") ?? {});
+    if (shipsWord) {
+      const word = filtering ? "filtered" : "known";
+      if (shipsWord.textContent !== word) shipsWord.textContent = word;
+    }
+    if (shipsOutput) {
+      const tip = filtering && counts ? readoutTip(counts.ships, counts.shipsHeld ?? counts.ships) : shipsTip;
+      if (shipsOutput.dataset.tip !== tip) setTip(shipsOutput, tip);
+    }
   }
 
   watch("state", render);
   watch("fleet:counts", render);
+  watch("ship-filter:set", render);
   render();
 }
 

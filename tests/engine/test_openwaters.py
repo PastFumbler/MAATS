@@ -371,10 +371,15 @@ async def test_close_view_is_filled_by_one_answer_then_kept_live(service, feed):
     for item in items.values():
         check_item(item)
     assert items[FERRY][2:6] == [60.05, 24.9, 22.5, 352.7]
-    assert items[FERRY][7:] == [351.0, 3, "SAMPLE FERRY", 200, None]
-    assert items[TANKER][4:6] == [0.0, None] and items[TANKER][7:] == [None, 2, "INVENTED TANKER",
-                                                                       183, None]
-    assert items[BOAT][7:] == [None, 0, None, None, None]
+    assert items[FERRY][7:12] == [351.0, 3, "SAMPLE FERRY", 200, None]
+    assert items[TANKER][4:6] == [0.0, None] and items[TANKER][7:12] == [None, 2, "INVENTED TANKER",
+                                                                         183, None]
+    assert items[BOAT][7:12] == [None, 0, None, None, None]
+    # The ship filter's facts. An area answer has no "class": it comes from the
+    # kind of message last heard. No registry: that is only in a ship's own record.
+    assert items[FERRY][12:] == ["Finland", 61, "A", None]
+    assert items[TANKER][12:] == ["Liberia", 80, "A", None]
+    assert items[BOAT][12:] == ["Finland", 0, "B", None]
     # Times are on our clock: the service's clock said 12:00:20 when it answered.
     assert age(feed, FERRY) == pytest.approx(20, abs=2)
     assert age(feed, TANKER) == pytest.approx(120, abs=2)
@@ -452,11 +457,15 @@ async def test_world_view_is_drawn_from_tiles(service, feed):
         check_item(item)
     # The ferry sits a quarter across and half down tile 3/4/2.
     assert items[FERRY][2:4] == [pytest.approx(55.776, abs=0.01), pytest.approx(11.25, abs=0.01)]
-    assert items[FERRY][4:6] == [22.5, 352.7] and items[FERRY][7:] == [351.0, 3, "SAMPLE FERRY",
-                                                                       200, None]
+    assert items[FERRY][4:6] == [22.5, 352.7] and items[FERRY][7:12] == [351.0, 3, "SAMPLE FERRY",
+                                                                         200, None]
     assert age(feed, FERRY) == pytest.approx(30, abs=2)
     assert age(feed, TANKER) == pytest.approx(4000, abs=2)
-    assert items[BOAT][7:] == [None, 0, None, None, None]
+    assert items[BOAT][7:12] == [None, 0, None, None, None]
+    # A tile carries "class"; a point without one (the boat) has no class yet.
+    assert items[FERRY][12:] == ["Finland", 61, "A", None]
+    assert items[TANKER][12:] == ["Liberia", 80, "A", None]
+    assert items[BOAT][12:] == ["Finland", 0, None, None]
     assert "sample" in feed.detail and feed.credits["tiles"].startswith("Open Waters AIS")
 
     # No stream is opened for a wide view, and tiles are not fetched again early.

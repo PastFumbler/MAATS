@@ -5,15 +5,23 @@ import json
 
 from conftest import ALL_SETTINGS, layers, next_message, open_ws
 from engine import __version__
+from engine.protocol import ship_types
 
 SOURCE_KEYS = {"id", "label", "kind", "state", "detail", "count", "age",
                "credit", "link", "credit_detail"}
 
 
 def check_item(item):
-    """An ITEM has exactly the contract's 12 fields, each of the right type."""
-    assert isinstance(item, list) and len(item) == 12
-    oid, kind, lat, lon, speed, course, ts, heading, cls, name, size, alt = item
+    """An ITEM has exactly the contract's fields, each of the right type: 12
+    for a plane, 16 for a ship (the four facts of "Ship filters")."""
+    assert isinstance(item, list) and len(item) == (16 if item[1] == 0 else 12)
+    oid, kind, lat, lon, speed, course, ts, heading, cls, name, size, alt = item[:12]
+    if kind == 0:
+        flag, type_no, ais_class, registry = item[12:]
+        assert flag is None or (isinstance(flag, str) and flag)
+        assert type(type_no) is int and 0 <= type_no <= 99
+        assert ais_class in ("A", "B", None)
+        assert registry is None or (isinstance(registry, str) and 1 <= len(registry) <= 80)
     number = (int, float)
     assert isinstance(oid, str) and oid[:2] == ("s:", "p:")[kind]
     assert kind in (0, 1) and type(kind) is int
@@ -42,6 +50,7 @@ async def test_state_shape_with_no_source(start):
         "packs": [],
         "settings": ALL_SETTINGS,
         "places": {"lists": "none", "built": None, "partial": False, "credits": []},   # nothing downloaded
+        "ship_types": ship_types(),                     # the ship filter's type tree ("Ship filters")
     }
 
 

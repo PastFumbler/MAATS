@@ -5,6 +5,8 @@
 // Everything in an answer came from a feed by way of the engine: names, call
 // signs, flags. It is checked here on arrival and only ever shown as plain text.
 
+import { cleanShipFacts, passesFacts } from "./filterlogic";
+import type { Judge } from "./filterlogic";
 import type { SearchAnswer, SearchMatch, SearchRemote, SearchResult } from "./protocol";
 
 // ---------------------------------------------------------------- the text
@@ -84,8 +86,21 @@ export function cleanResult(raw: unknown): SearchResult | null {
     near: fact(one.near),
     near_km: finite(one.near_km) && one.near_km >= 0 ? one.near_km : null,
     from: one.from === "remote" ? "remote" : "held",
+    // Judged with the ship filter: only a ship's, and only when the engine sends them.
+    ship_facts: one.kind === 0 ? cleanShipFacts(one.ship_facts) : null,
   };
 }
+
+/**
+ * Whether a result is a ship that the ship filter in force hides on the map
+ * ("hidden by your filter"). A result without facts is never marked.
+ */
+export function hiddenByFilter(result: SearchResult, judge: Judge): boolean {
+  return result.kind === 0 && judge.active && !!result.ship_facts && !passesFacts(judge, result.ship_facts);
+}
+
+/** The words after the facts line of a ship the filter hides. */
+export const HIDDEN_WORDS = "hidden by your filter";
 
 function cleanRemote(raw: unknown): SearchRemote | null {
   if (typeof raw !== "object" || raw === null) return null;

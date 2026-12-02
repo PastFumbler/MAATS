@@ -10,13 +10,39 @@ export const KIND_PLANE = 1;
 export const I = {
   id: 0, kind: 1, lat: 2, lon: 3, speed: 4, course: 5, ts: 6,
   heading: 7, cls: 8, name: 9, size: 10, alt: 11,
+  // A ship's ITEM only (docs/ARCHITECTURE.md, "Ship filters"): a plane's ends at 11.
+  flag: 12, type: 13, aisClass: 14, registry: 15,
 } as const;
 
 export type Item = [
   id: string, kind: 0 | 1, lat: number, lon: number, speed_kn: number,
   course: number | null, ts: number, heading: number | null, cls: number,
   name: string | null, size_m: number | null, alt_ft: number | null,
+  // A ship only. An engine older than the ship filters does not send them.
+  flag?: string | null, type?: number, ais_class?: "A" | "B" | null, registry?: string | null,
 ];
+
+// ---------------------------------------------------------------- ship filters
+// See docs/ARCHITECTURE.md, "Ship filters".
+
+/** One choice of the filter: the ships whose value is listed, or every ship but those. */
+export type FilterRule<T> = { only: T[] } | { except: T[] };
+
+/** The setting `ship_filter`: a key left out lets every ship through that choice. */
+export interface ShipFilter {
+  flag?: FilterRule<string | null>;
+  type?: FilterRule<number>;
+  registry?: FilterRule<string | null>;
+  class?: FilterRule<"A" | "B" | null>;
+}
+
+/** One detailed type: one wording of the AIS list, with every number that has it. */
+export interface ShipTypeKind { label: string; numbers: number[]; }
+/** One of the ten type groups of `GET /api/state` (`ship_types`), in the panel's order. */
+export interface ShipTypeGroup { id: string; label: string; kinds: ShipTypeKind[]; }
+
+/** Positions 12 to 15 of a ship's ITEM: what the filter judges. */
+export type ShipFacts = [flag: string | null, type: number, ais_class: "A" | "B" | null, registry: string | null];
 
 export const SHIP_CLASSES = ["Other", "Cargo", "Tanker", "Passenger", "Fishing",
   "Tug or service", "Pleasure", "High-speed"] as const;
@@ -107,6 +133,8 @@ export interface Settings {
    * Default true: an engine that does not send it yet means "on".
    */
   news_alerts?: boolean;
+  /** Which ships the map shows (docs/ARCHITECTURE.md, "Ship filters"). Default {}: every ship. Untrusted: cleanFilter. */
+  ship_filter?: ShipFilter;
 }
 
 /**
@@ -131,6 +159,8 @@ export interface State {
   version: string; layers: Layers; sources: SourceStatus[]; packs: Pack[]; settings: Settings;
   /** Optional: an engine older than the place lists does not send it (read as "none"). */
   places?: Places;
+  /** The ship type groups of the filter. Optional: an engine older than the filters does not send it. */
+  ship_types?: ShipTypeGroup[];
 }
 
 /**
@@ -300,6 +330,12 @@ export interface SearchResult {
   near: string | null; near_km: number | null;
   /** "remote": found at adsb.fi by this very answer. */
   from: "held" | "remote";
+  /**
+   * A ship's positions 12 to 15 of its ITEM at the moment of the answer, which
+   * the window judges with the ship filter; null for a plane, or from an engine
+   * older than the filters.
+   */
+  ship_facts?: ShipFacts | null;
 }
 
 export interface SearchRemote {

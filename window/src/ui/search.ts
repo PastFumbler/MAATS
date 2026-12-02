@@ -15,12 +15,13 @@
 
 import { api } from "../api";
 import { bus } from "../bus";
+import { compileFilter } from "../filterlogic";
 import { classColour } from "../palette";
 import type { SearchAnswer, SearchResult } from "../protocol";
 import {
-  ageWords, ASK_AFTER_MS, BUSY_AGAIN_MS, cleanAnswer, factParts, longEnough, moveChoice, nameMatched, newRemoteBook,
-  normalise, noteAsked, noteRemoteAnswer, noteRetried, queryOf, REMOTE_AFTER_MS, statusWords, titleOf, wantsBusyRetry,
-  wantsRemote, whereWords,
+  ageWords, ASK_AFTER_MS, BUSY_AGAIN_MS, cleanAnswer, factParts, HIDDEN_WORDS, hiddenByFilter, longEnough, moveChoice,
+  nameMatched, newRemoteBook, normalise, noteAsked, noteRemoteAnswer, noteRetried, queryOf, REMOTE_AFTER_MS,
+  statusWords, titleOf, wantsBusyRetry, wantsRemote, whereWords,
 } from "../searchlogic";
 import { byId, el, icon } from "./kit";
 
@@ -71,6 +72,8 @@ export function initSearch(): void {
   const book = newRemoteBook();
   /** Where the keyboard was before the box opened: it goes back there. */
   let cameFrom: HTMLElement | null = null;
+  /** The ship filter in force: a ship it hides is marked in the list. */
+  let judge = compileFilter(bus.latest("ship-filter:set") ?? {});
 
   const isOpen = (): boolean => root.dataset.open === "true";
   const results = (): SearchResult[] => (answer && answerKey === normalise(input.value) ? answer.results : []);
@@ -106,7 +109,13 @@ export function initSearch(): void {
     const where = el("span", "search-where", whereWords(result));
     const age = el("span", "search-age", ageOf(result));
     age.dataset.ts = String(result.ts);
-    row.append(sign, name, facts, where, age);
+    row.append(sign, name, facts);
+    // Still found, but not on the map: choosing it shows it while it is tracked.
+    if (hiddenByFilter(result, judge)) {
+      row.dataset.hidden = "true";
+      row.append(el("span", "search-hidden", HIDDEN_WORDS));
+    }
+    row.append(where, age);
     if (result.from === "remote") row.append(el("span", "search-remote", "found at adsb.fi"));
     return row;
   }
@@ -350,6 +359,11 @@ export function initSearch(): void {
     openBox();
     missed = true;
     showStatus();
+  });
+  // A new ship filter changes which rows say "hidden by your filter".
+  bus.on("ship-filter:set", (filter) => {
+    judge = compileFilter(filter);
+    if (isOpen()) showList();
   });
   // A layer switched on or off changes what can be found: the list on show is asked again.
   let layersKey = "";

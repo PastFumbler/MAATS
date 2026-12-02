@@ -1929,6 +1929,239 @@ written) and fixed, with tests that use made-up names and codes only.
 - A really full disk, and two downloads at once against the real servers,
   were not tried; both were tried with stand-ins on this PC.
 
+## Ship filters: the engine side (2 December 2026)
+
+What the engine now does for the ship filter the owner asked for (flag,
+type, registered in, AIS class). The window side is built separately, to
+the same contract (`docs/ARCHITECTURE.md`, "Ship filters").
+
+- **Every ship now carries four facts more** on its way to the window: its
+  flag (the country of its MMSI number), its AIS type number, its AIS class
+  (A or B) and where it is registered. Planes are unchanged. The filtering
+  itself happens in the window.
+- **The ship message is about a quarter bigger, measured.** The whole
+  picture of 20,000 made-up ships was 1,802,525 bytes before and is
+  2,302,548 bytes now (90.1 and 115.1 bytes a ship: +25 bytes, +27.7%).
+  Turning it into text took about 65 ms either way. This is the big message
+  a window gets when it opens; the updates four times a second carry only
+  the ships that changed. Live, the growth should be a little smaller (live
+  ships rarely have a registry).
+- **"Registered in" is known only for ships whose details were opened.**
+  Open Waters gives the registry only in a ship's own record, and the engine
+  fetches that record only when the user opens the ship's details. Asking
+  for every ship's record would mean thousands of requests. So the filter's
+  "Registered in" mostly says "Not known", and the engine never guesses it
+  from the flag (4 of 15 ships checked live were registered elsewhere than
+  their flag says).
+- **Digitraffic sends no AIS class and no registry.** Its ships get their
+  class only when Open Waters hears them too (the engine then lends Open
+  Waters' class to the ship Digitraffic has); otherwise their class is "not
+  known".
+- **Open Waters' close view has no class field.** There the class comes
+  from the kind of radio message last heard; a ship heard only through an
+  unusual message stays "not known" until it sends a normal one (105 of
+  15,811 ships in the live trial).
+- **A bad filter in settings.json is ignored at start** (no filter), as for
+  every other setting; a bad one sent by the window is refused with the
+  reason and nothing is saved.
+- **The made-up test fleet's details panel keeps its old type words**: a
+  made-up tug sent as "law enforcement" (type 55) still says "Tug" in its
+  details. Only the test fleet; the filter goes by the number.
+- **Not verified by the engine builder:** nothing was tried live in this
+  step (the contract writer's live trial earlier the same day measured the
+  real feeds); the window's frame times are the window builder's to
+  measure.
+
+## Ship filters: the two halves together (2 December 2026)
+
+The ship filter you asked for ("flag, type, registered in, AIS class") is
+built on both sides and joined. The window's test of it no longer gives any
+answer in the engine's place: every count and fact comes from the engine's
+own made-up fleet. Every test command passes: 1,364 engine tests, 193
+window unit tests, the type check, the build, and 143 window tests.
+
+**Tried in headless Edge**, against the engine of the build copy in a
+scratch data folder (never your folder), at 1920 by 1080 and 1366 by 768:
+
+- **The counts add up, exactly.** With the made-up fleet (3,000 ships), on
+  all four tabs, each row's number was the number of ships the engine had
+  sent with that value, and the rows added up to 3,000: 20 flags; the ten
+  type groups (cargo 1,289, tanker 709, ... not reported 42); registry
+  known for 885 ("Not known" 2,115); class A 2,631, B 288, not known 81.
+- **Each filter alone and together.** Greece and Norway: 332 ships; Tanker:
+  709; Tanker plus one detailed cargo kind (71): 779; Registered in "Not
+  known": 2,115; class B: 288; class B, not Finland, not pleasure craft:
+  104; all four at once: 104. Each time the map showed exactly the ships the
+  engine's own data says pass, and the Ships counter, the Ships switch and
+  "Filtered: 104 of 3,000 ships" said the same.
+- **Hidden ships are gone**: not drawn (pictures
+  `tests\artifacts\filters\trial-fake-*-k-baltic-all.png` and
+  `-l-baltic-only-finland.png`), no hover card and no click on a hidden ship
+  under the pointer (and the same ship took the card again once the filter
+  was cleared), and "in view" counted only shown ships (46 and 39, counted
+  by hand the same).
+- **The search** found SILVER TESTWAVE while hidden and said "hidden by your
+  filter"; choosing it flew there, tracked it and showed it, with "Hidden by
+  your ship filter: shown while you track it." in its details; Esc let it go
+  and it disappeared again.
+- **Remembered**: saved in `settings.json` half a second after the tick;
+  after the engine was stopped and started again the filter was in force at
+  once; "Clear" on the map's line showed every ship and saved `{}` at once.
+  The layers themselves are not remembered (the window starts empty, as
+  before), so after a start the Filter button is greyed until you switch on
+  Ships, but already says "Filter on".
+- **Speed, 23,000 ships** (the 3,000 made-up ones plus 20,000 put into the
+  page), two rounds: the work of each frame, middle value, 2.5 and 2.2 ms
+  with every ship shown, 1.9 and 1.7 ms with a filter keeping 12,178; frames
+  came every 10 ms (the screen's pace) either way. One change of the filter:
+  3.2 ms in the middle of ten, the slowest 4.6 ms (the limit is 10 ms). The
+  window test's own measurement: 2.7 ms (slowest 4.1 ms); work per frame
+  1.9 ms without a filter, 1.7 ms with one. The whole-picture message is
+  about 27% bigger (engine side, above).
+
+**Tried live once** (about 90 seconds; Open Waters and Digitraffic, the world
+and then the Strait of Dover in view; six ships' details opened, 3 s
+apart):
+
+- 10,368 ships held. Every row of every tab equal to the engine's own
+  count. Flag: 144 countries, "Unknown flag" 57. Type "not reported" 419.
+  Class A 9,201, B 647, not known 520.
+- **Registered in: known for 0 ships at first, 1 after six ships' details
+  were opened** (one Greek tanker, registered in Greece). That is how it
+  works: Open Waters gives the registry only in a ship's own record. The tab
+  says so ("Known for 1 of 10,459 ships. Only ships whose details you
+  opened. Never guessed from the flag.").
+- Class B alone: 652 ships, exactly the engine's; class B and the
+  Netherlands: 2.
+- Frames with 10,459 live ships: work per frame 2.0 ms in the middle with
+  all shown, 1.7 ms with only cargo ships and tankers (3,959); frames every
+  10 ms either way.
+- The page asked for nothing outside this PC except the photo of one ship
+  opened (thumb.wikimedia.org, as designed; the test browser blocks it).
+
+**The real application window**, opened once from the build copy with
+made-up data and a scratch data folder, then closed: no page-policy
+violation; F opened the filter, class B kept 288 ships, the note, the
+counters ("288 filtered") and the search's mark were right, a hidden ship
+chosen from the search was shown while tracked, Clear brought all 3,000
+back. Ships, planes, cameras, the weather readout, news, the search, a
+destination click (ping, line, Esc, "Back to the ship"), an alert, the
+markets ribbon, a chart and the credits all still worked. The page
+reported one "name not resolved" error, the same one the previous round's
+opening reported (from the made-up test data, not the filter).
+
+**Limits and what was not verified:**
+
+- **Registered in is nearly always "Not known" in real use**, until you open
+  ships' details (and then only for about half of them). It is never guessed
+  from the flag.
+- **Digitraffic's ships have no AIS class** unless Open Waters hears them
+  too: they count as "Not known".
+- **The panel can cover part of the map**: about half of it at 1000 px wide,
+  and the left end of the news alert banner while both are open.
+- **A frame-time check in the window test** (a filtered frame may cost at
+  most 0.5 ms more than an unfiltered one) could fail now and then on a busy
+  PC for no real reason. It passed every time it ran.
+- **Not tried:** a screen reader; a flag that no country owns in the made-up
+  fleet (only the rule tests and the live run, where 57 ships had one); the
+  real window with the real feeds (the live run was in headless Edge).
+
+## Ship filters: after the two reviews (3 December 2026)
+
+Two reviews looked at the ship filter. What they found, and what was done:
+
+- **Fixed: unticking "Not known" under Registered in could empty the map
+  for good.** Live, at first no ship's registry is known, so that tab holds
+  one box, "Not known". Unticking it used to save "no registry passes": the
+  map went empty, and stayed empty even for a ship whose registry arrived
+  later, after every restart too, until Clear. Now it means "only ships
+  whose registry is known", so a ship joins the map as soon as you open its
+  details and its registry arrives. (Pressing None still means none.)
+- **Changed: what happens to a value never seen before no longer depends on
+  how many boxes are ticked.** Before, unticking 10 of 20 flags let a 21st
+  flag through, and unticking 11 hid it. Now it follows what you did: start
+  from everything and untick, and a newcomer is shown (its box comes
+  ticked); press None and tick, and a newcomer stays hidden (its box
+  unticked). README says so in two sentences.
+- **Fixed: a ship's AIS class could flip between A and B.** Open Waters'
+  long-range message (number 27) was taken as "class A", but small craft
+  send it too. Such a boat would have switched A, B, A and blinked on and
+  off the map with a class filter set. That message now leaves the class as
+  it was (or "not known" if nothing else was heard). Not seen live before
+  the fix; in the live trial after it, no ship switched (below).
+- **Fixed: a tick made just before closing the window could be lost.** The
+  filter is saved half a second after the last tick; if the page goes in
+  that half second, the waiting save is now sent at once as it goes.
+- **Fixed: a news alert banner could cover the "Filtered: ..." line and its
+  Clear** on a narrow map (1000 px wide, or 1366 with a side panel open).
+  The line now moves below the banner while one shows, and back when it
+  goes. (The banner still covers the right end of the sources' own notes
+  where it did before, as written further up.)
+- **Fixed: never more than the engine takes.** A filter list is at most 400
+  entries; when one would be longer, the other kind ("only" or "except")
+  is saved if it fits. Only with more than 800 different values listed
+  (never seen: there are about 250 countries) is the list cut.
+- **The test fleet now has a few small craft with no known flag** (5 in 100
+  of tugs, pilot boats and yachts), so the tests see "Unknown flag". Their
+  details have no "Flag" row.
+- **The test fleet's "Registered in" says "Only ships whose details you
+  opened"** though about 885 of its 3,000 made-up ships have a made-up
+  registry from the start. Only the test fleet; with the real feeds the
+  words are true.
+- **A search speed test failed on a busy PC** (the index of 17,000 objects
+  took 0.61 s once, the limit was 0.5 s; alone it passed every time). It
+  now holds the typical of five builds to half a second and the slowest to
+  one second. Nothing in the filter changed how the index is built.
+
+**Speed, before and after, measured in the page** (headless Edge, 1366 by
+768, the previous version and this one each with its own engine, the same
+20,000 made-up ships sent to the page as one message, three rounds each):
+
+| | before (12 facts a ship) | after (16) |
+|---|---|---|
+| The message | 3.07 MB | 3.50 MB |
+| Reading it | 5.4 to 5.6 ms | 6.2 to 7.0 ms |
+| Taking the ships in | 18.9 to 19.4 ms | 19.7 to 28.4 ms |
+| Work per frame, middle (95 in 100 under) | 1.1, 1.1, 1.9 ms (1.5 to 2.7) | 1.0, 1.0, 1.8 ms (1.5 to 2.7) |
+| The same with a filter keeping two thirds | (no filter) | 0.9, 0.9, 1.4 ms |
+| The page's JavaScript memory for the 20,000 | +2.5 to 2.6 MB | +2.7 to 2.8 MB |
+
+So frames are no slower than before (the rule allows 0.5 ms more), and a
+filter makes them a little cheaper. A change of the filter took 1.9 ms on
+the map side (slowest of ten 3.2 ms), 2.1 ms with everything that listens,
+and 3.3 ms (slowest 4.2 ms) with the panel open and counting; the limit is
+10 ms. The same 20,000 reported again with half of them changing class:
+18.6 ms. These made-up messages are larger than the engine's (their numbers
+are not rounded); the engine's own measurement stands above (+25 bytes a
+ship). The memory figure is the JavaScript heap only: the fleet's number
+arrays and what the graphics card holds are not in it, and were not
+measured.
+
+**Every test command passes on the final code:** 1,365 engine tests, 197
+window unit tests, the type check, the build, and 145 window tests (two
+new: a ship whose class changes and a registry that arrives later; the
+alert banner and the line).
+
+**Tried live once** (about 50 seconds, Open Waters and Digitraffic, headless
+Edge, a scratch data folder, no keys): 9,960 ships held, "Registered in"
+known for 0 of them and the one box "Not known". Unticking it now saved
+"only ships whose registry is known" and emptied the map. Three ships'
+details were opened, 3 s apart; one brought its registry (United Kingdom),
+and once let go that ship was on the map again, alone ("Known for 1 of
+10,344 ships"). Of the 9,825 ships whose class was reported, none switched
+between A and B during the run.
+
+**The real window**, opened once from the build copy with made-up data and
+a scratch data folder: no page-policy violation and no error; class B kept
+288 ships, the line said "Filtered: 288 of 3,000 ships", Clear saved `{}`.
+A tick followed at once by closing the window was found saved after it
+closed. The window took 1.7 s to close, longer than the half-second wait,
+so this does not prove which of the two saves carried it; the window test
+(a tick and a reload at once) is what checks the new save on leaving.
+
+**Not verified:** a screen reader; a real class B boat sending message 27
+(none was singled out live); the real window with the real feeds.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

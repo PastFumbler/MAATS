@@ -9,7 +9,13 @@ KIND_PLANE = 1
 # Positions of the fields inside an ITEM array.
 I_ID, I_KIND, I_LAT, I_LON, I_SPEED, I_COURSE, I_TS = 0, 1, 2, 3, 4, 5, 6
 I_HEADING, I_CLS, I_NAME, I_SIZE, I_ALT = 7, 8, 9, 10, 11   # (alt: planes only, and null if not sent)
-ITEM_LENGTH = 12
+ITEM_LENGTH = 12                # a plane's ITEM
+# A ship's ITEM carries four facts more, for the ship filter (docs/ARCHITECTURE.md,
+# "Ship filters", "The facts"): flag (country name or null), AIS type number
+# (0 = not reported), AIS class ("A", "B" or null), registry (text or null).
+I_FLAG, I_TYPE, I_AIS_CLASS, I_REGISTRY = 12, 13, 14, 15
+SHIP_ITEM_LENGTH = 16
+SHIP_FACTS_EMPTY = (None, 0, None, None)     # positions 12 to 15 when nothing is known
 
 SHIP_CLASSES = ("Other", "Cargo", "Tanker", "Passenger", "Fishing", "Tug or service",
                 "Pleasure", "High-speed")
@@ -32,9 +38,89 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # news_off: news sources switched off. EIA's article feed and GDACS start off (their
 # robots files ask programs to stay away); every other news source starts on.
 # news_alerts: flash a banner when serious news arrives (docs/ARCHITECTURE.md, "Alerts").
+# ship_filter: which ships the map shows ({} = every ship; see "The setting ship_filter").
 DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric", "sound": True,
-                    "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_alerts": True}
+                    "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_alerts": True,
+                    "ship_filter": {}}
 MAP_STYLES = ("ops", "dark", "light")
+
+# ------------------------------------------------------------- ship filter
+# docs/ARCHITECTURE.md, "Ship filters". The ten type groups in the panel's
+# order: (id, words, AIS type numbers). Every number 0 to 99 is in exactly one.
+SHIP_TYPE_GROUPS = (
+    ("cargo", "Cargo", tuple(range(70, 80))),
+    ("tanker", "Tanker", tuple(range(80, 90))),
+    ("passenger", "Passenger", tuple(range(60, 70))),
+    ("fishing", "Fishing", (30,)),
+    ("tug", "Tug or service", (31, 32, 33, 34, 50, 51, 52, 53, 54, 56, 57, 58, 59)),
+    ("pleasure", "Pleasure", (36, 37)),
+    ("highspeed", "High-speed", tuple(range(40, 50))),
+    ("military", "Military or law enforcement", (35, 55)),
+    ("other", "Other", tuple(range(1, 30)) + (38, 39) + tuple(range(90, 100))),
+    ("none", "Not reported", (0,)),
+)
+NO_TYPE_WORDS = "Number not in the AIS list"     # the detailed row of 1 to 19, 38 and 39
+
+SHIP_FILTER_KEYS = ("flag", "type", "registry", "class")
+SHIP_FILTER_MOST = 400          # entries in one list, at most
+SHIP_FILTER_TEXT_MOST = 80      # characters of one flag or registry, at most
+
+
+def ship_types() -> list[dict]:
+    """The type tree of GET /api/state (`ship_types`): each group with its
+    detailed types, one per different wording of the AIS number, in the order
+    of their lowest number. The wordings live in engine/sources/ais.py only."""
+    from .sources import ais          # here, not above: the sources import this module
+    tree = []
+    for group_id, words, numbers in SHIP_TYPE_GROUPS:
+        kinds: dict[str, list[int]] = {}
+        for number in sorted(numbers):
+            if number == 0:
+                label = "Not reported"
+            else:
+                label = ais.ship_type_text(number) or NO_TYPE_WORDS
+            kinds.setdefault(label, []).append(number)
+        tree.append({"id": group_id, "label": words,
+                     "kinds": [{"label": label, "numbers": found} for label, found in kinds.items()]})
+    return tree
+
+
+def _filter_entry_problem(key: str, entry) -> str | None:
+    if key in ("flag", "registry"):
+        if entry is None or (isinstance(entry, str) and 1 <= len(entry) <= SHIP_FILTER_TEXT_MOST):
+            return None
+        return f"ship_filter.{key}: each entry must be null or a text of 1 to {SHIP_FILTER_TEXT_MOST} characters"
+    if key == "type":
+        if isinstance(entry, int) and not isinstance(entry, bool) and 0 <= entry <= 99:
+            return None
+        return "ship_filter.type: each entry must be a whole number from 0 to 99"
+    if entry in ("A", "B") or entry is None:
+        return None
+    return 'ship_filter.class: each entry must be "A", "B" or null'
+
+
+def ship_filter_problem(value) -> str | None:
+    """Why a `ship_filter` setting cannot be accepted, or None if it can.
+    Shape: {"flag"|"type"|"registry"|"class": {"only": [...]} or {"except": [...]}}."""
+    if not isinstance(value, dict):
+        return "ship_filter must be an object"
+    for key, choice in value.items():
+        if key not in SHIP_FILTER_KEYS:
+            return f"ship_filter: unknown choice {str(key)[:40]!r} (flag, type, registry or class)"
+        if not isinstance(choice, dict) or len(choice) != 1 or next(iter(choice)) not in ("only", "except"):
+            return f'ship_filter.{key} must be {{"only": [...]}} or {{"except": [...]}}'
+        entries = next(iter(choice.values()))
+        if not isinstance(entries, list):
+            return f"ship_filter.{key} must hold a list"
+        if len(entries) > SHIP_FILTER_MOST:
+            return f"ship_filter.{key} lists more than {SHIP_FILTER_MOST} entries"
+        for entry in entries:
+            problem = _filter_entry_problem(key, entry)
+            if problem:
+                return problem
+        if len(set(entries)) != len(entries):
+            return f"ship_filter.{key} lists an entry twice"
+    return None
 
 # News (docs/ARCHITECTURE.md, "News"). The tags and their order are in
 # engine/news/model.py (TAGS); a PIN is [id, lat, lon, severity, kind, title];

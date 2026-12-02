@@ -7,6 +7,8 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 
 import { bus } from "./bus";
 import { engineNow } from "./clock";
+import { compileFilter, passes } from "./filterlogic";
+import type { Judge } from "./filterlogic";
 import { labelLayer, LABELS_FROM_ZOOM, selectionWarmUpLayers, StoreLayers, uncrowded, warmUpLayers } from "./layers";
 import type { LabelRow } from "./layers";
 import { isLight, viewBox } from "./map";
@@ -14,7 +16,7 @@ import type { FleetSink } from "./net";
 import { INK_ON_DARK, INK_ON_LIGHT } from "./palette";
 import type { Ink } from "./palette";
 import { I, KIND_PLANE, KIND_SHIP } from "./protocol";
-import type { Item, Layers } from "./protocol";
+import type { Item, Layers, ShipFilter } from "./protocol";
 import { mapScale } from "./scale";
 import { ringLayer, Selection } from "./selection";
 import { drawShapes } from "./shapes";
@@ -112,6 +114,19 @@ export class Fleet implements FleetSink {
   private newsQuietUntil = -Infinity;
   /** Goes up with every "search:go": a flight overtaken by a newer choice selects nothing. */
   private goTurn = 0;
+  /**
+   * The ship filter in force, made ready for judging (docs/ARCHITECTURE.md,
+   * "Ship filters"). A ship is judged when a report of it arrives, and the
+   * whole fleet once when the filter changes; a frame never judges anything.
+   */
+  private judge: Judge = compileFilter({});
+  /** The filter panel is open: the values of the ships held are counted for it. */
+  private filterPanelOpen = false;
+  /** What the panel was last told about: the store's facts version and the number shown. */
+  private filterCountsVersion = -1;
+  private filterCountsShown = -1;
+  /** How long the last change of the filter took on this side, in milliseconds (for tests). */
+  private filterChangeMs = 0;
 
   constructor(private readonly map: MapLibreMap) {
     const shapes = drawShapes();
@@ -146,6 +161,13 @@ export class Fleet implements FleetSink {
     bus.on("fleet:select", (selection) => this.select(selection?.id ?? null));
     bus.on("search:go", (go) => void this.goTo(go));
     bus.on("state", (state) => this.setEnabled(state.layers));
+    bus.on("ship-filter:set", (filter) => this.setFilter(filter));
+    bus.on("ship-filter:panel", ({ open }) => {
+      this.filterPanelOpen = open;
+      if (open) this.announceFilterCounts(true);
+    });
+    const filter = bus.latest("ship-filter:set");
+    if (filter) this.judge = compileFilter(filter);
     // Dragging the map away lets go of the followed object; it stays selected.
     map.on("dragstart", (event) => { if (event.originalEvent) this.selection.following = false; });
     // The camera is left alone while the user zooms, or it would cut the zoom short.
@@ -179,14 +201,21 @@ export class Fleet implements FleetSink {
       const plane = item[I.kind] === KIND_PLANE;
       if (!(plane ? this.enabled.planes : this.enabled.ships)) continue;
       const store = plane ? this.planes : this.ships;
-      if (store.slotOf(item[I.id]) === undefined) arrived.push(item);
-      store.apply(item, now);
-      if (item[I.id] === this.selection.id) this.selection.addReport(item);
+      const id = item[I.id];
+      if (store.slotOf(id) === undefined) arrived.push(item);
+      let slot = store.apply(item, now);
+      // The one judging a report gets: a ship the filter holds back leaves the shown slots.
+      if (!plane && this.judge.active) slot = store.setShown(slot, this.keepsShip(slot));
+      if (id === this.selection.id) this.selection.addReport(item);
       // The pointer may rest on one object for a long time: its card shows the new report.
-      if (item[I.id] === this.hovered) this.announceHover(item);
+      if (id === this.hovered) {
+        if (slot < store.shown) this.announceHover(item);
+        else this.clearHover();
+      }
     }
     if (arrived.length <= NEWS_BATCH_AT_MOST) {
-      for (const item of arrived) this.announceNews(item, "appeared");
+      // A ship the filter holds back is never news.
+      for (const item of arrived) if (this.isDrawn(item[I.id])) this.announceNews(item, "appeared");
     } else {
       this.newsQuietUntil = performance.now() + NEWS_QUIET_AFTER_FILL_MS;
     }
@@ -197,8 +226,9 @@ export class Fleet implements FleetSink {
     for (const id of ids) {
       const item = this.itemOf(id);
       if (item === null) continue;
+      const drawn = this.isDrawn(id);
       (item[I.kind] === KIND_PLANE ? this.planes : this.ships).remove(id);
-      if (ids.length <= NEWS_BATCH_AT_MOST) this.announceNews(item, "left");
+      if (ids.length <= NEWS_BATCH_AT_MOST && drawn) this.announceNews(item, "left");
       if (id === this.hovered) this.clearHover();
       // What is tracked stays selected, so that the details panel can say
       // that it left instead of vanishing; only the camera lets go.
@@ -214,9 +244,22 @@ export class Fleet implements FleetSink {
 
   // For tests and the console (window.__maats.fleet).
 
-  /** How many ships and planes are known. */
+  /** How many ships and planes are known (held, whatever the ship filter says). */
   size(): { ships: number; planes: number } {
     return { ships: this.ships.count, planes: this.planes.count };
+  }
+
+  /**
+   * The ship filter as the map applies it: ships held, ships that pass (the
+   * tracked one not counted when only its tracking shows it), whether an
+   * object is drawn on the map right now, and how long the last change of the
+   * filter took on the map side, in milliseconds.
+   */
+  filtered(): { held: number; shown: number; isShown: (id: string) => boolean; changeMs: number } {
+    return {
+      held: this.ships.count, shown: this.passingShips(), isShown: (id) => this.isDrawn(id),
+      changeMs: this.filterChangeMs,
+    };
   }
 
   /** Where an object is drawn right now, as [lon, lat]; null if it is not known. */
@@ -276,6 +319,59 @@ export class Fleet implements FleetSink {
     return null;
   }
 
+  /** Whether an object is drawn (held, and among the shown slots). */
+  private isDrawn(id: string): boolean {
+    const found = this.find(id);
+    return found !== null && found.slot < found.store.shown;
+  }
+
+  /** Whether the ship in a slot passes the filter. */
+  private passesShip(slot: number): boolean {
+    const ships = this.ships;
+    return passes(this.judge, ships.flagAt(slot), ships.cols.type[slot]!, ships.aisClassAt(slot), ships.registryAt(slot));
+  }
+
+  /** Whether the ship in a slot is drawn: it passes, or it is the one tracked. */
+  private readonly keepsShip = (slot: number): boolean =>
+    this.passesShip(slot) || this.ships.idAt(slot) === this.selection.id;
+
+  /** The tracked ship while only its tracking shows it (the filter would hide it), else null. */
+  private hiddenTracked(): { id: string; slot: number } | null {
+    const id = this.selection.id;
+    if (id === null || !this.judge.active) return null;
+    const slot = this.ships.slotOf(id);
+    return slot === undefined || this.passesShip(slot) ? null : { id, slot };
+  }
+
+  /** The ships that pass the filter: the shown ones, less a tracked one the filter would hide. */
+  private passingShips(): number {
+    const hidden = this.hiddenTracked();
+    return this.ships.shown - (hidden !== null && hidden.slot < this.ships.shown ? 1 : 0);
+  }
+
+  /**
+   * A new filter: the whole fleet is judged once. Hidden ships are not moved
+   * every frame, so the shown ones are then brought to where they are now
+   * (for the counts in view sent at once).
+   */
+  private setFilter(filter: ShipFilter): void {
+    const started = performance.now();
+    this.judge = compileFilter(filter);
+    this.ships.partition(this.keepsShip);
+    this.ships.advance(engineNow(), 0, this.ships.shown);
+    if (this.hovered !== null && !this.isDrawn(this.hovered)) this.clearHover();
+    this.filterChangeMs = performance.now() - started;
+    this.announceCounts(performance.now());
+    if (this.filterPanelOpen) this.announceFilterCounts(true);
+  }
+
+  /** One ship judged again (it is tracked, or no longer). */
+  private rejudge(id: string | null): void {
+    const slot = id === null ? undefined : this.ships.slotOf(id);
+    if (slot === undefined) return;
+    if (this.ships.setShown(slot, this.keepsShip(slot)) >= this.ships.shown && id === this.hovered) this.clearHover();
+  }
+
   private setEnabled(layers: Layers): void {
     if ((layers.ships && !this.enabled.ships) || (layers.planes && !this.enabled.planes)) {
       this.newsQuietUntil = performance.now() + NEWS_QUIET_AFTER_FILL_MS;
@@ -303,8 +399,16 @@ export class Fleet implements FleetSink {
   }
 
   private select(id: string | null): void {
+    const before = this.selection.id;
     if (id === null) this.selection.clear();
     else this.selection.select(id, this.itemOf(id) ?? undefined);
+    if (before === this.selection.id) return;
+    // A tracked ship is always shown; let go, the filter decides again.
+    if (this.judge.active) {
+      this.rejudge(before);
+      this.rejudge(this.selection.id);
+    }
+    this.announceCounts(performance.now());
   }
 
   /**
@@ -347,7 +451,7 @@ export class Fleet implements FleetSink {
 
   private idOf(info: PickingInfo): string | null {
     const store = info.layer ? this.storeOfLayer.get(info.layer.id) : undefined;
-    return store && info.index >= 0 && info.index < store.count ? store.idAt(info.index) : null;
+    return store && info.index >= 0 && info.index < store.shown ? store.idAt(info.index) : null;
   }
 
   private onHover(info: PickingInfo): void {
@@ -415,13 +519,14 @@ export class Fleet implements FleetSink {
       under.push(...layers);
       if (layers.length || underlay.aboveAlways) above.push(...(underlay.above?.(zoom, scale, ink, this.frame) ?? []));
     }
-    const noFleet = this.ships.count + this.planes.count === 0;
+    const noFleet = this.ships.shown + this.planes.shown === 0;
     const empty = noFleet && under.length === 0 && above.length === 0;
     // Nothing to draw and nothing drawn: an idle window costs nothing.
     if (empty && !this.showing) return;
 
     const now = engineNow();
-    for (const store of this.stores) store.advance(now);
+    // Only what is drawn moves each frame; a hidden ship is moved when it is asked for.
+    for (const store of this.stores) store.advance(now, 0, store.shown);
 
     const selected = this.selection.id === null ? null : this.find(this.selection.id);
     if (selected && this.selection.following && !this.userZooming) {
@@ -471,11 +576,51 @@ export class Fleet implements FleetSink {
   private announceCounts(time: number): void {
     this.countsAt = time;
     const box = viewBox(this.map);
+    const hidden = this.hiddenTracked();
+    // The tracked ship the filter would hide is drawn, but not counted.
+    const hiddenInView = hidden !== null && hidden.slot < this.ships.shown && this.ships.inBox(hidden.slot, box) ? 1 : 0;
     bus.emit("fleet:counts", {
-      ships: this.ships.count,
+      ships: this.passingShips(),
       planes: this.planes.count,
-      shipsInView: this.ships.countInView(box),
+      shipsInView: this.ships.countInView(box) - hiddenInView,
       planesInView: this.planes.countInView(box),
+      shipsHeld: this.ships.count,
+      hiddenTracked: hidden?.id ?? null,
+    });
+    if (this.filterPanelOpen) this.announceFilterCounts(false);
+  }
+
+  /**
+   * For the filter panel: how many ships held have each value of each choice,
+   * every ship held counted. One pass over the ships, only while the panel is
+   * open and only when something changed (at most once a second, with the counts).
+   */
+  private announceFilterCounts(always: boolean): void {
+    const ships = this.ships;
+    const shown = this.passingShips();
+    if (!always && ships.factsVersion === this.filterCountsVersion && shown === this.filterCountsShown) return;
+    this.filterCountsVersion = ships.factsVersion;
+    this.filterCountsShown = shown;
+    const flags = new Map<string | null, number>();
+    const registries = new Map<string | null, number>();
+    const types = new Uint32Array(100);
+    const classes = [0, 0, 0];
+    const { type, aisClass } = ships.cols;
+    for (let slot = 0; slot < ships.count; slot++) {
+      const flag = ships.flagAt(slot);
+      flags.set(flag, (flags.get(flag) ?? 0) + 1);
+      const registry = ships.registryAt(slot);
+      registries.set(registry, (registries.get(registry) ?? 0) + 1);
+      types[type[slot]!]!++;
+      classes[aisClass[slot]!]!++;
+    }
+    const typeCounts: [number, number][] = [];
+    types.forEach((n, number) => { if (n > 0) typeCounts.push([number, n]); });
+    bus.emit("ship-filter:counts", {
+      held: ships.count, shown,
+      flag: [...flags], type: typeCounts,
+      ais_class: [["A", classes[1]!], ["B", classes[2]!], [null, classes[0]!]],
+      registry: [...registries],
     });
   }
 }
