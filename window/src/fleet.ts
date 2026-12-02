@@ -66,6 +66,12 @@ export interface Underlay {
   layers(zoom: number, scale: number, ink: Ink, frame: number): Layer[];
   /** What it wants drawn ABOVE the ships and planes (what the user chose); never pointed at. */
   above?(zoom: number, scale: number, ink: Ink, frame: number): Layer[];
+  /**
+   * True: above() is asked every frame, even when layers() gave nothing (a
+   * layer that draws only above, such as the place on show). Otherwise
+   * above() is asked only while layers() has something.
+   */
+  readonly aboveAlways?: boolean;
   /** True for the id of a layer of its own that can be pointed at. */
   owns(layerId: string): boolean;
   /** The pointer is over one of its objects (x, y in page pixels), or null: it has left. */
@@ -236,6 +242,20 @@ export class Fleet implements FleetSink {
     return this.selection.following;
   }
 
+  /**
+   * The camera stops following the selected object, which stays selected
+   * (its ring, trail and details stay), exactly as a drag of the map does.
+   * For places.ts, which flies the map to a place.
+   */
+  letGo(): void {
+    this.selection.following = false;
+  }
+
+  /** The camera follows the selected object again, if there is one. */
+  followAgain(): void {
+    if (this.selection.id !== null) this.selection.following = true;
+  }
+
   /** False while arrivals and departures are not announced because the picture is filling in. */
   get newsOpen(): boolean {
     return performance.now() >= this.newsQuietUntil;
@@ -393,10 +413,10 @@ export class Fleet implements FleetSink {
     for (const underlay of this.underlays) {
       const layers = underlay.layers(zoom, scale, ink, this.frame);
       under.push(...layers);
-      if (layers.length) above.push(...(underlay.above?.(zoom, scale, ink, this.frame) ?? []));
+      if (layers.length || underlay.aboveAlways) above.push(...(underlay.above?.(zoom, scale, ink, this.frame) ?? []));
     }
     const noFleet = this.ships.count + this.planes.count === 0;
-    const empty = noFleet && under.length === 0;
+    const empty = noFleet && under.length === 0 && above.length === 0;
     // Nothing to draw and nothing drawn: an idle window costs nothing.
     if (empty && !this.showing) return;
 
@@ -413,7 +433,6 @@ export class Fleet implements FleetSink {
     const layers: Layer[] = [...this.warmUp, ...under];
     if (selected) layers.push(...this.selection.layers(selected.store, selected.slot, this.frame, ink, scale));
     for (const drawn of this.drawn) layers.push(...drawn.layers(zoom, scale));
-    layers.push(...above);
     // A ring round what the pointer is on, so that the card clearly belongs to something.
     const hovered = this.hovered === null || this.hovered === this.selection.id ? null : this.find(this.hovered);
     if (hovered) {
@@ -424,6 +443,8 @@ export class Fleet implements FleetSink {
     if (zoom >= LABELS_FROM_ZOOM && !noFleet) {
       layers.push(labelLayer(this.labelRows(time, scale), this.frame, ink, scale));
     }
+    // What the user chose lies above everything, the ships' names included (a place's words must not be written over).
+    layers.push(...above);
     this.overlay.setProps({ layers });
     this.showing = !empty;
     this.checkHover(time);

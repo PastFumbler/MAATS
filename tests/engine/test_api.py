@@ -41,6 +41,7 @@ async def test_state_shape_with_no_source(start):
         "sources": [],
         "packs": [],
         "settings": ALL_SETTINGS,
+        "places": {"lists": "none", "built": None, "partial": False, "credits": []},   # nothing downloaded
     }
 
 
@@ -193,14 +194,24 @@ async def test_object_detail(start):
 
     for item, wanted, source in (
             (moving_ship, ["Type", "Flag", "MMSI", "Call sign", "Length and beam", "Draught",
-                           "Destination", "Status", "Speed", "Course", "Heading"], "Test ships"),
+                           "Status", "Speed", "Course", "Heading"], "Test ships"),
             (plane, ["Callsign", "Registration", "Type", "Operator", "Origin", "Destination",
                      "Altitude", "Ground speed", "Vertical rate", "Squawk"], "Test planes")):
         reply = await client.get(f"/api/object/{item[0]}")
         assert reply.status == 200
         detail = await reply.json()
         assert set(detail) == {"id", "kind", "cls", "name", "fields", "lat", "lon", "speed_kn",
-                               "course", "ts", "source", "trail", "cameras_near"}
+                               "course", "ts", "source", "trail", "cameras_near", "destination"}
+        # A ship's destination, read beside its plain row (about one ship in
+        # five has none); a plane's is not read in this round.
+        rows = dict(detail["fields"])
+        if item is plane:
+            assert detail["destination"] is None and rows["Destination"]
+        elif "Destination" in rows:
+            assert detail["destination"]["raw"] == rows["Destination"]
+            assert detail["destination"]["lists"] == "fake"
+        else:
+            assert detail["destination"] is None
         assert detail["cameras_near"] == []        # the Cameras layer is off
         assert detail["id"] == item[0] and detail["kind"] == item[1] and detail["cls"] == item[8]
         assert detail["name"] == item[9] and detail["source"] == source
@@ -255,3 +266,79 @@ async def test_settings_merge_persist_and_reject(start, home):
     again = await start()
     state = await (await again.get("/api/state")).json()
     assert state["settings"] == {**ALL_SETTINGS, "map_style": "dark", "sound": False}
+
+
+# ------------------------------------------------- places and destinations
+
+
+async def test_state_names_the_made_up_place_list(start):
+    client = await start(source="fake")
+    state = await (await client.get("/api/state")).json()
+    assert state["places"] == {"lists": "fake", "built": None, "partial": False, "credits": [
+        {"id": "fake-places", "credit": "", "credit_detail": "", "link": "", "licence": None}]}
+
+
+async def test_state_names_a_downloaded_place_list(start, home):
+    from test_placedb import make_file
+    make_file(home / "places" / "places.sqlite", sources=("geonames", "wikidata", "naturalearth"))
+    client = await start()
+    state = await (await client.get("/api/state")).json()
+    places = state["places"]
+    assert places["lists"] == "full" and places["built"] == "2026-12-02T14:03:00Z"
+    assert [credit["id"] for credit in places["credits"]] == ["geonames", "wikidata", "naturalearth"]
+    geonames = places["credits"][0]
+    assert geonames["credit"] == "GeoNames" and geonames["licence"] == "CC BY 4.0"
+    assert geonames["link"] == "https://www.geonames.org/" and "GeoNames" in geonames["credit_detail"]
+    # The engine lets go of the file when it stops.
+    await client.close()
+    assert client.engine.places is None
+
+
+async def test_the_fixed_ships_say_where_they_are_going(start):
+    client = await start(source="fake")
+    ws = await open_ws(client)
+    await client.post("/api/layers", json={"ships": True})
+    await next_message(ws, "upd")
+    answers = {}
+    for mmsi in ("200000001", "200000002", "200000003", "200000004"):
+        reply = await client.get(f"/api/object/s:{mmsi}")
+        assert reply.status == 200
+        answers[mmsi] = await reply.json()
+    await ws.close()
+
+    silver = answers["200000001"]["destination"]
+    assert silver["raw"] == "ESTRO" and silver["lists"] == "fake" and silver["from"] is None
+    assert (silver["to"]["label"], silver["to"]["conf"]) == ("Estro, Spain", "probably")
+    assert 1070 < silver["km"] < 1080
+    tester = answers["200000002"]["destination"]["to"]
+    assert (tester["label"], tester["conf"]) == ("SGQSM - Port Sandmere, Singapore", "sure")
+    pilot = answers["200000003"]
+    assert ["Destination", "FI QHV > FI QKO"] in pilot["fields"]       # the plain row stays as it was
+    destination = pilot["destination"]
+    assert destination["to"]["label"] == "FIQKO - Koskela, Finland"
+    assert destination["from"]["label"] == "FIQHV - Harjuvik, Finland"
+    assert 110 < destination["km"] < 120 and destination["hours"] is None   # moored
+    eclair = answers["200000004"]["destination"]
+    assert eclair["raw"] == "FOR ORDERS" and eclair["to"]["conf"] is None and eclair["km"] is None
+
+
+async def test_a_plane_has_no_destination_reading(start):
+    client = await start(source="fake")
+    ws = await open_ws(client)
+    await client.post("/api/layers", json={"planes": True})
+    plane = (await next_message(ws, "upd"))["items"][0]
+    detail = await (await client.get(f"/api/object/{plane[0]}")).json()
+    await ws.close()
+    assert detail["destination"] is None
+    assert any(label == "Destination" for label, _ in detail["fields"])
+
+
+async def test_a_two_way_destination_is_read_with_the_ships_course(start):
+    # (Added by the fixer.) The engine hands the reader the ship's course: a
+    # made-up ferry between Harjuvik and Old Test Harbour, heading south.
+    client = await start(source="fake")
+    item = ["s:299999999", 0, 59.8, 24.85, 12.0, 185.0, 0, 185, 70, "TEST FERRY", 120, None]
+    answer = client.engine._destination(item, [["Destination", "EEQOT<>FIQHV"]])
+    assert answer["two_way"] == "course" and answer["to"]["code"] == "EEQOT" and answer["from"]["code"] == "FIQHV"
+    item[5] = 5.0                                                        # heading north
+    assert client.engine._destination(item, [["Destination", "EEQOT<>FIQHV"]])["to"]["code"] == "FIQHV"

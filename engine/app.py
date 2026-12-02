@@ -29,6 +29,7 @@ from .cameras.fake import FakeCameras
 from .cameras.links import why_not
 from .cameras.sources import windy
 from .config import WINDOW_DIST, Settings, data_home
+from .destination import DestinationReader
 from .keys import Keys, load_keys
 from .markets import RANGES as MARKET_RANGES, make_markets
 from .markets.base import BY_ID as MARKET_FIGURES
@@ -38,9 +39,10 @@ from .news.fake import TEST_KINDS as NEWS_TEST_KINDS
 from .news.model import ID_PATTERN as NEWS_ID, TAG_IDS as NEWS_TAGS
 from .packs import file_response, list_packs
 from .photos import NOT_FOUND, make_photos
+from .placedb import none_state as no_places, open_places
 from .policy import page_policy
 from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_KIND, I_LAT, I_LON, I_NAME, I_SPEED,
-                       I_TS, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
+                       I_TS, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
                        PROTOCOL_VERSION)
 from .search import LIMIT_DEFAULT, LIMIT_MAX, Q_MAX, Search
 from .sources import make_sources
@@ -118,6 +120,11 @@ class Engine:
         self.weather.on_change = self._weather_changed
         # One photo of a ship or plane, looked for when its details panel opens.
         self.photos = make_photos(source)
+        # The place lists on this PC (docs/ARCHITECTURE.md, "Places and ship
+        # destinations"): opened once, read-only, kept open; the made-up
+        # list with --source fake. None without a download. Never online.
+        self.places = open_places(home, source)
+        self.destinations = DestinationReader(self.places)
         # News that affects cargo: held in memory only, asked for only while its layer is on.
         self.news = make_news(source, switched_off=self.settings.values["news_off"])
         self.news.on_change = self._news_changed
@@ -203,6 +210,10 @@ class Engine:
         await self.markets.history.stop()
         await self.photos.stop()
         await self.search.close()
+        if self.places is not None:
+            self.places.close()
+            self.places = None
+            self.destinations = DestinationReader(None)
         tasks = list(self._tasks) + list(self._describing.values())
         for task in tasks:
             task.cancel()
@@ -303,6 +314,7 @@ class Engine:
         return self._reply({
             "version": __version__, **self._status(),
             "packs": list_packs(self.packs_dir), "settings": dict(self.settings.values),
+            "places": self.places.state() if self.places is not None else no_places(),
         })
 
     async def _json_object(self, request: web.Request) -> dict:
@@ -416,7 +428,21 @@ class Engine:
             "lat": item[I_LAT], "lon": item[I_LON], "speed_kn": item[I_SPEED],
             "course": item[I_COURSE], "ts": item[I_TS],
             "source": ", ".join(told_by), "trail": trail, "cameras_near": near,
+            "destination": self._destination(item, fields),
         })
+
+    def _destination(self, item: list, fields: list) -> dict | None:
+        """Where a ship says it is going, read (docs/ARCHITECTURE.md, "Places
+        and ship destinations"); None for a plane or a ship that says nothing.
+        Read from the lists on this PC only: nothing is asked online."""
+        raw = next((value for label, value in fields if label == "Destination"), None)
+        if item[I_KIND] != KIND_SHIP or not isinstance(raw, str) or not raw:
+            return None
+        try:
+            return self.destinations.read(raw, item[I_LAT], item[I_LON], item[I_SPEED], item[I_COURSE])
+        except Exception:  # a broken place file must not cost the panel its other rows
+            log.exception("could not read the destination %r", raw)
+            return None
 
     async def _describe_once(self, owner, object_id: str) -> tuple[list, list[str]]:
         """_describe, shared: whoever asks about an object while it is being

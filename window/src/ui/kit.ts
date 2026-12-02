@@ -56,7 +56,7 @@ function outsideLink(address: string, words: string): HTMLAnchorElement {
  * A link says only whose site it is ("commons.wikimedia.org"): the row's label
  * says what it is, and a full address would fill four lines of a narrow panel.
  */
-function valueCell(value: string): HTMLElement {
+export function valueCell(value: string): HTMLElement {
   if (!/^https:\/\/\S+$/.test(value)) return el("dd", "", value);
   const cell = el("dd");
   cell.append(outsideLink(value, readable(value).split("/")[0]!));

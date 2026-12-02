@@ -7,9 +7,9 @@
 // it is https.
 
 import { creditedNews, isHttps } from "./newslogic";
-import type { SourceStatus, State } from "./protocol";
+import type { PlaceCredit, Places, SourceStatus, State } from "./protocol";
 
-export const CREDIT_GROUPS = ["map", "ships", "planes", "cameras", "weather", "photos", "news", "markets"] as const;
+export const CREDIT_GROUPS = ["map", "ships", "planes", "cameras", "weather", "photos", "news", "markets", "places"] as const;
 export type CreditGroupName = typeof CREDIT_GROUPS[number];
 
 export function isCreditGroup(name: unknown): name is CreditGroupName {
@@ -18,7 +18,7 @@ export function isCreditGroup(name: unknown): name is CreditGroupName {
 
 const HEADINGS: Record<CreditGroupName, string> = {
   map: "Map", ships: "Ships", planes: "Planes", cameras: "Cameras", weather: "Weather", photos: "Photos",
-  news: "News", markets: "Markets",
+  news: "News", markets: "Markets", places: "Places",
 };
 
 /** One credit: whose it is, what its terms ask to be said, and where they are written. */
@@ -104,7 +104,8 @@ const full = (source: SourceStatus): CreditLine | null =>
   (source.credit ? lineOf(source, source.credit_detail || source.credit) : null);
 
 export interface CreditsInput {
-  state: Pick<State, "layers" | "sources">;
+  /** `places` (the place lists that read the ships' destinations) is optional: an older engine does not send it. */
+  state: Pick<State, "layers" | "sources"> & { places?: Places | null };
   /** The ids of the camera sources whose cameras are on the map now. */
   camerasInView: readonly string[];
   photo: PhotoShown | null;
@@ -177,7 +178,34 @@ export function creditGroups({ state, camerasInView, photo }: CreditsInput): Cre
   }
 
   if (layers.markets) add("markets", rowsOf(used("markets"), full));
+  // The place lists read the ships' destinations: credited while the Ships layer is on.
+  if (layers.ships) add("places", placeRows(state.places));
   return groups;
+}
+
+/** A credit of the place lists, as one line: its full words, its licence, its link. */
+function placeLine(credit: PlaceCredit): CreditLine | null {
+  const words = credit.credit_detail || credit.credit;
+  if (typeof words !== "string" || !words) return null;
+  const link = isHttps(credit.link) ? credit.link : null;
+  const line: CreditLine = { source: String(credit.id), words, link, linkWords: link ? siteWords(link) : "" };
+  if (typeof credit.licence === "string" && credit.licence) line.licence = credit.licence;
+  return line;
+}
+
+/** The lines of the Places group: none without lists, one "Test data" line for the made-up list. */
+export function placeRows(places: Places | null | undefined): CreditLine[] {
+  if (!places || typeof places !== "object" || !Array.isArray(places.credits)) return [];
+  if (places.lists === "fake") {
+    const fake = places.credits.find((credit) => typeof credit?.id === "string" && credit.id.startsWith("fake"));
+    return [{ source: fake?.id ?? "fake-places", words: TEST_DATA_WORDS, link: null, linkWords: "" }];
+  }
+  if (places.lists !== "full") return [];
+  return places.credits.flatMap((credit) => {
+    if (typeof credit !== "object" || credit === null || typeof credit.id !== "string") return [];
+    const line = placeLine(credit);
+    return line ? [line] : [];
+  });
 }
 
 /**

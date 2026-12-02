@@ -39,6 +39,9 @@ engine/                 Python package
   policy.py             the page's Content-Security-Policy, built in one place
   weather.py            the weather readout: Open-Meteo, averaged over the view
   photos.py             one photo of a ship or plane for the details panel (see "Photos")
+  placedb.py            the place lists on this PC (places.sqlite), opened once, read-only;
+                        the made-up list for --source fake (see "Places and ship destinations")
+  destination.py        reads a ship's destination text into a place (same section); never online
   news/                 the news that affects cargo (see "News"): store.py (the list in
                         memory), fetch.py (the one polite queue), feeds.py (RSS and Atom),
                         topics.py (tags), places.py (the headline matcher), sources/*.py
@@ -61,7 +64,9 @@ engine/                 Python package
   data/                 small reference tables: mid.json (MMSI country numbers),
                         plane_types.txt (aircraft type -> class and wingspan),
                         places.json (ports, straits, canals, seas and cargo airports
-                        for placing news headlines; written by hand, ours)
+                        for placing news headlines; written by hand, ours),
+                        shorthand.json (crews' shorthands for port codes, ours),
+                        fake_places.json (the made-up place list of --source fake)
   cameras/              the cameras (see "Cameras"; its README.md lists every source)
     store.py            every camera known, found by box, by id and by nearness
     base.py, model.py   what a source is (CameraSource, ViewSource) and what a camera is
@@ -86,10 +91,14 @@ window/                 the page shown in the window
   src/marketlogic.ts    the plain reckoning of the markets ribbon (checking a figure, its
                         words, whether the ticker runs), tested without a browser
   src/creditlogic.ts    what the credits panel lists, group by group, tested without a browser
+  src/placelogic.ts     the plain rules of a ship's destination (checking it, its words, the
+                        line's words, whether ship and place fit), tested without a browser
+  src/places.ts         the shared map action "place:show": flight, ping, name and dashed line
   src/ui/*.ts           toolbars, strips, hover card, details panel (ui/camerapanel.ts is
                         its camera form), the weather readout (ui/weather.ts), the ribbon
                         of market figures (ui/ribbon.ts), the credits panel (ui/creditspanel.ts)
 tools/get_pack.py       downloads a map pack and the fonts/symbols into the data folder
+tools/get_places.py     downloads the free place lists once and builds places/places.sqlite
 tests/engine/           pytest
 tests/window/           Playwright (Node) against a headless Edge and the fake source:
                         e2e.test.mjs (the normal use), edge.test.mjs (what goes wrong or
@@ -98,6 +107,8 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         details panel, against the engine's own made-up photos),
                         news.test.mjs (the news), markets.test.mjs (the ribbon of market
                         figures and the credits panel, against the engine's own made-up figures),
+                        destinations.test.mjs (a ship's destination row and click, against the
+                        engine's own made-up destinations and made-up place list),
                         showcase.mjs and real-window.mjs
                         (pictures, not verdicts),
                         live-window.mjs (pictures of the real window with the REAL feeds;
@@ -116,6 +127,9 @@ packs/<id>.pmtiles      map packs
 packs/assets/fonts/{fontstack}/{range}.pbf
 packs/assets/sprites/v4/{light,dark}{,@2x}.{json,png}
 bin/pmtiles.exe         the extraction tool, fetched by tools/get_pack.py
+places/raw/<source>/<file>  the place lists as downloaded by tools/get_places.py
+places/places.sqlite    the one place file the engine reads (see "Places and ship destinations")
+markets/history/        the market charts' past prices (see "History and the chart")
 ```
 
 ## Starting
@@ -135,6 +149,14 @@ whatever the source: a feed makes its first connection when its layer is
 switched on and closes every connection when it is switched off. One more
 thing is asked only when the user asks: opening the details of a ship or
 plane looks for one photo of it (see "Photos").
+
+AMENDED, on purpose (2 December 2026, "Places and ship destinations"): a
+DOWNLOAD THE USER STARTS is also allowed. Today that is
+`tools/get_places.py`, run by hand, which fetches the free place lists
+once into the data folder (a later Download button will run the same
+steps, and only when pressed). Nothing else changes: the engine itself
+never downloads the lists, never asks a place service, and reads a ship's
+destination only from the file on this PC.
 
 ## Safety of the local server
 
@@ -3100,6 +3122,807 @@ News is switched on, d1 is at the ship from the first message (`rev` 1).
 |---|---|
 | Engine | `engine/news/sinking.py` (new: the words, the ship names in a headline), `engine/news/topics.py`, `engine/news/model.py` (the tag, the fields, `ping`, `SINK`), `engine/news/store.py` (placement and its upkeep against the world, `sinkings`, `tag=sinking`), `engine/news/places.py` (telling an approximate area from a place), `engine/news/fake.py` (d1 to d5), `engine/app.py` (the store is handed the world); tests `tests/engine/test_sinking.py` (new: the words with the headlines above and more, made up, both ways; ship names; the placement order with a made-up world), and the counts in `tests/engine/test_news_api.py` |
 | Window | `src/news.ts` (the marker layer, `sinkings()`), `src/newslogic.ts` and its test (the tag, the placement words, `topRows`, `cleanSinkings`, the marker spots), `src/palette.ts`, `src/protocol.ts`, `src/ui/newspanel.ts`, `src/ui/hovercard.ts`, `window/index.html` (`#i-sinking`, `#newsitem-ship`), `window/styles.css`; tests: the sinking parts of `tests/window/alerts.test.mjs` and the counts in `tests/window/news.test.mjs` |
+
+## Places and ship destinations
+
+A ship's Destination row says where the ship is going in words a person
+reads ("FIQKO - Koskela, Finland", "probably Estro, Spain") instead of only
+the text the crew typed, and a click on it shows that place on the map.
+The place names come from free lists that the user downloads once with a
+tool. This section is the contract the engine side and the window side are
+built against at the same time; where it and an older table above disagree
+(routes, shapes, bus events, element ids, the order of Esc, the credits
+panel's groups, the folders), this section is right. Every code, name and
+position in its examples is made up.
+
+- **Never invented.** A destination is read only from the text the crew
+  typed and the lists on this PC. Nothing is guessed from the ship's course,
+  no spelling is "corrected", and when the reading is unsure the text is
+  shown as sent and cannot be clicked. The words the crew typed are always
+  on show.
+- **Nothing is asked online to read a destination.** The engine reads only
+  the file on this PC (`places.sqlite`, below) and its own small tables. It
+  never downloads the lists itself and never asks a place service. Only the
+  tool, started by the user, downloads (see "Starting", AMENDED).
+- **Without the download the app works as before,** plus one thing: a port
+  code still gives its country ("FIQHV - Finland").
+
+### The place lists: folder, tool, file
+
+**Folder.** `<data folder>\places\` (so `%LOCALAPPDATA%\MAATS\places\`, or
+under `MAATS_HOME`). Never inside the repository, never in git. It holds:
+
+```
+places/raw/<source id>/<file>   the files as downloaded (kept, so that a rebuild needs no internet)
+places/places.sqlite            the one search file the engine opens
+places/places-new.sqlite        only when a new build could not replace places.sqlite (the app had it open)
+places/places-building.sqlite   only while the tool is building
+places/get_places.lock          only while the tool runs (added by the fixer)
+```
+
+**The tool: `tools/get_places.py`** (new, beside `tools/get_pack.py`; run
+with the project's Python, `.venv\Scripts\python.exe tools\get_places.py`,
+from the repository folder). It puts the repository folder on `sys.path`
+and uses `engine.user_agent()`, `engine.config.data_home()` and nothing
+outside the standard library and the project's own pinned packages.
+
+| Command | What it does |
+|---|---|
+| `get_places.py` | downloads what is missing or older than 30 days, then builds `places.sqlite` |
+| `get_places.py --refresh` | downloads every file again, then builds |
+| `get_places.py --dry-run` | asks each file's size once (one `HEAD` each; Wikidata is not asked) and says what a run would fetch; writes nothing |
+| `get_places.py --build-only` | builds from the files already in `raw\`, asks nobody |
+| `get_places.py list` | says what is installed (from the file's `meta` table), asks nobody |
+| `--base-url http://127.0.0.1:<port>/` | TESTS ONLY: every file is fetched from that one host at `<source id>/<file>`, and the Wikidata query is sent to `<base>wikidata/sparql`. Refused (exit 2) unless the host is `127.0.0.1` or `localhost` |
+
+**What it downloads** (checked on 2 December 2026, see "What was checked"):
+
+| Source id | File(s) | Address | Size | Terms | Used for |
+|---|---|---|---|---|---|
+| `geonames` | `cities1000.zip`, `countryInfo.txt`, `admin1CodesASCII.txt` | `https://download.geonames.org/export/dump/<file>` | 11,110,371 + 32,112 + 151,571 bytes | CC BY 4.0, "as is"; the credit "GeoNames" must be shown | towns and cities (172,233 on 2 December 2026; the readme still says about 130,000) with country and region; regions' names |
+| `wikidata` | `locode.csv` (the answers of the questions below, put together), and `locode.missing` while a part is missing | `https://query.wikidata.org/sparql` | 4.3 MB (measured 2 December 2026: 45,869 codes) | CC0 | port codes (UN/LOCODE, property P1937) with a name, a point and whether the item is a port |
+| `ourairports` | `airports.csv`, `regions.csv` | `https://davidmegginson.github.io/ourairports-data/<file>` | 12,767,386 + 485,265 bytes | public domain | airports (large, medium and small airports and seaplane bases; closed ones, heliports and balloon ports are left out; stored now, used by later rounds; never matched to a ship's destination) |
+| `naturalearth` | `ne_10m_ports.geojson`, `ne_50m_admin_0_countries.geojson`, `ne_10m_geography_marine_polys.geojson` | `https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/<file>` (pinned to the v5.1.2 tag) | 279,075 + 3,083,490 + 1,692,635 bytes | public domain, "No permission is needed" | 1,081 ports with a size rank; a box per country; seas (stored now for later rounds) |
+
+About 33.6 MB plus 4.3 MB from Wikidata in all, once (measured). NOT used: the World Port Index (its host
+`msi.nga.mil` did not resolve on 2 December 2026; the tool does not ask it in
+this round and a later round adds it when it answers), and the UN's own
+UN/LOCODE file (its terms contradict themselves; never fetched, never
+built from).
+
+**How politely.**
+
+- One request at a time, at least 1 s apart; every request sends
+  `engine.user_agent()`, and the Wikidata query
+  `engine.user_agent(with_address=True)` (the project's public address, as
+  Wikimedia asks). Nothing about the user is sent.
+- Each file goes to `<file>.part` first and is renamed only when it is
+  complete (its length equal to `Content-Length` when the server gave one; a
+  zip must open). A file that fails is not asked again in that run: the run
+  goes on without it and says so at the end ("GeoNames: failed (timed out);
+  run the tool again later"). Never a retry loop.
+- **Wikidata** (CHANGED by the engine builder, 2 December 2026: the one
+  whole query of the first version never answered; see below). At most 7
+  questions a run, one at a time, each asked once, with `Accept: text/csv`;
+  an answer may take up to 75 s:
+
+  1. **The port test**, once for every coded item:
+
+     ```
+     SELECT DISTINCT ?item WHERE {
+       ?kind wdt:P279* wd:Q44782 .
+       ?item wdt:P31 ?kind .
+       ?item wdt:P1937 [] .
+     }
+     ```
+
+  2. **The code list in six parts** by the code's first letter, 5 s apart:
+     A-C, D-E, F-G, H-L, M-S, T-Z (`FILTER(STRSTARTS(?code, "D") ||
+     STRSTARTS(?code, "E"))` after the first line):
+
+     ```
+     SELECT ?item ?code ?name ?coord ?cc WHERE {
+       ?item wdt:P1937 ?code .
+       OPTIONAL { ?item rdfs:label ?name . FILTER(LANG(?name) = "en") }
+       OPTIONAL { ?item wdt:P625 ?coord . }
+       OPTIONAL { ?item wdt:P17 ?country . ?country wdt:P297 ?cc . }
+     }
+     ```
+
+  `locode.csv` holds the parts' rows with a sixth column `port`, `true` for
+  an item the port test named. A question that runs out of time (an HTTP
+  500, 502, 503 or 504, the service's own timeout words in the answer, or no
+  whole answer within 75 s) or whose answer is empty (the port test) or not
+  CSV with exactly its columns is NOT asked again in that run; the end of the
+  run names it ("Port codes starting with D to E are missing; run the tool
+  again later") and `locode.missing` keeps it (`DE`, `ports`). A refusal or
+  no connection at all (any other HTTP error, a name that does not resolve)
+  stops the Wikidata questions for that run. The NEXT run asks only what
+  `locode.missing` names (the port test always comes with a part, as the
+  port column is filled from it) and keeps the rows already there. Rows whose
+  code is not five characters of A-Z and 2-9 are dropped.
+
+  Why it changed, measured on 2 December 2026 (11 Wikidata requests in all,
+  never in a loop): the contract's first query, one question with the port
+  test item by item (`BIND(EXISTS { ?item wdt:P31/wdt:P279* wd:Q44782 } AS
+  ?port)`), answered HTTP 504 after about a minute; the same with the port
+  test as an inner question answered 500; of its six parts (A-C, D-G, H-L,
+  M-P, Q-S, T-Z, each with that inner question) D-G answered 504 and the
+  other five 8,552, 8,154, 2,822, 1,282 and 12,488 rows in 311 s in all. The
+  port test alone then gave 947 items, and D-E and F-G 12,087 and 2,261
+  rows, in 50 s for the three. So the whole list is no longer asked at all,
+  the heaviest part is cut in two, and the port test is asked once.
+- **Exit code:** 0 when `places.sqlite` (or `places-new.sqlite`) was built,
+  even with a source missing; 1 when nothing could be built (no source at
+  all); 2 for a wrong command. Its lines are plain words for a person.
+
+**Building.** Into `places-building.sqlite`; when it is complete the tool
+writes `meta.complete = 1` and moves it over `places.sqlite`. When that
+fails because Planitir - MAATS has the file open, it keeps the build as
+`places-new.sqlite` and says "Close Planitir - MAATS and start it again: the
+new lists are used from then". The engine, when it starts, first moves a
+`places-new.sqlite` whose `meta.complete` is 1 over `places.sqlite`.
+
+**`places.sqlite`, schema 1** (SQLite, built with the standard library):
+
+| Table | Columns | Meaning |
+|---|---|---|
+| `meta` | `key TEXT PRIMARY KEY, value TEXT` | `schema` = `1`; `complete` = `1`; `built` (UTC, ISO 8601); per source `source:<id>` = `ok <date of the file>` or `missing: <why>`; `wikidata_missing` = what is missing of Wikidata's list, as in `locode.missing` (`DE FG`, `ports`), or empty |
+| `country` | `cc TEXT PRIMARY KEY, west, south, east, north REAL` | a box per country from Natural Earth (west greater than east across the 180 degree line); null box when Natural Earth has none |
+| `region` | `code TEXT PRIMARY KEY, cc TEXT, name TEXT` | regions by GeoNames' admin1 code (`FI.18`) and by OurAirports' ISO code (`US-TX`), as given |
+| `place` | `id TEXT PRIMARY KEY, kind TEXT, name TEXT, cc TEXT, region TEXT, lat REAL, lon REAL, port INTEGER, size INTEGER, src TEXT` | one row per place. `kind`: `town`, `port`, `airport`, `sea`. `port` 1 for a Wikidata item that the port test named and every Natural Earth port. `kind` of a Wikidata item: `port` when `port` is 1, else `town` (whatever it is: a town, a terminal, an airport that carries the code). `name` of a Wikidata item with no English name: null. `size`: a town's population, a Natural Earth port's rank turned into "bigger is larger", else null. `cc` of a Natural Earth port: the country of the nearest GeoNames town within 100 km, else null |
+| `name` | `key TEXT, place_id TEXT` (index on `key`) | every way a place is written, normalised (below): its name, GeoNames' ASCII name and its alternate names written in Latin letters (4 characters or more once normalised); for a port also its name without "Port of" in front or "Port", "Harbour", "Harbor" behind ("Port of Testhaven" is also `TESTHAVEN`, "Harjuvik Harbour" also `HARJUVIK`; a leading "Port" alone stays: Port Said is not `SAID`) |
+| `locode` | `code TEXT, place_id TEXT, PRIMARY KEY (code, place_id)` | five characters, no space (`NLQTH`); one code may sit on several items (a town and its port) |
+
+Place ids: `g:<GeoNames id>`, `q:<Wikidata Q number>` (`q:1757`),
+`n:<Natural Earth ne_id>`, `a:<OurAirports ident>`; `c:<cc>` for a country.
+Later rounds keep these ids (search, port cards, favourites) and may add
+tables; a change to these tables raises `schema`.
+
+**Normalised** (for `name.key` and for reading): accents removed (Unicode
+NFKD), upper case, every character that is not A-Z or 0-9 a space, spaces
+squeezed, trimmed. "Saint-Test Éclair" is `SAINT TEST ECLAIR`.
+
+**The engine: `engine/placedb.py`** (new). At start the engine opens
+`places.sqlite` ONCE, read-only (`mode=ro`), and keeps it open for its
+whole life; it is never written by the engine. A file that is missing, that
+is not schema 1, or whose `meta.complete` is not 1 is not used (one log
+line), exactly as if there were none. With `--source fake` the engine never
+opens the downloaded file: it builds the made-up list (below) in memory,
+with the same tables. The size estimate was 30 to 60 MB; a lookup must take
+under 5 ms. MEASURED with the real lists (2 December 2026): the file is
+71.2 MB (GeoNames now holds 172,233 towns with their other names), built in
+about 20 s; opening it takes 1 to 2 ms; one whole reading of a destination
+takes 1.5 ms (median of 24 typical texts), the slowest 4 to 8 ms (a name
+read for the first time); the towns near a point 0.6 to 0.9 ms; a name 0.05
+to 0.1 ms.
+
+**`GET /api/state` gains `places`:**
+
+```
+places = {"lists": "full" | "fake" | "none", "built": "2026-12-02T14:03:00Z" | null,
+          "partial": false | true,
+          "credits": [CREDIT, ...]}
+CREDIT = {"id": "geonames", "credit": "GeoNames", "link": "https://www.geonames.org/",
+          "licence": "CC BY 4.0",
+          "credit_detail": "Town and city names: GeoNames (geonames.org), licence CC BY 4.0"}
+```
+
+`lists` is `full` with the downloaded file open, `fake` with `--source
+fake`, `none` otherwise (then `built` is null and `credits` empty).
+`partial` (added by the fixer) is true only with `full` when part of the
+lists did not arrive: `meta.wikidata_missing` is not empty, or GeoNames or
+Wikidata is not `ok`. With
+`full`, `credits` holds, in this order: GeoNames (above; required by its
+licence), then `{"id": "wikidata", "credit": "Wikidata", "credit_detail":
+"Port codes: Wikidata, CC0", "link": "https://www.wikidata.org/", "licence":
+"CC0"}`, `{"id": "naturalearth", "credit": "Natural Earth", "credit_detail":
+"Ports and country outlines: Natural Earth, public domain", "link":
+"https://www.naturalearthdata.com/", "licence": "public domain"}` and
+`{"id": "ourairports", "credit": "OurAirports", "credit_detail": "Airports:
+OurAirports, public domain", "link": "https://ourairports.com/data/",
+"licence": "public domain"}`, each only when its source is `ok` in `meta`.
+With `fake`: one entry `{"id": "fake-places", "credit": "", "credit_detail":
+"", "link": "", "licence": null}`. It does not change while the engine runs
+(a new download is used from the next start), so it is not in the `status`
+message.
+
+### Reading the destination text (`engine/destination.py`)
+
+The engine reads the value of the record's own "Destination" row (as the
+ship's sources give it today, already tidied by `ais.clean_text`), with the
+ship's last position and speed. Steps:
+
+1. **Tidy.** Normalised as above, except that `>`, `/`, `=`, `-`, `,` and
+   `'` are kept for the splitting. When nothing is left at all, `to` is
+   unread with `text` the raw text.
+2. **Split** into parts at `>` (also written `>>`, `->`, `=>`), at `/`, at
+   the words ` TO ` and ` VIA `, and at `-` ONLY when it has a space on both
+   sides (`FI QHV - FI QKO`) or when both sides are whole codes
+   (`EEQOT-FIQHV`). Otherwise the text stays whole: `ST-KALIMERA` and
+   `FI-QHV` are not cut. The LAST part (that is not a ` VIA ` part) is where
+   the ship is going (`to`); the FIRST part, when there are two or more, is
+   where it came from (`from`). A part after ` VIA ` is a place on the way
+   and never `to` or `from` (`HARJUVIK VIA KOSKELA` goes to Harjuvik). Empty
+   parts, and (added when the halves were joined: live, "N/A" was shown as
+   going to "A", from "N") parts with fewer than two letters, are dropped.
+   A TWO-WAY sign (`<>`, `<=>`, `<->`, any `<` and `>` with only `-` or `=`
+   between them) also cuts, and marks the text two-way: see "Two-way texts"
+   under "Changed by the fixer" below.
+3. **Not a place.** A part that is one of these, as a whole, is left unread:
+   `FOR ORDERS`, `ORDERS`, `TBA`, `TBN`, `TBC`, `SEA`, `AT SEA`, `FISHING`,
+   `FISHING GROUNDS`, `PATROL`, `SURVEY`, `SEA TRIALS`, `TRIALS`, `DREDGING`,
+   `TOWAGE`, `HARBOUR TOWAGE`, `PILOTAGE`, `SAR`, `ANCHORAGE`, `OPL`, `NONE`,
+   `NIL`, `NA`, `UNKNOWN`, `TEST`, `ROUTE`, and (added by the engine builder,
+   all seen typed) `FOR ORDER`, `AWAITING ORDERS`, `TBD`, `FISHING GROUND`,
+   `RESEARCH` (live, "RESEARCH" was read as a town in Australia), and any part
+   with no letter, which is dropped at step 2 (the
+   list lives in `destination.py` and may grow; a word is only ever added
+   because crews really type it as "no port").
+4. **A port code** is a part shaped `AAXXX`, `AA XXX` or `AA-XXX`, where
+   `AA` is a real two-letter country (one the country table knows, below)
+   and `XXX` three of A-Z and 2-9. Also a shorthand from
+   `engine/data/shorthand.json` (ours, written by hand: `{"R'DAM": "NLRTM",
+   ...}`, a few dozen common ones), which counts as the spaced form.
+   - **In the code table** (`locode`): read, `sure`. When the code sits on
+     several items: the point is a port item's when there is one, else the
+     item in the code's own country, else the item with the lowest Q
+     number. The `name` (the town), CHANGED by the engine builder because
+     "the nearest town" named Rotterdam's port after a suburb and CNSHA
+     after an airport's village: (a) a GeoNames town (`g:`) of the code's
+     country within 30 km of the point whose name is the name of one of the
+     code's items that is no port (NLRTM: "Rotterdam"; NLQTH: "Testhaven");
+     else (b) the nearest GeoNames town of the code's country within 30 km,
+     unless a town of 100,000 people or more and at least five times the
+     nearest one's size is also within 30 km, which then names it
+     (ADDED by the fixer, before this big-neighbour rule: a GeoNames town of
+     the code's country within 30 km whose whole name stands in the name of
+     one of the code's items, the biggest such town: "Port of Felixstowe" is
+     Felixstowe, not Ipswich; words such as PORT, NEW, SAINT, BAY, HILL never
+     count) (EEQOT:
+     "Lahtla"; CNSHA, whose only item is an airport: "Shanghai"); else (c) the
+     name of the code's item that is no port; else (d) the item's own name
+     (SGQSM: "Port Sandmere"), or none (then the label is `<CODE> -
+     <country>` with the point). `region` is the region of the nearest
+     GeoNames town of the code's country within 30 km. `place` is the port
+     item's name when it differs from `name`, else null.
+   - **A bare `AAXXX` in the code table that is ALSO the name of a place**
+     (added by the engine builder: live, "AUGST" is a code in Australia and
+     a village on the Rhine): read both; the one less than half as far from
+     the ship as the other wins, as `probably`; when neither is, unread.
+   - **Not in the table, or no table:** the country only (`kind`
+     `country`, no point, never clickable): `sure` for a shorthand, and for
+     the spaced or dashed form when there is NO table; `probably` for the
+     spaced or dashed form not in a table (CHANGED by the fixer: a code the
+     table does not hold may be no code) and for the bare `AAXXX`. A spaced
+     or dashed form not in the table is left UNREAD when its three letters
+     are a word crews type (`CREW_WORDS`: SEA, ETA, ETD, TOW, ANC, OPL, TBA,
+     TBN, TBC, TBD, ORD, DES, ARR, DEP, BER, POB, NIL, NON, ANY, ALL, FOR,
+     THE, AND, VIA) or its two letters a short English word that is also a
+     country (TO, NO, AT, IN, BY, MY, SO): "TO SEA" was shown as "TOSEA -
+     Tonga", sure.
+   - **A country's name is never a code** (added by the fixer): a bare
+     word that is a country's name (`LIBYA`, `NIGER`, `SAMOA`, `CHINA`) is
+     read as a name (step 5, which keeps it unread unless a place has that
+     name in that country), never as the country of its first two letters
+     ("LIBYA - Liechtenstein" was shown).
+   - **A code followed by its own name** (added by the fixer): `EETLL
+     TALLINN`, `FI QHV HARJUVIK` read as the code, `sure`, when the words
+     after the code are the name of one of its items or of its town, or of
+     a place of that name within 30 km of its point. Anything else after a
+     code is read as a name (step 5).
+   - **Five-letter names.** A bare `AAXXX` that is NOT in the code table but
+     IS the name of a place is a name, not a code (step 5): `ESTRO` is the
+     town Estro, not "Spain". (The same for a spaced `AA XXX` that is a
+     place's name as a whole, such as a "LA PAZ".) Without the download, a
+     bare `AAXXX` that is a name in `engine/data/places.json` (a name, an
+     alternative name, or the name without "Port of") OR in the short list
+     `FIVE_LETTER_NAMES` in `destination.py` is left unread: `DOVER` is never
+     the Dominican Republic, `GENOA` never Georgia, `LAGOS` never Laos.
+     (CHANGED: places.json turned out not to hold DOVER or TOKYO, only "Dover
+     Strait"; so `destination.py` holds a hand list of about 80 well-known
+     five-letter port and town names whose first two letters are a
+     country: DOVER, TOKYO, BREDA, MALMO, CADIZ, ...; the fixer added 40
+     more that a review found read as a country: PERTH, GALLE, GABES,
+     PEMBA, BONNY, AMUAY, ...)
+5. **A plain name** (only with the lists, and only with the ship's
+   position). A trailing country, written as its two letters or its name
+   after a comma or a space (`BRINDLEMOUTH, US`, `BRINDLEMOUTH UNITED
+   STATES`, also `USA`, `UK`, `UAE`, `HOLLAND` and a few more), is taken off
+   and kept as a filter; a text that is a country's name alone
+   (`SINGAPORE`) is looked up among that country's places only. A leading
+   "PORT OF" is taken off. The rest is looked up by `name.key` (and, when
+   nothing has that name and it starts with `ST ` or `STE `, with `SAINT `
+   or `SAINTE ` written out: `ST-NAZAIRE`). Added by the engine builder
+   after the live trial, all to prefer silence:
+   - two letters after a SPACE that name no place of that country were what
+     is left of a word cut at 20 characters (`ROTTERDAM PRINSES AM`, `AM`
+     being Armenia): the text is read as it is, without a filter. After a
+     comma (`CAMERON, LA`) the filter stays, and finds nothing: unread;
+   - when the whole text names nothing, its first two words, then its first
+     word (4 letters or more, not a word of step 3), are tried, but only as
+     a PORT or a town of 50,000 people or more, and only within 500 km of
+     the ship (`ROTTERDAM BOTLEK BO` is Rotterdam; `NELSON MANDELABRUG`, a
+     bridge in Rotterdam, is not Nelson in New Zealand);
+
+   Then:
+   - **ports first** (`port` = 1); only when no port has the name, towns
+     (`kind` `town`). Airports and seas never. But (added by the fixer) when
+     a town of that name lies less than half as far from the ship as the
+     nearest port of that name, and more than 100 km from that port, the
+     part is left unread ("NEWCASTLE" in the North Sea was Newcastle,
+     Australia, 16,700 km away);
+   - the place NEAREST to the ship wins;
+   - when the group holds places in more than one country and the nearest
+     in another country is less than twice as far as the nearest, the part
+     is left unread (too unsure to point at); the same (added) for a place
+     of the same country that lies more than 100 km from the nearest one and
+     less than twice as far from the ship (Portland in Maine and in Oregon);
+   - a TOWN (no port has the name) more than 1,500 km from the ship is left
+     unread (added: live, "THAMES" was found only as a town in New Zealand);
+     a port may be far, as ships sail far;
+   - two places of the name within 30 km of each other are one place
+     whatever country a list gave each (added by the fixer: Natural Earth's
+     Algeciras point is tagged Gibraltar);
+   - `probably`, always; `sure` only when the text named the country and
+     exactly one place of that group has the name in that country (places
+     within 30 km of each other count as one: a town and its own Wikidata
+     item), and never when the place's name is the country's own name
+     ("PANAMA", "SINGAPORE", even "SINGAPORE, SG": added by the fixer; a
+     ship that typed "PANAMA" may be going through the canal);
+   - the country is that of a GeoNames town of that name within 30 km of
+     the point when there is one, else the place's own (added by the fixer:
+     "Algeciras, Gibraltar" was shown); a place named as its country is
+     written once ("Singapore (SGSIN)", "SGSIN - Singapore");
+   - `name`: a GeoNames town of that name within 30 km of the point ("Port
+     of Testhaven" lies by the town Testhaven), else the place's own name;
+     `region` that town's region; `code` a code of that place, else of an
+     item of the same name within 30 km (a town's own Wikidata item), the
+     first in A-Z order, or null.
+6. **Anything else** is left unread: `conf` null, only `text` filled in.
+
+**Country names**, with or without the download, come from
+`engine/data/mid.json`, which gains the 20 codes it lacks and one plain name
+for a code it only names with a bracket. These go in as keys `cc:<code>`
+(the ship flags only ever look up three digits, so they are not disturbed):
+AQ Antarctica, AX Åland Islands, BL Saint Barthélemy, BQ Caribbean
+Netherlands, BV Bouvet Island, EH Western Sahara, GG Guernsey, GS South
+Georgia and the South Sandwich Islands, GU Guam, HM Heard Island and
+McDonald Islands, IM Isle of Man, IO British Indian Ocean Territory, JE
+Jersey, MF Saint Martin, NF Norfolk Island, SJ Svalbard and Jan Mayen, SX
+Sint Maarten, TK Tokelau, UM United States Minor Outlying Islands, YT
+Mayotte, and TF French Southern Territories. The name of a code is its
+`cc:` entry, else the first name of that code in the file without a bracket
+("Portugal", "United States"). "A real two-letter country" means one of
+these 250 codes (`AC` Ascension included).
+
+**The words.** `label` is what the details row shows, without "probably":
+
+| The crew typed | `label` |
+|---|---|
+| a code (or a shorthand), found | `<CODE> - <name>, <country>`: "FIQKO - Koskela, Finland" |
+| a name, found | `<name>, <country>`, then ` (<CODE>)` when the place has a code: "Testhaven, Netherlands (NLQTH)" |
+| a code, country only | `<CODE> - <country>`: "FIQHV - Finland" (the code always written without its space or dash) |
+| unread | null |
+
+`km` is the great-circle distance from the ship's last position (in this
+answer) to `to`'s point, one decimal; null when `to` has no point. `hours`
+is `km / (speed_kn * 1.852)`, one decimal, only when `km` is known and the
+ship's `speed_kn` is 1 or more; null otherwise. Both say nothing about the
+sea route.
+
+The reading of a text (steps 1 to 4) may be kept in memory, at most 5,000
+texts; the choice of place (step 5), `km` and `hours` are worked out for
+each answer, because they depend on where the ship is.
+
+**Examples**, all with the made-up list of `--source fake` (below) unless
+"no lists" is said:
+
+| Text | Ship at | Result |
+|---|---|---|
+| `NLQTH` | anywhere | to: code NLQTH, `sure`, name Testhaven, place "Port of Testhaven", Netherlands, the port's point; label "NLQTH - Testhaven, Netherlands" |
+| `NL QTH`, `NL-QTH` | anywhere | the same |
+| `FI QHV > FI QKO` | 60.15, 24.95 | to: "FIQKO - Koskela, Finland", `sure`; from: "FIQHV - Harjuvik, Finland", `sure`; km about 115 |
+| `EEQOT-FIQHV` | anywhere | cut at the dash (two codes); to: "FIQHV - Harjuvik, Finland"; from: "EEQOT - Lahtla, Estonia", place "Old Test Harbour" (its name is no town: the nearest town names it) |
+| `SG QSM` | 1.20, 103.90 | to: "SGQSM - Port Sandmere, Singapore", `sure` (no town within 30 km: the port names itself) |
+| `ESTRO` | 45.80, -6.20 | not a code (not in the table) but a name: to: "Estro, Spain", `probably`, km about 1,075 |
+| `ESTRO` | 6.0, 3.0 | Estro is a town (no port of that name) about 2,600 km away: unread |
+| `ESTRO` | no lists | not a name in places.json: country only, "ESTRO - Spain", `probably`, not clickable |
+| `DOVER` | no lists | a name in `FIVE_LETTER_NAMES`: unread |
+| `FIQHV` | no lists | "FIQHV - Finland", `probably`, not clickable |
+| `FI QHV` | no lists | "FIQHV - Finland", `sure`, not clickable |
+| `DEQZZ` | anywhere | not in the table, no place of that name: "DEQZZ - Germany", `probably`, not clickable |
+| `DE QZZ` | anywhere | "DEQZZ - Germany", `probably` (CHANGED by the fixer: a table that does not hold it), not clickable |
+| `DE QZZ` | no lists | "DEQZZ - Germany", `sure`, not clickable |
+| `TO SEA`, `NO-ETA`, `US TBA` | anywhere, or no lists | a crew phrase, not a code: unread |
+| `LIBYA` | anywhere, or no lists | a country's name, no place of that name: unread |
+| `QUELLBURY` | 52.0, 3.0 | a port in Australia, and a town in England much nearer: unread |
+| `QUELLBURY` | -30.0, 155.0 | "Quellbury, Australia", `probably` |
+| `MARVALLA` | 36.0, -5.5 | the port point is tagged GI, the town Marvalla beside it is in Spain: "Marvalla, Spain", `probably` |
+| `DEQKM` | anywhere | "DEQKM - Kleinmünde, Germany" (the town in the port's name, not the big city Grosstadt) |
+| `DEQTF` | anywhere | "DEQTF - Grosstadt, Germany" (an airfield whose name holds no town: the big city within 30 km) |
+| `DEQKM KLEINMUNDE` | anywhere | the code and its own name: "DEQKM - Kleinmünde, Germany", `sure` |
+| `EEQOT<>FIQHV` | 59.8, 24.85, 12 kn, course 185 | two-way, heading south: to "EEQOT - Lahtla, Estonia", from Harjuvik, both `probably`; `two_way` "course" |
+| `EEQOT<>FIQHV` | moored, or course across | two-way, unsure: both ends `probably`, `km` and `hours` null, `two_way` "unsure" (nothing to click) |
+| `TESTHAVEN` | 52.0, 3.0 | a port's name (without "Port of"): "Testhaven, Netherlands (NLQTH)", `probably` |
+| `KALIMERA` | 38.0, 24.0 | no port of that name, one town: "Kalimera, Greece (GRQKM)", `probably` |
+| `BRINDLEMOUTH` | 52.0, 2.0 | two ports of that name; the British one is much nearer: "Brindlemouth, United Kingdom", `probably` |
+| `BRINDLEMOUTH` | 45.0, -35.0 | the American one is less than twice as far as the British one: unread |
+| `BRINDLEMOUTH, US` | 45.0, -35.0 | the country is named and one port matches: "Brindlemouth, United States", `sure` |
+| `HARJUVIK VIA KOSKELA` | anywhere | to Harjuvik (the VIA part is on the way): "Harjuvik, Finland (FIQHV)", `probably`; from null |
+| `ST-KALIMERA` | anywhere | not cut (neither side a code, no spaces); no place of that name, nor of "SAINT KALIMERA": unread |
+| `TESTHAVEN NORTH BA` | 52.0, 3.5 | nothing has the whole name, `BA` is no country with such a place: the first word is a port within 500 km: "Testhaven, Netherlands (NLQTH)", `probably` |
+| `TESTHAVEN NORTH BA` | 20.0, 60.0 | the same port, but too far for a reading by first words: unread |
+| `KALIMERA EAST` | 38.0, 24.0 | the first word is only a small town: unread |
+| `BRINDLEMOUTH, FI` | 52.0, 2.0 | no Brindlemouth in Finland: unread |
+| `R'DAM` | anywhere | the shorthand NLRTM, not in the made-up table: "NLRTM - Netherlands", `sure`, not clickable |
+| `FOR ORDERS`, `TBA`, `SEA TRIALS` | anywhere | not a place: unread |
+| `QQABC` | anywhere | QQ is no country and no place has that name: unread |
+| `XX XXX>?? ???` | anywhere | `?? ???` holds no letter and is dropped; `XX XXX` is no code (XX is no country) and no name: to unread, from null |
+| no Destination row | | `destination` null |
+
+### The destination in `GET /api/object/<id>`
+
+The answer gains `destination`, beside everything it has today. The
+"Destination" row of `fields` stays exactly as it is (the raw text), for
+older windows and tests.
+
+```
+destination = null                      a plane (a later change may read plane destinations), or a ship with no Destination row
+  | {"raw": "FI QHV > FI QKO",          the Destination row's value, exactly
+     "to": READING,                     the place it is going to
+     "from": READING | null,            only when the text names two places
+     "km": 114.2 | null, "hours": 11.4 | null,
+     "lists": "full" | "fake" | "none", which list read it (as in /api/state)
+     "partial": false | true,           added by the fixer: as in /api/state
+     "two_way": null | "course" | "unsure"}  added by the fixer: see "Two-way texts"
+READING = {"text": "FI QKO",            the part of raw this reading is of, as typed
+           "conf": "sure" | "probably" | null,     null: unread, and everything below is null
+           "label": "FIQKO - Koskela, Finland" | null,
+           "code": "FIQKO" | null, "name": "Koskela" | null, "place": "Port of Koskela" | null,
+           "region": "Uusimaa" | null, "country": "Finland" | null, "cc": "FI" | null,
+           "kind": "port" | "town" | "country" | null,
+           "id": "q:9000104" | null, "lat": 60.45 | null, "lon": 26.95 | null}
+```
+
+`kind` is `port` when the point is a port item's, `town` when it is a
+town's, `country` for a country-only reading (no point). A reading is
+**clickable** when `conf` is not null and `lat` and `lon` are numbers.
+Nothing is asked online for it; the answer is not slower by more than a few
+milliseconds.
+
+### `--source fake`: the made-up list and the made-up destinations
+
+The made-up list is `engine/data/fake_places.json` (written by hand, every
+name made up, the positions next to the fake fleet's own ports), loaded into
+memory with the tables of `places.sqlite`:
+
+| id | kind | name | cc | lat | lon | port | code |
+|---|---|---|---|---|---|---|---|
+| `g:9000001` | town | Testhaven | NL | 51.92 | 4.30 | | |
+| `q:9000101` | port | Port of Testhaven | NL | 51.95 | 4.05 | 1 | NLQTH |
+| `q:9000102` | town | Testhaven | NL | 51.92 | 4.30 | | NLQTH |
+| `g:9000002` | town | Harjuvik | FI | 60.17 | 24.94 | | |
+| `q:9000103` | port | Harjuvik Harbour | FI | 60.16 | 24.96 | 1 | FIQHV |
+| `g:9000003` | town | Koskela | FI | 60.47 | 26.92 | | |
+| `q:9000104` | port | Port of Koskela | FI | 60.45 | 26.95 | 1 | FIQKO |
+| `g:9000004` | town | Lahtla | EE | 59.44 | 24.73 | | |
+| `q:9000105` | port | Old Test Harbour | EE | 59.45 | 24.77 | 1 | EEQOT |
+| `q:9000106` | port | Port Sandmere | SG | 1.26 | 103.82 | 1 | SGQSM |
+| `g:9000005` | town | Kalimera | GR | 37.95 | 23.64 | | |
+| `q:9000107` | town | Kalimera | GR | 37.95 | 23.64 | | GRQKM |
+| `g:9000006` | town | Estro | ES | 36.14 | -5.44 | | |
+| `g:9000007` | town | Brindlemouth | GB | 51.96 | 1.35 | | |
+| `n:9000201` | port | Brindlemouth | GB | 51.95 | 1.32 | 1 | |
+| `g:9000008` | town | Brindlemouth | US | 40.68 | -74.02 | | |
+| `n:9000202` | port | Brindlemouth | US | 40.67 | -74.05 | 1 | |
+| `n:9000203` | port | Quellbury | AU | -33.6 | 151.5 | 1 | |
+| `g:9000009` | town | Quellbury | GB | 53.2 | 0.2 | | |
+| `n:9000204` | port | Marvalla | GI | 36.16 | -5.38 | 1 | |
+| `g:9000010` | town | Marvalla | ES | 36.18 | -5.43 | | |
+| `g:9000011` | town | Grosstadt (600,000 people) | DE | 53.45 | 8.75 | | |
+| `g:9000012` | town | Kleinmünde (3,000 people) | DE | 53.62 | 8.52 | | |
+| `q:9000108` | port | Port of Kleinmünde | DE | 53.61 | 8.53 | 1 | DEQKM |
+| `g:9000013` | town | Dorfheim (2,000 people) | DE | 53.50 | 8.62 | | |
+| `q:9000109` | town | Testfeld Airfield | DE | 53.49 | 8.63 | | DEQTF |
+
+(The last nine rows were added by the fixer, for the cases of "Changed by
+the fixer"; `fake_places.json` may give a town's `size`.) Regions are null;
+the country table has no boxes. `places.lists` is `fake`
+and the credits panel shows the "Test data" line for it.
+
+The fake fleet's Destination rows become made-up texts (none of the real
+port names it uses today):
+
+- **The four fixed ships**, always: SILVER TESTWAVE `ESTRO`; NORTHERN TESTER
+  `SG QSM`; TESTWAVE PILOT `FI QHV > FI QKO`; ST. TEST-ÉCLAIR `FOR ORDERS`.
+- **Every other ship**, picked by the seeded generator: about one in five
+  has no Destination row at all (as real feeds); a ship whose lane ends, or
+  which lies, at a fake port with a made-up place beside it gets a text that
+  names that place (Rotterdam: `NLQTH`, `NL-QTH` or `TESTHAVEN`; Helsinki:
+  `FIQHV`, `EEQOT-FIQHV` or `HARJUVIK VIA KOSKELA`; Piraeus: `KALIMERA` or
+  `GRQKM`; Singapore: `SGQSM`; Algeciras: `ESTRO`; Felixstowe:
+  `BRINDLEMOUTH`; New York: `BRINDLEMOUTH, US`); the others one of
+  `ST-KALIMERA`, `DEQZZ`, `DE QZZ`, `R'DAM`, `QQABC`, `TBA`, `SEA TRIALS`,
+  `XX XXX>?? ???`. Added by the fixer: Helsinki also `EEQOT<>FIQHV`;
+  Algeciras also `MARVALLA`; Bremerhaven `DEQKM`, `DEQTF` or `DEQKM
+  KLEINMUNDE`; the others also `TO SEA`, `NO-ETA`, `LIBYA` and `QUELLBURY`. So every case of the examples above is on the map, and
+  ships under way to Testhaven are moving (their `hours` is a number).
+- The engine tests and the window tests never need the real download.
+
+### The window
+
+**The details row** (`src/ui/details.ts`). When `detail.destination` is not
+null, the "Destination" pair of `#details-fields` is drawn as follows
+instead of the plain pair (all words with `textContent`; the shape is
+checked first by `cleanDestination` in `src/placelogic.ts`, and a
+destination that fails the check is shown as the plain pair, as today):
+
+- **`to` clickable:** `button#details-dest` (class `dest-go`, a link look,
+  `data-conf="sure|probably"`, `aria-label="Show <name>, <country> on the
+  map"`) holding `span.dest-probably` "probably" (only for `probably`,
+  visibly set apart: muted and italic) and then `label`. A click sends
+  `place:show` (below).
+- **`to` read, not clickable** (a country only): the same words in
+  `span#details-dest` (no button), followed by `span.dest-note`: "town not
+  known: the place lists are not downloaded" when `lists` is `none`, else
+  "not in the place lists" (CHANGED by the fixer: "town not known yet: part
+  of the place lists did not download" when `partial` is true; and for a
+  country-only reading that is `probably`, no "probably" before the words,
+  whose country is not in doubt, but "probably a port code; " before the
+  note).
+- **A two-way text** (added by the fixer): with `two_way` "course", the
+  button as above with `span.dest-note` "a two-way route: the end the ship
+  is heading for" after it; with "unsure", no button: `span#details-dest`
+  "probably between <from's label> and <to's label>" (an unread end as
+  typed) and the note "a two-way route: which way the ship is going is not
+  clear"; no "from" line.
+- **`to` unread:** the raw text alone, exactly as the plain pair shows it
+  today. No "as sent" line.
+- **`#details-dest-raw`** under it, whenever `to` is read: `as sent:
+  "FI QHV > FI QKO"` (small, muted). The text the crew typed is therefore
+  always in sight.
+- **`#details-dest-from`**, only when `from` is not null: "from " and
+  `from`'s label (with "probably" when so), or "from " and `from.text` when
+  it is unread. Not clickable in this round.
+- The panel is refreshed every 3 s: the row must keep the keyboard on
+  `#details-dest` when it had it, and must not restart anything on the map.
+
+**The shared map action `place:show`.** One bus event, one small map
+layer. This round uses it for a ship's destination; later rounds use it
+for place search, port and airport cards, favourites and the briefing, so
+nothing in it is about ships except the optional `from`.
+
+| Event | Sent by | Meaning |
+|---|---|---|
+| `place:show` | ui (details, shortcuts), map (places) | `{lat, lon, label, sure, zoom?, bbox?, from?: {id, km, hours, speed_kn}} \| null`. Non-null: show that place. `label` is the ping's words ("Koskela, Finland": `name, country`); `sure` false puts "probably" before them; `zoom` the zoom to fly to when the place is shown alone (default 10); `bbox` `[west, south, east, north]` to fit instead (later rounds: a country, a sea); `from` the ship the place belongs to: the dashed line is drawn from it, and `km`, `hours` and `speed_kn` (as in its record when it was clicked) label the line. Null: put the place away and, when it had a `from` that is still the selected object, go back to it |
+
+What the map side (`src/places.ts`, new) does with a non-null `place:show`:
+
+1. **Stops following** (the ship stays selected, its ring, trail and
+   details panel stay; exactly as a drag of the map does today).
+2. **Flies** (about 1.5 s, `flyTo`/`fitBounds`; a jump with
+   `prefers-reduced-motion: reduce`). With `from` and the ship in the
+   picture: fits the ship's drawn position and the place, with 60 px of
+   room on every side plus the width of `#details` on the right while it is
+   open, at most zoom 11. When that fit would be below zoom 2 (too far apart
+   to fit), it flies to the place alone at `zoom`. Without `from`: to `bbox`
+   when given, else to the place at `zoom`. It remembers the zoom the map
+   had before, for the way back.
+3. **Pings** when the flight ends: a white ring (`[255, 255, 255]`) grows
+   from the place and fades, four times in about 6 s (`PLACE_PING_MS`
+   6000); with reduced motion one still white ring for those 6 s. Its
+   timing is its own, not the news circles' 2.4 s. (CHANGED by the fixer: a
+   review missed the pulses in a busy harbour. A steady white ring of 16 px,
+   2.5 px wide on a 5 px dark edge, now stands for the whole 6 s, and the
+   pulses, as wide, grow out of it to 38 px.)
+4. **Labels** the place: `label` (with "probably" when `sure` is false) in
+   white with a dark halo beside it. After the ping a small steady white dot
+   with a dark edge and the label stay until the place is put away.
+5. **Draws the line**, only with `from` and while the ship is in the
+   picture: a dashed white line (about 70 % opaque, 1.5 px) from the ship's
+   drawn position (followed each frame) to the place, along the great
+   circle; dashes made of short pieces (no new package). At its middle, the
+   words "<km> km in a straight line · not the sea route" ("1,075 km ...")
+   and, only when `hours` is a number, a second line "about <time> at <speed>
+   kn (rough, straight line)" ("about 11 h at 10.0 kn", "about 1 day 16 h at
+   12.1 kn").
+6. Nothing in this layer can be pointed at or clicked; it lies above the
+   ships and planes (the `above()` of an `Underlay` added to the fleet).
+
+What puts the place away (`place:show` null):
+
+- **"Back to the ship"**: `button#details-back` in `.details-foot`, before
+  `#details-stop`, words "Back to the ship" with `<kbd>Esc</kbd>`, `hidden`
+  unless a place with a `from` equal to the object on show is shown. A
+  click sends `place:show` null; the map side flies back to the ship (about
+  1.5 s, at the zoom it had before) and follows it again. While it shows,
+  the Esc sign stands on it, not on "Stop tracking".
+- **Esc**, one step (`ui/shortcuts.ts`): after every step of the order in
+  "The credits panel" and "Alerts" and before letting go of the tracking, a
+  place shown with a `from` is put away with the way back above; the next
+  Esc then stops the tracking as today.
+- **The selection changes** (`fleet:select` with another id, the same id
+  clicked again, or null; a `search:go`): the map side sends `place:show`
+  null itself; with another object or none, nothing flies back.
+- A new `place:show` replaces the one on show (flies and pings again).
+- A drag of the map does NOT put it away; the button stays.
+
+**For tests** `window.__maats.places.shown()` gives `{lat, lon, label,
+sure, line, pinging, alone, km, hours}` of the place on show (`line` true
+while the dashed line is drawn, `pinging` true during the 6 s, `alone` true
+when the ship did not fit), or null.
+
+**The rules without a page** (`src/placelogic.ts`, tested by
+`src/placelogic.test.ts`): `cleanDestination` (a READING whose `conf` is
+not one of the three is unread; strings or null; `lat` within -90..90 and
+`lon` within -180..180 and both finite, else no point; `label` at most 120
+characters; `km` and `hours` finite and not negative, else null), whether a
+reading is clickable, the row's words, the ping's label, the line's words
+(km with a thousands comma; time in minutes under an hour, hours under a
+day, then days and hours), whether two points fit (the zoom test above),
+the great-circle points of the line and the ping's timing.
+
+**As built in the window** (where it differs from, or adds to, the above;
+this is right):
+
+- **The line's words are lines, not one line with a "·".** A middle dot is
+  lost at the size the map writes in, so the words are "<km> km in a
+  straight line", then "not the sea route", then (only with `hours`) "about
+  <time> at <speed> kn (rough, straight line)". They stand on a small dark
+  box that interrupts the dashes, so they are never crossed out. When the
+  place is shown alone, or the line is shorter than 240 px on screen, the
+  same words go under the place's name instead. `shown().words` gives them,
+  joined with line breaks.
+- **The place's name** stands on the same dark box (it reads among the
+  ships' names and is not taken for one). The fit leaves room for it on the
+  right (about six tenths of the text size per letter), and for the line's
+  words too when they will stand under it.
+- **No room for `#details`:** the panel stands beside the map, not over it,
+  so the map is already narrower; only a part of `#details` lying over the
+  map would be added to the right padding (none today).
+- **Above the ships' names:** an `Underlay` may set `aboveAlways` (its
+  `above()` is then asked every frame, even when `layers()` gives nothing),
+  and what `above()` gives is now drawn after the ships' name labels. The
+  news circle and the camera that are chosen are therefore drawn above the
+  names too.
+- **The button** says "Show <name>, <country> on the map (probably)" to a
+  screen reader when the reading is `probably`, and has the tooltip "Show on
+  the map" (to its left, so that it never covers the text as sent).
+- `shown()` also gives `landed` (the flight has ended), `words` and `from`
+  (the ship's id). The fleet lends `letGo()` and `followAgain()`.
+
+**The credits panel** gains a ninth group, last: `data-group="places"`,
+heading "Places", while the Ships layer is on and `places.lists` is not
+`none`: one `li.credit-line` per CREDIT (`data-source` its `id`), its
+`credit_detail` with its `licence`, linked to its `link`, exactly like the
+other groups. With `fake`, the one line "Test data: made up by
+Planitir - MAATS, from nobody." as every made-up group. The `credits:open`
+group names gain `places`. The GeoNames line is the credit its licence asks
+for; README.md names it too.
+
+### Changed by the fixer (2 December 2026)
+
+Two reviews of the joined work found wrong readings; these changes answer
+them (each is also marked where its rule stands above, and each has tests
+with made-up names and codes).
+
+- **Two-way texts.** Ferries type both ends with a two-way sign
+  (`EEVAN<>FIHEL`, `DOVER<=>CALAIS`); the reader took the last end as the
+  destination, "sure", and live a ferry heading for Tallinn was shown going
+  to Helsinki. Now `read()` also takes the ship's course over ground
+  (`engine/app.py` passes it). When the text holds a two-way sign and names
+  two ends: if the ship moves at 2 kn or more, has a course (0 to 359), both
+  ends have a point, and exactly one end lies within 60 degrees of its
+  course (bearing from the ship), that end is `to` and the other `from`
+  (`two_way` "course"); otherwise the two are kept, `km` and `hours` are
+  null and `two_way` is "unsure" (the window shows "between ... and ...",
+  with nothing to click). Either way both ends are at most `probably`. This
+  is the one place where the course is used, and only to choose between
+  two places the crew typed: nothing is guessed.
+- **Spaced codes and crew phrases, country names, five-letter names, a
+  code followed by its own name, the town in a port's own name, a much
+  nearer town of the name, the country of a port point, a country's name
+  alone, a city-state named once:** see steps 4 and 5 above.
+- **Junk at the end of a text** (`engine/sources/ais.py`, `clean_text`):
+  two or more question marks, or question marks and one or two digits, at
+  the very end are cut when a letter is left ("EEKND????0" is "EEKND"; a
+  single "?" stays). The same ship's row flipped between the two.
+- **`partial`** in `GET /api/state` `places` and in `destination`, and the
+  window's note for it (above).
+- **The window:** the Destination pair is drawn anew only when what it says
+  changes (not at every new distance: a button drawn anew under a resting
+  pointer brought its tooltip back), and while a place is on show the
+  fields carry `data-tip-quiet` (no tooltip inside; `ui/tooltip.ts` skips
+  such elements and `hideTooltip()` takes one away). The text as sent, and
+  the row's words, are written without joined letters (`<>` is not drawn as
+  an arrow). The ping: see step 3 of the map side.
+- **The tool:** (1) a Natural Earth port takes the country of the nearest
+  GeoNames town OF ITS OWN NAME within 100 km, else of the nearest town at
+  all (the Algeciras point lay nearer a town of Gibraltar); the file on
+  your PC changes only when the tool builds again (`--build-only` is
+  enough); (2) a source whose downloaded file cannot be read when building
+  is left out as before, and its files are now marked old, so that the next
+  normal run fetches them again (they were kept as "already here" for 30
+  days); (3) the last line says plain "SUCCESS" only when everything
+  arrived and was read, else "SUCCESS, with gaps: run the tool again later
+  for what is missing" (exit code 0 in both); (4) a failed write of
+  `locode.csv` leaves no `.part` file; (5) `places\get_places.lock` is held
+  while the tool downloads or builds (the system lets go of it however the
+  run ends); a second run started meanwhile stops at once with "FAILED: the
+  tool is already running".
+
+### What was checked (2 December 2026)
+
+One request each, with `MAATS/0.1 (desktop tracker)`: every file of the
+table above answered 200 to a `HEAD` with the sizes given (GeoNames and
+OurAirports dated 2 December 2026, about 02:50 GMT; Natural Earth at the
+v5.1.2 tag the same size as on its main branch). GeoNames' readme: "This
+work is licensed under a Creative Commons Attribution 4.0 License", "as
+is", cities1000 "ca 130.000". OurAirports' data page: "All data is released
+to the Public Domain". Natural Earth's terms: public domain, "No permission
+is needed". Wikidata's licensing page: "All data in Wikidata has a CC0
+license". The Wikidata query above, limited to codes starting with F and to
+1,000 rows, answered in 10.3 s: 351 rows, 34 KB of CSV, 55 marked as ports;
+`FIHEL` sits on two items (Helsinki, and Port of Helsinki marked as a port),
+as step 4 expects. The full query was NOT run: its time is not known, which
+is why the split exists. `msi.nga.mil` (World Port Index) did not resolve.
+
+Measured by the engine builder the same day, into a scratch data folder
+(never the owner's): the eight files arrived (33.6 MB) and were built with
+Wikidata's list (4.3 MB, see "Wikidata" above for its 11 requests) into a
+71.2 MB `places.sqlite` in about 20 s: 172,233 towns, 3,865 regions, 45,869
+codes on 44,814 coded places (947 of them ports), 1,081 Natural Earth ports,
+237 country boxes, 295 seas, 49,346 airports.
+
+Then live ships were held in memory only, for about two minutes (Open
+Waters without a token, North Sea, Singapore Strait and Gulf of Mexico one
+after the other, and Digitraffic; nothing saved), three times while the
+rules were tuned. The last time, with the rules as written here: 14,441
+ships, 10,513 with a destination text; 18.3% of the texts read `sure`,
+40.6% `probably`, 41.1% unread; 55.8% clickable; 3.1% a country only.
+Without the download: 5.7% `sure`, 14.0% `probably` (countries only), 80.3%
+unread. Read by eye: of 50 readings picked at random none was clearly
+wrong and two were doubtful ("GENT<>ZWIJNDRECHT" read as the Dutch
+Zwijndrecht, 20 km away, where the Belgian one by Antwerp may be meant;
+"FRDKK" named "Fort-Mardyck", a quarter of Dunkirk); of the 15 farthest,
+one is likely wrong ("AUGST", a code in Australia, is probably the village
+on the Rhine, which is too small for the town list) and "MACAS" (Casablanca's
+code) stays a typed code. The tuning removed, among others, "THAMES" and
+"RESEARCH" read as towns on the other side of the world and "NELSON
+MANDELABRUG" (a bridge in Rotterdam) read as Nelson, New Zealand. The most
+common unread texts were "FOURCHON" (Port Fourchon is in no list),
+Singapore's anchorages ("AEPB", "AEBB"), "FISHING GROUNDS", Dutch small harbours not in GeoNames' list
+("LAUWERSOOG", "EEMSHAVEN") and template junk ("XX XXX>?? ???").
+
+**Joined and tried by the integrator** (2 December 2026). The window's
+tests now use only the engine's own readings and made-up list (the stand-in
+readings they carried are gone; an answer without `destination`, or a state
+without `places`, fails them); they still change a few answers on purpose
+(a country-only reading, a wrong shape, markup, a place too far to fit, a
+distance that changes). `tools/get_places.py` was run ONCE into the owner's
+data folder: 8 files (33.6 MB) and Wikidata's port test and three of its six
+parts (D-E, F-G, H-L: 22,502 rows, 2.0 MB) in 312 s in all, 15 requests;
+the parts A-C and T-Z answered 504 and M-S 502, so codes starting with A to
+C and M to Z give only their country until the tool is run again (it then
+asks only those three parts). Built in 18 s into a 65.7 MB `places.sqlite`
+(21,388 codes). Live, in a scratch folder with a copy of that file, 6,537
+ships with a destination text in five busy areas: 10.5% read `sure`, 47.4%
+`probably` (15.1% a country only), 42.1% unread, 42.8% clickable. Read with
+the engine builder's complete file, the codes alone of the same texts give a
+town 1,046 times instead of 220 (NLRTM, USHOU, SGSIN, NLAMS, BEANR are all in
+the missing parts). The click worked at 1920 by 1080 and 1366 by 768 for
+every place tried (23 km to 3,283 km): following stopped, both in view, the
+ping, the line and its words, Esc and "Back to the ship". Reading a
+destination asked nothing online.
+
+### Who builds what
+
+| Side | Files |
+|---|---|
+| Engine | `tools/get_places.py` (new), `engine/placedb.py` (new), `engine/destination.py` (new), `engine/data/mid.json` (the 21 `cc:` names), `engine/data/shorthand.json` (new, ours), `engine/data/fake_places.json` (new, made up), `engine/sources/fake.py` (the made-up destination texts), `engine/app.py` (open the list at start and move a `places-new.sqlite` in; `destination` in `GET /api/object`; `places` in `GET /api/state`), `engine/config.py` (the places folder), `tools/README.md` (the tool); tests `tests/engine/test_destination.py` (new: every example above and more, made up, both ways, with the made-up list and with no list), `tests/engine/test_placedb.py` (new: opening, a missing, broken, unfinished or wrong-schema file, `places-new.sqlite`, the made-up list, the lookup time), `tests/engine/test_get_places.py` (new: the tool against a stand-in on 127.0.0.1 with tiny made-up files: the downloads, `.part` files, a failed file, the Wikidata split and its at-most-7 requests, `--build-only`, `--dry-run`, `list`, `--base-url` refused for another host, `places-new.sqlite` when the file is in use; no real list is copied into the tests), and the new keys in `tests/engine/test_api.py` and `tests/engine/test_fake.py` |
+| Window | `window/index.html` (`#details-back`), `window/styles.css` (`.dest-go`, `.dest-probably`, `.dest-note`, the raw and from lines), `src/protocol.ts` (`Destination`, `Reading`, `ObjectDetail.destination`, `State.places`), `src/placelogic.ts` and its test (new), `src/places.ts` (new: the map layer and its flight), `src/fleet.ts` (letting go of the camera and following again, for `places.ts`), `src/main.ts` (wiring, `window.__maats.places`), `src/bus.ts` (`place:show`), `src/ui/details.ts` (the row, the button), `src/ui/shortcuts.ts` (Esc), `src/creditlogic.ts` and its test, `src/ui/creditspanel.ts` (the Places group); tests `tests/window/destinations.test.mjs` (new, against `--source fake`: the four fixed ships' rows, a click on TESTWAVE PILOT's destination (following stops, the map shows both, the ping, the line and its words, the ship still selected), "Back to the ship" and Esc, a moving ship's rough time, "probably" on SILVER TESTWAVE, no button for ST. TEST-ÉCLAIR, no request leaving this PC; screenshots to `tests/artifacts/destinations/`), and `tests/window/harness.mjs` where it needs to know the new file |
+| Joining the halves | `README.md` (how to fetch the place lists; the destination click; the GeoNames credit), `docs/KNOWN-ISSUES.md` (what stays unread, the Wikidata gaps, the World Port Index), and ONE run of `tools/get_places.py` into the owner's real data folder, once the tool's tests pass |
 
 ## Keys
 

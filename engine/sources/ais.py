@@ -154,6 +154,9 @@ def valid_imo(number) -> bool:
 # -------------------------------------------------------------------- text
 
 _SPACES = re.compile(r"\s+")
+# Junk some feeds append ("EEKND????0", "SYDBORG??0"): question marks, and a
+# digit or two after them, at the very end. One "?" alone is kept.
+_JUNK_END = re.compile(r"(?:\?{2,}[0-9]{0,2}|\?+[0-9]{1,2})$")
 
 
 def clean_text(s) -> str | None:
@@ -167,6 +170,11 @@ def clean_text(s) -> str | None:
     # A field that was never filled in: only dots, dashes, zeros or question marks.
     if not s.strip(".-_?*0 "):
         return None
+    # Junk at the end ("EEKND????0"): cut, when a letter is left before it
+    # (added by the fixer: the same ship's row flipped between "EEKND" and "EEKND????0").
+    cut = _JUNK_END.sub("", s).rstrip()
+    if cut != s and re.search(r"[A-Za-z]", cut):
+        s = cut
     return s
 
 

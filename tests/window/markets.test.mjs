@@ -951,7 +951,7 @@ test("j: the credits panel lists every credit for what is on, in full, by layer;
   // Ships and planes on: their groups come, between the map and the markets, while the panel is open.
   await page.keyboard.press("s");
   await page.keyboard.press("p");
-  await until(async () => String(await groupNames()) === "map,ships,planes,markets", "the panel did not follow the layers");
+  await until(async () => String(await groupNames()) === "map,ships,planes,markets,places", "the panel did not follow the layers");
   assert.equal((await groupLines("ships"))[0].words, "Test data: made up by Planitir - MAATS, from nobody.");
   assert.equal(await attr("#credits-panel", "data-open"), "true", "a layer switch closed the panel");
   await page.waitForFunction(() => window.__maats.fleet.size().ships === 3000 && window.__maats.fleet.size().planes === 1500);
@@ -999,8 +999,9 @@ test("k: with real-looking sources every credit is there in full with its link; 
   await page.waitForFunction(() => document.querySelectorAll("#sources li").length === 6);
   await page.waitForFunction(() => document.getElementById("markets-sources").textContent === "Sources: Example Agency, Example Bank");
   await openCredits();
-  await until(async () => (await groupNames()).length === 7, "the panel did not list the staged sources");
-  assert.deepEqual(await groupNames(), ["map", "ships", "planes", "cameras", "weather", "news", "markets"]);
+  await until(async () => (await groupNames()).length === 8, "the panel did not list the staged sources");
+  // (Places: the place lists that read the ships' destinations, last, while the Ships layer is on.)
+  assert.deepEqual(await groupNames(), ["map", "ships", "planes", "cameras", "weather", "news", "markets", "places"]);
   const link = (id) => [`${id}.example.org`, `https://${id}.example.org/`, "_blank", "noopener noreferrer"];
   const line = (source, words, more = {}) => ({ cls: "credit-line", source, inview: null, words, licence: null, link: link(source), ...more });
   assert.deepEqual(await groupLines("ships"), [line("example-ais", "Ship positions: Example AIS, with data from others.")]);
@@ -1251,7 +1252,7 @@ test("s: a long list of camera sources that are not on the map is folded, so the
   await camerasInView({ count: 4, more: false, sources: ["example-harbour"] });
   await page.waitForFunction(() => document.getElementById("markets-sources").textContent.startsWith("Sources: Example Agency"));
   await openCredits();
-  await until(async () => (await groupNames()).length === 7, "the panel did not list the staged sources");
+  await until(async () => (await groupNames()).length === 8, "the panel did not list the staged sources");
   const fold = '#credits-list section[data-group="cameras"] button.credit-fold';
   assert.equal(await text(fold), "Other sources in use(13)");
   assert.equal(await attr(fold, "aria-expanded"), "false");
@@ -1395,7 +1396,7 @@ test("l: \"Sources\" on the ribbon opens the credits at Markets; the photo on sh
   await sleep(300);
   await page.click("#markets-sources");
   await page.waitForSelector('#credits-panel[data-open="true"]', { state: "visible" });
-  assert.deepEqual(await groupNames(), ["map", "ships", "planes", "photos", "markets"]);
+  assert.deepEqual(await groupNames(), ["map", "ships", "planes", "photos", "markets", "places"]);
   const list = await rectOf("#credits-list"), markets = await rectOf('#credits-list section[data-group="markets"]');
   assert.ok(markets.top >= list.top - 1 && markets.bottom <= list.bottom + 1, "the Markets group is not in sight");
   assert.ok(await page.locator("#credits-list").evaluate((node) => node.scrollTop > 0 && node.scrollHeight > node.clientHeight),
@@ -1509,7 +1510,7 @@ test("n: the ribbon's Brent and the News panel's are the same figure for the sam
   await openCredits();
   const panel = await rectOf("#credits-panel");
   assert.ok(panel.right <= details.left + 1.5, "the credits panel lies over the docked panel");
-  assert.deepEqual(await groupNames(), ["map", "ships", "planes", "news", "markets"]);
+  assert.deepEqual(await groupNames(), ["map", "ships", "planes", "news", "markets", "places"]);
   await save("n-news-and-markets");
   // Opening it left the News tab as it was.
   assert.deepEqual(await dock(), docked);
@@ -1542,7 +1543,7 @@ test("o: Markets off takes the ribbon and everything of it away; the map has its
   await until(async () => (await attr('#sources li[data-source="markets"]', "data-state")) === "off", "the Markets light stayed on");
   // The credits follow: no Markets group while the layer is off.
   await openCredits();
-  assert.deepEqual(await groupNames(), ["map", "ships", "planes"]);
+  assert.deepEqual(await groupNames(), ["map", "ships", "planes", "places"]);
   // With the ribbon gone the panel stands on the bottom strip itself.
   assert.ok(Math.abs((await rectOf("#credits-panel")).bottom - strip.top) < 1);
   await save("o-markets-off");

@@ -26,6 +26,12 @@ What works today:
 - Objects glide smoothly between their sparse reports. Hover shows a card;
   click tracks the object, draws its trail and opens the details panel with
   everything the feeds know about it.
+- A ship's **destination** is read into a place: "NLRTM - Rotterdam,
+  Netherlands" or "*probably* Harwich, United Kingdom" instead of only the
+  letters the crew typed (which always stay in sight underneath). Click it
+  and the map shows that place with a white ping, a dashed straight line
+  from the ship and the distance; "Back to the ship" (or Esc) returns. This
+  needs the free place lists, downloaded once (see "Ship destinations").
 - At the top of the details panel stands one **photo** of the ship or plane
   you clicked, when a free photo service has one: most planes, a minority of
   ships (big sea-going ones mostly; in one small trial 6 of 7 planes and 5
@@ -97,7 +103,12 @@ cd ..
 #    to see the size and the free disk space without downloading.
 .venv\Scripts\python.exe tools\get_pack.py --maxzoom 11
 
-# 4. Run, with the real feeds
+# 4. The place lists, for ships' destinations (about 38 MB to download,
+#    a 66 to 72 MB file; a few minutes). Optional: without them a port code
+#    still gives its country. Run it again later to fill in what was missing.
+.venv\Scripts\python.exe tools\get_places.py
+
+# 5. Run, with the real feeds
 .venv\Scripts\python.exe run.py
 ```
 
@@ -116,7 +127,8 @@ position right now can be found; a plane far from the map is looked up once
 at adsb.fi when its callsign, registration or address is typed in full and
 nothing on the map already matches it (typed again a minute later, it is
 looked up again). **Esc** lets go of what you are tracking or closes the
-camera on show.
+camera on show. A ship's destination, when it can be read, is a link in
+its details: a click flies the map to that place (see "Ship destinations").
 
 `run.py --source fake` runs the same window with a made-up fleet (3,000 ships,
 1,500 planes), made-up cameras, made-up weather and made-up photos, and no internet at all;
@@ -138,6 +150,7 @@ still runs, on a plain dark background.
 | Cameras | [Windy Webcams](https://www.windy.com/webcams), only with your own key | World-wide, the area in view |
 | Weather | [Open-Meteo](https://open-meteo.com/) | The area in view |
 | News | 12 trade publishers' feeds, GDACS, USGS, NOAA, NGA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
+| Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes and ports for reading ships' destinations; nothing is asked online while the app runs |
 
 All of them are free, and all but Windy need no key and no sign-up. They are
 used politely: Planitir - MAATS stays well under each service's published limits and
@@ -182,6 +195,81 @@ The honest limits:
 Open Waters offers a free personal token that raises its limits. Planitir - MAATS never
 needs one. If you have one, add `"openwaters_token": "your token"` to
 `%LOCALAPPDATA%\MAATS\settings.json` by hand. Never put it in this folder.
+
+## Ship destinations
+
+Crews type their destination by hand, as a port code ("NLRTM", "NL RTM"), a
+name ("ROTTERDAM"), a trip ("FI HEL > EE TLL") or anything else ("FOR
+ORDERS"). Planitir - MAATS reads that text into a place and shows it in the
+ship's details, for example:
+
+- "NLRTM - Rotterdam, Netherlands": a port code it found;
+- "Rotterdam, Netherlands (NLRTM)": a name it found, with the place's code;
+- "*probably* Harwich, United Kingdom": a name that matched, but not
+  certainly (the word "probably" stands in italics before it);
+- "FIQHV - Finland": a code whose country is known but whose town is not
+  (not clickable; the small note under it says why, and "probably a port
+  code" when the text may not be a code at all);
+- for a ferry that types both ends ("EEVAN<>FIHEL"), the end it is heading
+  for, judged by its course, with a note saying so; or, when that cannot be
+  told (moored, slow, sailing across), "*probably* between ... and ...",
+  not clickable;
+- the text alone, as typed, when it cannot be read.
+
+Under it, in small grey letters, stays what the ship sent (`as sent:
+"FI HEL > EE TLL"`), and "from ..." when the text names where it came
+from. **Click the place** and the map lets go of the ship (it stays
+selected, its panel stays open), flies to show both the ship and the place
+(or the place alone, when they are too far apart to fit), and a white ring
+pings there for about six seconds with the place's name. A dashed white
+line runs from the ship to the place, with the distance and the words "in
+a straight line" and "not the sea route"; for a ship under way also a
+rough time ("about 11 h at 10.0 kn (rough, straight line)"). **Back to the
+ship** (or **Esc**) flies back and follows the ship again.
+
+**The place lists.** The names come from four free lists that
+`tools\get_places.py` downloads once into `%LOCALAPPDATA%\MAATS\places\`
+(never into this folder) and builds into one file, `places.sqlite`:
+
+| List | What it gives | Terms |
+|---|---|---|
+| [GeoNames](https://www.geonames.org/) cities1000 | about 172,000 towns and cities with their country and region | CC BY 4.0: the credit "GeoNames" is shown in the Credits panel |
+| [Wikidata](https://www.wikidata.org/) | about 46,000 port codes (UN/LOCODE) with a point | CC0 |
+| [Natural Earth](https://www.naturalearthdata.com/) | about 1,000 ports, country outlines, seas | public domain |
+| [OurAirports](https://ourairports.com/data/) | airports (kept for later; never matched to a ship) | public domain |
+
+`get_places.py --dry-run` says what it would download, `list` what is
+installed, `--build-only` rebuilds from what is already here, `--refresh`
+fetches everything again. Run it again after 30 days to bring the lists up
+to date, or whenever it said a part was missing: it then asks only for what
+is missing. Its last line says "SUCCESS" when everything arrived, and
+"SUCCESS, with gaps: run the tool again later for what is missing" when
+something did not (a part of Wikidata's list, or a file that arrived but
+could not be read; such a file is fetched again on the next run). Only one
+run at a time: a second one stops at once. If Planitir - MAATS is open
+while it builds, the new file is used from the next start.
+
+The honest limits:
+
+- **About four in ten destination texts stay unread**, on purpose: when
+  the text is not clearly one place, Planitir - MAATS shows it as typed
+  rather than guess. Small harbours that are in no list (many Dutch ones,
+  Port Fourchon), anchorage codes, fishing grounds and junk such as
+  "XX XXX>?? ???" are the usual ones.
+- **"probably" means a name matched.** Planitir - MAATS picks the matching
+  port nearest the ship, and refuses when two places of that name are both
+  plausible, or when a town of that name is much nearer than any port of it
+  ("NEWCASTLE" off England is not sent to Australia; the price: "ROTTERDAM"
+  typed by a ship just off New York, where a Rotterdam lies inland, is left
+  as typed). A country's name alone ("PANAMA") is never more than
+  "probably". It can still be wrong: a text that looks like a code may be a
+  village's name.
+- **Wikidata is slow to answer** the code list; the tool asks it in six
+  parts and names any part that did not arrive. Codes of a missing part
+  then give only their country until the tool is run again.
+- **The line is not the route.** It is a straight line over the globe,
+  across land if need be; the time is that line at today's speed.
+- Nothing is asked online to read a destination: only the file on this PC.
 
 ## Cameras
 
@@ -518,7 +606,8 @@ service: the engine tests run the real code against stand-ins with hand-made
 samples (and a made-up key), and the window tests use the fake fleet, made-up
 cameras, made-up photos and made-up news, and fail if the page asks for
 anything outside this PC. No real headline and no real article address is in
-the repository: the tests' publishers live on example hosts.
+the repository: the tests' publishers live on example hosts. The tests never
+need the place lists: `--source fake` brings a tiny made-up list of its own.
 
 `npm run test:window` needs Microsoft Edge and a small test map, fetched once
 (15 MB plus fonts) with:
@@ -572,6 +661,11 @@ each user's own key and come under Windy's terms.
   Planespotters and Airport-Data photos stay with their photographers. Planitir - MAATS
   never copies or stores a photo: the window loads it from the service and
   shows it with the credit the service asks for.
+- Place names: [GeoNames](https://www.geonames.org/) (towns and cities,
+  CC BY 4.0), [Wikidata](https://www.wikidata.org/) (port codes, CC0),
+  [Natural Earth](https://www.naturalearthdata.com/) (ports and country
+  outlines, public domain) and [OurAirports](https://ourairports.com/data/)
+  (airports, public domain), downloaded once by `tools\get_places.py`.
 - Market figures: Source: [U.S. Energy Information
   Administration](https://www.eia.gov/petroleum/) (oil, gas and fuel spot
   prices), each figure with its date, as EIA asks. Source: [European Central

@@ -115,6 +115,18 @@ def test_clean_text():
     assert ais.clean_text("100") == "100"
 
 
+def test_junk_at_the_end_is_cut():
+    # (Added by the fixer.) Some feeds append question marks and a digit; the same
+    # ship's row flipped between the clean text and this. Made-up names and codes.
+    assert ais.clean_text("QQTST????0") == "QQTST"
+    assert ais.clean_text("SAMPLE TUG??0") == "SAMPLE TUG"
+    assert ais.clean_text("TESTER???") == "TESTER"
+    assert ais.clean_text("ETA?12") == "ETA"
+    assert ais.clean_text("WHY NOT?") == "WHY NOT?"                  # one question mark alone stays
+    assert ais.clean_text("???") is None and ais.clean_text("??0") is None
+    assert ais.clean_text("12??0") == "12??0"                        # nothing readable would be left
+
+
 # -------------------------------------------------------------------- MMSI
 
 def test_valid_mmsi_means_a_ship():
@@ -156,14 +168,24 @@ def test_flag_from_the_mmsi():
 def test_the_country_table_is_sound():
     table = json.loads(MID_FILE.read_text(encoding="utf-8"))
     assert len(table) > 280
+    # Besides the ship numbers, plain names of the countries no ship number
+    # names ("cc:AX": the destinations need every country). Flags never look them up.
+    plain_names = {key: value for key, value in table.items() if key.startswith("cc:")}
+    assert len(plain_names) == 21
+    for key, (code, country) in plain_names.items():
+        assert key == f"cc:{code}" and country == country.strip() and not country.endswith(")")
+    assert len({code for code, _ in table.values()}) == 250
     for mid, (code, country) in table.items():
+        if mid in plain_names:
+            continue
         assert mid.isdigit() and 201 <= int(mid) <= 775
         assert len(code) == 2 and code.isupper() and code.isalpha()
         assert country and country == country.strip()
     # One country never has two spellings.
     names: dict[str, set] = {}
-    for code, country in table.values():
-        names.setdefault(code, set()).add(country.split(" (")[0])
+    for mid, (code, country) in table.items():
+        if mid not in plain_names:
+            names.setdefault(code, set()).add(country.split(" (")[0])
     assert all(len(spellings) == 1 for spellings in names.values()), names
 
 

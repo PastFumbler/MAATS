@@ -6,24 +6,101 @@
 // per opening and only after the words are in: a slow photo delays nothing.
 // While the News layer is on the panel has two tabs (newstabs.ts): this is
 // the "Details" one, and whether the panel is open is decided there.
+//
+// A ship's Destination row says where it is going in words a person reads
+// ("FIQKO - Koskela, Finland"), as the engine read the ship's text, with the
+// text as sent always beneath. When the place has a point the words are a
+// button: a click shows the place on the map ("place:show"), and "Back to the
+// ship" (or Esc) takes the map back. See docs/ARCHITECTURE.md, "Places and
+// ship destinations".
 
 import { api } from "../api";
 import { bus } from "../bus";
-import { I, type Item, type ObjectDetail } from "../protocol";
+import { cleanDestination, destinationRow, placeShowFor } from "../placelogic";
+import type { DestinationRow } from "../placelogic";
+import { I, type Destination, type Item, type ObjectDetail } from "../protocol";
 import { MODE_WORDS } from "../camlogic";
 import { ago, className, distance, kindIcon, kindName, latitude, longitude, secondsSince } from "./format";
-import { byId, el, fillPairs, fillProse, watch } from "./kit";
+import { byId, el, fillPairs, fillProse, valueCell, watch } from "./kit";
 import { setDetailsShown } from "./newstabs";
 import { initPhoto } from "./photo";
+import { hideTooltip } from "./tooltip";
 
 /** The row in which the engine names whose data this is. It is a sentence, not a value. */
 const CREDIT_ROW = "Data credit";
 
 const REFRESH_MS = 3000;
 
+/** The row of the engine's fields that holds the ship's destination, as the ship sent it. */
+const DESTINATION_ROW = "Destination";
+
 /** Lets go of whatever is being followed. The panel closes itself on the event. */
 export function stopFollowing(): void {
   if (bus.latest("fleet:select")) bus.emit("fleet:select", null);
+}
+
+let backToShip: () => boolean = () => false;
+
+/**
+ * Esc, as far as a destination on show is concerned: puts it away and takes
+ * the map back to the ship. True if there was one to put away.
+ */
+export function putPlaceAway(): boolean {
+  return backToShip();
+}
+
+/** "probably", set apart from the words after it. */
+function probablyMark(): HTMLSpanElement {
+  return el("span", "dest-probably", "probably");
+}
+
+/**
+ * The value of the Destination pair, read: a button that shows the place on
+ * the map (or the words alone, when there is no place to show), the words the
+ * ship sent beneath, and where it came from. Every word is plain text.
+ */
+function destinationCell(cell: HTMLElement, row: DestinationRow): void {
+  const parts: (HTMLElement | string)[] = [];
+  if (row.form === "unread") {
+    // Not read: the text as sent, exactly as the row always showed it.
+    parts.push(row.words);
+  } else if (row.form === "go") {
+    const go = el("button", "dest-go");
+    go.type = "button";
+    go.id = "details-dest";
+    go.dataset.conf = row.probably ? "probably" : "sure";
+    go.setAttribute("aria-label", row.aria);
+    // (Only the tooltip: the button's aria-label already says it.)
+    go.dataset.tip = "Show on the map";
+    // To its left, over the row's name: below it would hide the text as sent.
+    go.dataset.tipSide = "left";
+    if (row.probably) go.append(probablyMark(), " ");
+    go.append(row.words);
+    parts.push(go);
+    // (A two-way text: which end this is.)
+    if (row.note) parts.push(el("span", "dest-note", row.note));
+  } else {
+    const words = el("span", "dest-words");
+    words.id = "details-dest";
+    words.dataset.conf = row.probably ? "probably" : "sure";
+    if (row.probably) words.append(probablyMark(), " ");
+    words.append(row.words);
+    parts.push(words);
+    if (row.note) parts.push(el("span", "dest-note", row.note));
+  }
+  if (row.sent) {
+    const sent = el("span", "dest-raw", row.sent);
+    sent.id = "details-dest-raw";
+    parts.push(sent);
+  }
+  if (row.from) {
+    const from = el("span", "dest-from", "from ");
+    from.id = "details-dest-from";
+    if (row.from.probably) from.append(probablyMark(), " ");
+    from.append(row.from.words);
+    parts.push(from);
+  }
+  cell.replaceChildren(...parts);
 }
 
 export function initDetails(): void {
@@ -38,7 +115,18 @@ export function initDetails(): void {
   const credit = byId("details-credit");
   const nearLabel = byId("details-near-label");
   const nearList = byId("details-near");
+  const back = byId<HTMLButtonElement>("details-back");
+  const stop = byId<HTMLButtonElement>("details-stop");
+  const stopKey = stop.querySelector("kbd");
   const photo = initPhoto();
+
+  /** The ship's destination as the engine read it, checked; null when there is none to read. */
+  let destination: Destination | null = null;
+  /**
+   * The Destination pair, kept from one refresh to the next: the rows round it
+   * are built again, it stays in place, so that the keyboard stays on its button.
+   */
+  let destPair: { dt: HTMLElement; dd: HTMLElement; key: string } | null = null;
 
   /** A camera is on show in the panel, in place of the ship or plane. */
   let cameraShown = false;
@@ -102,10 +190,64 @@ export function initDetails(): void {
     nearLabel.hidden = nearList.hidden = near.length === 0;
   }
 
+  /**
+   * The engine's fields. With a destination the engine has read, its pair is
+   * drawn as words a person reads (and a button), and kept in place across
+   * refreshes; without one, or one of the wrong shape, the table is as it always was.
+   */
+  function fillFields(rows: [string, string][], read: Destination | null): void {
+    const at = read ? rows.findIndex(([label]) => label === DESTINATION_ROW) : -1;
+    if (!read || at < 0) {
+      destination = null;
+      destPair = null;
+      fillPairs(fields, rows);
+      return;
+    }
+    destination = read;
+    const key = JSON.stringify([rows, read]);
+    if (fields.dataset.rows === key && destPair && destPair.dd.parentNode === fields) return;
+    fields.dataset.rows = key;
+    if (!destPair || destPair.dd.parentNode !== fields) {
+      destPair = { dt: el("dt", "", rows[at]![0]), dd: el("dd", "dest-cell"), key: "" };
+    }
+    const pair = destPair;
+    // Drawn anew only when what it says changes, not at every new distance: a
+    // button drawn anew under a resting pointer brought its tooltip back.
+    const row = destinationRow(read);
+    const readKey = JSON.stringify(row);
+    if (pair.key !== readKey) {
+      const hadKeyboard = pair.dd.contains(document.activeElement);
+      destinationCell(pair.dd, row);
+      pair.key = readKey;
+      if (hadKeyboard) pair.dd.querySelector<HTMLElement>("#details-dest")?.focus({ preventScroll: true });
+    }
+    // Everything round the pair is built again; the pair itself is never taken out.
+    for (const child of [...fields.children]) if (child !== pair.dt && child !== pair.dd) child.remove();
+    if (pair.dt.parentNode !== fields) fields.append(pair.dt, pair.dd);
+    const cells = ([label, value]: [string, string]): HTMLElement[] => [el("dt", "", label), valueCell(value)];
+    pair.dt.before(...rows.slice(0, at).flatMap(cells));
+    pair.dd.after(...rows.slice(at + 1).flatMap(cells));
+  }
+
+  /** "Back to the ship" stands in the foot while the map shows the destination of the ship on show. */
+  function showBack(): void {
+    const shown = bus.latest("place:show");
+    const on = selected !== null && shown?.from?.id === selected;
+    // While the place is on show, "Show on the map" would only cover the row's name.
+    fields.toggleAttribute("data-tip-quiet", on);
+    if (on) hideTooltip();
+    if (back.hidden === !on) return;
+    back.hidden = !on;
+    // The Esc sign stands on the button that Esc presses.
+    if (stopKey) stopKey.hidden = on;
+    if (on) stop.removeAttribute("aria-keyshortcuts");
+    else stop.setAttribute("aria-keyshortcuts", "Escape");
+  }
+
   function showDetail(record: ObjectDetail): void {
     detail = record;
     showHeading(record.kind, record.name ?? record.id.slice(2).toUpperCase(), record.cls ?? null);
-    fillPairs(fields, record.fields.filter(([label]) => label !== CREDIT_ROW));
+    fillFields(record.fields.filter(([label]) => label !== CREDIT_ROW), cleanDestination(record.destination));
     // The credit is a sentence or three: it gets the full width at the foot,
     // not the narrow right-hand column of the table.
     const credited = record.fields.filter(([label]) => label === CREDIT_ROW).map(([, value]) => value);
@@ -152,16 +294,20 @@ export function initDetails(): void {
   function close(): void {
     selected = null;
     detail = null;
+    destination = null;
+    destPair = null;
     photoAsked = false;
     photo.clear();
     clearInterval(refreshTimer);
     clearInterval(ageTimer);
+    showBack();
     arrange();
   }
 
   function open(id: string): void {
     close();
     selected = id;
+    showBack();
     for (const list of [fields, position, data]) {
       list.replaceChildren();
       delete list.dataset.rows;
@@ -197,5 +343,25 @@ export function initDetails(): void {
       ? event.target.closest<HTMLElement>("[data-camera]")?.dataset.camera : undefined;
     if (id) bus.emit("camera:select", { id });
   });
-  byId("details-stop").addEventListener("click", stopFollowing);
+  stop.addEventListener("click", stopFollowing);
+
+  // A click on the destination shows it on the map. The ship stays selected and this panel stays open.
+  fields.addEventListener("click", (event) => {
+    const go = event.target instanceof Element ? event.target.closest("button#details-dest") : null;
+    if (!go || !destination || !detail || selected === null) return;
+    const show = placeShowFor(destination, selected, detail.speed_kn);
+    if (show) bus.emit("place:show", show);
+  });
+  bus.on("place:show", showBack);
+  back.addEventListener("click", () => {
+    const byKeyboard = back.matches(":focus-visible");
+    bus.emit("place:show", null);
+    // The button has gone: the keyboard goes back to the destination it came from.
+    if (byKeyboard) document.getElementById("details-dest")?.focus({ preventScroll: true });
+  });
+  backToShip = () => {
+    if (back.hidden) return false;
+    bus.emit("place:show", null);
+    return true;
+  };
 }

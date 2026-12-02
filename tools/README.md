@@ -53,3 +53,70 @@ Things worth knowing:
   cannot be changed; it uses four connections for one download.
 - When @protomaps/basemaps is upgraded, re-check the font and symbol names at
   the top of the script against the new version.
+
+## get_places.py
+
+Downloads the free place lists once and builds the one search file the app
+reads to turn a ship's destination text into a town and a country, and to
+show that place on the map. Everything goes into `<data>\places\`, never
+into the repository. The contract: docs/ARCHITECTURE.md, "Places and ship
+destinations".
+
+Python standard library only, plus the project's own `engine` package. Run it
+with the project's own Python, from the repository folder:
+
+```
+.venv\Scripts\python.exe tools\get_places.py
+```
+
+| Command | Meaning |
+|---|---|
+| (none) | Download what is missing or older than 30 days, then build `places.sqlite`. |
+| `--refresh` | Download every file again, then build. |
+| `--dry-run` | Ask each file's size (one `HEAD` each; Wikidata is not asked) and say what a run would fetch. Writes nothing. |
+| `--build-only` | Build from the files already in `places\raw\`. Asks nobody. |
+| `list` | Say what is installed: the date, each list, the counts. Asks nobody. |
+
+The data folder is `MAATS_HOME` when set, else `%LOCALAPPDATA%\MAATS`. The
+last line is `SUCCESS` (exit code 0: everything arrived and was read),
+`SUCCESS, with gaps: run the tool again later for what is missing` (exit
+code 0: built, but a list, a part of Wikidata's list, or a downloaded file
+that could not be read is missing; such a file is marked old, so the next run
+fetches it again) or `FAILED: <reason>` (exit code 1: nothing could be built,
+or another run of the tool is still going). A wrong command is exit code 2.
+While it runs it holds `places\get_places.lock`, so that two runs never
+write the same files.
+
+What it fetches, one request at a time, at least 1 second apart, each naming
+the app (`MAATS/0.1 (desktop tracker)`; Wikidata's also the project's public
+address, as Wikimedia asks):
+
+| List | Files | Size (2 Dec 2026) | Terms |
+|---|---|---|---|
+| GeoNames | `cities1000.zip`, `countryInfo.txt`, `admin1CodesASCII.txt` | 11.3 MB | CC BY 4.0: the credit "GeoNames" is shown in the app's Credits panel |
+| OurAirports | `airports.csv`, `regions.csv` | 13.3 MB | public domain |
+| Natural Earth (tag v5.1.2) | ports, country outlines, seas (GeoJSON) | 5.1 MB | public domain |
+| Wikidata | the port codes (UN/LOCODE): one question on which coded places are ports, then the list in six parts | 4.3 MB | CC0 |
+
+Not fetched: the UN's own code file (its terms contradict themselves) and the
+World Port Index (its site did not answer on 2 December 2026).
+
+Things worth knowing:
+
+- A whole run takes about 2 to 6 minutes, most of it waiting for Wikidata
+  (2 December 2026: the eight files about 1 minute, Wikidata 50 seconds to
+  5 minutes, the build about 20 seconds). The finished `places.sqlite` is about 71 MB; the
+  downloaded files stay in `places\raw\` (about 38 MB), so a rebuild needs no
+  internet.
+- Wikidata's query service is slow and sometimes gives up (it answers 500 or
+  504 after about a minute). A part that does not arrive is not asked again
+  in that run; the run says which ("Port codes starting with D to E are
+  missing; run the tool again later"), builds without it, and the next run
+  asks only for what is missing. At most 7 Wikidata questions a run.
+- A file is first written as `<file>.part` and renamed only when it is
+  complete. A failed file is not asked again in that run.
+- While Planitir - MAATS is running it has `places.sqlite` open, so a new
+  build is left beside it as `places-new.sqlite`; the app takes it in at its
+  next start.
+- `--base-url` exists only for the tests (a stand-in server on 127.0.0.1)
+  and refuses any other host.

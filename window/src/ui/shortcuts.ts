@@ -4,7 +4,7 @@ import { dismissAlerts } from "./alerts";
 import { closeCameraSources } from "./bottomstrip";
 import { closeCamera, shrinkCamera } from "./camerapanel";
 import { closeCredits } from "./creditspanel";
-import { stopFollowing } from "./details";
+import { putPlaceAway, stopFollowing } from "./details";
 import { toggleLayer } from "./layers";
 import { chooseStyle, STYLE_IDS } from "./mapbar";
 import { closeMarketChart } from "./marketchart";
@@ -26,7 +26,8 @@ const ACTIONS: Record<string, () => void> = {
   // (none of these ever touches the tracking or the tabs); then the list of
   // camera sources; then, with the
   // News tab in front, the news item and then the news itself (never the
-  // tracking); else a picture shown large, then the camera, then the tracking.
+  // tracking); else a picture shown large, then the camera, then a ship's
+  // destination shown on the map (the map goes back to the ship), then the tracking.
   escape: () => {
     const active = document.activeElement;
     if (active && document.getElementById("alerts")?.contains(active)) {
@@ -35,7 +36,7 @@ const ACTIONS: Record<string, () => void> = {
     }
     if (active && document.getElementById("search")?.contains(active) && closeSearch()) return;
     if (closeMarketChart() || closeCredits() || closeMarketCard()) return;
-    if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera()) stopFollowing();
+    if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera() && !putPlaceAway()) stopFollowing();
   },
 };
 STYLE_IDS.forEach((id, index) => {

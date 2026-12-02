@@ -3,6 +3,7 @@
 // the event names or payloads without changing that table too.
 
 import type { CreditGroupName, PhotoShown } from "./creditlogic";
+import type { PlaceShow } from "./placelogic";
 import type {
   CameraKind, CameraMode, Item, Layers, MarketsBrief, NewsBrief, NewsKind, Settings, State, Weather,
 } from "./protocol";
@@ -74,6 +75,14 @@ export interface Events {
   "credits:open": { open: boolean; group?: CreditGroupName };
   /** The photo now on show in the details panel, or null when there is none. */
   "photo:shown": PhotoShown | null;
+  /**
+   * Show a place on the map (fly, ping, label, and the dashed line from `from`,
+   * the ship it belongs to), or null to put it away; with a `from` that is still
+   * the selected object, the map then goes back to it. One shared action: later
+   * rounds send it for place search, port cards, favourites and the briefing.
+   * Sent by the interface (details, shortcuts) and by the map side (places.ts).
+   */
+  "place:show": PlaceShow | null;
 }
 
 type Handler<K extends keyof Events> = (payload: Events[K]) => void;

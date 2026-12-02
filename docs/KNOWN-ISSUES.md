@@ -54,6 +54,9 @@ when it is dealt with.
   their reasons"). Keep as is, switch them off by default so that each
   user chooses (as is done for Spain's DGT cameras), or ask the
   publishers.
+- **Two-way ferry texts use the ship's course** ("EEVAN<>FIHEL": the end
+  the ship heads for). Keep, or always show "between ... and ..." instead.
+  See "Ship destinations: the fixer's round".
 - **The public address.** `PROJECT_URL` in `engine/__init__.py` and the
   map tool's client name in `tools/get_pack.py` should name the
   repository's final public address once it exists. Then run
@@ -1767,6 +1770,164 @@ Left as it is, on purpose:
 - **Which rates were refused is remembered only while the engine runs.**
   After a restart the same day, a refused rate's older copy is shown
   without the note until the next day's download.
+
+## Ship destinations: the two halves together (2 December 2026)
+
+The engine reads a ship's destination text into a place, and the window
+shows it in the Destination row and flies to it on a click. The window's
+tests now use only the engine's own made-up destinations and made-up place
+list (the stand-in answers they carried while both sides were built at
+the same time are gone; a few answers the made-up list cannot give are
+still changed on purpose inside the test). Every test command passes:
+1,283 engine tests, 179 window unit tests, the type check, the build, and
+133 window tests.
+
+**The place lists in your data folder.** `tools\get_places.py` was run once
+into `%LOCALAPPDATA%\MAATS\places\`, as you approved: 312 seconds in all,
+15 requests (8 files, then 7 Wikidata questions, one at a time, none
+repeated). Downloaded: 33.6 MB of files plus 2.0 MB from Wikidata, kept in
+`places\raw\`; built in 18 seconds into `places.sqlite`, 65.7 MB (172,233
+towns, 21,388 port codes, 1,617 ports, 237 countries, 295 seas, 49,346
+airports). **Three of Wikidata's six parts did not arrive** (A to C and T
+to Z answered "504", M to S "502": the service ran out of time), so about
+half the port codes are missing. **Completed the same evening:** two more
+runs (22:10 and 22:12, asking Wikidata only for the missing parts; the
+second because T to Z timed out once more) brought the list to 45,869
+port codes and 2,027 ports, 71.2 MB, and the last run said plain
+"SUCCESS". That rebuild also stored Algeciras under Spain.
+
+**Tried live**, in a scratch data folder with a copy of that file (never
+your folder), headless Edge at 1920 by 1080 and 1366 by 768, only the Ships
+layer on, five busy areas (Rotterdam, the Gulf of Finland, the Strait of
+Dover, Singapore, Houston):
+
+- **6,537 ships with a destination text**: 10.5% read "sure", 47.4%
+  "probably" (15.1% only a country), 42.1% left as typed, 42.8% clickable.
+  The engine builder's trial with the complete list had 18.3% sure, 55.8%
+  clickable and 3.1% a country only. Read again with a complete list, the
+  same texts' codes alone give a town 1,046 times instead of 220: most of
+  the gap is the three missing Wikidata parts.
+- **18 ships opened and read by eye**, for example "GBGLW - Glasgow, United
+  Kingdom", "DZSKI - Skikda, Algeria", "DESTA - Hansestadt Stade, Germany"
+  (typed "DE STA"), "GBHUL - Kingston upon Hull" with "from probably BEZEE -
+  Belgium", "probably Breskens, Netherlands" from "probably Vlissingen"
+  (a ferry between the two), "probably Rotterdam, Netherlands" for
+  "ROTTERDAM YANGTZEKAN", "probably Port Said, Egypt (EGPSD)", "probably
+  NLIJM - Netherlands / not in the place lists" (IJmuiden: a missing part),
+  and "WORKSITE" and "FOR ORDERS" left as typed. Every country was right,
+  and every town but one ("GBLGP", below); "probably" was shown wherever
+  only a name matched. Of 30 more picked at random and the 12 farthest,
+  none was clearly wrong but "GBTIL" (below).
+- **The click** worked every time it was tried (7 clicks, 23 km to 3,283
+  km): following stopped with the ship still selected and its panel open,
+  both ship and place were in view, the white ring pinged, the dashed line
+  and its words ("696 km in a straight line / not the sea route / about 1
+  day 16 h at 9.4 kn (rough, straight line)") showed, and Esc and "Back to
+  the ship" both flew back to the earlier zoom and followed the ship again.
+  The pictures are in `tests\artifacts\destinations\live-*.png`.
+- **Requests:** the page asked only the engine and, for the photos of the
+  ships opened, thumb.wikimedia.org (10). The engine asked Open Waters
+  (197: the feed itself and the details of the ships opened), Digitraffic
+  (4), and for photos Wikimedia Commons (5) and Wikidata (4). Reading the
+  destinations asked nothing. No policy violation, no page error.
+
+Found and fixed while joining:
+
+- **"N/A" was shown as going to "A", from "N".** The text was cut at its
+  "/". Pieces of fewer than two letters are now dropped, so "N/A" stays as
+  typed. A test covers it.
+
+Still not right, or not verified:
+
+- **"not in the place lists"** was what a country-only reading said even
+  when the code was missing only because its Wikidata part did not arrive.
+  FIXED in the fixer's round (below): it now says "town not known yet: part
+  of the place lists did not download". Running the tool again fixes those
+  codes.
+- **The town that names a port code can be a big neighbour.** "GBTIL"
+  (Tilbury) and "GBLGP" (London Gateway) read "Southend-on-Sea", because a
+  city of 100,000 people or more within 30 km names a coded place whose
+  own town is five times smaller. MOSTLY FIXED in the fixer's round: a town
+  whose name stands in the port's own name now wins (Tilbury, Felixstowe,
+  Sheerness, Larne...). "GBLGP" (London Gateway) still reads
+  "Southend-on-Sea", and "EEMUG" (Muuga Harbour) "Tallinn": their names
+  hold no town of the list. The point on the map is the port's own, and
+  the code is always shown beside the name.
+- **A long trip is still "probably" when only a name was typed**: "PORT
+  SAID" for a container ship off Belgium, "CHARLESTON" for one in
+  Singapore. That is the rule (a name alone is never "sure").
+- **The real application window** was opened once with made-up data, not
+  with the real lists; the real lists were tried in headless Edge only.
+- **No screen reader** was tried.
+
+## Ship destinations: the fixer's round (2 December 2026)
+
+Two reviews of the destination work found eleven problems. Each was checked
+on a scratch copy of your place file (your own folder was only read, never
+written) and fixed, with tests that use made-up names and codes only.
+
+**Fixed:**
+
+- **Crew phrases were shown as port codes, "sure".** "TO SEA" read "TOSEA -
+  Tonga", "NO ETA" "Norway", "AT ANC" "Austria", with or without the lists.
+  Now a spaced code that the code list does not hold is left as typed when
+  its last three letters are a crew word (SEA, ETA, TOW, ANC, OPL, TBA,
+  ORD...) or its first two a short English word (TO, NO, AT, IN, BY, MY,
+  SO). Any other spaced code the list does not hold is now "probably", not
+  "sure" (without the lists it stays "sure", as before).
+- **Country names were shown as another country.** "LIBYA - Liechtenstein",
+  "NIGER - Nicaragua", "CHINA - Switzerland". A country's name is now never
+  read as a code. Forty more five-letter port and town names (PERTH, GALLE,
+  AMUAY, BONNY...) were added to the list of words that are never a code.
+- **A port on another continent won over a nearer town of that name.**
+  "NEWCASTLE" from the North Sea was Newcastle, Australia; "BOSTON" the
+  American one; "GEORGETOWN" off Singapore Guyana. When a town of that name
+  is less than half as far as the nearest port of it, the text is now left
+  as typed. The price, on purpose: "ROTTERDAM" typed by a ship just off New
+  York (Rotterdam, New York lies about 280 km inland) is now left as typed
+  there; from mid-Atlantic onwards it is read as before.
+- **Two-way ferry texts named the wrong end, "sure".** "EEVAN<>FIHEL" was
+  always Helsinki, even for a ferry heading for Tallinn. Now the end within
+  60 degrees of the ship's course is the destination (and the row says it
+  is a two-way route); when that cannot be told (moored, slow, sailing
+  across) the row says "probably between Tallinn, Estonia and Helsinki,
+  Finland" and cannot be clicked. Neither end is ever "sure". **This uses
+  the ship's course,** which the rules said was never used: only to choose
+  between the two places the crew typed, never to guess one. Say if you
+  would rather always show "between".
+- **"Algeciras, Gibraltar".** A port point that a list put in the country
+  next door now takes the country of the town of its own name beside it
+  ("Algeciras, Spain"). The tool also builds it right from now on.
+- **The big-neighbour naming** (above): mostly fixed.
+- **"PANAMA" read "sure" as Panama City**, and "SINGAPORE" as "Singapore,
+  Singapore". A country's name alone is now at most "probably", and a
+  city-state is named once ("Singapore").
+- **Junk such as "EEKND????0"** at the end of a ship's text or name is now
+  cut, so the row no longer flips between two readings.
+- **The row's note when part of the lists is missing** (above), and for a
+  code that is only probably a code: "probably a port code; ..." instead of
+  "probably" before a country that is not in doubt.
+- **The tooltip "Show on the map"** no longer stays over the row's name
+  after the click, during the ping, or after Esc.
+- **The ping is easier to see:** a steady white ring stands for the six
+  seconds and the pulses grow out of it, thicker than before.
+- **"EETLL TALLINN"** (a code and its own name) is now read as the code.
+  "DOV-CAL-DOV" stays as typed, as the review advised.
+- **The tool:** a downloaded file that cannot be read is now fetched again
+  on the next run (it was kept as "already here" for 30 days); the last
+  line says plain "SUCCESS" only when nothing is missing, else "SUCCESS,
+  with gaps"; a failed write leaves no scrap file; two runs at once: the
+  second stops at once.
+- The text as sent is now written letter for letter: "<>" was drawn as an
+  arrow by the app's font.
+
+**Not fixed, or not verified:**
+
+- **The Algeciras fix inside your place file**: done by the rebuild of
+  2 December 2026, 22:12 (see "The place lists in your data folder").
+- **The World Port Index** was not tried again (no request was made).
+- A really full disk, and two downloads at once against the real servers,
+  were not tried; both were tried with stand-ins on this PC.
 
 ## Behaviour
 

@@ -109,8 +109,65 @@ export interface Settings {
   news_alerts?: boolean;
 }
 
+/**
+ * One credit of the place lists (docs/ARCHITECTURE.md, "Places and ship
+ * destinations"). The made-up list has one entry whose words are all empty.
+ */
+export interface PlaceCredit {
+  id: string; credit: string; link: string; licence: string | null; credit_detail: string;
+}
+
+/** Which place lists the engine reads destinations with. It does not change while the engine runs. */
+export interface Places {
+  lists: "full" | "fake" | "none";
+  /** When the downloaded file was built (UTC, ISO 8601), or null. */
+  built: string | null;
+  /** Part of the downloaded lists did not arrive (a part of the port-code list, or a whole source). Optional. */
+  partial?: boolean;
+  credits: PlaceCredit[];
+}
+
 export interface State {
   version: string; layers: Layers; sources: SourceStatus[]; packs: Pack[]; settings: Settings;
+  /** Optional: an engine older than the place lists does not send it (read as "none"). */
+  places?: Places;
+}
+
+/**
+ * One reading of a part of a ship's destination text. `conf` null: unread, and
+ * everything after `text` is null too. Untrusted: check with cleanDestination
+ * (placelogic.ts).
+ */
+export interface Reading {
+  /** The part of the raw text this reading is of, as typed. */
+  text: string;
+  conf: "sure" | "probably" | null;
+  /** What the details row shows, without "probably": "FIQKO - Koskela, Finland". */
+  label: string | null;
+  code: string | null; name: string | null; place: string | null; region: string | null;
+  country: string | null; cc: string | null;
+  kind: "port" | "town" | "country" | null;
+  id: string | null; lat: number | null; lon: number | null;
+}
+
+/** The destination of a ship, read from its "Destination" row (GET /api/object). */
+export interface Destination {
+  /** The Destination row's value, exactly as the ship sent it. */
+  raw: string;
+  to: Reading;
+  /** Only when the text names two places. */
+  from: Reading | null;
+  /** Straight-line distance from the ship's last position to `to`, and the time at its speed: never the sea route. */
+  km: number | null; hours: number | null;
+  lists: "full" | "fake" | "none";
+  /** Part of the downloaded lists did not arrive: a code "not in the place lists" may only be missing. */
+  partial: boolean;
+  /**
+   * A two-way text ("EEVAN<>FIHEL"): "course" when `to` is the end the ship is
+   * heading for (judged by its course), "unsure" when that cannot be told (then
+   * nothing is clicked: the row says "between ... and ..."); null for any other text.
+   */
+  two_way: "course" | "unsure" | null;
 }
 
 export interface ObjectDetail {
@@ -119,6 +176,8 @@ export interface ObjectDetail {
   source: string; trail: [lat: number, lon: number, ts: number][];
   /** Up to five cameras within 10 km, nearest first; only while the cameras layer is on. */
   cameras_near?: [id: string, name: string | null, km: number, mode: CameraMode][];
+  /** A ship's destination as read by the engine; null for a plane or a ship with no Destination row. */
+  destination?: Destination | null;
 }
 
 /**

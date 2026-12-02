@@ -13,6 +13,13 @@ export function setTip(target: HTMLElement, text: string): void {
   target.setAttribute("aria-description", text);
 }
 
+let hideNow: () => void = () => {};
+
+/** Takes away the tooltip on show, if any (a control that has just done its work). */
+export function hideTooltip(): void {
+  hideNow();
+}
+
 export function initTooltips(): void {
   const tip = byId("tooltip");
   let timer = 0;
@@ -22,6 +29,8 @@ export function initTooltips(): void {
   }
 
   function show(target: HTMLElement): void {
+    // Inside an element marked data-tip-quiet, no tooltip shows (a destination already on the map).
+    if (target.closest("[data-tip-quiet]")) return;
     tip.replaceChildren(el("span", "", target.dataset.tip));
     if (target.dataset.keys) tip.append(el("kbd", "", target.dataset.keys));
     tip.hidden = false;
@@ -43,6 +52,7 @@ export function initTooltips(): void {
     clearTimeout(timer);
     tip.hidden = true;
   }
+  hideNow = hide;
 
   const tipTarget = (event: Event): HTMLElement | null =>
     event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tip]") : null;

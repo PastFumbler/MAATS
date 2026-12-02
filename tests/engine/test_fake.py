@@ -1,8 +1,12 @@
 """The made-up fleet: deterministic, believable, and shaped like the real feeds."""
 
+import json
 from collections import Counter
+from pathlib import Path
 
-from engine.sources.fake import AIRPORTS, LANES, PORTS, PlaneFleet, ShipFleet, Track, distance_nm
+from engine.sources.fake import (AIRPORTS, DESTINATION_TEXTS, FIXED_DESTINATIONS, LANES,
+                                 OTHER_DESTINATION_TEXTS, PORTS, PlaneFleet, ShipFleet, Track,
+                                 destination_text, distance_nm)
 from test_api import check_item
 
 T0 = 1_800_000_000.0
@@ -136,3 +140,56 @@ def test_track_follows_its_waypoints():
     assert len(beside.points) == 3
     assert abs(beside.points[0][0] + 0.05) < 0.001 and abs(beside.points[2][1] - 10.05) < 0.001
     assert abs(distance_nm(beside.points[1], (0.0, 10.0)) - 3.0) < 0.01
+
+
+# ------------------------------------------------------------ destinations
+
+
+def test_the_fixed_ships_have_their_made_up_destinations():
+    fleet = ShipFleet(1, T0)
+    rows = {mmsi: dict(fleet.fields(fleet.crafts[f"s:{mmsi}"]))["Destination"] for mmsi in FIXED_DESTINATIONS}
+    assert rows == {"200000001": "ESTRO", "200000002": "SG QSM", "200000003": "FI QHV > FI QKO",
+                    "200000004": "FOR ORDERS"}
+
+
+def test_destinations_cover_every_case_and_never_a_real_port_name():
+    fleet = ShipFleet(1, T0)
+    texts = Counter(craft.facts["destination"] for craft in fleet.crafts.values())
+    known = {text for group in DESTINATION_TEXTS.values() for text in group} | set(OTHER_DESTINATION_TEXTS)
+    assert set(texts) - {None} <= known | set(FIXED_DESTINATIONS.values())
+    assert known <= set(texts)                                      # every case is on the map
+    assert 0.15 < texts[None] / len(fleet.crafts) < 0.25            # about one in five says nothing
+    assert not {port[0].upper() for port in PORTS} & set(texts)     # no real port name any more
+    # A ship without a destination has no row at all.
+    quiet = next(craft for craft in fleet.crafts.values() if craft.facts["destination"] is None)
+    assert "Destination" not in dict(fleet.fields(quiet))
+    # Ships under way to Testhaven are moving (so their time to go is known).
+    moving = [craft for craft in fleet.crafts.values()
+              if craft.role == "lane" and craft.facts["destination"] in DESTINATION_TEXTS["Rotterdam"]]
+    assert moving and all(craft.speed >= 1 for craft in moving)
+
+
+def test_destinations_do_not_change_the_fleet():
+    """The texts come from their own generator: the same seed gives the same
+    ships, positions and numbers as before they were added."""
+    first, second = ShipFleet(5, T0), ShipFleet(5, T0)
+    assert [(c.id, c.lat, c.lon, c.facts["destination"]) for c in first.crafts.values()] == \
+        [(c.id, c.lat, c.lon, c.facts["destination"]) for c in second.crafts.values()]
+    craft = next(iter(first.crafts.values()))
+    assert destination_text(craft.id[2:], "Rotterdam") == destination_text(craft.id[2:], "Rotterdam")
+
+
+def test_the_made_up_places_lie_beside_the_fake_ports():
+    places = json.loads((Path(__file__).resolve().parents[2] / "engine" / "data" / "fake_places.json")
+                        .read_text(encoding="utf-8"))
+    beside = {"Testhaven": "Rotterdam", "Harjuvik": "Helsinki", "Kalimera": "Piraeus", "Estro": "Algeciras",
+              "Port Sandmere": "Singapore", "Lahtla": "Helsinki", "Koskela": "Helsinki"}
+    ports = {port[0]: port[1:3] for port in PORTS}
+    for place in places:
+        base = next((port for name, port in beside.items() if place["name"].startswith(name)
+                     or place["name"].endswith(name.split()[-1])), None)
+        if base:
+            assert distance_nm((place["lat"], place["lon"]), ports[base]) < 120, place
+    # The two made-up Brindlemouths are by Felixstowe and New York.
+    brindle = [place for place in places if place["name"] == "Brindlemouth"]
+    assert {place["cc"] for place in brindle} == {"GB", "US"}

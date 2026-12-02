@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  CREDIT_GROUPS, creditGroups, creditsKey, FOLD_ABOVE, isCreditGroup, siteWords, TEST_DATA_WORDS, wordsAndLinks,
+  CREDIT_GROUPS, creditGroups, creditsKey, FOLD_ABOVE, isCreditGroup, placeRows, siteWords, TEST_DATA_WORDS, wordsAndLinks,
 } from "./creditlogic";
 import type { CreditGroup, CreditLine, PhotoShown } from "./creditlogic";
-import type { Layers, SourceStatus } from "./protocol";
+import type { Layers, Places, SourceStatus } from "./protocol";
 
 const OFF: Layers = { ships: false, planes: false, cameras: false, weather: false, news: false, markets: false };
 
@@ -20,8 +20,19 @@ function source(id: string, kind: SourceStatus["kind"], more: Partial<SourceStat
 }
 
 const groupsOf = (layers: Partial<Layers>, sources: SourceStatus[], camerasInView: string[] = [],
-  photo: PhotoShown | null = null): CreditGroup[] =>
-  creditGroups({ state: { layers: { ...OFF, ...layers }, sources }, camerasInView, photo });
+  photo: PhotoShown | null = null, places?: Places): CreditGroup[] =>
+  creditGroups({ state: { layers: { ...OFF, ...layers }, sources, places }, camerasInView, photo });
+
+/** Made-up place lists, as GET /api/state would give them. */
+const PLACES: Places = {
+  lists: "full", built: "2026-01-02T03:04:05Z",
+  credits: [
+    { id: "geonames", credit: "Example Names", link: "https://names.example.org/", licence: "CC BY 4.0",
+      credit_detail: "Town and city names: Example Names (names.example.org), licence CC BY 4.0" },
+    { id: "wikidata", credit: "Example Codes", link: "https://codes.example.org/", licence: "CC0",
+      credit_detail: "Port codes: Example Codes, CC0" },
+  ],
+};
 const names = (groups: CreditGroup[]): string[] => groups.map((group) => group.name);
 const lines = (group: CreditGroup | undefined): CreditLine[] =>
   (group?.rows ?? []).filter((row): row is CreditLine => !("head" in row));
@@ -46,10 +57,10 @@ test("the groups come in the fixed order, each only when it has something to say
   ];
   const photo = { id: "s:1", credit: "Photo: Ada Example", licence: null, licence_link: null, source: "Example Photos" };
   const groups = groupsOf({ ships: true, planes: true, cameras: true, weather: true, news: true, markets: true },
-    sources, [], photo);
+    sources, [], photo, PLACES);
   assert.deepEqual(names(groups), [...CREDIT_GROUPS]);
   assert.deepEqual(groups.map((group) => group.heading),
-    ["Map", "Ships", "Planes", "Cameras", "Weather", "Photos", "News", "Markets"]);
+    ["Map", "Ships", "Planes", "Cameras", "Weather", "Photos", "News", "Markets", "Places"]);
   // Cameras, news and markets only while their layer is on, whatever their sources say.
   assert.deepEqual(names(groupsOf({ ships: true }, sources, [], photo)), ["map", "ships", "planes", "weather", "photos"]);
   assert.ok(isCreditGroup("markets") && !isCreditGroup("oil") && !isCreditGroup(undefined));
@@ -202,4 +213,38 @@ test("the key changes exactly when the panel would look different", () => {
     [source("a", "ships", { count: 99, age: 50, detail: "something else" })])));
   assert.notEqual(creditsKey(groupsOf({ ships: true }, sources)),
     creditsKey(groupsOf({ ships: true }, [source("a", "ships", { credit_detail: "Other words." })])));
+});
+
+test("places: each credit of the place lists in full, with its licence and link, while the Ships layer is on", () => {
+  const places = find(groupsOf({ ships: true }, [], [], null, PLACES), "places");
+  assert.equal(places?.heading, "Places");
+  assert.deepEqual(places?.rows, [
+    { source: "geonames", words: "Town and city names: Example Names (names.example.org), licence CC BY 4.0",
+      link: "https://names.example.org/", linkWords: "names.example.org", licence: "CC BY 4.0" },
+    { source: "wikidata", words: "Port codes: Example Codes, CC0", link: "https://codes.example.org/",
+      linkWords: "codes.example.org", licence: "CC0" },
+  ]);
+  // The group comes last, after Markets.
+  assert.deepEqual(names(groupsOf({ ships: true, markets: true }, [source("m", "markets")], [], null, PLACES)),
+    ["map", "markets", "places"]);
+  // Ships off, no lists, or an engine that does not say: no group.
+  assert.equal(find(groupsOf({ planes: true }, [], [], null, PLACES), "places"), undefined);
+  assert.equal(find(groupsOf({ ships: true }, [], [], null, { lists: "none", built: null, credits: [] }), "places"), undefined);
+  assert.equal(find(groupsOf({ ships: true }, []), "places"), undefined);
+  assert.ok(isCreditGroup("places"));
+});
+
+test("places: the made-up list says so in one line; odd credits are left out, never shown half", () => {
+  assert.deepEqual(placeRows({ lists: "fake", built: null,
+    credits: [{ id: "fake-places", credit: "", link: "", licence: null, credit_detail: "" }] }),
+  [{ source: "fake-places", words: TEST_DATA_WORDS, link: null, linkWords: "" }]);
+  const odd = placeRows({ lists: "full", built: null, credits: [
+    { id: "plain", credit: "Plain Names", link: "http://plain.example.org/", licence: null, credit_detail: "" },
+    { id: "empty", credit: "", link: "https://empty.example.org/", licence: "CC0", credit_detail: "" },
+    null, { credit: "No id" }, "words",
+  ] as unknown as Places["credits"] });
+  // No full wording: the short credit; an address that is not https: no link; no licence: none said.
+  assert.deepEqual(odd, [{ source: "plain", words: "Plain Names", link: null, linkWords: "" }]);
+  assert.deepEqual(placeRows(null), []);
+  assert.deepEqual(placeRows({ lists: "full", built: null, credits: "x" } as unknown as Places), []);
 });

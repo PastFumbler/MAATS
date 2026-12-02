@@ -437,6 +437,44 @@ _NAME_SMALL = ["MARIA", "HERCULES", "ATLAS", "LUNA", "ALBATROSS", "KESTREL", "OR
                "AURORA", "ODIN", "SEAGULL", "POSEIDON", "VEGA", "SIRIUS", "NEPTUNE", "FREYA",
                "TERN", "OSPREY", "GANNET", "MISTRAL"]
 
+# Made-up destination texts (docs/ARCHITECTURE.md, "Places and ship
+# destinations", "--source fake"). The made-up places they name, in
+# engine/data/fake_places.json, lie beside these fake ports, so that a ship
+# says it is going somewhere near where its lane ends or where it lies. Every
+# other ship types one of the texts that cannot be shown on the map. Together
+# they cover every case of the reading rules: codes, spaced and dashed codes,
+# from > to, VIA, names, a name with a country, five-letter names, a
+# shorthand, unknown codes, junk and words that are no place; and (added by
+# the fixer) a two-way ferry text, a code followed by its own name, a port
+# point a list put in the country next door, a port named after its own small
+# town beside a big city, crew phrases shaped like spaced codes ("TO SEA"), a
+# country's name, and a far port whose name a nearer town also bears. Not
+# every text can be shown on the map from where every ship lies.
+DESTINATION_TEXTS = {
+    "Rotterdam": ("NLQTH", "NL-QTH", "TESTHAVEN"),
+    "Helsinki": ("FIQHV", "EEQOT-FIQHV", "HARJUVIK VIA KOSKELA", "EEQOT<>FIQHV"),
+    "Piraeus": ("KALIMERA", "GRQKM"),
+    "Singapore": ("SGQSM",),
+    "Algeciras": ("ESTRO", "MARVALLA"),
+    "Felixstowe": ("BRINDLEMOUTH",),
+    "New York": ("BRINDLEMOUTH, US",),
+    "Bremerhaven": ("DEQKM", "DEQTF", "DEQKM KLEINMUNDE"),
+}
+OTHER_DESTINATION_TEXTS = ("ST-KALIMERA", "DEQZZ", "DE QZZ", "R'DAM", "QQABC", "TBA", "SEA TRIALS",
+                           "XX XXX>?? ???", "TO SEA", "NO-ETA", "LIBYA", "QUELLBURY")
+NO_DESTINATION_SHARE = 0.2      # as in the real feeds, some ships say nothing
+
+
+def destination_text(mmsi: str, port: str) -> str | None:
+    """The made-up destination text of a ship bound for (or lying at) `port`,
+    or None for no Destination row at all. Drawn from its own generator, seeded
+    by the ship's number, so the fleet's own draws are not disturbed."""
+    rng = random.Random(f"destination:{mmsi}")
+    if rng.random() < NO_DESTINATION_SHARE:
+        return None
+    return rng.choice(DESTINATION_TEXTS.get(port, OTHER_DESTINATION_TEXTS))
+
+
 # Which classes each role draws from, and the speed range in knots for the moving ones.
 _LANE_CLASSES = {1: 60, 2: 32, 0: 8}
 _LANE_SPEEDS = {1: (12, 22), 2: (8, 15), 0: (9, 16)}
@@ -508,7 +546,7 @@ class ShipFleet(Fleet):
         for mmsi, name, cls, kind_of_ship, imo, callsign, flag, length, lat, lon, status, heading in FIXED_SHIPS:
             facts = {"type": kind_of_ship, "flag": flag, "mmsi": mmsi, "callsign": callsign,
                      "beam": round(length / 6.5), "draught": max(1.5, length / 22),
-                     "destination": "TEST AREA", "status": status}
+                     "destination": FIXED_DESTINATIONS[mmsi], "status": status}
             if imo:
                 facts["imo"] = imo
             ships.append(Craft(id=f"{self.prefix}{mmsi}", cls=cls, name=name, size=length, role="fixed",
@@ -530,7 +568,7 @@ class ShipFleet(Fleet):
             "callsign": call_prefix + _fill(rng, "XX#"),
             "beam": round(length / rng.uniform(5.5, 7.5)),
             "draught": max(1.5, length / rng.uniform(18, 26)),
-            "destination": destination.upper(), "status": status,
+            "destination": destination_text(mmsi, destination), "status": status,
         }
         if cls in (0, 1, 2, 3):  # only larger ships carry an IMO number
             # Starting with 1: real ships carry numbers starting with 9 (or 8).
@@ -555,8 +593,9 @@ class ShipFleet(Fleet):
             ("Call sign", facts["callsign"]),
             ("Length and beam", f"{craft.size} m × {facts['beam']} m"),
             ("Draught", f"{facts['draught']:.1f} m"),
-            ("Destination", facts["destination"]),
         ]
+        if facts["destination"]:
+            rows.append(("Destination", facts["destination"]))
         if craft.track is not None and not craft.returns:
             hours_left = (craft.track.length - craft.dist) / craft.speed
             rows.append(("ETA", _clock(craft.reported_at + hours_left * 3600)))
@@ -581,6 +620,11 @@ FIXED_SHIPS = (
     ("200000004", "ST. TEST-ÉCLAIR", 3, "Passenger ferry", "1000007", "QX4SE", "Greece", 140,
      37.94, 23.63, "Moored", 95.0),
 )
+# Their destinations, always the same (docs/ARCHITECTURE.md, "--source fake"):
+# a five-letter name that is not a code, a spaced code with no town near it,
+# "from > to" with two codes, and words that are no place.
+FIXED_DESTINATIONS = {"200000001": "ESTRO", "200000002": "SG QSM", "200000003": "FI QHV > FI QKO",
+                      "200000004": "FOR ORDERS"}
 
 # Aircraft: (type code, full name, wingspan in metres).
 _SHORT_HAUL = [("A320", "Airbus A320-200", 35.8), ("A20N", "Airbus A320neo", 35.8),

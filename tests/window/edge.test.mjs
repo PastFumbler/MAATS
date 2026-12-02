@@ -241,7 +241,9 @@ test("real feeds are credited by name, and what they have to say can be read", a
     const seen = await page.evaluate((sources) => {
       const { bus } = window.__maats;
       const before = bus.latest("state");
-      bus.emit("state", { ...before, layers: { ships: true, planes: true }, sources });
+      // (No place lists downloaded: the feeds alone are credited, each with its link.)
+      bus.emit("state", { ...before, layers: { ships: true, planes: true }, sources,
+        places: { lists: "none", built: null, credits: [] } });
       const box = (node) => node.getBoundingClientRect();
       const strip = box(document.getElementById("strip-bottom"));
       const lights = [...document.querySelectorAll("#sources li")];
