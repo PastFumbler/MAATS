@@ -794,3 +794,20 @@ async def test_the_same_spot_with_a_later_time_is_the_report_already_held():
     feed._from_feature(_feature(230990060, 60.1, 25.1, 400, "PositionReport", 0.0))
     still = feed._from_feature(_feature(230990060, 60.1, 25.1, 20, "PositionReport", 0.0))
     assert time.time() - still.ts == pytest.approx(20, abs=2)
+
+
+def test_a_refused_request_never_puts_the_token_in_the_log():
+    """aiohttp's repr() of a refused handshake carries the request headers; the
+    log line must not (a made-up token stands in for the user's)."""
+    import aiohttp
+    from multidict import CIMultiDict, CIMultiDictProxy
+    from yarl import URL
+    from engine.sources.openwaters import _safe
+    token = "madeUpToken0123456789abcdef"
+    info = aiohttp.RequestInfo(URL("https://ais.openwaters.io/stream"), "GET",
+                               CIMultiDictProxy(CIMultiDict({"Authorization": f"Bearer {token}"})))
+    refused = aiohttp.WSServerHandshakeError(info, (), status=403, message="Forbidden")
+    assert token in repr(refused)                  # the trap is real
+    words = _safe(refused)
+    assert token not in words and "403" in words
+    assert token not in _safe(ValueError(f"oops Bearer {token}"))

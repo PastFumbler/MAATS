@@ -48,6 +48,15 @@ from .base import Source
 
 log = logging.getLogger(__name__)
 
+
+def _safe(error: BaseException) -> str:
+    """An error as words for the log. Never repr(): aiohttp's repr of a refused
+    request or handshake includes the request headers, and with them the
+    user's token ("Authorization: Bearer ...")."""
+    words = f"{type(error).__name__}: {error}"
+    return re.sub(r"(?i)bearer\s+\S+", "Bearer [hidden]", words)[:300]
+
+
 BASE_URL = "https://ais.openwaters.io"
 CREDIT = "Open Waters AIS (https://openwaters.io/ais/)"
 
@@ -615,7 +624,7 @@ class OpenWaters(Source):
         except asyncio.TimeoutError:
             raise Trouble("Open Waters did not answer in time") from None
         except (aiohttp.ClientError, OSError, ValueError) as error:
-            log.info("open waters request failed: %r", error)
+            log.info("open waters request failed: %s", _safe(error))
             raise Trouble("Open Waters cannot be reached") from None
 
     def _worked(self) -> None:
@@ -855,7 +864,7 @@ class OpenWaters(Source):
             try:
                 await self._stream_once()
             except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as error:
-                log.info("open waters stream dropped: %r", error)
+                log.info("open waters stream dropped: %s", _safe(error))
             finally:
                 self._stream_up = False
             if time.monotonic() - started >= STREAM_GOOD_SECONDS:
