@@ -11,9 +11,10 @@ import { compileFilter, passes } from "./filterlogic";
 import type { Judge } from "./filterlogic";
 import { labelLayer, LABELS_FROM_ZOOM, selectionWarmUpLayers, StoreLayers, uncrowded, warmUpLayers } from "./layers";
 import type { LabelRow } from "./layers";
-import { isLight, viewBox } from "./map";
+import { mapTone, viewBox } from "./map";
+import type { Tone } from "./map";
 import type { FleetSink } from "./net";
-import { INK_ON_DARK, INK_ON_LIGHT } from "./palette";
+import { INK_ON_DARK, INK_ON_LIGHT, INK_ON_NEON } from "./palette";
 import type { Ink } from "./palette";
 import { I, KIND_PLANE, KIND_SHIP } from "./protocol";
 import type { Item, Layers, ShipFilter } from "./protocol";
@@ -23,6 +24,8 @@ import { drawShapes } from "./shapes";
 import { FleetStore } from "./store";
 
 /** How close the pointer must be to an object to count as on it, in pixels. */
+/** The ink over each kind of map (the tone map.ts puts on the map). */
+const INKS: Record<Tone, Ink> = { dark: INK_ON_DARK, light: INK_ON_LIGHT, neon: INK_ON_NEON };
 const PICK_RADIUS_PIXELS = 5;
 const COUNTS_EVERY_MS = 1000;
 const LABELS_EVERY_MS = 500;
@@ -511,7 +514,7 @@ export class Fleet implements FleetSink {
     if (time - this.countsAt >= COUNTS_EVERY_MS) this.announceCounts(time);
     const zoom = this.map.getZoom();
     const scale = mapScale();
-    const ink = isLight(this.map) ? INK_ON_LIGHT : INK_ON_DARK;
+    const ink = INKS[mapTone(this.map)];
     const under: Layer[] = [];
     const above: Layer[] = [];
     for (const underlay of this.underlays) {
@@ -537,7 +540,7 @@ export class Fleet implements FleetSink {
     // Drawn first, so underneath: where both lie under the pointer, the ship or plane is meant.
     const layers: Layer[] = [...this.warmUp, ...under];
     if (selected) layers.push(...this.selection.layers(selected.store, selected.slot, this.frame, ink, scale));
-    for (const drawn of this.drawn) layers.push(...drawn.layers(zoom, scale));
+    for (const drawn of this.drawn) layers.push(...drawn.layers(zoom, scale, ink));
     // A ring round what the pointer is on, so that the card clearly belongs to something.
     const hovered = this.hovered === null || this.hovered === this.selection.id ? null : this.find(this.hovered);
     if (hovered) {

@@ -36,7 +36,7 @@ import {
   sinkSpotsOf, SPOT_RADIUS_PIXELS, spotsKey, spotsOfPins,
 } from "./newslogic";
 import type { NewsSpot, SinkSpot } from "./newslogic";
-import { NEWS_CHOSEN_RIM, NEWS_COLOURS, RIM_COLOUR, SINKING } from "./palette";
+import { INK_ON_NEON, NEWS_CHOSEN_RIM, NEWS_COLOURS, RIM_COLOUR, SINKING } from "./palette";
 import type { Ink } from "./palette";
 import type { NewsPin, NewsSink } from "./protocol";
 import { mapScale } from "./scale";
@@ -186,7 +186,8 @@ export class News implements Underlay {
     const ping = still ? null : pingAt(performance.now());
     const dot = DOT_RADIUS * scale;
     // (The ink for a light map is the dark one.)
-    const onLight = ink.label[0] < 128;
+    // The neon map has white words but pale sand land: draw as on a light map.
+    const onLight = ink.label[0] < 128 || ink === INK_ON_NEON;
     const layers: Layer[] = [
       // What the pointer finds: drawn with no colour at all, underneath everything.
       new ScatterplotLayer<NewsSpot>({
@@ -248,7 +249,8 @@ export class News implements Underlay {
     const still = this.calm.matches;
     const ping = still ? null : sinkPingAt(performance.now());
     const disc = SINK_DISC_RADIUS * scale;
-    const onLight = ink.label[0] < 128;
+    // The neon map has white words but pale sand land: draw as on a light map.
+    const onLight = ink.label[0] < 128 || ink === INK_ON_NEON;
     return [
       new ScatterplotLayer<SinkSpot>({
         id: "news-sink-halo",

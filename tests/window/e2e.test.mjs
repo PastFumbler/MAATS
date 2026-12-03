@@ -83,10 +83,10 @@ test("a: the window starts empty, with both toolbars and both strips", async () 
   noExternalRequests();
 });
 
-test("b: the three map styles draw real tiles with labels from the pack", async () => {
+test("b: the four map styles draw real tiles with labels from the pack", async () => {
   await goTo(page, 8, 48, 4.2);
   const pictures = {};
-  for (const style of ["ops", "dark", "light"]) {
+  for (const style of ["ops", "dark", "light", "neon"]) {
     await page.click(`#toolbar-right [data-style="${style}"]`);
     await mapSettled(page);
     assert.equal(await page.getAttribute(`#toolbar-right [data-style="${style}"]`, "aria-pressed"), "true");
@@ -113,7 +113,24 @@ test("b: the three map styles draw real tiles with labels from the pack", async 
 
   // The style chosen last is the one saved.
   const state = await page.evaluate(() => fetch("/api/state").then((reply) => reply.json()));
-  assert.equal(state.settings.map_style, "light");
+  assert.equal(state.settings.map_style, "neon");
+  // Neon is its own look: warm sand and a teal sea, not like light, dark or ops.
+  const colours = await page.evaluate(() => {
+    const { map } = window.__maats;
+    return {
+      sea: map.getPaintProperty("background", "background-color"),
+      land: map.getPaintProperty("earth", "fill-color"),
+      tone: map.getContainer().dataset.tone,
+    };
+  });
+  assert.deepEqual(colours, { sea: "#0b5d78", land: "#f1dfbf", tone: "neon" });
+  const neon = await pictureFacts(page, pictures.neon, pictures.light);
+  assert.ok(neon.changed > 0.5, "neon and light look the same");
+  await page.keyboard.press("3");
+  await mapSettled(page);
+  await page.keyboard.press("4");
+  await mapSettled(page);
+  assert.equal(await page.getAttribute('#toolbar-right [data-style="neon"]', "aria-pressed"), "true");
   await page.keyboard.press("1");
   await mapSettled(page);
   await save("b-style-ops-full-window");

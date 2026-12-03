@@ -264,6 +264,7 @@ kbd {
 .swatch-ops { background: linear-gradient(140deg, #18222f 0 46%, #0a1a30 47%); color: var(--accent); }
 .swatch-dark { background: linear-gradient(140deg, #34383f 0 46%, #1b1e23 47%); color: var(--accent); }
 .swatch-light { background: linear-gradient(140deg, #f1f0e8 0 46%, #a5c6e6 47%); color: #1c2a3a; }
+.swatch-neon { background: linear-gradient(140deg, #f1dfbf 0 46%, #0b5d78 47%); color: #ff1482; }
 .tool[aria-pressed="true"] .swatch { border-color: var(--accent); }
 .tool[aria-pressed="true"] .swatch .icon { visibility: visible; }
 

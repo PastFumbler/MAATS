@@ -62,7 +62,7 @@ try {
 
     // The other two styles, at the place with most to see.
     await goTo(page, PLACES[0].lon, PLACES[0].lat, PLACES[0].zoom);
-    for (const [key, style] of [["2", "dark"], ["3", "light"]]) {
+    for (const [key, style] of [["2", "dark"], ["3", "light"], ["4", "neon"]]) {
       await page.keyboard.press(key);
       await mapSettled(page);
       await save(`${PLACES[0].name}-${style}`);

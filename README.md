@@ -19,8 +19,8 @@ What works today:
 
 - The window opens in about two seconds, empty, with both toolbars. Nothing
   is fetched from anywhere until you switch a layer on.
-- The map is drawn from a map file on your own disk, in three styles
-  (Operations, Dark, Light).
+- The map is drawn from a map file on your own disk, in four styles
+  (Operations, Dark, Light, Neon).
 - **Ships** and **Planes** show the real world, from free public feeds that
   need no key and no account (see "Where the data comes from").
 - Objects glide smoothly between their sparse reports. Hover shows a card;
@@ -124,7 +124,7 @@ a photo service for one photo of it (Planespotters.net, Wikimedia Commons or
 Airport-Data.com): that service then sees your internet address and which
 ship or plane you looked at, and it is told the app's name and the project's
 public address, nothing about you. **C** shows cameras (zoom in to
-see them) and **W** the weather readout. **1 2 3** choose the map style,
+see them) and **W** the weather readout. **1 2 3 4** choose the map style,
 **/** (or Ctrl+F) opens the search: a ship by its name, IMO or MMSI number
 or call sign ("IMO 1111117" works as well as the bare number), a plane by
 its callsign, registration or ICAO address. Only what is sending its

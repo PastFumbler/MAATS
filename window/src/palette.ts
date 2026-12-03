@@ -42,12 +42,29 @@ export const RIM_COLOUR: Rgba = [6, 10, 16, 210];
  * light one. The rings are the interface's amber (--accent in styles.css),
  * deepened on the light map where the pale one would not show.
  */
-export interface Ink { label: Rgba; halo: Rgba; ring: Rgba; }
+export interface Ink {
+  label: Rgba; halo: Rgba; ring: Rgba;
+  /** The thin outline round each ship's and each plane's shape or dot. */
+  shipRim: Rgba; planeRim: Rgba;
+}
 export const INK_ON_DARK: Ink = {
   label: [214, 226, 238, 255], halo: [6, 10, 16, 235], ring: [255, 184, 77, 245],
+  shipRim: RIM_COLOUR, planeRim: RIM_COLOUR,
 };
 export const INK_ON_LIGHT: Ink = {
   label: [16, 24, 34, 255], halo: [255, 255, 255, 235], ring: [150, 78, 0, 245],
+  shipRim: RIM_COLOUR, planeRim: RIM_COLOUR,
+};
+
+/**
+ * The neon map: white words on a deep purple halo, as its place names are; the
+ * ring is bright cyan (hot pink would blend with the motorways). Ships are
+ * blue on a teal sea, so they get a white outline;
+ * planes are amber on sand, so they keep the dark one.
+ */
+export const INK_ON_NEON: Ink = {
+  label: [255, 255, 255, 255], halo: [59, 21, 80, 240], ring: [61, 242, 255, 250],
+  shipRim: [255, 255, 255, 235], planeRim: RIM_COLOUR,
 };
 
 /**

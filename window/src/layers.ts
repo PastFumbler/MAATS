@@ -4,7 +4,6 @@
 import type { Layer } from "@deck.gl/core";
 import { IconLayer, PathLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 
-import { RIM_COLOUR } from "./palette";
 import type { Ink } from "./palette";
 import { KIND_PLANE } from "./protocol";
 import { SHAPE_MAPPING, SHAPE_SCALE } from "./shapes";
@@ -65,7 +64,7 @@ export class StoreLayers {
   }
 
   /** `scale` is how much larger than designed things are drawn (see scale.ts). */
-  layers(zoom: number, scale: number): Layer[] {
+  layers(zoom: number, scale: number, ink: Ink): Layer[] {
     const { store } = this;
     // Only the shown slots (0 to shown - 1): a ship the filter holds back is not drawn or pointed at.
     const { shown: count, cols } = store;
@@ -83,6 +82,7 @@ export class StoreLayers {
       };
     }
     const { colour, angle, metres } = this.look;
+    const rim = store.kind === KIND_PLANE ? ink.planeRim : ink.shipRim;
 
     if (zoom < SHAPES_FROM_ZOOM) {
       return [new ScatterplotLayer({
@@ -93,7 +93,7 @@ export class StoreLayers {
         stroked: true,
         lineWidthUnits: "pixels",
         getLineWidth: 0.6,
-        getLineColor: RIM_COLOUR,
+        getLineColor: rim,
         pickable: true,
       })];
     }
@@ -119,7 +119,7 @@ export class StoreLayers {
         id: `${this.shapesId}-rim`,
         data: { length: count, attributes: { getPosition: position, getAngle: angle, getSize: metres } },
         getIcon: icon(plane ? "planeRim" : "shipRim"),
-        getColor: RIM_COLOUR,
+        getColor: rim,
       }),
       new IconLayer({
         ...shared,

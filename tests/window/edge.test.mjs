@@ -405,7 +405,7 @@ test("with no map installed the window says what to do, and fits at its smallest
     const small = opened.page;
     assert.ok(await small.isVisible("#no-map"));
     assert.match(await small.getAttribute("#no-map", "data-tip"), /get_pack\.py/);
-    for (const style of ["ops", "dark", "light"]) {
+    for (const style of ["ops", "dark", "light", "neon"]) {
       assert.equal(await small.getAttribute(`[data-style="${style}"]`, "aria-disabled"), "true");
     }
     // A style cannot be chosen: there is nothing it would change.

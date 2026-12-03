@@ -136,6 +136,15 @@ def test_settings_survive_a_damaged_file(home):
     assert settings.values["map_style"] == "light"
 
 
+def test_the_neon_map_style_is_accepted_and_kept(home):
+    path = home / "settings.json"
+    settings = Settings(path)
+    settings.merge({"map_style": "neon"})
+    assert Settings(path).values["map_style"] == "neon"
+    with pytest.raises(ValueError):
+        settings.merge({"map_style": "neon "})
+
+
 def test_a_hand_added_token_is_kept_but_never_handed_out(home):
     path = home / "settings.json"
     path.write_text(json.dumps({"units": "nautical", "openwaters_token": "made-up-token"}),

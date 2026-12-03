@@ -262,7 +262,7 @@ async def test_settings_merge_persist_and_reject(start, home):
     assert await reply.json() == {**ALL_SETTINGS, "map_style": "dark", "sound": False}
     assert json.loads((home / "settings.json").read_text(encoding="utf-8"))["map_style"] == "dark"
 
-    for bad in ({"colour": "red"}, {"map_style": "neon"}, {"units": "furlongs"}, {"sound": "yes"},
+    for bad in ({"colour": "red"}, {"map_style": "sunset"}, {"units": "furlongs"}, {"sound": "yes"},
                 {"sound": 1}, {"chart": ""}, {"chart": 7}, {"map_style": "light", "nope": 1},
                 ["map_style"]):
         assert (await client.put("/api/settings", json=bad)).status == 400, bad

@@ -124,7 +124,7 @@ export interface Pack {
 }
 
 export interface Settings {
-  map_style: "ops" | "dark" | "light"; chart: string; units: "metric" | "nautical" | "imperial";
+  map_style: "ops" | "dark" | "light" | "neon"; chart: string; units: "metric" | "nautical" | "imperial";
   sound: boolean;
   /** Camera source ids: opt-in sources switched on, and default sources switched off. */
   cameras_on?: string[]; cameras_off?: string[];

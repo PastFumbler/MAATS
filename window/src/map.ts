@@ -1,4 +1,4 @@
-// The MapLibre map: one installed vector pack, drawn in three styles built
+// The MapLibre map: one installed vector pack, drawn in four styles built
 // here. Everything it loads comes from the engine on this machine.
 
 import { layers as basemapLayers, namedFlavor } from "@protomaps/basemaps";
@@ -45,8 +45,8 @@ const OPS_COLOURS: Partial<Flavor> = {
     barren: "#12171c", urban_area: "#141b23", glacier: "#161e27",
   },
 };
-/** The only labels the ops style keeps: places and waters, no roads or points of interest. */
-const OPS_LABELS = new Set(["places_country", "places_region", "places_locality",
+/** The only labels the ops and neon styles keep: places and waters, no roads or points of interest. */
+const CLEAN_LABELS = new Set(["places_country", "places_region", "places_locality",
   "places_subplace", "water_label_ocean", "water_label_lakes", "earth_label_islands",
   "water_waterway_label"]);
 const OPS_BORDER_WIDTHS: Record<string, number> = { boundaries_country: 0.6, boundaries: 0.3 };
@@ -62,12 +62,57 @@ function opsFlavour(): Flavor {
   return { ...flavour, ...OPS_COLOURS };
 }
 
+// The neon style: a bright sunset-coast postcard. Warm sand land, a deep
+// tropical sea, lush green parks, hot pink motorways and white side streets.
+// Bright on purpose, but the words stay legible: white places on a deep purple halo.
+const NEON_SEA = "#0b5d78";
+const NEON_SEA_NEAR = "#117b95";
+const NEON_LAND = "#f1dfbf";
+const NEON_HALO = "#3b1550";
+const NEON_GREEN = "#58b96f";
+const NEON_COLOURS: Partial<Flavor> = {
+  background: NEON_SEA, water: NEON_SEA_NEAR, earth: NEON_LAND,
+  park_a: NEON_GREEN, park_b: "#6cc47c", wood_a: "#49a862", wood_b: "#49a862",
+  scrub_a: "#97cf82", scrub_b: "#97cf82", zoo: "#7bc98a",
+  hospital: "#f6c6b4", school: "#f6d2b6", industrial: "#cdb7e0", military: "#c8aed8",
+  pedestrian: "#f8ead2", glacier: "#fbf8f3", sand: "#f9eccb", beach: "#fcf1d3",
+  aerodrome: "#e4d2f0", runway: "#a98cc4", pier: "#e6c8a4", buildings: "#f08a76",
+  railway: "#8d63b4", boundaries: "#c93f97",
+  ocean_label: "#c4f6ff", country_label: "#ffffff", state_label: "#ffe9f6",
+  city_label: "#ffffff", subplace_label: "#ffeef8",
+  city_label_halo: NEON_HALO, state_label_halo: NEON_HALO, subplace_label_halo: NEON_HALO,
+  landcover: {
+    grassland: "#a6d683", farmland: "#dbe09f", forest: "#58b96f", scrub: "#c3d98b",
+    barren: "#efd8aa", urban_area: "#f6cbb0", glacier: "#fbf8f3",
+  },
+};
+
+/** Roads by kind: motorways hot pink, main roads coral, the rest white; casings a darker shade. */
+function neonRoad(key: string): string | undefined {
+  if (!/^(tunnel_|bridges_)?(other|minor|link|major|highway)/.test(key)) return undefined;
+  const casing = key.includes("casing");
+  const tunnel = key.startsWith("tunnel_");
+  if (key.includes("highway")) return casing ? "#a3135c" : tunnel ? "#f58ab5" : "#ff3d8b";
+  if (key.includes("major")) return casing ? "#b9503c" : tunnel ? "#f7b79b" : "#ff8a5c";
+  return casing ? "#e3cba8" : tunnel ? "#f3e9de" : "#ffffff";
+}
+
+function neonFlavour(): Flavor {
+  const flavour: Flavor = { ...namedFlavor("light") };
+  for (const key of Object.keys(flavour) as (keyof Flavor)[]) {
+    const colour = typeof flavour[key] === "string" ? neonRoad(key) : undefined;
+    if (colour) (flavour[key] as string) = colour;
+  }
+  return { ...flavour, ...NEON_COLOURS };
+}
+
 function styleLayers(style: StyleId): LayerSpecification[] {
-  if (style !== "ops") return basemapLayers(SOURCE, namedFlavor(style), { lang: "en" });
-  return basemapLayers(SOURCE, opsFlavour(), { lang: "en" })
-    .filter((layer) => layer.type !== "symbol" || OPS_LABELS.has(layer.id))
+  if (style === "dark" || style === "light") return basemapLayers(SOURCE, namedFlavor(style), { lang: "en" });
+  const neon = style === "neon";
+  return basemapLayers(SOURCE, neon ? neonFlavour() : opsFlavour(), { lang: "en" })
+    .filter((layer) => layer.type !== "symbol" || CLEAN_LABELS.has(layer.id))
     .map((layer) => {
-      const width = OPS_BORDER_WIDTHS[layer.id];
+      const width = neon ? undefined : OPS_BORDER_WIDTHS[layer.id];
       if (layer.type !== "line" || width === undefined) return layer;
       return { ...layer, paint: { ...layer.paint, "line-width": width } };
     });
@@ -78,8 +123,8 @@ function basemapStyle(style: StyleId, pack: Pack): StyleSpecification {
   return {
     version: 8,
     glyphs: `${packs}/assets/fonts/{fontstack}/{range}.pbf`,
-    // The ops style is a dark one, so it uses the dark symbols.
-    sprite: `${packs}/assets/sprites/v4/${style === "light" ? "light" : "dark"}`,
+    // The ops style is a dark one, so it uses the dark symbols; neon is bright, so the light ones.
+    sprite: `${packs}/assets/sprites/v4/${style === "light" || style === "neon" ? "light" : "dark"}`,
     sources: {
       [SOURCE]: {
         type: "vector",
@@ -115,9 +160,11 @@ function choosePack(packs: Pack[]): Pack | undefined {
     .sort((a, b) => b.maxzoom - a.maxzoom)[0];
 }
 
-/** True while the map shown is a light one, so that what is drawn over it should be dark. */
-export function isLight(map: MapLibreMap): boolean {
-  return map.getContainer().dataset.tone === "light";
+/** How the map shown looks, so that what is drawn over it picks ink that stays legible. */
+export type Tone = "dark" | "light" | "neon";
+export function mapTone(map: MapLibreMap): Tone {
+  const tone = map.getContainer().dataset.tone;
+  return tone === "light" || tone === "neon" ? tone : "dark";
 }
 
 /** The visible area as [west, south, east, north]; west is greater than east across the 180 degree line. */
@@ -177,7 +224,7 @@ export function startMap(): MapSide {
     shown = wanted;
     map.setStyle(assertLocal(pack ? basemapStyle(style ?? "ops", pack) : emptyStyle()));
     // Whatever is drawn over the map (labels, the selection ring) reads this to stay legible.
-    map.getContainer().dataset.tone = pack && style === "light" ? "light" : "dark";
+    map.getContainer().dataset.tone = pack && (style === "light" || style === "neon") ? style : "dark";
   };
   bus.on("state", (state: State) => {
     pack = choosePack(state.packs);

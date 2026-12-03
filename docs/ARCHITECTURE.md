@@ -4551,7 +4551,9 @@ Values that cannot be true are treated as "not known" by every ship feed
 
 One vector basemap pack (Protomaps schema), every style drawn from it:
 `ops` (the default: near-black land, deep blue sea, thin borders, few labels),
-`dark`, `light`. Styles are built in `map.ts` from `@protomaps/basemaps`
+`dark`, `light`, `neon` (a bright sunset-coast style: sand land, deep
+teal sea, green parks, pink motorways, white places on a purple halo; places
+and waters only, like `ops`). Styles are built in `map.ts` from `@protomaps/basemaps`
 layers; fonts and sprites come from `/packs/assets/...`, never from the
 internet. With no pack installed the map shows a plain dark background and the
 interface says that no map is installed.
@@ -4637,8 +4639,8 @@ interface says that no map is installed.
 
 1. `python run.py` opens the window in under 3 seconds with nothing on the map
    and both toolbars visible.
-2. With a real pack installed, the map draws from disk in `ops`, `dark` and
-   `light`, with labels, and no request leaves the machine.
+2. With a real pack installed, the map draws from disk in `ops`, `dark`,
+   `light` and `neon`, with labels, and no request leaves the machine.
 3. Switching Ships and Planes on (fake source) shows thousands of objects that
    glide without jumping, at 60 frames a second or the screen's rate.
 4. Hover shows a card; click follows the object, shows its trail and opens the

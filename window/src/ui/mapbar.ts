@@ -5,7 +5,7 @@ import type { Settings } from "../protocol";
 import { byId, watch } from "./kit";
 
 type StyleId = Settings["map_style"];
-export const STYLE_IDS: readonly StyleId[] = ["ops", "dark", "light"];
+export const STYLE_IDS: readonly StyleId[] = ["ops", "dark", "light", "neon"];
 
 function mapInstalled(): boolean {
   return bus.latest("state")?.packs.some((pack) => pack.kind === "basemap") ?? false;

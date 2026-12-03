@@ -42,7 +42,7 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric", "sound": True,
                     "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_alerts": True,
                     "ship_filter": {}}
-MAP_STYLES = ("ops", "dark", "light")
+MAP_STYLES = ("ops", "dark", "light", "neon")
 
 # ------------------------------------------------------------- ship filter
 # docs/ARCHITECTURE.md, "Ship filters". The ten type groups in the panel's
