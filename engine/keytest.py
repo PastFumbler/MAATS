@@ -16,6 +16,7 @@ no answer, any other is refused); with --source none nothing is asked.
 import asyncio
 import json
 import logging
+import re
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -54,6 +55,19 @@ OPENWATERS_INVALID = ("Open Waters says this is not a valid token. Copy the whol
                       "on that page is not the token).")
 OPENWATERS_BUSY = ("Open Waters says too many connections are open with this token or from this "
                    "internet address. Close any other copy of Planitir - MAATS and try again in a minute.")
+
+
+def _clean(words: object, token: str) -> str:
+    """A service's short reason, safe to show: the token and anything token-like
+    taken out, plain characters only, at most 80 of them; "" if nothing is left."""
+    if not isinstance(words, str):
+        return ""
+    if token:
+        words = words.replace(token, " ")
+    words = re.sub(r"ak1\.\S*|Bearer\s*\S*", " ", words)
+    words = re.sub(r"[^A-Za-z0-9 ,.:'()/-]", " ", words)
+    words = " ".join(words.split())[:80].strip()
+    return words if len(words) >= 2 else ""
 
 
 def openwaters_reason(words: object) -> str | None:
@@ -120,6 +134,7 @@ async def ask_openwaters(token: str, base: str = OPENWATERS_BASE, budget=None,
     if not _address_allowed(address):
         return NO_ANSWER
     headers = {"User-Agent": user_agent(with_address=True)}
+    heard = ""
     try:
         async with asyncio.timeout(seconds):
             if budget is not None:
@@ -137,29 +152,49 @@ async def ask_openwaters(token: str, base: str = OPENWATERS_BASE, budget=None,
                                 continue
                             if isinstance(frame, dict) and frame.get("type") == "welcome":
                                 # A token is never let in as "anonymous"; were it, it was not accepted.
-                                return REFUSED if frame.get("role") == "anonymous" else ACCEPTED
-                            if isinstance(frame, dict) and frame.get("type") == "error" and said is not None:
-                                reason = openwaters_reason(frame.get("error"))
-                                if reason and not said:
-                                    said.append(reason)
+                                if frame.get("role") == "anonymous":
+                                    _tell(said, "Open Waters let the app in only as a visitor without a "
+                                                "token, so it did not take this one as a token.")
+                                    return REFUSED
+                                return ACCEPTED
+                            if isinstance(frame, dict) and frame.get("type") == "error":
+                                spoken = frame.get("error")
+                                _tell(said, openwaters_reason(spoken))
+                                heard = _clean(spoken, token)
                             continue            # an "error" frame: the close that follows says what it was
                         if message.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSING,
                                             aiohttp.WSMsgType.CLOSED):
                             code = message.data if message.type == aiohttp.WSMsgType.CLOSE else ws.close_code
-                            reason = openwaters_reason(message.extra) if message.type == aiohttp.WSMsgType.CLOSE else None
-                            if reason and said is not None and not said:
-                                said.append(reason)
-                            return REFUSED if code == OPENWATERS_REFUSED_CLOSE else NO_ANSWER
+                            extra = message.extra if message.type == aiohttp.WSMsgType.CLOSE else None
+                            _tell(said, openwaters_reason(extra))
+                            if code != OPENWATERS_REFUSED_CLOSE:
+                                log.info("key test: Open Waters closed with code %s", code)
+                                return NO_ANSWER
+                            heard = heard or _clean(extra, token)
+                            log.info("key test: Open Waters refused the token (close %s, reason: %s)",
+                                     code, heard or "none given")
+                            _tell(said, "Open Waters closed the connection and said: “" + heard + "”."
+                                  if heard else "Open Waters closed the connection without saying why.")
+                            return REFUSED
                         if message.type == aiohttp.WSMsgType.ERROR:
                             return NO_ANSWER
     except aiohttp.WSServerHandshakeError as error:
         if error.status in (401, 403):
+            log.info("key test: Open Waters turned the connection away (HTTP %d)", error.status)
+            _tell(said, f"Open Waters turned the connection away (HTTP {error.status}): it does not take "
+                        "this token from this app.")
             return REFUSED
         log.info("key test: Open Waters could not be asked: %s", _words(error))
         return NO_ANSWER
     except (aiohttp.ClientError, OSError, asyncio.TimeoutError) as error:
         log.info("key test: Open Waters could not be asked: %s", _words(error))
         return NO_ANSWER
+
+
+def _tell(said: list | None, sentence: str | None) -> None:
+    """Keeps the first sentence found for this test (a known reason comes before a general one)."""
+    if said is not None and sentence and not said:
+        said.append(sentence)
 
 
 async def ask_fake(key: str) -> str:

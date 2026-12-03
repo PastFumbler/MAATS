@@ -41,6 +41,12 @@ SHORT = "MADEUPk1"          # 8 characters: a key, but too short to show its end
 EVERY_KEY = (WINDY_A, WINDY_B, WINDY_BAD, OW_GOOD, OW_OTHER, OW_BAD, OW_SILENT)
 OW_REFUSED = ("Open Waters refused this token. If it is right, too many connections may be open: "
               "close any other copy of Planitir - MAATS and try again in a minute.")
+# What the panel says for each kind of refusal (the stand-in's "bad token" close, a 403, a visitor's welcome).
+OW_SAID_BAD = "Open Waters closed the connection and said: “bad token”."
+OW_SAID_403 = ("Open Waters turned the connection away (HTTP 403): it does not take this token "
+               "from this app.")
+OW_SAID_VISITOR = ("Open Waters let the app in only as a visitor without a token, so it did not take "
+                   "this one as a token.")
 
 
 def page(client, write=True) -> dict:
@@ -324,7 +330,7 @@ async def test_a_refused_handshake_puts_no_token_in_a_log_line_even_through_repr
         status, body, text = await answer(await client.post(
             "/api/keys/openwaters_token/test", json={"value": token}, headers=page(client)))
         assert status == 200 and body["test"]["result"] == "refused"
-        assert body["said"] == OW_REFUSED
+        assert body["said"] == OW_SAID_403
         assert services.streams == [f"Bearer {token}"]          # one connection, the token in a header
         assert token not in text and token not in caplog.text
     finally:
@@ -355,7 +361,7 @@ async def test_the_real_testers_ask_once_with_the_key_in_a_header(start, service
         ("refused", "Windy refused this key. A key made in the last few minutes may not work yet."),
         ("no answer", "Windy did not answer. Try again later."),
         ("accepted", "Open Waters accepted this token."),
-        ("refused", OW_REFUSED),
+        ("refused", OW_SAID_BAD),
     ]
     # One request each; the key never in the address, only in its header.
     assert [asked for asked, _ in services.windy] == ["/webcams/api/v3/webcams?limit=1"] * 3
@@ -538,12 +544,13 @@ async def test_a_refused_token_is_not_saved_and_the_ships_keep_flowing(start, se
     await until(lambda: services.streams and source.state == "live")
     connections = len(services.streams)
     task = source._task
-    for wrong in ("MADEUP-bad-token-000000000000001", "MADEUP-forbidden-token-0000000002"):
+    for wrong, why in (("MADEUP-bad-token-000000000000001", OW_SAID_BAD),
+                       ("MADEUP-forbidden-token-0000000002", OW_SAID_403)):
         engine._tested_at.clear()
         status, body, text = await answer(await client.put(
             "/api/keys/openwaters_token", json={"value": wrong}, headers=page(client)))
         assert status == 200 and body["saved"] is False and body["test"]["result"] == "refused"
-        assert body["said"] == "Not saved: " + OW_REFUSED + " Ships carry on as before."
+        assert body["said"] == "Not saved: " + why + " Ships carry on as before."
         assert body["key"]["set"] is True and body["key"]["ends"] == OW_GOOD[-4:]
         assert wrong not in text
     # Not saved, not handed to the feed, and the feed was never stopped.
@@ -1240,7 +1247,7 @@ async def test_a_welcome_as_a_visitor_without_a_token_is_not_accepted(start, ser
     client = await live(start, services)
     status, body, _ = await answer(await client.post(
         "/api/keys/openwaters_token/test", json={"value": "MADEUP-anonymous-token-01234567"}, headers=page(client)))
-    assert status == 200 and body["test"]["result"] == "refused" and body["said"] == OW_REFUSED
+    assert status == 200 and body["test"]["result"] == "refused" and body["said"] == OW_SAID_VISITOR
 
 
 async def test_a_tool_line_too_long_to_read_ends_the_job_as_failed(home, tmp_path, monkeypatch):
