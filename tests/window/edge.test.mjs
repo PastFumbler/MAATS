@@ -174,6 +174,11 @@ test("a tracked object that leaves keeps its panel, which says so", async () => 
   await page.evaluate((item) => window.__maats.fleet.update([item]), item);
   assert.ok(await fleet(`positionOf(${JSON.stringify(id)})`));
   await page.waitForSelector("#details-notice", { state: "hidden", timeout: 8000 });
+  // Back in the picture but not followed: the map's "Center on" button shows, and the first Esc is its
+  // (CHANGED, "Tracking and looking around"); the next lets go.
+  await page.waitForSelector("#map-center", { state: "visible" });
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => window.__maats.fleet.following, null, { timeout: 4000 });
   await page.keyboard.press("Escape");
   await page.waitForSelector("#details", { state: "hidden" });
   await page.unroute("**/api/object/**");

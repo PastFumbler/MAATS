@@ -310,11 +310,13 @@ test("c: a click shows the place: following stops, both on the map, a white ping
   await save("c-pinging");
   // The ping and the dot are white.
   assert.ok(await lightPixels(placeAt.x, placeAt.y) >= 12, "no white dot at the place");
-  // The way back stands in the foot, with the Esc sign; "Stop tracking" gives it up.
-  assert.ok(await visible("#details-back"));
-  assert.equal(await text("#details-back"), "Back to the ship Esc");
+  // The way back is the map's "Center on" button (CHANGED, "Tracking and looking around": it was "Back to the
+  // ship" in the panel's foot); Esc is its key, and "Stop tracking" gives up the Esc sign.
+  assert.equal(await page.$("#details-back"), null);
+  assert.ok(await visible("#map-center"));
+  assert.equal(await text("#map-center"), "Center on TESTWAVE PILOT T");
   assert.ok(!(await visible("#details-stop kbd")));
-  assert.equal(await page.getAttribute("#details-back", "aria-keyshortcuts"), "Escape");
+  assert.equal(await page.getAttribute("#map-center", "aria-keyshortcuts"), "T Escape");
   assert.equal(await page.getAttribute("#details-stop", "aria-keyshortcuts"), null);
   assert.ok(await visible("#details-stop"));
 
@@ -330,11 +332,11 @@ test("c: a click shows the place: following stops, both on the map, a white ping
   nothingLeftThisPc();
 });
 
-test("d: 'Back to the ship' flies back to the zoom it had and follows again; the ship never stopped being tracked", async () => {
+test("d: 'Center on' flies back to the zoom it had and follows again; the ship never stopped being tracked", async () => {
   const zoomBefore = 6;
-  await page.click("#details-back");
+  await page.click("#map-center");
   assert.equal(await shown(), null);
-  assert.ok(!(await visible("#details-back")));
+  assert.ok(!(await visible("#map-center")));
   assert.ok(await visible("#details-stop kbd"));
   assert.equal(await page.getAttribute("#details-stop", "aria-keyshortcuts"), "Escape");
   await until(async () => (await tracked()).following, "the camera did not follow the ship again", 5000);
@@ -377,11 +379,11 @@ test("f: a drag does not put the place away; another selection does, and nothing
   await page.mouse.up();
   await sleep(300);
   assert.notEqual(await shown(), null, "a drag put the place away");
-  assert.ok(await visible("#details-back"));
+  assert.ok(await visible("#map-center"));
   // Another ship: the place goes, and the map follows the new one (not back to the old).
   await page.evaluate((id) => window.__maats.bus.emit("fleet:select", { id }), SILVER);
   assert.equal(await shown(), null);
-  assert.ok(!(await visible("#details-back")));
+  await page.waitForSelector("#map-center", { state: "hidden" });
   assert.deepEqual(await tracked(), { id: SILVER, following: true });
   // The same ship clicked again with its place on show: the place goes, the camera follows it.
   await page.waitForSelector("button#details-dest");
@@ -425,7 +427,7 @@ test("h: too far apart to fit (staged): the place alone, with the line's words u
   assert.ok((await onPage(-175, -50)).inside);
   await save("h-alone");
   // Back to the ship, across half the world.
-  await page.click("#details-back");
+  await page.click("#map-center");
   await until(async () => (await tracked()).following, "the camera did not follow the ship again", 5000);
   instead.delete(PILOT);
   await stopTracking();
@@ -468,8 +470,8 @@ test("j: the keyboard stays on the destination through the panel's refreshes, an
   assert.equal(await page.evaluate(() => document.activeElement?.id), "details-dest");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => window.__maats.places.shown()?.landed === true, null, { timeout: 8000 });
-  // Back with the keyboard: the button goes, and the keyboard returns to the destination.
-  await page.focus("#details-back");
+  // Back with the keyboard (the map's "Center on" button): the button goes, and the keyboard returns to the destination.
+  await page.focus("#map-center");
   await page.keyboard.press("Enter");
   assert.equal(await shown(), null);
   assert.equal(await page.evaluate(() => document.activeElement?.id), "details-dest");

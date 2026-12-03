@@ -2336,6 +2336,94 @@ Open Waters really ever sends an "anonymous" welcome to a token (it is
 documented not to); the map staying put over the reload in the real
 window (checked in headless Edge only).
 
+## Tracking and looking around (3 December 2026)
+
+What the owner asked: moving the map while tracking must not jump back to
+what is tracked, and a button must bring it back. The rules are in
+docs/ARCHITECTURE.md, "Tracking and looking around".
+
+**Why the map jumped back** (each case reproduced in a window test before
+the change): the mouse wheel, a double-click and a two-finger pinch zoomed
+round the pointer, and as soon as the zoom ended the camera pulled the
+tracked object back to the middle (71 px, 273 px and 721 px in the tests);
+the arrow keys never let go at all (the camera stopped their slide at once);
+turning the map and Shift and a drag did not let go either. Now a slide or a
+turn lets go and the map stays put, and while following every zoom goes
+round the tracked object.
+
+**Decisions and their reasons:**
+
+- **The key is T, not C.** C already switches the Cameras layer; giving it a
+  second meaning only while the button shows would make one key do two
+  things. T is free ("track"). Esc does the same while the button shows.
+- **Turning the map lets go**, although MapLibre turns round the middle and
+  the object stays there for the moment: decided with the other hand moves
+  (one simple rule: sliding or turning by hand lets go). The button then
+  shows with the object still near the middle.
+- **The camera never catches the object by itself** when the user brings it
+  back near the middle by hand: that would grab the map while the user is
+  still looking round. Only the button, T, Esc, a click on the object or
+  the search box start following again.
+- **Esc first brings the object back** whenever the button shows, also after
+  the tracked object left the picture and came back (the camera had let go
+  then too); the next Esc lets go. Two window tests that pressed Esc once to
+  let go after a drag (`e2e.test.mjs` g, `edge.test.mjs` "tracked object
+  left") now press it twice, on purpose.
+- **"Back to the ship" is gone** from the details panel: the map's button
+  is the one way back, also from a ship's destination. The destinations
+  tests were changed to use it (c, d, f, h, j).
+- **A ship or plane within 5 px wins over a news circle or a camera under
+  the pointer**, for the click and the hover card. A click right on a news
+  circle with a ship 4 px away therefore picks the ship; the circle is still
+  reached anywhere else on it.
+
+**Limits:**
+
+- **A double tap with a finger** still zooms round the finger, and the
+  camera then brings the object back to the middle: MapLibre offers no way
+  to make that one zoom round the middle (it does for the wheel and the
+  pinch). Not tried on a real touch screen.
+- **A pinch that also slides** lets go (it is a slide too). Fingers were
+  tried only through Edge's touch emulation in the tests, not on a real
+  touch screen.
+- **Shift and the up or down arrow tilt the map** although tilting is meant
+  to be off (MapLibre's own keys, as before); it now lets go like any other
+  hand move.
+- **A fast plane**: the flight back aims at where the plane is when the
+  button is pressed; the camera catches up the last few pixels in a
+  fraction of a second when it lands.
+- A news item's "Show on map" still does nothing while something is
+  followed (unchanged); when it is made to move the map, it can let go and
+  the same button brings the object back.
+- **The flight back stopped on the way** (a drag, an arrow key or the
+  wheel during it): the camera stays let go and the button comes back. The
+  first version of this change took such a stop for an arrival for a moment,
+  so the next way back went to the zoom the stopped flight had reached
+  instead of the zoom the map had when it first let go; fixed, and
+  `freelook.test.mjs` "button e" checks the zoom after a drag and an arrow
+  key. A wheel turn during the flight back now also leaves the button
+  showing (before the fix the camera took the object again).
+- **A flight from the search box stopped by a hand move** (pre-existing,
+  the same kind of snap the owner described): the object used to be
+  followed as soon as the flight ended, so a drag during the 1.5 s flight
+  was undone. Now the object is still selected but not followed, and the
+  button shows ("button j"). When the details panel opens on that selection
+  the map narrows, and MapLibre drops a drag still under way when the map
+  changes size: the map then stays where the flight stopped, still without
+  a snap.
+
+**Checked:** `tests/window/freelook.test.mjs` (20 tests: every hand move,
+a hand move during the flight back and during a search flight, a long name,
+the near miss, the button at 1000 by 700, 1366 by 768 and 1920 by 1080, with
+the details panel, the alert banner and the markets ribbon, click, T, Esc,
+reduced motion, the destination, the frame rate: 10.0 ms median with and
+without the button). Live in headless Edge against the fake engine with a
+scratch data folder: tracking a plane, the wheel kept it within half a pixel
+of the middle; a drag showed "Center on VHFCC"; T brought it back. The real
+window, opened once from the build copy with a scratch data folder (9 s): a
+drag showed "Center on TESTWAVE PILOT", a click flew back and followed, no
+page-policy violation, no error.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

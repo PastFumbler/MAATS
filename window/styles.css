@@ -62,7 +62,7 @@ body {
 
 #strip-top { grid-area: 1 / 1 / 2 / -1; }
 #toolbar-left { grid-area: 2 / 1; }
-#map, #start-hint, #source-notes, #dock-handle { grid-area: 2 / 2; }
+#map, #start-hint, #source-notes, #dock-handle, #map-center { grid-area: 2 / 2; }
 #details { grid-area: 2 / 3; }
 #toolbar-right { grid-area: 2 / 4; }
 #markets { grid-area: 3 / 1 / 4 / -1; }
@@ -973,6 +973,23 @@ kbd {
 }
 #dock-handle:hover { background: var(--panel-hover); }
 #dock-handle .icon { width: 1.15rem; height: 1.15rem; color: var(--accent); }
+
+/* "Center on <name>" (ui/centerbutton.ts): at the bottom middle of the map while the camera has let go of what
+   is tracked. The map's lower edge is above the bottom strip and the ribbon, the alert banner is at the top. */
+#map-center {
+  z-index: 4; align-self: end; justify-self: center;
+  display: flex; align-items: center; gap: 0.5rem;
+  max-width: calc(100% - 2rem); margin-bottom: 0.9rem; padding: 0.42rem 0.55rem 0.42rem 0.75rem;
+  border: 1px solid var(--line-lit); border-bottom: 2px solid var(--accent); border-radius: 2px;
+  background: rgba(9, 14, 22, 0.92); cursor: pointer;
+  box-shadow: 0 0.35rem 1.2rem rgba(0, 0, 0, 0.5);
+  transition: background-color 120ms, border-color 120ms;
+}
+#map-center:hover { background: var(--panel-hover); border-color: var(--accent); }
+#map-center:focus-visible { outline-offset: 2px; }
+#map-center .icon { width: 1.15rem; height: 1.15rem; color: var(--accent); }
+#map-center-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#map-center kbd { flex: none; }
 
 #newspanel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #newspanel .details-head { flex: none; padding: 0.7rem 0.6rem 0.6rem 1rem; }

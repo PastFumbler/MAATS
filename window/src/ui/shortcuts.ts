@@ -3,8 +3,9 @@
 import { dismissAlerts } from "./alerts";
 import { closeCameraSources } from "./bottomstrip";
 import { closeCamera, shrinkCamera } from "./camerapanel";
+import { centerAgain } from "./centerbutton";
 import { closeCredits } from "./creditspanel";
-import { putPlaceAway, stopFollowing } from "./details";
+import { stopFollowing } from "./details";
 import { closeShipFilter, toggleShipFilter } from "./filters";
 import { toggleLayer } from "./layers";
 import { chooseStyle, STYLE_IDS } from "./mapbar";
@@ -26,6 +27,9 @@ const ACTIONS: Record<string, () => void> = {
   f: () => toggleShipFilter(),
   // The Settings panel (the keyboard goes to the tab in front).
   ",": () => toggleSettings(true),
+  // "Center on <name>": back to what is tracked, and follow it again; nothing while the button is not shown.
+  // (C is the Cameras layer.)
+  t: () => void centerAgain(),
   // One step back at a time: the alert banner, while the keyboard is in it
   // (and nothing else); the search box, while the keyboard is in it; while the
   // keyboard is in the Settings panel, a key box with text in it is emptied,
@@ -34,8 +38,9 @@ const ACTIONS: Record<string, () => void> = {
   // figure; the credits panel; then a pinned market card (none of these ever
   // touches the tracking or the tabs); then the list of camera sources; then,
   // with the News tab in front, the news item and then the news itself (never
-  // the tracking); else a picture shown large, then the camera, then a ship's
-  // destination shown on the map (the map goes back to the ship), then the tracking.
+  // the tracking); else a picture shown large, then the camera, then the map's
+  // "Center on <name>" button while it shows (the map goes back to what is
+  // tracked, also from a ship's destination shown on the map), then the tracking.
   escape: () => {
     const active = document.activeElement;
     if (active && document.getElementById("alerts")?.contains(active)) {
@@ -45,7 +50,7 @@ const ACTIONS: Record<string, () => void> = {
     if (active && document.getElementById("search")?.contains(active) && closeSearch()) return;
     if (settingsEscape()) return;
     if (closeShipFilter() || closeSettings() || closeMarketChart() || closeCredits() || closeMarketCard()) return;
-    if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera() && !putPlaceAway()) stopFollowing();
+    if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera() && !centerAgain()) stopFollowing();
   },
 };
 STYLE_IDS.forEach((id, index) => {

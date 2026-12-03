@@ -9,6 +9,7 @@ import { bus } from "./bus";
 import { engineNow } from "./clock";
 import { compileFilter, passes } from "./filterlogic";
 import type { Judge } from "./filterlogic";
+import { centerShows, dblclickZoom, isHandKey, stoppedOnTheWay } from "./followlogic";
 import { labelLayer, LABELS_FROM_ZOOM, selectionWarmUpLayers, StoreLayers, uncrowded, warmUpLayers } from "./layers";
 import type { LabelRow } from "./layers";
 import { mapTone, viewBox } from "./map";
@@ -60,6 +61,10 @@ const GO_ZOOM_PLANE = 8;
 const GO_FLY_MS = 1500;
 /** How long the map waits for a chosen object that is not in the picture yet. */
 const GO_WAIT_MS = 3000;
+/** The flight back to the tracked object ("Center on <name>"): short and calm. */
+const BACK_FLY_MS = 1000;
+/** A double-click's zoom while following, as long as MapLibre's own. */
+const DBLCLICK_ZOOM_MS = 300;
 
 /**
  * Something else drawn in the fleet's overlay, underneath the ships and
@@ -117,6 +122,24 @@ export class Fleet implements FleetSink {
   private newsQuietUntil = -Infinity;
   /** Goes up with every "search:go": a flight overtaken by a newer choice selects nothing. */
   private goTurn = 0;
+  /** A flight from the search box is under way. */
+  private goFlying = false;
+  /**
+   * Tracking and looking around (docs/ARCHITECTURE.md): the zoom the map had
+   * when a hand move let go, for the way back; a turn that goes up with every
+   * flight back and everything that stops one; whether the map is flying back.
+   */
+  private backZoom: number | null = null;
+  private backTurn = 0;
+  private flyingBack = false;
+  /** Goes up with every hand move that slides or turns the map: one during a flight from the search box is kept. */
+  private handMoves = 0;
+  /** Wheel and pinch zoom round the middle of the map: true while following (switched when it changes). */
+  private zoomRoundMiddle = false;
+  /** What the button "Center on <name>" was last told ("fleet:camera"). */
+  private offer: { id: string; name: string | null } | null = null;
+  /** The ships' and planes' own layers, for a second pick when the pointer is on something drawn under them. */
+  private readonly fleetLayerIds: string[];
   /**
    * The ship filter in force, made ready for judging (docs/ARCHITECTURE.md,
    * "Ship filters"). A ship is judged when a report of it arrives, and the
@@ -139,6 +162,7 @@ export class Fleet implements FleetSink {
       this.storeOfLayer.set(this.drawn[index]!.dotsId, store);
       this.storeOfLayer.set(this.drawn[index]!.shapesId, store);
     });
+    this.fleetLayerIds = [...this.storeOfLayer.keys()];
 
     this.warmUp = warmUpLayers(shapes);
     this.overlay = new MapLibreOverlay({
@@ -152,8 +176,9 @@ export class Fleet implements FleetSink {
           if (canvas !== map.getCanvas()) canvas.tabIndex = -1;
         }
       },
-      onHover: (info) => this.onHover(info),
-      onClick: (info) => {
+      onHover: (info) => this.onHover(this.fleetFirst(info)),
+      onClick: (clicked) => {
+        const info = this.fleetFirst(clicked);
         const id = this.idOf(info);
         if (id !== null) bus.emit("fleet:select", { id });
         else this.underlayOf(info)?.click(info);
@@ -171,8 +196,29 @@ export class Fleet implements FleetSink {
     });
     const filter = bus.latest("ship-filter:set");
     if (filter) this.judge = compileFilter(filter);
-    // Dragging the map away lets go of the followed object; it stays selected.
-    map.on("dragstart", (event) => { if (event.originalEvent) this.selection.following = false; });
+    // A hand move that slides or turns the map lets go of the followed object; it
+    // stays selected. A zoom does not. (docs/ARCHITECTURE.md, "Tracking and looking around".)
+    const byHand = (event: { originalEvent?: unknown }): void => { if (event.originalEvent) this.handMoved(); };
+    map.on("dragstart", byHand);
+    map.on("rotatestart", byHand);
+    map.on("pitchstart", byHand);
+    map.on("boxzoomend", () => this.handMoved());
+    // The arrow keys slide the map with a short animation of MapLibre's own, which
+    // the following camera would stop at once: the camera lets go on the key itself.
+    map.getCanvasContainer().addEventListener("keydown", (event) => { if (isHandKey(event)) this.handMoved(); });
+    // While following, a double-click zooms round the middle (the object), not round the pointer.
+    map.on("dblclick", (event) => {
+      if (!this.selection.following) return;
+      event.preventDefault();
+      const zoom = dblclickZoom(map.getZoom(), event.originalEvent.shiftKey, map.getMinZoom(), map.getMaxZoom());
+      // (At the map's limit there is no zoom, and so no "zoomend" to end the pause.)
+      if (zoom === map.getZoom()) return;
+      // Paused at once (not at the zoom's first frame): the camera's next step would stop the zoom.
+      this.userZooming = true;
+      // Once MapLibre is done with the event: it stops whatever moves when an event is handled.
+      queueMicrotask(() => map.easeTo({ zoom, duration: DBLCLICK_ZOOM_MS }, { originalEvent: event.originalEvent }));
+    });
+    bus.on("fleet:center", ({ id }) => this.flyBack(id, this.backZoom));
     // The camera is left alone while the user zooms, or it would cut the zoom short.
     map.on("zoomstart", (event) => { if (event.originalEvent) this.userZooming = true; });
     map.on("zoomend", () => { this.userZooming = false; });
@@ -235,7 +281,7 @@ export class Fleet implements FleetSink {
       if (id === this.hovered) this.clearHover();
       // What is tracked stays selected, so that the details panel can say
       // that it left instead of vanishing; only the camera lets go.
-      if (id === this.selection.id) this.selection.following = false;
+      if (id === this.selection.id) this.stopFollowing();
     }
   }
 
@@ -294,7 +340,7 @@ export class Fleet implements FleetSink {
    * For places.ts, which flies the map to a place.
    */
   letGo(): void {
-    this.selection.following = false;
+    this.stopFollowing();
   }
 
   /** The camera follows the selected object again, if there is one. */
@@ -403,6 +449,10 @@ export class Fleet implements FleetSink {
 
   private select(id: string | null): void {
     const before = this.selection.id;
+    // Chosen (again) or let go of: no flight back is under way any more.
+    this.backTurn++;
+    this.flyingBack = false;
+    if (id !== before) this.backZoom = null;
     if (id === null) this.selection.clear();
     else this.selection.select(id, this.itemOf(id) ?? undefined);
     if (before === this.selection.id) return;
@@ -425,25 +475,139 @@ export class Fleet implements FleetSink {
     const turn = ++this.goTurn;
     const startedAt = performance.now();
     // The camera stops following whatever it followed, or it would pull the flight back each frame.
-    this.selection.following = false;
+    // (No "Center on" button meanwhile: the map is on its way to something else.)
+    this.stopFollowing();
+    this.goFlying = true;
     const at = this.positionOf(go.id) ?? [go.lon, go.lat];
     const zoom = Math.max(this.map.getZoom(), go.kind === KIND_SHIP ? GO_ZOOM_SHIP : GO_ZOOM_PLANE);
-    // (MapLibre jumps instead of flying for those who asked for less motion.)
+    const handMovesBefore = this.handMoves;
+    // (MapLibre jumps instead of flying for those who asked for less motion; the timer ends the wait then.)
     this.map.flyTo({ center: at, zoom, duration: GO_FLY_MS });
     await new Promise<void>((resolve) => {
       const done = (): void => { clearTimeout(timer); this.map.off("moveend", done); resolve(); };
       const timer = window.setTimeout(done, GO_FLY_MS + 800);
       this.map.on("moveend", done);
     });
+    // A drag, an arrow key or the wheel stopped the flight (its hand move may be told only after this).
+    const stopped = stoppedOnTheWay(performance.now() - startedAt, GO_FLY_MS, false);
     while (turn === this.goTurn && this.itemOf(go.id) === null && performance.now() - startedAt < GO_WAIT_MS) {
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
     if (turn !== this.goTurn) return;
+    this.goFlying = false;
     if (this.itemOf(go.id) === null) {
       bus.emit("search:missed", { id: go.id });
       return;
     }
     bus.emit("fleet:select", { id: go.id });
+    // Moved by hand on the way: chosen, but the map stays where it was put, and the button
+    // "Center on" takes it there, at the zoom the flight was going to (no snap back).
+    if ((stopped || this.handMoves !== handMovesBefore) && this.selection.id === go.id) {
+      this.stopFollowing();
+      this.backZoom = zoom;
+    }
+  }
+
+  /** The camera stops following (the object stays selected), and a flight back under way changes nothing when it ends. */
+  private stopFollowing(): void {
+    this.backTurn++;
+    this.flyingBack = false;
+    this.selection.following = false;
+  }
+
+  /** A hand move that slides or turns the map: the camera lets go, and remembers the zoom for the way back. */
+  private handMoved(): void {
+    this.handMoves++;
+    if (this.selection.following) this.backZoom = this.map.getZoom();
+    this.stopFollowing();
+  }
+
+  /**
+   * The way back: flies to the selected object, at `zoom` (null: the zoom it
+   * has), then follows it again; no "Center on" button meanwhile. A hand move
+   * during the flight stops it (handMoved), and the button comes back. For
+   * "fleet:center" (the button, T or Esc), at the zoom the map had when a hand
+   * move let go, and for places.ts, back from a ship's destination.
+   */
+  flyBack(id: string, zoom: number | null): void {
+    if (id !== this.selection.id || this.selection.following || this.flyingBack) return;
+    const at = this.positionOf(id);
+    if (!at) return;
+    // What still moves (a drag's glide) ends now, and its end is not taken for the end of this flight.
+    this.map.stop();
+    const turn = ++this.backTurn;
+    this.flyingBack = true;
+    const started = performance.now();
+    let jumping = true;
+    let timer = 0;
+    const landed = (): void => {
+      clearTimeout(timer);
+      this.map.off("moveend", landed);
+      if (turn !== this.backTurn) return;
+      this.flyingBack = false;
+      // Stopped on the way (a drag, an arrow key, the wheel: MapLibre ends the flight with
+      // "moveend" before the hand move is told): the camera stays let go, the button comes
+      // back, and the way back still goes to the same zoom.
+      if (stoppedOnTheWay(performance.now() - started, BACK_FLY_MS, jumping)) {
+        if (zoom !== null) this.backZoom = zoom;
+        return;
+      }
+      if (this.selection.id === id) this.selection.following = true;
+    };
+    // Should the map not move at all, the flight still ends (while it moves, its "moveend" ends it).
+    timer = window.setTimeout(() => { if (!this.map.isMoving()) landed(); }, BACK_FLY_MS + 800);
+    this.map.on("moveend", landed);
+    // (MapLibre jumps instead of flying for those who asked for less motion: "moveend" comes at once.)
+    this.map.flyTo({ center: at, zoom: zoom ?? this.map.getZoom(), duration: BACK_FLY_MS });
+    jumping = false;
+  }
+
+  /** The button "Center on <name>" shows exactly while centerShows() says so; told only when that changes. */
+  private announceCamera(): void {
+    const id = this.selection.id;
+    const found = id === null ? null : this.find(id);
+    const shows = centerShows({
+      selectedId: id, following: this.selection.following, inPicture: found !== null && found.slot < found.store.shown,
+      flying: this.flyingBack || this.goFlying,
+    });
+    const name = shows ? found!.store.nameAt(found!.slot) : null;
+    const offer = this.offer;
+    if (shows ? offer !== null && offer.id === id && offer.name === name : offer === null) return;
+    this.offer = shows ? { id: id!, name } : null;
+    bus.emit("fleet:camera", this.offer);
+  }
+
+  /**
+   * While following, the wheel and a pinch zoom round the middle of the map
+   * (the object), else round the pointer. Switched only when the map is not
+   * moving, so that a gesture under way is not cut short.
+   */
+  private zoomRoundMiddleWhileFollowing(): void {
+    const wanted = this.selection.following;
+    if (wanted === this.zoomRoundMiddle || this.map.isMoving()) return;
+    this.zoomRoundMiddle = wanted;
+    const options = wanted ? { around: "center" as const } : undefined;
+    // MapLibre's scroll zoom keeps the options it was enabled with: off, and on again.
+    if (this.map.scrollZoom.isEnabled()) {
+      this.map.scrollZoom.disable();
+      this.map.scrollZoom.enable(options);
+    }
+    if (this.map.touchZoomRotate.isEnabled()) {
+      this.map.touchZoomRotate.disable();
+      this.map.touchZoomRotate.enable(options);
+    }
+  }
+
+  /**
+   * deck.gl takes the pixel nearest the pointer: on a news circle's wide halo
+   * (or a camera) that won over a ship or plane a few pixels away. When the
+   * pointer is on something drawn under the fleet, the fleet is asked again
+   * within the same radius, and a ship or plane found there wins.
+   */
+  private fleetFirst(info: PickingInfo): PickingInfo {
+    if (!info.object || !this.underlayOf(info)) return info;
+    const fleet = this.overlay.pickObject({ x: info.x, y: info.y, radius: PICK_RADIUS_PIXELS, layerIds: this.fleetLayerIds });
+    return fleet && this.idOf(fleet) !== null ? fleet : info;
   }
 
   /** The underlay a picked layer belongs to, if any. */
@@ -493,8 +657,9 @@ export class Fleet implements FleetSink {
   private checkHover(time: number): void {
     if (this.hovered === null || time - this.hoverCheckedAt < HOVER_CHECK_EVERY_MS) return;
     this.hoverCheckedAt = time;
+    // Only the fleet's own layers: a news circle's halo under the pointer must not take the card away (see fleetFirst).
     const under = this.overlay.pickObject(
-      { x: this.pointer.x, y: this.pointer.y, radius: PICK_RADIUS_PIXELS });
+      { x: this.pointer.x, y: this.pointer.y, radius: PICK_RADIUS_PIXELS, layerIds: this.fleetLayerIds });
     if (!under || this.idOf(under) !== this.hovered) this.clearHover();
   }
 
@@ -510,6 +675,9 @@ export class Fleet implements FleetSink {
     const seconds = Math.min(0.1, (time - this.lastFrameAt) / 1000);
     this.lastFrameAt = time;
     this.frame++;
+    // Before anything may return early: the button must also go when the picture empties.
+    this.zoomRoundMiddleWhileFollowing();
+    this.announceCamera();
 
     if (time - this.countsAt >= COUNTS_EVERY_MS) this.announceCounts(time);
     const zoom = this.map.getZoom();

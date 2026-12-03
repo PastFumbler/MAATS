@@ -26,11 +26,20 @@ What works today:
 - Objects glide smoothly between their sparse reports. Hover shows a card;
   click tracks the object, draws its trail and opens the details panel with
   everything the feeds know about it.
+- While you track something you can **look around**: drag the map (or use
+  the arrow keys, or turn it) and the map stays where you put it; the ship
+  or plane stays selected. A button **"Center on <name>"** then appears at
+  the bottom of the map: click it (or press **T** or **Esc**) and the map
+  glides back to it and follows it again. Zooming (the mouse wheel, a
+  double-click, **+** and **-**) keeps following and zooms round what you
+  track, so nothing jumps. If you move the map while it is still flying to
+  something you chose in the search box (or while it glides back), it stops
+  where you put it, and the same button takes you there.
 - A ship's **destination** is read into a place: "NLRTM - Rotterdam,
   Netherlands" or "*probably* Harwich, United Kingdom" instead of only the
   letters the crew typed (which always stay in sight underneath). Click it
   and the map shows that place with a white ping, a dashed straight line
-  from the ship and the distance; "Back to the ship" (or Esc) returns. This
+  from the ship and the distance; "Center on <ship>" (or Esc) returns. This
   needs the free place lists, downloaded once (see "Ship destinations").
 - A **ship filter** (the Filter button under the Ships switch, or **F**)
   shows only the ships you choose by flag, type, where they are registered
@@ -138,7 +147,9 @@ position right now can be found; a plane far from the map is looked up once
 at adsb.fi when its callsign, registration or address is typed in full and
 nothing on the map already matches it (typed again a minute later, it is
 looked up again). **Esc** lets go of what you are tracking or closes the
-camera on show. A ship's destination, when it can be read, is a link in
+camera on show; while the "Center on" button shows, the first Esc (or
+**T**) takes the map back to what you track instead, and the next Esc lets
+go. A ship's destination, when it can be read, is a link in
 its details: a click flies the map to that place (see "Ship destinations").
 **F** (while Ships is on) opens and closes the ship filter. **,** (or
 **Ctrl+,**) opens and closes Settings.
@@ -315,8 +326,9 @@ selected, its panel stays open), flies to show both the ship and the place
 pings there for about six seconds with the place's name. A dashed white
 line runs from the ship to the place, with the distance and the words "in
 a straight line" and "not the sea route"; for a ship under way also a
-rough time ("about 11 h at 10.0 kn (rough, straight line)"). **Back to the
-ship** (or **Esc**) flies back and follows the ship again.
+rough time ("about 11 h at 10.0 kn (rough, straight line)"). The button
+**Center on <ship>** at the bottom of the map (or **T** or **Esc**) flies
+back and follows the ship again.
 
 **The place lists.** The names come from four free lists that
 `tools\get_places.py` downloads once into `%LOCALAPPDATA%\MAATS\places\`

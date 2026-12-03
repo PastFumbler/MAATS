@@ -414,6 +414,8 @@ be now:
 | `fleet:counts` | fleet | `{ships, planes, shipsInView, planesInView}` about once a second |
 | `fleet:hover` | fleet | `{id, x, y, item} | null` (pointer over an object) |
 | `fleet:select` | fleet or ui | `{id} | null` (clicked: follow it and open details) |
+| `fleet:camera` | fleet | `{id, name} | null`: the camera has let go of the selected object; the button "Center on <name>" shows (see "Tracking and looking around") |
+| `fleet:center` | ui | `{id}`: centre the map on the selected object again and follow it |
 | `fleet:news` | fleet | `{id, kind, name, what: "appeared" | "left", at}` one object inside the view arrived or left (not in batches of more than three, which is a layer or an area filling; not within 20 s of such a batch or of a layer being switched on; not within 15 s of the user moving the map). The top strip takes the line away 30 s after it was written |
 | `view` | map | `{bbox, zoom, center}` when the view settles |
 | `net:link` | net | `{up: boolean}` websocket connected or not |
@@ -3778,6 +3780,15 @@ What puts the place away (`place:show` null):
 - A new `place:show` replaces the one on show (flies and pings again).
 - A drag of the map does NOT put it away; the button stays.
 
+CHANGED (3 December 2026, "Tracking and looking around"): `#details-back`
+is gone. The way back is the map's one button, `#map-center` ("Center on
+<name>", with T and Esc), which shows whenever the camera has let go of the
+tracked object, a destination on show included; pressed while the
+destination of that ship is on show, it sends `place:show` null exactly as
+"Back to the ship" did, and the flight back (now the fleet's `flyBack`, 1 s,
+at the zoom the map had before the place) is the same as after a hand move.
+The Esc order is unchanged.
+
 **For tests** `window.__maats.places.shown()` gives `{lat, lon, label,
 sure, line, pinging, alone, km, hours}` of the place on show (`line` true
 while the dashed line is drawn, `pinging` true during the 6 s, `alone` true
@@ -5193,6 +5204,142 @@ test, and marked CHANGED or ADDED where it stands above:
   `test_search.py`'s index of 17,000) and the window's filter speed test
   can fail while the PC is busy and pass when run alone; nothing in the
   Settings work touches them.
+
+## Tracking and looking around
+
+Added 3 December 2026. The owner asked: "when the user is tracking something
+and moves the screen, don't immediately return to the tracking target. When
+moving away, show a button to center the object again."
+
+**Words.** *Selected*: the object has its ring, its trail and the details
+panel. *Following*: the camera keeps it in the middle of the map. *Tracking*
+is both. The camera can *let go* while the object stays selected.
+
+**Why the map went back by itself (found first, each case tried in
+`tests/window/freelook.test.mjs` against the window as it was).** A drag
+already let go (`dragstart` in `src/fleet.ts`), and + and - already zoomed
+round the middle. Everything else did not:
+
+- **The mouse wheel, a double-click and a two-finger pinch** zoom round the
+  pointer (or the fingers). The fleet paused the camera during the zoom
+  (`userZooming`) and, as soon as the zoom ended, pulled the tracked object
+  back to the middle in about half a second: a jump of 71 px after one turn
+  of the wheel 300 px from the middle, 273 px after a double-click, 721 px
+  after a pinch. That is the snap the owner saw.
+- **The arrow keys** slide the map with a short MapLibre animation that has
+  no `dragstart`. The fleet moves the camera every frame while it follows,
+  and every such move stops a running animation: the map barely moved and
+  the camera never let go.
+- **Turning the map** (right button, or Ctrl and a drag) and **Shift and a
+  drag** (zoom into a box) did not let go either.
+
+**The rules.**
+
+1. **A hand move that slides or turns the map lets go**: a drag with the
+   mouse, a drag with one or more fingers, the arrow keys (they slide),
+   Shift and an arrow key (turns or tilts), turning with the right button or
+   Ctrl and a drag, and Shift and a drag (zoom into a box). The object stays
+   selected: ring, trail and details panel stay. The camera then never moves
+   by itself.
+2. **A zoom keeps tracking, and zooms round the tracked object**: the mouse
+   wheel or touchpad, a double-click (Shift and a double-click zooms out), +
+   and -, and two fingers pinched without sliding. While the camera follows,
+   all of them zoom round the middle of the map, where the object is, never
+   round the pointer; so nothing jumps afterwards. With nothing followed they
+   zoom round the pointer as always. How: `scrollZoom` and `touchZoomRotate`
+   are enabled with `{around: "center"}` while following and without it
+   otherwise (switched in the frame step, only when following changes); a
+   `dblclick` on the map is taken over while following (`preventDefault`,
+   then `easeTo` one zoom step round the middle, 300 ms as MapLibre's own);
+   the keys already zoom round the middle. A finger sliding during a pinch is
+   a slide, and lets go (rule 1).
+3. **Other ways the camera lets go** (as before): a ship's destination shown
+   on the map (`place:show`), a flight from the search box (until it lands
+   and selects), the tracked object leaving the picture. A later "Show on
+   map" for a news item while tracking would let go the same way. A flight
+   from the search box (or "Track" on a news item) that a drag, an arrow key
+   or the wheel stops on the way, or a hand move while it waits for the
+   object, still selects the object but does not follow it: the map stays
+   where the user put it and the button shows, its way back going to the
+   zoom the flight was going to (10 for a ship, 8 for a plane, or closer).
+   Before, the object was followed at once and the map snapped to it. (When
+   the details panel opens on that selection the map narrows, and MapLibre
+   drops a drag still under way when the map changes size: the map then
+   stays where the flight stopped.)
+4. **One way back: the button.** `button#map-center` stands over the map at
+   its bottom middle, 0.9rem above the map's lower edge (so above the bottom
+   strip, and above the markets ribbon while it shows; the alert banner is at
+   the top), never wider than the map less 2rem. Words: "Center on <name>"
+   and the key sign `T`; `aria-label` "Center the map on <name> and follow it
+   again", `aria-keyshortcuts="T Escape"`. It shows while an object is
+   selected, the camera does not follow it and the object is in the picture,
+   except during a flight from the search box and during its own flight
+   back. `<name>` is the object's name from its last report, else its id as
+   the details panel writes it (the number or the code in capitals); a name
+   longer than 24 characters is cut at the last space that leaves at least 12
+   (else after 23 characters) and ends with "…"; the `aria-label` carries it
+   whole.
+5. **Click, T or Esc** (while it shows): the button goes at once and the map
+   flies back to where the object is (`flyTo`, 1 s; a jump with
+   `prefers-reduced-motion: reduce`), at the zoom the map had when the camera
+   let go, then follows it again. A hand move during that flight (a drag,
+   an arrow key, the wheel) stops it and the button comes back; the next way
+   back still goes to the same zoom. MapLibre ends a stopped flight with
+   `moveend` just as one that arrived, and tells the hand move only after
+   it, so a flight that ends before its time (`stoppedOnTheWay`) counts as
+   stopped, not by where the map stands (near the poles at a low zoom
+   MapLibre cannot put the object in the middle at all). When the camera let
+   go because the ship's destination is on show, the same button puts the
+   place away (`place:show` null) and `src/places.ts` flies back with the
+   same flight (the fleet's `flyBack`), at the zoom the map had before the
+   place was shown. The destinations' own "Back to
+   the ship" (`#details-back` in the details panel) is gone: there is one way
+   back.
+6. **It goes** when the camera follows again (the button, T, Esc, a click on
+   the object on the map, choosing it in the search box), when the object is
+   no longer selected (another object, "Stop tracking", its layer switched
+   off), or when it leaves the picture. It does **not** go when the user
+   brings the object back near the middle by hand, and the camera does not
+   take it back then: catching it by itself would grab the map while the user
+   is still looking round. Only the user starts following again.
+7. **Keys.** C already switches the Cameras layer, so the key is **T** (for
+   "track"); T does nothing while the button is not shown. **Esc** keeps its
+   order (see `ui/shortcuts.ts`): after the panels, the camera sources, the
+   news and the camera, in the place where "a ship's destination shown on
+   the map" stood, Esc now presses the button whenever it shows (destination
+   or not); the next Esc stops the tracking. While the button shows, the Esc
+   sign stands on it (its `aria-keyshortcuts`) and not on "Stop tracking",
+   as it did for "Back to the ship". Pressed with the keyboard, the keyboard
+   then goes to the destination it came from (destination case) or to the
+   map.
+8. **A click that just misses a ship or plane.** deck.gl takes the pixel
+   nearest the pointer within the 5 px pick radius, so a news circle's
+   invisible wide halo (or a camera) under the pointer won over a ship 4 px
+   away (tried: the news item opened). Now, when what the pointer hits
+   belongs to something drawn under the fleet, the ships' and planes' own
+   layers are picked again in the same 5 px, and a ship or plane found there
+   wins, for the click and for the hover card alike. This costs one more
+   pick only on such a click or pointer move; nothing per frame.
+
+**Events** (also in "The window's internal contract"):
+
+| Event | Sent by | Meaning |
+|---|---|---|
+| `fleet:camera` | fleet | `{id, name} \| null`: the camera has let go of the selected object and it can be centred again (the button shows), or null. `name` is from its last report, or null |
+| `fleet:center` | ui | `{id}`: centre the map on that object again and follow it (ignored when it is no longer the one selected, or already followed) |
+
+**The rules without a page** (`src/followlogic.ts`, tested by
+`src/followlogic.test.ts`): the button's words and `aria-label`
+(`centerWords`, `centerLabel`, `shortName`), when it shows (`centerShows`),
+which keys are a hand move (`isHandKey`), the zoom step of a double-click
+(`dblclickZoom`), and whether a flight was stopped on the way
+(`stoppedOnTheWay`).
+
+**For tests**: `window.__maats.fleet.following` and `.selectedId` as before;
+`bus.latest("fleet:camera")` is what the button shows.
+
+**What it costs**: in the frame step two comparisons and one look-up of the
+selected object (to know whether the button shows); no layer, nothing drawn.
 
 ## Keys
 

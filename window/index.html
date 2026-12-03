@@ -29,6 +29,8 @@
     <symbol id="i-news" viewBox="0 0 24 24"><path d="M4.5 5h12v14h-10a2 2 0 0 1-2-2zM16.5 9.5h3V17a2 2 0 0 1-2 2h-1M7.5 9h6M7.5 12.5h6M7.5 16h3.5"/></symbol>
     <!-- The same sign as a news circle on the map: a dot with its ring. -->
     <symbol id="i-ping" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="8.5"/></symbol>
+    <!-- A sight: "Center on <name>" brings what is tracked back to the middle of the map. -->
+    <symbol id="i-center" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></symbol>
     <!-- A price going its way: the Markets switch and the ribbon's own sign. -->
     <symbol id="i-markets" viewBox="0 0 24 24"><path d="M3.5 19.5h17M4.5 15.5l4.5-5 3.5 3 6.5-8M15 5.5h4v4"/></symbol>
     <!-- A magnifier: the search box in the top strip. -->
@@ -245,6 +247,15 @@
     <span>News</span> <span id="dock-handle-count"></span><span id="dock-handle-alert" class="alert-badge" hidden></span>
   </button>
 
+  <!-- At the bottom middle of the map while the camera has let go of what is tracked (a hand move, or the ship's
+       destination on show): takes the map back to it and follows it again. The one way back (ui/centerbutton.ts;
+       docs/ARCHITECTURE.md, "Tracking and looking around"). -->
+  <button type="button" id="map-center" aria-keyshortcuts="T Escape" hidden>
+    <svg class="icon" aria-hidden="true"><use href="#i-center"/></svg>
+    <span id="map-center-words"></span>
+    <kbd>T</kbd>
+  </button>
+
   <aside id="details" aria-label="Details of what you are tracking, and the news" data-form="object"
          data-tab="details" data-has="false" hidden>
     <!-- Only while the News layer is on: with it off the panel is as it always was. -->
@@ -285,10 +296,7 @@
       <p id="details-credit" hidden></p>
     </div>
     <footer class="details-foot form-object">
-      <!-- Only while the map shows this ship's destination ("place:show"): takes the map back to the ship. -->
-      <button type="button" id="details-back" class="action" aria-keyshortcuts="Escape" hidden>
-        Back to the ship <kbd>Esc</kbd>
-      </button>
+      <!-- (The way back from the ship's destination is the map's "Center on" button, #map-center.) -->
       <button type="button" id="details-stop" class="action" aria-keyshortcuts="Escape">
         Stop tracking <kbd>Esc</kbd>
       </button>

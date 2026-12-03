@@ -5,6 +5,7 @@
 import { initAlerts } from "./alerts";
 import { initBottomStrip } from "./bottomstrip";
 import { initCameraPanel } from "./camerapanel";
+import { initCenterButton } from "./centerbutton";
 import { initCreditsPanel } from "./creditspanel";
 import { initDetails } from "./details";
 import { initFilters } from "./filters";
@@ -40,6 +41,7 @@ export function initUi(): void {
   initNewsTabs();
   initDetails();
   initCameraPanel();
+  initCenterButton();
   initNewsPanel();
   // After the tabs: the banner asks them whether the News tab is in front.
   initAlerts();

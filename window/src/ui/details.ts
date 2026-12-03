@@ -10,9 +10,10 @@
 // A ship's Destination row says where it is going in words a person reads
 // ("FIQKO - Koskela, Finland"), as the engine read the ship's text, with the
 // text as sent always beneath. When the place has a point the words are a
-// button: a click shows the place on the map ("place:show"), and "Back to the
-// ship" (or Esc) takes the map back. See docs/ARCHITECTURE.md, "Places and
-// ship destinations".
+// button: a click shows the place on the map ("place:show"), and the map's
+// "Center on <name>" button (or T, or Esc) takes the map back (centerbutton.ts).
+// See docs/ARCHITECTURE.md, "Places and ship destinations" and "Tracking and
+// looking around".
 
 import { api } from "../api";
 import { bus } from "../bus";
@@ -37,16 +38,6 @@ const DESTINATION_ROW = "Destination";
 /** Lets go of whatever is being followed. The panel closes itself on the event. */
 export function stopFollowing(): void {
   if (bus.latest("fleet:select")) bus.emit("fleet:select", null);
-}
-
-let backToShip: () => boolean = () => false;
-
-/**
- * Esc, as far as a destination on show is concerned: puts it away and takes
- * the map back to the ship. True if there was one to put away.
- */
-export function putPlaceAway(): boolean {
-  return backToShip();
 }
 
 /** "probably", set apart from the words after it. */
@@ -115,7 +106,6 @@ export function initDetails(): void {
   const credit = byId("details-credit");
   const nearLabel = byId("details-near-label");
   const nearList = byId("details-near");
-  const back = byId<HTMLButtonElement>("details-back");
   const stop = byId<HTMLButtonElement>("details-stop");
   const stopKey = stop.querySelector("kbd");
   const photo = initPhoto();
@@ -229,20 +219,21 @@ export function initDetails(): void {
     pair.dd.after(...rows.slice(at + 1).flatMap(cells));
   }
 
-  /** "Back to the ship" stands in the foot while the map shows the destination of the ship on show. */
+  /** While the map shows the destination of the ship on show, "Show on the map" would only cover the row's name. */
   function showBack(): void {
     const shown = bus.latest("place:show");
     const on = selected !== null && shown?.from?.id === selected;
-    // While the place is on show, "Show on the map" would only cover the row's name.
     fields.toggleAttribute("data-tip-quiet", on);
     if (on) hideTooltip();
-    if (back.hidden === !on) return;
-    back.hidden = !on;
-    // The Esc sign stands on the button that Esc presses.
-    if (stopKey) stopKey.hidden = on;
-    if (on) stop.removeAttribute("aria-keyshortcuts");
-    else stop.setAttribute("aria-keyshortcuts", "Escape");
   }
+
+  // The Esc sign stands on the button that Esc presses: the map's "Center on" while it shows.
+  watch("fleet:camera", (offer) => {
+    const centre = offer !== null;
+    if (stopKey) stopKey.hidden = centre;
+    if (centre) stop.removeAttribute("aria-keyshortcuts");
+    else stop.setAttribute("aria-keyshortcuts", "Escape");
+  });
 
   function showDetail(record: ObjectDetail): void {
     detail = record;
@@ -369,15 +360,4 @@ export function initDetails(): void {
     if (show) bus.emit("place:show", show);
   });
   bus.on("place:show", showBack);
-  back.addEventListener("click", () => {
-    const byKeyboard = back.matches(":focus-visible");
-    bus.emit("place:show", null);
-    // The button has gone: the keyboard goes back to the destination it came from.
-    if (byKeyboard) document.getElementById("details-dest")?.focus({ preventScroll: true });
-  });
-  backToShip = () => {
-    if (back.hidden) return false;
-    bus.emit("place:show", null);
-    return true;
-  };
 }

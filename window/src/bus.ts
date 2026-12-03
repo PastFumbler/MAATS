@@ -47,6 +47,15 @@ export interface Events {
   "fleet:hover": { id: string; x: number; y: number; item: Item } | null;
   /** An object was clicked (follow it, open details), or null to let go. */
   "fleet:select": { id: string } | null;
+  /**
+   * The camera has let go of the selected object, which is in the picture: the
+   * button "Center on <name>" shows (name from its last report, or null); null
+   * while it is followed, flown back to, or nothing is selected. See
+   * docs/ARCHITECTURE.md, "Tracking and looking around".
+   */
+  "fleet:camera": { id: string; name: string | null } | null;
+  /** Centre the map on that object again and follow it (the button, T or Esc). Only the map side acts on it. */
+  "fleet:center": { id: string };
   /** One object arrived in the picture or left it (not sent while a whole layer fills or empties). */
   "fleet:news": { id: string; kind: 0 | 1; name: string | null; what: "appeared" | "left"; at: number };
   /** The map view settled. bbox is [west, south, east, north]. */

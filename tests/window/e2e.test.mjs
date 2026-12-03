@@ -342,8 +342,12 @@ test("g: clicking follows the object, draws its trail and opens the details; Esc
   assert.equal(await fleet("following"), false);
   assert.equal(await fleet("selectedId"), id);
   assert.ok(await page.isVisible("#details"));
+  // CHANGED ("Tracking and looking around"): the way back shows, and the first Esc takes it; the next lets go.
+  await page.waitForSelector("#map-center", { state: "visible" });
   await save("g-dragged-away-still-selected");
 
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => window.__maats.fleet.following, null, { timeout: 4000 });
   await page.keyboard.press("Escape");
   await page.waitForSelector("#details", { state: "hidden" });
   assert.equal(await fleet("selectedId"), null);

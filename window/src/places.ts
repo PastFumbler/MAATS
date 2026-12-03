@@ -15,7 +15,8 @@
 //
 // A null "place:show" puts it away; when the place belonged to the ship that
 // is still selected, the map flies back to it, at the zoom it had before, and
-// follows it again. A change of selection puts it away without flying back.
+// follows it again (the fleet's flyBack, the flight of the map's "Center on"
+// button). A change of selection puts it away without flying back.
 //
 // What it costs: nothing at all while no place is on show. While one is, five
 // small layers of one row each and one line whose dashes are worked out again
@@ -76,6 +77,8 @@ export interface PlaceFleet {
   readonly selectedId: string | null;
   letGo(): void;
   followAgain(): void;
+  /** Flies back to the selected object at that zoom and follows it again: the one way back (fleet.ts). */
+  flyBack(id: string, zoom: number | null): void;
 }
 
 interface OnShow {
@@ -287,15 +290,14 @@ export class Places implements Underlay {
       ++this.turn;   // a flight still under way changes nothing when it ends
       return;
     }
-    // Back to the ship it belonged to, at the zoom the map had, and follow it again.
-    const ship = this.fleet.positionOf(id);
-    const turn = ++this.turn;
-    if (!ship) {
+    // Back to the ship it belonged to, at the zoom the map had, and follow it again: the same
+    // flight as the map's "Center on" button (docs/ARCHITECTURE.md, "Tracking and looking around").
+    ++this.turn;   // a flight to the place still under way changes nothing when it ends
+    if (!this.fleet.positionOf(id)) {
       this.fleet.followAgain();
       return;
     }
-    this.fly(turn, () => this.map.flyTo({ center: ship, zoom: before?.zoom ?? this.map.getZoom(), duration: FLY_MS }),
-      () => { if (this.fleet.selectedId === id) this.fleet.followAgain(); });
+    this.fleet.flyBack(id, before?.zoom ?? null);
   }
 
   /** The selection changed: the place goes, nothing flies back (fleet.ts already did what the selection asks). */
