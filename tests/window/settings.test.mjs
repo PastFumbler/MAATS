@@ -1,0 +1,799 @@
+// The Settings panel in the window (docs/ARCHITECTURE.md, "Settings panel"):
+// the real page in headless Edge against the real engine with --source fake,
+// in a scratch data folder of its own (a copy of the test map pack), so that
+// the keys.json and settings.json the engine writes land nowhere else. The
+// folder is deleted at the end.
+//
+// Every key here is MADE UP. With --source fake the engine contacts no
+// service: its made-up tester accepts a key containing "accept", gives no
+// answer to one containing "silent", and refuses any other. No key box is
+// ever photographed with text in it.
+//
+// The panel's routes are the engine's own: nothing of them is played by the
+// test. Only POST /api/open with {"folder": ...} or {"link": ...} is answered
+// by the test (204) and not passed to the engine, because the engine would
+// open a real Explorer window or browser tab on this PC; the body the page
+// sent is checked. The engine's own handling of those two forms is tested in
+// tests/engine/test_settings_panel.py.
+//
+//   cd window && npm run test:window
+//
+// Screenshots go to tests/artifacts/settings/.
+
+import assert from "node:assert/strict";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+
+import {
+  freePort, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
+} from "./harness.mjs";
+
+const FOLDER = "settings";
+const VIEWPORT = { width: 1366, height: 768 };
+const SILVER = "s:200000001";
+
+// Made-up keys, one per thing to try. None of them is anybody's key.
+const WINDY_TESTED = "made-up-accept-windy-key-0001-wxyz";
+const OW_REFUSED = "made-up-refused-openwaters-token-0002";
+const OW_TOO_SOON = "made-up-silent-openwaters-token-0003";
+const OW_SILENT = "made-up-silent-openwaters-token-0004";
+const OW_ACCEPTED = "made-up-accept-openwaters-token-0005";
+const WINDY_SAVED = "made-up-accept-windy-key-0006-abcd";
+const WINDY_SHORT = "accept-short-07";
+const MADE_UP = [WINDY_TESTED, OW_REFUSED, OW_TOO_SOON, OW_SILENT, OW_ACCEPTED, WINDY_SAVED, WINDY_SHORT];
+
+let port, origin, home, engine, browser, page, context, external, errors;
+/** Every console message of the page, of any kind. */
+const consoleLines = [];
+/** Every answer of the engine's HTTP routes to the page, as text. */
+const answers = [];
+/** Websocket messages that held a made-up key (there must be none). */
+let keyInMessages = 0;
+/** The panel's requests: method, path, whether X-MAATS-Page and the Origin came with them. */
+const panelRequests = [];
+/** The bodies of POST /api/open the page sent (answered by the test). */
+const opened = [];
+
+/** Answers POST /api/open for the data folder and the fixed links (always: nothing opens on this PC). */
+async function answerOpen(route, request) {
+  const body = JSON.parse(request.postData() || "{}");
+  if ("folder" in body || "link" in body) {
+    opened.push({ body, page: request.headers()["x-maats-page"] ?? null });
+    return route.fulfill({ status: 204 });
+  }
+  return route.continue();
+}
+
+async function prepare(p) {
+  p.on("console", (message) => consoleLines.push(message.text()));
+  p.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (!/^\/api\/(keys|storage|places)/.test(path)) return;
+    panelRequests.push({ method: request.method(), path, page: request.headers()["x-maats-page"] ?? null,
+      origin: request.headers().origin ?? null });
+  });
+  p.on("response", async (response) => {
+    if (!new URL(response.url()).pathname.startsWith("/api/")) return;
+    try {
+      answers.push(await response.text());
+    } catch {
+      // A body that is gone (the page reloaded): nothing to read.
+    }
+  });
+  p.on("websocket", (socket) => socket.on("framereceived", ({ payload }) => {
+    const text = String(payload);
+    if (MADE_UP.some((key) => text.includes(key))) keyInMessages++;
+  }));
+  await p.route((url) => url.pathname === "/api/open", answerOpen);
+}
+
+// ---------------------------------------------------------------- helpers
+
+const attr = (selector, name) => page.getAttribute(selector, name);
+const visible = (selector) => page.isVisible(selector);
+const text = async (selector) => ((await page.textContent(selector)) ?? "").replace(/\s+/g, " ").trim();
+const isOpen = async () => (await attr("#settings-panel", "data-open")) === "true";
+const focused = () => page.evaluate(() => document.activeElement?.id || document.activeElement?.className || null);
+const row = (name) => `#settings-key-list li[data-key="${name}"]`;
+const state = () => page.evaluate(async () => (await (await fetch("/api/state")).json()));
+
+async function until(happened, complaint, ms = 10000) {
+  const deadline = Date.now() + ms;
+  while (!(await happened())) {
+    assert.ok(Date.now() < deadline, typeof complaint === "function" ? await complaint() : complaint);
+    await sleep(50);
+  }
+}
+
+async function setLayer(layer, on) {
+  const button = `#toolbar-left [data-layer="${layer}"]`;
+  if (((await attr(button, "aria-pressed")) === "true") !== on) await page.click(button);
+  await page.waitForFunction(([button, on]) => document.querySelector(button).getAttribute("aria-pressed") === String(on),
+    [button, on]);
+}
+
+/** Opens the panel with the gear (if closed) and brings a tab to the front. */
+async function openAt(section) {
+  if (!(await isOpen())) await page.click("#settings-open");
+  await page.waitForSelector("#settings-panel", { state: "visible" });
+  if (section) await page.click(`#settings-tab-${section}`);
+  await page.waitForSelector(`#settings-${section ?? "display"}`, { state: "visible" });
+}
+
+async function closePanel() {
+  if (await isOpen()) await page.click("#settings-close");
+  await page.waitForSelector("#settings-panel", { state: "hidden" });
+}
+
+/** Waits for a key row's line to say something other than the "…ing" of a request on its way. */
+async function keySaid(name, complaint) {
+  const said = `${row(name)} .key-said`;
+  await until(async () => {
+    const words = await text(said);
+    return words !== "" && !/^(Testing|Saving|Removing|Asking Open Waters first)$/.test(words);
+  }, complaint ?? `${name}: the engine never answered`, 15000);
+  return text(said);
+}
+
+/** No made-up key in the page's DOM, its inputs, its storage, its console, the engine's answers or messages. */
+async function noKeyAnywhere() {
+  const seen = await page.evaluate(() => ({
+    html: document.documentElement.outerHTML,
+    values: [...document.querySelectorAll("input")].map((input) => input.value),
+    stored: JSON.stringify({ ...sessionStorage, ...localStorage }),
+  }));
+  for (const key of MADE_UP) {
+    assert.ok(!seen.html.includes(key), `a made-up key is in the page: ${key.slice(0, 12)}…`);
+    assert.ok(!seen.stored.includes(key), "a made-up key is in the page's storage");
+    assert.ok(!consoleLines.some((line) => line.includes(key)), "a made-up key went to the console");
+    assert.ok(!answers.some((answer) => answer.includes(key)), "an answer of the engine held a made-up key");
+  }
+  assert.ok(seen.values.every((value) => value === ""), "an input still holds text");
+  assert.equal(keyInMessages, 0, "a websocket message held a made-up key");
+}
+
+/** The errors the page reported, without the refusals these tests ask for on purpose. */
+function unexpectedErrors() {
+  return errors.filter((error) => !/^(400|403|409|429) for http:\/\/127\.0\.0\.1:\d+\/api\/(keys|storage|places)/.test(error)
+    && !/Failed to load resource: the server responded with a status of (400|403|409|429)/.test(error));
+}
+
+// ---------------------------------------------------------------- the tests
+
+before(async () => {
+  assert.ok(existsSync(join(TEST_HOME, "packs", "world-z5.pmtiles")),
+    "the test map pack is missing: run tools/get_pack.py --home tests/data --maxzoom 5");
+  // A data folder of the tests' own: the map pack is COPIED (never linked), so deleting it touches nothing else.
+  home = mkdtempSync(join(tmpdir(), "maats-settings-"));
+  cpSync(join(TEST_HOME, "packs"), join(home, "packs"), { recursive: true });
+  port = await freePort();
+  origin = `http://127.0.0.1:${port}/`;
+  engine = await startTestEngine(port, home);
+  // The panel's routes must be the engine's own (no stand-in is left in this test).
+  const probe = await fetch(`${origin}api/keys`, { headers: { Cookie: "maats=test", "X-MAATS-Page": "1" } });
+  assert.equal(probe.status, 200, `the engine does not answer GET /api/keys (${probe.status})`);
+  browser = await launchBrowser();
+  ({ page, context, external, errors } = await openPage(browser, port, VIEWPORT, prepare));
+  await page.evaluate(() => window.__maats.map.jumpTo({ center: [10, 50], zoom: 4 }));
+  await mapSettled(page);
+  errors.length = 0;
+});
+
+after(async () => {
+  await browser?.close();
+  if (engine) await stopEngine(engine);
+  if (home) rmSync(home, { recursive: true, force: true });
+});
+
+test("a: the gear stands at the foot of the right toolbar; it, the comma, Ctrl+comma and the close button open and close the panel", async () => {
+  const placed = await page.evaluate(() => {
+    const gear = document.getElementById("settings-open");
+    const bar = document.getElementById("toolbar-right");
+    const later = bar.querySelector(".later").getBoundingClientRect();
+    const box = gear.getBoundingClientRect();
+    return { last: bar.lastElementChild === gear, below: box.top >= later.bottom - 0.5,
+      foot: bar.getBoundingClientRect().bottom - box.bottom, fits: bar.scrollHeight <= bar.clientHeight };
+  });
+  assert.ok(placed.last, "the gear is not the last thing in the right toolbar");
+  assert.ok(placed.below, "the gear is not under the \"4 more later\" line");
+  assert.ok(placed.foot < 16, `the gear stands ${placed.foot} px above the toolbar's foot`);
+  assert.ok(placed.fits, "the right toolbar no longer fits");
+  assert.equal(await text("#settings-open"), "Settings");
+  assert.equal(await attr("#settings-open", "aria-controls"), "settings-panel");
+  assert.equal(await attr("#settings-open", "aria-keyshortcuts"), ", Control+,");
+  assert.equal(await attr("#settings-open", "data-keys"), ",");
+  assert.match(await attr("#settings-open", "data-tip"), /your own keys/);
+  assert.equal(await attr("#settings-panel", "role"), "dialog");
+  assert.equal(await attr("#settings-panel", "aria-modal"), "false");
+  assert.equal(await text("#settings-title"), "Settings");
+  assert.ok(!(await visible("#settings-panel")));
+
+  // The gear, with the mouse: open, Display in front, nothing focused in it; the gear again closes it.
+  await page.click("#settings-open");
+  assert.ok(await visible("#settings-panel"));
+  assert.equal(await attr("#settings-open", "aria-expanded"), "true");
+  assert.equal(await attr("#settings-tab-display", "aria-selected"), "true");
+  assert.ok(!(await page.evaluate(() => document.getElementById("settings-panel").contains(document.activeElement))),
+    "a click put the keyboard into the panel");
+  await page.click("#settings-open");
+  assert.ok(!(await visible("#settings-panel")));
+  assert.equal(await attr("#settings-open", "aria-expanded"), "false");
+
+  // The comma: open with the keyboard on the tab in front, and closed again, the keyboard back on the gear.
+  await page.keyboard.press(",");
+  assert.ok(await visible("#settings-panel"));
+  assert.equal(await focused(), "settings-tab-display");
+  await page.keyboard.press(",");
+  assert.ok(!(await visible("#settings-panel")));
+  assert.equal(await focused(), "settings-open");
+
+  // Ctrl+comma, the same.
+  await page.keyboard.press("Control+Comma");
+  assert.ok(await visible("#settings-panel"));
+  await page.keyboard.press("Control+Comma");
+  assert.ok(!(await visible("#settings-panel")));
+
+  // From a text box Ctrl+comma only opens it: typed in the search box, the panel opens.
+  await page.keyboard.press("/");
+  await page.keyboard.type("TEST");
+  await page.keyboard.press("Control+Comma");
+  assert.ok(await visible("#settings-panel"), "Ctrl+, in the search box did not open the panel");
+  // And inside the panel, in a key box with text in it, it never closes it (the text stays).
+  await page.click("#settings-tab-keys");
+  await page.fill("#key-input-windy_webcams", WINDY_TESTED);
+  await page.focus("#key-input-windy_webcams");
+  await page.keyboard.press("Control+Comma");
+  await sleep(150);
+  assert.ok(await visible("#settings-panel"), "Ctrl+, in a key box closed the panel");
+  assert.equal(await page.inputValue("#key-input-windy_webcams"), WINDY_TESTED);
+  // A comma typed there is a comma, not a shortcut.
+  await page.keyboard.press(",");
+  assert.ok(await visible("#settings-panel"));
+  assert.equal(await page.inputValue("#key-input-windy_webcams"), `${WINDY_TESTED},`);
+
+  // Esc: the key box first (emptied, the panel stays), then the panel; the keyboard goes back to the gear.
+  await page.keyboard.press("Escape");
+  assert.equal(await page.inputValue("#key-input-windy_webcams"), "");
+  assert.ok(await visible("#settings-panel"), "Esc in a key box with text closed the panel");
+  await page.keyboard.press("Escape");
+  assert.ok(!(await visible("#settings-panel")));
+  // The tab in front is remembered while the page lives.
+  await page.click("#settings-open");
+  assert.equal(await attr("#settings-tab-keys", "aria-selected"), "true");
+  assert.equal(await page.inputValue("#key-input-windy_webcams"), "", "a key box kept its text over a close");
+  // The close button.
+  await page.click("#settings-close");
+  assert.ok(!(await visible("#settings-panel")));
+  // The search box opened above is still open: Esc in it puts it away.
+  for (let i = 0; i < 3 && (await visible("#search-box")); i++) {
+    await page.focus("#search-input");
+    await page.keyboard.press("Escape");
+  }
+  assert.ok(!(await visible("#search-box")));
+  assert.deepEqual(external, []);
+});
+
+test("b: the tabs, in their order, with the arrow keys; a click on the map leaves the panel open and the map usable", async () => {
+  await openAt("display");
+  assert.deepEqual(await page.$$eval("#settings-tabs [role=tab]", (tabs) => tabs.map((tab) => [tab.textContent.trim(),
+    tab.dataset.section, tab.getAttribute("aria-controls")])), [
+    ["Display", "display", "settings-display"], ["Ships", "ships", "settings-ships"], ["News", "news", "settings-news"],
+    ["Cameras", "cameras", "settings-cameras"], ["Your keys", "keys", "settings-keys"], ["Data", "data", "settings-data"],
+    ["About", "about", "settings-about"]]);
+  await page.focus("#settings-tab-display");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await focused(), "settings-tab-ships");
+  assert.ok(await visible("#settings-ships"));
+  assert.ok(!(await visible("#settings-display")), "two tabs shown at once");
+  await page.keyboard.press("End");
+  assert.equal(await focused(), "settings-tab-about");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await focused(), "settings-tab-display", "the arrows go round");
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await focused(), "settings-tab-about");
+  await page.keyboard.press("Home");
+  assert.equal(await focused(), "settings-tab-display");
+  assert.equal(await page.$$eval("#settings-panel [role=tabpanel]:not([hidden])", (bodies) => bodies.length), 1);
+
+  // The map is still the map: a click on its free part leaves the panel open, and the map takes the pointer there.
+  const map = await page.evaluate(() => {
+    const box = document.getElementById("map").getBoundingClientRect();
+    const x = box.left + 30, y = box.top + box.height / 2;
+    return { x, y, inMap: document.getElementById("map").contains(document.elementFromPoint(x, y)) };
+  });
+  assert.ok(map.inMap, "the panel covers the whole map");
+  await page.mouse.click(map.x, map.y);
+  await sleep(150);
+  assert.ok(await isOpen(), "a click on the map closed the panel");
+  const before = await page.evaluate(() => window.__maats.map.getCenter().toArray());
+  await page.mouse.move(map.x + 200, map.y);
+  await page.mouse.down();
+  await page.mouse.move(map.x + 260, map.y + 40, { steps: 6 });
+  await page.mouse.up();
+  await mapSettled(page);
+  const moved = await page.evaluate(() => window.__maats.map.getCenter().toArray());
+  assert.notDeepEqual(moved, before, "the map could not be dragged with the panel open");
+  await closePanel();
+});
+
+test("c: Display: a map style and the units from the panel, in step with the toolbar; saved at once", async () => {
+  await openAt("display");
+  assert.deepEqual(await page.$$eval("#settings-style [role=radio]", (buttons) => buttons.map((one) => one.dataset.style)),
+    ["ops", "dark", "light", "neon"]);
+  assert.equal(await attr("#settings-style", "role"), "radiogroup");
+  assert.ok(!(await visible("#settings-style-none")), "a map is installed");
+  await page.click('#settings-style [data-style="light"]');
+  await page.waitForFunction(() => document.querySelector('#toolbar-right [data-style="light"]').getAttribute("aria-pressed") === "true");
+  assert.equal(await attr('#settings-style [data-style="light"]', "aria-checked"), "true");
+  await until(async () => (await text("#settings-style-said")) === "Saved", "the style was never said to be saved");
+  assert.equal((await state()).settings.map_style, "light");
+  // The toolbar's own choice (the key 2) shows here too.
+  await page.focus("#settings-tab-display");
+  await page.keyboard.press("2");
+  await page.waitForFunction(() => document.querySelector('#settings-style [data-style="dark"]').getAttribute("aria-checked") === "true");
+  assert.equal(await attr('#settings-style [data-style="light"]', "aria-checked"), "false");
+  await until(async () => (await state()).settings.map_style === "dark", "the toolbar's choice was not saved");
+  // "Saved" goes after two seconds.
+  await sleep(2300);
+  assert.equal(await text("#settings-style-said"), "");
+
+  // Units: three choices, and the honest note.
+  assert.deepEqual(await page.$$eval("#settings-units [role=radio]", (buttons) => buttons.map((one) => one.textContent.trim())),
+    ["Metric (km/h, °C)", "Nautical (knots, °C)", "Imperial (mph, °F)"]);
+  assert.equal(await text("#settings-units-note"),
+    "For now this changes only the weather readout in the top strip. Speeds of ships and planes are always in knots.");
+  await page.click('#settings-units [data-units="nautical"]');
+  await until(async () => (await text("#settings-units-said")) === "Saved", "the units were never said to be saved");
+  assert.equal((await state()).settings.units, "nautical");
+  assert.equal(await attr('#settings-units [data-units="nautical"]', "aria-checked"), "true");
+  await page.click('#settings-units [data-units="metric"]');
+  await until(async () => (await state()).settings.units === "metric", "metric was not saved");
+  await page.click('#settings-style [data-style="ops"]');
+  await until(async () => (await state()).settings.map_style === "ops", "ops was not saved");
+  await closePanel();
+});
+
+test("d: Ships: the filter's state in words, and the button that hands over to the ship filter; never two sheets at once", async () => {
+  await setLayer("ships", false);
+  await openAt("ships");
+  assert.equal(await text("#settings-filter-state"), "Ships are off. No filter is set.");
+  assert.ok(await page.isDisabled("#settings-filter-open"));
+  assert.equal(await attr("#settings-filter-open", "data-tip"), "Switch on Ships to filter them");
+
+  await setLayer("ships", true);
+  await page.waitForFunction(() => window.__maats.fleet.size().ships > 2900, null, { timeout: 20000 });
+  await until(async () => (await text("#settings-filter-state")) === "Off: every ship is shown",
+    async () => `the Ships tab says "${await text("#settings-filter-state")}"`);
+  assert.ok(!(await page.isDisabled("#settings-filter-open")));
+  // A filter set as the filter panel sets it (staged on the bus; nothing is saved).
+  await page.evaluate(() => window.__maats.bus.emit("ship-filter:set", { class: { only: ["A"] }, flag: { except: ["Malta"] } }));
+  await until(async () => /^On \(Flag, AIS class\): showing [\d,. ]+ of [\d,. ]+ ships$/.test(await text("#settings-filter-state")),
+    async () => `the Ships tab says "${await text("#settings-filter-state")}"`);
+
+  // The hand-over: Settings closes, the ship filter opens.
+  await page.click("#settings-filter-open");
+  await page.waitForSelector("#ship-filter", { state: "visible" });
+  assert.ok(!(await isOpen()), "Settings stayed open under the ship filter");
+  // Opening Settings closes the ship filter; F (the filter) closes Settings.
+  await page.click("#settings-open");
+  await page.waitForSelector("#ship-filter", { state: "hidden" });
+  assert.ok(await isOpen());
+  await page.focus("#settings-open");
+  await page.keyboard.press("f");
+  await page.waitForSelector("#ship-filter", { state: "visible" });
+  assert.ok(!(await isOpen()), "F left Settings open beside the ship filter");
+  // Esc: the ship filter goes first.
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#ship-filter", { state: "hidden" });
+  // The credits panel and Settings never stand together either.
+  await page.click("#credits-button");
+  await page.waitForSelector("#credits-panel", { state: "visible" });
+  await page.click("#settings-open");
+  await page.waitForSelector("#credits-panel", { state: "hidden" });
+  assert.ok(await isOpen());
+  await page.evaluate(() => window.__maats.bus.emit("ship-filter:set", {}));
+
+  // Esc with a ship tracked: the panel goes first, the tracking stays; the next Esc lets go of the ship.
+  await page.evaluate((id) => window.__maats.bus.emit("fleet:select", { id }), SILVER);
+  await page.waitForSelector("#details", { state: "visible" });
+  await until(async () => (await text("#details-title")) !== "", "the details never showed the ship");
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press("Escape");
+  assert.ok(!(await isOpen()), "Esc did not close the panel");
+  assert.equal(await page.evaluate(() => window.__maats.fleet.selectedId), SILVER, "Esc let go of the ship before the panel");
+  await page.keyboard.press("Escape");
+  await until(async () => (await page.evaluate(() => window.__maats.fleet.selectedId)) === null, "the second Esc kept the ship");
+});
+
+test("e: News and Cameras: every source with its switch, taking effect at once in the engine", async () => {
+  await setLayer("news", true);
+  await openAt("news");
+  // The made-up sources of --source fake, in their groups, whether the layer is on or off.
+  await page.waitForSelector('#settings-news-list li[data-source="fake-press"]');
+  assert.deepEqual(await page.$$eval("#settings-news-list section", (groups) => groups.map((group) =>
+    [group.querySelector("h4").textContent, [...group.querySelectorAll("li")].map((li) => li.dataset.source)])), [
+    ["Trade press", ["fake-press"]], ["Official alerts", ["fake-alerts"]], ["Chokepoints", ["fake-chokepoints"]],
+    ["Oil price", ["fake-oil"]]]);
+  assert.match(await text('#settings-news-list section[data-group="press"] .group-note'), /only the headline and a link/);
+  const press = '#settings-news-list li[data-source="fake-press"]';
+  assert.equal(await attr(`${press} [role=switch]`, "aria-checked"), "true");
+  await page.click(`${press} [role=switch]`);
+  await until(async () => (await text(`${press} .setting-said`)) === "Saved", "the news switch was never said to be saved");
+  assert.ok((await state()).settings.news_off.includes("fake-press"), "news_off does not name the source switched off");
+  assert.equal(await attr(`${press} [role=switch]`, "aria-checked"), "false");
+  await page.click(`${press} [role=switch]`);
+  await until(async () => !(await state()).settings.news_off.includes("fake-press"), "the source was not switched on again");
+  // A news alert arriving while the sheet is open stands in the free part of the map, its close button in reach.
+  const made = await page.evaluate(async () => {
+    const reply = await fetch("/api/test/news", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ add: ["serious"] }) });
+    return reply.status;
+  });
+  assert.equal(made, 200, "the engine's test route for news did not answer");
+  await page.waitForSelector("#alerts", { state: "visible", timeout: 15000 });
+  await sleep(400);
+  const banner = await page.evaluate(() => {
+    const alerts = document.getElementById("alerts").getBoundingClientRect();
+    const sheet = document.getElementById("settings-panel").getBoundingClientRect();
+    const close = document.getElementById("alert-close").getBoundingClientRect();
+    const reach = document.elementFromPoint(close.left + close.width / 2, close.top + close.height / 2);
+    return { clear: alerts.right <= sheet.left + 0.5, reach: document.getElementById("alert-close").contains(reach) };
+  });
+  assert.ok(banner.clear, "the alert banner is under the sheet");
+  assert.ok(banner.reach, "the banner's close button cannot be reached");
+  await shot(page, FOLDER, "alert-beside-the-sheet");
+  await page.click("#alert-close");
+  await page.waitForSelector("#alerts", { state: "hidden" });
+  assert.ok(await isOpen(), "dismissing the alert closed the sheet");
+  // With the layer off the sources are still listed, and the switch still works; the lights rest, and a line says why.
+  await setLayer("news", false);
+  await page.waitForSelector("#settings-news-layer", { state: "visible" });
+  assert.ok(!(await visible('#settings-news-list li[data-source="fake-press"] .setting-light')));
+  await sleep(300);
+  assert.equal(await page.$$eval("#settings-news-list li", (rows) => rows.length), 4);
+  // The alerts switch is the News tab's bell.
+  assert.equal(await attr("#settings-news-alerts", "aria-checked"), "true");
+  await page.click("#settings-news-alerts");
+  await until(async () => (await state()).settings.news_alerts === false, "news_alerts was not saved");
+  assert.equal(await attr("#settings-news-alerts", "aria-checked"), "false");
+  await page.click("#settings-news-alerts");
+  await until(async () => (await state()).settings.news_alerts === true, "news_alerts was not switched on again");
+
+  await page.click("#settings-tab-cameras");
+  assert.match(await text("#settings-cameras"), /zoom 9 or closer/);
+  const cameras = '#settings-camera-list li[data-source="fake-cameras"]';
+  await page.waitForSelector(cameras);
+  assert.equal(await attr(`${cameras} [role=switch]`, "aria-checked"), "true");
+  assert.equal(await page.$$eval('#settings-camera-list li[data-source="windy"]', (rows) => rows.length), 0,
+    "a Windy row with no Windy key");
+  await page.click(`${cameras} [role=switch]`);
+  await until(async () => ((await state()).settings.cameras_off ?? []).includes("fake-cameras"), "cameras_off was not saved");
+  await until(async () => (await text(`${cameras} .setting-said`)) === "Saved", "the camera switch was never said to be saved");
+  await page.click(`${cameras} [role=switch]`);
+  await until(async () => !((await state()).settings.cameras_off ?? []).includes("fake-cameras"), "the camera source stayed off");
+  await closePanel();
+  assert.deepEqual(unexpectedErrors(), []);
+});
+
+test("f: Your keys: made-up keys saved, tested, refused, replaced and removed; the box empty after every answer; no key anywhere", async () => {
+  await openAt("keys");
+  await until(async () => (await text(`${row("windy_webcams")} .key-state`)) === "Not set", "the keys were never asked for");
+  assert.deepEqual(await page.$$eval("#settings-key-list > li", (rows) => rows.map((li) => li.dataset.key)),
+    ["windy_webcams", "openwaters_token", "windy_map_forecast"]);
+  assert.equal(await text(`${row("windy_webcams")} h4`), "Windy webcams key");
+  assert.equal(await text(`${row("windy_webcams")} .key-adds`), "Tens of thousands more cameras, from zoom 9.");
+  assert.equal(await text(`${row("openwaters_token")} .key-save`), "Test and save");
+  assert.equal(await text(`${row("windy_map_forecast")} h4`), "Windy map forecast key (not used yet)");
+  assert.equal(await page.$$eval(`${row("windy_map_forecast")} input, ${row("windy_map_forecast")} .key-test`, (all) => all.length), 0,
+    "the forecast key can be typed in or tested");
+  // The boxes: password boxes, outside any form, that the browser is asked not to fill or check.
+  const box = await page.$eval("#key-input-windy_webcams", (input) => ({ type: input.type, auto: input.autocomplete,
+    spell: input.spellcheck, max: input.maxLength, place: input.placeholder, form: input.closest("form") }));
+  assert.deepEqual(box, { type: "password", auto: "off", spell: false, max: 256, place: "Paste a new key", form: null });
+  assert.equal(await page.getAttribute("#key-input-openwaters_token", "placeholder"), "Paste a new token");
+  assert.ok(await page.isDisabled(`${row("windy_webcams")} .key-save`), "Save with an empty box");
+  assert.ok(await page.isDisabled(`${row("windy_webcams")} .key-test`), "Test with an empty box and no key");
+  await shot(page, FOLDER, "keys-empty", page.locator("#settings-panel"));
+
+  // Show and Hide, for checking what was pasted; emptied, the box hides its text again.
+  await page.fill("#key-input-windy_webcams", WINDY_TESTED);
+  await page.click(`${row("windy_webcams")} .key-show`);
+  assert.equal(await page.getAttribute("#key-input-windy_webcams", "type"), "text");
+  assert.equal(await text(`${row("windy_webcams")} .key-show`), "Hide");
+  await page.click(`${row("windy_webcams")} .key-show`);
+  assert.equal(await page.getAttribute("#key-input-windy_webcams", "type"), "password");
+  await page.click(`${row("windy_webcams")} .key-show`);
+  await page.fill("#key-input-windy_webcams", "");
+  assert.equal(await page.getAttribute("#key-input-windy_webcams", "type"), "password");
+
+  // Test, accepted: one question, nothing saved, the box emptied.
+  await page.fill("#key-input-windy_webcams", WINDY_TESTED);
+  await page.click(`${row("windy_webcams")} .key-test`);
+  assert.equal(await keySaid("windy_webcams"), "Windy accepted this key.");
+  assert.equal(await page.inputValue("#key-input-windy_webcams"), "");
+  assert.match(await text(`${row("windy_webcams")} .key-state`), /^Not set · accepted \d\d:\d\d$/);
+
+  // Test and save of a refused Open Waters token: not saved.
+  await page.fill("#key-input-openwaters_token", OW_REFUSED);
+  await page.click(`${row("openwaters_token")} .key-save`);
+  assert.equal(await keySaid("openwaters_token"), "Not saved: Open Waters refused this token. If it is right, too many "
+    + "connections may be open: close any other copy of Planitir - MAATS and try again in a minute. Ships carry on as before.");
+  const owTested = Date.now();
+  assert.equal(await page.inputValue("#key-input-openwaters_token"), "");
+  assert.match(await text(`${row("openwaters_token")} .key-state`), /^Not set · refused \d\d:\d\d$/);
+  assert.equal(await page.getAttribute(`${row("openwaters_token")} .key-said`, "class"), "key-said is-refused");
+  // Too soon: Test AND Test and save wait their 30 s (saving asks Open Waters too), with a countdown in
+  // view; nothing is sent, so the box keeps what was pasted until the wait is over or it is emptied.
+  await page.fill("#key-input-openwaters_token", OW_TOO_SOON);
+  assert.ok(await page.isDisabled(`${row("openwaters_token")} .key-test`), "Test is not resting after a test");
+  assert.ok(await page.isDisabled(`${row("openwaters_token")} .key-save`), "Test and save is not resting after a test");
+  assert.match(await text(`${row("openwaters_token")} .key-wait`),
+    /^Open Waters is asked once every 30 seconds: you can test or save again in \d+ s\.$/);
+  const countdown = Number((await text(`${row("openwaters_token")} .key-wait`)).match(/in (\d+) s/)[1]);
+  await until(async () => Number(((await text(`${row("openwaters_token")} .key-wait`)).match(/in (\d+) s/) ?? [])[1]) < countdown,
+    "the countdown does not move", 3000);
+  await page.press("#key-input-openwaters_token", "Enter");           // Enter is held back too
+  await sleep(300);
+  assert.equal(await page.inputValue("#key-input-openwaters_token"), OW_TOO_SOON);
+  await page.fill("#key-input-openwaters_token", "");
+  // A Windy key is saved without a test: its Save never waits.
+  await page.fill("#key-input-windy_webcams", "x");
+  assert.ok(!(await page.isDisabled(`${row("windy_webcams")} .key-save`)), "Windy's Save waits for a test");
+  await page.fill("#key-input-windy_webcams", "");
+
+  // Save of a first Windy key: the sentence, then the page reloads once, and Settings opens again at Your keys,
+  // with the map where it was.
+  await page.evaluate(() => window.__maats.map.jumpTo({ center: [-5.35, 36.1], zoom: 10 }));
+  await sleep(600);                                                     // the view is announced a few times a second
+  await page.fill("#key-input-windy_webcams", WINDY_SAVED);
+  const reloaded = page.waitForEvent("load", { timeout: 20000 });
+  await page.click(`${row("windy_webcams")} .key-save`);
+  assert.equal(await keySaid("windy_webcams"), "Saved. The window reloads once to let Windy's pictures in.");
+  assert.equal(await page.inputValue("#key-input-windy_webcams"), "");
+  await reloaded;
+  await page.evaluate(() => window.__maats.ready);
+  await page.waitForSelector("#settings-panel", { state: "visible" });
+  assert.equal(await attr("#settings-tab-keys", "aria-selected"), "true");
+  assert.equal(await text(`${row("windy_webcams")} .key-said`),
+    "Windy webcams key saved. Windy's cameras show from zoom 9 while Cameras is on.");
+  await until(async () => (await text(`${row("windy_webcams")} .key-state`)) === "Set · ends abcd",
+    async () => `the Windy row says "${await text(`${row("windy_webcams")} .key-state`)}"`);
+  assert.ok(await visible(`${row("windy_webcams")} .key-remove`));
+  const view = await page.evaluate(() => {
+    const centre = window.__maats.map.getCenter();
+    return { lon: centre.lng, lat: centre.lat, zoom: window.__maats.map.getZoom() };
+  });
+  assert.ok(Math.abs(view.lon + 5.35) < 0.01 && Math.abs(view.lat - 36.1) < 0.01 && Math.abs(view.zoom - 10) < 0.01,
+    `the map did not come back where it was: ${JSON.stringify(view)}`);
+  // The notes that asked for this are gone: another reload leaves Settings closed and the map at its start.
+  assert.equal(await page.evaluate(() => sessionStorage.length), 0);
+  await page.evaluate(() => window.__maats.map.jumpTo({ center: [10, 50], zoom: 4 }));
+  // With an empty box, Test is for the key saved (not pressed here).
+  assert.ok(!(await page.isDisabled(`${row("windy_webcams")} .key-test`)), "the saved key cannot be tested");
+  await shot(page, FOLDER, "keys-windy-set", page.locator("#settings-panel"));
+
+  // Replaced by a short key: no reload, and no end shown.
+  await page.fill("#key-input-windy_webcams", WINDY_SHORT);
+  await page.press("#key-input-windy_webcams", "Enter");
+  assert.equal(await keySaid("windy_webcams"), "Saved. Windy's cameras use the new key from now on.");
+  assert.equal(await text(`${row("windy_webcams")} .key-state`), "Set");
+  assert.equal(await page.inputValue("#key-input-windy_webcams"), "");
+
+  // A token Open Waters does not answer for: not saved.
+  await sleep(Math.max(0, owTested + 31_000 - Date.now()));
+  await page.fill("#key-input-openwaters_token", OW_SILENT);
+  await page.waitForFunction(() => !document.querySelector('#settings-key-list li[data-key="openwaters_token"] .key-test').disabled,
+    null, { timeout: 5000 });
+  await page.click(`${row("openwaters_token")} .key-test`);
+  assert.equal(await keySaid("openwaters_token"), "Open Waters did not answer. Try again later.");
+  const owSilent = Date.now();
+  assert.match(await text(`${row("openwaters_token")} .key-state`), /^Not set · no answer \d\d:\d\d$/);
+  assert.equal(await page.inputValue("#key-input-openwaters_token"), "");
+
+  // Remove asks in the row, never in a browser dialog: Keep keeps it.
+  let dialogs = 0;
+  page.on("dialog", (dialog) => { dialogs++; void dialog.dismiss(); });
+  await page.click(`${row("windy_webcams")} .key-remove`);
+  assert.equal(await text(`${row("windy_webcams")} .key-confirm > span`), "Remove the Windy webcams key from this PC?");
+  await page.click(`${row("windy_webcams")} .key-remove-no`);
+  assert.ok(!(await visible(`${row("windy_webcams")} .key-confirm`)));
+  assert.equal(await text(`${row("windy_webcams")} .key-state`), "Set");
+  await page.click(`${row("windy_webcams")} .key-remove`);
+  await page.click(`${row("windy_webcams")} .key-remove-yes`);
+  assert.equal(await keySaid("windy_webcams"), "Removed from this PC. Windy's cameras are gone.");
+  assert.equal(await text(`${row("windy_webcams")} .key-state`), "Not set");
+  assert.ok(!(await visible(`${row("windy_webcams")} .key-remove`)));
+  assert.equal(dialogs, 0, "the browser's own dialog was used");
+
+  // An Open Waters token the Test button had accepted is saved at once, without another 30 s wait.
+  await sleep(Math.max(0, owSilent + 31_000 - Date.now()));
+  await page.fill("#key-input-openwaters_token", OW_ACCEPTED);
+  await page.waitForFunction(() => !document.querySelector('#settings-key-list li[data-key="openwaters_token"] .key-test').disabled,
+    null, { timeout: 5000 });
+  await page.click(`${row("openwaters_token")} .key-test`);
+  assert.equal(await keySaid("openwaters_token"), "Open Waters accepted this token.");
+  assert.equal(await page.inputValue("#key-input-openwaters_token"), "");
+  assert.match(await text(`${row("openwaters_token")} .key-wait`),
+    /^To save this token, paste it again and press Test and save\. Another test in \d+ s\.$/);
+  await page.fill("#key-input-openwaters_token", OW_ACCEPTED);
+  assert.ok(!(await page.isDisabled(`${row("openwaters_token")} .key-save`)), "Test and save waits after an accepted test");
+  await page.click(`${row("openwaters_token")} .key-save`);
+  assert.match(await keySaid("openwaters_token"), /^Open Waters accepted the token\. Saved\./);
+  assert.match(await text(`${row("openwaters_token")} .key-state`), /^Set · ends 0005 · accepted \d\d:\d\d$/);
+  assert.equal(await page.inputValue("#key-input-openwaters_token"), "");
+  await page.click(`${row("openwaters_token")} .key-remove`);
+  await page.click(`${row("openwaters_token")} .key-remove-yes`);
+  assert.match(await keySaid("openwaters_token"), /^Removed from this PC\./);
+
+  // "Get a free key" asks the engine to open its fixed address (answered here: nothing opens).
+  await page.click(`${row("windy_webcams")} .key-get`);
+  await until(async () => opened.some((one) => one.body.link === "windy-keys"), "the page did not ask for windy-keys");
+  await page.click(`${row("openwaters_token")} .key-get`);
+  await until(async () => opened.some((one) => one.body.link === "openwaters-token"), "the page did not ask for openwaters-token");
+
+  // Every request of the panel came with the page's header, and every write with the engine's own Origin.
+  assert.ok(panelRequests.length > 10);
+  for (const request of panelRequests) {
+    assert.equal(request.page, "1", `${request.method} ${request.path} without X-MAATS-Page`);
+    if (request.method !== "GET") assert.equal(request.origin, origin.replace(/\/$/, ""), `${request.method} ${request.path}: Origin`);
+  }
+  await closePanel();
+  await noKeyAnywhere();
+  // Nothing of a key in settings.json; and keys.json, written by the engine, holds none of them any more.
+  const settingsFile = join(home, "settings.json");
+  if (existsSync(settingsFile)) {
+    const saved = readFileSync(settingsFile, "utf8");
+    for (const key of MADE_UP) assert.ok(!saved.includes(key), "a made-up key is in settings.json");
+  }
+  const keys = JSON.parse(readFileSync(join(home, "keys.json"), "utf8"));
+  assert.equal(keys.windy_webcams, undefined);
+  assert.equal(keys.openwaters_token, undefined);
+  assert.deepEqual(unexpectedErrors(), []);
+  assert.deepEqual(external, []);
+});
+
+test("g: Data: the map pack, the place lists and their made-up download, the folder, and the camera lists' Clear", async () => {
+  await setLayer("cameras", true);
+  await openAt("data");
+  await until(async () => (await page.$$eval("#settings-caches li", (rows) => rows.length)) >= 5, "the sizes never came");
+  assert.match(await text("#settings-packs"), /^world-z5 · zoom 0 to \d+ · \d[\d.]* MB$/);
+  assert.equal(await text("#settings-places-state"), "Made-up lists (test data)");
+  assert.match(await text("#settings-places-about"), /^About 38 MB, once, from GeoNames/);
+  assert.equal(await text("#settings-folder"), "the folder named by MAATS_HOME");
+  assert.ok(!(await text("#settings-panel")).includes(home), "the data folder's full path is shown");
+  assert.deepEqual(await page.$$eval("#settings-caches li", (rows) => rows.map((li) => li.dataset.part)),
+    ["packs", "places", "camera-lists", "market-history", "tools"]);
+  assert.match(await text('#settings-caches li[data-part="packs"] .part-size'), /^\d[\d.]* (KB|MB|GB|bytes) · [\d,]+ files?$/);
+  assert.equal(await page.$$eval("#settings-caches .part-clear", (buttons) => buttons.length), 1, "only one part can be cleared");
+  // Clear: not while Cameras is on (the button, and the engine).
+  const clear = '#settings-caches li[data-part="camera-lists"] .part-clear';
+  assert.ok(await page.isDisabled(clear));
+  assert.equal(await attr(clear, "data-tip"), "Switch Cameras off first");
+  const refused = await page.evaluate(async () => {
+    const reply = await fetch("/api/storage/clear", { method: "POST", headers: { "Content-Type": "application/json",
+      "X-MAATS-Page": "1" }, body: JSON.stringify({ what: "camera-lists" }) });
+    return [reply.status, (await reply.json()).error];
+  });
+  assert.deepEqual(refused, [409, "Switch Cameras off first"]);
+  await setLayer("cameras", false);
+  await page.waitForFunction((selector) => !document.querySelector(selector).disabled, clear);
+  await page.click(clear);
+  await until(async () => /^Cleared\. Each list is fetched again/.test(await text('#settings-caches li[data-part="camera-lists"] .setting-said')),
+    "the camera lists were never said to be cleared");
+  assert.match(await text('#settings-caches li[data-part="camera-lists"] .part-size'), /^0 bytes · 0 files$/);
+
+  // The made-up download: its progress, then its end; the button rests while it runs.
+  assert.equal(await text("#settings-places-get"), "Update place lists");
+  await page.click("#settings-places-get");
+  await page.waitForSelector("#settings-places-progress", { state: "visible" });
+  assert.equal(await text("#settings-places-get"), "Downloading…");
+  assert.ok(await page.isDisabled("#settings-places-get"));
+  const progress = await page.$eval("#settings-places-progress", (bar) => [bar.max, bar.value]);
+  assert.equal(progress[0], 4);
+  await shot(page, FOLDER, "data-downloading", page.locator("#settings-panel"));
+  await until(async () => (await text("#settings-places-line")) === "Made-up lists: nothing was downloaded.",
+    async () => `the download line says "${await text("#settings-places-line")}"`, 15000);
+  assert.ok(!(await visible("#settings-places-progress")));
+  assert.ok(!(await page.isDisabled("#settings-places-get")));
+
+  // Open folder asks the engine (answered here: no Explorer window opens).
+  await page.click("#settings-folder-open");
+  await until(async () => opened.some((one) => one.body.folder === "data" && one.page === "1"), "the page did not ask for the folder");
+  await until(async () => (await text("#settings-folder-said")) === "Opened in Explorer.", "the folder line never said so");
+  await closePanel();
+  assert.deepEqual(unexpectedErrors(), []);
+});
+
+test("h: About: the version, the licence, the credits and the project page", async () => {
+  await openAt("about");
+  assert.match(await text("#settings-version"), /^Planitir - MAATS \d+\.\d+\.\d+/);
+  assert.match(await text("#settings-about"), /Not for navigation\./);
+  assert.equal(await text("#settings-licence"), "MIT licence. The data each service sends keeps its own terms: see the credits.");
+  await page.click("#settings-project");
+  await until(async () => opened.some((one) => one.body.link === "project"), "the page did not ask for the project page");
+  await page.click("#settings-credits");
+  await page.waitForSelector("#credits-panel", { state: "visible" });
+  assert.ok(!(await isOpen()), "Settings stayed open under the credits");
+  await page.click("#credits-close");
+  await page.waitForSelector("#credits-panel", { state: "hidden" });
+});
+
+test("i: the sheet fits at 1920 x 1080, 1366 x 768 and 1000 x 700, with the ribbon on and off; nothing is cut", async () => {
+  const sizes = [[1920, 1080], [1366, 768], [1000, 700]];
+  const found = [];
+  for (const [width, height] of sizes) {
+    const view = await openPage(browser, port, { width, height }, async (p) => {
+      await p.route((url) => url.pathname === "/api/open", answerOpen);
+    });
+    const p = view.page;
+    try {
+      for (const ribbon of [false, true]) {
+        const markets = '#toolbar-left [data-layer="markets"]';
+        if (((await p.getAttribute(markets, "aria-pressed")) === "true") !== ribbon) await p.click(markets);
+        await p.waitForFunction((on) => !document.getElementById("markets").hidden === on, ribbon);
+        if (!(await p.isVisible("#settings-panel"))) await p.click("#settings-open");
+        for (const section of ["display", "ships", "news", "cameras", "keys", "data", "about"]) {
+          await p.click(`#settings-tab-${section}`);
+          await sleep(section === "keys" || section === "data" ? 400 : 120);
+          const seen = await p.evaluate((section) => {
+            const box = (node) => node.getBoundingClientRect();
+            const panel = box(document.getElementById("settings-panel"));
+            const top = box(document.getElementById("strip-top"));
+            const below = document.getElementById("markets").hidden ? box(document.getElementById("strip-bottom"))
+              : box(document.getElementById("markets"));
+            const bar = box(document.getElementById("toolbar-right"));
+            const body = document.getElementById(`settings-${section}`);
+            const tabs = [...document.querySelectorAll("#settings-tabs [role=tab]")];
+            const inside = box(body);
+            // Everything on show in the tab: inside it sideways, and no word cut.
+            const cut = [...body.querySelectorAll("*")].filter((node) => {
+              if (node.closest("[hidden]") || node instanceof SVGElement) return false;
+              const at = box(node);
+              if (at.width === 0) return false;
+              const out = at.right > inside.right + 0.5 || at.left < inside.left - 0.5;
+              const clipped = node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== "visible";
+              return out || clipped;
+            }).map((node) => `${node.tagName}.${node.className}`);
+            return {
+              inside: panel.left >= 0 && panel.right <= window.innerWidth + 0.5,
+              besideBar: Math.abs(panel.right - bar.left) < 1,
+              underTop: panel.top >= top.bottom - 0.5,
+              aboveBottom: panel.bottom <= below.top + 0.5,
+              height: Math.round(panel.height), width: Math.round(panel.width),
+              tabsFit: tabs.every((tab) => tab.scrollWidth <= tab.clientWidth + 1)
+                && document.getElementById("settings-tabs").scrollWidth <= document.getElementById("settings-tabs").clientWidth + 1,
+              tabLines: new Set(tabs.map((tab) => Math.round(box(tab).top))).size,
+              sideways: body.scrollWidth <= body.clientWidth + 1,
+              cut,
+              mapFree: document.getElementById("map").contains(document.elementFromPoint(box(document.getElementById("map")).left + 20,
+                box(document.getElementById("map")).top + 60)),
+              boxesEmpty: [...document.querySelectorAll(".key-input")].every((input) => input.value === ""),
+            };
+          }, section);
+          const where = `${width} x ${height}, ribbon ${ribbon ? "on" : "off"}, ${section}`;
+          assert.ok(seen.inside && seen.besideBar && seen.underTop && seen.aboveBottom, `${where}: the sheet is out of place ${JSON.stringify(seen)}`);
+          assert.ok(seen.tabsFit, `${where}: a tab is cut`);
+          assert.ok(seen.sideways, `${where}: the tab scrolls sideways`);
+          assert.deepEqual(seen.cut, [], `${where}: cut or outside`);
+          assert.ok(seen.mapFree, `${where}: the map is covered whole`);
+          assert.ok(seen.boxesEmpty, "a key box holds text before a screenshot");
+          if (section === "display") found.push(`${width}x${height} ribbon ${ribbon ? "on" : "off"}: ${seen.width} x ${seen.height} px, tabs on ${seen.tabLines} line(s)`);
+          assert.ok(seen.tabLines <= 2, `${where}: the tabs take ${seen.tabLines} lines`);
+          if (["display", "keys", "data", "news"].includes(section)) {
+            await shot(p, FOLDER, `${width}x${height}-ribbon-${ribbon ? "on" : "off"}-${section}`);
+          }
+        }
+      }
+      assert.deepEqual(view.external, []);
+    } finally {
+      // The ribbon goes off again for the other tests (the engine holds the layer).
+      const markets = '#toolbar-left [data-layer="markets"]';
+      if ((await p.getAttribute(markets, "aria-pressed")) === "true") await p.click(markets);
+      await sleep(300);
+      await view.context.close();
+    }
+  }
+  console.log(`  the sheet: ${found.join("; ")}`);
+});

@@ -30,6 +30,7 @@ const OFF_TIP = "Switch on Ships to filter them";
 
 let closePanel: () => boolean = () => false;
 let togglePanel: (byKeyboard: boolean) => void = () => { /* not ready yet */ };
+let openPanel: (byKeyboard: boolean) => void = () => { /* not ready yet */ };
 
 /** Esc: closes the ship filter panel if it is open. True if it was. */
 export function closeShipFilter(): boolean {
@@ -39,6 +40,15 @@ export function closeShipFilter(): boolean {
 /** F: opens or closes the ship filter panel (only while Ships is on). */
 export function toggleShipFilter(): void {
   togglePanel(true);
+}
+
+/**
+ * Opens the ship filter panel (only while Ships is on); never closes it. The
+ * Settings panel hands over to it this way. Opening it closes Settings: the
+ * panel says so on the bus ("ship-filter:panel"), and Settings obeys.
+ */
+export function openShipFilter(byKeyboard = false): void {
+  openPanel(byKeyboard);
 }
 
 type Counts = Events["ship-filter:counts"];
@@ -432,6 +442,7 @@ export function initFilters(): void {
     return true;
   };
   togglePanel = (keyboard) => setOpen(!open, keyboard);
+  openPanel = (keyboard) => setOpen(true, keyboard);
 
   function choose(choice: Choice): void {
     if (choice === tab) return;

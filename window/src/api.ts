@@ -2,8 +2,8 @@
 // GIVEN file: both the map side and the interface side use these; keep the signatures.
 
 import type {
-  CameraDetail, CameraList, Layers, MarketHistory, MarketsList, NewsItem, NewsList, ObjectDetail, Photo, Settings, State,
-  Weather,
+  CameraDetail, CameraList, KeyName, Layers, LinkId, MarketHistory, MarketsList, NewsItem, NewsList, ObjectDetail, Photo,
+  Settings, State, Weather,
 } from "./protocol";
 
 /** A refusal of the engine's: its status, and the plain sentence it gave (null when it gave none). */
@@ -101,4 +101,67 @@ export const api = {
    */
   search: (q: string, remote: boolean, signal?: AbortSignal) => call<unknown>("GET",
     `/api/search?q=${encodeURIComponent(q)}${remote ? "&remote=1" : ""}`, undefined, signal),
+
+  // ------------------------------------------------------------ the Settings panel
+  // docs/ARCHITECTURE.md, "Settings panel". Every answer is untrusted: settingslogic.ts checks it.
+  // A refusal throws an EngineSaid carrying the engine's own sentence.
+
+  /** The same as saveSettings, but a refusal throws the engine's sentence, for the panel's "Saved" line. */
+  saveSettingsSaying: (patch: Partial<Settings>) => ask<Settings>("PUT", "/api/settings", patch),
+  /** Whether each key is set (and its last four characters for a long one). Never a key. */
+  getKeys: () => ask<unknown>("GET", "/api/keys"),
+  /**
+   * Sends a new key to the engine, which saves it (an Open Waters token only
+   * once Open Waters accepted it). The key goes out in this one request's body
+   * and is never kept, logged or put anywhere by the page.
+   */
+  saveKey: (name: KeyName, value: string) => ask<unknown>("PUT", `/api/keys/${encodeURIComponent(name)}`, { value }),
+  /** Asks the key's service once: the text given, or (none given) the key saved. Saves nothing. */
+  testKey: (name: KeyName, value?: string) => ask<unknown>("POST", `/api/keys/${encodeURIComponent(name)}/test`,
+    value === undefined ? {} : { value }),
+  removeKey: (name: KeyName) => ask<unknown>("DELETE", `/api/keys/${encodeURIComponent(name)}`),
+  /** The sizes of the parts of the data folder. */
+  getStorage: () => ask<unknown>("GET", "/api/storage"),
+  /** Only "camera-lists" can be cleared, and only while Cameras is off. Answers the new sizes. */
+  clearStorage: (what: string) => ask<unknown>("POST", "/api/storage/clear", { what }),
+  /** Starts a download of the place lists (used from the next start). Answers `{job}`. */
+  startPlaces: () => ask<unknown>("POST", "/api/places/download", {}),
+  /** The running download, or the last one of this engine's life: `{job}` (null when none). */
+  getPlacesJob: () => ask<unknown>("GET", "/api/places/download"),
+  /** Asks the engine to open the data folder in Explorer. The page never names a path. */
+  openFolder: () => ask<void>("POST", "/api/open", { folder: "data" }),
+  /** Asks the engine to open one of its fixed addresses in the PC's browser. */
+  openLink: (id: LinkId) => ask<void>("POST", "/api/open", { link: id }),
 };
+
+/** The engine's plain sentence in a refusal, or null when it gave none. */
+async function sentenceOf(reply: Response): Promise<string | null> {
+  try {
+    const said = (await reply.json()) as { error?: unknown };
+    if (typeof said.error === "string") return said.error.slice(0, 240).replace(/\s+/g, " ").trim() || null;
+  } catch {
+    // Not the engine's JSON: there is no sentence to show.
+  }
+  return null;
+}
+
+/**
+ * A request of the Settings panel's routes: with the header that says it comes
+ * from the page itself (`X-MAATS-Page: 1`), which another site's page could
+ * not send without asking the engine first. A refusal throws an EngineSaid;
+ * nothing of the request (a key may be in its body) is ever logged.
+ */
+async function ask<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { "X-MAATS-Page": "1" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const reply = await fetch(path, {
+    method,
+    credentials: "same-origin",
+    cache: "no-store",
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!reply.ok) throw new EngineSaid(reply.status, await sentenceOf(reply));
+  if (reply.status === 204) return undefined as T;
+  return (await reply.json()) as T;
+}

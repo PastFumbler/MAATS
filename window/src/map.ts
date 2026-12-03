@@ -11,6 +11,8 @@ import { Protocol } from "pmtiles";
 import { bus } from "./bus";
 import { wrapLon } from "./motion";
 import type { Pack, Settings, State } from "./protocol";
+import { readViewNote, RELOAD_VIEW } from "./settingslogic";
+import type { KeptView } from "./settingslogic";
 
 type StyleId = Settings["map_style"];
 
@@ -194,15 +196,27 @@ export interface MapSide {
  * Creates the map in #map. It stays blank until the state is known, then
  * shows the saved style; if the state cannot be read it shows the empty style.
  */
+/** The view kept over the reload of a first Windy key (ui/settings.ts), read once and forgotten. */
+function keptView(): KeptView | null {
+  try {
+    const note = sessionStorage.getItem(RELOAD_VIEW);
+    sessionStorage.removeItem(RELOAD_VIEW);
+    return readViewNote(note, MIN_ZOOM, MAX_ZOOM);
+  } catch {
+    return null;              // no storage: the map starts as usual
+  }
+}
+
 export function startMap(): MapSide {
   addMapLibreCss();
   setWorkerUrl(new URL("./map-worker.js", import.meta.url).href);
   addProtocol("pmtiles", new Protocol().tile);
 
+  const kept = keptView();
   const map = new MapLibreMap({
     container: "map",
-    center: START_CENTRE,
-    zoom: START_ZOOM,
+    center: kept?.center ?? START_CENTRE,
+    zoom: kept?.zoom ?? START_ZOOM,
     minZoom: MIN_ZOOM,
     maxZoom: MAX_ZOOM,
     // The picture is a flat chart: turning is allowed, tilting is not.

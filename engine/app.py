@@ -5,7 +5,9 @@ Besides the feeds of ships and planes it holds the camera store
 "weather"), the news (engine/news, layer "news"), the market figures
 (engine/markets, layer "markets"), the photo look-up for the details
 panel (photos.py) and the search of the top strip (search.py). The user's
-own keys (keys.py) never leave it.
+own keys (keys.py) never leave it: the Settings panel can send a key in, and
+nothing ever sends one back (keytest.py tests one; storage.py and
+placejob.py are the panel's Data tab).
 
 See docs/ARCHITECTURE.md for every route and message. One Engine object holds
 all the state; `serve` runs it on a socket until told to stop.
@@ -16,6 +18,7 @@ import hmac
 import json
 import logging
 import math
+import os
 import socket
 import time
 import webbrowser
@@ -23,14 +26,16 @@ from pathlib import Path
 
 from aiohttp import WSCloseCode, WSMsgType, web
 
-from . import __version__
+from . import PROJECT_URL, __version__
+from . import keytest
 from .cameras import CameraSource, CameraStore, all_sources
 from .cameras.fake import FakeCameras
 from .cameras.links import why_not
 from .cameras.sources import windy
 from .config import WINDOW_DIST, Settings, data_home
 from .destination import DestinationReader
-from .keys import Keys, load_keys
+from .keys import (BY_NAME as KEY_NAMES, KNOWN as KNOWN_KEYS, Keys, KeysFileUnreadable, key_shape_ok,
+                   load_keys, read_keys_file, save_keys)
 from .markets import RANGES as MARKET_RANGES, make_markets
 from .markets.base import BY_ID as MARKET_FIGURES
 from .markets.fake import TEST_MODES as MARKET_TEST_MODES
@@ -40,12 +45,15 @@ from .news.model import ID_PATTERN as NEWS_ID, TAG_IDS as NEWS_TAGS
 from .packs import file_response, list_packs
 from .photos import NOT_FOUND, make_photos
 from .placedb import none_state as no_places, open_places
+from .placejob import PlaceJobs
 from .policy import page_policy
 from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_KIND, I_LAT, I_LON, I_NAME, I_SPEED,
                        I_TS, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
                        PROTOCOL_VERSION, ship_types)
 from .search import LIMIT_DEFAULT, LIMIT_MAX, Q_MAX, Search
 from .sources import make_sources
+from .sources.openwaters import OpenWaters
+from .storage import CLEARABLE, clear_camera_lists, storage as storage_of
 from .weather import make_weather
 from .world import World
 
@@ -76,6 +84,25 @@ DESCRIBE_SECONDS = 10.0
 OWN_REPORT_ROWS = ("Heard through", "Ship details reported", "Position from")
 CREDIT_ROW = "Data credit"
 
+# ------------------------------------------- the Settings panel (its section)
+# Every route of the panel needs this header (another site's page could send
+# it only after a CORS preflight, which the engine never answers).
+PAGE_HEADER = "X-MAATS-Page"
+OPENWATERS_TOKEN, WINDY_WEBCAMS = "openwaters_token", windy.KEY_NAME
+TEST_GAP_SECONDS = 30.0         # one test per key name per 30 s, whoever asked
+# The fixed addresses POST /api/open {"link": ...} may open; nothing else.
+LINKS = {"windy-keys": "https://api.windy.com/keys", "openwaters-token": "https://openwaters.io/ais/",
+         "project": PROJECT_URL}
+SAID_SHAPE = "A key is 8 to 256 letters, digits or signs, with no spaces."
+SAID_UNREADABLE = "keys.json could not be read, so nothing was changed. Fix or delete it by hand."
+SAID_UNWRITABLE = "keys.json could not be written, so nothing was changed."
+SAID_RELOADS = " Ships from Open Waters reload for a moment."
+SAID_SETTINGS_UNWRITABLE = ("settings.json could not be written, so nothing was changed. "
+                            "Close any program that has it open, then try again.")
+SAID_TOKEN_STAYS = ("Not removed: settings.json still holds a copy of the token and could not be changed, "
+                    "so the token would come back at the next start. Close any program that has "
+                    "settings.json open, then try again.")
+
 
 def _compact(message: dict) -> str:
     return json.dumps(message, separators=(",", ":"))
@@ -83,6 +110,10 @@ def _compact(message: dict) -> str:
 
 def _is_number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _too_soon_words(seconds: float) -> str:
+    return f"Tested a moment ago. Try again in {max(1, math.ceil(seconds))} s."
 
 
 def make_camera_sources(choice: str, keys: Keys) -> list[CameraSource]:
@@ -104,15 +135,33 @@ class Engine:
     def __init__(self, token: str, source: str = "none", seed: int = 0,
                  dist: Path = WINDOW_DIST):
         home = data_home()
+        self.home = home
         self.token = token
         self.dist = dist
         self.packs_dir = home / "packs"
         self.settings = Settings(home / "settings.json")
         self.world = World()
-        self.sources = make_sources(source, self.world, seed)
-        # The user's own keys. They stay in the engine: every text that
-        # leaves it (answers, messages) goes through self.keys.redact.
+        # The user's own keys, loaded BEFORE the sources are made. They stay
+        # in the engine: every text that leaves it (answers, messages) goes
+        # through self.keys.redact.
         self.keys = load_keys(home)
+        self._move_openwaters_token()
+        self.sources = make_sources(source, self.world, seed, self.keys)
+        # The Settings panel: the last test of each key (memory only), when
+        # each was last tested, and the place-list download.
+        self._tests: dict[str, dict] = {}
+        self._tested_at: dict[str, float] = {}
+        # A token the Test button just had accepted, so that "Test and save"
+        # of the same token within 30 s saves without asking again: only a
+        # salted hash of it, and when (memory only, forgotten once used).
+        self._accepted: dict[str, tuple[bytes, float]] = {}
+        self._accepted_salt = os.urandom(32)
+        self.place_jobs = PlaceJobs(home, source, redact=self.keys.redact)
+        # Where the key tests go. Only the tests change these, to a stand-in on 127.0.0.1.
+        self.windy_api = keytest.WINDY_API
+        self.openwaters_base = keytest.OPENWATERS_BASE
+        # What opens the data folder in Windows' Explorer (the tests put their own here).
+        self.open_folder = getattr(os, "startfile", None)
         self.camera_sources = make_camera_sources(source, self.keys)
         self.cameras = CameraStore(home / "cameras", self.camera_sources,
                                    switched_on=self.settings.values["cameras_on"],
@@ -163,6 +212,14 @@ class Engine:
     def build_app(self) -> web.Application:
         app = web.Application(middlewares=[self._guard])
         app.add_routes([
+            web.get("/api/keys", self._get_keys),
+            web.put("/api/keys/{name}", self._put_key),
+            web.post("/api/keys/{name}/test", self._test_key),
+            web.delete("/api/keys/{name}", self._delete_key),
+            web.get("/api/storage", self._get_storage),
+            web.post("/api/storage/clear", self._clear_storage),
+            web.post("/api/places/download", self._start_places),
+            web.get("/api/places/download", self._get_places_job),
             web.get("/", self._page),
             web.get("/assets/{path:.*}", self._asset),
             web.get("/api/state", self._get_state),
@@ -212,6 +269,7 @@ class Engine:
         await self.markets.history.stop()
         await self.photos.stop()
         await self.search.close()
+        await self.place_jobs.stop()
         if self.places is not None:
             self.places.close()
             self.places = None
@@ -229,8 +287,9 @@ class Engine:
         task.add_done_callback(self._tasks.discard)
 
     def _text(self, message) -> str:
-        """JSON for the window. Whatever is in it, no key leaves the engine."""
-        return self.keys.redact(_compact(message))
+        """JSON for the window. Whatever is in it, no key leaves the engine
+        (blanked inside its string values, never in the JSON text itself)."""
+        return self.keys.redact_json(message, _compact)
 
     def _reply(self, data, status: int = 200) -> web.Response:
         return web.Response(text=self._text(data), status=status, content_type="application/json")
@@ -340,7 +399,7 @@ class Engine:
         wanted = await self._json_object(request)
         for layer, on in wanted.items():
             if layer not in LAYERS or not isinstance(on, bool):
-                return web.json_response({"error": f"bad layer switch: {layer}"}, status=400)
+                return self._reply({"error": f"bad layer switch: {layer[:40]}"}, 400)
         async with self._switching:
             news_switched = "news" in wanted and self.layers["news"] != wanted["news"]
             markets_switched = "markets" in wanted and self.layers["markets"] != wanted["markets"]
@@ -354,7 +413,7 @@ class Engine:
                 await self._send_news()  # at once as well, after the status
             if markets_switched:
                 await self._send_markets()
-            return web.json_response(self.layers)
+            return self._reply(self.layers)
 
     async def _switch(self, layer: str, on: bool) -> None:
         if layer == "cameras":
@@ -400,7 +459,11 @@ class Engine:
         try:
             values = self.settings.merge(patch)
         except ValueError as error:
-            return web.json_response({"error": str(error)}, status=400)
+            return self._reply({"error": str(error)}, 400)
+        except OSError as error:
+            # The type only: the error names the file's full path. Nothing was changed.
+            log.warning("settings.json could not be written: %s", type(error).__name__)
+            return self._reply({"error": SAID_SETTINGS_UNWRITABLE}, 500)
         if "cameras_on" in patch or "cameras_off" in patch:
             self.cameras.set_switches(values["cameras_on"], values["cameras_off"])
             self._status_changed()
@@ -602,20 +665,34 @@ class Engine:
 
     async def _post_open(self, request: web.Request) -> web.Response:
         """Open a camera's own page, the page of a ship's or plane's photo,
-        or the page of a news item, in the PC's browser. The window names
-        the camera, the object or the item; the address is the one the
-        engine holds for it, never one the window sends."""
+        the page of a news item, or one of the Settings panel's fixed
+        addresses in the PC's browser; or the data folder in Explorer. The
+        window names the camera, the object, the item, the link or the
+        folder; the address is the one the engine holds for it, never one
+        the window sends."""
         body = await self._json_object(request)
         camera_id, photo_of, news_id = body.get("camera"), body.get("photo"), body.get("news")
-        named = [value for value in (camera_id, photo_of, news_id) if value is not None]
-        if len(named) != 1 or not isinstance(named[0], str):
+        folder, link = body.get("folder"), body.get("link")
+        named = [value for value in (camera_id, photo_of, news_id, folder, link) if value is not None]
+        if (len(named) != 1 or not isinstance(named[0], str)
+                or (folder is not None and folder != "data") or (link is not None and link not in LINKS)):
             return web.json_response(
                 {"error": 'wanted exactly one of: {"camera": "<id>"}, {"photo": "<object id>"}, '
-                          '{"news": "<id>"}'}, status=400)
+                          '{"news": "<id>"}, {"folder": "data"}, '
+                          '{"link": "windy-keys" | "openwaters-token" | "project"}'}, status=400)
         if photo_of is not None:
             return await self._open_photo_page(photo_of)
         if news_id is not None:
             return await self._open_news_page(news_id)
+        if folder is not None:
+            return await self._open_data_folder()
+        if link is not None:
+            try:
+                await asyncio.to_thread(self.open_in_browser, LINKS[link])
+            except Exception:
+                log.exception("could not open the browser for the link %s", link)
+                return web.json_response({"error": "the browser could not be opened"}, status=500)
+            return web.Response(status=204)
         camera = self.cameras.get(camera_id)
         if camera is None:
             raise web.HTTPNotFound()
@@ -645,8 +722,377 @@ class Engine:
             return web.json_response({"error": "the browser could not be opened"}, status=500)
         return web.Response(status=204)
 
+    async def _open_data_folder(self) -> web.Response:
+        """The data folder in Windows' Explorer: that one fixed folder, never a path from the page."""
+        if self.open_folder is None:
+            return web.json_response({"error": "the folder could not be opened"}, status=500)
+        try:
+            self.home.mkdir(parents=True, exist_ok=True)
+            await asyncio.to_thread(self.open_folder, str(self.home))
+        except Exception as error:
+            # The type only: an error about a folder names its full path, and with it the user's name.
+            log.warning("could not open the data folder: %s", type(error).__name__)
+            return web.json_response({"error": "the folder could not be opened"}, status=500)
+        return web.Response(status=204)
+
     async def _get_weather(self, request: web.Request) -> web.Response:
         return self._reply(self.weather.reading())
+
+    # ------------------------------------------------------ the Settings panel
+    # docs/ARCHITECTURE.md, "Settings panel", "Routes". Every answer of these
+    # routes, errors included, goes through _reply, and so through Keys.redact.
+
+    def _move_openwaters_token(self) -> None:
+        """At start, before the sources are made: a token found in settings.json
+        moves to keys.json (docs/ARCHITECTURE.md, "The real feeds", AMENDED).
+        Nothing here says the token itself, in a log line or anywhere."""
+        old = self.settings.private(OPENWATERS_TOKEN)
+        if old is None:
+            return
+        self.keys.watch(old)                    # blanked from now on, whatever happens to it
+        if not key_shape_ok(old):
+            log.warning("settings.json: openwaters_token does not look like a token; it is not used")
+            return
+        if not self.keys.file_readable:
+            # Nothing is moved; the token is used from settings.json, as before.
+            if not self.keys.has(OPENWATERS_TOKEN):
+                self.keys.set(OPENWATERS_TOKEN, old)
+            log.warning("keys.json could not be read: the Open Waters token stays in settings.json")
+            return
+        held = self.keys.get(OPENWATERS_TOKEN)
+        if held is None:
+            try:
+                save_keys(self.home, OPENWATERS_TOKEN, old)
+            except (KeysFileUnreadable, OSError) as error:
+                self.keys.set(OPENWATERS_TOKEN, old)
+                log.warning("the Open Waters token could not be moved to keys.json (%s); "
+                            "it stays in settings.json", type(error).__name__)
+                return
+            self.keys.set(OPENWATERS_TOKEN, old)
+            if self.settings.drop_private(OPENWATERS_TOKEN):
+                log.info("the Open Waters token moved from settings.json to keys.json")
+            else:
+                log.warning("the Open Waters token was copied to keys.json, but settings.json could not "
+                            "be changed; the copy there is unused and taken out at a later start")
+        elif held == old:
+            if self.settings.drop_private(OPENWATERS_TOKEN):
+                log.info("the Open Waters token was in both files; taken out of settings.json")
+            else:
+                log.warning("the Open Waters token is in both files and settings.json could not be "
+                            "changed; the copy there is unused and taken out at a later start")
+        else:
+            log.info("settings.json holds a different Open Waters token; the one in keys.json "
+                     "is used and the other is left where it is, unused")
+
+    def _page_only(self, request: web.Request) -> web.Response | None:
+        """The extra rules of the panel's routes: the page's own header on
+        every request, and on a write an Origin that is there and is ours."""
+        if request.headers.get(PAGE_HEADER) != "1":
+            return self._reply({"error": "not from the page"}, 403)
+        if request.method in ("PUT", "POST", "DELETE"):
+            port = request.transport.get_extra_info("sockname")[1]
+            if request.headers.get("Origin") != f"http://127.0.0.1:{port}":
+                return self._reply({"error": "wrong origin"}, 403)
+        return None
+
+    async def _page_body(self, request: web.Request) -> tuple[dict | None, web.Response | None]:
+        """The JSON object of a panel request, or the answer that refuses it."""
+        try:
+            return await self._json_object(request), None
+        except web.HTTPException as refused:
+            return None, self._reply({"error": "the body must be a JSON object sent as application/json"},
+                                     refused.status)
+
+    def _key_row(self, name: str) -> dict:
+        """KEYROW of the contract: whether set, and the last four characters of
+        a long key. Nothing else of a key, ever."""
+        known = KEY_NAMES[name]
+        return {"name": name, "label": known.label, "set": self.keys.has(name), "ends": self.keys.ends(name),
+                "used": known.used, "testable": known.testable, "test": self._tests.get(name)}
+
+    def _known_key(self, name: str) -> web.Response | None:
+        return None if name in KEY_NAMES else self._reply({"error": "unknown key name"}, 400)
+
+    def _too_soon(self, name: str) -> web.Response | None:
+        """429 within 30 s of the last test of this name; else the test is counted now."""
+        now = time.monotonic()
+        last = self._tested_at.get(name)
+        if last is not None and now - last < TEST_GAP_SECONDS:
+            return self._reply({"error": _too_soon_words(TEST_GAP_SECONDS - (now - last))}, 429)
+        self._tested_at[name] = now
+        return None
+
+    def _openwaters_source(self) -> OpenWaters | None:
+        return next((source for source in self.sources if isinstance(source, OpenWaters)), None)
+
+    async def _ask_service(self, name: str, key: str) -> dict:
+        """One test of one key: TEST of the contract (kept as the last test of that name)."""
+        said = None
+        if self.source_choice == "fake":
+            result = await keytest.ask_fake(key)
+        elif self.source_choice != "live":
+            result, said = keytest.NO_ANSWER, keytest.NONE_SAID
+        elif name == WINDY_WEBCAMS:
+            result = await keytest.ask_windy(key, self.windy_api)
+        else:
+            source = self._openwaters_source()
+            result = await keytest.ask_openwaters(
+                key, self.openwaters_base, budget=source.stream_budget if source is not None else None)
+        test = {"result": result, "said": said or keytest.SAID[(name, result)], "at": time.time()}
+        self._tests[name] = test
+        if result == keytest.ACCEPTED:
+            self._accepted[name] = (self._fingerprint(key), time.monotonic())
+        else:
+            self._accepted.pop(name, None)
+        log.info("key test of %s: %s", name, result)
+        return test
+
+    def _fingerprint(self, key: str) -> bytes:
+        return hmac.new(self._accepted_salt, key.encode(), "sha256").digest()
+
+    def _just_accepted(self, name: str, key: str) -> dict | None:
+        """The test that accepted this very key less than 30 s ago, or None. Used once."""
+        held = self._accepted.pop(name, None)
+        if held is None or time.monotonic() - held[1] >= TEST_GAP_SECONDS:
+            return None
+        if not hmac.compare_digest(held[0], self._fingerprint(key)):
+            return None
+        test = self._tests.get(name)
+        return test if test is not None and test.get("result") == keytest.ACCEPTED else None
+
+    def _keys_file_problem(self) -> web.Response | None:
+        try:
+            read_keys_file(self.home)
+        except KeysFileUnreadable:
+            return self._reply({"error": SAID_UNREADABLE}, 409)
+        return None
+
+    def _write_key(self, name: str, value: str | None) -> web.Response | None:
+        """keys.json changed for one name; the answer that refuses, or None."""
+        try:
+            save_keys(self.home, name, value)
+        except KeysFileUnreadable:
+            return self._reply({"error": SAID_UNREADABLE}, 409)
+        except OSError as error:
+            # The type only: the error names the file's full path, and with it the user's name.
+            log.warning("keys.json could not be written: %s", type(error).__name__)
+            return self._reply({"error": SAID_UNWRITABLE}, 500)
+        return None
+
+    def _set_windy(self, key: str | None) -> bool:
+        """Windy's camera source follows the key (--source live only): added,
+        replaced or removed at once. Answers whether it was just created."""
+        if self.source_choice != "live":
+            return False
+        existed = self.cameras.has_source(windy.SOURCE_ID)
+        if key:
+            self.cameras.add_source(windy.WindyWebcams(key, redact=self.keys.redact))
+        else:
+            self.cameras.remove_source(windy.SOURCE_ID)
+        self._status_changed()
+        return bool(key) and not existed
+
+    async def _set_openwaters(self, token: str | None) -> bool:
+        """The Open Waters feed takes the token now: with Ships on it is
+        stopped and started again (its ships blink out for a moment). Answers
+        whether it was restarted."""
+        source = self._openwaters_source()
+        if source is None:
+            return False
+        async with self._switching:
+            source.set_token(token)
+            if not self.layers["ships"]:
+                return False
+            await source.stop()
+            self.world.drop_source(source.id)
+            if self._view:
+                source.set_view(*self._view)
+            source.set_follow(self._followed)
+            await source.start()
+        self.news.ships_changed()
+        self._status_changed()
+        return True
+
+    async def _get_keys(self, request: web.Request) -> web.Response:
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        return self._reply({"keys": [self._key_row(known.name) for known in KNOWN_KEYS]})
+
+    async def _put_key(self, request: web.Request) -> web.Response:
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        body, refused = await self._page_body(request)
+        if refused:
+            return refused
+        value = body.get("value")
+        name = request.match_info["name"]
+        # A value refused here goes nowhere (not sent, saved or logged) and is not
+        # remembered by the redaction: a plain word sent by mistake must not be
+        # blanked out of every later answer.
+        refused = self._known_key(name)
+        if refused:
+            return refused
+        if not KEY_NAMES[name].testable:
+            return self._reply({"error": "This key is not used by Planitir - MAATS yet"}, 400)
+        if not isinstance(value, str) or not key_shape_ok(value.strip()):
+            return self._reply({"error": SAID_SHAPE}, 400)
+        value = value.strip()
+        refused = self._keys_file_problem()
+        if refused:
+            return refused
+        if name == WINDY_WEBCAMS:
+            self.keys.watch(value)              # before anything is done with it
+            was_set = self.keys.has(name)
+            refused = self._write_key(name, value)
+            if refused:
+                return refused
+            self.keys.set(name, value)
+            self._tests.pop(name, None)         # a test of the key it replaced says nothing of this one
+            created = self._set_windy(value)
+            reload = created if self.source_choice == "live" else not was_set
+            said = ("Saved. The window reloads once to let Windy's pictures in." if reload
+                    else "Saved. Windy's cameras use the new key from now on.")
+            return self._reply({"saved": True, "key": self._key_row(name), "test": None,
+                                "reload": reload, "said": said})
+        # The Open Waters token: tested first, saved only when Open Waters accepted it.
+        # The very token the Test button had accepted less than 30 s ago is not asked again.
+        test = self._just_accepted(name, value)
+        if test is None:
+            refused = self._too_soon(name)
+            if refused:
+                return refused
+            self.keys.watch(value)              # before it is sent anywhere
+            test = await self._ask_service(name, value)
+        if test["result"] != keytest.ACCEPTED:
+            if self.source_choice not in ("live", "fake"):
+                said = "Not saved: no service is asked with --source none, so the token could not be checked."
+            elif test["result"] == keytest.REFUSED:
+                said = "Not saved: " + keytest.SAID[(name, keytest.REFUSED)] + " Ships carry on as before."
+            else:
+                said = "Not saved: Open Waters did not answer, so the token could not be checked. Try again later."
+            return self._reply({"saved": False, "key": self._key_row(name), "test": test,
+                                "reload": False, "said": said})
+        refused = self._write_key(name, value)
+        if refused:
+            return refused
+        self.keys.set(name, value)
+        restarted = await self._set_openwaters(value)
+        said = "Open Waters accepted the token. Saved." + (SAID_RELOADS if restarted else "")
+        return self._reply({"saved": True, "key": self._key_row(name), "test": test,
+                            "reload": False, "said": said})
+
+    async def _test_key(self, request: web.Request) -> web.Response:
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        body, refused = await self._page_body(request)
+        if refused:
+            return refused
+        value = body.get("value")
+        name = request.match_info["name"]
+        refused = self._known_key(name)
+        if refused:
+            return refused
+        if not KEY_NAMES[name].testable:
+            return self._reply({"error": "This key cannot be tested"}, 400)
+        if value is not None:
+            if not isinstance(value, str) or not key_shape_ok(value.strip()):
+                return self._reply({"error": SAID_SHAPE}, 400)
+            key = value.strip()
+        else:
+            key = self.keys.get(name)
+            if key is None:
+                return self._reply({"error": "No key is set to test"}, 400)
+        refused = self._too_soon(name)
+        if refused:
+            return refused
+        self.keys.watch(key)                    # before it is sent anywhere
+        test = await self._ask_service(name, key)
+        return self._reply({"key": self._key_row(name), "test": test, "said": test["said"]})
+
+    async def _delete_key(self, request: web.Request) -> web.Response:
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        name = request.match_info["name"]
+        refused = self._known_key(name)
+        if refused:
+            return refused
+        # A copy the move could not take goes first: were it left in settings.json,
+        # the token would move back into keys.json at the next start.
+        if name == OPENWATERS_TOKEN and not self.settings.drop_private(OPENWATERS_TOKEN):
+            log.warning("settings.json could not be changed: the Open Waters token was not removed")
+            return self._reply({"error": SAID_TOKEN_STAYS}, 500)
+        refused = self._write_key(name, None)
+        if refused:
+            return refused
+        self.keys.remove(name)
+        self._tests.pop(name, None)
+        self._accepted.pop(name, None)
+        said = "Removed from this PC."
+        if name == WINDY_WEBCAMS:
+            self._set_windy(None)
+            said += " Windy's cameras are gone."
+        elif name == OPENWATERS_TOKEN:
+            if await self._set_openwaters(None):
+                said += SAID_RELOADS
+        return self._reply({"key": self._key_row(name), "said": said})
+
+    async def _get_storage(self, request: web.Request) -> web.Response:
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        return self._reply(await asyncio.to_thread(storage_of, self.home))
+
+    async def _clear_storage(self, request: web.Request) -> web.Response:
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        body, refused = await self._page_body(request)
+        if refused:
+            return refused
+        if body.get("what") != CLEARABLE or len(body) != 1:
+            return self._reply({"error": "only the camera lists can be cleared"}, 400)
+        async with self._switching:
+            if self.layers["cameras"]:
+                return self._reply({"error": "Switch Cameras off first"}, 409)
+            gone = await asyncio.to_thread(clear_camera_lists, self.home)
+            self.cameras.forget_lists()
+        log.info("camera lists cleared: %d files", gone)
+        return self._reply(await asyncio.to_thread(storage_of, self.home))
+
+    async def _start_places(self, request: web.Request) -> web.Response:
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        _body, refused = await self._page_body(request)
+        if refused:
+            return refused
+        if self.source_choice not in ("live", "fake"):
+            return self._reply({"error": "Nothing is downloaded with --source none"}, 409)
+        if self.place_jobs.running:
+            return self._reply({"error": "The place lists are already being downloaded"}, 409)
+        job = self.place_jobs.start()
+        log.info("place-list download started")
+        return self._reply({"job": job.answer()}, 202)
+
+    async def _get_places_job(self, request: web.Request) -> web.Response:
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        job = self.place_jobs.job
+        return self._reply({"job": job.answer() if job is not None else None})
+
+    @property
+    def places_base_url(self) -> str | None:
+        """Tests only: where the place-list tool downloads from (a stand-in on 127.0.0.1)."""
+        return self.place_jobs.base_url
+
+    @places_base_url.setter
+    def places_base_url(self, address: str | None) -> None:
+        self.place_jobs.base_url = address
 
     # -------------------------------------------------------------- search
 

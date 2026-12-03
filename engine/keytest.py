@@ -1,0 +1,144 @@
+"""The Test button of the Settings panel: one request to a key's own service.
+
+docs/ARCHITECTURE.md, "Settings panel", "The engine". Each tester asks its
+service ONCE, with the key in a header, waits 10 s at most, follows no
+redirect, and answers one of "accepted", "refused" or "no answer". Nothing
+of the service's answer is passed on: the sentences are the engine's own
+(`SAID`). Errors are logged by their type and status only, never repr():
+aiohttp's repr of a refused request carries the request's headers, and with
+them the key.
+
+Only --source live asks a real service. With --source fake a made-up tester
+answers (a key containing "accept" is accepted, one containing "silent" gets
+no answer, any other is refused); with --source none nothing is asked.
+"""
+
+import asyncio
+import json
+import logging
+from urllib.parse import urlsplit
+
+import aiohttp
+
+from . import user_agent
+
+log = logging.getLogger(__name__)
+
+TEST_SECONDS = 10.0
+ACCEPTED, REFUSED, NO_ANSWER = "accepted", "refused", "no answer"
+FAKE_SECONDS = 0.3
+
+WINDY_API = "https://api.windy.com/webcams/api/v3"
+WINDY_KEY_HEADER = "x-windy-api-key"
+OPENWATERS_BASE = "https://ais.openwaters.io"
+OPENWATERS_REFUSED_CLOSE = 1008      # "a bad token ... is followed by close 1008"
+
+# The sentence of a test, by key name and result (the panel shows it as it comes).
+SAID = {
+    ("windy_webcams", ACCEPTED): "Windy accepted this key.",
+    ("windy_webcams", REFUSED): "Windy refused this key. A key made in the last few minutes may not work yet.",
+    ("windy_webcams", NO_ANSWER): "Windy did not answer. Try again later.",
+    ("openwaters_token", ACCEPTED): "Open Waters accepted this token.",
+    # Open Waters closes with the same code for a bad token and for too many
+    # connections at once, so the sentence says both.
+    ("openwaters_token", REFUSED): ("Open Waters refused this token. If it is right, too many connections "
+                                    "may be open: close any other copy of Planitir - MAATS and try again "
+                                    "in a minute."),
+    ("openwaters_token", NO_ANSWER): "Open Waters did not answer. Try again later.",
+}
+NONE_SAID = "No service is asked with --source none."
+
+
+def _address_allowed(address: str) -> bool:
+    """https, or plain http to a stand-in on this PC (the tests only)."""
+    parts = urlsplit(address)
+    if parts.scheme in ("https", "wss"):
+        return bool(parts.hostname)
+    return parts.scheme in ("http", "ws") and parts.hostname == "127.0.0.1"
+
+
+def _words(error: BaseException) -> str:
+    """An error for the log: its type and status, nothing it carries."""
+    status = getattr(error, "status", None)
+    return type(error).__name__ + (f" (status {status})" if isinstance(status, int) else "")
+
+
+async def ask_windy(key: str, api: str = WINDY_API, seconds: float = TEST_SECONDS) -> str:
+    """GET <api>/webcams?limit=1 with the key in x-windy-api-key: 200 accepted,
+    401 or 403 refused, anything else no answer."""
+    address = api.rstrip("/") + "/webcams?limit=1"
+    if not _address_allowed(address):
+        return NO_ANSWER
+    timeout = aiohttp.ClientTimeout(total=seconds)
+    headers = {WINDY_KEY_HEADER: key, "Accept": "application/json", "User-Agent": user_agent()}
+    try:
+        async with aiohttp.ClientSession(timeout=timeout, cookie_jar=aiohttp.DummyCookieJar()) as session:
+            async with session.get(address, headers=headers, allow_redirects=False) as answer:
+                status = answer.status
+    except (aiohttp.ClientError, OSError, asyncio.TimeoutError) as error:
+        log.info("key test: Windy could not be asked: %s", _words(error))
+        return NO_ANSWER
+    if status == 200:
+        return ACCEPTED
+    if status in (401, 403):
+        return REFUSED
+    log.info("key test: Windy answered HTTP %d", status)
+    return NO_ANSWER
+
+
+async def ask_openwaters(token: str, base: str = OPENWATERS_BASE, budget=None,
+                          seconds: float = TEST_SECONDS) -> str:
+    """Its OWN short connection to the stream, with the token as a Bearer
+    header: the first frame "welcome" = accepted (unless its role is
+    "anonymous"); a refused handshake (401, 403) or a close with code 1008
+    (a bad token, or too many connections) = refused; anything else = no answer. It
+    hangs up at once. `budget` (the Open Waters source's stream budget) is
+    taken first, so that the source and the tests together never connect
+    more often than the source alone may."""
+    address = base.rstrip("/").replace("http", "ws", 1) + "/v1/stream"
+    if not _address_allowed(address):
+        return NO_ANSWER
+    headers = {"User-Agent": user_agent(with_address=True)}
+    try:
+        async with asyncio.timeout(seconds):
+            if budget is not None:
+                await budget.take()
+            async with aiohttp.ClientSession(headers=headers,
+                                             cookie_jar=aiohttp.DummyCookieJar()) as session:
+                async with session.ws_connect(address, headers={"Authorization": f"Bearer {token}"},
+                                              autoping=True, max_msg_size=1 << 20) as ws:
+                    while True:
+                        message = await ws.receive()
+                        if message.type == aiohttp.WSMsgType.TEXT:
+                            try:
+                                frame = json.loads(message.data)
+                            except ValueError:
+                                continue
+                            if isinstance(frame, dict) and frame.get("type") == "welcome":
+                                # A token is never let in as "anonymous"; were it, it was not accepted.
+                                return REFUSED if frame.get("role") == "anonymous" else ACCEPTED
+                            continue            # an "error" frame: the close that follows says what it was
+                        if message.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSING,
+                                            aiohttp.WSMsgType.CLOSED):
+                            code = message.data if message.type == aiohttp.WSMsgType.CLOSE else ws.close_code
+                            return REFUSED if code == OPENWATERS_REFUSED_CLOSE else NO_ANSWER
+                        if message.type == aiohttp.WSMsgType.ERROR:
+                            return NO_ANSWER
+    except aiohttp.WSServerHandshakeError as error:
+        if error.status in (401, 403):
+            return REFUSED
+        log.info("key test: Open Waters could not be asked: %s", _words(error))
+        return NO_ANSWER
+    except (aiohttp.ClientError, OSError, asyncio.TimeoutError) as error:
+        log.info("key test: Open Waters could not be asked: %s", _words(error))
+        return NO_ANSWER
+
+
+async def ask_fake(key: str) -> str:
+    """--source fake: contacts nothing."""
+    await asyncio.sleep(FAKE_SECONDS)
+    if "accept" in key:
+        return ACCEPTED
+    if "silent" in key:
+        return NO_ANSWER
+    return REFUSED

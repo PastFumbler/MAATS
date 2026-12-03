@@ -135,6 +135,45 @@ class CameraStore:
         self._rebuild()
         self._wake.set()
 
+    # ------------------------------------------- sources added at run time
+
+    def has_source(self, source_id: str) -> bool:
+        return source_id in self._entries
+
+    def add_source(self, source: CameraSource) -> None:
+        """A source that joins while the app runs (Windy, once the user saved
+        a key in the Settings panel); one of the same id is replaced. It
+        joins at once when the layer is on."""
+        old = self._entries.get(source.id)
+        self._entries[source.id] = _Entry(source)
+        if old is not None:
+            log.info("camera source %s replaced", source.id)
+        self._rebuild()
+        self._wake.set()
+        self._changed()
+
+    def remove_source(self, source_id: str) -> bool:
+        """A source that leaves while the app runs: its cameras leave the map.
+        Answers whether there was one."""
+        if self._entries.pop(source_id, None) is None:
+            return False
+        self._rebuild()
+        self._wake.set()
+        self._changed()
+        return True
+
+    def forget_lists(self) -> None:
+        """The saved lists were cleared (Settings panel, Data): forget the
+        copies in memory too, so that each list is fetched again when the
+        layer is next on (a source that failed lately still waits out its
+        pause). Only while the layer is off."""
+        if self._running:
+            raise RuntimeError("the camera lists are in use")
+        for entry in self._lists():
+            entry.cameras, entry.fetched = [], None
+            entry.cache_read = False
+        self._rebuild()
+
     # ------------------------------------------------------- starting, stopping
 
     @property

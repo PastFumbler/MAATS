@@ -1,9 +1,12 @@
 """The user's own keys for services that need one: <data folder>/keys.json.
 
-    {"windy_webcams": "...", "windy_map_forecast": "..."}
+    {"windy_webcams": "...", "openwaters_token": "...", "windy_map_forecast": "..."}
 
-The file is written by the user, by hand. MAATS only reads it, once, at start.
-A missing, unreadable or malformed file simply means "no keys".
+The file may be written by hand, and since the Settings panel (3 December
+2026) the engine writes it too, but only when the user saves or removes a key
+there (docs/ARCHITECTURE.md, "Keys", AMENDED, and "Settings panel"). It is
+read once at start. A missing, unreadable or malformed file means "no keys";
+the engine never writes over a file it could not read.
 
 A key is a secret. The rules, kept here so they are kept in one place:
 
@@ -13,17 +16,32 @@ A key is a secret. The rules, kept here so they are kept in one place:
     error text or a log line. `Keys.redact()` blanks every key out of a text,
     and every text that comes back from a keyed service goes through it
     before anybody sees it; `KeyGuard` does the same for every log line, as
-    a second net (run.py puts it on the log handlers);
+    a second net (run.py puts it on the log handlers). What goes to the
+    window is blanked by `Keys.redact_json()`, inside the string values of
+    the message, never in the finished JSON text, so a blanked value can
+    never break the JSON or blank one of its names;
+  * a key that arrives from the page is known to the redaction BEFORE it is
+    sent to a service or saved (`Keys.watch`), also one that is only tested
+    or is refused by the service; a value refused before that (unknown key
+    name, not the shape of a key, a test too soon) goes nowhere and is not
+    remembered. A removed key stays blanked until the app closes. At most
+    `WATCH_MOST` tested values and `RETIRED_MOST` removed keys are
+    remembered, the oldest forgotten first;
   * printing or formatting a Keys object shows the names, never the values.
 
-Names MAATS knows today: "windy_webcams" (the Windy camera source). The file
-may hold other names ("windy_map_forecast" is for a later phase); they are
-read, kept out of sight the same way, and not used.
+Names MAATS knows (`KNOWN`): "windy_webcams" (the Windy camera source),
+"openwaters_token" (the Open Waters ship feed; moved here from settings.json)
+and "windy_map_forecast" (not used; it can only be removed from the page).
+The file may hold other names; they are read, kept out of sight the same
+way, kept exactly as they are when the engine writes the file, and not used.
 """
 
 import json
 import logging
+import os
 import re
+import threading
+from dataclasses import dataclass
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -35,13 +53,62 @@ HIDDEN = "[key hidden]"
 # (a space, a line break, a quote) could not travel in a header safely.
 _KEY_SHAPE = re.compile(r"[\x21-\x7e]{8,256}")
 _NAME_SHAPE = re.compile(r"[a-z0-9_]{1,40}")
+# The last four characters of a key are shown only for a key at least this long.
+ENDS_FROM = 20
+# How many values that only passed through (tested, refused by the service),
+# and how many removed or replaced keys, the redaction remembers: each one is
+# looked for in every message, so the list must not grow without end.
+WATCH_MOST = 32
+RETIRED_MOST = 32
+
+
+@dataclass(frozen=True)
+class KeyName:
+    name: str
+    label: str
+    used: bool          # some part of MAATS sends it
+    testable: bool      # the Settings panel can test it and enter it
+
+
+KNOWN = (
+    KeyName("windy_webcams", "Windy webcams key", used=True, testable=True),
+    KeyName("openwaters_token", "Open Waters token", used=True, testable=True),
+    KeyName("windy_map_forecast", "Windy map forecast key (not used yet)", used=False, testable=False),
+)
+BY_NAME = {known.name: known for known in KNOWN}
+
+
+def key_shape_ok(value) -> bool:
+    """Is this (already trimmed) text the shape of a key?"""
+    return isinstance(value, str) and _KEY_SHAPE.fullmatch(value) is not None
+
+
+class KeysFileUnreadable(Exception):
+    """keys.json exists but is not one readable JSON object. Never says why in its words."""
+
+    def __init__(self):
+        super().__init__("keys.json could not be read")
 
 
 class Keys:
-    """The keys found, by name. Hands one out with get(); hides them all with redact()."""
+    """The keys found, by name. Hands one out with get(); hides them all with redact().
+
+    Besides the keys in use it remembers, until the app closes, the keys
+    that were removed or replaced ("retired") and the values that only
+    passed through (`watch`: tested, or refused by the service), so that
+    none of them can ever leave the engine either."""
 
     def __init__(self, values: dict[str, str] | None = None):
         self._values = dict(values or {})
+        self._retired: list[str] = []
+        self._watched: dict[str, None] = {}     # in the order they came, oldest first
+        self._lock = threading.Lock()
+        # (the keys as they are, the keys as they are and as JSON writes them),
+        # longest first; one pair, swapped whole on a change.
+        self._needles: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
+        # False when keys.json exists but could not be read (load_keys says).
+        self.file_readable = True
+        self._rebuild()
 
     def get(self, name: str) -> str | None:
         """The key of this name, or None. Only for the code that sends it."""
@@ -53,18 +120,99 @@ class Keys:
     def names(self) -> list[str]:
         return sorted(self._values)
 
+    def ends(self, name: str) -> str | None:
+        """The last four characters, only for a key of ENDS_FROM characters or more."""
+        value = self._values.get(name)
+        return value[-4:] if value is not None and len(value) >= ENDS_FROM else None
+
+    # ------------------------------------------------------------ changes
+
+    def watch(self, value) -> None:
+        """A value from the page that is about to be sent to a service or
+        saved: blanked from now on, whatever becomes of it. Only the shape of
+        a key is taken on (anything else is refused before it goes anywhere)."""
+        if not isinstance(value, str):
+            return
+        trimmed = value.strip()
+        if not key_shape_ok(trimmed):
+            return
+        with self._lock:
+            self._watched.pop(trimmed, None)
+            self._watched[trimmed] = None
+            while len(self._watched) > WATCH_MOST:
+                del self._watched[next(iter(self._watched))]
+            self._rebuild()
+
+    def set(self, name: str, value: str) -> None:
+        """Use this key from now on (the one it replaces stays blanked)."""
+        self.watch(value)
+        with self._lock:
+            old = self._values.get(name)
+            if old is not None and old != value:
+                self._retire(old)
+            self._values[name] = value
+            self._rebuild()
+
+    def remove(self, name: str) -> None:
+        """No key of this name from now on; its value stays blanked until the app closes."""
+        with self._lock:
+            old = self._values.pop(name, None)
+            if old is not None:
+                self._retire(old)
+            self._rebuild()
+
+    def _retire(self, old: str) -> None:
+        if old in self._retired:
+            self._retired.remove(old)
+        self._retired.append(old)
+        del self._retired[:-RETIRED_MOST]
+
+    def _rebuild(self) -> None:
+        raw, both = set(), set()
+        for value in [*self._values.values(), *self._retired, *self._watched]:
+            raw.add(value)
+            both.add(value)
+            # The same key as JSON writes it: a quote or a backslash in a key
+            # gets a backslash before it there, and must be found all the same.
+            both.add(json.dumps(value)[1:-1])
+        # Longest first, in case one key happens to be part of another.
+        self._needles = (tuple(sorted(raw, key=len, reverse=True)),
+                         tuple(sorted(both, key=len, reverse=True)))
+
+    # ------------------------------------------------------------ hiding
+
     def redact(self, text) -> str:
         """The text with every key blanked out. Safe to show or log."""
         text = str(text)
-        # Longest first, in case one key happens to be part of another.
-        for value in sorted(self._values.values(), key=len, reverse=True):
-            text = text.replace(value, HIDDEN)
-            # The same key as JSON writes it: a quote or a backslash in a key
-            # gets a backslash before it there, and must be found all the same.
-            as_json = json.dumps(value)[1:-1]
-            if as_json != value:
-                text = text.replace(as_json, HIDDEN)
+        for value in self._needles[1]:      # one tuple, swapped whole on a change
+            if value in text:
+                text = text.replace(value, HIDDEN)
         return text
+
+    def redact_json(self, data, dumps) -> str:
+        """`dumps(data)`, with every key blanked out of every string in it
+        (the names of objects too), never out of the JSON text itself: a
+        blanked value can then never break the JSON or blank one of its names.
+        Most messages hold no key at all and are written once, as they are."""
+        raw, both = self._needles
+        text = dumps(data)
+        if not any(value in text for value in both):
+            return text
+        return dumps(self._clean(data, raw))
+
+    @staticmethod
+    def _clean(item, needles):
+        if isinstance(item, str):
+            for value in needles:
+                if value in item:
+                    item = item.replace(value, HIDDEN)
+            return item
+        if isinstance(item, dict):
+            return {Keys._clean(name, needles) if isinstance(name, str) else name: Keys._clean(value, needles)
+                    for name, value in item.items()}
+        if isinstance(item, (list, tuple)):
+            return [Keys._clean(value, needles) for value in item]
+        return item
 
     def __repr__(self) -> str:      # never the values
         return f"Keys({', '.join(self.names()) or 'none'})"
@@ -72,28 +220,44 @@ class Keys:
     __str__ = __repr__
 
 
-def load_keys(home: Path) -> Keys:
-    """Read <home>/keys.json. Never raises; says in the log which NAMES were found."""
+# ------------------------------------------------------------------ the file
+
+
+def read_keys_file(home: Path) -> dict | None:
+    """The whole of keys.json as found (every name, every value), None when
+    there is no file. Raises KeysFileUnreadable when the file exists but is
+    not one readable JSON object of at most 64 kB."""
     path = Path(home) / FILE_NAME
     try:
         with open(path, "rb") as file:
             raw = file.read(MAX_FILE_BYTES + 1)
+    except FileNotFoundError:
+        return None
     except OSError:
-        return Keys()
+        raise KeysFileUnreadable() from None
     if len(raw) > MAX_FILE_BYTES:
-        log.warning("%s is too large to be a list of keys; ignored", FILE_NAME)
-        return Keys()
+        raise KeysFileUnreadable()
     try:
         stored = json.loads(raw.decode("utf-8-sig"))    # Notepad may add a byte-order mark
     except (ValueError, UnicodeError):
-        # Not a word of the file's content here: it may be a key with a typing mistake.
-        log.warning("%s is not readable JSON; no keys are in use", FILE_NAME)
-        return Keys()
+        raise KeysFileUnreadable() from None
     if not isinstance(stored, dict):
-        log.warning("%s must hold one JSON object; no keys are in use", FILE_NAME)
-        return Keys()
+        raise KeysFileUnreadable()
+    return stored
+
+
+def load_keys(home: Path) -> Keys:
+    """Read <home>/keys.json. Never raises; says in the log which NAMES were found."""
+    try:
+        stored = read_keys_file(home)
+    except KeysFileUnreadable:
+        # Not a word of the file's content here: it may be a key with a typing mistake.
+        log.warning("%s could not be read as one JSON object; no keys are in use", FILE_NAME)
+        keys = Keys()
+        keys.file_readable = False
+        return keys
     values = {}
-    for name, value in stored.items():
+    for name, value in (stored or {}).items():
         if not isinstance(name, str) or not _NAME_SHAPE.fullmatch(name):
             continue
         if isinstance(value, str) and _KEY_SHAPE.fullmatch(value.strip()):
@@ -104,6 +268,45 @@ def load_keys(home: Path) -> Keys:
     if values:
         log.info("keys found in %s: %s", FILE_NAME, ", ".join(keys.names()))
     return keys
+
+
+def save_keys(home: Path, name: str, value: str | None) -> bool:
+    """Set (or, with None, take out) one name in keys.json, keeping every
+    other name and value exactly as found. Written beside the file and
+    swapped in, so a failure leaves the old file whole. Raises
+    KeysFileUnreadable (nothing written) when the file exists but could not
+    be read, and OSError when the disk refused. Answers whether it wrote."""
+    home = Path(home)
+    stored = read_keys_file(home)
+    if stored is None:
+        if value is None:
+            return False                    # nothing to take out of a file that is not there
+        stored = {}
+    if value is None:
+        if name not in stored:
+            return False
+        del stored[name]
+    else:
+        stored[name] = value
+    home.mkdir(parents=True, exist_ok=True)
+    path = home / FILE_NAME
+    draft = home / (FILE_NAME + ".tmp")
+    try:
+        with open(draft, "w", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps(stored, indent=2, ensure_ascii=False) + "\n")
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(draft, path)
+    except BaseException:
+        try:
+            draft.unlink()
+        except OSError:
+            pass
+        raise
+    return True
+
+
+# ------------------------------------------------------------------ the logs
 
 
 class KeyGuard(logging.Filter):

@@ -1,0 +1,1092 @@
+// The Settings panel (docs/ARCHITECTURE.md, "Settings panel"): the gear at the
+// foot of the right toolbar, and one sheet over the right of the map with seven
+// tabs: Display, Ships, News, Cameras, Your keys, Data, About. It brings
+// together the switches that already exist, the user's own keys and the data
+// on this PC. The rules and the words are in settingslogic.ts.
+//
+// - It disturbs nothing: the map, the tracking, the feeds, the details panel
+//   and the ribbon carry on underneath. A click on the map does not close it.
+// - A switch takes effect at once and says so beside itself ("Saved" for two
+//   seconds, or the engine's own sentence when it refused). There is no Save
+//   button except for keys.
+// - A key goes from the page to the engine, never back. A key box is a
+//   password box; it is emptied the moment the engine answers a Save or a
+//   Test, whatever the answer, and whenever the panel closes. The page never
+//   puts a key into it, logs one or keeps one: it never has one again.
+// - Opening the panel asks the engine only. A service is asked only when the
+//   user presses Test (or Save of an Open Waters token, which tests first) or
+//   Download place lists.
+// - Never two sheets on the same side: opening Settings closes the ship filter,
+//   the credits panel and a market chart; opening the filter or the credits
+//   closes Settings.
+//
+// Every word is put in as plain text, including the names that come from the engine.
+
+import { api, EngineSaid } from "../api";
+import { bus } from "../bus";
+import { switchCameraSource } from "../camlogic";
+import { saveSettingsNow } from "../net";
+import type { KeyName, KeyRow, PlacesJob, Settings, SourceStatus, Storage } from "../protocol";
+import {
+  cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanStorage, fileCount, filterStateWords, isSection, jobWords, KEY_PLACES,
+  keyStateWords, newsGroups, packLine, PLACES_ABOUT_WORDS, PLACES_WAITING_WORDS, placesWords, RELOAD_AFTER_MS,
+  RELOAD_MARK, RELOAD_VIEW, SAID_FOR_MS, saveWaits, SECTIONS, switchNewsSource, TEST_EVERY_MS, viewNote, waitFromSentence,
+  waitWords, WINDY_SAVED_WORDS, windowsSize,
+} from "../settingslogic";
+import type { KeyPlace, NewsSourceRow, Section } from "../settingslogic";
+import { closeCredits } from "./creditspanel";
+import { closeShipFilter, openShipFilter } from "./filters";
+import { ago, count } from "./format";
+import { byId, el, icon, watch } from "./kit";
+import { chooseStyle, STYLE_IDS } from "./mapbar";
+import { closeMarketChart } from "./marketchart";
+import { setTip } from "./tooltip";
+
+const STATE_WORDS: Record<SourceStatus["state"], string> = {
+  off: "off", connecting: "connecting", live: "live", stale: "old list", error: "error",
+};
+/** The words beside a refusal that came with no sentence, and when the engine could not be reached. */
+const NO_ENGINE = "Could not reach the engine. Nothing was changed.";
+const FILTER_TIP = "Choose which ships to show: flag, type, registered in, AIS class";
+const FILTER_OFF_TIP = "Switch on Ships to filter them";
+const CLEAR_OFF_TIP = "Switch Cameras off first";
+const CLEARED_WORDS = "Cleared. Each list is fetched again, at most once a day, when you next switch Cameras on.";
+/** How often the Data tab asks how a place-list download is getting on. */
+const JOB_ASK_MS = 1000;
+
+let toggleImpl: (byKeyboard: boolean) => void = () => { /* not ready yet */ };
+let openImpl: (section: Section | undefined, byKeyboard: boolean) => void = () => { /* not ready yet */ };
+let closeImpl: () => boolean = () => false;
+let escapeImpl: () => boolean = () => false;
+
+/** `,` and `Ctrl+,` (and the gear): opens or closes the panel. */
+export function toggleSettings(byKeyboard = false): void {
+  toggleImpl(byKeyboard);
+}
+
+/** Opens the panel (at that tab, when one is named); never closes it. */
+export function openSettings(section?: Section, byKeyboard = false): void {
+  openImpl(section, byKeyboard);
+}
+
+/** Closes the panel if it is open. True if it was. */
+export function closeSettings(): boolean {
+  return closeImpl();
+}
+
+/**
+ * Esc while the keyboard is in the panel: a key box with text in it is
+ * emptied (and nothing else happens), else the panel closes. True if it acted.
+ */
+export function settingsEscape(): boolean {
+  return escapeImpl();
+}
+
+/** The words of a refusal: the engine's own sentence, or what is known without one. */
+function refusalWords(error: unknown): string {
+  if (error instanceof EngineSaid) return error.sentence ?? `The engine refused this (${error.status}).`;
+  return NO_ENGINE;
+}
+
+function setText(node: HTMLElement, text: string): void {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+/** A switch as the camera list of the bottom strip has it: a button with role="switch". */
+function makeSwitch(label: string): HTMLButtonElement {
+  const button = el("button", "setting-switch");
+  button.type = "button";
+  button.setAttribute("role", "switch");
+  button.setAttribute("aria-label", label);
+  button.append(el("span", "switch-track"), el("span", "switch-word"));
+  button.querySelector(".switch-track")!.setAttribute("aria-hidden", "true");
+  setSwitch(button, false);
+  return button;
+}
+
+function setSwitch(button: HTMLElement, on: boolean): void {
+  if (button.getAttribute("aria-checked") !== String(on)) button.setAttribute("aria-checked", String(on));
+  const word = button.querySelector<HTMLElement>(".switch-word");
+  if (word) setText(word, on ? "On" : "Off");
+}
+
+/** A state light: its shape, its word, and how old the newest answer is. */
+function setLight(light: HTMLElement, state: SourceStatus["state"], facts: string): void {
+  const key = `${state}|${facts}`;
+  if (light.dataset.shown === key) return;
+  light.dataset.shown = key;
+  light.replaceChildren(icon(`state-${state}`), el("span", "source-state", STATE_WORDS[state]));
+  if (facts) light.append(el("span", "setting-facts", facts));
+}
+
+/**
+ * Keeps a list's rows in the order given, changing them in place: a row (and
+ * the switch the keyboard is on, and its "Saved" line) survives the status
+ * messages that arrive every second.
+ */
+function syncRows<T>(list: HTMLElement, items: readonly T[], attribute: string, keyOf: (item: T) => string,
+  make: (item: T) => HTMLElement, update: (row: HTMLElement, item: T) => void): void {
+  const known = new Map<string, HTMLElement>();
+  for (const child of [...list.children] as HTMLElement[]) {
+    const key = child.getAttribute(attribute);
+    if (key !== null) known.set(key, child);
+  }
+  let at = 0;
+  for (const item of items) {
+    const key = keyOf(item);
+    let row = known.get(key);
+    known.delete(key);
+    if (!row) {
+      row = make(item);
+      row.setAttribute(attribute, key);
+    }
+    update(row, item);
+    if (list.children[at] !== row) list.insertBefore(row, list.children[at] ?? null);
+    at++;
+  }
+  for (const row of known.values()) row.remove();
+}
+
+/** What a key row is made of. */
+interface KeyUi {
+  place: KeyPlace;
+  li: HTMLLIElement;
+  state: HTMLElement;
+  input: HTMLInputElement | null;
+  show: HTMLButtonElement | null;
+  test: HTMLButtonElement | null;
+  save: HTMLButtonElement | null;
+  remove: HTMLButtonElement;
+  confirm: HTMLElement;
+  confirmYes: HTMLButtonElement;
+  confirmNo: HTMLButtonElement;
+  said: HTMLElement;
+  /** What the engine last said of this key (never the key). */
+  row: KeyRow | null;
+  /** A request about this key is on its way. */
+  busy: boolean;
+  /** No test before this moment (performance.now()). */
+  testAfter: number;
+  /** Until this moment the Test button's last answer was "accepted": the same token may be saved at once. */
+  acceptedUntil: number;
+  /** The line that counts down the 30-second wait (rows with a key box only). */
+  wait: HTMLElement | null;
+  timer: number;
+}
+
+export function initSettings(): void {
+  const gear = byId<HTMLButtonElement>("settings-open");
+  const panel = byId("settings-panel");
+  const closer = byId<HTMLButtonElement>("settings-close");
+  const tablist = byId("settings-tabs");
+  const tabs = [...tablist.querySelectorAll<HTMLButtonElement>('button[role="tab"]')];
+  const bodies = new Map<Section, HTMLElement>(SECTIONS.map((section) => [section, byId<HTMLElement>(`settings-${section}`)]));
+
+  // Display
+  const styleGroup = byId("settings-style");
+  const styleButtons = [...styleGroup.querySelectorAll<HTMLButtonElement>("button[data-style]")];
+  const styleNone = byId("settings-style-none");
+  const styleSaid = byId("settings-style-said");
+  const unitsGroup = byId("settings-units");
+  const unitButtons = [...unitsGroup.querySelectorAll<HTMLButtonElement>("button[data-units]")];
+  const unitsSaid = byId("settings-units-said");
+  // Ships
+  const filterState = byId("settings-filter-state");
+  const filterOpen = byId<HTMLButtonElement>("settings-filter-open");
+  // News
+  const alertsSwitch = byId<HTMLButtonElement>("settings-news-alerts");
+  const alertsSaid = alertsSwitch.parentElement!.querySelector<HTMLElement>(".setting-said")!;
+  const newsList = byId("settings-news-list");
+  const newsNone = byId("settings-news-none");
+  const newsLayer = byId("settings-news-layer");
+  // Cameras
+  const cameraList = byId("settings-camera-list");
+  const camerasNone = byId("settings-cameras-none");
+  const camerasLayer = byId("settings-cameras-layer");
+  // Your keys
+  const keyList = byId("settings-key-list");
+  const keysProblem = byId("settings-keys-problem");
+  // Data
+  const packList = byId("settings-packs");
+  const placesState = byId("settings-places-state");
+  const placesWaiting = byId("settings-places-waiting");
+  const placesGet = byId<HTMLButtonElement>("settings-places-get");
+  const placesProgress = byId<HTMLProgressElement>("settings-places-progress");
+  const placesLine = byId("settings-places-line");
+  const folder = byId("settings-folder");
+  const folderOpen = byId<HTMLButtonElement>("settings-folder-open");
+  const folderSaid = byId("settings-folder-said");
+  const storageProblem = byId("settings-storage-problem");
+  const caches = byId("settings-caches");
+  // About
+  const version = byId("settings-version");
+  const creditsButton = byId<HTMLButtonElement>("settings-credits");
+  const projectButton = byId<HTMLButtonElement>("settings-project");
+  const aboutSaid = byId("settings-about-said");
+
+  byId("settings-places-about").textContent = PLACES_ABOUT_WORDS;
+  placesWaiting.textContent = PLACES_WAITING_WORDS;
+
+  let open = false;
+  /** The tab in front: remembered while the page lives (Display at the start of the app). */
+  let section: Section = "display";
+  /** Who asked for the panel: the keyboard goes back there when it closes. */
+  let opener: HTMLElement | null = null;
+  let byKeyboard = false;
+  /** A map style chosen here and not yet confirmed by the engine's answer. */
+  let styleWished: Settings["map_style"] | null = null;
+  /** News and camera switches whose change is on its way: their wished position, by source id. */
+  const newsWished = new Map<string, boolean>();
+  const cameraWished = new Map<string, boolean>();
+  let storage: Storage | null = null;
+  let job: PlacesJob | null = null;
+  let jobTimer = 0;
+  /** How many times the keys were asked for: an older answer never overwrites a newer one. */
+  let keysAsked = 0;
+
+  // ---------------------------------------------------------------- said lines
+
+  const saidTimers = new WeakMap<HTMLElement, number>();
+
+  /** Says something beside a control: for `forMs`, or until something else is said there. */
+  function say(target: HTMLElement, words: string, refused = false, forMs = 0): void {
+    clearTimeout(saidTimers.get(target));
+    setText(target, words);
+    target.classList.toggle("is-refused", refused);
+    if (forMs > 0) {
+      saidTimers.set(target, window.setTimeout(() => {
+        if (target.textContent === words) setText(target, "");
+      }, forMs));
+    }
+  }
+
+  /** Saves a change of the settings now, and says how it went beside the control. */
+  async function saveNow(patch: Partial<Settings>, said: HTMLElement): Promise<boolean> {
+    say(said, "Saving");
+    try {
+      await saveSettingsNow(patch);
+      say(said, "Saved", false, SAID_FOR_MS);
+      return true;
+    } catch (error) {
+      say(said, refusalWords(error), true);
+      return false;
+    }
+  }
+
+  // ---------------------------------------------------------------- Display
+
+  const mapInstalled = (): boolean => bus.latest("state")?.packs.some((pack) => pack.kind === "basemap") ?? false;
+
+  function renderDisplay(): void {
+    const state = bus.latest("state");
+    const style = bus.latest("style:set") ?? state?.settings.map_style;
+    const installed = mapInstalled();
+    for (const button of styleButtons) {
+      button.setAttribute("aria-checked", String(button.dataset.style === style));
+      button.disabled = !installed;
+    }
+    styleNone.hidden = installed;
+    const units = state?.settings.units ?? "metric";
+    for (const button of unitButtons) button.setAttribute("aria-checked", String(button.dataset.units === units));
+    if (styleWished !== null && state?.settings.map_style === styleWished) {
+      styleWished = null;
+      say(styleSaid, "Saved", false, SAID_FOR_MS);
+    }
+  }
+
+  function pickStyle(button: HTMLButtonElement): void {
+    const id = button.dataset.style as Settings["map_style"];
+    if (!STYLE_IDS.includes(id) || !mapInstalled()) return;
+    // The toolbar's own choice: the map, the toolbar and this list all follow "style:set".
+    styleWished = id;
+    chooseStyle(id);
+    if (bus.latest("state")?.settings.map_style === id) {
+      styleWished = null;
+      say(styleSaid, "Saved", false, SAID_FOR_MS);
+    } else {
+      say(styleSaid, "Saving");
+    }
+    renderDisplay();
+  }
+
+  function pickUnits(button: HTMLButtonElement): void {
+    const units = button.dataset.units as Settings["units"];
+    if (bus.latest("state")?.settings.units === units) return;
+    for (const one of unitButtons) one.setAttribute("aria-checked", String(one === button));
+    void saveNow({ units }, unitsSaid).then(renderDisplay);
+  }
+
+  /** Arrow keys move the choice inside a radio group. */
+  function radioKeys(group: HTMLElement, buttons: HTMLButtonElement[], pick: (button: HTMLButtonElement) => void): void {
+    group.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+      const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      if (step === undefined || at < 0) return;
+      event.preventDefault();
+      const next = buttons[(at + step + buttons.length) % buttons.length]!;
+      if (next.disabled) return;
+      next.focus();
+      pick(next);
+    });
+  }
+  for (const button of styleButtons) button.addEventListener("click", () => pickStyle(button));
+  for (const button of unitButtons) button.addEventListener("click", () => pickUnits(button));
+  radioKeys(styleGroup, styleButtons, pickStyle);
+  radioKeys(unitsGroup, unitButtons, pickUnits);
+
+  // ---------------------------------------------------------------- Ships
+
+  function renderShips(): void {
+    const state = bus.latest("state");
+    const shipsOn = state?.layers.ships ?? false;
+    const counts = bus.latest("fleet:counts");
+    const filter = bus.latest("ship-filter:set") ?? {};
+    setText(filterState, filterStateWords(filter, shipsOn, counts?.ships ?? 0, counts?.shipsHeld ?? 0));
+    filterOpen.disabled = !shipsOn;
+    const tip = shipsOn ? FILTER_TIP : FILTER_OFF_TIP;
+    if (filterOpen.dataset.tip !== tip) setTip(filterOpen, tip);
+  }
+
+  filterOpen.addEventListener("click", (event) => {
+    const keyboard = event.detail === 0;
+    // Settings goes first, so that the filter's own way back leads to where Settings was asked for.
+    setOpen(false);
+    openShipFilter(keyboard);
+  });
+
+  // ---------------------------------------------------------------- News
+
+  function makeSourceRow(name: string): HTMLLIElement {
+    const li = el("li", "setting-row source-row");
+    const head = el("div", "source-row-head");
+    head.append(el("span", "setting-name", name), el("span", "setting-light"));
+    li.append(head, makeSwitch(`Use ${name}`), el("p", "setting-note"), el("p", "setting-said"));
+    li.querySelector(".setting-said")!.setAttribute("role", "status");
+    return li;
+  }
+
+  function updateNewsRow(li: HTMLElement, row: NewsSourceRow): void {
+    setText(li.querySelector<HTMLElement>(".setting-name")!, row.name);
+    li.dataset.state = row.state;
+    setLight(li.querySelector<HTMLElement>(".setting-light")!, row.state, row.age !== null && row.state !== "off" ? ago(row.age) : "");
+    const flip = li.querySelector<HTMLButtonElement>(".setting-switch")!;
+    const wished = newsWished.get(row.id);
+    setSwitch(flip, wished ?? row.on);
+    flip.disabled = wished !== undefined;
+    const note = li.querySelector<HTMLElement>(".setting-note")!;
+    setText(note, row.note);
+    note.hidden = row.note === "";
+  }
+
+  function renderNews(): void {
+    const state = bus.latest("state");
+    setSwitch(alertsSwitch, state?.settings.news_alerts !== false);
+    const groups = newsGroups(state?.sources ?? [], state?.settings.news_off);
+    newsNone.hidden = groups.length > 0 || !state;
+    // With the layer off every source rests: its light would only say "off" beside a switch that says "On".
+    const layerOff = state !== undefined && !state.layers.news && groups.length > 0;
+    newsLayer.hidden = !layerOff;
+    newsList.dataset.layer = layerOff ? "off" : "on";
+    syncRows(newsList, groups, "data-group", (group) => group.id, (group) => {
+      const box = el("section", "settings-group");
+      const list = el("ul", "settings-rows");
+      box.append(el("h4", "", group.heading), list, el("p", "settings-note group-note"));
+      return box;
+    }, (box, group) => {
+      const note = box.querySelector<HTMLElement>(".group-note")!;
+      setText(note, group.note);
+      note.hidden = group.note === "";
+      syncRows(box.querySelector<HTMLElement>("ul")!, group.rows, "data-source", (row) => row.id,
+        (row) => makeSourceRow(row.name), updateNewsRow);
+    });
+  }
+
+  alertsSwitch.addEventListener("click", () => {
+    const on = bus.latest("state")?.settings.news_alerts !== false;
+    setSwitch(alertsSwitch, !on);
+    void saveNow({ news_alerts: !on }, alertsSaid).then(renderNews);
+  });
+
+  newsList.addEventListener("click", (event) => {
+    const flip = event.target instanceof Element ? event.target.closest<HTMLButtonElement>(".setting-switch") : null;
+    const li = flip?.closest<HTMLElement>("li[data-source]");
+    const id = li?.dataset.source;
+    const state = bus.latest("state");
+    if (!flip || !li || !id || !state || newsWished.has(id)) return;
+    const on = flip.getAttribute("aria-checked") !== "true";
+    newsWished.set(id, on);
+    renderNews();
+    void saveNow({ news_off: switchNewsSource(state.settings.news_off, id, on) }, li.querySelector<HTMLElement>(".setting-said")!)
+      .finally(() => {
+        newsWished.delete(id);
+        renderNews();
+      });
+  });
+
+  // ---------------------------------------------------------------- Cameras
+
+  function updateCameraRow(li: HTMLElement, source: SourceStatus): void {
+    setText(li.querySelector<HTMLElement>(".setting-name")!, source.label);
+    li.dataset.state = source.state;
+    const counted = source.state === "live" || source.state === "stale";
+    const facts = [counted ? `${count(source.count)} cameras` : "", counted && source.age !== null ? `list from ${ago(source.age)}` : ""];
+    setLight(li.querySelector<HTMLElement>(".setting-light")!, source.state, facts.filter(Boolean).join(", "));
+    const flip = li.querySelector<HTMLButtonElement>(".setting-switch")!;
+    const wished = cameraWished.get(source.id);
+    flip.hidden = source.enabled === undefined;
+    setSwitch(flip, wished ?? source.enabled === true);
+    flip.disabled = wished !== undefined;
+    const words = [
+      source.error || "",
+      source.licence ? `Licence: ${source.licence}.` : "",
+      source.id === "es-dgt" ? "Its legal notice speaks of personal and private use." : "",
+    ].filter(Boolean).join(" ");
+    const note = li.querySelector<HTMLElement>(".setting-note")!;
+    setText(note, words);
+    note.hidden = words === "";
+    // Windy's cameras come with the user's own key.
+    let own = li.querySelector<HTMLButtonElement>(".setting-own-key");
+    if (source.id === "windy" && !own) {
+      own = el("button", "setting-own-key link-button", "Your own key: see Your keys");
+      own.type = "button";
+      li.querySelector(".setting-said")!.before(own);
+    }
+  }
+
+  function renderCameras(): void {
+    const sources = (bus.latest("state")?.sources ?? []).filter((source) => source.kind === "cameras");
+    camerasNone.hidden = sources.length > 0 || !bus.latest("state");
+    const layerOff = bus.latest("state")?.layers.cameras === false && sources.length > 0;
+    camerasLayer.hidden = !layerOff;
+    cameraList.dataset.layer = layerOff ? "off" : "on";
+    syncRows(cameraList, sources, "data-source", (source) => source.id, (source) => makeSourceRow(source.label),
+      updateCameraRow);
+  }
+
+  cameraList.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(".setting-own-key")) {
+      choose("keys", (event as MouseEvent).detail === 0);
+      return;
+    }
+    const flip = target?.closest<HTMLButtonElement>(".setting-switch");
+    const li = flip?.closest<HTMLElement>("li[data-source]");
+    const state = bus.latest("state");
+    const source = state?.sources.find((one) => one.kind === "cameras" && one.id === li?.dataset.source);
+    if (!flip || !li || !state || !source || cameraWished.has(source.id)) return;
+    const on = flip.getAttribute("aria-checked") !== "true";
+    cameraWished.set(source.id, on);
+    renderCameras();
+    void saveNow(switchCameraSource(state.settings, source, on), li.querySelector<HTMLElement>(".setting-said")!)
+      .finally(() => {
+        cameraWished.delete(source.id);
+        renderCameras();
+      });
+  });
+
+  // ---------------------------------------------------------------- Your keys
+
+  const keyUis = new Map<KeyName, KeyUi>();
+  /** Where the map was last, for the reload of a first Windy key. */
+  let lastView: { center: [number, number]; zoom: number } | null = null;
+  bus.on("view", ({ center, zoom }) => { lastView = { center, zoom }; });
+
+  function keyButton(className: string, words: string): HTMLButtonElement {
+    const button = el("button", `settings-button ${className}`, words);
+    button.type = "button";
+    return button;
+  }
+
+  for (const place of KEY_PLACES) {
+    const li = el("li", "key-row");
+    li.dataset.key = place.name;
+    const title = el("h4", "", place.shownAs);
+    title.id = `key-title-${place.name}`;
+    li.append(title, el("p", "key-adds", place.adds));
+    if (place.get) {
+      const get = el("button", "key-get link-button");
+      get.type = "button";
+      get.dataset.link = place.get.link;
+      get.append(icon("open"), el("span", "", place.get.words));
+      li.append(get);
+    }
+    const state = el("p", "key-state", "Asking the engine");
+    li.append(state);
+    let input: HTMLInputElement | null = null, show: HTMLButtonElement | null = null;
+    let test: HTMLButtonElement | null = null, save: HTMLButtonElement | null = null;
+    const buttons = el("div", "key-buttons");
+    if (place.entry) {
+      const entry = el("div", "key-entry");
+      input = el("input", "key-input");
+      input.type = "password";
+      input.id = `key-input-${place.name}`;
+      input.autocomplete = "off";
+      input.spellcheck = false;
+      input.setAttribute("autocapitalize", "off");
+      input.setAttribute("autocorrect", "off");
+      input.maxLength = 256;
+      input.placeholder = place.placeholder;
+      input.setAttribute("aria-label", `${place.placeholder}: ${place.shownAs}`);
+      show = keyButton("key-show", "Show");
+      show.setAttribute("aria-pressed", "false");
+      show.setAttribute("aria-controls", input.id);
+      entry.append(input, show);
+      li.append(entry);
+      test = keyButton("key-test", "Test");
+      save = keyButton("key-save", place.saveWords);
+      buttons.append(test, save);
+    }
+    const remove = keyButton("key-remove", "Remove");
+    remove.hidden = true;
+    buttons.append(remove);
+    li.append(buttons);
+    let wait: HTMLElement | null = null;
+    if (place.entry) {
+      wait = el("p", "key-wait");
+      li.append(wait);
+    }
+    const confirm = el("div", "key-confirm");
+    confirm.hidden = true;
+    const confirmYes = keyButton("key-remove-yes", "Remove");
+    const confirmNo = keyButton("key-remove-no", "Keep");
+    confirm.append(el("span", "", place.removeAsk), confirmYes, confirmNo);
+    li.append(confirm);
+    const said = el("p", "key-said");
+    said.setAttribute("role", "status");
+    li.append(said);
+    keyList.append(li);
+    const ui: KeyUi = {
+      place, li, state, input, show, test, save, remove, confirm, confirmYes, confirmNo, said,
+      row: null, busy: false, testAfter: 0, acceptedUntil: 0, wait, timer: 0,
+    };
+    keyUis.set(place.name, ui);
+    wireKey(ui);
+  }
+
+  /** Empties a key box and hides its text again. The page keeps nothing of what was in it. */
+  function emptyBox(ui: KeyUi): void {
+    if (!ui.input || !ui.show) return;
+    ui.input.value = "";
+    ui.input.type = "password";
+    setText(ui.show, "Show");
+    ui.show.setAttribute("aria-pressed", "false");
+  }
+
+  function refreshKey(ui: KeyUi): void {
+    setText(ui.state, keyStateWords(ui.row));
+    ui.state.dataset.set = String(ui.row?.set === true);
+    const typed = (ui.input?.value ?? "") !== "";
+    const set = ui.row?.set === true;
+    if (ui.input) ui.input.readOnly = ui.busy;
+    if (ui.show) ui.show.disabled = !typed;
+    const now = performance.now();
+    const waiting = ui.testAfter - now;
+    const accepted = ui.acceptedUntil > now;
+    const saveHeld = saveWaits(ui.place.name, waiting, accepted);
+    if (ui.save) ui.save.disabled = ui.busy || !typed || saveHeld;
+    if (ui.wait) setText(ui.wait, waitWords(ui.place.name, waiting, accepted));
+    if (ui.test) {
+      ui.test.disabled = ui.busy || (!typed && !set) || waiting > 0;
+      const tip = waiting > 0 ? "One test every 30 seconds" : typed ? "Ask the service once whether it accepts this key"
+        : "Ask the service once whether it accepts the key saved";
+      if (ui.test.dataset.tip !== tip) setTip(ui.test, tip);
+      clearTimeout(ui.timer);
+      // Once a second while the wait runs, for the countdown; once more when it ends.
+      if (waiting > 0) ui.timer = window.setTimeout(() => refreshKey(ui), Math.min(1000, waiting + 50));
+    }
+    ui.remove.hidden = !set || !ui.confirm.hidden;
+    ui.remove.disabled = ui.busy;
+    if (!set) ui.confirm.hidden = true;
+  }
+
+  async function loadKeys(): Promise<void> {
+    const asked = ++keysAsked;
+    try {
+      const rows = cleanKeyList(await api.getKeys());
+      if (asked !== keysAsked) return;
+      say(keysProblem, "");
+      for (const ui of keyUis.values()) {
+        if (ui.busy) continue;
+        ui.row = rows.get(ui.place.name) ?? null;
+        refreshKey(ui);
+      }
+    } catch (error) {
+      if (asked !== keysAsked) return;
+      say(keysProblem, error instanceof EngineSaid
+        ? `Could not ask the engine about your keys: ${refusalWords(error)}`
+        : "Could not reach the engine to ask about your keys.", true);
+      for (const ui of keyUis.values()) {
+        if (ui.busy) continue;
+        ui.row = null;
+        refreshKey(ui);
+      }
+    }
+  }
+
+  /** A save, a test or a removal: one request, and the box emptied the moment the engine answers. */
+  async function keyAction(ui: KeyUi, kind: "save" | "test" | "remove"): Promise<void> {
+    if (ui.busy) return;
+    const name = ui.place.name;
+    const typed = ui.input?.value ?? "";
+    if ((kind === "save" && typed === "") || (kind === "test" && typed === "" && ui.row?.set !== true)) return;
+    const waiting = ui.testAfter - performance.now();
+    const acceptedJustNow = ui.acceptedUntil > performance.now();
+    // Known to be refused for another few seconds: the box is not emptied for nothing.
+    if (kind === "save" && saveWaits(name, waiting, acceptedJustNow)) return;
+    if (kind === "test" && waiting > 0) return;
+    // A keyboard in this row stays in it, even when the button it pressed rests after the answer.
+    const keyboardHere = ui.li.contains(document.activeElement) && document.activeElement !== null
+      && (document.activeElement as HTMLElement).matches(":focus-visible, input");
+    ui.busy = true;
+    keysAsked++;   // an answer of GET /api/keys asked before this one is out of date
+    refreshKey(ui);
+    const asking = name === "openwaters_token" && kind === "save" ? "Asking Open Waters first"
+      : kind === "test" ? "Testing" : kind === "save" ? "Saving" : "Removing";
+    say(ui.said, asking);
+    let reload = false;
+    try {
+      const answer = cleanKeyAnswer(kind === "save" ? await api.saveKey(name, typed)
+        : kind === "test" ? await api.testKey(name, typed === "" ? undefined : typed)
+          : await api.removeKey(name));
+      emptyBox(ui);
+      if (!answer) {
+        say(ui.said, "The engine's answer could not be read.", true);
+        return;
+      }
+      ui.row = answer.key;
+      // A save of the token the Test button just had accepted asks nobody: the wait runs on as it was.
+      const reused = kind === "save" && acceptedJustNow;
+      if (answer.test && !reused) ui.testAfter = performance.now() + TEST_EVERY_MS;
+      ui.acceptedUntil = kind === "test" && answer.test?.result === "accepted" && name === "openwaters_token"
+        ? ui.testAfter : 0;
+      const refused = answer.saved === false || answer.test?.result === "refused" || answer.test?.result === "no answer";
+      say(ui.said, answer.said, refused);
+      reload = kind === "save" && answer.reload && answer.saved !== false;
+    } catch (error) {
+      emptyBox(ui);
+      if (error instanceof EngineSaid && error.status === 429) {
+        ui.testAfter = performance.now() + (waitFromSentence(error.sentence) ?? TEST_EVERY_MS);
+        ui.acceptedUntil = 0;
+      }
+      say(ui.said, refusalWords(error), true);
+    } finally {
+      ui.busy = false;
+      refreshKey(ui);
+      const now = document.activeElement;
+      if (keyboardHere && open && (now === null || now === document.body || (now as HTMLButtonElement).disabled
+        || (now as HTMLElement).hidden)) {
+        (ui.input ?? ui.state).focus?.();
+      }
+    }
+    if (reload) {
+      // The page's security policy is fixed when it loads: Windy's pictures are let in only by a new load.
+      try {
+        sessionStorage.setItem(RELOAD_MARK, name);
+        // And the map comes back where it was (map.ts reads this note as it starts).
+        const note = lastView ? viewNote(lastView.center, lastView.zoom) : null;
+        if (note) sessionStorage.setItem(RELOAD_VIEW, note);
+      } catch {
+        // Without the note the panel simply stays closed after the reload.
+      }
+      window.setTimeout(() => location.reload(), RELOAD_AFTER_MS);
+    }
+  }
+
+  function wireKey(ui: KeyUi): void {
+    const { input, show } = ui;
+    if (input && show) {
+      input.addEventListener("input", () => {
+        // Emptied, the box hides its text again.
+        if (input.value === "") emptyBox(ui);
+        refreshKey(ui);
+      });
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.isComposing) {
+          event.preventDefault();
+          void keyAction(ui, "save");
+        }
+      });
+      show.addEventListener("click", () => {
+        const showing = input.type === "password" && input.value !== "";
+        input.type = showing ? "text" : "password";
+        setText(show, showing ? "Hide" : "Show");
+        show.setAttribute("aria-pressed", String(showing));
+      });
+    }
+    ui.test?.addEventListener("click", () => void keyAction(ui, "test"));
+    ui.save?.addEventListener("click", () => void keyAction(ui, "save"));
+    ui.remove.addEventListener("click", (event) => {
+      ui.confirm.hidden = false;
+      refreshKey(ui);
+      // Asked from the keyboard, the keyboard goes to the safe answer.
+      if ((event as MouseEvent).detail === 0) ui.confirmNo.focus();
+    });
+    ui.confirmNo.addEventListener("click", (event) => {
+      ui.confirm.hidden = true;
+      refreshKey(ui);
+      if ((event as MouseEvent).detail === 0 && !ui.remove.hidden) ui.remove.focus();
+    });
+    ui.confirmYes.addEventListener("click", () => {
+      ui.confirm.hidden = true;
+      void keyAction(ui, "remove");
+    });
+    ui.li.querySelector<HTMLButtonElement>(".key-get")?.addEventListener("click", () => {
+      const link = ui.place.get?.link;
+      if (!link) return;
+      api.openLink(link).then(
+        () => say(ui.said, "Opened in your browser.", false, SAID_FOR_MS * 2),
+        (error) => say(ui.said, refusalWords(error), true),
+      );
+    });
+  }
+
+  /** Every key box emptied and hidden: when the panel closes, and when the tab is left. */
+  function emptyKeyBoxes(): void {
+    for (const ui of keyUis.values()) {
+      emptyBox(ui);
+      ui.confirm.hidden = true;
+      refreshKey(ui);
+    }
+  }
+
+  // ---------------------------------------------------------------- Data
+
+  async function loadStorage(): Promise<void> {
+    try {
+      storage = cleanStorage(await api.getStorage());
+      say(storageProblem, storage ? "" : "The engine's answer could not be read.", storage === null);
+    } catch (error) {
+      say(storageProblem, `The sizes could not be read. ${refusalWords(error)}`, true);
+    }
+    renderData();
+  }
+
+  function stopAskingJob(): void {
+    clearTimeout(jobTimer);
+    jobTimer = 0;
+  }
+
+  /** Asks how the download is getting on: once a second while it runs and the Data tab is in front. */
+  async function loadJob(): Promise<void> {
+    stopAskingJob();
+    const was = job?.state;
+    try {
+      job = cleanJobAnswer(await api.getPlacesJob());
+    } catch {
+      // An engine that cannot say: the line stays as it was.
+    }
+    if (was === "running" && job?.state !== "running") void loadStorage();
+    renderData();
+    askJobLater();
+  }
+
+  function askJobLater(): void {
+    stopAskingJob();
+    if (open && section === "data" && job?.state === "running") jobTimer = window.setTimeout(() => void loadJob(), JOB_ASK_MS);
+  }
+
+  function renderData(): void {
+    const state = bus.latest("state");
+    // Map packs: the state's list (it does not change while the engine runs).
+    const packs = state?.packs ?? [];
+    const lines = packs.map((pack) => packLine(pack));
+    if (!packs.some((pack) => pack.kind === "basemap")) {
+      lines.unshift("No map installed. To get one, run tools\\get_pack.py (see the README).");
+    }
+    syncRows(packList, lines, "data-line", (line) => line, (line) => el("li", "", line), () => undefined);
+    // Place lists.
+    const placesPart = storage?.parts.find((part) => part.id === "places");
+    const words = placesWords(state?.places, placesPart);
+    setText(placesState, words.state);
+    placesWaiting.hidden = !words.waiting;
+    const running = job?.state === "running";
+    setText(placesGet, running ? "Downloading…" : words.button);
+    placesGet.disabled = running;
+    placesProgress.hidden = !running;
+    if (running && job) {
+      placesProgress.max = Math.max(1, job.of);
+      placesProgress.value = Math.min(job.step, placesProgress.max);
+    }
+    const said = jobWords(job, state?.places?.lists);
+    if (said || job) {
+      setText(placesLine, said);
+      placesLine.classList.toggle("is-refused", job?.state === "failed");
+    }
+    // The data folder: never its full path.
+    const folderWords = storage?.folder ?? "%LOCALAPPDATA%\\MAATS";
+    setText(folder, folderWords);
+    // A name to type into Explorer is set as one; "the folder named by MAATS_HOME" is words.
+    folder.dataset.path = String(folderWords.startsWith("%"));
+    // The parts of the data folder.
+    const camerasOn = state?.layers.cameras ?? false;
+    syncRows(caches, storage?.parts ?? [], "data-part", (part) => part.id, (part) => {
+      const li = el("li", "setting-row part-row");
+      li.append(el("span", "setting-name"), el("span", "part-size"), el("p", "setting-note"), el("p", "setting-said"));
+      li.querySelector(".setting-said")!.setAttribute("role", "status");
+      if (part.clear) {
+        const clear = el("button", "settings-button part-clear", "Clear");
+        clear.type = "button";
+        li.querySelector(".part-size")!.after(clear);
+      }
+      return li;
+    }, (li, part) => {
+      setText(li.querySelector<HTMLElement>(".setting-name")!, part.label);
+      setText(li.querySelector<HTMLElement>(".part-size")!, `${windowsSize(part.bytes)} · ${fileCount(part.files)}`);
+      const note = li.querySelector<HTMLElement>(".setting-note")!;
+      setText(note, part.note ?? "");
+      note.hidden = !part.note;
+      const clear = li.querySelector<HTMLButtonElement>(".part-clear");
+      if (clear) {
+        clear.disabled = camerasOn || clear.dataset.busy === "true";
+        const tip = camerasOn ? CLEAR_OFF_TIP : "Delete the camera lists kept on this PC";
+        if (clear.dataset.tip !== tip) setTip(clear, tip);
+      }
+    });
+  }
+
+  placesGet.addEventListener("click", () => {
+    placesGet.disabled = true;
+    api.startPlaces().then((answer) => {
+      job = cleanJobAnswer(answer);
+      placesLine.classList.remove("is-refused");
+      renderData();
+      askJobLater();
+    }, (error) => {
+      say(placesLine, refusalWords(error), true);
+      renderData();
+    });
+  });
+
+  folderOpen.addEventListener("click", () => {
+    api.openFolder().then(
+      () => say(folderSaid, "Opened in Explorer.", false, SAID_FOR_MS * 2),
+      (error) => say(folderSaid, refusalWords(error), true),
+    );
+  });
+
+  caches.addEventListener("click", (event) => {
+    const clear = event.target instanceof Element ? event.target.closest<HTMLButtonElement>(".part-clear") : null;
+    const li = clear?.closest<HTMLElement>("li[data-part]");
+    const part = li?.dataset.part;
+    if (!clear || !li || !part || clear.disabled) return;
+    clear.dataset.busy = "true";
+    clear.disabled = true;
+    const said = li.querySelector<HTMLElement>(".setting-said")!;
+    api.clearStorage(part).then((answer) => {
+      storage = cleanStorage(answer) ?? storage;
+      delete clear.dataset.busy;
+      renderData();
+      // (The row may have been built again: its line is found anew.)
+      const row = caches.querySelector<HTMLElement>(`li[data-part="${CSS.escape(part)}"] .setting-said`);
+      if (row) say(row, CLEARED_WORDS);
+    }, (error) => {
+      delete clear.dataset.busy;
+      say(said, refusalWords(error), true);
+      renderData();
+    });
+  });
+
+  // ---------------------------------------------------------------- About
+
+  function renderAbout(): void {
+    const state = bus.latest("state");
+    setText(version, state?.version ? `Planitir - MAATS ${state.version}` : "Planitir - MAATS");
+  }
+
+  creditsButton.addEventListener("click", () => {
+    setOpen(false);
+    bus.emit("credits:open", { open: true });
+  });
+  projectButton.addEventListener("click", () => {
+    api.openLink("project").then(
+      () => say(aboutSaid, "Opened in your browser.", false, SAID_FOR_MS * 2),
+      (error) => say(aboutSaid, refusalWords(error), true),
+    );
+  });
+
+  // ---------------------------------------------------------------- the sheet
+
+  function render(): void {
+    if (!open) return;
+    if (section === "display") renderDisplay();
+    else if (section === "ships") renderShips();
+    else if (section === "news") renderNews();
+    else if (section === "cameras") renderCameras();
+    else if (section === "data") renderData();
+    else if (section === "about") renderAbout();
+    // Your keys: filled from the engine's answer only, never from the state.
+  }
+
+  /** What happens when a tab comes to the front (and when the panel opens on it). */
+  function shown(): void {
+    if (section === "keys") void loadKeys();
+    if (section === "data") {
+      void loadStorage();
+      void loadJob();
+    }
+    render();
+  }
+
+  /** Puts a tab in front. True if it was not already. */
+  function bringToFront(next: Section): boolean {
+    if (next === section) return false;
+    // Leaving Your keys: what was typed there is not kept.
+    if (section === "keys") emptyKeyBoxes();
+    section = next;
+    for (const tab of tabs) {
+      const front = tab.dataset.section === section;
+      tab.setAttribute("aria-selected", String(front));
+      tab.tabIndex = front ? 0 : -1;
+    }
+    for (const [id, body] of bodies) {
+      body.hidden = id !== section;
+      if (id === section) body.scrollTop = 0;
+    }
+    stopAskingJob();
+    return true;
+  }
+
+  function choose(next: Section, focus = false): void {
+    if (bringToFront(next) && open) shown();
+    if (focus) tabs.find((tab) => tab.dataset.section === section)?.focus();
+  }
+
+  function setOpen(next: boolean, keyboard = false, at?: Section): void {
+    if (next === open) {
+      if (next && at) choose(at, keyboard);
+      return;
+    }
+    if (next) {
+      // Never two sheets on the same side; and a market chart would lie over the panel's edge.
+      closeShipFilter();
+      closeCredits();
+      closeMarketChart();
+      const active = document.activeElement;
+      opener = active instanceof HTMLElement && active !== document.body ? active : gear;
+      byKeyboard = keyboard;
+      open = true;
+      panel.hidden = false;
+      panel.dataset.open = "true";
+      gear.setAttribute("aria-expanded", "true");
+      placeCover();
+      if (at) bringToFront(at);
+      shown();
+      // The keyboard goes into the panel (to the tab in front) only when it was the keyboard that asked.
+      if (byKeyboard) tabs.find((tab) => tab.dataset.section === section)?.focus();
+      return;
+    }
+    const active = document.activeElement;
+    const inPanel = active !== null && panel.contains(active);
+    const keyboardInside = inPanel && (active as HTMLElement).matches(":focus-visible");
+    open = false;
+    stopAskingJob();
+    emptyKeyBoxes();
+    panel.hidden = true;
+    panel.dataset.open = "false";
+    gear.setAttribute("aria-expanded", "false");
+    placeCover();
+    if (byKeyboard || keyboardInside) {
+      // Back to where the panel was asked for, unless the keyboard has already gone elsewhere.
+      if (inPanel || document.activeElement === document.body || document.activeElement === null) {
+        const back = opener?.isConnected && !opener.hidden && !(opener as HTMLButtonElement).disabled
+          && !panel.contains(opener) ? opener : gear;
+        back.focus();
+      }
+    } else if (inPanel && active instanceof HTMLElement) {
+      active.blur();
+    }
+    opener = null;
+    byKeyboard = false;
+  }
+
+  /** How much of the map the sheet covers, for the news alert banner (styles.css, --settings-cover). */
+  function placeCover(): void {
+    const root = document.documentElement.style;
+    if (!open) {
+      root.removeProperty("--settings-cover");
+      return;
+    }
+    const map = byId("map").getBoundingClientRect();
+    const sheet = panel.getBoundingClientRect();
+    const cover = `${Math.max(0, Math.ceil(map.right - sheet.left))}px`;
+    if (root.getPropertyValue("--settings-cover") !== cover) root.setProperty("--settings-cover", cover);
+  }
+  window.addEventListener("resize", placeCover);
+  new ResizeObserver(placeCover).observe(byId("map"));
+  new ResizeObserver(placeCover).observe(panel);
+
+  toggleImpl = (keyboard) => setOpen(!open, keyboard);
+  openImpl = (at, keyboard) => setOpen(true, keyboard, at);
+  closeImpl = () => {
+    if (!open) return false;
+    setOpen(false);
+    return true;
+  };
+  escapeImpl = () => {
+    if (!open || !panel.contains(document.activeElement)) return false;
+    const box = document.activeElement;
+    if (box instanceof HTMLInputElement && box.classList.contains("key-input") && box.value !== "") {
+      const ui = [...keyUis.values()].find((one) => one.input === box);
+      if (ui) {
+        emptyBox(ui);
+        refreshKey(ui);
+      }
+      return true;
+    }
+    setOpen(false);
+    return true;
+  };
+
+  gear.addEventListener("click", (event) => {
+    const keyboard = event.detail === 0;
+    // A click with the mouse leaves no focus box on the button for nobody.
+    if (!keyboard && !gear.matches(":focus-visible")) gear.blur();
+    setOpen(!open, keyboard);
+  });
+  closer.addEventListener("click", () => setOpen(false));
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => {
+      if (isSection(tab.dataset.section)) choose(tab.dataset.section);
+    });
+  }
+  tablist.addEventListener("keydown", (event) => {
+    const at = tabs.indexOf(document.activeElement as HTMLButtonElement);
+    if (at < 0) return;
+    const to = event.key === "ArrowRight" ? at + 1 : event.key === "ArrowLeft" ? at - 1
+      : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : null;
+    if (to === null) return;
+    event.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length]!;
+    if (isSection(next.dataset.section)) choose(next.dataset.section, true);
+  });
+  // Esc in a key box: the shortcut handler ignores keys while typing, so the panel handles it here.
+  panel.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !(event.target instanceof HTMLInputElement)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    escapeImpl();
+  });
+
+  // Opening the ship filter or the credits panel (with F, a button, or from here) closes Settings.
+  bus.on("ship-filter:panel", ({ open: filterOpened }) => { if (filterOpened) setOpen(false); });
+  bus.on("credits:open", ({ open: creditsOpened }) => { if (creditsOpened) setOpen(false); });
+
+  watch("state", render);
+  bus.on("style:set", () => { if (open && section === "display") renderDisplay(); });
+  watch("ship-filter:set", () => { if (open && section === "ships") renderShips(); });
+  watch("fleet:counts", () => { if (open && section === "ships") renderShips(); });
+
+  // After the reload that lets Windy's pictures in, the panel opens again at Your keys.
+  let after: string | null = null;
+  try {
+    after = sessionStorage.getItem(RELOAD_MARK);
+    sessionStorage.removeItem(RELOAD_MARK);
+  } catch {
+    // No note to read: nothing to do.
+  }
+  if (after === "windy_webcams") {
+    setOpen(true, false, "keys");
+    const ui = keyUis.get("windy_webcams");
+    if (ui) say(ui.said, WINDY_SAVED_WORDS);
+  }
+}

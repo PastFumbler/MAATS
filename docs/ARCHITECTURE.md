@@ -125,8 +125,9 @@ Data folder (never inside the repository): `%LOCALAPPDATA%\MAATS`, or the
 folder named by the `MAATS_HOME` environment variable (tests always set it).
 
 ```
-settings.json           the settings below; may also hold "openwaters_token" (see "The real feeds")
-keys.json               optional, written by the user by hand: {"windy_webcams": "..."} (see "Keys")
+settings.json           the settings below (an "openwaters_token" here is moved to keys.json at start, see "The real feeds")
+keys.json               optional: {"windy_webcams": "...", "openwaters_token": "..."}, written by hand or by the
+                        engine when a key is saved or removed in the Settings panel (see "Keys", AMENDED)
 cameras/<source id>.json  the list of each camera source, kept so that a start asks nobody
 packs/<id>.pmtiles      map packs
 packs/assets/fonts/{fontstack}/{range}.pbf
@@ -162,6 +163,22 @@ once into the data folder (a later Download button will run the same
 steps, and only when pressed). Nothing else changes: the engine itself
 never downloads the lists, never asks a place service, and reads a ship's
 destination only from the file on this PC.
+
+AMENDED again, on purpose (3 December 2026, "Settings panel"): two more
+things are contacted, each ONLY WHEN THE USER PRESSES ITS BUTTON in the
+Settings panel, whatever layer is on or off:
+
+- **a key test.** Test (and Save of an Open Waters token, which tests
+  first) asks that key's own service ONCE with that key: Windy's webcams
+  API, or one short connection to the Open Waters stream. At most once per
+  key per 30 s, never in a loop, never at start, never by itself;
+- **a place-list download.** Download (or Update) place lists makes the
+  engine run `tools/get_places.py` once, the same steps as by hand. It is
+  the "later Download button" of the paragraph above.
+
+Opening the panel contacts nothing. With `--source fake` neither contacts
+anything (made-up answers); with `--source none` no test asks a service and
+no download runs. Everything else in this rule stands.
 
 ## Safety of the local server
 
@@ -218,8 +235,9 @@ sources  = [{"id": "adsbfi", "label": "adsb.fi", "kind": "planes|ships|cameras|w
              "credit": "adsb.fi", "link": "https://adsb.fi", "credit_detail": "Plane positions: ..."}]
 packs    = [{"id": "world-z10", "file": "world-z10.pmtiles", "kind": "basemap",
              "minzoom": 0, "maxzoom": 10, "bytes": 3830000000}]
-settings = {"map_style": "ops", "chart": "none", "units": "metric", "sound": true,
+settings = {"map_style": "ops", "chart": "none", "units": "metric",
             "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"]}
+           ("sound" was removed on 3 December 2026, see "Settings panel"; later rounds added more keys)
 MARKER   = [id, lat, lon, mode, kind, name]
 camera   = {"id", "name", "mode", "kind", "lat", "lon", "url", "still_url", "refresh_s",
             "direction", "source", "credit", "credit_link", "licence", "page",
@@ -969,7 +987,10 @@ key of the `settings` object (`/api/state`, `PUT /api/settings`); any real or
 made-up news source id may be named, whatever `--source` is in use; 400 for
 an unknown id or one named twice. This round the window offers no switches
 for it; it is there for a later sources panel and for removing a publisher
-by hand (`"news_off": ["press-loadstar"]` in `settings.json`).
+by hand (`"news_off": ["press-loadstar"]` in `settings.json`). (AMENDED,
+3 December 2026: the News tab of the Settings panel now has one switch per
+source, which saves `news_off`; see "Settings panel". The hand edit still
+works.)
 
 ### How the engine fetches (`engine/news/`)
 
@@ -4422,6 +4443,757 @@ number only.
 | Window | `window/index.html` (`#ship-filter-open`, `#i-filter`, `#ship-filter` and its parts, `#ship-filter-note`, `#details-filtered`), `window/styles.css`, `src/ui/filters.ts` (new: the button, the panel, the note), `src/filterlogic.ts` and its test (new), `src/store.ts` (the facts per slot, shown first), `src/fleet.ts` (judging per report and per change, the tracked ship, the counts, `filtered()`), `src/layers.ts` (drawing only the shown), `src/ui/layers.ts` (the button's state), `src/ui/topstrip.ts` (the readout), `src/ui/details.ts` (`#details-filtered`), `src/ui/search.ts` and `src/searchlogic.ts` (the hidden mark), `src/ui/shortcuts.ts` (F, Esc), `src/ui/index.ts`, `src/bus.ts`, `src/protocol.ts` (`Item`, `I`, `ShipFilter`, `ShipTypeGroup`, `State.ship_types`, `Settings.ship_filter`, `SearchResult.ship_facts`), `src/main.ts`; tests `tests/window/filters.test.mjs` (new, added to `test:window`, against `--source fake`: the button, the panel and its counts against the page's fleet, ticks and their combinations, the unknown rows, All and None, the find box, the note and Clear, the counters, no hover or click on a hidden ship, the search's mark and choosing a hidden ship, the details line, remembered after a reload, a broken `ship_filter` in the test's `settings.json` giving no filter, F and Esc, at 1920 by 1080, 1366 by 768 and 1000 px wide; and the frame times and the time of a change with 20,000 made-up ships, sent to the page as one message by the test itself, printed; after the reviews also i, j and the save on leaving, see "After the two reviews"; screenshots to `tests/artifacts/filters/`), and `tests/window/harness.mjs` where it needs to know the new file |
 | Joining the halves | `README.md` (the filters; "filters" taken off what is missing), `docs/KNOWN-ISSUES.md` (Registered in known only after details are opened; Digitraffic sends no class; the measured sizes and times) |
 
+## Settings panel
+
+A gear at the foot of the right toolbar opens one sheet that brings
+together the switches that already exist, the user's own keys and the data
+on this PC. The owner asked for it ("Add a settings button in the app,
+there, the user can input api keys, turn on/off settings, etc."; "Put the
+api keys fields in settings, I'll input them there through the app") and
+said "go ahead with the settings panel" on 3 December 2026. This section is
+the contract the engine side and the window side are built against at the
+same time. Where it and an older part of this file disagree, this section
+is right: the data-folder list in "Shape" (keys.json is now also written by
+the engine; settings.json no longer holds the Open Waters token), the
+`settings` shape in "HTTP routes" (`sound` is gone), the routes table (the
+routes below are added; `POST /api/open` has two more forms), "Status
+entries and settings" of the News ("no switches for it": there are now),
+the order of Esc, and the Starting, Keys and Open Waters rules, each of
+which carries a visible AMENDED paragraph. Every key, name and number in
+the examples is made up.
+
+- **Nothing new is contacted by itself.** Opening the panel asks the engine
+  only. A service is asked only when the user presses Test (or Save of an
+  Open Waters token, which tests first) or Download place lists (see
+  "Starting", AMENDED again).
+- **A key goes from the page to the engine, never back.** The page can send
+  a key; no answer, message, error, log line or status entry ever carries it
+  (see "Keys", AMENDED).
+- **The map keeps working underneath.** The sheet does not stop tracking,
+  feeds, the details panel or the ribbon.
+
+### What was decided while writing this (3 December 2026)
+
+The owner accepted every recommendation of the plan (2 December 2026,
+17:29); these follow from them, or were decided where nothing was said:
+
+- **`sound` is removed** from the settings: no code reads it, and the alerts
+  make no sound by design. A `settings.json` that still holds it loads as
+  before (the key is ignored and dropped at the next save); `PUT
+  /api/settings` with `sound` answers 400 "unknown setting: sound".
+- **`chart` stays, hidden.** Checked against the code as it is now: nothing
+  reads it. The market charts (see "History and the chart") are opened per
+  figure and do not use it. It stays in the defaults, reserved for sea
+  charts later, and the panel does not show it.
+- **Units are offered with an honest note:** they change only the weather
+  readout today.
+- **The last four characters of a saved key are shown**, and only for a key
+  of 20 characters or more ("Set · ends a1b2"); a shorter key shows "Set".
+- **The Open Waters token moves to keys.json** automatically at the first
+  start (see "The real feeds", AMENDED).
+- **The Windy map forecast key is listed as "not used yet"**: its state and
+  a Remove button only, no box to type into and no Test (its free tier is
+  for development only and it would need the key inside the page). No other
+  key is offered: no other part of the code uses one.
+- **A Windy webcams key is saved without a test** (a new Windy key may take
+  a few minutes to work everywhere); an Open Waters token is saved only after
+  Open Waters accepted it.
+- **Only the camera lists can be cleared.** Map packs, place lists, the
+  market history and the map tool are shown with their sizes but cannot be
+  deleted from the panel (the market history holds days of the dollar index
+  that cannot be fetched again; deleting map packs is not in this version).
+- **A new place-list download is used from the next start**, exactly as
+  when the tool is run by hand: the engine keeps `places.sqlite` open, so
+  the tool leaves `places-new.sqlite`, which the engine moves in at its
+  next start. The panel says so.
+- **The ship filter is not repeated here.** The Ships tab shows its state
+  and opens the ship filter panel.
+- **No "reset all settings" and no "remember the layers"** in this version.
+- **The full path of the data folder is never shown** (it holds the Windows
+  user name and would end up in screenshots): the panel writes
+  `%LOCALAPPDATA%\MAATS`, or "the folder named by MAATS_HOME", with an Open
+  folder button.
+
+### The button and the keys
+
+- `#settings-open`, the last thing in `#toolbar-right`, under the map
+  styles and the "4 more later" line (which keeps `margin-top: auto`, so
+  the gear sits at the very foot). A gear icon `#i-gear` (drawn for
+  Planitir - MAATS, in the sprite) over the label "Settings";
+  `aria-controls="settings-panel"`, `aria-expanded`, `aria-keyshortcuts=",
+  Control+,"`, `data-keys=","`, `data-tip="Settings: display, news and
+  camera sources, your own keys, the data on this PC"`. In a window lower
+  than 640 px the toolbar scrolls and the gear is reached by scrolling or
+  with the key.
+- **`,`** opens or closes the panel. **`Ctrl+,`** does the same, and is let
+  through the shortcut handler's "no Ctrl" rule as `Ctrl+F` is; pressed
+  while typing in a text box it only OPENS the panel (it never closes it,
+  so a half-typed key is never lost by it). Neither key was used before.
+- **Esc**, one step at a time (the whole chain, replacing the one in
+  `shortcuts.ts`): the alert banner while the keyboard is in it; the search
+  box while the keyboard is in it; while the keyboard is in the Settings
+  panel, a key box with text in it is emptied (and nothing else happens),
+  else the Settings panel closes; then the ship filter panel; then the
+  Settings panel; then, as before, the chart of a market figure, the
+  credits panel, a pinned market card, the list of camera sources, the
+  news, a picture shown large, the camera, a destination shown on the map,
+  the tracking. The panel handles Esc in its own text boxes itself (the
+  shortcut handler ignores keys while typing).
+- **Never two sheets on the same side.** Opening Settings closes the ship
+  filter panel and the credits panel, and (ADDED after review) the chart of
+  a market figure, which otherwise lay over the sheet's left edge; opening
+  the filter or the credits (with F, the
+  Filter button, the Credits button, or from inside Settings) closes
+  Settings. A click on the map does not close it; the ✕ button
+  (`#settings-close`), `,`, `Ctrl+,` (outside a text box), the gear and Esc
+  do.
+- **Focus.** Opened with the keyboard, the focus goes to the tab in front;
+  closed, it goes back to the gear (or where the panel was opened from),
+  as the credits panel does. Opened with the mouse, nothing is focused.
+- **Closing empties every key box** and puts each back to hidden text. The
+  tab in front is remembered while the page lives (in memory), and opens
+  first next time; at the start of the app it is Display.
+
+### The sheet
+
+`#settings-panel`, a `section` with `role="dialog"`, `aria-modal="false"`,
+`aria-labelledby="settings-title"` (`h2#settings-title` "Settings"),
+`data-open`, `hidden` while closed. Fixed over the right of the map like the
+credits panel: `right: var(--bar)`, from under the top strip to above the
+ribbon and the bottom strip, `width: min(34rem, calc(100vw - 2 * var(--bar)
+- 1rem))`, z-index above the details panel (it covers the details panel,
+which carries on underneath). The style of the credits panel: dark,
+`--line-lit` border, the accent on top.
+
+- A header with the title and `#settings-close`.
+- A row of tabs, `#settings-tabs` (`role="tablist"`): **Display · Ships ·
+  News · Cameras · Your keys · Data · About**, buttons `role="tab"`
+  `#settings-tab-<id>` with `data-section` `display`, `ships`, `news`,
+  `cameras`, `keys`, `data`, `about`; arrow keys move between tabs. The row
+  wraps onto a second line when it does not fit, never scrolls sideways and
+  never cuts a word.
+- One `role="tabpanel"` per tab, `#settings-<id>`, only the one in front
+  shown; it scrolls inside the sheet. The header and the tabs stay put.
+- Every switch is a `button role="switch" aria-checked`, as in the camera
+  list of the bottom strip. A change takes effect at once and says so beside
+  the switch in a `.setting-said` line (`role="status"`): "Saved" for 2 s,
+  or the engine's own sentence in plain words when it refused. No Save
+  button except for keys.
+- Every word is put in as plain text (never HTML), including names that
+  come from the engine.
+
+**At 1000 px wide** the sheet covers the details panel and about half of
+the map, as the credits panel does (accepted in KNOWN-ISSUES). (CHANGED
+after review: this said 34rem, 544 px, and two lines of tabs. Measured, the
+sheet is 442 px wide at 1000 px, 443 at 1366 and 490 at 1920, and the tabs
+fit on one line down to 1000 px; the row wraps if it ever does not fit.) A
+key row puts its buttons under the box. Nothing is cut or overlaps at 1000 by 700, 1366 by 768 and 1920 by
+1080, with the ribbon on or off. **At 1366 by 768** the sheet is about 690
+px high with the ribbon off, and the Data and News tabs scroll inside it.
+
+#### Display (`#settings-display`)
+
+- **Map style**: four choices in `#settings-style` (`role="radiogroup"`,
+  each `data-style`): Operations, Dark, Light, Neon, with the same swatches
+  and tips as the toolbar. A choice is the toolbar's own (`chooseStyle`,
+  bus `style:set`), and both follow `style:set`. With no map installed the
+  four are disabled and the line reads "No map installed: see Data".
+- **Units**: three choices in `#settings-units` (`data-units`): "Metric
+  (km/h, °C)", "Nautical (knots, °C)", "Imperial (mph, °F)", saved as
+  `units`. Under them, `#settings-units-note`: "For now this changes only
+  the weather readout in the top strip. Speeds of ships and planes are
+  always in knots."
+
+#### Ships (`#settings-ships`)
+
+- `#settings-filter-state`, one line from the filter in force
+  (`ship-filter:set`) and the counts (`fleet:counts`): "Off: every ship is
+  shown"; "On (Flag, Type): showing 1,204 of 18,900 ships" (the choices
+  that hold a rule, in the panel's order and words); with Ships off "Ships
+  are off. Your filter is kept for when you switch them on." (or "No filter
+  is set" when none is).
+- `#settings-filter-open` "Open the ship filter": closes Settings and opens
+  the ship filter panel (a new `openShipFilter()` in `ui/filters.ts`, which
+  opens and never closes). Disabled while Ships is off, with the tip
+  "Switch on Ships to filter them". Nothing of the filter itself is shown
+  or changed here.
+
+#### News (`#settings-news`)
+
+- **Alerts**: `#settings-news-alerts`, "Flash a banner when serious news
+  arrives" (`news_alerts`, the same as the bell of the News tab; both
+  follow the setting).
+- **Sources**: `#settings-news-list`, one row per status entry of kind
+  `news` (`li[data-source="<id>"]`), whether the News layer is on or off
+  (the engine lists every source either way, state `off` while the layer
+  is off). Each row: the plain name, a switch (on = not in `news_off`), the
+  state light and the age, as in the bottom strip. A switch saves
+  `news_off` through `PUT /api/settings`; it takes effect at once. In four
+  groups, by id (made-up ids of `--source fake` in brackets):
+  - **Trade press** (`press-*`; `fake-press`): the publisher's name as the
+    entry's `label` says. Under the group: "Planitir - MAATS shows only the
+    headline and a link to the article. JOC, MarineLink, Seatrade, STAT
+    Times and OilPrice.com allow personal use only."
+  - **Official alerts** (`fake-alerts`): `usgs` "USGS earthquakes", `nhc`
+    "NOAA hurricane centre", `nga` "NGA navigation warnings", `faa` "FAA
+    airport status", `gdacs` "GDACS disaster alerts", `eia` "EIA energy
+    articles". GDACS and EIA carry a line: "Off at first. This site's robots
+    file asks programs to stay away (GDACS: visits only 04:00 to 06:45 UTC;
+    EIA: its articles feed). Switching it on is your choice." FAA: "Its terms
+    could not be found; US government work is normally public domain."
+  - **Chokepoints** (`fake-chokepoints`): `portwatch` "IMF PortWatch".
+  - **Oil price** (`fake-oil`): `oil` "Brent oil price in the News panel",
+    with the line "The Markets ribbon has its own Brent figure and keeps
+    it; to hide the ribbon, switch Markets off."
+  - An id the window does not know goes into the group of its kind by its
+    prefix, else under "Other", with the entry's `label`.
+  - `eia` and `gdacs` stay off by default (`news_off` `["eia", "gdacs"]`,
+    unchanged).
+- With `--source none` there are no news sources: "No news sources are
+  running (--source none)."
+
+#### Cameras (`#settings-cameras`)
+
+- `#settings-camera-list`: one row per status entry of kind `cameras`
+  (`li[data-source]`), the same rows and the same rule as the list of the
+  bottom strip (`switchCameraSource` in `camlogic.ts`, `cameras_on` and
+  `cameras_off`), with name, switch, state light, licence, and the count.
+  Under `es-dgt`: "Its legal notice speaks of personal and private use."
+  The Windy row exists only while a Windy webcams key is set; it carries
+  "Your own key: see Your keys".
+- A line at the top: "Cameras appear when you zoom in (zoom 9 or closer)
+  while the Cameras layer is on."
+
+#### Your keys (`#settings-keys`)
+
+`#settings-key-list`, one `li[data-key="<name>"]` per key, in this order,
+filled from `GET /api/keys` each time the tab is shown (never from the
+state, never kept in the page):
+
+| Name | Shown as | What it adds (the row's line) | Where to get one (a button; the engine opens it) |
+|---|---|---|---|
+| `windy_webcams` | "Windy webcams key" | "Tens of thousands more cameras, from zoom 9." | "Get a free key at api.windy.com" (`{"link": "windy-keys"}`) |
+| `openwaters_token` | "Open Waters token" | "Higher limits for ships world-wide: a larger area at a time. Ships work without it." | "Make one at openwaters.io: in your browser, no account" (`{"link": "openwaters-token"}`) |
+| `windy_map_forecast` | "Windy map forecast key (not used yet)" | "Planitir - MAATS does not use this key. Its free version is for development only." | none |
+
+Each of the first two rows has:
+
+- `.key-state`: **"Set · ends a1b2"** (a key of 20 characters or more),
+  **"Set"** (a shorter one), or **"Not set"**; after a test this session,
+  "· accepted 14:02" or "· refused 14:02" (the time of `test.at`, local).
+- `input.key-input#key-input-<name>`: `type="password"`,
+  `autocomplete="off"`, `spellcheck="false"`, `autocapitalize="off"`,
+  `maxlength="256"`, placeholder "Paste a new key" (or "Paste a new token"),
+  inside NO `form` element (so the browser offers to keep nothing). A
+  `button.key-show` "Show" / "Hide" turns the text visible for checking what
+  was pasted; emptying the box hides it again.
+- `button.key-test` "Test": tests the text in the box, or, with an empty
+  box and a key set, the saved key. Disabled with an empty box and no key
+  set, and for 30 s after a test of that key (the engine counts too).
+- `button.key-save` "Save": disabled with an empty box. The Open Waters
+  row's button reads "Test and save".
+- `button.key-remove` "Remove", only while set. It asks in the row, never
+  in a browser dialog: "Remove the Windy webcams key from this PC?" with
+  "Remove" and "Keep".
+- `.key-said` (`role="status"`): the engine's sentence of the last action.
+
+The `windy_map_forecast` row has `.key-state` and, while set,
+`.key-remove`; no box, no Test, no Save.
+
+**The box is emptied the moment the engine answers** a Save or a Test,
+whatever the answer, and when the panel closes. The page never puts a key
+back into it from anywhere: it never has one. The request that carries a
+key is never logged by the page, and an error the page logs names only the
+method, the path and the status (as `api.ts` does today).
+
+**Wording** (the engine's `said`, shown as it comes):
+
+| Moment | Sentence |
+|---|---|
+| Windy key saved, first one | "Saved. The window reloads once to let Windy's pictures in." |
+| Windy key saved, replacing one | "Saved. Windy's cameras use the new key from now on." |
+| Open Waters token accepted and saved | "Open Waters accepted the token. Saved." (with Ships on: "... Saved. Ships from Open Waters reload for a moment.") |
+| Open Waters token refused | "Not saved: Open Waters refused this token. If it is right, too many connections may be open: close any other copy of Planitir - MAATS and try again in a minute. Ships carry on as before." (CHANGED after review: Open Waters closes with the same code, 1008, for a bad token and for too many connections) |
+| Open Waters did not answer on save | "Not saved: Open Waters did not answer, so the token could not be checked. Try again later." |
+| Test, Windy accepted | "Windy accepted this key." |
+| Test, Windy refused | "Windy refused this key. A key made in the last few minutes may not work yet." |
+| Test, Open Waters accepted | "Open Waters accepted this token." |
+| Test, Open Waters refused | "Open Waters refused this token. If it is right, too many connections may be open: close any other copy of Planitir - MAATS and try again in a minute." (CHANGED after review, as above) |
+| Test, no answer | "Windy did not answer. Try again later." / "Open Waters did not answer. Try again later." |
+| Removed | "Removed from this PC." (Windy: "... Windy's cameras are gone."; Open Waters with Ships on: "... Ships from Open Waters reload for a moment.") |
+| Too soon | "Tested a moment ago. Try again in 25 s." |
+| keys.json unreadable | "keys.json could not be read, so nothing was changed. Fix or delete it by hand." |
+| Not the shape of a key | "A key is 8 to 256 letters, digits or signs, with no spaces." |
+| settings.json cannot be written (ADDED after review; any setting) | "settings.json could not be written, so nothing was changed. Close any program that has it open, then try again." (500) |
+| Removing the Open Waters token while settings.json holds a copy it cannot drop (ADDED after review) | "Not removed: settings.json still holds a copy of the token and could not be changed, so the token would come back at the next start. Close any program that has settings.json open, then try again." (500; keys.json is not touched) |
+
+**The 30-second wait, in the page** (ADDED after review). While it runs, a
+line under the key's buttons (`.key-wait`) counts it down, once a second:
+"One test every 30 seconds: you can test again in 12 s." For the Open
+Waters token, whose "Test and save" asks Open Waters first, "Test and save"
+waits too ("Open Waters is asked once every 30 seconds: you can test or
+save again in 12 s."), so the page never sends a save it knows will be
+refused and never empties the box for nothing. One exception: right after
+the Test button had a token accepted, "Test and save" stays ready ("To save
+this token, paste it again and press Test and save. Another test in 12
+s."), and the engine saves **that very token** without asking Open Waters
+again (below). A Windy key is saved without a test, so its Save never waits.
+
+**The reload after a Windy key.** The page's security policy is fixed when
+the page loads, so Windy's picture and player hosts are let in only by a
+new load. When `PUT /api/keys/windy_webcams` answers `"reload": true`, the
+panel shows the sentence for 1.5 s, notes in `sessionStorage` (inside
+try/catch; nothing happens without it) that Settings should open at Your
+keys, and calls `location.reload()`. The cookie is still valid. After the
+reload the panel opens at Your keys with the line "Windy webcams key saved.
+Windy's cameras show from zoom 9 while Cameras is on." The reload closes the
+details panel and stops the tracking; the layers stay on (the engine holds
+them). (ADDED after review: the map comes back where it was. The page
+keeps the map's last centre and zoom in a second `sessionStorage` note,
+`maats-settings-view-before-reload`; `map.ts` reads it once as the map is
+made, checks it, uses it instead of the start view and removes it. Without
+storage the map starts at the world view as before.) Replacing a key and removing one never reload (on removal the old
+hosts stay allowed until the next start, and nothing asks them).
+
+#### Data (`#settings-data`)
+
+From `GET /api/storage` (asked when the tab is shown) and the state's
+`packs` and `places`. Sizes in Windows' wording: powers of 1024 named KB,
+MB, GB, TB, three significant figures, cut rather than rounded ("7.56 GB",
+"6.84 MB", "56.0 MB"), and whole bytes under 1 KB ("118 bytes"). Written by
+`windowsSize(bytes)` in `settingslogic.ts`.
+
+- **Map packs**: `#settings-packs`, one row per pack:
+  "world-z11 · zoom 0 to 11 · 7.56 GB". With none: "No map installed. To
+  get one, run `tools\get_pack.py` (see the README)." Then the line "To get
+  another map: run `python tools\get_pack.py --maxzoom N`. See the README."
+  No download and no delete here.
+- **Place lists**: `#settings-places`. `#settings-places-state`: "Built 2
+  Dec 2026 · 71.2 MB" (`places.built`, local date; the size from storage),
+  "Built 2 Dec 2026, with gaps: Update fetches what is missing" when
+  `partial`, "Not downloaded. Ships' destinations show the port code's
+  country only." when `none`, "Made-up lists (test data)" with `--source
+  fake`, and "A newer download is waiting: it is used from the next start."
+  when storage says `waiting`. Under it: "About 38 MB, once, from GeoNames,
+  Wikidata, OurAirports and Natural Earth. Takes a few minutes. Used from
+  the next start of Planitir - MAATS."
+  - `#settings-places-get`: **"Download place lists"** when none, **"Update
+    place lists"** otherwise. Pressed: `POST /api/places/download`. While a
+    job runs the button is disabled and reads "Downloading…", and
+    `#settings-places-progress` (a `progress` element, `max` = `of`,
+    `value` = `step`) with `#settings-places-line` (the job's `line`) shows
+    under it; the page asks `GET /api/places/download` once a second while
+    the job runs and the Data tab is in front (and once when the tab is
+    shown). Done: "Downloaded. Close Planitir - MAATS and start it again
+    to use the new lists." (or "... with gaps: some parts did not arrive;
+    Update later fetches them."); failed: the job's `line` (the tool's own
+    FAILED sentence). The job goes on when the panel closes.
+- **Data folder**: `#settings-folder` "%LOCALAPPDATA%\MAATS" (or "the folder
+  named by MAATS_HOME"), from storage's `folder`; `#settings-folder-open`
+  "Open folder" (`POST /api/open {"folder": "data"}`).
+- **On this PC**: `#settings-caches`, one row per storage part
+  (`li[data-part]`): its words, size and file count, and its note. Only
+  `camera-lists` has a button, `.part-clear` "Clear", disabled while the
+  Cameras layer is on with the tip "Switch Cameras off first". Pressed:
+  `POST /api/storage/clear {"what": "camera-lists"}`, then the row shows
+  the new size and "Cleared. Each list is fetched again, at most once a day,
+  when you next switch Cameras on."
+- The line "Kept in memory only, gone when you close the app: the news,
+  Windy's camera squares, photos and the market figures."
+
+#### About (`#settings-about`)
+
+- `#settings-version`: "Planitir - MAATS 0.1.0" (the state's `version`),
+  and "Not for navigation."
+- `#settings-licence`: "MIT licence. The data each service sends keeps its
+  own terms: see the credits."
+- `#settings-credits` "Open the credits": closes Settings and opens the
+  credits panel (bus `credits:open`).
+- `#settings-project` "Project page": `POST /api/open {"link": "project"}`
+  (the engine opens `PROJECT_URL`).
+
+### Routes
+
+All behind the existing guard (Host `127.0.0.1:<port>`, an `Origin` header
+either absent or the engine's own, the cookie `maats`). **The routes of this
+section also need:**
+
+- the header **`X-MAATS-Page: 1`** on every request, GET included (403
+  `{"error": "not from the page"}` without it). The page's `fetch` adds it;
+  another site's page could send it only after asking the engine first (a
+  CORS preflight), and the engine never answers one;
+- on `PUT`, `POST` and `DELETE`, an **`Origin` header that is present** and
+  is `http://127.0.0.1:<port>` (403 `{"error": "wrong origin"}` when it is
+  missing). Not on GET: the browser sends no Origin on a same-origin GET;
+- a body sent as `application/json` where there is a body (415 otherwise),
+  as every route;
+- **every answer of them, errors included, goes through `_reply`** (and so
+  through `Keys.redact`), never a bare `web.json_response`. (ADDED after
+  review: so do `PUT /api/settings` and `POST /api/layers`, which the panel
+  uses too; a name they repeat in an error is cut to 40 characters.)
+
+Plus the two new forms of `POST /api/open` (which keeps its own rules).
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /api/keys` | none | `{"keys": [KEYROW, KEYROW, KEYROW]}`, the three names in the order above, whether set or not |
+| `PUT /api/keys/<name>` | `{"value": "<key>"}` | 200 `{"saved": bool, "key": KEYROW, "test": TEST \| null, "reload": bool, "said": "<sentence>"}`. `windy_webcams`: saved without a test; `reload` true when this save created the Windy camera source (it did not exist before). `openwaters_token`: tested first (counts as that key's test for the 30 s rule); saved only when the test is `accepted`, else `saved` false with the test and the sentence. Errors: 400 `{"error": "unknown key name"}`; 400 for `windy_map_forecast` ("This key is not used by Planitir - MAATS yet"); 400 for a `value` that is missing or not 8 to 256 plain visible characters once trimmed (`_KEY_SHAPE`; the sentence of the table, never the value); 409 keys.json unreadable; 429 too soon (Open Waters only) |
+| `POST /api/keys/<name>/test` | `{"value": "<key>"}` or `{}` | 200 `{"key": KEYROW, "test": TEST, "said": "<sentence>"}`. With `value`: tests that text and saves nothing. With `{}`: tests the saved key (400 "No key is set to test" when none). At most one test per name per 30 s, whoever asked (429 `{"error": "Tested a moment ago. Try again in 25 s."}`). 400 unknown name, `windy_map_forecast` ("This key cannot be tested"), or a bad value |
+| `DELETE /api/keys/<name>` | none | 200 `{"key": KEYROW, "said": "<sentence>"}` (`set` now false); removing a key that is not set answers the same. 400 unknown name; 409 keys.json unreadable |
+| `GET /api/storage` | none | STORAGE |
+| `POST /api/storage/clear` | `{"what": "camera-lists"}` | 200 STORAGE after clearing. 400 `{"error": "only the camera lists can be cleared"}` for anything else; 409 `{"error": "Switch Cameras off first"}` while the Cameras layer is on |
+| `POST /api/places/download` | `{}` | 202 `{"job": JOB}` (started). 409 `{"error": "The place lists are already being downloaded"}` while a job of this engine runs. (CHANGED while building the engine: when the tool is already running by hand, the engine cannot see that before starting it, so the POST answers 202 and the job fails at once with the tool's own sentence, "FAILED: the tool is already running (another window?); let it finish, then try again".) 409 `{"error": "Nothing is downloaded with --source none"}` |
+| `GET /api/places/download` | none | `{"job": JOB \| null}`: the running job, or the last one of this engine's life, or null |
+| `POST /api/open` | `{"folder": "data"}` | NEW FORM: the engine opens the data folder in Windows' Explorer (`os.startfile` on that one fixed folder; never a path from the page); 204, 500 if it could not |
+| `POST /api/open` | `{"link": "windy-keys" \| "openwaters-token" \| "project"}` | NEW FORM: the engine opens that fixed address in the PC's browser: `https://api.windy.com/keys`, `https://openwaters.io/ais/`, `PROJECT_URL`; 204; 400 for another id. The 400 for a wrong body now names the five forms |
+
+```
+KEYROW  = {"name": "windy_webcams", "label": "Windy webcams key", "set": true, "ends": "a1b2" | null,
+           "used": true, "testable": true, "test": TEST | null}
+TEST    = {"result": "accepted" | "refused" | "no answer", "said": "Windy accepted this key.",
+           "at": 1764600000.0}
+STORAGE = {"folder": "%LOCALAPPDATA%\\MAATS" | "the folder named by MAATS_HOME",
+           "parts": [PART, ...], "memory_only": ["news", "windy squares", "photos", "market figures"]}
+PART    = {"id": "camera-lists", "label": "Camera lists", "bytes": 7130000, "files": 26,
+           "clear": true, "note": "Fetched again, at most once a day, when Cameras is on."}
+JOB     = {"state": "running" | "done" | "failed", "step": 3, "of": 10,
+           "line": "GeoNames cities1000.zip: 10.6 MB", "gaps": false,
+           "started": 1764600000.0, "ended": 1764600300.0 | null, "restart": false}
+```
+
+- `ends`: the last four characters, only when the key is 20 characters or
+  longer, else null; null when not set. Nothing else of a key is ever in an
+  answer. `used` is false and `testable` false for `windy_map_forecast`.
+  `test` is the last test of that name in this engine's life (memory only,
+  never written), or null.
+- STORAGE `parts`, in this order, each counted fresh at every answer (in a
+  thread, not on the engine's loop; links and junctions are read for their
+  sizes only and never cleared through): `packs` "Map packs, fonts and
+  symbols" (`packs/`; note "Delete a pack by hand in the folder, with the
+  app closed."), `places` "Place lists" (`places/`, with `"waiting": true`
+  when `places-new.sqlite` is there), `camera-lists` "Camera lists" (the
+  `*.json` files directly in `cameras/`; the only one with `clear` true),
+  `market-history` "Market chart history" (`markets/history/`; note "Kept
+  so the charts open without asking again. Part of the dollar index's past
+  cannot be fetched again."), `tools` "Map tool (pmtiles.exe)" (`bin/`). A
+  part whose folder is missing is there with 0 bytes and 0 files.
+- **Clearing the camera lists** removes only the regular files
+  `cameras/*.json` and `cameras/*.json.tmp` directly in that folder, never a
+  folder, never through a link or junction, never anything else. (ADDED
+  while building the engine: when `cameras/` is itself a link or junction,
+  nothing is cleared. The camera store also forgets the lists it holds in
+  memory, so each list really is fetched again when Cameras is next on; a
+  source that failed lately still waits out its pause first.)
+- JOB `step` and `of` come from the tool's progress lines (below); `line`
+  is the tool's last plain line with the data folder's full path replaced
+  by `%LOCALAPPDATA%\MAATS` or "the MAATS_HOME folder", cut to 200
+  characters, and redacted; `gaps` is true for "SUCCESS, with gaps";
+  `restart` is true when the job is done (the new lists are used from the
+  next start).
+
+### The engine
+
+- **`engine/keys.py`.** A fixed table `KNOWN` of the three names (name,
+  label, used, testable). `Keys.set(name, value)`, `Keys.remove(name)`
+  (the value moves to a "retired" list) and `Keys.watch(value)` (a value
+  that was only tested). `redact` blanks every key held, retired or
+  watched, until the app closes; `KeyGuard` keeps working on the same
+  object, so it sees them at once. **A value received by a key route is
+  watched before it is sent to a service or saved.** (CHANGED after review.
+  It used to be watched before anything else, whatever it was: then a plain
+  word sent by mistake, to an unknown name, refused for its shape or for
+  coming too soon, was blanked out of every later answer, and a value that
+  happened to be a piece of the engine's own JSON, such as `{"version":`,
+  broke every later answer. Now only a value that passed the name, shape
+  and 30-second checks is watched, just before it goes to a service or into
+  keys.json; a value refused before that goes nowhere, is never repeated
+  and needs no blanking. At most 32 watched values and 32 retired keys are
+  remembered, the oldest forgotten first; the keys in use are always
+  blanked.) **What goes to the window is blanked inside its string values,
+  never in the finished JSON text** (ADDED after review): `_text` writes
+  the JSON, and only when a key appears anywhere in it writes it again from
+  a copy whose strings (names of objects included) have every key replaced
+  by "[key hidden]". So a blanked value can never break the JSON or blank
+  one of its names. A key that is all digits is not looked for inside
+  numbers.
+  `save_keys(home, name, value | None)`: reads the current file; when the
+  file exists and cannot be read as one JSON object (unreadable, over
+  64 kB, not JSON, not an object), REFUSES (nothing is written; the route
+  answers 409). Otherwise changes that one name, keeps every other name and
+  value exactly as found (unknown names and values included), writes
+  `keys.json.tmp` (UTF-8, indent 2) and swaps it in with `os.replace`. A
+  missing file is created.
+- **The testers** (in `keys.py`, or a small `engine/keytest.py`), one
+  request each, 10 s at most, no redirect followed, the key only in a
+  header:
+  - Windy webcams: `GET https://api.windy.com/webcams/api/v3/webcams?limit=1`
+    with `x-windy-api-key`. 200 = accepted; 401 or 403 = refused; anything
+    else, a timeout or no connection = no answer.
+  - Open Waters: its OWN short websocket to `wss://ais.openwaters.io/v1/stream`
+    with `Authorization: Bearer <token>` and the User-Agent with the
+    project's address, never the live source's connection (which carries the
+    old token or none). The first frame `{"type": "welcome", ...}` within
+    10 s = accepted; a refused handshake (401, 403) or a close with code
+    1008 = refused; anything else = no answer. Then it hangs up at once. It
+    takes one connection from the Open Waters source's own stream budget
+    (never more than 6 a minute together).
+  - Nothing of a service's answer is passed on: the sentence is the
+    engine's own (table above). Errors are logged as `str()`, never `repr()`
+    (see `_safe` in `openwaters.py`), and through the redaction anyway.
+  - With `--source fake` no service is ever contacted: a made-up tester
+    answers after 0.3 s: a key containing `accept` is accepted, one
+    containing `silent` gets no answer, any other is refused. With
+    `--source none` every test answers "no answer" with the sentence "No
+    service is asked with --source none." Only `--source live` asks the
+    real services. The addresses the testers use are attributes of the
+    Engine (`windy_api`, `openwaters_base`) that only the tests change, to a
+    stand-in on 127.0.0.1.
+- **After a save or a removal.**
+  - `windy_webcams` with `--source live`: the camera store gains
+    `add_source()` and `remove_source()`; a first key adds a
+    `WindyWebcams` (it joins at once when Cameras is on), a new key replaces
+    it, a removal removes it (its cameras leave the map). The page policy
+    (`store.page_policy()`) follows at the next page load. With `fake` or
+    `none` only the file changes; `reload` is true when the key went from
+    not set to set, so that the page's reload can be tested.
+  - `openwaters_token`: `OpenWaters.set_token(token | None)`. With Ships
+    on, the source is stopped and started again (its ships blink out for a
+    moment; its pacing and pauses outlive this, as they outlive a switch off
+    and on). With Ships off the token is used at the next start of the
+    layer. (CHANGED while building the engine: a pause that was for a
+    REFUSED token, 401 or 403, ends when the token changes, because the
+    token it refused is gone; a pause for "slow down" or a broken service
+    stands.)
+- **Order at start** (`Engine.__init__`): the keys are loaded BEFORE the
+  sources are made, the Open Waters token is moved (see "The real feeds",
+  AMENDED), and `make_sources` takes the token from `Keys`
+  (`saved_token()` goes).
+- **`engine/protocol.py`**: `sound` leaves `DEFAULT_SETTINGS`; `chart`
+  stays. **`engine/config.py`**: `sound` leaves `_problem` (so it is an
+  unknown setting); `PRIVATE_KEYS` stays only so that a token the move
+  could not take (keys.json unreadable) is kept in settings.json and still
+  used, and removed from there when the user removes the token.
+- **The place-list job** (`engine/placejob.py`, new). At most one at a
+  time. With `--source live` the engine runs `tools/get_places.py
+  --progress` as a child process: `sys.executable`, the repository folder as
+  its working folder, the engine's own environment (so the same data
+  folder), no console window (`CREATE_NO_WINDOW`), stdout and stderr
+  together, read line by line. `--base-url` is added only from the
+  Engine's attribute `places_base_url`, which only the tests set (to a
+  stand-in on 127.0.0.1; the tool refuses any other host). A line
+  `@progress <done> <total> <words>` sets `step`, `of` and `line`; every
+  other line sets `line`. Exit code 0 = done, anything else = failed. When
+  the engine shuts down, a running tool is ended (the tool's own rules
+  leave nothing half-done in use). With `--source fake`: a made-up job of
+  four steps 0.5 s apart that writes nothing and ends done with the line
+  "Made-up lists: nothing was downloaded." With `--source none`: 409.
+- **`tools/get_places.py`** gains `--progress`: before each file, before
+  Wikidata and before the build it prints `@progress <done> <total>
+  <words>` (total 10 today: 8 files, Wikidata, the build), and nothing else
+  changes.
+
+### The window
+
+- `src/ui/settings.ts` (new): the gear, the sheet, the seven tabs, the key
+  rows, the Data tab's job. Exports `toggleSettings(byKeyboard)`,
+  `openSettings(section?)`, `closeSettings(): boolean` and
+  `settingsEscape(): boolean` (the keyboard-in-panel step of Esc).
+- `src/settingslogic.ts` (new) with `settingslogic.test.ts`: the plain
+  rules, tested without a browser: the news groups and plain names, the
+  filter state's words, `windowsSize`, the key state's words (`Set · ends
+  a1b2`, `Set`, `Not set`, the test time), checking a KEYROW, TEST,
+  STORAGE and JOB from the engine (untrusted: anything else is dropped), and
+  the Data tab's words.
+- `src/api.ts`: `getKeys()`, `saveKey(name, value)`, `testKey(name,
+  value?)`, `removeKey(name)`, `getStorage()`, `clearStorage(what)`,
+  `startPlaces()`, `getPlacesJob()`, `openFolder()`, `openLink(id)`; each
+  sends `X-MAATS-Page: 1`, and a refusal throws `EngineSaid` with the
+  engine's sentence. The existing signatures do not change.
+- `src/net.ts`: a `saveSettingsNow(patch): Promise<Settings>` that saves,
+  publishes the new state, and rejects with the engine's sentence, for the
+  panel's "Saved" or error line. `settings:set` stays as it is for the
+  others.
+- `src/protocol.ts`: `sound` leaves `Settings`; the KEYROW, TEST, STORAGE
+  and JOB types. `window/devserver.mjs` loses `sound` too.
+
+### Tests
+
+- **Engine** (`tests/engine/test_settings_panel.py`, new; every key made
+  up, `MAATS_HOME` a test folder, the services played by a stand-in on
+  127.0.0.1):
+  - each route's answers and errors; the header and Origin rules (no
+    `X-MAATS-Page`, no Origin on a write, a foreign Origin: 403);
+  - a made-up key, once saved, tested, refused, replaced and removed,
+    appears in no answer (routes, `/api/state`, `/api/keys` beyond `ends`),
+    websocket message, status entry, log line (with `KeyGuard` on, and with
+    a refused handshake raising an aiohttp error whose `repr` holds the
+    header), exception text, `settings.json` or any file but `keys.json`;
+  - keys.json: other names kept exactly; a broken file is refused and left
+    untouched byte for byte; a failure while writing leaves the old file
+    whole (`.tmp` then swap);
+  - a refused Open Waters token is not saved and the running source keeps
+    its old token; an accepted one restarts the source with Ships on;
+  - the move of `openwaters_token` from settings.json at start: moved and
+    removed; kept where it is when keys.json is unreadable; a different
+    token already in keys.json wins and the old one is left, unused;
+  - the 30 s rule; `--source fake` testers contact nothing; `--source none`;
+  - storage: sizes, clearing only `cameras/*.json`, 409 with Cameras on, a
+    junction never followed by the clearing;
+  - the place job against the stand-in with `places_base_url`, its
+    progress, its scrubbed lines, one at a time, the fake job, 409 with
+    `none`; the tool's `--progress` lines;
+  - `sound` gone (400 on PUT; an old settings.json still loads); the tests
+    that used `sound` as a harmless setting use `units` instead.
+- **Window** (`tests/window/settings.test.mjs`, new, added to
+  `test:window`; against `--source fake`, made-up keys only, screenshots to
+  `tests/artifacts/settings/`, never with a key box holding text): the gear,
+  `,`, `Ctrl+,` (and from a text box: opens only), Esc in its order (a key
+  box first, then the panel, the ship filter before Settings); the tabs and
+  their wrap; a map style and units from the panel, in step with the
+  toolbar; a news switch and a camera switch taking effect (`news_off`,
+  `cameras_off` in the engine's answer); the Ships tab's words and its
+  button handing over to the ship filter; a key saved, tested (accepted,
+  refused, no answer), replaced and removed, the box empty after every
+  answer, the made-up key nowhere in the page's DOM, its inputs' values or
+  the console afterwards; the reload after a first Windy key, the panel
+  back at Your keys; the Data tab's sizes, the fake download's progress and
+  its end, Clear refused with Cameras on; About's credits button; the
+  layout at 1920 by 1080, 1366 by 768 and 1000 by 700 with the ribbon on
+  and off. `tests/window/harness.mjs` where it needs to know the file.
+
+### Who builds what
+
+| Side | Files |
+|---|---|
+| Engine | `engine/keys.py` (`KNOWN`, `set`, `remove`, `watch`, the retired list, `save_keys`, the testers, or a new `engine/keytest.py` for them), `engine/app.py` (the routes, the header and Origin rule, `_reply` everywhere, keys before sources, the move of the token, the two new `/api/open` forms, the tester and job attributes), `engine/config.py` (`sound` out; `PRIVATE_KEYS` for the move only), `engine/protocol.py` (`sound` out of `DEFAULT_SETTINGS`), `engine/sources/__init__.py` and `engine/sources/openwaters.py` (token from `Keys`, `set_token`, restart, `saved_token` gone), `engine/cameras/store.py` (`add_source`, `remove_source`), `engine/cameras/sources/windy.py` (as needed for that), `engine/storage.py` (new: the parts and the clearing), `engine/placejob.py` (new), `tools/get_places.py` (`--progress`); tests `tests/engine/test_settings_panel.py` (new) and the tests that use `sound` (`conftest.py`, `test_api.py`, `test_safety.py`, `test_news_api.py`, `test_world.py`) |
+| Window | `window/index.html` (`#i-gear`, `#settings-open`, `#settings-panel` and every id above), `window/styles.css`, `src/ui/settings.ts` (new), `src/settingslogic.ts` and its test (new), `src/ui/shortcuts.ts` (`,`, `Ctrl+,`, the Esc chain), `src/ui/mapbar.ts` (the gear's place, if wired there), `src/ui/filters.ts` (`openShipFilter`, closing Settings), `src/ui/creditspanel.ts` (closing Settings), `src/api.ts`, `src/net.ts`, `src/protocol.ts`, `src/ui/index.ts`, `src/main.ts`, `window/devserver.mjs`; tests `tests/window/settings.test.mjs` (new, in `test:window`) and `tests/window/harness.mjs` |
+| Joining the halves | `README.md` (the Settings panel; "edit settings.json" and "create keys.json" replaced by the switch or the key row where one now exists, the hand edit kept as a second way), `docs/KNOWN-ISSUES.md` (what was and was not tried; the units note; the reload; keys.json stays plain text) |
+
+### The engine as built (3 December 2026)
+
+The engine side was built to this section. Where building it showed a gap,
+the engine does the following, and the text above is marked CHANGED or
+ADDED where it stands:
+
+- **Two answers the tables above did not name.** A failure to WRITE
+  keys.json (a full disk, a file in use) answers 500 `{"error": "keys.json
+  could not be written, so nothing was changed."}`, and the old file stays
+  whole. A panel route whose body is not a JSON object sent as
+  `application/json` answers 415 or 400 `{"error": "the body must be a JSON
+  object sent as application/json"}`, through `_reply` like every other
+  answer of these routes. The 403s of the header and Origin rule also go
+  through `_reply`.
+- **The 30 s rule counts from the moment a test starts**, so two presses at
+  once give one test and one 429. A Windy save does not count (it tests
+  nothing). The last test of a name (KEYROW `test`) is forgotten when a
+  new Windy key is saved or a key is removed: it would describe another key.
+- **The Open Waters tester takes the source's stream budget inside its
+  10 s**: if the budget is spent, the test answers "no answer" rather than
+  waiting longer.
+- **`POST /api/open {"folder": "data"}`** creates the data folder first if
+  it does not exist yet. Its errors are logged by their type only, since an
+  error about a folder names its full path.
+- **keys.json as the engine writes it:** UTF-8 without a byte-order mark,
+  indent 2, names in the order they were found, letters outside English
+  kept as they are. A removal of a name that is not in the file writes
+  nothing; a removal with no file creates none.
+- **The place job's own failure lines:** "FAILED: the place-list tool could
+  not be started." and "FAILED: stopped when Planitir - MAATS closed." The
+  scrubbing of a line also replaces the user's own folder
+  (`%USERPROFILE%`), not only the data folder. The size count of a part
+  stops after 200,000 files.
+- **The made-up job** answers `of` 4 from the first answer.
+- **Engine attributes for the tests:** `windy_api`, `openwaters_base`,
+  `places_base_url` (a property that sets the job's `--base-url`) and
+  `open_folder` (what opens the folder; `os.startfile` on Windows).
+- **The token move at start**, as "The real feeds", AMENDED says, plus: a
+  token in settings.json that is not the shape of a key is neither moved
+  nor used (one log line, without it), and is blanked like a key.
+
+### The window as built, and the two halves joined (3 December 2026)
+
+The window side was built to this section, against the engine's real
+routes. Where the text above said nothing, or the window does a little
+more, it does the following:
+
+- **The sheet is solid**, not slightly see-through as the credits panel is:
+  the news list showed through it and made it hard to read.
+- **A news alert banner stands in the free part of the map** while the
+  sheet is open (only its place changes), so that its close button is never
+  under the sheet.
+- **With News or Cameras off**, the source rows keep their switches but
+  hide their state lights, and one line says "News is off: no source is
+  asked until you switch it on." (the same for Cameras), instead of every
+  row saying "off" beside a switch saying on.
+- **GDACS and EIA each get their own "Off at first" line** (the two halves
+  of the combined sentence above).
+- **Enter in a key box does what Save does** ("Test and save" for Open
+  Waters). The page never checks a key's shape itself: it always sends the
+  key and shows the engine's own sentence.
+- **Leaving the Your keys tab also empties the key boxes**, not only
+  closing the panel. After a keyboard user saves or tests, the keyboard
+  stays in that row.
+- **The answer line is green** for "Saved" and accepted, **red** for a
+  refusal or no answer.
+- **Sizes of 1000 or more of one unit are written in the next unit**, as
+  Explorer does ("0.97 MB", never "1000 KB").
+- **A `folder` from the engine that is neither of its two forms** is shown
+  as "the data folder", so that a full path can never appear.
+- **The made-up download ends with its own line**, "Made-up lists: nothing
+  was downloaded.", instead of "Downloaded...".
+- **`api.saveSettingsSaying`** was added beside `api.saveSettings` (which
+  keeps its signature): `saveSettingsNow` in `net.ts` uses it, to show the
+  engine's refusal sentence.
+- **The tabs fit on one line** at 1000, 1366 and 1920 px wide, not two as
+  expected above: the sheet is narrower than the 544 px guessed there
+  (measured 442 px wide at 1000 by 700, 443 at 1366 by 768, 490 at 1920 by
+  1080). They would wrap if they did not fit. Measured heights, ribbon off and on: 1012 and 982 px at 1920 by
+  1080, 707 and 680 at 1366 by 768, 639 and 612 at 1000 by 700.
+- **Joined:** `tests/window/settings.test.mjs` had a stand-in for the
+  panel's routes while the engine half did not exist yet; it is gone, and
+  the test fails if the engine does not answer them itself (see "Tests").
+  No route, shape or sentence of the engine had to change to fit the
+  window, nor the reverse.
+
+### Found in review and fixed (3 December 2026)
+
+Two reviews of the joined panel found the following; each is fixed, with a
+test, and marked CHANGED or ADDED where it stands above:
+
+- **A settings.json that cannot be written never stops the app.** It used
+  to: the token move at start rewrites settings.json, and a read-only file,
+  or one held for a moment by antivirus or a sync tool, stopped the engine
+  before the window opened, at every start. Now `Settings.drop_private`
+  answers False and changes nothing when it cannot write; the token is
+  still copied to keys.json and used, the copy in settings.json stays
+  (unused, blanked) and is taken out at a later start. `Settings.merge`
+  puts its values back when the save fails, and `PUT /api/settings`
+  answers 500 with the sentence of the table. A failed save leaves no
+  `settings.json.tmp` behind. Removing the Open Waters token takes the copy
+  out of settings.json FIRST, and when it cannot, removes nothing (500):
+  the copy would otherwise move back into keys.json at the next start.
+- **The redaction** blanks keys inside the values of a message, never in
+  its JSON text, and remembers only values that reached a service or
+  keys.json, at most 32 of them (see "The engine", `engine/keys.py`).
+- **"Test, then Test and save" of the same Open Waters token** is no longer
+  refused for 30 s. The engine remembers, in memory only, a salted SHA-256
+  of the token the Test button last had accepted, for 30 s; a save of that
+  very token within them is saved at once with that test, without asking
+  Open Waters again, and the memory is used once. Any other token still
+  waits its 30 s (429). The page's side is "The 30-second wait, in the
+  page", above.
+- **A place-list download can no longer stay "running" for good.** A line
+  of the tool longer than the reader takes (64 kB), or any other failure
+  reading its output, ends the tool and the job with "FAILED: the
+  place-list tool stopped."; a new download can then be started.
+- **The Open Waters tester** treats a "welcome" whose role is "anonymous"
+  as refused (a token is never let in as a visitor without one), and its
+  refusal sentence says that too many connections give the same answer.
+- **Not changed:** two engine timing tests (`test_placedb.py`'s lookup and
+  `test_search.py`'s index of 17,000) and the window's filter speed test
+  can fail while the PC is busy and pass when run alone; nothing in the
+  Settings work touches them.
+
 ## Keys
 
 `<data folder>/keys.json` is written by the user, by hand, and only read:
@@ -4437,6 +5209,33 @@ passes through `Keys.redact` (which also finds a key in the form JSON writes
 it, with a backslash before a quote or a backslash), and `run.py` puts the
 same guard on the log handlers. No real key is in the repository (the tests use a made-up one);
 `keys.json` is git-ignored.
+
+AMENDED, on purpose (3 December 2026, "Settings panel"): keys.json is no
+longer only written by hand and only read.
+
+- **The engine writes it too**, only when the user saves or removes a key
+  in the Settings panel: it reads the file first, changes that one name,
+  keeps every other name and value exactly as found, writes `keys.json.tmp`
+  and swaps it in. It NEVER writes over a file it could not read (the
+  change is refused and the file left as it is). A hand-written file still
+  works as before.
+- **The page can send a key; nothing sends one back.** Keys come in only
+  through the write-only routes of "Settings panel" (`PUT`, `POST .../test`,
+  `DELETE /api/keys/<name>`), which need the cookie, the header
+  `X-MAATS-Page: 1` and the engine's own `Origin`. Answers say only whether
+  a key is set and, for a key of 20 characters or more, its last four
+  characters; never more, in no answer, message, status entry, error text,
+  log line or file other than keys.json.
+- **Names:** `windy_webcams`, `openwaters_token` (moved here from
+  settings.json, see "The real feeds", AMENDED) and `windy_map_forecast`
+  (still not used: listed as "not used yet", it cannot be entered from the
+  page and can be removed).
+- **Each key goes only to its own service, in a header:** the Windy key in
+  `x-windy-api-key` to `api.windy.com`, the Open Waters token in
+  `Authorization: Bearer` to `ais.openwaters.io`; never in an address.
+- **The redaction knows a key the moment it arrives**, before anything else
+  is done with it, also a key that is only tested or is refused; a removed
+  key stays redacted until the app closes.
 
 ## The page's policy
 
@@ -4533,6 +5332,21 @@ second. So Planitir - MAATS never has the whole world:
   one. A user who has one adds `"openwaters_token": "..."` to `settings.json`
   by hand; the engine sends it as a Bearer header, keeps it when it saves the
   settings, never sends it to the window and offers no API to set it.
+
+  AMENDED, on purpose (3 December 2026, "Settings panel"): the token now
+  lives in keys.json as `openwaters_token` and is entered in Settings, Your
+  keys. It is tested with Open Waters before it is saved, and a token Open
+  Waters refuses (or that could not be checked) is NEVER saved, so a wrong
+  token cannot stop the ships. Saving or removing it with Ships on restarts
+  this source with the new token or none. It is in the redaction like every
+  key. **The move:** at start, before the sources are made, a token found
+  in settings.json is copied into keys.json when keys.json has none, and
+  then taken out of settings.json. When keys.json already holds one, that
+  one is used; the settings.json copy is taken out only if it is the same,
+  else left there unused (one log line, without the token). When keys.json
+  cannot be read, nothing is moved and the token is used from settings.json
+  as before. Writing the token into settings.json by hand still works (it is
+  moved at the next start).
 
 **Ships around Finland: `digitraffic` (meri.digitraffic.fi).** About 900
 ships, always the whole feed whatever the view: one snapshot over HTTP (never
@@ -4632,6 +5446,16 @@ interface says that no map is installed.
   cameras in view. It measures the frame times with the ticker moving,
   standing still and off, and prints them. Its screenshots go to
   `tests/artifacts/markets/`.
+  `settings.test.mjs` runs against the engine's own Settings routes (keys,
+  storage, the place-list job) with made-up keys only, in a scratch data
+  folder of its own (a copy of the test map pack, deleted afterwards, so
+  that the keys.json and settings.json it makes land nowhere else). It
+  fails at once if the engine does not answer `GET /api/keys`. One thing
+  only is answered inside the test: `POST /api/open` with `{"folder": ...}`
+  or `{"link": ...}`, because the engine would otherwise open Explorer or
+  a browser tab on the PC; the body the page sent is checked there. Its
+  screenshots go to `tests/artifacts/settings/` and never show a key box
+  with text in it.
 - The real feeds themselves are checked by hand (`npm run live-window`, or a
   throwaway script): pictures of real positions stay in `tests/artifacts/`.
 

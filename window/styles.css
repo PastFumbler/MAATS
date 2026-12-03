@@ -1460,6 +1460,216 @@ kbd {
   font-size: 0.92rem;
 }
 
+/* ---------- the Settings panel (ui/settings.ts) ---------- */
+
+/* The gear: the last thing in the right toolbar, under "4 more later" (which
+   keeps margin-top: auto, so the gear sits at the very foot). */
+#settings-open { margin-top: 0.15rem; }
+#settings-open .icon { width: 1.6rem; height: 1.6rem; }
+#settings-open[aria-expanded="true"] { color: var(--text); background: var(--panel-raised); }
+#settings-open[aria-expanded="true"]::before {
+  content: ""; position: absolute; top: 0.35rem; bottom: 0.35rem; right: 0; width: 3px;
+  background: var(--accent); box-shadow: 0 0 0.7rem rgba(255, 184, 77, 0.55);
+}
+#settings-open[aria-expanded="true"] > .icon { color: var(--accent); }
+@media (max-height: 640px) {
+  #settings-open .icon { width: 1.45rem; height: 1.45rem; }
+}
+
+/* The sheet: over the right of the map (and the details panel, which carries on
+   underneath), from under the top strip to the ribbon or the bottom strip. The
+   look of the credits panel. Its header and tabs stay put; the tab in front scrolls. */
+#settings-panel {
+  position: fixed; right: var(--bar); top: var(--strip-top); bottom: calc(var(--strip-bottom) + var(--ribbon)); z-index: 17;
+  display: flex; flex-direction: column;
+  width: min(34rem, calc(100vw - 2 * var(--bar) - 1rem));
+  /* Solid: the docked panel's words would show through a glassy sheet. */
+  background: var(--panel);
+  border: 1px solid var(--line-lit); border-top-color: var(--accent); border-right: 0; border-bottom: 0;
+  box-shadow: -0.4rem 0.2rem 1.6rem rgba(0, 0, 0, 0.6);
+  font-size: 0.92rem;
+}
+#settings-panel > header {
+  flex: none; display: flex; align-items: center; gap: 0.55rem;
+  padding: 0.4rem 0.5rem 0.4rem 0.9rem; border-bottom: 1px solid var(--line);
+}
+#settings-panel > header .icon { width: 1.15rem; height: 1.15rem; color: var(--accent); }
+#settings-title { flex: 1; min-width: 0; color: var(--text); }
+#settings-close {
+  display: grid; place-items: center; width: 1.9rem; height: 1.9rem;
+  border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
+}
+#settings-close:hover { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
+#settings-close .icon { width: 1.15rem; height: 1.15rem; color: inherit; }
+
+/* The tabs wrap onto a second line when they do not fit: never sideways, never a word cut. */
+#settings-tabs { flex: none; display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+#settings-tabs [role="tab"] {
+  flex: 1 1 auto; padding: 0.45rem 0.6rem 0.4rem;
+  border: 0; border-bottom: 2px solid transparent; background: none; color: var(--dim);
+  font-size: 0.88rem; white-space: nowrap; cursor: pointer;
+}
+#settings-tabs [role="tab"]:hover { background: var(--panel-hover); color: var(--text); }
+#settings-tabs [role="tab"][aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); }
+
+.settings-section {
+  flex: 1; min-height: 0; overflow-y: auto; padding: 0.2rem 0.9rem 1.1rem;
+  scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin;
+  line-height: 1.4;
+}
+.settings-head {
+  margin-top: 0.85rem; padding-bottom: 0.22rem; border-bottom: 1px solid var(--line);
+  font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; color: var(--accent);
+}
+.settings-section h4 { margin: 0; font: inherit; font-weight: 500; color: var(--text); }
+.settings-section > p, .settings-section > button, .settings-section > div { margin-top: 0.5rem; }
+.settings-note, .setting-note { font-size: 0.85rem; line-height: 1.4; color: var(--dim); }
+.settings-note.is-lit { color: var(--accent); }
+.settings-section code, #settings-folder[data-path="true"] {
+  font-family: Consolas, "Cascadia Mono", monospace; font-size: 0.85em; color: var(--text);
+  overflow-wrap: anywhere; -webkit-user-select: text; user-select: text;
+}
+/* What a change said: "Saved" for two seconds, or the engine's own sentence. */
+.setting-said, .key-said { font-size: 0.85rem; line-height: 1.35; color: var(--up); }
+.setting-said:empty, .key-said:empty { display: none; }
+.setting-said.is-refused, .key-said.is-refused, #settings-places-line.is-refused { color: var(--alarm); }
+
+/* A plain button of the panel, and one that reads as a link (it asks the engine to open the browser). */
+.settings-button {
+  display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.25rem 0.7rem;
+  border: 1px solid var(--line-lit); border-radius: 2px; background: var(--panel-raised); color: var(--text);
+  cursor: pointer; white-space: nowrap;
+  transition: background-color 120ms, border-color 120ms;
+}
+.settings-button .icon { width: 0.95rem; height: 0.95rem; }
+.settings-button:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--accent); }
+.settings-button:disabled { border-color: var(--line); background: none; color: var(--faint); cursor: default; }
+.settings-buttons { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.link-button {
+  display: inline-flex; align-items: center; gap: 0.35rem; padding: 0;
+  border: 0; background: none; color: var(--focus); cursor: pointer; text-align: left;
+  text-decoration: underline; text-decoration-color: var(--line-lit); text-underline-offset: 0.2em;
+}
+.link-button:hover { text-decoration-color: var(--focus); }
+.link-button .icon { width: 0.95rem; height: 0.95rem; }
+
+/* Display: the map styles (the toolbar's swatches) and the units. */
+#settings-style, #settings-units { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.55rem; }
+#settings-style button {
+  display: grid; justify-items: center; gap: 0.15rem; min-width: 5.6rem; padding: 0.4rem 0.5rem 0.3rem;
+  border: 1px solid var(--line); border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
+}
+#settings-style button .swatch { margin: 0; }
+#settings-units button {
+  padding: 0.3rem 0.7rem; border: 1px solid var(--line); border-radius: 2px; background: none; color: var(--dim);
+  cursor: pointer; white-space: nowrap;
+}
+#settings-style button:hover:not(:disabled), #settings-units button:hover { background: var(--panel-hover); color: var(--text); }
+#settings-style button[aria-checked="true"], #settings-units button[aria-checked="true"] {
+  border-color: var(--accent); background: var(--panel-raised); color: var(--text);
+}
+#settings-style button[aria-checked="true"] .swatch { border-color: var(--accent); }
+#settings-style button[aria-checked="true"] .swatch .icon { visibility: visible; }
+#settings-style button:disabled { color: var(--faint); cursor: default; }
+#settings-style button:disabled .swatch { opacity: 0.35; }
+
+/* Rows: a name, a switch on the right; notes and what was said under them. */
+.settings-rows { list-style: none; }
+.setting-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0.15rem 0.7rem;
+  padding: 0.42rem 0; border-bottom: 1px solid rgba(26, 40, 56, 0.6);
+}
+.setting-row > :not(.setting-switch, .part-size, .part-clear, .source-row-head, .setting-name) { grid-column: 1 / -1; }
+.setting-name { min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+.source-row-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.7rem; min-width: 0; grid-column: 1 / 3; }
+.setting-light { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--dim); white-space: nowrap; }
+.setting-light .icon { width: 0.95rem; height: 0.95rem; }
+.setting-facts { font-size: 0.85rem; }
+/* With the layer off every source rests: the lights say nothing then (a note above the list says why). */
+#settings-news-list[data-layer="off"] .setting-light, #settings-camera-list[data-layer="off"] .setting-light { display: none; }
+#settings-folder { color: var(--text); }
+.source-row[data-state="live"] .setting-light .icon { color: var(--accent); }
+.source-row[data-state="error"] .setting-light { color: var(--alarm); }
+.source-row[data-state="connecting"] .setting-light .icon { animation: turn 2.4s linear infinite; }
+.settings-group h4 { margin-top: 0.7rem; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim); font-weight: 400; }
+.group-note { margin-top: 0.35rem; }
+.setting-own-key { justify-self: start; font-size: 0.85rem; }
+
+/* A switch: a small track with its knob, and "On" or "Off" beside it. */
+.setting-switch {
+  grid-column: 3; display: inline-flex; align-items: center; gap: 0.4rem; min-width: 4.4rem; padding: 0.15rem 0.45rem;
+  border: 1px solid var(--line); border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
+  font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em;
+}
+.setting-switch:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--line-lit); }
+.setting-switch:disabled { cursor: progress; opacity: 0.75; }
+.switch-track {
+  position: relative; flex: none; width: 1.75rem; height: 0.95rem;
+  border: 1px solid var(--line-lit); border-radius: 0.5rem; background: var(--ink);
+}
+.switch-track::after {
+  content: ""; position: absolute; top: 0.12rem; left: 0.13rem; width: 0.58rem; height: 0.58rem;
+  border-radius: 50%; background: var(--dim); transition: transform 120ms, background-color 120ms;
+}
+.setting-switch[aria-checked="true"] { border-color: rgba(255, 184, 77, 0.6); color: var(--text); }
+.setting-switch[aria-checked="true"] .switch-track { border-color: var(--accent); background: rgba(255, 184, 77, 0.22); }
+.setting-switch[aria-checked="true"] .switch-track::after { transform: translateX(0.78rem); background: var(--accent); }
+
+/* Ships. */
+#settings-filter-state { color: var(--text); }
+
+/* Your keys: one row per key. The buttons stand under the box, at every width. */
+#settings-key-list { list-style: none; margin-top: 0.3rem; }
+.key-row { display: grid; gap: 0.4rem; padding: 0.75rem 0 0.85rem; border-bottom: 1px solid var(--line); }
+.key-row h4 { font-size: 1rem; }
+.key-adds { color: var(--dim); }
+.key-get { justify-self: start; font-size: 0.9rem; }
+.key-state { color: var(--dim); }
+.key-state[data-set="true"] { color: var(--text); }
+/* The countdown of the 30-second wait between two tests. */
+.key-wait { font-size: 0.85rem; line-height: 1.35; color: var(--dim); }
+.key-wait:empty { display: none; }
+.key-entry { display: flex; gap: 0.35rem; }
+.key-input {
+  flex: 1; min-width: 0; padding: 0.3rem 0.5rem;
+  border: 1px solid var(--line-lit); border-radius: 2px; background: var(--ink); color: var(--text);
+  font: inherit; letter-spacing: 0.02em;
+  -webkit-user-select: text; user-select: text;
+}
+.key-input::placeholder { color: var(--faint); letter-spacing: 0; }
+.key-input:read-only { color: var(--dim); }
+.key-buttons { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.key-save:not(:disabled) { border-color: var(--accent); }
+.key-confirm {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; padding: 0.45rem 0.6rem;
+  border-left: 2px solid var(--alarm); background: var(--panel-raised); color: var(--text);
+}
+.key-confirm > span { flex: 1 1 14rem; }
+.key-remove-yes:not(:disabled) { border-color: var(--alarm); }
+
+/* Data. */
+.settings-lines { list-style: none; margin-top: 0.4rem; color: var(--text); overflow-wrap: anywhere; }
+.settings-lines li + li { margin-top: 0.2rem; }
+#settings-places > * + * { margin-top: 0.45rem; }
+#settings-places-state { color: var(--text); }
+#settings-places-progress { display: block; width: 100%; height: 0.55rem; accent-color: var(--accent); }
+#settings-places-line { font-size: 0.85rem; color: var(--dim); overflow-wrap: anywhere; }
+#settings-places-line:empty { display: none; }
+.settings-folder { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; }
+.part-size { grid-column: 2; color: var(--dim); white-space: nowrap; font-size: 0.88rem; }
+.part-clear { grid-column: 3; }
+
+/* About. */
+#settings-version { margin-top: 0.85rem; font-size: 1.05rem; color: var(--text); }
+
+/* While the sheet is open, a news alert banner stands in the part of the map the sheet leaves free
+   (settings.ts sets --settings-cover, how much of the map the sheet covers), so that its words and
+   its close button are never under the sheet. */
+:root:has(#settings-panel:not([hidden])) #alerts {
+  justify-self: start; margin-left: 1rem;
+  width: min(36rem, calc(100% - 2rem - var(--settings-cover, 0px)));
+}
+
 /* With less motion asked for nothing flashes: for those three seconds the banner stands with a thicker, steady edge. */
 @media (prefers-reduced-motion: reduce) {
   #alerts[data-flash="true"] {

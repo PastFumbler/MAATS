@@ -124,10 +124,12 @@ export interface Pack {
 }
 
 export interface Settings {
+  /** `chart` is kept for sea charts later; nothing reads it and the Settings panel does not show it. */
   map_style: "ops" | "dark" | "light" | "neon"; chart: string; units: "metric" | "nautical" | "imperial";
-  sound: boolean;
   /** Camera source ids: opt-in sources switched on, and default sources switched off. */
   cameras_on?: string[]; cameras_off?: string[];
+  /** News source ids switched off (docs/ARCHITECTURE.md, "News"; the Settings panel's News tab). */
+  news_off?: string[];
   /**
    * Flash a banner when serious news arrives (docs/ARCHITECTURE.md, "Alerts").
    * Default true: an engine that does not send it yet means "on".
@@ -404,6 +406,55 @@ export interface MarketHistory {
   credit: string; credit_link: string | null;
   source: string; source_id: string;
 }
+
+// ---------------------------------------------------------------- settings panel
+// See docs/ARCHITECTURE.md, "Settings panel". Untrusted: check with settingslogic.ts.
+// No answer ever carries a key: at most its last four characters (`ends`).
+
+/** The three key names the engine knows, in the panel's order. */
+export const KEY_NAMES = ["windy_webcams", "openwaters_token", "windy_map_forecast"] as const;
+export type KeyName = typeof KEY_NAMES[number];
+
+/** The last test of a key in this engine's life (memory only). `at`: Unix seconds. */
+export interface KeyTest { result: "accepted" | "refused" | "no answer"; said: string; at: number; }
+
+/** One row of GET /api/keys. `ends`: the last four characters, only for a key of 20 characters or more. */
+export interface KeyRow {
+  name: KeyName; label: string; set: boolean; ends: string | null;
+  used: boolean; testable: boolean; test: KeyTest | null;
+}
+
+/** Answer of PUT /api/keys/<name>, POST /api/keys/<name>/test and DELETE /api/keys/<name>. */
+export interface KeyAnswer {
+  key: KeyRow; said: string;
+  /** PUT only: whether it was saved (an Open Waters token refused by Open Waters is not). */
+  saved: boolean | null;
+  test: KeyTest | null;
+  /** PUT of a first Windy webcams key: the page reloads once to let Windy's pictures in. */
+  reload: boolean;
+}
+
+/** One part of the data folder (GET /api/storage). */
+export interface StoragePart {
+  id: string; label: string; bytes: number; files: number; clear: boolean; note: string | null;
+  /** `places` only: a newer download waits to be moved in at the next start. */
+  waiting: boolean;
+}
+
+export interface Storage {
+  /** Never a full path: "%LOCALAPPDATA%\MAATS" or "the folder named by MAATS_HOME". */
+  folder: string;
+  parts: StoragePart[];
+}
+
+/** A place-list download run by the engine (GET and POST /api/places/download). */
+export interface PlacesJob {
+  state: "running" | "done" | "failed"; step: number; of: number; line: string; gaps: boolean;
+  started: number; ended: number | null; restart: boolean;
+}
+
+/** The fixed addresses the engine opens in the PC's browser (POST /api/open {"link": id}). */
+export type LinkId = "windy-keys" | "openwaters-token" | "project";
 
 export type FromEngine =
   | { t: "hello"; v: number; now: number }

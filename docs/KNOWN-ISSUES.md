@@ -440,8 +440,9 @@ Decided (change them if you disagree; where it is one line, the line is named):
   warning, under 50 % severe (`WARNING_SHARE`, `SEVERE_SHARE` in
   `engine/news/sources/portwatch.py`). "A year ago" is 364 days back, so
   that weekdays match.
-- **The setting `news_off` exists; no switch for it does.** It is edited by
-  hand in `settings.json` until a sources panel is built.
+- **Settled (3 December 2026): the setting `news_off` now has switches.**
+  The News tab of the Settings panel has one per source; the hand edit in
+  `settings.json` still works.
 - **Tags come from word lists** (`engine/news/topics.py`). They were tuned
   against one day of real headlines, which were not kept.
 
@@ -2161,6 +2162,179 @@ so this does not prove which of the two saves carried it; the window test
 
 **Not verified:** a screen reader; a real class B boat sending message 27
 (none was singled out live); the real window with the real feeds.
+
+## Settings panel: the two halves together (3 December 2026)
+
+The gear at the foot of the right toolbar (or **,** or **Ctrl+,**) opens
+Settings: Display, Ships, News, Cameras, Your keys, Data, About. The engine
+half and the window half were built at the same time and then joined; the
+window test of the panel no longer has a stand-in of its own and runs
+against the engine's real answers. Nothing in either half had to change to
+fit the other.
+
+**Every test command passes on the final code:** 1,407 engine tests (42 of
+them new, for the panel), 205 window unit tests, the type check, the build,
+and 154 window tests (9 new for the panel). No flaky test failed this time.
+
+**Tried live once, in headless Edge** (the real feeds, a scratch data
+folder, made-up keys only, about 5 minutes; at 1920 by 1080 and 1366 by
+768):
+
+- The gear, **,** and **Ctrl+,** open and close the panel at both sizes.
+- **Display:** Neon chosen in the panel is saved and the toolbar follows.
+  The units change the live weather readout (7.6 °C and 6 km/h; 3 kn
+  nautical; 45.7 °F and 4 mph imperial).
+- **News:** gCaptain switched off: its 12 headlines left the engine's list
+  and the page at once; switched on again.
+- **Cameras:** ALERTCalifornia (1,263 cameras) switched off and on; the
+  engine reported it off in between.
+- **Keys, against the real services, one request each:** a made-up Windy
+  key on Test: "Windy refused this key. A key made in the last few minutes
+  may not work yet." A made-up Open Waters token on Test and save: "Not
+  saved: Open Waters refused this token. Ships carry on as before." Nothing
+  was saved, and the ships kept flowing (10,120 before, 10,622 twelve
+  seconds later, Open Waters still live).
+- A made-up Windy key saved: the window reloaded once, Settings came back at
+  Your keys with "Set · ends m3p8", the box was empty, the page's policy
+  let Windy's picture hosts in, and the Windy camera source existed. Remove
+  took the key and the source away. A made-up entry of another name in
+  keys.json was kept exactly through both changes.
+- **No made-up key anywhere:** not in any of 205 answers of the engine, 635
+  websocket messages, the engine's log, the page (its text, its boxes, its
+  storage), the console, or any file of the data folder.
+- **Data:** every size the panel showed matched the scratch folder to the
+  byte (map packs 31.3 MB in 1,034 files, camera lists 6.55 MB in 21 files,
+  the map tool 56.2 MB). Clear emptied the camera lists. The download ran
+  against a stand-in on this PC with made-up lists, 10 steps with its
+  progress bar, and ended "Downloaded. Close Planitir - MAATS and start it
+  again to use the new lists." The data folder was named, never shown as a
+  path. Open folder and Project page reached the engine, which had been
+  told to note them instead of opening anything.
+- No page-policy violation, no console error, nothing the page asked for
+  outside this PC.
+
+**The real application window**, opened once from the build copy with
+made-up data, a scratch data folder and made-up keys (31 seconds, 1584 by
+861): no page-policy violation. Settings opened with the gear, **,** and
+**Ctrl+,**; Neon and the units were saved from it; a made-up Open Waters
+token was refused and not saved; a made-up Windy key made the real window
+reload once and come back at Your keys with "Set · ends r4w1"; Test and
+Remove worked; the made-up download ran. Ships, planes, the ship filter
+(class B: "Filtered: 288 of 3,000 ships"), a destination click, a camera,
+the weather readout, news and an alert banner, the search, the markets
+ribbon, a chart, the credits panel (which Settings closes) and Neon by the
+key 4 all still worked. The page reported two errors, both harmless: one
+"Failed to fetch" of the state while the page reloaded, and the one "name
+not resolved" earlier openings also reported (from the made-up test data).
+
+**Decisions taken while joining:**
+
+- The window test of the panel keeps answering `POST /api/open` for the
+  data folder and the three links itself, because the engine would open a
+  real Explorer window or browser tab. The engine's own handling of them is
+  covered by the engine tests.
+- A Windy key is saved with the Cameras layer off in the live trial, so
+  that a made-up key was never sent to Windy more than the one Test.
+
+**Limits:**
+
+- **keys.json is plain text on this PC**, as before. Anyone who can open
+  your Windows account can read it.
+- **The units change only the weather readout.** Speeds of ships and
+  planes are always in knots; the panel says so.
+- **The first Windy key reloads the window**: the tracking stops and the
+  details panel closes. The layers stay on, and (since the review) the map
+  comes back where it was. Replacing or removing a key never reloads.
+- **A plain word saved or tested as a key is blanked everywhere.** The
+  engine hides every key value from everything it sends. A word of 8 or
+  more letters with no spaces (say "accepted" or "settings") that is saved
+  as a key, or sent to Windy or Open Waters by Test or "Test and save", is
+  blanked out of the engine's answers until the app closes, and parts of
+  the page that show that word could stop working until then. Since the
+  review it can no longer break the engine's answers as a whole, and a word
+  refused before it reached a service (an unknown key name, a key of the
+  wrong shape, a test too soon) is not blanked at all. Real keys are long
+  random text.
+- **Just after a download the Data tab says both "Not downloaded" and
+  "Downloaded. Close Planitir - MAATS and start it again"**, when there
+  were no lists before: the new file is used from the next start, and the
+  first line describes what is in use now. True, but it reads oddly.
+- **The download button and a run of the tool by hand:** if the tool is
+  already running by hand, the button's job fails at once with the tool's
+  own sentence ("FAILED: the tool is already running ...").
+- **The Display tab is mostly empty** on a large screen.
+
+**Not verified:**
+
+- A real key that Windy or Open Waters accepts (for the owner to try).
+- Whether Open Waters refused the made-up token at the handshake or by
+  closing the connection; both count as refused.
+- The real place-list download from the internet through the button.
+- Open folder really opening Explorer, and the "Get a free key", "Make one
+  at openwaters.io" and "Project page" buttons really opening the browser:
+  they were only seen to reach the engine.
+- The real window with the real feeds; a screen reader.
+
+### Settings panel: found in review and fixed (3 December 2026)
+
+Two reviews of the finished panel (one of the code, one trying it as you
+would) found the following. Each is fixed, with a test:
+
+- **The app no longer fails to start when settings.json cannot be
+  written** (read-only, or held for a moment by antivirus or a sync tool)
+  while it moves the Open Waters token to keys.json. Before, it failed at
+  every start until the file was fixed by hand. Now the token is copied and
+  used, the old copy stays in settings.json unused, and it is taken out at
+  a later start. A setting that cannot be saved now says so in plain words
+  and is not half-changed. Removing the token when settings.json cannot be
+  changed is refused, because the copy would bring it back at the next
+  start.
+- **A key, or a word tested as one, can no longer break the engine's
+  answers.** Keys are now blanked inside the words the engine sends, never
+  in the structure around them, and only values that really reached a
+  service or keys.json are remembered for blanking (at most 32).
+- **"Test", then "Test and save" of the same Open Waters token** now saves
+  at once instead of "Tested a moment ago". During the 30-second wait
+  "Test and save" waits too, with a countdown under the buttons, so a
+  pasted token is no longer emptied by a refusal the panel knew was coming.
+- **The map stays where it was** over the reload after the first Windy key.
+- **Opening Settings closes a market chart**, which used to lie over the
+  panel's left edge.
+- **A place-list download can no longer stay "running" for good** if the
+  tool prints something the engine cannot read; it ends as failed and can
+  be started again.
+- **"Open Waters refused this token" now adds** that too many open
+  connections give the same answer (another copy of the app running), so a
+  right token is not wrongly thought bad.
+- **Two older routes** (switching layers, saving a setting) now answer
+  through the key blanking too, and cut a long name they repeat.
+- The tabs fit on one line at every size tried, down to 1000 by 700 (the
+  design had expected two lines).
+
+**Tests on the final code:** 1,416 engine tests (9 new): twice, 1,414
+and then 1,415 passed; the ones that failed were timing tests (a place
+lookup took 13 ms where 5 are allowed, and the search index once), which
+passed when run alone (the lookup in 2.5 ms) and have nothing to do with
+Settings; the PC was busy with other programs. The type check, 207 window
+unit tests (2 new), the build, and all 155 window tests (1 new; the
+filter speed test passed this time) passed.
+
+**Tried live once, in headless Edge** (the real services, a scratch data
+folder, made-up keys, every layer off): a made-up Windy key on Test was
+refused cleanly ("Windy refused this key ..."), and a made-up Open Waters
+token on Test and save was refused and not saved, with the new sentence;
+one request each. The countdown showed and "Test and save" waited. No
+made-up key in the page, its storage, the engine's 8 answers or its log;
+no page-policy violation; the page asked nothing outside this PC.
+**The real window**, opened once from the build copy with made-up data
+and a made-up token (9 seconds): the token's Test was accepted with "To
+save this token, paste it again ...", opening Settings closed a market
+chart, and there was no page-policy violation.
+
+**Not verified:** a real key that Windy or Open Waters accepts; whether
+Open Waters really ever sends an "anonymous" welcome to a token (it is
+documented not to); the map staying put over the reload in the real
+window (checked in headless Edge only).
 
 ## Behaviour
 

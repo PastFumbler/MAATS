@@ -16,6 +16,10 @@ UNITS = ("metric", "nautical", "imperial")
 _CHART_ID = re.compile(r"[a-z0-9-]{1,40}")
 # Keys a user may add to settings.json by hand. They are kept when the file is
 # saved, but are never sent to the window and cannot be set through the API.
+# Since the Settings panel the Open Waters token lives in keys.json and is
+# moved there at start (docs/ARCHITECTURE.md, "The real feeds", AMENDED); it
+# stays here only when the move could not take it (keys.json unreadable), or
+# when keys.json already held a different token.
 PRIVATE_KEYS = ("openwaters_token",)
 
 
@@ -57,8 +61,6 @@ def _problem(key: str, value) -> str | None:
         return None if ok else "chart must be a short lower-case id"
     if key == "units":
         return None if value in UNITS else f"units must be one of {', '.join(UNITS)}"
-    if key == "sound":
-        return None if isinstance(value, bool) else "sound must be true or false"
     if key == "news_alerts":
         return None if isinstance(value, bool) else "news_alerts must be true or false"
     if key in ("cameras_on", "cameras_off"):
@@ -82,7 +84,7 @@ def _problem(key: str, value) -> str | None:
     if key == "ship_filter":
         # Replaced whole by a PUT; nothing inside it is merged (docs/ARCHITECTURE.md, "Ship filters").
         return ship_filter_problem(value)
-    return f"unknown setting: {key}"
+    return f"unknown setting: {key[:40]}"
 
 
 class Settings:
@@ -102,6 +104,7 @@ class Settings:
         if not isinstance(stored, dict):
             return
         # A hand-edited file must not stop the program: keep what is valid.
+        # (A setting no longer known, such as "sound", is dropped at the next save.)
         for key, value in stored.items():
             if key in PRIVATE_KEYS:
                 if isinstance(value, str):
@@ -109,22 +112,57 @@ class Settings:
             elif _problem(key, value) is None:
                 self.values[key] = value
 
+    def private(self, key: str) -> str | None:
+        """A private key found in the file (trimmed), or None. Never for the window."""
+        value = self._private.get(key)
+        return value.strip() if isinstance(value, str) and value.strip() else None
+
+    def drop_private(self, key: str) -> bool:
+        """Take a private key out of the file (it moved to keys.json, or was
+        removed). Answers False, the file and this object as they were, when
+        settings.json could not be written (read-only, or held by another
+        program for a moment); never raises for that."""
+        value = self._private.pop(key, None)
+        if value is None:
+            return True
+        try:
+            self._save()
+        except OSError:
+            self._private[key] = value
+            return False
+        return True
+
     def merge(self, patch) -> dict:
         """Apply a partial settings object and save. Raises ValueError, changing
-        nothing, if any key is unknown or any value is not allowed."""
+        nothing, if any key is unknown or any value is not allowed, and
+        OSError, changing nothing, if settings.json could not be written."""
         if not isinstance(patch, dict):
             raise ValueError("settings must be an object")
         for key, value in patch.items():
             problem = _problem(key, value)
             if problem:
                 raise ValueError(problem)
+        before = copy.deepcopy(self.values)
         self.values.update(copy.deepcopy(patch))
-        self._save()
+        try:
+            self._save()
+        except OSError:
+            self.values.clear()
+            self.values.update(before)
+            raise
         return copy.deepcopy(self.values)
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        # Write beside the file and swap, so a crash never leaves half a file.
+        # Write beside the file and swap, so a crash never leaves half a file;
+        # a failure leaves the old file whole and no draft behind.
         draft = self.path.with_suffix(".json.tmp")
-        draft.write_text(json.dumps({**self.values, **self._private}, indent=2), encoding="utf-8")
-        os.replace(draft, self.path)
+        try:
+            draft.write_text(json.dumps({**self.values, **self._private}, indent=2), encoding="utf-8")
+            os.replace(draft, self.path)
+        except BaseException:
+            try:
+                draft.unlink()
+            except OSError:
+                pass
+            raise

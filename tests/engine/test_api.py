@@ -114,7 +114,7 @@ async def test_layers_reject_bad_bodies(start):
         reply = await client.post("/api/layers", data=b'{"ships": true}', headers={"Content-Type": kind})
         assert reply.status == 415, kind
     assert (await client.post("/api/layers", data=b'{"ships": true}')).status == 415
-    assert (await client.put("/api/settings", data=b'{"sound": false}',
+    assert (await client.put("/api/settings", data=b'{"units": "nautical"}',
                              headers={"Content-Type": "text/plain"})).status == 415
     state = await (await client.get("/api/state")).json()
     assert state["layers"] == layers()
@@ -257,13 +257,13 @@ async def test_followed_object_reports_often(start):
 
 async def test_settings_merge_persist_and_reject(start, home):
     client = await start()
-    reply = await client.put("/api/settings", json={"map_style": "dark", "sound": False})
+    reply = await client.put("/api/settings", json={"map_style": "dark", "units": "nautical"})
     assert reply.status == 200
-    assert await reply.json() == {**ALL_SETTINGS, "map_style": "dark", "sound": False}
+    assert await reply.json() == {**ALL_SETTINGS, "map_style": "dark", "units": "nautical"}
     assert json.loads((home / "settings.json").read_text(encoding="utf-8"))["map_style"] == "dark"
 
-    for bad in ({"colour": "red"}, {"map_style": "sunset"}, {"units": "furlongs"}, {"sound": "yes"},
-                {"sound": 1}, {"chart": ""}, {"chart": 7}, {"map_style": "light", "nope": 1},
+    for bad in ({"colour": "red"}, {"map_style": "sunset"}, {"units": "furlongs"}, {"units": 1},
+                {"sound": False}, {"chart": ""}, {"chart": 7}, {"map_style": "light", "nope": 1},
                 ["map_style"]):
         assert (await client.put("/api/settings", json=bad)).status == 400, bad
     assert (await client.put("/api/settings", data=b"null",
@@ -274,7 +274,7 @@ async def test_settings_merge_persist_and_reject(start, home):
     # A new engine on the same data folder reads the saved settings back.
     again = await start()
     state = await (await again.get("/api/state")).json()
-    assert state["settings"] == {**ALL_SETTINGS, "map_style": "dark", "sound": False}
+    assert state["settings"] == {**ALL_SETTINGS, "map_style": "dark", "units": "nautical"}
 
 
 # ------------------------------------------------- places and destinations

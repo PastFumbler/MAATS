@@ -1,0 +1,148 @@
+"""What Planitir - MAATS keeps on this PC, for the Data tab of the Settings
+panel (docs/ARCHITECTURE.md, "Settings panel", `GET /api/storage`).
+
+Sizes are counted fresh at every answer, in a thread (never on the engine's
+loop). Links and junctions are read for their sizes only (a packs folder may
+be a junction to another disk) and never cleared through. Only the camera
+lists can be cleared, and only the regular files `cameras/*.json` and
+`cameras/*.json.tmp` directly in that folder.
+
+The full path of the data folder is never in an answer: it holds the Windows
+user name and would end up in screenshots.
+"""
+
+import logging
+import os
+import stat
+from pathlib import Path
+
+log = logging.getLogger(__name__)
+
+# (id, words, folder inside the data folder, note); "camera-lists" counts
+# only the files directly in its folder, the others everything below theirs.
+PARTS = (
+    ("packs", "Map packs, fonts and symbols", "packs",
+     "Delete a pack by hand in the folder, with the app closed."),
+    ("places", "Place lists", "places", ""),
+    ("camera-lists", "Camera lists", "cameras",
+     "Fetched again, at most once a day, when Cameras is on."),
+    ("market-history", "Market chart history", os.path.join("markets", "history"),
+     "Kept so the charts open without asking again. Part of the dollar index's past "
+     "cannot be fetched again."),
+    ("tools", "Map tool (pmtiles.exe)", "bin", ""),
+)
+CLEARABLE = "camera-lists"
+MEMORY_ONLY = ["news", "windy squares", "photos", "market figures"]
+NEW_PLACES = "places-new.sqlite"
+MOST_FILES = 200_000           # a folder that holds more is counted no further
+
+
+def folder_words() -> str:
+    """How the data folder is named to the user: never its full path."""
+    return "the folder named by MAATS_HOME" if os.environ.get("MAATS_HOME") else "%LOCALAPPDATA%\\MAATS"
+
+
+def is_link(path: Path) -> bool:
+    """A symbolic link or a junction (a Windows folder link)."""
+    try:
+        if path.is_symlink():
+            return True
+        isjunction = getattr(os.path, "isjunction", None)
+        return bool(isjunction and isjunction(path))
+    except OSError:
+        return False
+
+
+def _count(folder: Path, top_only: bool) -> tuple[int, int]:
+    """(bytes, files) below a folder, links and junctions followed for their
+    sizes, each real folder counted once."""
+    total = files = 0
+    seen: set[str] = set()
+    waiting = [folder]
+    while waiting and files < MOST_FILES:
+        current = waiting.pop()
+        try:
+            real = os.path.realpath(current)
+        except OSError:
+            continue
+        if real in seen:
+            continue
+        seen.add(real)
+        try:
+            entries = list(os.scandir(current))
+        except OSError:
+            continue
+        for entry in entries:
+            try:
+                if entry.is_dir():                  # follows a link or junction: sizes only
+                    if not top_only:
+                        waiting.append(Path(entry.path))
+                elif entry.is_file():
+                    total += entry.stat().st_size
+                    files += 1
+            except OSError:
+                continue
+    return total, files
+
+
+def _camera_list_files(folder: Path) -> list[Path]:
+    """The camera lists that may be counted and cleared: regular files named
+    *.json or *.json.tmp directly in the folder, never a link."""
+    found = []
+    try:
+        entries = list(os.scandir(folder))
+    except OSError:
+        return found
+    for entry in entries:
+        name = entry.name.lower()
+        if not (name.endswith(".json") or name.endswith(".json.tmp")):
+            continue
+        try:
+            info = entry.stat(follow_symlinks=False)
+        except OSError:
+            continue
+        reparse = getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+        if stat.S_ISREG(info.st_mode) and not reparse:
+            found.append(Path(entry.path))
+    return found
+
+
+def storage(home: Path) -> dict:
+    """STORAGE of the contract. Slow on a big folder: run it in a thread."""
+    home = Path(home)
+    parts = []
+    for part_id, words, relative, note in PARTS:
+        folder = home / relative
+        if part_id == CLEARABLE:
+            lists = [] if is_link(folder) else _camera_list_files(folder)
+            size = 0
+            for path in lists:
+                try:
+                    size += path.stat().st_size
+                except OSError:
+                    pass
+            counted = (size, len(lists))
+        else:
+            counted = _count(folder, top_only=False) if folder.is_dir() else (0, 0)
+        part = {"id": part_id, "label": words, "bytes": counted[0], "files": counted[1],
+                "clear": part_id == CLEARABLE, "note": note}
+        if part_id == "places":
+            part["waiting"] = (folder / NEW_PLACES).is_file()
+        parts.append(part)
+    return {"folder": folder_words(), "parts": parts, "memory_only": list(MEMORY_ONLY)}
+
+
+def clear_camera_lists(home: Path) -> int:
+    """Remove the saved camera lists. Never a folder, never through a link or
+    junction, never anything else. Answers how many files went."""
+    folder = Path(home) / "cameras"
+    if is_link(folder) or not folder.is_dir():
+        return 0
+    gone = 0
+    for path in _camera_list_files(folder):
+        try:
+            path.unlink()
+            gone += 1
+        except OSError as error:
+            log.warning("could not remove the camera list %s: %s", path.name, error.strerror)
+    return gone

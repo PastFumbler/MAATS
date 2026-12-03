@@ -41,6 +41,8 @@
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14zM10 20.5h4"/></symbol>
     <!-- A funnel: the ship filter. -->
     <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6.2 7.4v5.8l-3.6 1.8v-7.6z"/></symbol>
+    <!-- A gear: the Settings panel. -->
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M10.14 5.05L10.5 2.52h3l.36 2.53 1.74.71 2.04-1.53 2.13 2.13-1.53 2.04.71 1.74 2.53.36v3l-2.53.36-.71 1.74 1.53 2.04-2.13 2.13-2.04-1.53-1.74.71-.36 2.53h-3l-.36-2.53-1.74-.71-2.04 1.53-2.13-2.13 1.53-2.04-.71-1.74-2.53-.36v-3l2.53-.36.71-1.74-1.53-2.04 2.13-2.13 2.04 1.53z"/><circle cx="12" cy="12" r="3.1"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.5L21.5 20h-19zM12 10v5M12 17.3v.4"/></symbol>
@@ -420,6 +422,13 @@
     </p>
     <p class="later" tabindex="0"
        data-tip="Not built yet: sea charts, overlays, map downloads and bookmarks.">4 more later</p>
+    <!-- The Settings panel (ui/settings.ts): the last thing in the toolbar, at its very foot. -->
+    <button type="button" class="tool" id="settings-open" aria-expanded="false" aria-controls="settings-panel"
+            aria-keyshortcuts=", Control+," data-keys=","
+            data-tip="Settings: display, news and camera sources, your own keys, the data on this PC">
+      <svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg>
+      <span class="tool-label">Settings</span>
+    </button>
   </nav>
 
   <!-- The ribbon of market figures (ui/ribbon.ts): one line, directly above the bottom strip,
@@ -471,6 +480,166 @@
       </button>
     </header>
     <div id="credits-list" tabindex="0" aria-label="Credits, by layer"></div>
+  </section>
+
+  <!-- The Settings panel (ui/settings.ts; docs/ARCHITECTURE.md, "Settings panel"). Over the right of the map,
+       from the top strip to the ribbon; the map, the tracking and the feeds carry on underneath. A click on
+       the map does not close it. Every word put in by the page is plain text. A key typed here goes to the
+       engine and is never shown again: the key boxes are emptied as soon as the engine answers. -->
+  <section id="settings-panel" role="dialog" aria-modal="false" aria-labelledby="settings-title" data-open="false"
+           data-tip-side="down" hidden>
+    <header>
+      <svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg>
+      <h2 id="settings-title" class="section-label">Settings</h2>
+      <button type="button" id="settings-close" aria-label="Close the settings" title="Close the settings (Esc)">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </header>
+    <div id="settings-tabs" role="tablist" aria-label="Settings">
+      <button type="button" role="tab" id="settings-tab-display" data-section="display" aria-controls="settings-display"
+              aria-selected="true">Display</button>
+      <button type="button" role="tab" id="settings-tab-ships" data-section="ships" aria-controls="settings-ships"
+              aria-selected="false" tabindex="-1">Ships</button>
+      <button type="button" role="tab" id="settings-tab-news" data-section="news" aria-controls="settings-news"
+              aria-selected="false" tabindex="-1">News</button>
+      <button type="button" role="tab" id="settings-tab-cameras" data-section="cameras" aria-controls="settings-cameras"
+              aria-selected="false" tabindex="-1">Cameras</button>
+      <button type="button" role="tab" id="settings-tab-keys" data-section="keys" aria-controls="settings-keys"
+              aria-selected="false" tabindex="-1">Your keys</button>
+      <button type="button" role="tab" id="settings-tab-data" data-section="data" aria-controls="settings-data"
+              aria-selected="false" tabindex="-1">Data</button>
+      <button type="button" role="tab" id="settings-tab-about" data-section="about" aria-controls="settings-about"
+              aria-selected="false" tabindex="-1">About</button>
+    </div>
+
+    <div id="settings-display" class="settings-section" role="tabpanel" aria-labelledby="settings-tab-display" tabindex="0">
+      <h3 class="settings-head" id="settings-style-label">Map style</h3>
+      <div id="settings-style" role="radiogroup" aria-labelledby="settings-style-label">
+        <button type="button" role="radio" data-style="ops" aria-checked="false"
+                data-tip="Operations: near-black land, deep blue sea" data-keys="1">
+          <span class="swatch swatch-ops"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+          <span>Operations</span>
+        </button>
+        <button type="button" role="radio" data-style="dark" aria-checked="false"
+                data-tip="Dark: a neutral dark map" data-keys="2">
+          <span class="swatch swatch-dark"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+          <span>Dark</span>
+        </button>
+        <button type="button" role="radio" data-style="light" aria-checked="false"
+                data-tip="Light: a bright daytime map" data-keys="3">
+          <span class="swatch swatch-light"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+          <span>Light</span>
+        </button>
+        <button type="button" role="radio" data-style="neon" aria-checked="false"
+                data-tip="Neon: a bright sunset-coast map" data-keys="4">
+          <span class="swatch swatch-neon"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+          <span>Neon</span>
+        </button>
+      </div>
+      <p id="settings-style-none" class="settings-note" hidden>No map installed: see Data</p>
+      <p id="settings-style-said" class="setting-said" role="status"></p>
+
+      <h3 class="settings-head" id="settings-units-label">Units</h3>
+      <div id="settings-units" role="radiogroup" aria-labelledby="settings-units-label">
+        <button type="button" role="radio" data-units="metric" aria-checked="false">Metric (km/h, °C)</button>
+        <button type="button" role="radio" data-units="nautical" aria-checked="false">Nautical (knots, °C)</button>
+        <button type="button" role="radio" data-units="imperial" aria-checked="false">Imperial (mph, °F)</button>
+      </div>
+      <p id="settings-units-note" class="settings-note">For now this changes only the weather readout in the top strip.
+        Speeds of ships and planes are always in knots.</p>
+      <p id="settings-units-said" class="setting-said" role="status"></p>
+    </div>
+
+    <div id="settings-ships" class="settings-section" role="tabpanel" aria-labelledby="settings-tab-ships" tabindex="0" hidden>
+      <h3 class="settings-head">Ship filter</h3>
+      <p id="settings-filter-state" role="status"></p>
+      <button type="button" id="settings-filter-open" class="settings-button"
+              data-tip="Choose which ships to show: flag, type, registered in, AIS class">
+        <svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg><span>Open the ship filter</span>
+      </button>
+      <p class="settings-note">The filter has its own panel, beside the Ships switch (or press <kbd>F</kbd>). It is kept
+        when you close Planitir - MAATS. The search still finds every ship.</p>
+    </div>
+
+    <div id="settings-news" class="settings-section" role="tabpanel" aria-labelledby="settings-tab-news" tabindex="0" hidden>
+      <h3 class="settings-head">Alerts</h3>
+      <ul class="settings-rows">
+        <li class="setting-row">
+          <span class="setting-name" id="settings-news-alerts-label">Flash a banner when serious news arrives</span>
+          <button type="button" role="switch" id="settings-news-alerts" class="setting-switch" aria-checked="true"
+                  aria-labelledby="settings-news-alerts-label"><span class="switch-track" aria-hidden="true"></span><span
+                  class="switch-word">On</span></button>
+          <p class="setting-said" role="status"></p>
+        </li>
+      </ul>
+      <h3 class="settings-head">Sources</h3>
+      <p class="settings-note">Each switch takes effect at once, whether News is on or off.</p>
+      <p id="settings-news-layer" class="settings-note is-lit" hidden>News is off: no source is asked until you switch it on.</p>
+      <p id="settings-news-none" class="settings-note" hidden>No news sources are running (--source none).</p>
+      <div id="settings-news-list"></div>
+    </div>
+
+    <div id="settings-cameras" class="settings-section" role="tabpanel" aria-labelledby="settings-tab-cameras" tabindex="0" hidden>
+      <p class="settings-note">Cameras appear when you zoom in (zoom 9 or closer) while the Cameras layer is on.</p>
+      <h3 class="settings-head">Camera sources</h3>
+      <p id="settings-cameras-layer" class="settings-note is-lit" hidden>Cameras is off: no list is fetched until you switch
+        it on.</p>
+      <p id="settings-cameras-none" class="settings-note" hidden>No camera sources are running.</p>
+      <ul id="settings-camera-list" class="settings-rows"></ul>
+    </div>
+
+    <div id="settings-keys" class="settings-section" role="tabpanel" aria-labelledby="settings-tab-keys" tabindex="0" hidden>
+      <p class="settings-note">Your own keys are kept only on this PC, in keys.json in the data folder. Once saved, a key
+        is never shown again here: only whether it is set.</p>
+      <p id="settings-keys-problem" class="setting-said is-refused" role="status"></p>
+      <ul id="settings-key-list"></ul>
+    </div>
+
+    <div id="settings-data" class="settings-section" role="tabpanel" aria-labelledby="settings-tab-data" tabindex="0" hidden>
+      <h3 class="settings-head">Map packs</h3>
+      <ul id="settings-packs" class="settings-lines"></ul>
+      <p class="settings-note">To get another map: run <code>python tools\get_pack.py --maxzoom N</code>. See the README.</p>
+
+      <h3 class="settings-head">Place lists</h3>
+      <div id="settings-places">
+        <p id="settings-places-state"></p>
+        <p id="settings-places-waiting" class="settings-note is-lit" hidden></p>
+        <p id="settings-places-about" class="settings-note"></p>
+        <button type="button" id="settings-places-get" class="settings-button">Download place lists</button>
+        <progress id="settings-places-progress" max="1" value="0" hidden></progress>
+        <p id="settings-places-line" role="status"></p>
+      </div>
+
+      <h3 class="settings-head">Data folder</h3>
+      <div class="settings-folder">
+        <span id="settings-folder" data-path="true">%LOCALAPPDATA%\MAATS</span>
+        <button type="button" id="settings-folder-open" class="settings-button"
+                data-tip="Opens the data folder in Windows' Explorer">
+          <svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span>Open folder</span>
+        </button>
+      </div>
+      <p id="settings-folder-said" class="setting-said" role="status"></p>
+
+      <h3 class="settings-head">On this PC</h3>
+      <p id="settings-storage-problem" class="setting-said is-refused" role="status"></p>
+      <ul id="settings-caches" class="settings-rows"></ul>
+      <p class="settings-note">Kept in memory only, gone when you close the app: the news, Windy's camera squares, photos
+        and the market figures.</p>
+    </div>
+
+    <div id="settings-about" class="settings-section" role="tabpanel" aria-labelledby="settings-tab-about" tabindex="0" hidden>
+      <p id="settings-version">Planitir - MAATS</p>
+      <p class="settings-note is-lit">Not for navigation.</p>
+      <p id="settings-licence">MIT licence. The data each service sends keeps its own terms: see the credits.</p>
+      <div class="settings-buttons">
+        <button type="button" id="settings-credits" class="settings-button" aria-controls="credits-panel">Open the credits</button>
+        <button type="button" id="settings-project" class="settings-button"
+                data-tip="Opens the project's page in your browser">
+          <svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span>Project page</span>
+        </button>
+      </div>
+      <p id="settings-about-said" class="setting-said" role="status"></p>
+    </div>
   </section>
 
   <!-- The card of one market figure: stands on the ribbon above its figure (ui/ribbon.ts). -->

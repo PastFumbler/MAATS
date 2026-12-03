@@ -508,7 +508,7 @@ async def test_nothing_of_the_news_is_written_to_disk(start, home):
     await news_on(client)
     await listing(client)
     await client.get("/api/news/n:fake-alerts:0000000000b1")
-    await client.put("/api/settings", json={"sound": False})      # the one thing that does write
+    await client.put("/api/settings", json={"units": "nautical"})  # the one thing that does write
     await client.post("/api/layers", json={"news": False})
     for path in home.rglob("*"):
         if path.is_file():

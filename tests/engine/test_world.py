@@ -8,7 +8,6 @@ import pytest
 
 from engine.config import Settings, data_home
 from engine.packs import resolve_inside
-from engine.sources.openwaters import saved_token
 from engine.world import TAKEOVER_SECONDS, TRAIL_POINTS, World
 
 
@@ -129,7 +128,7 @@ def test_settings_survive_a_damaged_file(home):
                     encoding="utf-8")
     settings = Settings(path)
     assert settings.values == {"map_style": "light", "chart": "none", "units": "metric",
-                               "sound": True, "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"],
+                               "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"],
                                "news_alerts": True, "ship_filter": {}}
     with pytest.raises(ValueError):
         settings.merge({"map_style": "dark", "extra": 1})
@@ -156,7 +155,7 @@ def test_a_hand_added_token_is_kept_but_never_handed_out(home):
     settings.merge({"map_style": "dark"})
     stored = json.loads(path.read_text(encoding="utf-8"))
     assert stored["openwaters_token"] == "made-up-token" and stored["map_style"] == "dark"
-    assert saved_token(home) == "made-up-token"
+    assert Settings(path).private("openwaters_token") == "made-up-token"
 
 
 def test_resolve_inside_keeps_to_its_folder(tmp_path):

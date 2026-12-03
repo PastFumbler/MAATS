@@ -17,7 +17,7 @@ from aiohttp import web
 
 from engine.sources import openwaters
 from engine.sources.openwaters import (Budget, OpenWaters, Ship, area, decode_tile,
-                                       feed_time, saved_token, tile_of, tile_point, tiles_for,
+                                       feed_time, tile_of, tile_point, tiles_for,
                                        view_boxes)
 from engine.world import World
 from test_api import check_item
@@ -294,15 +294,6 @@ async def test_budget_makes_the_extra_request_wait():
     assert time.monotonic() - started < 0.1
     await budget.take()
     assert time.monotonic() - started >= 0.19
-
-
-def test_token_comes_from_the_data_folder_only(home):
-    assert saved_token(home) is None
-    (home / "settings.json").write_text('{"map_style": "ops", "openwaters_token": " ak1.made-up "}',
-                                        encoding="utf-8")
-    assert saved_token(home) == "ak1.made-up"
-    (home / "settings.json").write_text("not json", encoding="utf-8")
-    assert saved_token(home) is None
 
 
 def test_an_exact_position_beats_a_rounded_one_of_the_same_report():

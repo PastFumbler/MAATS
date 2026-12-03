@@ -6,6 +6,10 @@
     python tools/get_places.py --build-only   build from the files already downloaded, ask nobody
     python tools/get_places.py list           say what is installed, ask nobody
 
+    --progress   also print "@progress <done> <total> <words>" before each file,
+                 before Wikidata and before the build (the Settings panel's
+                 progress bar reads these; nothing else changes)
+
 Everything goes into <data folder>\\places\\ (MAATS_HOME, else
 %LOCALAPPDATA%\\MAATS), never into the repository. docs/ARCHITECTURE.md,
 "Places and ship destinations", is the contract: the files, the politeness
@@ -126,6 +130,16 @@ class Unanswered(Exception):
 
 def say(text=""):
     print(text, flush=True)
+
+
+# --progress: the steps of a run, for the Settings panel's progress bar.
+PROGRESS = False
+STEPS = len(FILES) + 2          # each file, Wikidata, the build
+
+
+def progress(done, words):
+    if PROGRESS:
+        print(f"@progress {done} {STEPS} {words}", flush=True)
 
 
 def plural(count, word):
@@ -673,7 +687,8 @@ def download(folder, base, refresh):
     raw = folder / "raw"
     polite = Polite()
     failures = {}
-    for source, name, home in FILES:
+    for step, (source, name, home) in enumerate(FILES):
+        progress(step, f"{NAMES[source]} {name}")
         target = raw / source / name
         if not refresh and is_fresh(target):
             say(f"  {NAMES[source]} {name}: already here")
@@ -684,6 +699,7 @@ def download(folder, base, refresh):
         except Failure as error:
             failures.setdefault(source, f"{name} failed ({error})")
             say(f"  {NAMES[source]} {name}: failed ({error})")
+    progress(len(FILES), "Wikidata port codes")
     target = raw / "wikidata" / WIKIDATA_FILE
     missing_file = raw / "wikidata" / WIKIDATA_MISSING
     if not refresh and is_fresh(target) and not missing_file.is_file():
@@ -769,8 +785,11 @@ def parse_arguments(argv):
     group.add_argument("--dry-run", action="store_true", help="ask each file's size, write nothing")
     group.add_argument("--build-only", action="store_true", help="build from the files already here")
     parser.add_argument("--base-url", help=argparse.SUPPRESS)   # tests only: a stand-in on this PC
+    parser.add_argument("--progress", action="store_true",
+                        help="print @progress lines for a progress bar (the Settings panel uses this)")
     arguments = parser.parse_args(argv)
-    if arguments.command == "list" and (arguments.refresh or arguments.dry_run or arguments.build_only):
+    if arguments.command == "list" and (arguments.refresh or arguments.dry_run or arguments.build_only
+                                        or arguments.progress):
         parser.error("'list' takes no other option")
     if arguments.base_url:
         parts = urllib.parse.urlsplit(arguments.base_url)
@@ -827,7 +846,9 @@ class Lock:
 
 
 def main(argv=None):
+    global PROGRESS
     arguments = parse_arguments(argv)
+    PROGRESS = arguments.progress
     folder = data_home() / "places"
     gaps = False
     try:
@@ -844,6 +865,7 @@ def main(argv=None):
             if not arguments.build_only:
                 say("Downloading, one file at a time:")
                 failures = download(folder, arguments.base_url, arguments.refresh)
+            progress(STEPS - 1, "Building places.sqlite")
             say("Building places.sqlite:")
             built = build(folder, failures)
             if built is None:

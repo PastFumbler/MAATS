@@ -36,7 +36,6 @@ from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from pathlib import Path
 
 import aiohttp
 
@@ -156,17 +155,6 @@ def feed_time(text) -> float | None:
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=timezone.utc)
     return moment.timestamp()
-
-
-def saved_token(home: Path) -> str | None:
-    """The optional personal token, from settings.json in the data folder
-    (key "openwaters_token"). It is never needed; it only raises the limits."""
-    try:
-        stored = json.loads((home / "settings.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    token = stored.get("openwaters_token") if isinstance(stored, dict) else None
-    return token.strip() if isinstance(token, str) and token.strip() else None
 
 
 def _degrees(value: float | None) -> str:
@@ -529,7 +517,24 @@ class OpenWaters(Source):
         self._failures = 0
         self._wait_until = 0.0
         self._trouble_text = ""
+        self._paused_by_refusal = False     # the pause in force is for a refused token (401, 403)
         self._reset()
+
+    def set_token(self, token: str | None) -> None:
+        """The personal token from now on (None: none). It is used from the
+        next start of the feed: the engine stops and starts the feed again
+        when Ships is on (docs/ARCHITECTURE.md, "Settings panel"). The pacing
+        and the pauses outlive this, except a pause that was for a refused
+        token: the token it refused is gone."""
+        if token != self._token and self._paused_by_refusal:
+            self._wait_until, self._failures = 0.0, 0
+            self._paused_by_refusal = False
+        self._token = token
+
+    @property
+    def stream_budget(self) -> "Budget":
+        """The stream connections of this feed; a token test takes one too."""
+        return self._stream_budget
 
     def credit_text(self) -> str:
         """Open Waters passes on what others heard, and asks that their
@@ -642,6 +647,7 @@ class OpenWaters(Source):
 
     def _worked(self) -> None:
         self._failures, self._wait_until = 0, 0.0
+        self._paused_by_refusal = False
         self._has_been_live = True
         self.state, self.detail = "live", self._coverage
 
@@ -655,6 +661,7 @@ class OpenWaters(Source):
         if trouble.wait:
             wait = min(BACKOFF_MOST_SECONDS * 2, max(wait, trouble.wait))
         self._wait_until = max(self._wait_until, time.monotonic() + wait)
+        self._paused_by_refusal = trouble.refused
         self._trouble_text = trouble.text
         # One hiccup while the picture is fine is not worth alarming anyone.
         # A refusal is: it will not go away by itself.

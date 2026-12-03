@@ -18,7 +18,7 @@ async def test_everything_needs_the_cookie(start):
         reply = await client.get(path)
         assert reply.status == 401, path
     assert (await client.post("/api/layers", json={"ships": True})).status == 401
-    assert (await client.put("/api/settings", json={"sound": False})).status == 401
+    assert (await client.put("/api/settings", json={"units": "nautical"})).status == 401
 
 
 async def test_wrong_token_is_refused_and_sets_no_cookie(start):

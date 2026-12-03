@@ -81,6 +81,11 @@ What works today:
   at that moment, in full and with links (Esc closes it). A feed that has
   something to tell you (a hint, or why it failed) says so over the top
   left corner of the map.
+- **Settings** (the gear at the foot of the right toolbar, or the **,**
+  key) brings the switches together in one place: the map style and units,
+  one switch per news source and per camera source, your own Windy webcams
+  key and Open Waters token, what is stored on this PC with its size, and a
+  button that downloads the place lists (see "Settings").
 
 What does not exist yet: charts other than the market figures', map downloads from inside the app,
 and what the foot of each toolbar lists as "later". `docs/ARCHITECTURE.md` is
@@ -111,6 +116,7 @@ cd ..
 # 4. The place lists, for ships' destinations (about 38 MB to download,
 #    a 66 to 72 MB file; a few minutes). Optional: without them a port code
 #    still gives its country. Run it again later to fill in what was missing.
+#    (Or later, inside the app: Settings, Data, "Download place lists".)
 .venv\Scripts\python.exe tools\get_places.py
 
 # 5. Run, with the real feeds
@@ -134,7 +140,8 @@ nothing on the map already matches it (typed again a minute later, it is
 looked up again). **Esc** lets go of what you are tracking or closes the
 camera on show. A ship's destination, when it can be read, is a link in
 its details: a click flies the map to that place (see "Ship destinations").
-**F** (while Ships is on) opens and closes the ship filter.
+**F** (while Ships is on) opens and closes the ship filter. **,** (or
+**Ctrl+,**) opens and closes Settings.
 
 `run.py --source fake` runs the same window with a made-up fleet (3,000 ships,
 1,500 planes), made-up cameras, made-up weather and made-up photos, and no internet at all;
@@ -143,6 +150,80 @@ the strip then says "Test data".
 The map and everything else Planitir - MAATS stores live in `%LOCALAPPDATA%\MAATS`, never
 in this folder. `docs/PACKS.md` explains the map files. Without a map Planitir - MAATS
 still runs, on a plain dark background.
+
+## Settings
+
+The **Settings** button (a gear, at the foot of the right toolbar), the
+**,** key or **Ctrl+,** opens one sheet over the right of the map. The map
+keeps working underneath: ships move, the tracking and the details panel
+carry on, and you can still drag the map. The gear, **,**, **Ctrl+,**, the
+cross or **Esc** close it. Opening it contacts nothing: a service is asked
+only when you press **Test**, **Test and save** or **Download place
+lists**. It has seven tabs:
+
+- **Display**: the map style (the same four as the toolbar) and the units:
+  metric, nautical or imperial. For now the units change only the weather
+  readout in the top strip; speeds of ships and planes are always in knots.
+- **Ships**: whether a ship filter is on, and a button that opens the ship
+  filter (see "Ship filter").
+- **News**: the alerts switch (the same as the bell in the News panel) and
+  one switch per news source, in four groups: trade press, official
+  alerts, chokepoints and the oil price. GDACS and the EIA articles start
+  off (see "News"); you can switch them on here.
+- **Cameras**: one switch per camera source, with its licence.
+- **Your keys**: your own Windy webcams key and Open Waters token (below).
+- **Data**: what is kept on this PC and how big it is (map packs, place
+  lists, camera lists, the market charts' history, the map tool), with an
+  **Open folder** button. The camera lists can be cleared (only while
+  Cameras is off; each is fetched again, at most once a day, when you next
+  switch Cameras on); nothing else can be deleted from here. **Download
+  place lists** (or **Update place lists**) runs the same steps as
+  `tools\get_places.py`: about 38 MB, a few minutes, with a progress bar;
+  it carries on if you close the panel, and the new lists are used from the
+  next start of Planitir - MAATS.
+- **About**: the version, the licence, the credits and the project page.
+
+A switch takes effect at once and says "Saved" beside it for two seconds;
+if the engine refuses a change, its reason shows in red instead. The data
+folder is written `%LOCALAPPDATA%\MAATS`, never as a full path, because the
+full path holds your Windows user name.
+
+**Your keys.** Both are optional; Planitir - MAATS works without them.
+
+- Paste the key into its box (**Show** lets you check what you pasted) and
+  press **Save** (or Enter). The box is emptied the moment the engine
+  answers, whatever the answer, and a saved key is never shown again: the
+  row says only "Set · ends a1b2" (its last four characters, for a key of 20
+  characters or more), "Set" or "Not set". Closing the panel, or leaving the
+  tab, empties the boxes too.
+- **Test** asks the key's own service once whether it accepts the key in
+  the box, and saves nothing. With an empty box it tests the key already
+  saved. One test per key every 30 seconds; a line under the buttons counts
+  down the wait.
+- **Windy webcams key**: saved without a test, because a new Windy key may
+  take a few minutes to work. Saving the first one reloads the window once
+  (that is what lets Windy's pictures in): the tracking stops and the
+  details panel closes, the layers stay on, the map stays where it was, and
+  Settings opens again at Your keys.
+- **Open Waters token**: the button reads **Test and save**. The token is
+  saved only if Open Waters accepts it, so a wrong token can never stop the
+  ships. With Ships on, the Open Waters ships reload for a moment with the
+  new token. Because it asks Open Waters, **Test and save** waits out the
+  same 30 seconds as **Test**, except right after **Test** accepted a
+  token: paste that same token again and press **Test and save**, and it
+  is saved at once. If Open Waters refuses a token you know is right, too
+  many connections may be open (another copy of Planitir - MAATS, for
+  example): close it and try again in a minute.
+- **Remove** asks in the row ("Remove" or "Keep"), then deletes the key
+  from this PC.
+- **Windy map forecast key (not used yet)**: listed with its state and a
+  Remove button only. Planitir - MAATS does not use it.
+- The keys are kept in `%LOCALAPPDATA%\MAATS\keys.json`, as plain text on
+  this PC. Saving or removing a key changes only that one entry and keeps
+  everything else in the file as it was; if the file cannot be read,
+  nothing is changed and the panel says so. A key never goes back to the
+  page, a log line or an error message. Writing the file by hand still
+  works (see "Cameras" and "Where the data comes from").
 
 ## Where the data comes from
 
@@ -199,8 +280,12 @@ The honest limits:
   the bottom strip turns to "error" with a line saying when Planitir - MAATS tries again.
 
 Open Waters offers a free personal token that raises its limits. Planitir - MAATS never
-needs one. If you have one, add `"openwaters_token": "your token"` to
-`%LOCALAPPDATA%\MAATS\settings.json` by hand. Never put it in this folder.
+needs one. If you have one, paste it in **Settings, Your keys, Open Waters
+token** and press **Test and save**: it is saved only if Open Waters
+accepts it. (By hand instead: add `"openwaters_token": "your token"` to
+`%LOCALAPPDATA%\MAATS\keys.json`. A token written in `settings.json`, as
+earlier versions asked, is moved to `keys.json` at the next start.) Never
+put it in this folder.
 
 ## Ship destinations
 
@@ -343,7 +428,8 @@ each source's state and a switch):
   browser; Planitir - MAATS has not checked those pages): OpenStreetMap's webcam links
   (9,901), Quebec (683), Vancouver (221), Luxembourg (94), New South Wales
   harbour entrances (23).
-- **Off unless you switch it on** in the list of sources: Spain's DGT (1,982
+- **Off unless you switch it on** in the list of sources (or in Settings,
+  Cameras): Spain's DGT (1,982
   pictures; its legal notice speaks of personal and private use, so the
   choice is yours) and New South Wales roads (its pictures did not load when
   checked).
@@ -370,8 +456,13 @@ The honest limits:
 
 [Windy Webcams](https://www.windy.com/webcams) lists tens of thousands of
 cameras world-wide. Planitir - MAATS ships no key. If you want them, make a free
-Webcams API key at [api.windy.com](https://api.windy.com/keys) and put it in
-a file `keys.json` in the data folder:
+Webcams API key at [api.windy.com](https://api.windy.com/keys) (Settings,
+Your keys, "Get a free key at api.windy.com" opens that page) and paste it
+in **Settings, Your keys, Windy webcams key**, then **Save**. **Test** asks
+Windy once whether it accepts the key. The window reloads once after the
+first key, and Windy's cameras show from zoom 9 while Cameras is on.
+
+By hand instead, the same key goes in a file `keys.json` in the data folder:
 
 ```
 %LOCALAPPDATA%\MAATS\keys.json
@@ -520,8 +611,9 @@ The honest limits:
 - **Two sources start switched off because of their robots files.** The
   EIA's asks robots to stay out of `/rss`, where its article feed lives;
   GDACS's (the disaster alerts) asks for visits only between 04:00 and
-  06:45 UTC. To have them anyway, take `"eia"` and `"gdacs"` out of
-  `"news_off"` in `settings.json`; Planitir - MAATS then reads the EIA feed
+  06:45 UTC. To have them anyway, switch them on in **Settings, News**
+  (or, by hand, take `"eia"` and `"gdacs"` out of `"news_off"` in
+  `settings.json`); Planitir - MAATS then reads the EIA feed
   every 6 hours and GDACS every 30 minutes. `docs/KNOWN-ISSUES.md` has the
   reasoning.
 - **Official does not mean checked.** GDACS's alerts are produced by
@@ -539,10 +631,11 @@ The honest limits:
   in about a minute.
 - **Feeds come and go.** Each publisher and service has its own line in the
   status list; one that stops answering is tried again later and the rest
-  carry on. To leave a publisher out for good, add its id to `"news_off"`
-  in `%LOCALAPPDATA%\MAATS\settings.json`, for example
-  `"news_off": ["press-loadstar"]` (the ids are in
-  `docs/ARCHITECTURE.md`, "News").
+  carry on. To leave a publisher out for good, switch it off in
+  **Settings, News**: it stays off between starts. (By hand instead, add
+  its id to `"news_off"` in `%LOCALAPPDATA%\MAATS\settings.json`, for
+  example `"news_off": ["press-loadstar"]`; the ids are in
+  `docs/ARCHITECTURE.md`, "News".)
 
 ## Market figures
 

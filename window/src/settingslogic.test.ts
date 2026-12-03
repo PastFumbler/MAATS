@@ -1,0 +1,249 @@
+// Tests of the Settings panel's plain rules: sizes in Windows' wording, the
+// words for a key's state, the ship filter's state, the news sources' groups,
+// the Data tab's words, and the checking of what the engine answers. Run with
+// "npm test". Every key, name and number here is made up.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { SourceStatus } from "./protocol";
+import {
+  cleanJob, cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanKeyRow, cleanStorage, cleanTest, fileCount,
+  filterStateWords, isSection, jobWords, KEY_PLACES, keyStateWords, localDate, newsGroupOf, newsGroups, packLine,
+  placesWords, readViewNote, saveWaits, switchNewsSource, viewNote, waitFromSentence, waitWords, windowsSize,
+} from "./settingslogic";
+
+const n = (value: number): string => new Intl.NumberFormat().format(value);
+const KB = 1024, MB = 1024 ** 2, GB = 1024 ** 3;
+
+test("sizes are written as Windows writes them: powers of 1024, three figures, cut", () => {
+  assert.equal(windowsSize(0), "0 bytes");
+  assert.equal(windowsSize(1), "1 byte");
+  assert.equal(windowsSize(118), "118 bytes");
+  assert.equal(windowsSize(1023), "1023 bytes");
+  assert.equal(windowsSize(KB), "1.00 KB");
+  assert.equal(windowsSize(118 * KB + 900), "118 KB", "cut, not rounded up to 119");
+  assert.equal(windowsSize(Math.floor(6.849 * MB)), "6.84 MB");
+  assert.equal(windowsSize(56 * MB), "56.0 MB");
+  assert.equal(windowsSize(Math.floor(71.29 * MB)), "71.2 MB");
+  assert.equal(windowsSize(Math.ceil(7.565 * GB)), "7.56 GB");
+  assert.equal(windowsSize(999 * KB), "999 KB");
+  assert.equal(windowsSize(1000 * KB), "0.97 MB", "1000 or more of a unit goes to the next one");
+  assert.equal(windowsSize(2 * 1024 * GB), "2.00 TB");
+  assert.equal(windowsSize(-5), "0 bytes");
+  assert.equal(windowsSize(Number.NaN), "0 bytes");
+  assert.equal(fileCount(1), "1 file");
+  assert.equal(fileCount(26), "26 files");
+  assert.equal(packLine({ id: "world-z11", minzoom: 0, maxzoom: 11, bytes: Math.ceil(7.565 * GB) }),
+    "world-z11 · zoom 0 to 11 · 7.56 GB");
+});
+
+test("a key row from the engine is checked: never more of a key than its last four characters", () => {
+  const row = cleanKeyRow({
+    name: "windy_webcams", label: "Windy webcams key", set: true, ends: "a1b2", used: true, testable: true,
+    test: { result: "accepted", said: "Windy accepted this key.", at: 1764600000 },
+  });
+  assert.deepEqual(row, {
+    name: "windy_webcams", label: "Windy webcams key", set: true, ends: "a1b2", used: true, testable: true,
+    test: { result: "accepted", said: "Windy accepted this key.", at: 1764600000 },
+  });
+  // A longer "ends" is not four characters: it is dropped, whatever it holds.
+  assert.equal(cleanKeyRow({ name: "windy_webcams", set: true, ends: "made-up-whole-key-0001" })?.ends, null);
+  assert.equal(cleanKeyRow({ name: "windy_webcams", set: true, ends: "a b2" })?.ends, null);
+  assert.equal(cleanKeyRow({ name: "windy_webcams", set: false, ends: "a1b2" })?.ends, null, "a key not set has no end");
+  assert.equal(cleanKeyRow({ name: "someone_else", set: true }), null, "only the names the window knows");
+  assert.equal(cleanKeyRow({ name: "windy_webcams", set: "yes" }), null);
+  assert.equal(cleanKeyRow({ name: "windy_map_forecast", set: true })?.testable, false, "the defaults of its place");
+  assert.equal(cleanTest({ result: "maybe", said: "", at: 1 }), null);
+  assert.equal(cleanTest({ result: "refused", said: "x", at: "now" }), null);
+
+  const list = cleanKeyList({ keys: [{ name: "openwaters_token", set: false, ends: null }, "junk",
+    { name: "openwaters_token", set: true }] });
+  assert.deepEqual([...list.keys()], ["openwaters_token"]);
+  assert.equal(list.get("openwaters_token")?.set, false, "the first row of a name counts");
+  assert.equal(cleanKeyList(null).size, 0);
+
+  const answer = cleanKeyAnswer({ saved: false, key: { name: "openwaters_token", set: false },
+    test: { result: "refused", said: "Open Waters refused this token.", at: 1764600000 }, reload: "yes",
+    said: "Not saved: Open Waters refused this token. Ships carry on as before." });
+  assert.equal(answer?.saved, false);
+  assert.equal(answer?.reload, false, "only true is true");
+  assert.equal(answer?.test?.result, "refused");
+  assert.equal(cleanKeyAnswer({ said: "no key row" }), null);
+});
+
+test("a key's state in words", () => {
+  const time = (): string => "14:02";
+  const row = { name: "windy_webcams", label: "", set: true, ends: "a1b2", used: true, testable: true, test: null } as const;
+  assert.equal(keyStateWords({ ...row }, time), "Set · ends a1b2");
+  assert.equal(keyStateWords({ ...row, ends: null }, time), "Set");
+  assert.equal(keyStateWords({ ...row, set: false, ends: null }, time), "Not set");
+  assert.equal(keyStateWords({ ...row, test: { result: "accepted", said: "", at: 1 } }, time), "Set · ends a1b2 · accepted 14:02");
+  assert.equal(keyStateWords({ ...row, set: false, ends: null, test: { result: "refused", said: "", at: 1 } }, time),
+    "Not set · refused 14:02");
+  assert.equal(keyStateWords({ ...row, test: { result: "no answer", said: "", at: 1 } }, time), "Set · ends a1b2 · no answer 14:02");
+  assert.equal(keyStateWords(null), "Not known");
+  // The local time is on this PC's clock, as hours and minutes.
+  assert.match(keyStateWords({ ...row, test: { result: "accepted", said: "", at: 1764600000 } }), /accepted \d\d:\d\d$/);
+  assert.equal(waitFromSentence("Tested a moment ago. Try again in 25 s."), 25_000);
+  assert.equal(waitFromSentence("Windy refused this key."), null);
+  assert.equal(waitFromSentence(null), null);
+  // The rows of Your keys, in their order; only the first two take a key from the page.
+  assert.deepEqual(KEY_PLACES.map((place) => [place.name, place.entry]),
+    [["windy_webcams", true], ["openwaters_token", true], ["windy_map_forecast", false]]);
+  assert.equal(KEY_PLACES[1]!.saveWords, "Test and save");
+});
+
+test("the ship filter's state in words", () => {
+  assert.equal(filterStateWords({}, true, 18900, 18900), "Off: every ship is shown");
+  assert.equal(filterStateWords({ type: { only: [70] }, flag: { only: ["Finland"] } }, true, 1204, 18900),
+    `On (Flag, Type): showing ${n(1204)} of ${n(18900)} ships`, "in the panel's order and words");
+  assert.equal(filterStateWords({ class: { only: ["A"] }, registry: { except: [null] } }, true, 1, 1),
+    "On (Registered in, AIS class): showing 1 of 1 ship");
+  assert.equal(filterStateWords({ flag: { only: [] } }, false, 0, 0),
+    "Ships are off. Your filter is kept for when you switch them on.");
+  assert.equal(filterStateWords({}, false, 0, 0), "Ships are off. No filter is set.");
+});
+
+function source(id: string, label: string, state: SourceStatus["state"] = "off", age: number | null = null): SourceStatus {
+  return { id, label, kind: "news", state, detail: "", count: 0, age, credit: "", link: "", credit_detail: "" };
+}
+
+test("the news sources in four groups, with plain names and their notes", () => {
+  const live: SourceStatus[] = [
+    source("oil", "Brent oil price"), source("gdacs", "GDACS"), source("usgs", "USGS earthquakes", "live", 120),
+    source("portwatch", "IMF PortWatch"), source("nhc", "NOAA hurricane centre"), source("faa", "FAA airport status"),
+    source("eia", "EIA Today in Energy"), source("nga", "NGA navigation warnings"),
+    source("press-gcaptain", "gCaptain"), source("press-joc", "Journal of Commerce"),
+    source("press-made-up-later", "A later publisher"), source("someday-thing", "Something new"),
+    { ...source("windy", "Windy"), kind: "cameras" },
+  ];
+  const groups = newsGroups(live, ["eia", "gdacs"]);
+  assert.deepEqual(groups.map((group) => group.heading), ["Trade press", "Official alerts", "Chokepoints", "Oil price", "Other"]);
+  assert.deepEqual(groups[0]!.rows.map((row) => row.name), ["gCaptain", "Journal of Commerce", "A later publisher"]);
+  assert.match(groups[0]!.note, /only the headline and a link to the article/);
+  assert.deepEqual(groups[1]!.rows.map((row) => [row.id, row.name, row.on]), [
+    ["usgs", "USGS earthquakes", true], ["nhc", "NOAA hurricane centre", true], ["nga", "NGA navigation warnings", true],
+    ["faa", "FAA airport status", true], ["gdacs", "GDACS disaster alerts", false], ["eia", "EIA energy articles", false],
+  ]);
+  const notes = Object.fromEntries(groups.flatMap((group) => group.rows).map((row) => [row.id, row.note]));
+  assert.match(notes.gdacs!, /^Off at first\. .*04:00 to 06:45 UTC.*Switching it on is your choice\.$/);
+  assert.match(notes.eia!, /^Off at first\. .*articles feed.*your choice\.$/);
+  assert.match(notes.faa!, /public domain/);
+  assert.match(notes.oil!, /The Markets ribbon has its own Brent figure/);
+  assert.equal(notes.usgs, "");
+  assert.deepEqual(groups[2]!.rows.map((row) => row.name), ["IMF PortWatch"]);
+  assert.deepEqual(groups[3]!.rows.map((row) => row.name), ["Brent oil price in the News panel"]);
+  assert.deepEqual(groups[4]!.rows.map((row) => row.name), ["Something new"], "an id the window does not know");
+  assert.equal(groups[1]!.rows[0]!.age, 120);
+  assert.equal(groups[1]!.rows[0]!.state, "live");
+
+  // The made-up sources of --source fake, with the engine's labels.
+  const fake = newsGroups([source("fake-press", "Test press"), source("fake-alerts", "Test alerts"),
+    source("fake-chokepoints", "Test chokepoints"), source("fake-oil", "Test oil price")], undefined);
+  assert.deepEqual(fake.map((group) => [group.id, group.rows.map((row) => row.name)]), [
+    ["press", ["Test press"]], ["alerts", ["Test alerts"]], ["chokepoints", ["Test chokepoints"]], ["oil", ["Test oil price"]],
+  ]);
+  assert.ok(fake.every((group) => group.rows.every((row) => row.on)), "nothing switched off: all on");
+  assert.deepEqual(newsGroups([], []), [], "--source none: no sources");
+  assert.equal(newsGroupOf("press-anything"), "press");
+
+  assert.deepEqual(switchNewsSource(["eia", "gdacs"], "gdacs", true), ["eia"]);
+  assert.deepEqual(switchNewsSource(["eia"], "usgs", false), ["eia", "usgs"]);
+  assert.deepEqual(switchNewsSource(undefined, "usgs", false), ["usgs"]);
+  assert.deepEqual(switchNewsSource(["usgs"], "usgs", false), ["usgs"], "never named twice");
+});
+
+test("the Data tab: the place lists and a download, in words", () => {
+  const part = { id: "places", label: "Place lists", bytes: Math.floor(71.25 * MB), files: 1, clear: false, note: null,
+    waiting: false };
+  // Noon UTC is the same calendar day on any PC's clock from UTC-11 to UTC+11.
+  const built = "2026-12-02T12:00:00Z";
+  assert.equal(localDate(built), "2 Dec 2026");
+  assert.equal(localDate("not a date"), null);
+  assert.deepEqual(placesWords({ lists: "full", built, credits: [] }, part),
+    { state: "Built 2 Dec 2026 · 71.2 MB", waiting: false, button: "Update place lists" });
+  assert.equal(placesWords({ lists: "full", built, partial: true, credits: [] }, part).state,
+    "Built 2 Dec 2026, with gaps: Update fetches what is missing");
+  assert.deepEqual(placesWords({ lists: "none", built: null, credits: [] }, undefined), {
+    state: "Not downloaded. Ships' destinations show the port code's country only.", waiting: false,
+    button: "Download place lists" });
+  assert.equal(placesWords(undefined, undefined).button, "Download place lists", "an engine without place lists");
+  assert.equal(placesWords({ lists: "fake", built: null, credits: [] }, part).state, "Made-up lists (test data)");
+  assert.equal(placesWords({ lists: "full", built, credits: [] }, { ...part, waiting: true }).waiting, true);
+
+  const job = { state: "running", step: 3, of: 10, line: "GeoNames cities1000.zip: 10.6 MB", gaps: false,
+    started: 1764600000, ended: null, restart: false } as const;
+  assert.equal(jobWords({ ...job }, "full"), "GeoNames cities1000.zip: 10.6 MB");
+  assert.equal(jobWords({ ...job, state: "done", restart: true }, "full"),
+    "Downloaded. Close Planitir - MAATS and start it again to use the new lists.");
+  assert.match(jobWords({ ...job, state: "done", gaps: true }, "none"), /^Downloaded, with gaps: some parts did not arrive/);
+  assert.equal(jobWords({ ...job, state: "failed", line: "FAILED: GeoNames did not answer." }, "full"),
+    "FAILED: GeoNames did not answer.");
+  assert.equal(jobWords({ ...job, state: "done", line: "Made-up lists: nothing was downloaded." }, "fake"),
+    "Made-up lists: nothing was downloaded.");
+  assert.equal(jobWords(null, "full"), "");
+});
+
+test("storage and jobs from the engine are checked; a folder is never shown as a path", () => {
+  const raw = {
+    folder: "%LOCALAPPDATA%\\MAATS",
+    parts: [
+      { id: "packs", label: "Map packs, fonts and symbols", bytes: 8117488600, files: 40, clear: false,
+        note: "Delete a pack by hand in the folder, with the app closed." },
+      { id: "places", label: "Place lists", bytes: 74700000, files: 2, clear: false, note: null, waiting: true },
+      { id: "camera-lists", label: "Camera lists", bytes: 7130000.7, files: 26, clear: true, note: "Fetched again." },
+      { id: "camera-lists", label: "twice", bytes: 1, files: 1 },
+      { id: "Bad Id", label: "x", bytes: 1, files: 1 },
+      { id: "tools", label: "Map tool (pmtiles.exe)", bytes: -1, files: 1 },
+      "junk",
+    ],
+    memory_only: ["news"],
+  };
+  const storage = cleanStorage(raw);
+  assert.equal(storage?.folder, "%LOCALAPPDATA%\\MAATS");
+  assert.deepEqual(storage?.parts.map((part) => [part.id, part.bytes, part.files, part.clear, part.waiting]), [
+    ["packs", 8117488600, 40, false, false], ["places", 74700000, 2, false, true], ["camera-lists", 7130000, 26, true, false],
+  ]);
+  assert.equal(cleanStorage({ ...raw, folder: "C:\\Users\\someone\\AppData\\Local\\MAATS" })?.folder, "the data folder");
+  assert.equal(cleanStorage({ ...raw, folder: "the folder named by MAATS_HOME" })?.folder, "the folder named by MAATS_HOME");
+  assert.equal(cleanStorage({ folder: "x" }), null);
+
+  assert.deepEqual(cleanJob({ state: "running", step: 12, of: 10, line: "a\nb", gaps: 1, started: 5, ended: null }), {
+    state: "running", step: 10, of: 10, line: "a b", gaps: false, started: 5, ended: null, restart: false,
+  });
+  assert.equal(cleanJob({ state: "paused" }), null);
+  assert.equal(cleanJobAnswer({ job: null }), null);
+  assert.equal(cleanJobAnswer({ job: { state: "done", step: 4, of: 4, line: "", restart: true } })?.restart, true);
+  assert.equal(cleanJob({ state: "done", line: "x".repeat(500) })?.line.length, 200);
+});
+
+test("the tabs", () => {
+  assert.ok(isSection("keys"));
+  assert.ok(!isSection("sound"));
+  assert.ok(!isSection(undefined));
+});
+
+test("Test and save of an Open Waters token waits with Test, unless Test just had that token accepted (found in review)", () => {
+  assert.equal(saveWaits("openwaters_token", 12_000, false), true);
+  assert.equal(saveWaits("openwaters_token", 12_000, true), false);
+  assert.equal(saveWaits("openwaters_token", 0, false), false);
+  assert.equal(saveWaits("windy_webcams", 12_000, false), false);       // a Windy key is saved without a test
+  assert.equal(waitWords("openwaters_token", 0, false), "");
+  assert.equal(waitWords("openwaters_token", 24_100, false),
+    "Open Waters is asked once every 30 seconds: you can test or save again in 25 s.");
+  assert.equal(waitWords("openwaters_token", 24_000, true),
+    "To save this token, paste it again and press Test and save. Another test in 24 s.");
+  assert.equal(waitWords("windy_webcams", 300, false), "One test every 30 seconds: you can test again in 1 s.");
+});
+
+test("the map's view kept over the reload of a first Windy key: only a view that makes sense comes back (found in review)", () => {
+  const note = viewNote([-5.35, 36.1], 10);
+  assert.deepEqual(readViewNote(note, 1, 18), { center: [-5.35, 36.1], zoom: 10 });
+  assert.equal(viewNote([Number.NaN, 36.1], 10), null);
+  for (const odd of [null, "", "not json", "[]", '{"center":[1],"zoom":3}', '{"center":[200,0],"zoom":3}',
+    '{"center":[0,89],"zoom":3}', '{"center":[0,0],"zoom":30}', '{"center":[0,0],"zoom":0.5}',
+    '{"center":["0","0"],"zoom":3}', `{"center":[0,0],"zoom":3,"x":"${"y".repeat(300)}"}`]) {
+    assert.equal(readViewNote(odd, 1, 18), null, String(odd));
+  }
+});

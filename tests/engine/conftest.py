@@ -48,7 +48,7 @@ def layers(**on):
             "markets": False, **on}
 
 
-ALL_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric", "sound": True,
+ALL_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                 "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_alerts": True,
                 "ship_filter": {}}
 

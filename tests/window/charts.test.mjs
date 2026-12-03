@@ -904,6 +904,19 @@ test("o: an older copy (stale) is shown at once when the chart opens again, and 
   nothingLeftThisPc();
 });
 
+test("p: opening Settings closes a chart, which would lie over the panel's edge (found in review)", async () => {
+  await pin("brent");
+  await openChart("brent");
+  await page.keyboard.press("Control+Comma");
+  await page.waitForSelector("#settings-panel", { state: "visible" });
+  await page.waitForSelector("#market-chart", { state: "hidden" });
+  assert.equal(await chart(), null);
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#settings-panel", { state: "hidden" });
+  await closeEverything();
+  nothingLeftThisPc();
+});
+
 test("m: Markets off closes the chart and drops what it held; on again, a chart asks once more", async () => {
   await pin("brent");
   await openChart("brent");

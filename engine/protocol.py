@@ -39,7 +39,9 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # robots files ask programs to stay away); every other news source starts on.
 # news_alerts: flash a banner when serious news arrives (docs/ARCHITECTURE.md, "Alerts").
 # ship_filter: which ships the map shows ({} = every ship; see "The setting ship_filter").
-DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric", "sound": True,
+# chart: reserved for sea charts later; nothing reads it today and the panel
+# does not show it. ("sound" was removed on 3 December 2026: nothing read it.)
+DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_alerts": True,
                     "ship_filter": {}}
 MAP_STYLES = ("ops", "dark", "light", "neon")

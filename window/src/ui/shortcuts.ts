@@ -12,6 +12,7 @@ import { closeMarketChart } from "./marketchart";
 import { newsEscape } from "./newstabs";
 import { closeMarketCard } from "./ribbon";
 import { closeSearch, openSearch } from "./search";
+import { closeSettings, openSettings, settingsEscape, toggleSettings } from "./settings";
 
 const ACTIONS: Record<string, () => void> = {
   s: () => toggleLayer("ships"),
@@ -23,13 +24,17 @@ const ACTIONS: Record<string, () => void> = {
   "/": openSearch,
   // The ship filter panel, only while Ships is on (the panel says so itself).
   f: () => toggleShipFilter(),
+  // The Settings panel (the keyboard goes to the tab in front).
+  ",": () => toggleSettings(true),
   // One step back at a time: the alert banner, while the keyboard is in it
-  // (and nothing else); the search box, while the keyboard is in it; the ship
-  // filter panel; the chart of a market figure; the credits panel; then a
-  // pinned market card (none of these ever touches the tracking or the tabs);
-  // then the list of camera sources; then, with the
-  // News tab in front, the news item and then the news itself (never the
-  // tracking); else a picture shown large, then the camera, then a ship's
+  // (and nothing else); the search box, while the keyboard is in it; while the
+  // keyboard is in the Settings panel, a key box with text in it is emptied,
+  // else the panel closes (Esc in its text boxes is handled by the panel
+  // itself); the ship filter panel; the Settings panel; the chart of a market
+  // figure; the credits panel; then a pinned market card (none of these ever
+  // touches the tracking or the tabs); then the list of camera sources; then,
+  // with the News tab in front, the news item and then the news itself (never
+  // the tracking); else a picture shown large, then the camera, then a ship's
   // destination shown on the map (the map goes back to the ship), then the tracking.
   escape: () => {
     const active = document.activeElement;
@@ -38,7 +43,8 @@ const ACTIONS: Record<string, () => void> = {
       return;
     }
     if (active && document.getElementById("search")?.contains(active) && closeSearch()) return;
-    if (closeShipFilter() || closeMarketChart() || closeCredits() || closeMarketCard()) return;
+    if (settingsEscape()) return;
+    if (closeShipFilter() || closeSettings() || closeMarketChart() || closeCredits() || closeMarketCard()) return;
     if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera() && !putPlaceAway()) stopFollowing();
   },
 };
@@ -61,6 +67,15 @@ export function initShortcuts(): void {
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
       event.preventDefault();
       openSearch();
+      return;
+    }
+    // Ctrl+, opens or closes the Settings panel; typed inside a text box it only opens it,
+    // so that a half-typed key is never lost by it.
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key === ",") {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (isTyping(event.target)) openSettings(undefined, true);
+      else toggleSettings(true);
       return;
     }
     if (event.ctrlKey || event.altKey || event.metaKey || event.repeat || isTyping(event.target)) return;

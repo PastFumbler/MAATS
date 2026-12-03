@@ -129,6 +129,18 @@ async function refreshWeather(): Promise<void> {
   }
 }
 
+/**
+ * Saves a change of the settings now, publishes the new state, and settles
+ * when the engine has answered: for the Settings panel's "Saved" line. A
+ * refusal rejects with an EngineSaid carrying the engine's sentence. The
+ * bus event "settings:set" stays as it is for everything else.
+ */
+export async function saveSettingsNow(patch: Partial<Settings>): Promise<Settings> {
+  const settings = await api.saveSettingsSaying(patch);
+  if (state) publish({ ...state, settings });
+  return settings;
+}
+
 function saveSettings(patch: Partial<Settings>): void {
   api.saveSettings(patch).then(
     (settings) => { if (state) publish({ ...state, settings }); },

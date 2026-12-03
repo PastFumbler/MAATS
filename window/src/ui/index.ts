@@ -1,5 +1,6 @@
 // The interface around the map: toolbars, strips, hover card, details panel.
-// It talks to the rest of the window only through bus.ts and api.ts.
+// It talks to the rest of the window only through bus.ts and api.ts (and the
+// Settings panel through net.ts's saveSettingsNow, to say "Saved" once the engine has).
 
 import { initAlerts } from "./alerts";
 import { initBottomStrip } from "./bottomstrip";
@@ -15,6 +16,7 @@ import { initNewsPanel } from "./newspanel";
 import { initNewsTabs } from "./newstabs";
 import { initRibbon } from "./ribbon";
 import { initSearch } from "./search";
+import { initSettings } from "./settings";
 import { initShortcuts } from "./shortcuts";
 import { initTooltips } from "./tooltip";
 import { initTopStrip } from "./topstrip";
@@ -41,5 +43,7 @@ export function initUi(): void {
   initNewsPanel();
   // After the tabs: the banner asks them whether the News tab is in front.
   initAlerts();
+  // After the ship filter and the credits panel: Settings closes them when it opens.
+  initSettings();
   initShortcuts();
 }
