@@ -101,6 +101,12 @@ class Services:
                                 "limits": {"conns": 2, "rate": 50, "area": 400, "mmsis": 50}})
             async for _frame in ws:
                 pass
+        elif "invalidtok" in authorization:
+            # What Open Waters really sends for a token it does not know (seen 3 Dec 2026).
+            await ws.send_json({"type": "error", "error": "invalid token"})
+            await ws.close(code=1008, message=b"invalid token")
+        elif "busytok" in authorization:
+            await ws.close(code=1008, message=b"too many connections")
         else:
             await ws.send_json({"type": "error", "error": f"bad token {authorization}"})
             await ws.close(code=1008, message=b"bad token")
@@ -1204,6 +1210,30 @@ async def test_test_then_test_and_save_of_the_same_token_is_not_held_up(start, m
     assert stored(engine.home, "keys.json") == {"openwaters_token": OW_GOOD}
     # The engine keeps a salted hash of the token only, never the token.
     assert all(OW_OTHER.encode() not in seen for seen, _ in engine._accepted.values())
+
+
+async def test_open_waters_own_reason_is_told_in_the_engines_words(start, services, caplog):
+    """Open Waters names its reason ("invalid token", seen 3 Dec 2026): the panel says that,
+    in the engine's own fixed words, never the service's words and never the token."""
+    client = await live(start, services)
+    invalid, busy = "MADEUP-invalidtok-0123456789abcd", "MADEUP-busytok-0123456789abcdef"
+    status, body, text = await answer(await client.post(
+        "/api/keys/openwaters_token/test", json={"value": invalid}, headers=page(client)))
+    assert status == 200 and body["test"]["result"] == "refused"
+    assert body["said"] == keytest_module.OPENWATERS_INVALID and invalid not in text
+    client.engine._tested_at.clear()
+    status, body, text = await answer(await client.put(
+        "/api/keys/openwaters_token", json={"value": busy}, headers=page(client)))
+    assert status == 200 and body["saved"] is False and body["test"]["result"] == "refused"
+    assert body["said"] == "Not saved: " + keytest_module.OPENWATERS_BUSY + " Ships carry on as before."
+    assert busy not in text and invalid not in caplog.text and busy not in caplog.text
+
+
+def test_open_waters_reasons_map_to_fixed_sentences():
+    reason = keytest_module.openwaters_reason
+    assert reason("invalid token") == keytest_module.OPENWATERS_INVALID
+    assert reason("Too many connections") == keytest_module.OPENWATERS_BUSY
+    assert reason("bad token") is None and reason(None) is None and reason(1008) is None
 
 
 async def test_a_welcome_as_a_visitor_without_a_token_is_not_accepted(start, services):

@@ -46,6 +46,26 @@ SAID = {
                                     "in a minute."),
     ("openwaters_token", NO_ANSWER): "Open Waters did not answer. Try again later.",
 }
+# When Open Waters names its reason (its "error" frame or the close's reason),
+# the engine's own sentence for that reason is shown instead of the one that
+# says both. Only these fixed sentences are passed on, never the service's words.
+OPENWATERS_INVALID = ("Open Waters says this is not a valid token. Copy the whole token again from "
+                      "openwaters.io/ais/token: it starts with ak1. and is long (the short station id "
+                      "on that page is not the token).")
+OPENWATERS_BUSY = ("Open Waters says too many connections are open with this token or from this "
+                   "internet address. Close any other copy of Planitir - MAATS and try again in a minute.")
+
+
+def openwaters_reason(words: object) -> str | None:
+    """The engine's sentence for a reason Open Waters gave, or None if it is not one it knows."""
+    if not isinstance(words, str):
+        return None
+    words = words.lower()
+    if "invalid token" in words or "unknown token" in words or "expired" in words:
+        return OPENWATERS_INVALID
+    if "too many" in words or "connection limit" in words or "connections" in words:
+        return OPENWATERS_BUSY
+    return None
 NONE_SAID = "No service is asked with --source none."
 
 
@@ -87,12 +107,13 @@ async def ask_windy(key: str, api: str = WINDY_API, seconds: float = TEST_SECOND
 
 
 async def ask_openwaters(token: str, base: str = OPENWATERS_BASE, budget=None,
-                          seconds: float = TEST_SECONDS) -> str:
+                          seconds: float = TEST_SECONDS, said: list | None = None) -> str:
     """Its OWN short connection to the stream, with the token as a Bearer
     header: the first frame "welcome" = accepted (unless its role is
     "anonymous"); a refused handshake (401, 403) or a close with code 1008
     (a bad token, or too many connections) = refused; anything else = no answer. It
-    hangs up at once. `budget` (the Open Waters source's stream budget) is
+    hangs up at once. When Open Waters names a reason it knows
+    (openwaters_reason), its sentence is put in `said`. `budget` (the Open Waters source's stream budget) is
     taken first, so that the source and the tests together never connect
     more often than the source alone may."""
     address = base.rstrip("/").replace("http", "ws", 1) + "/v1/stream"
@@ -117,10 +138,17 @@ async def ask_openwaters(token: str, base: str = OPENWATERS_BASE, budget=None,
                             if isinstance(frame, dict) and frame.get("type") == "welcome":
                                 # A token is never let in as "anonymous"; were it, it was not accepted.
                                 return REFUSED if frame.get("role") == "anonymous" else ACCEPTED
+                            if isinstance(frame, dict) and frame.get("type") == "error" and said is not None:
+                                reason = openwaters_reason(frame.get("error"))
+                                if reason and not said:
+                                    said.append(reason)
                             continue            # an "error" frame: the close that follows says what it was
                         if message.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSING,
                                             aiohttp.WSMsgType.CLOSED):
                             code = message.data if message.type == aiohttp.WSMsgType.CLOSE else ws.close_code
+                            reason = openwaters_reason(message.extra) if message.type == aiohttp.WSMsgType.CLOSE else None
+                            if reason and said is not None and not said:
+                                said.append(reason)
                             return REFUSED if code == OPENWATERS_REFUSED_CLOSE else NO_ANSWER
                         if message.type == aiohttp.WSMsgType.ERROR:
                             return NO_ANSWER

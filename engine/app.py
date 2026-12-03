@@ -840,8 +840,12 @@ class Engine:
             result = await keytest.ask_windy(key, self.windy_api)
         else:
             source = self._openwaters_source()
+            reasons: list[str] = []
             result = await keytest.ask_openwaters(
-                key, self.openwaters_base, budget=source.stream_budget if source is not None else None)
+                key, self.openwaters_base, budget=source.stream_budget if source is not None else None,
+                said=reasons)
+            if result == keytest.REFUSED and reasons:
+                said = reasons[0]          # Open Waters named its reason: the engine's sentence for it
         test = {"result": result, "said": said or keytest.SAID[(name, result)], "at": time.time()}
         self._tests[name] = test
         if result == keytest.ACCEPTED:
@@ -973,7 +977,7 @@ class Engine:
             if self.source_choice not in ("live", "fake"):
                 said = "Not saved: no service is asked with --source none, so the token could not be checked."
             elif test["result"] == keytest.REFUSED:
-                said = "Not saved: " + keytest.SAID[(name, keytest.REFUSED)] + " Ships carry on as before."
+                said = "Not saved: " + test["said"] + " Ships carry on as before."
             else:
                 said = "Not saved: Open Waters did not answer, so the token could not be checked. Try again later."
             return self._reply({"saved": False, "key": self._key_row(name), "test": test,
