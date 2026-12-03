@@ -51,7 +51,7 @@ MAX_FILE_BYTES = 64 * 1024
 HIDDEN = "[key hidden]"
 # What a key may look like: one run of plain visible characters. Anything else
 # (a space, a line break, a quote) could not travel in a header safely.
-_KEY_SHAPE = re.compile(r"[\x21-\x7e]{8,256}")
+_KEY_SHAPE = re.compile(r"[\x21-\x7e]{8,1024}")
 _NAME_SHAPE = re.compile(r"[a-z0-9_]{1,40}")
 # The last four characters of a key are shown only for a key at least this long.
 ENDS_FROM = 20

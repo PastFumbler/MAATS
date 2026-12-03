@@ -492,7 +492,7 @@ test("f: Your keys: made-up keys saved, tested, refused, replaced and removed; t
   // The boxes: password boxes, outside any form, that the browser is asked not to fill or check.
   const box = await page.$eval("#key-input-windy_webcams", (input) => ({ type: input.type, auto: input.autocomplete,
     spell: input.spellcheck, max: input.maxLength, place: input.placeholder, form: input.closest("form") }));
-  assert.deepEqual(box, { type: "password", auto: "off", spell: false, max: 256, place: "Paste a new key", form: null });
+  assert.deepEqual(box, { type: "password", auto: "off", spell: false, max: 1024, place: "Paste a new key", form: null });
   assert.equal(await page.getAttribute("#key-input-openwaters_token", "placeholder"), "Paste a new token");
   assert.ok(await page.isDisabled(`${row("windy_webcams")} .key-save`), "Save with an empty box");
   assert.ok(await page.isDisabled(`${row("windy_webcams")} .key-test`), "Test with an empty box and no key");

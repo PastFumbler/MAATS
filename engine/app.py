@@ -94,7 +94,7 @@ TEST_GAP_SECONDS = 30.0         # one test per key name per 30 s, whoever asked
 # The fixed addresses POST /api/open {"link": ...} may open; nothing else.
 LINKS = {"windy-keys": "https://api.windy.com/keys", "openwaters-token": "https://openwaters.io/ais/",
          "project": PROJECT_URL}
-SAID_SHAPE = "A key is 8 to 256 letters, digits or signs, with no spaces."
+SAID_SHAPE = "A key is 8 to 1,024 letters, digits or signs, with no spaces."
 SAID_UNREADABLE = "keys.json could not be read, so nothing was changed. Fix or delete it by hand."
 SAID_UNWRITABLE = "keys.json could not be written, so nothing was changed."
 SAID_RELOADS = " Ships from Open Waters reload for a moment."

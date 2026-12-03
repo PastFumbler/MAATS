@@ -528,7 +528,7 @@ export function initSettings(): void {
       input.spellcheck = false;
       input.setAttribute("autocapitalize", "off");
       input.setAttribute("autocorrect", "off");
-      input.maxLength = 256;
+      input.maxLength = 1024;          // Open Waters tokens are over 300 characters
       input.placeholder = place.placeholder;
       input.setAttribute("aria-label", `${place.placeholder}: ${place.shownAs}`);
       show = keyButton("key-show", "Show");

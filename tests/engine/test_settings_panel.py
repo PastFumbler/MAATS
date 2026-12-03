@@ -285,7 +285,7 @@ async def test_a_made_up_key_appears_in_no_answer_message_log_or_file(start, hom
     status, body = await call("put", "/api/keys/openwaters_token", {"value": OW_GOOD})
     assert body["saved"] is True and body["said"] == "Open Waters accepted the token. Saved."
     status, body = await call("put", "/api/keys/windy_webcams", {"value": "MADEUP with a space 123"})
-    assert status == 400 and body == {"error": "A key is 8 to 256 letters, digits or signs, with no spaces."}
+    assert status == 400 and body == {"error": "A key is 8 to 1,024 letters, digits or signs, with no spaces."}
     status, body = await call("delete", "/api/keys/windy_webcams")
     assert status == 200 and body["key"]["set"] is False
     assert body["said"] == "Removed from this PC. Windy's cameras are gone."
@@ -447,15 +447,15 @@ async def test_what_cannot_be_tested_or_saved_says_so(start):
          "This key is not used by Planitir - MAATS yet"),
         ("post", "/api/keys/windy_map_forecast/test", {}, 400, "This key cannot be tested"),
         ("post", "/api/keys/windy_webcams/test", {}, 400, "No key is set to test"),
-        ("put", "/api/keys/windy_webcams", {}, 400, "A key is 8 to 256 letters, digits or signs, with no spaces."),
+        ("put", "/api/keys/windy_webcams", {}, 400, "A key is 8 to 1,024 letters, digits or signs, with no spaces."),
         ("put", "/api/keys/windy_webcams", {"value": "short"}, 400,
-         "A key is 8 to 256 letters, digits or signs, with no spaces."),
-        ("put", "/api/keys/windy_webcams", {"value": "x" * 257}, 400,
-         "A key is 8 to 256 letters, digits or signs, with no spaces."),
+         "A key is 8 to 1,024 letters, digits or signs, with no spaces."),
+        ("put", "/api/keys/windy_webcams", {"value": "x" * 1025}, 400,
+         "A key is 8 to 1,024 letters, digits or signs, with no spaces."),
         ("put", "/api/keys/windy_webcams", {"value": 12345678}, 400,
-         "A key is 8 to 256 letters, digits or signs, with no spaces."),
+         "A key is 8 to 1,024 letters, digits or signs, with no spaces."),
         ("post", "/api/keys/openwaters_token/test", {"value": "MADEUP\r\nX-Injected: 1"}, 400,
-         "A key is 8 to 256 letters, digits or signs, with no spaces."),
+         "A key is 8 to 1,024 letters, digits or signs, with no spaces."),
     ]
     for method, path, body, status, said in cases:
         sent = {"json": body} if body is not None else {}
@@ -1124,7 +1124,7 @@ def test_a_blanked_value_never_breaks_the_json_or_its_names():
 
 def test_only_the_shape_of_a_key_is_remembered_and_never_without_end():
     keys = Keys()
-    for value in ("short", "with a space 1234", "x" * 257, 12345678, None):
+    for value in ("short", "with a space 1234", "x" * 1025, 12345678, None):
         keys.watch(value)
     assert keys._needles == ((), ())
     values = [f"MADEUP-watched-{n:04d}" for n in range(keys_module.WATCH_MOST + 8)]
@@ -1234,6 +1234,14 @@ async def test_open_waters_own_reason_is_told_in_the_engines_words(start, servic
     assert status == 200 and body["saved"] is False and body["test"]["result"] == "refused"
     assert body["said"] == "Not saved: " + keytest_module.OPENWATERS_BUSY + " Ships carry on as before."
     assert busy not in text and invalid not in caplog.text and busy not in caplog.text
+
+
+def test_a_long_token_fits():
+    """Open Waters' personal tokens are over 300 characters (one seen on 3 Dec 2026 was 319):
+    the box once stopped at 256 and cut them, so Open Waters called them invalid."""
+    made_up = "ak1." + "A" * 228 + "." + "B" * 86
+    assert len(made_up) == 319 and keys_module._KEY_SHAPE.fullmatch(made_up)
+    assert keys_module._KEY_SHAPE.fullmatch("x" * 1024) and not keys_module._KEY_SHAPE.fullmatch("x" * 1025)
 
 
 def test_open_waters_reasons_map_to_fixed_sentences():
