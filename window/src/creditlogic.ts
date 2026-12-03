@@ -9,7 +9,9 @@
 import { creditedNews, isHttps } from "./newslogic";
 import type { PlaceCredit, Places, SourceStatus, State } from "./protocol";
 
-export const CREDIT_GROUPS = ["map", "ships", "planes", "cameras", "weather", "photos", "news", "markets", "places"] as const;
+export const CREDIT_GROUPS = [
+  "map", "ships", "planes", "cameras", "weather", "photos", "news", "markets", "races", "places",
+] as const;
 export type CreditGroupName = typeof CREDIT_GROUPS[number];
 
 export function isCreditGroup(name: unknown): name is CreditGroupName {
@@ -18,7 +20,7 @@ export function isCreditGroup(name: unknown): name is CreditGroupName {
 
 const HEADINGS: Record<CreditGroupName, string> = {
   map: "Map", ships: "Ships", planes: "Planes", cameras: "Cameras", weather: "Weather", photos: "Photos",
-  news: "News", markets: "Markets", places: "Places",
+  news: "News", markets: "Markets", races: "Races", places: "Places",
 };
 
 /** One credit: whose it is, what its terms ask to be said, and where they are written. */
@@ -178,6 +180,8 @@ export function creditGroups({ state, camerasInView, photo }: CreditsInput): Cre
   }
 
   if (layers.markets) add("markets", rowsOf(used("markets"), full));
+  // The race calendars, the typed list and YouTube, each in its own full words (the MIT notice word for word).
+  if (layers.races) add("races", rowsOf(used("races"), full));
   // The place lists read the ships' destinations: credited while the Ships layer is on.
   if (layers.ships) add("places", placeRows(state.places));
   return groups;

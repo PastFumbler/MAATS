@@ -59,19 +59,19 @@ async def test_state_lists_fake_sources_as_off(start):
     state = await (await client.get("/api/state")).json()
     assert [s["id"] for s in state["sources"]] == [
         "fake-ships", "fake-planes", "fake-cameras", "fake-weather",
-        "fake-press", "fake-alerts", "fake-chokepoints", "fake-oil", "fake-markets"]
+        "fake-press", "fake-alerts", "fake-chokepoints", "fake-oil", "fake-markets", "fake-races"]
     for source in state["sources"]:
         assert set(source) >= SOURCE_KEYS
         assert source["state"] == "off" and source["count"] == 0 and source["age"] is None
     assert [s["kind"] for s in state["sources"]] == ["ships", "planes", "cameras", "weather",
-                                                     "news", "news", "news", "news", "markets"]
+                                                     "news", "news", "news", "news", "markets", "races"]
     assert [s["label"] for s in state["sources"]] == [
         "Test ships", "Test planes", "Test cameras", "Test weather",
-        "Test press", "Test alerts", "Test chokepoints", "Test oil price", "Test markets"]
+        "Test press", "Test alerts", "Test chokepoints", "Test oil price", "Test markets", "Test races"]
     # A camera source says a little more about itself, a news source whether
     # it is switched on; the others exactly the usual.
-    ships, planes, cameras, weather, *news, markets = state["sources"]
-    assert set(ships) == set(planes) == set(weather) == set(markets) == SOURCE_KEYS
+    ships, planes, cameras, weather, *news, markets, races = state["sources"]
+    assert set(ships) == set(planes) == set(weather) == set(markets) == set(races) == SOURCE_KEYS
     assert set(cameras) == SOURCE_KEYS | {"error", "licence", "default_on", "enabled"}
     assert all(set(entry) == SOURCE_KEYS | {"enabled"} for entry in news)
 

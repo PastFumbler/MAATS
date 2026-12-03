@@ -91,6 +91,12 @@ What works today:
   the euro, the pound, the yen and the yuan, and the broad dollar index.
   None of them is a live quote and each is shown with the day it is for
   (see "Market figures").
+- **Races** (off until you press **R**) puts a small chequered flag on each
+  track with a motor race in the next 30 days (F1, F2, F3, F1 Academy,
+  Formula E, IndyCar, MotoGP, GT3, GT4, IMSA, WEC, NASCAR and WRC). Click a
+  flag for the sessions in your own time, and, where the series streams for
+  free on its own YouTube channel, a button that opens it in your browser
+  (see "Races").
 - The bottom strip shows the state of each feed and the credits that must
   stay in sight (the map's, the weather's, Windy's). The **Credits** button
   at its right end opens a panel that lists everybody whose data is on show
@@ -257,6 +263,7 @@ full path holds your Windows user name.
 | Cameras | [Windy Webcams](https://www.windy.com/webcams), only with your own key | World-wide, the area in view |
 | Weather | [Open-Meteo](https://open-meteo.com/) | The area in view |
 | News | 12 trade publishers' feeds, GDACS, USGS, NOAA, NGA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
+| Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races") | Published race schedules world-wide |
 | Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes and ports for reading ships' destinations; nothing is asked online while the app runs |
 
 All of them are free, and all but Windy need no key and no sign-up. They are
@@ -785,6 +792,65 @@ What to know about them:
   indexes. Those are sold products. Also left out because they need a key or
   an account: EIA's own API, FRED, and the keyed price services.
 
+## Races
+
+With **Races** on (key **R**), a small black-and-white chequered flag stands
+on each track with a race in the next 30 days. Nothing is fetched until you
+switch it on. No key, no sign-up, no account.
+
+- **Where the dates come from.** F1, F2, F3, F1 Academy, Formula E, IndyCar
+  and MotoGP come from the open data behind
+  [f1calendar.com](https://github.com/sportstimes/f1) (MIT licence), a small
+  file per series and year, read at most once a day and only "if changed".
+  The files are kept on this PC in `%LOCALAPPDATA%\MAATS\races\`, so a
+  start asks nobody when they are less than a day old. The GT3 series (GT
+  World Challenge Europe and America, the Intercontinental GT Challenge),
+  GT4 European, IMSA, WEC, NASCAR Cup and WRC come from a short list typed
+  by hand from each series' own published calendar
+  (`engine/races/calendar.json`), each event with its page and the day it
+  was checked. A series whose next season is not published yet simply has
+  no flag yet. Today that list holds the 2027 seasons of these series (101
+  events, checked on 3 December 2026); none of them had a race left in
+  December 2026.
+- **"Scheduled now", never "live".** No free service may be used to tell
+  that a race is running. A flag pulses green while a session is scheduled
+  to be running (its published start, plus its usual length), so a delay or
+  a red flag does not show.
+- **What the flags say.** A tag under each flag names the series ("F1",
+  "GT3"); series that share a track on one weekend share one flag ("F1 ·
+  F2"). A faded flag is a race more than three days away; a bright one with
+  a white ring is on its race weekend; a green pulsing ring and "NOW" mean a
+  session is scheduled right now (a still double green ring if Windows is
+  set to show less motion); a faded flag with a tick finished in the last
+  two days. Point at a flag for a short card; click it for the panel on the
+  right: every session's day and time, the track and country, where the
+  dates come from, and the Watch button where there is one. Esc closes it.
+  Opening a race never changes what you are tracking.
+- **Times are in your PC's own time zone**, and the panel names the zone.
+  For the seven series read from f1calendar.com, the days of an event are
+  the days of its sessions in your time zone too, so they agree with the
+  times under them. For the series typed by hand (no session times), the
+  days are written as the series gives them. The track's own time comes
+  later.
+- **Free streams.** Only some series show their races free on their own
+  YouTube channel: GT World (every GT3 and GT4 series above) and IMSA
+  (outside the USA); Formula E shows its practice sessions there. For those
+  the race's panel has a "Watch on YouTube" button during the race
+  weekend. It opens the channel's live page in your browser; if nothing is
+  on, YouTube shows the channel. Planitir - MAATS never asks YouTube anything
+  and plays nothing inside the app. F1, F2, F3, NASCAR, WRC, WEC, MotoGP
+  and IndyCar do not stream their races free on YouTube.
+- **Rallies** (WRC) have no single track: the flag stands on the town of
+  the rally's service park (for most 2027 rallies the usual town of recent
+  years, still to be confirmed).
+- **Where a flag stands.** On the track for the typed series, and where
+  the calendar data puts it for the others. That is the track for almost
+  every round, but for Abu Dhabi it is the city centre, about 25 km from
+  the Yas Marina circuit (see docs/KNOWN-ISSUES.md).
+- **Quiet months.** After the last race of a season the map can stay empty
+  for weeks; a line over the map then names the next race Planitir - MAATS
+  knows of.
+
 ## Tests
 
 ```powershell
@@ -803,7 +869,8 @@ npm run test:window
 No test contacts a feed, a camera service, the weather service or a news
 service: the engine tests run the real code against stand-ins with hand-made
 samples (and a made-up key), and the window tests use the fake fleet, made-up
-cameras, made-up photos and made-up news, and fail if the page asks for
+cameras, made-up photos, made-up news and made-up races (shown in Tokyo
+time, to prove that every time is turned into the PC's own), and fail if the page asks for
 anything outside this PC. No real headline and no real article address is in
 the repository: the tests' publishers live on example hosts. The tests never
 need the place lists: `--source fake` brings a tiny made-up list of its own.
@@ -876,6 +943,11 @@ each user's own key and come under Windy's terms.
   (release H.10; public domain). When the European Central Bank cannot be
   reached, its rates are fetched through
   [Frankfurter](https://frankfurter.dev/).
+- Race calendars: f1calendar.com data
+  ([github.com/sportstimes/f1](https://github.com/sportstimes/f1)), MIT
+  licence, Copyright (c) 2021 Andrew Yates, Si Jobling, Andy Higgs. Race
+  dates of the other series typed by Planitir - MAATS from each series' own
+  published calendar. Streams open on YouTube, on each series' own channel.
 - News headlines: each publisher is named beside its own headline, which
   links to its article: [gCaptain](https://gcaptain.com/),
   [Splash247](https://splash247.com/), [The Maritime
@@ -939,6 +1011,6 @@ each user's own key and come under Windy's terms.
   [aiohttp](https://docs.aiohttp.org).
 - The test fleet is invented. Its ship names, callsigns and airlines belong to
   nobody; its ports, airports and aircraft types are real. Its cameras,
-  weather and news (publishers, headlines, alerts, counts and oil price) are
-  invented too. The samples the tests feed to the real connectors
+  weather, news (publishers, headlines, alerts, counts and oil price) and
+  races (events and circuits) are invented too. The samples the tests feed to the real connectors
   are hand-made.

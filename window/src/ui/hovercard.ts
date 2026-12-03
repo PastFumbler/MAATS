@@ -3,7 +3,9 @@
 import { bus, type Events } from "../bus";
 import { KIND_WORDS, MODE_WORDS, sourceOfCamera } from "../camlogic";
 import { NEWS_KIND_WORDS, SEVERITY_WORDS } from "../newslogic";
-import { I, KIND_PLANE, type Item } from "../protocol";
+import { engineNow } from "../clock";
+import { I, KIND_PLANE, type Item, type Race } from "../protocol";
+import { tagOf, whenWords, whereWords } from "../raceslogic";
 import { ago, className, count, course, kindIcon, kindName, NO_VALUE, secondsSince, speed } from "./format";
 import { byId, el, fillPairs, icon } from "./kit";
 
@@ -89,7 +91,7 @@ export function initHoverCard(): void {
   bus.on("camera:hover", (hover) => {
     if (!hover) {
       // A ship or plane (or a news circle) may have taken the card over meanwhile.
-      if (!bus.latest("fleet:hover") && !bus.latest("news:hover")) card.hidden = true;
+      if (!bus.latest("fleet:hover") && !bus.latest("news:hover") && !bus.latest("race:hover")) card.hidden = true;
       return;
     }
     setIcon("camera");
@@ -107,7 +109,7 @@ export function initHoverCard(): void {
   bus.on("news:hover", (hover) => {
     if (!hover) {
       // A ship, a plane or a camera may have taken the card over meanwhile.
-      if (!bus.latest("fleet:hover") && !bus.latest("camera:hover")) card.hidden = true;
+      if (!bus.latest("fleet:hover") && !bus.latest("camera:hover") && !bus.latest("race:hover")) card.hidden = true;
       return;
     }
     setIcon(hover.sinking ? "sinking" : "ping");
@@ -119,6 +121,29 @@ export function initHoverCard(): void {
       : `${NEWS_KIND_WORDS[hover.kind] ?? "News"}, ${(SEVERITY_WORDS[hover.severity] ?? "").toLowerCase()}`;
     fillPairs(table, []);
     foot.textContent = hover.count > 1 ? `and ${hover.count - 1} more here. Click to read` : "Click to read";
+    card.hidden = false;
+    place(hover.x, hover.y);
+  });
+  // A race marker: its tag, the event's name, the state in words (in the PC's own
+  // time), and for a marker several series share, one line per series. No request is made.
+  bus.on("race:hover", (hover) => {
+    if (!hover) {
+      if (!bus.latest("fleet:hover") && !bus.latest("camera:hover") && !bus.latest("news:hover")) card.hidden = true;
+      return;
+    }
+    const held = bus.latest("races")?.races ?? [];
+    const races = hover.ids.map((id) => held.find((race) => race.id === id)).filter((race): race is Race => !!race);
+    const first = races[0];
+    if (!first) return;
+    setIcon("races");
+    name.textContent = first.name;
+    kind.textContent = [tagOf(races), whereWords(first)].filter(Boolean).join(", ");
+    const now = engineNow();
+    fillPairs(table, [
+      ["When", whenWords(first, now)],
+      ...races.slice(1).map((race): [string, string] => [race.tag, `${race.name}. ${whenWords(race, now)}`]),
+    ]);
+    foot.textContent = races.length > 1 ? "Click for these races" : "Click for the race";
     card.hidden = false;
     place(hover.x, hover.y);
   });

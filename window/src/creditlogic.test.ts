@@ -10,7 +10,9 @@ import {
 import type { CreditGroup, CreditLine, PhotoShown } from "./creditlogic";
 import type { Layers, Places, SourceStatus } from "./protocol";
 
-const OFF: Layers = { ships: false, planes: false, cameras: false, weather: false, news: false, markets: false };
+const OFF: Layers = {
+  ships: false, planes: false, cameras: false, weather: false, news: false, markets: false, races: false,
+};
 
 function source(id: string, kind: SourceStatus["kind"], more: Partial<SourceStatus> = {}): SourceStatus {
   return {
@@ -52,15 +54,15 @@ test("with nothing on, the map is credited and nothing else", () => {
 
 test("the groups come in the fixed order, each only when it has something to say", () => {
   const sources = [
-    source("m", "markets"), source("n", "news"), source("w", "weather"), source("c", "cameras"),
+    source("r", "races"), source("m", "markets"), source("n", "news"), source("w", "weather"), source("c", "cameras"),
     source("p", "planes"), source("s", "ships"),
   ];
   const photo = { id: "s:1", credit: "Photo: Ada Example", licence: null, licence_link: null, source: "Example Photos" };
-  const groups = groupsOf({ ships: true, planes: true, cameras: true, weather: true, news: true, markets: true },
+  const groups = groupsOf({ ships: true, planes: true, cameras: true, weather: true, news: true, markets: true, races: true },
     sources, [], photo, PLACES);
   assert.deepEqual(names(groups), [...CREDIT_GROUPS]);
   assert.deepEqual(groups.map((group) => group.heading),
-    ["Map", "Ships", "Planes", "Cameras", "Weather", "Photos", "News", "Markets", "Places"]);
+    ["Map", "Ships", "Planes", "Cameras", "Weather", "Photos", "News", "Markets", "Races", "Places"]);
   // Cameras, news and markets only while their layer is on, whatever their sources say.
   assert.deepEqual(names(groupsOf({ ships: true }, sources, [], photo)), ["map", "ships", "planes", "weather", "photos"]);
   assert.ok(isCreditGroup("markets") && !isCreditGroup("oil") && !isCreditGroup(undefined));
@@ -179,6 +181,24 @@ test("markets: each source in use, in full, only while the layer is on", () => {
   assert.deepEqual(lines(find(groupsOf({ markets: true }, sources), "markets")).map((line) => line.source),
     ["example-prices", "example-rates"]);
   assert.equal(find(groupsOf({}, sources), "markets"), undefined);
+});
+
+test("races: each source in use, in its full words, only while the layer is on; made-up races say so", () => {
+  const notice = "Race calendars: example data (calendar.example.org), MIT licence, Copyright (c) 2021 A. Example.";
+  const sources = [
+    source("example-calendar", "races", { credit_detail: notice, link: "https://calendar.example.org/" }),
+    source("example-typed", "races", { link: "", credit_detail: "Race dates typed from each series' own published calendar." }),
+    source("example-video", "races", { state: "off" }),
+  ];
+  const group = find(groupsOf({ races: true }, sources), "races");
+  assert.equal(group?.heading, "Races");
+  assert.deepEqual(lines(group).map((line) => [line.source, line.words, line.link]), [
+    ["example-calendar", notice, "https://calendar.example.org/"],
+    ["example-typed", "Race dates typed from each series' own published calendar.", null],
+  ]);
+  assert.equal(find(groupsOf({}, sources), "races"), undefined);
+  const fake = find(groupsOf({ races: true }, [source("fake-races", "races", { credit: "" })]), "races");
+  assert.deepEqual(lines(fake).map((line) => line.words), [TEST_DATA_WORDS]);
 });
 
 test("the photo on show: its credit, its licence, and the way to its page", () => {

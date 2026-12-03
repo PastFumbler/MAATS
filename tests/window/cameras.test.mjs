@@ -307,12 +307,12 @@ test("a: Cameras and Weather are switches like Ships and Planes, off at the star
   assert.equal(await page.getAttribute('#toolbar-left [data-layer="weather"]', "data-keys"), "W");
   assert.ok(await page.isVisible("#start-hint"));
   assert.match(await text("#start-hint"), /Cameras/);
-  // The six switches (News is the fifth, Markets the sixth) look alike: same size, an icon each.
+  // The seven switches (News is the fifth, Markets the sixth, Races the seventh) look alike: same size, an icon each.
   const boxes = await page.evaluate(() => [...document.querySelectorAll("#toolbar-left .tool")].map((tool) => {
     const box = tool.getBoundingClientRect();
     return [Math.round(box.width), Math.round(box.height), tool.querySelectorAll("svg.icon use").length];
   }));
-  assert.equal(boxes.length, 6);
+  assert.equal(boxes.length, 7);
   assert.ok(boxes.every((box) => String(box) === String(boxes[0])), `the switches differ: ${JSON.stringify(boxes)}`);
 
   // The weather readout is there, dim and empty.
@@ -323,7 +323,7 @@ test("a: Cameras and Weather are switches like Ships and Planes, off at the star
   assert.deepEqual([stub.asked.cameras.length, stub.asked.camera.length, stub.asked.weather], [0, 0, 0]);
   // 27 camera sources are one light in the strip, not 27.
   assert.equal(await page.locator('#sources li[data-source="cameras"]').count(), 1);
-  assert.ok(await page.locator("#sources li").count() <= 6);
+  assert.ok(await page.locator("#sources li").count() <= 7);
   assert.match(await text('#sources li[data-source="cameras"]'), /Cameras\s*off\s*27 sources/);
   await save("a-start");
   nothingLeftThisPc();

@@ -1,16 +1,17 @@
-// Left toolbar, "what to show": the Ships, Planes, Cameras, Weather, News and
-// Markets switches, and the hint over the empty map.
+// Left toolbar, "what to show": the Ships, Planes, Cameras, Weather, News,
+// Markets and Races switches, and the hint over the empty map.
 
 import { bus } from "../bus";
 import { summariseCameras } from "../camlogic";
 import { switchWords } from "../marketlogic";
 import { CAMERAS_FROM_ZOOM } from "../protocol";
 import type { Layers } from "../protocol";
+import { switchWords as raceSwitchWords } from "../raceslogic";
 import { count } from "./format";
 import { byId, watch } from "./kit";
 
 type LayerName = keyof Layers;
-const LAYER_NAMES: readonly LayerName[] = ["ships", "planes", "cameras", "weather", "news", "markets"];
+const LAYER_NAMES: readonly LayerName[] = ["ships", "planes", "cameras", "weather", "news", "markets", "races"];
 
 /** Asks for a layer to be flipped. The switch itself moves when net.ts publishes the new state. */
 export function toggleLayer(name: LayerName): void {
@@ -47,6 +48,10 @@ export function initLayers(): void {
         // How many figures are held; none yet while a source is on its first answer.
         return switchWords(bus.latest("markets")?.figures.length ?? 0, bus.latest("state")?.sources ?? []);
       }
+      if (name === "races") {
+        // "1 now" while a session is scheduled to be running, else how many races are on the map.
+        return raceSwitchWords(bus.latest("races")?.races ?? [], bus.latest("state")?.sources ?? []);
+      }
       if (name !== "cameras") return count(counts?.[name] ?? 0);
       // Cameras are only drawn close in; the number is of those in view.
       if ((bus.latest("view")?.zoom ?? 0) < CAMERAS_FROM_ZOOM) return "zoom in";
@@ -71,4 +76,5 @@ export function initLayers(): void {
   watch("cameras:shown", render);
   watch("news", render);
   watch("markets", render);
+  watch("races", render);
 }

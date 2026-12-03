@@ -26,7 +26,7 @@ PLANE_CLASSES = ("Other", "Airliner", "Light aircraft", "Helicopter", "Military"
 CARRY_SECONDS = {KIND_SHIP: 180, KIND_PLANE: 60}
 
 # The switches of POST /api/layers. All off at start.
-LAYERS = ("ships", "planes", "cameras", "weather", "news", "markets")
+LAYERS = ("ships", "planes", "cameras", "weather", "news", "markets", "races")
 
 # Nothing about cameras is sent while the map is zoomed out further than this.
 CAMERA_MIN_ZOOM = 9
@@ -156,3 +156,7 @@ NEWS_READ_MOST = 50             # ids in one POST /api/news/read, at most
 MARKET_GROUPS = ("energy", "currency")
 MARKET_AGES = ("new", "days", "old")
 MARKETS_PUSH_SECONDS = 5.0      # the "markets" message goes out at most this often
+
+# Races (docs/ARCHITECTURE.md, "Races"). The series, the states and the
+# session words are in engine/races/base.py.
+RACES_PUSH_SECONDS = 5.0        # the "races" message goes out at most this often

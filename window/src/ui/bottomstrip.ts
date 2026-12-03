@@ -26,6 +26,7 @@ import { bus } from "../bus";
 import { summariseCameras, switchCameraSource } from "../camlogic";
 import { summariseMarkets } from "../marketlogic";
 import { summariseNews } from "../newslogic";
+import { RACES_ANSWERING, RACES_TIP } from "../raceslogic";
 import { CAMERAS_FROM_ZOOM } from "../protocol";
 import type { SourceStatus, State } from "../protocol";
 import { ago, count } from "./format";
@@ -157,6 +158,35 @@ function marketsLight(sources: SourceStatus[], figures: number): HTMLLIElement {
   return item;
 }
 
+const racesOf = (state: State): SourceStatus[] => state.sources.filter((source) => source.kind === "races");
+/** Sources that are not of one kind among many, each with a light of its own. */
+const SHARED_KINDS: readonly SourceStatus["kind"][] = ["cameras", "news", "markets", "races"];
+
+/** The one light all races sources share: how many races from how many of them, and that none of it is live timing. */
+function racesLight(sources: SourceStatus[], races: number): HTMLLIElement {
+  const sum = summariseNews(sources);
+  const item = el("li");
+  item.dataset.state = sum.state;
+  item.dataset.source = "races";
+  item.tabIndex = 0;
+  // Not "live": published schedules, never a live timing feed.
+  item.append(icon(`state-${sum.state}`), el("span", "source-label", "Races"),
+    el("span", "source-state", sum.state === "live" ? RACES_ANSWERING : STATE_WORDS[sum.state]));
+  const facts = sum.used ? [`${count(races)} from ${sum.answered} of ${sourcesWord(sum.used)}`] : [sourcesWord(sum.total)];
+  if (sum.loading) facts.push(`${sum.loading} still loading`);
+  item.append(el("span", "source-detail", facts.join(", ")));
+  const quiet = sources.filter((source) => source.state === "error" || source.state === "stale");
+  const told = sum.used
+    ? `${races === 1 ? "1 race" : `${count(races)} races`} from ${sum.answered} of ${sourcesWord(sum.used)}: ${sum.names.join(", ")}`
+      + (sum.loading ? `. ${sum.loading} ${sum.loading === 1 ? "has" : "have"} not answered yet` : "")
+      + (quiet.length ? `. ${quiet.map((source) =>
+        (source.detail ? `${source.label}: ${source.detail.replace(/\.$/, "")}` : `${source.label} is not answering`)).join(". ")}` : "")
+      + `. ${RACES_TIP}`
+    : `${sum.total === 1 ? "1 races source" : `${sum.total} races sources`}, not in use while Races is off. ${RACES_TIP}`;
+  setTip(item, told.endsWith(".") ? told : `${told}.`);
+  return item;
+}
+
 /** The list behind the Cameras light: every source, its state, what went wrong, and its switch. */
 function cameraList(sources: SourceStatus[]): HTMLElement[] {
   const sum = summariseCameras(sources);
@@ -207,8 +237,7 @@ function notes(state: State): HTMLElement[] {
   };
   const lines = state.sources
     // The camera sources would fill the map with lines, and so would the news and the markets sources: they share the ones below.
-    .filter((source) => source.detail && source.state !== "off" && source.kind !== "cameras" && source.kind !== "news"
-      && source.kind !== "markets")
+    .filter((source) => source.detail && source.state !== "off" && !SHARED_KINDS.includes(source.kind))
     .map((source) => line(source.id, source.label, source.detail, source.state === "error"));
   if (state.layers.cameras) {
     const zoom = bus.latest("view")?.zoom;
@@ -243,6 +272,12 @@ function notes(state: State): HTMLElement[] {
     // One source not answering is in the light's tooltip; only when none answered is it said here.
     if (summariseMarkets(state.sources).state === "error") {
       lines.push(line("markets-failing", "Markets", "No market source answered. Planitir - MAATS keeps trying", true));
+    }
+  }
+  if (state.layers.races) {
+    // One calendar not answering is in the light's tooltip; only when none answered is it said here.
+    if (summariseNews(racesOf(state)).state === "error") {
+      lines.push(line("races-failing", "Races", "No race calendar could be read. Planitir - MAATS keeps trying", true));
     }
   }
   return lines;
@@ -326,8 +361,7 @@ export function initBottomStrip(): void {
     const state = bus.latest("state");
     if (!state) return;
     const cameras = camerasOf(state);
-    const single = state.sources
-      .filter((source) => source.kind !== "cameras" && source.kind !== "news" && source.kind !== "markets");
+    const single = state.sources.filter((source) => !SHARED_KINDS.includes(source.kind));
     const lights = single.map((source) => {
       // "Ships", or "Ships 1" and "Ships 2" where two sources do the same job.
       const word = KIND_WORDS[source.kind] ?? source.label;
@@ -342,6 +376,8 @@ export function initBottomStrip(): void {
     if (markets.length) {
       lights.push(marketsLight(markets, state.layers.markets ? bus.latest("markets")?.figures.length ?? 0 : 0));
     }
+    const races = racesOf(state);
+    if (races.length) lights.push(racesLight(races, state.layers.races ? bus.latest("races")?.races.length ?? 0 : 0));
     // A rebuilt list must not take the keyboard away from the switch just pressed.
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.switch : undefined;
     const lightFocused = document.activeElement instanceof HTMLElement
@@ -429,6 +465,7 @@ export function initBottomStrip(): void {
   bus.on("cameras:shown", render);
   bus.on("news", render);
   bus.on("markets", render);
+  bus.on("races", render);
 
   watch("net:link", ({ up }) => {
     link.dataset.link = up ? "up" : "down";

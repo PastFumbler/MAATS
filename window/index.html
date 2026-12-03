@@ -39,6 +39,8 @@
     <symbol id="i-center" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></symbol>
     <!-- A price going its way: the Markets switch and the ribbon's own sign. -->
     <symbol id="i-markets" viewBox="0 0 24 24"><path d="M3.5 19.5h17M4.5 15.5l4.5-5 3.5 3 6.5-8M15 5.5h4v4"/></symbol>
+    <!-- A chequered flag on its pole: the Races switch, the race form (src/races.ts paints the map's own). -->
+    <symbol id="i-races" viewBox="0 0 24 24"><path d="M5 21.5V3.5M5 4h14v9H5"/><path fill="currentColor" stroke="none" d="M5 4h3.5v3H5zM12 4h3.5v3H12zM8.5 7H12v3H8.5zM15.5 7H19v3h-3.5zM5 10h3.5v3H5zM12 10h3.5v3H12z"/></symbol>
     <!-- A magnifier: the search box in the top strip. -->
     <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v15.5h16.5M7.5 15.5l3.5-5 3 2.5 5-7"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></symbol>
@@ -168,6 +170,12 @@
       <span class="tool-label">Markets</span>
       <span class="tool-value">off</span>
     </button>
+    <button type="button" class="tool" data-layer="races" aria-pressed="false"
+            aria-keyshortcuts="R" data-tip="Show or hide motor races around the world: F1, GT, NASCAR, rally and more" data-keys="R">
+      <svg class="icon" aria-hidden="true"><use href="#i-races"/></svg>
+      <span class="tool-label">Races</span>
+      <span class="tool-value">off</span>
+    </button>
     <p class="later" tabindex="0"
        data-tip="Not built yet: switches of their own for military aircraft, emergencies, ports and airports.">4 more later</p>
   </nav>
@@ -183,10 +191,14 @@
 
   <!-- Shown over the empty map until a layer is switched on. -->
   <p id="start-hint" hidden>
-    Nothing is shown yet. Switch on <b>Ships</b>, <b>Planes</b>, <b>Cameras</b>, <b>Weather</b>, <b>News</b>
-    or <b>Markets</b> on the left, or press <kbd>S</kbd>, <kbd>P</kbd>, <kbd>C</kbd>, <kbd>W</kbd>, <kbd>N</kbd>
-    or <kbd>M</kbd>.
+    Nothing is shown yet. Switch on <b>Ships</b>, <b>Planes</b>, <b>Cameras</b>, <b>Weather</b>, <b>News</b>,
+    <b>Markets</b> or <b>Races</b> on the left, or press <kbd>S</kbd>, <kbd>P</kbd>, <kbd>C</kbd>, <kbd>W</kbd>,
+    <kbd>N</kbd>, <kbd>M</kbd> or <kbd>R</kbd>.
   </p>
+
+  <!-- Over the bottom left corner of the map while Races is on and no race falls in the next 30 days
+       (ui/racepanel.ts): when the next one is. -->
+  <p id="races-note" role="status" hidden></p>
 
   <!-- News alerts (ui/alerts.ts): one banner at the top of the map when serious news ARRIVES while
        the News layer is on. It flashes a few times, then stays quiet; it never takes the keyboard. -->
@@ -345,6 +357,26 @@
       <button type="button" id="camera-close" class="action" aria-keyshortcuts="Escape">
         <svg class="icon" id="camera-close-icon" aria-hidden="true" hidden><use href="#i-back"/></svg>
         <span id="camera-close-text">Close camera</span> <kbd>Esc</kbd>
+      </button>
+    </footer>
+
+    <!-- The race form; ui/racepanel.ts fills it in: one section.race per series on the marker clicked,
+         every word plain text. Its Watch button has the engine open the stream: the page holds no address. -->
+    <header class="details-head form-race">
+      <svg class="icon" aria-hidden="true"><use href="#i-races"/></svg>
+      <div>
+        <p class="section-label">Race</p>
+        <h2 id="race-title"></h2>
+        <p id="race-kind"></p>
+      </div>
+    </header>
+    <p id="race-notice" class="form-race" role="status" hidden></p>
+    <div id="race-form" class="details-body form-race" tabindex="0" aria-label="Race">
+      <div id="race-list"></div>
+    </div>
+    <footer class="details-foot form-race">
+      <button type="button" id="race-close" class="action" aria-keyshortcuts="Escape">
+        <span>Close race</span> <kbd>Esc</kbd>
       </button>
     </footer>
 

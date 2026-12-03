@@ -6,6 +6,7 @@ import { bus } from "./bus";
 import { syncClock } from "./clock";
 import { cleanFigures } from "./marketlogic";
 import { cleanAlerts, cleanSinkings } from "./newslogic";
+import { cleanNext, cleanRaces } from "./raceslogic";
 import { PROTOCOL_VERSION } from "./protocol";
 import type { FromEngine, Item, Layers, NewsBrief, Settings, State, ToEngine } from "./protocol";
 
@@ -101,10 +102,37 @@ function askMarkets(): void {
   }), 0);
 }
 
+/** Tells the map and the panel what races the engine holds; `rev` 0, no races and no `next` while the layer is off. */
+function publishRaces(rev: number, races: unknown, next: unknown): void {
+  bus.emit("races", {
+    rev: Number.isFinite(rev) && rev > 0 ? Math.floor(rev) : 0, races: cleanRaces(races), next: cleanNext(next),
+  });
+}
+
+/**
+ * Asks for the races, as askMarkets does: the safety net for a window that was
+ * not listening when the engine sent them. Never before a switch it follows.
+ */
+function askRaces(): void {
+  window.setTimeout(() => void layerQueue.then(async () => {
+    if (state?.layers.races !== true) return;
+    try {
+      const answer = await api.getRaces();
+      const held = bus.latest("races")?.rev ?? 0;
+      if (state?.layers.races === true && answer.on === true && answer.rev >= held) {
+        publishRaces(answer.rev, answer.races, answer.next);
+      }
+    } catch (error) {
+      console.warn("could not read the races", error);
+    }
+  }), 0);
+}
+
 function publish(next: State): void {
   const weatherWas = state?.layers.weather === true;
   const newsWas = state?.layers.news === true;
   const marketsWas = state?.layers.markets === true;
+  const racesWas = state?.layers.races === true;
   state = next;
   bus.emit("state", next);
   // Off: the circles and the count go at once, without waiting for the engine to say so.
@@ -113,6 +141,10 @@ function publish(next: State): void {
   const marketsIs = next.layers.markets === true;
   if (marketsWas && !marketsIs && bus.latest("markets")?.rev !== 0) publishMarkets(0, []);
   if (marketsIs && !marketsWas) askMarkets();
+  // The races the same way: off, the markers and the note go at once.
+  const racesIs = next.layers.races === true;
+  if (racesWas && !racesIs && bus.latest("races")?.rev !== 0) publishRaces(0, [], null);
+  if (racesIs && !racesWas) askRaces();
   const weatherIs = next.layers.weather === true;
   if (weatherIs && !weatherWas) void refreshWeather();
   // Off: the last reading is dropped, so that it is not shown again as if it were new.
@@ -212,6 +244,7 @@ function connect(fleet: FleetSink): void {
       void refreshState();
       if (state?.layers.weather) void refreshWeather();
       if (state?.layers.markets) askMarkets();
+      if (state?.layers.races) askRaces();
     }
     wasConnected = true;
     send({ t: "follow", id: followed });
@@ -269,6 +302,11 @@ function receive(message: FromEngine, fleet: FleetSink): void {
       // switched off is dropped: the ribbon is already empty and stays so.
       if (state !== undefined && state.layers.markets !== true) break;
       publishMarkets(message.rev, message.figures);
+      break;
+    case "races":
+      // The whole list, every time; one still on its way when the layer went off is dropped.
+      if (state !== undefined && state.layers.races !== true) break;
+      publishRaces(message.rev, message.races, message.next);
       break;
   }
 }

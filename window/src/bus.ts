@@ -6,7 +6,8 @@ import type { CameraGroupView } from "./camgrouplogic";
 import type { CreditGroupName, PhotoShown } from "./creditlogic";
 import type { PlaceShow } from "./placelogic";
 import type {
-  CameraKind, CameraMode, Item, Layers, MarketsBrief, NewsBrief, NewsKind, NewsTag, Settings, ShipFilter, State, Weather,
+  CameraKind, CameraMode, Item, Layers, MarketsBrief, NewsBrief, NewsKind, NewsTag, RacesBrief, Settings, ShipFilter, State,
+  Weather,
 } from "./protocol";
 
 export interface Events {
@@ -127,6 +128,18 @@ export interface Events {
    * ribbon marks the card's Chart button). It touches nothing else.
    */
   "market:chart": { id: string } | null;
+  /**
+   * The body of the latest "races" message, already checked (cleanRaces); rev 0,
+   * no races and no `next` while the layer is off (docs/ARCHITECTURE.md, "Races").
+   */
+  "races": RacesBrief;
+  /** Pointer over a race marker (x, y in page pixels; ids: its races, the one shown first), or null. */
+  "race:hover": { key: string; ids: string[]; x: number; y: number } | null;
+  /**
+   * A race marker was chosen: show its races in the details panel (the map does
+   * not move and nothing is tracked or let go), or null to close the race form.
+   */
+  "race:select": { ids: string[] } | null;
   /** The credits panel was asked to open (scrolled to that group when one is named) or to close. */
   "credits:open": { open: boolean; group?: CreditGroupName };
   /** The photo now on show in the details panel, or null when there is none. */

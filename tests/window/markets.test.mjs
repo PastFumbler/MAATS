@@ -328,12 +328,12 @@ test("a: Markets is a sixth switch, off at the start; the ribbon takes no room a
   assert.equal(await text(`${button} .tool-value`), "off");
   assert.equal(await attr(button, "data-keys"), "M");
   assert.equal(await attr(button, "data-tip"), "Show or hide oil prices and the dollar, in a ribbon at the bottom");
-  // Six switches that look alike: same size, an icon each.
+  // Seven switches that look alike (Races came after it): same size, an icon each.
   const boxes = await page.evaluate(() => [...document.querySelectorAll("#toolbar-left .tool")].map((tool) => {
     const box = tool.getBoundingClientRect();
     return [Math.round(box.width), Math.round(box.height), tool.querySelectorAll("svg.icon use").length];
   }));
-  assert.equal(boxes.length, 6);
+  assert.equal(boxes.length, 7);
   assert.ok(boxes.every((box) => String(box) === String(boxes[0])), `the switches differ: ${JSON.stringify(boxes)}`);
   assert.equal(await page.locator("#i-markets").count(), 1);
 
@@ -636,7 +636,7 @@ test("f: the keyboard reaches every figure: the ticker waits, the figure comes i
   await until(moving, "the ticker is not moving");
   // From the Markets switch, Tab leads on through the page into the ribbon; here the first figure is focused directly, as Tab would.
   await page.focus('#toolbar-left [data-layer="markets"]');
-  await page.keyboard.press("Tab");   // the "4 more later" line
+  await page.keyboard.press("Tab");   // the Races switch (then the "4 more later" line)
   for (let presses = 0; presses < 40; presses++) {
     if (await page.evaluate(() => document.activeElement?.matches?.("#markets-track button.market") ?? false)) break;
     await page.keyboard.press("Tab");

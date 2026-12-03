@@ -119,6 +119,7 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         engine's own made-up destinations and made-up place list),
                         filters.test.mjs (the ship filter, against the engine's own made-up
                         facts; also measures 20,000 ships),
+                        races.test.mjs (the race markers and the race form, in Tokyo time),
                         showcase.mjs and real-window.mjs
                         (pictures, not verdicts),
                         live-window.mjs (pictures of the real window with the REAL feeds;
@@ -214,7 +215,7 @@ no download runs. Everything else in this rule stands.
 | `GET /` | the page (`window/dist/index.html`) |
 | `GET /assets/<file>` | `window/dist/<file>` (app.js, styles.css, images) |
 | `GET /api/state` | `{version, layers, sources, packs, settings}` (shapes below) |
-| `POST /api/layers` | body: any subset of `{"ships": bool, "planes": bool, "cameras": bool, "weather": bool, "news": bool, "markets": bool}`; starts or stops feeds; answers the new `layers` (all six keys) |
+| `POST /api/layers` | body: any subset of `{"ships": bool, "planes": bool, "cameras": bool, "weather": bool, "news": bool, "markets": bool, "races": bool}`; starts or stops feeds; answers the new `layers` (all seven keys) |
 | `PUT /api/settings` | body: partial settings object, merged and saved; answers all settings |
 | `GET /api/object/<id>` | the full detail record of one ship or plane, 404 if unknown |
 | `GET /api/cameras?bbox=w,s,e,n&zoom=z` | `{"cameras": [MARKER, ...], "more": bool, "min_zoom": 9}`; `cameras` is empty while the layer is off or `zoom` is under 9; at most 500 markers, `more` says there were more; 400 for a malformed `bbox` or `zoom` |
@@ -227,6 +228,7 @@ no download runs. Everything else in this rule stands.
 | `GET /api/news/<id>` | one news item in full (see "News"); 404 when unknown or the layer is off |
 | `GET /api/markets` | `{"on": bool, "rev": n, "figures": [FIGURE, ...]}`: the market figures in their fixed order (see "Markets"); `{"on": false, "rev": 0, "figures": []}` while the layer is off |
 | `GET /api/markets/history/<id>?range=1m\|3m\|1y\|5y` | the past of one market figure, for its chart (see "Markets", "History and the chart"); 400 for another range, 404 for an id that is not one of the ten figures, 409 while the Markets layer is off, 502 or 503 as said there |
+| `GET /api/races` | `{"on": bool, "rev": n, "races": [RACE, ...], "next": {...} \| null}`: the motor races of the next 30 days (see "Races"); `{"on": false, "rev": 0, "races": [], "next": null}` while the layer is off |
 | `GET /packs/<path>` | a file under the data folder's `packs/`, with correct `Range` support (206, `Accept-Ranges: bytes`, `Content-Range`), `Cache-Control: no-store` for `.pmtiles` |
 | `GET /ws` | the websocket |
 
@@ -234,8 +236,8 @@ Shapes:
 
 ```
 layers   = {"ships": false, "planes": false, "cameras": false, "weather": false, "news": false,
-            "markets": false}
-sources  = [{"id": "adsbfi", "label": "adsb.fi", "kind": "planes|ships|cameras|weather|news|markets",
+            "markets": false, "races": false}
+sources  = [{"id": "adsbfi", "label": "adsb.fi", "kind": "planes|ships|cameras|weather|news|markets|races",
              "state": "off|connecting|live|stale|error", "detail": "", "count": 0, "age": null,
              "credit": "adsb.fi", "link": "https://adsb.fi", "credit_detail": "Plane positions: ..."}]
 packs    = [{"id": "world-z10", "file": "world-z10.pmtiles", "kind": "basemap",
@@ -314,6 +316,10 @@ Engine to window:
                                                        5 seconds), when the News layer is switched,
                                                        and after "status" to a window that connects
                                                        while it is on (see "News")
+{"t": "races", "rev": n, "races": [RACE, ...], "next": {...} | null}
+                                                       when a race changes (at most every 5 seconds),
+                                                       when the Races layer is switched, and after
+                                                       "status", "news" and "markets" (see "Races")
 {"t": "markets", "rev": n, "figures": [FIGURE, ...]}   when a market figure changes (at most every
                                                        5 seconds), when the Markets layer is
                                                        switched, and after "status" (and "news")
@@ -409,7 +415,7 @@ be now:
 | Event | Sent by | Meaning |
 |---|---|---|
 | `state` | net | answer of `/api/state`, and every later `status` message merged in |
-| `layers:set` | ui | the user toggled a layer: any of `{ships, planes, cameras, weather, news, markets}` as booleans; net posts it |
+| `layers:set` | ui | the user toggled a layer: any of `{ships, planes, cameras, weather, news, markets, races}` as booleans; net posts it |
 | `settings:set` | ui | a partial settings object to save (the camera source switches); net puts it |
 | `cameras:shown` | cameras | `{count, more, sources[]}`: the cameras in view, whether the engine held some back, and the ids of their sources |
 | `camera:hover` | cameras | `{id, x, y, kind, mode, name, count} | null` (pointer over a camera marker; `count` is how many cameras share its spot) |
@@ -432,6 +438,9 @@ be now:
 | `markets` | net | `{rev, figures}`: the body of the latest `markets` message, already checked; `rev` 0 and no figures while the markets layer is off (see "Markets", "The window") |
 | `market:select` | ui | `{id} | null`: the figure whose card is pinned open on the ribbon, or null. It touches nothing else |
 | `market:chart` | ui (ribbon, chart) | `{id} | null`: open the chart of that figure's past, or close it (see "Markets", "History and the chart"). It touches nothing else |
+| `races` | net | `{rev, races, next}`: the body of the latest `races` message (or the answer of `/api/races`), already checked (`cleanRaces`, `cleanNext`); `rev` 0, no races and `next` null while the races layer is off (net sends that itself the moment the layer goes off, and drops a message that arrives after it) (see "Races", "The window") |
+| `race:hover` | races | `{key, ids, x, y} | null`: pointer over a race marker (`ids`: its races, the one shown first) |
+| `race:select` | races or ui | `{ids} | null`: a race marker was clicked: show its races in the details panel's race form; null closes the form. It never touches `fleet:select`, and the map does not move; it closes `camera:select` (and is closed by it) |
 | `credits:open` | ui | `{open, group?}`: the credits panel was asked to open (at that group) or to close (see "The credits panel") |
 | `photo:shown` | ui (photo) | `{id, credit, licence, licence_link, source, page} | null`: the photo now on show in the details panel, or null |
 
@@ -444,9 +453,10 @@ Fixed element ids in `index.html`: `#map` (fills the space between the
 toolbars), `#toolbar-left`, `#toolbar-right`, `#strip-top`, `#strip-bottom`,
 `#hover-card`, `#details` (the docked panel, on the right, hidden until
 something is selected; `#details-credit` at its foot), `#source-notes` (over the top left corner of the map:
-one line per running source that has a `detail` to show). `#details` has two
-forms, `data-form="object"` or `"camera"` (parts marked `.form-object` and
-`.form-camera`; the camera form's elements are `#camera-title`, `#camera-views`
+one line per running source that has a `detail` to show). `#details` has three
+forms, `data-form="object"`, `"camera"` or `"race"` (parts marked `.form-object`,
+`.form-camera` and `.form-race`; the race form is described in "Races", "The
+window"; the camera form's elements are `#camera-title`, `#camera-views`
 (the cameras that share the spot, as buttons), `#camera-stage` (the picture's
 fixed 16:9 place) with `#camera-media` in it (the picture or player; with the
 class `is-large` it lies over the whole map instead),
@@ -486,7 +496,9 @@ none of them answered. It has one "Cameras" light for all camera sources togethe
 while lists are still being fetched it says how many ("3 still loading"), a
 line over the map says "Fetching the camera lists: 22 of 25 are in", and the
 Cameras switch reads "loading" instead of 0. It has one "Markets" light for
-all markets sources together, in the same way (see "Markets", "The window").
+all markets sources together, in the same way (see "Markets", "The window"),
+and one "Races" light for all races sources, whose word for sources that
+answer is "answering", never "live" (see "Races", "The window").
 
 Three credits must be in sight for as long as their data is, so they stand in
 `#credits-kept`, which never scrolls and gives way to nothing: the map's
@@ -500,7 +512,7 @@ the colour, and "Engine connected" is only its sign), and the "Test data"
 badge goes, whole, before a light loses a letter; from 1250 px down the shape
 alone says the state.
 
-For tests the page sets `window.__maats = {map, fleet, cameras, news, markets, bus, ready}`
+For tests the page sets `window.__maats = {map, fleet, cameras, news, markets, races, bus, ready}`
 where `ready` is a promise that resolves when the first map style has loaded
 and `cameras.list()` gives the markers on the map. The cameras are drawn in
 the fleet's deck.gl overlay through `Fleet.addUnderlay()` (the `Underlay`
@@ -2333,6 +2345,485 @@ layer on:
   the ribbon and the credits panel worked; the chart opened and drew five
   years; no policy violation, no page error, nothing tried to open a tab.
 
+## Races
+
+The layer "races" (off at start, key R): a chequered flag on each track
+with a motor race in the next 30 days, and a side form with the event's
+sessions in the PC's own time and, where a series streams for free on its
+own YouTube channel, a button that opens that channel. This section is the
+contract the engine side and the window side are built against at the same
+time; where it and an older table above disagree (routes, `layers`, the
+forms of `POST /api/open`, the credits panel's groups), this section is
+right and the older text is brought in line.
+
+- **Nothing is contacted until the layer is switched on.** What the engine
+  holds stays in its memory while the layer is off (so that off and on again
+  asks nobody), but none of it is given out.
+- **"Scheduled now", never "live".** No free service may be used to say a
+  race is running. A session counts as on from its published start for its
+  usual length (the table below). A red flag or a delay does not show.
+- **No key, no sign-up, no account.** The engine never asks YouTube
+  anything (YouTube's terms forbid automated access); YouTube is reached
+  only when the user clicks the Watch button, in the user's own browser.
+- **The page fetches nothing itself.** `engine/policy.py` does not change;
+  the window is never given an address. It plays no video.
+- **Every time on the wire is Unix seconds (UTC).** The window writes them
+  in the PC's own time zone; the engine never formats a time for the user.
+
+### The series
+
+| `series` | `tag` | `series_name` | How | `kind` | Free YouTube stream |
+|---|---|---|---|---|---|
+| `f1` | F1 | Formula 1 | automatic, folder `f1` | circuit | no |
+| `f2` | F2 | FIA Formula 2 | automatic, folder `f2` | circuit | no |
+| `f3` | F3 | FIA Formula 3 | automatic, folder `f3` | circuit | no |
+| `f1-academy` | F1A | F1 Academy | automatic, folder `f1-academy` | circuit | no |
+| `fe` | FE | Formula E | automatic, folder `fe` | circuit | practice only (`@FIAFormulaE`) |
+| `indycar` | INDY | IndyCar | automatic, folder `indycar` | circuit | no |
+| `motogp` | MotoGP | MotoGP | automatic, folder `motogp` | circuit | no |
+| `gtwc-europe` | GT3 | GT World Challenge Europe | typed | circuit | races (`@GTWorld`) |
+| `gtwc-america` | GT3 | GT World Challenge America | typed | circuit | races (`@GTWorld`) |
+| `igtc` | GT3 | Intercontinental GT Challenge | typed | circuit | races (`@GTWorld`) |
+| `gt4-europe` | GT4 | GT4 European Series | typed | circuit | races (`@GTWorld`) |
+| `imsa` | IMSA | IMSA WeatherTech SportsCar Championship | typed | circuit | races (`@IMSA`), blocked in the USA |
+| `wec` | WEC | FIA World Endurance Championship | typed | circuit | no |
+| `nascar` | NASCAR | NASCAR Cup Series | typed | circuit | no |
+| `wrc` | WRC | World Rally Championship | typed | rally | no |
+
+The table is `SERIES` in `engine/races/base.py`. A rally's marker stands on
+its service park town (`kind` "rally"); the stages around it are not drawn.
+
+### The RACE (one series' event)
+
+```
+RACE = {"id": "r:sportstimes:f1-2026-23", "series": "f1", "tag": "F1", "series_name": "Formula 1",
+        "kind": "circuit|rally", "name": "Abu Dhabi Grand Prix",
+        "place": "Yas Marina" | null, "country": "United Arab Emirates" | null,
+        "lat": 24.4821, "lon": 54.3482, "located": "source|circuit",
+        "first_day": "2026-12-04", "last_day": "2026-12-06",
+        "start": 1764840600.0, "end": 1765040400.0,
+        "sessions": [{"name": "Race", "kind": "practice|qualifying|race",
+                      "start": 1765026000.0, "minutes": 120}, ...],
+        "status": "confirmed|provisional|tbc|cancelled",
+        "state": "upcoming|weekend|now|done",
+        "on_now": "Race" | null,
+        "stream": {"channel": "GT World", "free": "races|practice", "open": true,
+                   "blocked_in": "USA" | null, "site": "www.youtube.com"} | null,
+        "credit": "Calendar: f1calendar.com data (MIT licence)",
+        "credit_link": "https://github.com/sportstimes/f1" | null,
+        "source_id": "sportstimes", "read_at": 1764700000.0 | null,
+        "checked": "2026-12-03" | null}
+```
+
+| Key | Meaning |
+|---|---|
+| `id` | `r:<source id>:<own id>`, matching `^r:[a-z0-9-]{1,24}:[a-z0-9-]{1,48}$`. Automatic: `<folder>-<year>-<round>` (`f1-academy-2026-3`); typed: the row's own `id`; made-up: `r:fake-races:<name>` |
+| `series`, `tag`, `series_name` | from the table above |
+| `kind` | `rally` for WRC (and any event placed on a circuit row of kind `rally-town`), `circuit` otherwise |
+| `name` | the event's name, plain text, at most 80 characters. An F1 round whose `slug` ends in `grand-prix` gets " Grand Prix" after the file's name ("Abu Dhabi" becomes "Abu Dhabi Grand Prix"); every other name is the source's own |
+| `place`, `country` | the track or town, and its country, where known: an automatic round gives its `location` and no country; a typed row and a corrected round give the circuit's name and country |
+| `lat`, `lon` | where the flag stands. `located` says whether it came from the calendar itself (`source`) or from `circuits.json` (`circuit`) |
+| `first_day`, `last_day` | `YYYY-MM-DD`: a typed row's own days; for an automatic round the UTC days of its first and last session |
+| `start`, `end` | Unix seconds. `start` is the first session's start, `end` the last session's end (start plus its minutes). A typed row without sessions counts from 00:00 UTC of `first_day` less 12 hours until 24:00 UTC of `last_day` plus 12 hours, because the track's time zone is not known |
+| `sessions` | in time order, at most 15; empty for a typed row without `race_start`. `name` is ready to show ("Practice 1", "Sprint qualifying", "Race"), `minutes` its usual length (below) |
+| `status` | `confirmed`; `provisional` (a typed row the series calls so); `tbc` (an automatic round marked `tbc`); `cancelled` (typed rows only) |
+| `state` | worked out from the engine's clock for every answer and message (below) |
+| `on_now` | the name of the session scheduled to be running now (the latest started when two overlap), or null |
+| `stream` | present whenever the series' channel streams something free (`free` "races" or "practice"), so that the panel can say what will be there; null otherwise. `open` is true only while `state` is `weekend` or `now` and `status` is not `cancelled`: only then does `POST /api/open` open it. `blocked_in` names the main countries where the channel is known to be blocked, in plain words. It never holds an address |
+| `credit`, `credit_link` | the source line, plain text, ready to show: automatic "Calendar: f1calendar.com data (MIT licence)" with `https://github.com/sportstimes/f1`; typed "Dates typed by Planitir - MAATS from fiawec.com, checked 3 Dec 2026" (the host of the row's page and its checked day) with the row's page; made-up "Test races (made-up data)" with null |
+| `source_id` | the id of the status entry it comes from |
+| `read_at` | when the automatic file it comes from was last answered by the service (200 or 304), Unix seconds; null for typed and made-up rows |
+| `checked` | a typed row's checked day; null otherwise |
+
+**The states**, from the engine's clock:
+
+| `state` | When |
+|---|---|
+| `now` | a session is on: from its start until start plus its `minutes` |
+| `weekend` | otherwise, from `start` less 72 hours until `end` |
+| `upcoming` | from `start` less 30 days until `start` less 72 hours |
+| `done` | from `end` until `end` plus 48 hours |
+
+An event further away than 30 days, or finished more than 48 hours ago, is
+not sent. A `cancelled` event is sent only while it would be `upcoming` or
+`weekend`: never `now` (it is `weekend` then, with `on_now` null), never
+`done`, and its stream is never open.
+
+**The session words** (`session_words` in `engine/races/base.py`; the
+lengths are the "scheduled now" rule and may be tuned):
+
+| Name in the file | Shown as | Kind | Minutes |
+|---|---|---|---|
+| `fp1`, `fp2`, `fp3`, `practice`, `practice1`, ... | Practice 1, Practice 2, Practice 3, Practice, Practice 1, ... | practice | 60 |
+| `qualifying`, `qualifying1`, `q1`, ... | Qualifying, Qualifying 1, ... | qualifying | 60; MotoGP's numbered ones 15 |
+| `sprintQualifying` | Sprint qualifying | qualifying | 45 |
+| `sprint` | Sprint | race | F1 45, F2 50, F3 45, MotoGP 30, others 45 |
+| `gp` | Race | race | 120 |
+| `feature` | Feature race | race | F2 75, F3 60, others 60 |
+| `race`, `race1`, `race2` | Race, Race 1, Race 2 | race | F1A 40, FE 90, IndyCar 180, MotoGP 45, others 60 |
+| `warmup` | Warm-up | practice | 15 |
+| anything else (letters and digits, at most 31) | the name split into words, first letter capital ("shakedown" becomes "Shakedown") | practice | 60 |
+
+A typed row's `race_start` is one session "Race" of kind `race`, `race_hours`
+times 60 minutes long (2 hours when the row gives a start and no length).
+
+### Routes
+
+| Route | Meaning |
+|---|---|
+| `GET /api/races` | `{"on": bool, "rev": n, "races": [RACE, ...], "next": {"id", "name", "tag", "start", "first_day"} \| null}`: every race that is `upcoming`, `weekend`, `now` or `done`, ordered by `start`, then `id`, at most 200. `next` is the first event (not cancelled) that starts more than 30 days from now, for the map note, or null when none is known; its `first_day` is, for an event without session times (typed by hand), the event's first day as the series gives it (the note names that day, because such an event's `start` is 12 hours early), and null for an event with session times (the note names the day of `start` in the PC's own zone; an automatic calendar's days are UTC days). While the layer is off: `{"on": false, "rev": 0, "races": [], "next": null}` |
+| `POST /api/layers` | the body may also hold `"races": bool`; the answer has all seven keys |
+| `POST /api/open` | gains a sixth form, `{"race": "<id>"}`; the body must hold exactly one of `camera`, `photo`, `news`, `folder`, `link` and `race` (400 otherwise, the error naming the six forms). The ENGINE opens the stream address it builds for that race's series (below) in the PC's browser; 204. 404 when the id is unknown or malformed, the layer is off, or no stream is open for it at this moment (`stream` null or `open` false); 500 if the browser could not be started |
+| `POST /api/test/races` | `--source fake` only (the route does not exist otherwise): `{"empty": true}` takes every race out of the list and keeps `next` (to test the map note); `{"empty": false}` brings them back. 409 while the layer is off, 400 for any other body. Answers `{"empty": bool}` |
+
+`layers` becomes `{"ships", "planes", "cameras", "weather", "news",
+"markets", "races"}`, all false at start. `LAYERS` in `protocol.py` and
+`Layers` in `protocol.ts` gain `races` as the seventh name. There is no
+setting for the races this round. The protocol version stays 1.
+
+### Websocket message
+
+```
+{"t": "races", "rev": 4, "races": [RACE, ...], "next": {...} | null}
+```
+
+The whole list travels in the message (fewer than 60 small objects in
+practice), so the window never needs the route to draw. It is sent to every
+window when a race came, went or changed in any key (a new `state`,
+`on_now` or `open` counts: the engine looks at the clock every 60 seconds),
+at most once every 5 seconds (`RACES_PUSH_SECONDS`); after `status` (and
+after `news` and `markets`) to a window that connects while the layer is
+on; and once, at once, when the layer is switched on or off (switched off:
+`{"t": "races", "rev": 0, "races": [], "next": null}`). `rev` grows by one
+with every change and with every switching-on, so it is 1 or more whenever
+the layer is on.
+
+### Status entries
+
+Kind `races`, the same keys as every entry. With `--source live`:
+
+| `id` | `label` | `credit` | `link` | `credit_detail` |
+|---|---|---|---|---|
+| `sportstimes` | Race calendars (f1calendar.com) | f1calendar.com | `https://github.com/sportstimes/f1` | Race calendars: f1calendar.com data (github.com/sportstimes/f1), MIT licence, Copyright (c) 2021 Andrew Yates, Si Jobling, Andy Higgs. Published schedules, read once a day. |
+| `races-typed` | Race calendar typed by Planitir - MAATS | Series calendars | (empty) | Race dates typed by Planitir - MAATS from each series' own published calendar; each event names its page and the day it was checked. |
+| `youtube-races` | YouTube channels of the series | YouTube | `https://www.youtube.com/t/terms` | Streams open on YouTube, on each series' own channel. Planitir - MAATS never asks YouTube anything. |
+
+- `count`: the races from that source in the list at this moment (for
+  `youtube-races`: the races whose `stream` is not null).
+- `age`: the seconds since the source was last answered, rounded down to
+  whole minutes; null for `races-typed`, `youtube-races` and before the
+  first answer.
+- `state`: `off` while the layer is off; `connecting` before the first
+  file; `live` when every file is in hand; `stale` when the last round
+  failed and an older file is in use (`detail`: "Using the calendars read
+  on 2 Dec 2026; f1calendar.com: could not reach the service; trying again
+  in 15 min"); `error` when the source holds nothing (the same line without
+  "Using"). `races-typed` is `live` when its two files were read (rows that
+  fail a check are left out and `detail` says how many) and `error` when a
+  file cannot be read at all. `youtube-races` is `live` while the layer is
+  on and the channel file read without fault, `error` otherwise.
+- `detail` is one plain line, empty when there is nothing to say. A round of
+  an automatic calendar that had to be left out is named there while the
+  source is `live` ("Left out: motogp 2026 round 7 (no readable session)").
+
+### How the engine gets the calendars (`engine/races/`)
+
+```
+engine/races/__init__.py        make_races(choice, news) -> the store with its sources, a fake, or none
+engine/races/base.py            SERIES, session_words, the states, the RACE, RaceSource (what a source is)
+engine/races/store.py           the races in memory, rev, the states from the clock, status, the message,
+                                the stream address for the open route
+engine/races/sportstimes.py     the automatic calendars: the f1calendar.com data on GitHub
+engine/races/handlist.py        reads and checks calendar.json and circuits.json (never the network)
+engine/races/streams.py         reads and checks youtube_channels.json; the one address rule
+engine/races/fake.py            the made-up races of --source fake
+engine/races/calendar.json      the typed list
+engine/races/circuits.json      the circuits the typed list and the corrections need (positions: Wikidata, CC0)
+engine/races/youtube_channels.json  the series' own YouTube channels
+```
+
+**The automatic calendars** (`sportstimes`):
+
+- `https://raw.githubusercontent.com/sportstimes/f1/main/_db/<folder>/<year>.json`
+  for the seven folders, for this year and next year (UTC): at most 14
+  files. Host `raw.githubusercontent.com` and nothing else.
+- Every request goes through the news's one polite queue (`news.fetcher`:
+  one request at a time, 2 seconds apart, `engine.user_agent()`, no
+  cookies), as the markets do: the store says `join()` when the layer comes
+  on and `leave()` when it goes off. At most 256 kB a file.
+- Each file at most once a day, "only if changed" (`If-None-Match`: GitHub's
+  raw server sends an ETag, and a file that has not changed costs a 304). A
+  404 for a file never read is normal (next year's file is missing until it
+  is published): noted, not a fault, asked again the next day. A 404 for a
+  file read before (one in use) is a failure: its kept copy stays in use,
+  the status says `stale` ("the f1-2026 calendar is no longer found (HTTP
+  404)"), and it is asked again after the back-off. A failure, a 429 or a 503 backs the
+  source off by doubling, from 15 minutes up to 6 hours; the round ends at
+  the first 429, 503 or server that cannot be reached; any other trouble
+  with one file costs that file only. The pacing belongs to the source:
+  switching the layer off and on brings no request forward.
+- **Kept in the data folder, so that a start asks nobody:**
+  `<data folder>\races\calendars\<folder>-<year>.json` (the file as
+  fetched, written only after it was read without fault) and
+  `<data folder>\races\fetched.json`
+  (`{"version": 1, "files": {"f1-2026": {"etag": "...", "at": 1764800000.0, "missing": false}}}`).
+  Both are written beside the old file and swapped in (`.tmp`, then
+  `os.replace`). When the layer comes on, files answered less than a day
+  ago are read from there and nobody is asked. A kept file or a
+  `fetched.json` that cannot be read is ignored (the file is then asked
+  again; a file nested too deeply to read counts as one that cannot be
+  read). Nothing of it is ever in the repository. A file the service
+  answers 404 for is kept while it was read before (see above).
+- **Reading a file** (everything a service sends is untrusted): the body is
+  `{"races": [ROUND, ...]}`. Each round needs a `name` (plain text: markup
+  and control characters removed, at most 80 characters), `latitude` and
+  `longitude` (numbers, or text holding a plain decimal number, as MotoGP
+  writes them; within -90..90 and -180..180), `round` (1 to 40, once per
+  file) and `sessions` (a map of name to a UTC time
+  `YYYY-MM-DDTHH:MM:SSZ`). Optional: `location`, `tbc` (true makes the status
+  `tbc`), `slug`. A session time that cannot be read costs that session; a
+  round with no readable session, or no position, costs that round, and the
+  status `detail` names it. More than 40 rounds or 15 sessions a round: the
+  rest is dropped. A session more than 10 days from its round's middle
+  session (the middle one in time order; the lower of the two middle ones
+  for an even number) costs that session, and `detail` names it ("f1 2026
+  round 1 Practice 1 on 2026-01-04 (too far from the other sessions)"), so
+  that one typed date cannot keep a round "weekend" for months; when that
+  leaves half the round or less, the round is left out ("(its sessions are
+  too far apart)"). (The Indianapolis 500's first practice is about 8 days
+  from its middle session.) A file that is not this shape costs that file.
+- **Position corrections.** A circuit row may hold `"fix": [["fe",
+  "London"]]`: that series' rounds of that name (as the file writes it,
+  without regard to case) stand on the circuit's point, with its name and
+  country, and `located` is `circuit`. Nothing is matched by name
+  otherwise.
+
+**The typed list** (`races-typed`): never the network. `calendar.json` and
+`circuits.json` are read from the package when the layer comes on, and again
+when either file changed on disk.
+
+```
+calendar.json = {"version": 1, "events": [
+  {"id": "wec-2027-le-mans", "series": "wec", "name": "24 Hours of Le Mans",
+   "circuit": "le-mans", "first_day": "2027-06-12", "last_day": "2027-06-13",
+   "status": "confirmed|provisional|cancelled",
+   "race_start": "2027-06-12T14:00:00Z" | null, "race_hours": 24 | null,
+   "source": "https://www.fiawec.com/...", "checked": "2026-12-03"}, ...]}
+circuits.json = {"version": 1, "circuits": [
+  {"id": "le-mans", "name": "Circuit de la Sarthe", "country": "France",
+   "lat": 47.95, "lon": 0.224, "wikidata": "Q1036" | null, "kind": "track|rally-town",
+   "fix": [["fe", "London"], ...]}, ...]}      ("fix" optional)
+```
+
+A row is left out (one line in the log, never the whole file) unless: `id`
+matches `^[a-z0-9-]{1,48}$` and appears once; `series` is one of the typed
+series; `name` is plain text of 1 to 80 characters; `circuit` is in
+`circuits.json`; the days are real dates, `last_day` on or after
+`first_day` and at most 16 days later; `status` is one of the three;
+`race_start`, when given, is a UTC time on the days or one day either side;
+`race_hours`, when given, is 0.5 to 30; `source` is `https://` and passes
+`engine/cameras/links.py`; `checked` is a real date. A circuit row is left
+out unless its `id` matches `^[a-z0-9-]{1,48}$` once, `name` (1 to 80) and
+`country` (1 to 60) are plain text, `lat`/`lon` are numbers in range,
+`wikidata` matches `^Q[0-9]{1,10}$` or is null, `kind` is `track` or
+`rally-town`, and every `fix` names an automatic series and a name.
+
+**The streams** (`youtube_channels.json`):
+
+```
+{"version": 1, "channels": [
+  {"id": "gt-world", "name": "GT World", "handle": "GTWorld", "channel_id": "UC-yHapH6mW1ceZ_5PDUf1_g",
+   "free_live": "races|practice|no", "blocked_in": "USA" | null,
+   "series": ["gtwc-europe", "gtwc-america", "igtc", "gt4-europe"],
+   "source": "https://...", "checked": "2026-12-03"}, ...]}
+```
+
+Each handle and channel id comes from a link on the series' own website,
+and the file records that page. A series appears under one channel at most.
+BTCC, the NLS and the Nürburgring 24 Hours are listed with no series (their
+series are not in this round). **The one address rule**, checked when the
+file is read and again just before anything is opened: the address is
+built by the engine as `https://www.youtube.com/@<handle>/live`, the handle
+matching `^[A-Za-z0-9._-]{3,30}$`, or, without a handle,
+`https://www.youtube.com/channel/<UC and 22 letters, digits, - or _>/live`;
+nothing else is ever opened. YouTube's own `/live` page shows the stream
+that is on, or the channel's page when none is.
+
+**Logs** name the file and the reason, never the user's folder path.
+
+### `--source fake` and `--source none`
+
+`none`: the layer can be switched on and nothing happens: no status entry,
+`on` true, `rev` 1, no races, `next` null.
+
+`fake`: nobody is contacted. One status entry, kind `races`, id
+`fake-races`, label "Test races", state `live` while the layer is on,
+`count` the races in the list, credits empty (so the "Test data" badge
+shows). The races are made-up events at made-up circuits; every time is
+counted from the moment the engine started, so the states hold for at least
+60 minutes of a test run. The series are real ids (so tags and the stream
+rules are the real ones, from the real `youtube_channels.json`), every
+`credit` "Test races (made-up data)", `credit_link`, `read_at` and
+`checked` null.
+
+| own id | `series` | `name` | `place` (made up) | lat, lon | `state` and what it tests |
+|---|---|---|---|---|---|
+| `now-gp` | f1 | Test Grand Prix One | Testring Nord | 52.0, 9.0 | `now`: Race started 20 min ago, 120 min long; Practice 1, Practice 2, Practice 3 and Qualifying before it |
+| `now-f2` | f2 | Test Feature Race One | Testring Nord | 52.0, 9.0 | `weekend` on the same circuit and weekend (its Feature race is in 2 hours): one marker "F1 · F2" |
+| `weekend-gt` | gtwc-europe | Test GT Weekend | Prova Circuit | 44.0, 11.0 | `weekend`, first session in 5 hours; stream offered and open (GT World) |
+| `weekend-imsa` | imsa | Test 24 Hours | Sunshine Speedway | 29.0, -81.0 | `weekend`: a typed row with its race in 30 hours, 24 hours long; stream open, `blocked_in` "USA" |
+| `upcoming-nascar` | nascar | Test 400 | Oval of Nowhere | 35.0, -97.0 | `upcoming` in 10 days, days only, no stream |
+| `upcoming-wrc` | wrc | Rally of Testland | Testville | 62.0, 25.7 | `upcoming` in 14 days, `kind` rally, days only |
+| `done-fe` | fe | Test E-Prix | Harbour Street Circuit | -33.9, 151.2 | `done`, ended a day ago; practice stream present with `open` false |
+| `upcoming-cancel` | wec | Test 6 Hours | Lakeside Park | 46.5, 7.5 | `upcoming` in 20 days, `cancelled` |
+| `dateline` | motogp | Test Island GP | Dateline Ring | -17.7, 179.9 | `upcoming` in 6 days, near the 180 degree line, `provisional` |
+
+`country` is "Testland" for every made-up race. `next` is `{"id":
+"r:fake-races:season-opener", "name": "Test Season Opener", "tag": "F1",
+"start": <45 days after the engine started>, "first_day": null}` (it has a session time). `POST /api/open {"race":
+...}` with `fake` opens nothing at all (no browser is started, the address
+is only noted inside the engine for the tests): 204 for `weekend-gt` and
+`weekend-imsa`, 404 for the others.
+
+### The window
+
+Files: `src/raceslogic.ts` (all the reckoning, no page; tested by
+`src/raceslogic.test.ts` in two time zones), `src/races.ts` (the markers),
+`src/ui/racepanel.ts` (the race form and the map note), plus small parts of
+`net.ts`, `api.ts`, `bus.ts`, `protocol.ts`, `ui/layers.ts`,
+`ui/shortcuts.ts`, `ui/hovercard.ts`, `ui/details.ts`, `ui/newstabs.ts`,
+`ui/bottomstrip.ts`, `creditlogic.ts` and `main.ts`.
+
+- **What arrives is checked once more** (`cleanRaces`): the id pattern,
+  finite numbers in range, known `state`, `status` and session kinds, real
+  days, at most 200 races and 15 sessions each, each id once, plain text cut
+  to length with control characters removed, `credit_link` only when it is
+  https. A cancelled race is never `now` and its stream never open, whatever
+  was sent. `stream` keeps only `channel`, `free`, `open`, `blocked_in` and
+  `site`: an address sent by mistake is dropped. Every word is put on the
+  page with `textContent` only.
+- **The switch.** A seventh button in `#toolbar-left`, directly under
+  Markets: `.tool[data-layer="races"]`, `#i-races` (a chequered flag on its
+  pole), "Races", key R (`data-keys`, `aria-keyshortcuts`), tip "Show or hide
+  motor races around the world: F1, GT, NASCAR, rally and more". Under its
+  name: "off"; "loading" while there is no race yet and a races source is
+  `connecting`; "1 now" (2 now, ...) while sessions are scheduled now; else
+  how many races are held ("9"). `#start-hint` names Races and R. At 768 px
+  high the seven switches and "4 more later" still fit without scrolling.
+- **The markers** (`src/races.ts`, an `Underlay` of the fleet's overlay,
+  added FIRST, so the lowest of all: under the news circles AND under the
+  cameras, the ships and the planes, each of which wins the pointer over a
+  race marker). One marker per track and weekend (`spotsOf`: races within
+  1 km whose days overlap; across the 180 degree line too), at every zoom:
+  a picture painted once into a canvas (a dark disc with a light rim, a
+  white pole and a four by three black and white chequered cloth; nothing
+  fetched), 24 px, and under it the tag in bold 11 px letters with the
+  map's halo ("F1", "F1 · F2", with more than three series "F1 +3"; " · NOW"
+  added in green while a session is scheduled now). The marker lists its
+  races "now" first, then weekend, upcoming, done, then by start; it shows
+  the most pressing state.
+
+  | `state` | Look |
+  |---|---|
+  | `upcoming` | flag at 55 % (`looksOf`), tag a little faded, no ring |
+  | `weekend` | full flag, one still white ring on a dark edge (reads on the light maps) |
+  | `now` | full flag, a green ring (`--racing`, #2ed660; deeper on the light and neon maps) that grows and fades every 2 s, over a still green ring; at most 20 moving. With `prefers-reduced-motion: reduce`: two still green rings, nothing moves |
+  | `done` | flag at 45 %, a small tick on its own disc at its lower right, no ring |
+
+  The marker whose races are open in the form gets a white rim drawn above
+  the ships (`races-chosen`), so that it can be found. Nothing is worked out
+  per frame: the markers are gathered again only when the races change.
+- **Hover** (`race:hover`, the shared `#hover-card`, no request): the
+  event's name; the tag and the place; "When" with the state in words in
+  the PC's own time ("Scheduled now: Race, started 14:00", "Next:
+  Qualifying, Sat 5 Dec 18:00", "In 12 days, Sat 19 Dec", "Finished Sun 6
+  Dec", "Race weekend: Fri 4 to Sun 6 Dec" for a typed event without times,
+  "Cancelled. It was to start ..."); for a shared marker one more line per
+  series (its tag, its event's name and its state). Never the word "live".
+- **The race form** (`race:select`, `#details[data-form="race"]`; a click
+  on a marker; the map does not move, nothing is tracked or let go; it
+  takes the panel from a camera on show and gives it up to one; Esc closes
+  it at the camera's step; it closes itself when the layer goes off or every
+  race of it has left the list):
+
+  | Element | What |
+  |---|---|
+  | `#race-title`, `#race-kind` | the first race's place (or name); the tags and the country |
+  | `#race-notice` | "Opened in your browser." (6 s), "No stream is offered for this race just now." (404), "The stream could not be opened." |
+  | `#race-list` | one `section.race[data-race=id][data-state][data-status]` per race of the marker, "now" first |
+  | `.race-series`, `.race-tag` | the tag, boxed, and the series' full name |
+  | `.race-name` | the event's name (struck through, `<s>`, when cancelled) |
+  | `.race-badge[data-status]` | "Provisional", "To be confirmed", "Cancelled"; none when confirmed |
+  | `.race-when[data-state]` | the state in words, as on the hover card (green while now) |
+  | `.race-where`, `.race-rally` | "Prova Circuit, Testland"; for a rally "A rally: the stages are spread over the roads around this town." |
+  | `.race-days` | the days ("Fri 4 to Sun 6 Dec", `eventDaysWords`). For an event whose days were worked out from its session times (`first_day` and `last_day` are the UTC days of its first and last session: the automatic calendars), the days of those two sessions in the PC's own zone, so that they agree with the rows below; otherwise (typed by hand) the days as the series gives them, never moved into another zone. The hover's "Race weekend: ..." line follows the same rule |
+  | `.race-sessions li[data-when="past|now|later"]` | `.session-day` ("Sun 6 Dec"), `.session-time` ("17:00", 24 hours), `.session-name`; past rows dimmed, the row on now marked "now" in green. The PC's own time zone (`Intl.DateTimeFormat` with no `timeZone`) |
+  | `.race-zone` | "Times in your time zone (Europe/Helsinki)", naming the PC's zone |
+  | `.race-notimes` | instead of the list, for a typed event without times: "Session times are not known to Planitir - MAATS: see the series' own site." |
+  | `.race-watch` | only when `stream` is not null: `button[data-act="watch"]` "Watch on YouTube" ("Watch practice on YouTube" for `free` "practice"), enabled only while `stream.open` (else `disabled`, with `.race-wait` "The button works on the race weekend"); `.race-watch-note` "Free stream on the series' YouTube channel (GT World). May be blocked in some countries (here: USA). If nothing is live, the channel page opens." A click sends `POST /api/open {"race": id}` and nothing else |
+  | `.race-source` | `credit` (a link when `credit_link` is https), then "Checked 3 Dec 2026" when `checked` is set and the credit does not say it already, then "Last read 2 hours ago" when `read_at` is set |
+
+  The form is looked at again every 30 seconds and with every `races`
+  message, and built again only when what it says changed (the keyboard
+  stays on its Watch button).
+- **The map note** (`#races-note`, over the bottom left corner of the map,
+  `role="status"`): only while the layer is on, the engine has answered
+  (`rev` > 0) and no race is in the list: "No race in the next 30 days.
+  Next: Test Season Opener (F1), Sat 17 Jan" (`next.first_day`, the day as
+  the series gives it, for an event without session times; otherwise the
+  PC's own day of `start`),
+  or "No race calendar has been read yet" when `next` is null.
+- **`window.__maats.races`**: `races()` (the races held, checked), `spots()`
+  (the markers: `key`, `ids`, `state`, `tag`, `label`, `opacity`, `ring`,
+  `tick`, `lat`, `lon` and `x`, `y` on the page), `moving()` (green rings
+  moving now; 0 with reduced motion), `stillGreen()` (markers with the still
+  double ring under reduced motion), `note()` (the map note's words or
+  null).
+- **Tests**: `src/raceslogic.test.ts` (checking with hostile input, markers,
+  the 180 degree line, tags, looks, the words in `Europe/Helsinki` and
+  `America/Los_Angeles`) and `tests/window/races.test.mjs` (Edge in the
+  `Asia/Tokyo` zone; screenshots to `tests/artifacts/races/`). The engine
+  answers everything in it itself (the layer, `/api/races`, the `races`
+  message, the `fake-races` entry, the made-up races of the table above and
+  the empty route); every expected time is read from the races the engine
+  sent. Only `POST /api/open` is answered inside the test, as in every
+  window test, so that no tab can open on the PC.
+- **Low windows.** Below 700 px high each switch of `#toolbar-left` puts
+  its sign beside its name, the value under both, so that the seven
+  switches and "4 more later" fit down to 1000 x 560 without scrolling.
+
+- **Credits panel**: a group `section.credits-group[data-group="races"]`,
+  heading "Races", after Markets, while the layer is on: each races status
+  entry that is not `off` and has a `credit`, its `credit_detail`, linked to
+  its `link`; for the made-up races the usual "Test data: made up by
+  Planitir - MAATS, from nobody." The MIT notice of the calendar data is
+  word for word in `sportstimes`' `credit_detail`.
+- **The bottom strip**: one "Races" light (`li[data-source="races"]`), its
+  state word "answering", not "live"; its tooltip says "Race times are
+  published schedules. Nothing here is a live timing feed."
+
+### Joined and tried (3 December 2026)
+
+- `calendar.json` and `circuits.json` hold the typed 2027 seasons: 101
+  events on 69 tracks and rally towns, each row with its page and checked
+  day, every row's circuit present; `tests/engine/test_races.py` checks the
+  real files.
+- `next` gained `first_day` (see "Routes"): the map note and the hover card
+  name a typed event's day as the series gives it, not the day of its
+  widened `start`. After review, `first_day` is sent only for an event
+  without session times (null otherwise), and an automatic event's days
+  in the form are the PC's own days of its sessions (`.race-days`).
+- After review, the automatic calendars' reader leaves out a session more
+  than 10 days from its round's middle session, keeps using a file read
+  before when the service answers 404 for it (`stale`), and treats a file
+  nested too deeply to read as one that cannot be read.
+- A marker's joined tag lists its series in the order of the series table
+  ("F1 · F2"), each tag once.
+- `tests/window/races.test.mjs` answers nothing in the engine's place; only
+  `POST /api/open` is answered inside it.
+- Tried live once (14 calendar files from `raw.githubusercontent.com`, Races
+  only): see docs/KNOWN-ISSUES.md, "Races: joined".
+
 ## The credits panel
 
 With every layer on, the credits did not fit the bottom strip at narrow
@@ -2388,6 +2879,7 @@ widths and scrolled out of sight. They now live in a panel.
   | `photos` | Photos | while a photo is on show in the details panel: its `credit`, its `licence` (linked to `licence_link`), and a link "The photo's page at <service>" (`source`) |
   | `news` | News | while the layer is on: first the official sources and data that hold items (as `creditedNews` picks them), each with its `credit_detail`; then "Headlines from:" and the publishers that hold items, each by name and linked to its home page |
   | `markets` | Markets | while the layer is on: each markets status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link` |
+| `races` | Races | while the layer is on: each races status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link` (see "Races") |
 
   A group whose sources are made-up (ids starting with `fake`) has the one
   line "Test data: made up by Planitir - MAATS, from nobody." (`data-source` the fake
@@ -2414,7 +2906,7 @@ widths and scrolled out of sight. They now live in a panel.
 
   | Event | Sent by | Meaning |
   |---|---|---|
-  | `credits:open` | ui | `{open: boolean, group?: "map" | "ships" | "planes" | "cameras" | "weather" | "photos" | "news" | "markets"}`: the panel was asked to open (scrolled to that group when one is named) or to close. `#credits-button` and `#markets-sources` send it; the panel obeys it |
+  | `credits:open` | ui | `{open: boolean, group?: "map" | "ships" | "planes" | "cameras" | "weather" | "photos" | "news" | "markets" | "races"}`: the panel was asked to open (scrolled to that group when one is named) or to close. `#credits-button` and `#markets-sources` send it; the panel obeys it |
   | `photo:shown` | ui (photo) | `{id, credit, licence, licence_link, source, page} | null`: the photo now on show in the details panel (`page` is the photo's own page as the engine gave it, shown as the link's address only; a click asks the engine), or null when there is none |
 
 - **It disturbs nothing.** Opening, closing or scrolling the panel never
@@ -6013,6 +6505,15 @@ interface says that no map is installed.
   the level of detail, the topics, "Show on map" while tracking, read pins
   on all four map styles and with reduced motion, and the frame times.
   Nothing is staged in it. Its screenshots go to `tests/artifacts/newsmap/`.
+  `races.test.mjs` runs in the `Asia/Tokyo` time zone, in a scratch data
+  folder of its own (a copy of the test map pack, deleted afterwards): the
+  seventh switch, the eight markers of the nine made-up races and their
+  looks (also with reduced motion), the hover card, the race form with Tokyo
+  times, the Watch button, the credits group, the map note, the layer off,
+  all four map styles at 1920x1080 and 1366x768 and the form at 1000 px.
+  The engine answers everything itself; only `POST /api/open` is answered
+  inside the test, so that no tab opens. Its screenshots go to
+  `tests/artifacts/races/`.
   `settings.test.mjs` runs against the engine's own Settings routes (keys,
   storage, the place-list job) with made-up keys only, in a scratch data
   folder of its own (a copy of the test map pack, deleted afterwards, so

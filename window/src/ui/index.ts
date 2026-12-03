@@ -17,6 +17,7 @@ import { initMarketChart } from "./marketchart";
 import { initNewsPanel } from "./newspanel";
 import { initNewsTabs } from "./newstabs";
 import { initNewsTopics } from "./newstopics";
+import { initRacePanel } from "./racepanel";
 import { initRibbon } from "./ribbon";
 import { initSearch } from "./search";
 import { initSettings } from "./settings";
@@ -45,6 +46,8 @@ export function initUi(): void {
   initNewsTabs();
   initDetails();
   initCameraPanel();
+  // After the details: it tells them when a race is on show.
+  initRacePanel();
   initCenterButton();
   // The topics before the panels that show them: they start from the settings.
   initNewsTopics();

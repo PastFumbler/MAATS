@@ -120,6 +120,8 @@ export function initDetails(): void {
 
   /** A camera is on show in the panel, in place of the ship or plane. */
   let cameraShown = false;
+  /** A race marker's races are on show in the panel (ui/racepanel.ts), in place of the ship or plane. */
+  let raceShown = false;
   let selected: string | null = null;
   let detail: ObjectDetail | null = null;
   /** The photo of the object on show has been asked for: once per opening, not at every refresh. */
@@ -157,8 +159,9 @@ export function initDetails(): void {
    * whether the panel is open; with it on, the news side may keep it open too.
    */
   function arrange(): void {
-    panel.dataset.form = cameraShown ? "camera" : "object";
-    setDetailsShown(cameraShown || selected !== null);
+    // A camera and a race never share the panel: choosing one closes the other.
+    panel.dataset.form = cameraShown ? "camera" : raceShown ? "race" : "object";
+    setDetailsShown(cameraShown || raceShown || selected !== null);
   }
 
   /** The cameras the engine found near the object: each a button that shows that camera. */
@@ -319,6 +322,7 @@ export function initDetails(): void {
     showHeading(null, known?.[I.name] ?? id.slice(2).toUpperCase());
     // Another object was chosen: it takes the panel from the camera that was on show.
     if (cameraShown) bus.emit("camera:select", null);
+    if (raceShown) bus.emit("race:select", null);
     arrange();
     void refresh();
     refreshTimer = window.setInterval(() => void refresh(), REFRESH_MS);
@@ -343,6 +347,10 @@ export function initDetails(): void {
   });
   watch("camera:select", (selection) => {
     cameraShown = selection !== null;
+    arrange();
+  });
+  watch("race:select", (selection) => {
+    raceShown = selection !== null;
     arrange();
   });
   nearList.addEventListener("click", (event) => {

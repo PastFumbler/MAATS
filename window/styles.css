@@ -21,6 +21,8 @@
   --news-3: #ff4848;
   /* A sinking ship: its own deep magenta, used for nothing else. The same as SINKING in src/palette.ts. */
   --sinking: #d62496;
+  /* A race session scheduled now: the green of the flag that means racing. The same as GREEN in src/races.ts. */
+  --racing: #2ed660;
 
   /* The ribbon of market figures: a figure that rose, one that fell, and a date that is later than usual. */
   --up: #4fd1a1;
@@ -246,6 +248,18 @@ kbd {
   .tool { padding: 0.38rem 0.2rem 0.28rem; }
   .tool .icon { width: 1.55rem; height: 1.55rem; }
   .toolbar .swatch { height: 1.55rem; }
+}
+
+/* In a low window the seven switches of the left toolbar would not fit one
+   above the other: each puts its sign beside its name, with the value under
+   both, so that none is pushed out of sight down to 560 pixels high. */
+@media (max-height: 700px) {
+  #toolbar-left .tool {
+    grid-template-columns: auto auto; justify-content: center; align-items: center;
+    column-gap: 0.3rem; row-gap: 0; padding: 0.32rem 0.15rem 0.26rem;
+  }
+  #toolbar-left .tool .icon { width: 1.3rem; height: 1.3rem; }
+  #toolbar-left .tool .tool-value { grid-column: 1 / -1; line-height: 1.1rem; }
 }
 
 /* What is not built yet: one quiet line at the foot of each toolbar. */
@@ -946,8 +960,10 @@ kbd {
 #details-photo-credit a { color: var(--focus); text-underline-offset: 0.2em; }
 #details-photo-credit b { font-weight: 400; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.13em; margin-right: 0.4rem; }
 
-/* One panel, two forms: a ship or plane, or a camera. */
+/* One panel, three forms: a ship or plane, a camera, or a race marker's races. */
 #details[data-form="object"] .form-camera, #details[data-form="camera"] .form-object { display: none; }
+#details:not([data-form="race"]) .form-race, #details[data-form="race"] .form-object,
+#details[data-form="race"] .form-camera { display: none; }
 
 /* Cameras near what is tracked: each line is a button that shows that camera. */
 #details-near { list-style: none; display: grid; gap: 0.3rem; }
@@ -1024,6 +1040,67 @@ kbd {
   background: var(--panel-raised);
 }
 
+/* The race form: one section per series on the marker, the one scheduled now
+   first. Green is racing (as on the map); past sessions are dimmed. */
+#race-title { font-size: 1.45rem; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
+#race-kind { color: var(--dim); }
+#race-notice {
+  padding: 0.55rem 1rem;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid var(--line-lit);
+  background: var(--panel-raised);
+}
+#race-list { display: grid; gap: 1.1rem; }
+.race + .race { padding-top: 1.1rem; border-top: 1px solid var(--line); }
+.race-head { display: grid; gap: 0.2rem; }
+.race-series { display: flex; align-items: baseline; gap: 0.5rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--dim); }
+.race-tag {
+  padding: 0.05rem 0.4rem; border: 1px solid var(--line-lit); border-radius: 2px;
+  font-weight: 700; letter-spacing: 0.04em; color: var(--text);
+}
+.race-name { font-size: 1.12rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.race-name s { color: var(--dim); }
+.race-badge {
+  justify-self: start; padding: 0.05rem 0.45rem; border-radius: 2px;
+  font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.1em;
+  border: 1px solid var(--accent); color: var(--accent);
+}
+.race-badge[data-status="cancelled"] { border-color: var(--alarm); color: var(--alarm); }
+.race-when { color: var(--dim); }
+.race-when[data-state="now"] { color: var(--racing); font-weight: 500; }
+.race-where, .race-days { margin-top: 0.45rem; }
+.race-where + .race-days, .race-rally + .race-days { margin-top: 0.2rem; }
+.race-rally, .race-notimes, .race-zone, .race-watch-note, .race-wait, .race-source {
+  font-size: 0.88rem; line-height: 1.45; color: var(--dim);
+}
+.race-sessions { list-style: none; display: grid; gap: 0.15rem; margin: 0.35rem 0 0; padding: 0; }
+.race-sessions li {
+  display: grid; grid-template-columns: 5.6rem 3.2rem 1fr auto; align-items: baseline; gap: 0.4rem;
+  padding: 0.12rem 0.4rem; border-left: 2px solid transparent;
+  font-variant-numeric: tabular-nums;
+}
+.race-sessions li[data-when="past"] { color: var(--faint); }
+.race-sessions li[data-when="now"] { border-left-color: var(--racing); background: var(--panel-raised); color: var(--text); }
+.session-day { color: inherit; }
+.session-name { min-width: 0; overflow-wrap: anywhere; }
+.session-now { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--racing); font-weight: 600; }
+.race-zone, .race-notimes { margin-top: 0.3rem; }
+.race-watch { display: grid; gap: 0.35rem; margin-top: 0.7rem; }
+.race-watch .action .icon { color: var(--racing); }
+.race-watch .action:disabled .icon { color: var(--faint); }
+.race-wait { color: var(--text); }
+.race-source { margin-top: 0.6rem; overflow-wrap: anywhere; }
+.race-source a { color: var(--focus); text-underline-offset: 0.2em; }
+
+/* "No race in the next 30 days. Next: ..." over the bottom left corner of the map. */
+#races-note {
+  grid-area: 2 / 2; z-index: 2; align-self: end; justify-self: start;
+  max-width: min(34rem, calc(100% - 2.4rem)); margin: 0.9rem 1.2rem;
+  padding: 0.35rem 0.75rem;
+  border-left: 2px solid var(--racing); background: rgba(9, 14, 22, 0.92);
+  font-size: 0.92rem; color: var(--text); pointer-events: none;
+}
+
 /* ---------- the panel's two tabs, and the news ---------- */
 
 /* The tabs are there only while the News layer is on. What belongs to a tab
@@ -1031,7 +1108,8 @@ kbd {
    show, the Details tab holds one line that says so. */
 #details[data-tab="details"] .tab-news,
 #details[data-tab="news"] .form-object, #details[data-tab="news"] .form-camera,
-#details[data-has="false"] .form-object, #details[data-has="false"] .form-camera { display: none; }
+#details[data-has="false"] .form-object, #details[data-has="false"] .form-camera,
+#details[data-tab="news"] .form-race, #details[data-has="false"] .form-race { display: none; }
 
 #dock-tabs { flex: none; display: flex; background: var(--ink); border-bottom: 1px solid var(--line); }
 #dock-tabs [role="tab"] {

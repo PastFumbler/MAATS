@@ -12,6 +12,7 @@ import { toggleLayer } from "./layers";
 import { chooseStyle, STYLE_IDS } from "./mapbar";
 import { closeMarketChart } from "./marketchart";
 import { newsEscape } from "./newstabs";
+import { closeRace } from "./racepanel";
 import { closeMarketCard } from "./ribbon";
 import { closeSearch, openSearch } from "./search";
 import { closeSettings, openSettings, settingsEscape, toggleSettings } from "./settings";
@@ -23,6 +24,7 @@ const ACTIONS: Record<string, () => void> = {
   w: () => toggleLayer("weather"),
   n: () => toggleLayer("news"),
   m: () => toggleLayer("markets"),
+  r: () => toggleLayer("races"),
   "/": openSearch,
   // The ship filter panel, only while Ships is on (the panel says so itself).
   f: () => toggleShipFilter(),
@@ -54,7 +56,10 @@ const ACTIONS: Record<string, () => void> = {
     if (active && document.getElementById("search")?.contains(active) && closeSearch()) return;
     if (settingsEscape()) return;
     if (closeShipFilter() || closeSettings() || closeMarketChart() || closeCredits() || closeMarketCard()) return;
-    if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera() && !centerAgain()) stopFollowing();
+    // (The race form closes at the camera's step: the two never share the panel.)
+    if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera() && !closeRace() && !centerAgain()) {
+      stopFollowing();
+    }
   },
 };
 STYLE_IDS.forEach((id, index) => {

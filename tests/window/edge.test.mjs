@@ -81,11 +81,12 @@ test("S and P pressed together at the start give both whole fleets", async () =>
   await page.keyboard.press("p");
   await fleetIs(3000, 1500);
   const state = await engineState();
-  // (News is the fifth layer and Markets the sixth; they are off here either way.)
-  const { news = false, markets = false, ...four } = state.layers;
+  // (News is the fifth layer, Markets the sixth and Races the seventh; they are off here either way.)
+  const { news = false, markets = false, races = false, ...four } = state.layers;
   assert.deepEqual(four, { ships: true, planes: true, cameras: false, weather: false });
   assert.equal(news, false);
   assert.equal(markets, false);
+  assert.equal(races, false);
   // (The camera and weather sources are listed too; they are off and hold nothing.)
   assert.deepEqual(state.sources.filter((source) => ["ships", "planes"].includes(source.kind))
     .map((source) => source.count), [3000, 1500]);

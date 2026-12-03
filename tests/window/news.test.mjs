@@ -412,7 +412,7 @@ test("a: News is a fifth switch, off at the start, and nothing is asked for", as
   assert.equal(await text(`${button} .tool-value`), "off");
   assert.equal(await attr(button, "data-keys"), "N");
   assert.equal(await attr(button, "data-tip"), "Show or hide news that affects cargo");
-  assert.equal(await page.locator("#toolbar-left .tool").count(), 6);   // (Markets came after it)
+  assert.equal(await page.locator("#toolbar-left .tool").count(), 7);   // (Markets and Races came after it)
   assert.match(await text("#start-hint"), /News/);
   // The panel is what it always was: no tabs, no handle, hidden.
   assert.ok(await hidden("#details"));

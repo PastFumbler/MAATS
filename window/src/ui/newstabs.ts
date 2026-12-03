@@ -151,6 +151,8 @@ export function initNewsTabs(): void {
   // A click on a ship, a plane or a camera always brings up its details.
   bus.on("fleet:select", (selection) => { if (selection) dockDo({ type: "chosen" }); });
   bus.on("camera:select", (selection) => { if (selection) dockDo({ type: "chosen" }); });
+  // So does a click on a race marker.
+  bus.on("race:select", (selection) => { if (selection) dockDo({ type: "chosen" }); });
   // A news item was chosen, on the map or in the list: the News tab shows it.
   bus.on("news:select", (selection) => dockDo({ type: "item", id: selection?.id ?? null }));
   watch("news", showCount);

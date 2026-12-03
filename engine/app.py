@@ -3,7 +3,8 @@
 Besides the feeds of ships and planes it holds the camera store
 (engine/cameras, layer "cameras"), the weather readout (weather.py, layer
 "weather"), the news (engine/news, layer "news"), the market figures
-(engine/markets, layer "markets"), the photo look-up for the details
+(engine/markets, layer "markets"), the motor races (engine/races, layer
+"races"), the photo look-up for the details
 panel (photos.py) and the search of the top strip (search.py). The user's
 own keys (keys.py) never leave it: the Settings panel can send a key in, and
 nothing ever sends one back (keytest.py tests one; storage.py and
@@ -48,9 +49,11 @@ from .photos import NOT_FOUND, make_photos
 from .placedb import none_state as no_places, open_places
 from .placejob import PlaceJobs
 from .policy import page_policy
+from .races import make_races
+from .races.base import ID_PATTERN as RACE_ID
 from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_KIND, I_LAT, I_LON, I_NAME, I_SPEED,
                        I_TS, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
-                       NEWS_READ_MOST, PROTOCOL_VERSION, ship_types)
+                       NEWS_READ_MOST, PROTOCOL_VERSION, RACES_PUSH_SECONDS, ship_types)
 from .search import LIMIT_DEFAULT, LIMIT_MAX, Q_MAX, Search
 from .sources import make_sources
 from .sources.openwaters import OpenWaters
@@ -193,6 +196,12 @@ class Engine:
         self.markets.on_change = self._markets_changed
         self._markets_sent = 0.0                     # when the "markets" message last went out
         self._markets_waiting = False
+        # Motor races: the calendars are read only while their layer is on,
+        # through the news's one polite queue. The fake's open route opens nothing.
+        self.races = make_races(source, self.news)
+        self.races.on_change = self._races_changed
+        self._races_sent = 0.0                       # when the "races" message last went out
+        self._races_waiting = False
         # Descriptions being made right now, by object id: the details and the
         # photo of one object are asked for together and share one of them.
         self._describing: dict[str, asyncio.Task] = {}
@@ -240,6 +249,7 @@ class Engine:
             web.post("/api/news/read", self._post_news_read),
             web.get("/api/markets", self._get_markets),
             web.get("/api/markets/history/{id}", self._get_market_history),
+            web.get("/api/races", self._get_races),
             web.get("/api/search", self._get_search),
             web.get("/packs/{path:.*}", self._pack_file),
             web.get("/ws", self._websocket),
@@ -248,7 +258,8 @@ class Engine:
             # Made-up news that arrives now, for the tests of the alerts. With
             # any other source this route does not exist.
             app.add_routes([web.post("/api/test/news", self._post_test_news),
-                            web.post("/api/test/markets-history", self._post_test_market_history)])
+                            web.post("/api/test/markets-history", self._post_test_market_history),
+                            web.post("/api/test/races", self._post_test_races)])
         app.cleanup_ctx.append(self._lifetime)
         app.on_shutdown.append(self._close_down)
         return app
@@ -271,6 +282,7 @@ class Engine:
         await self.news.stop()
         await self.markets.stop()
         await self.markets.history.stop()
+        await self.races.stop()
         await self.photos.stop()
         await self.search.close()
         await self.place_jobs.stop()
@@ -367,7 +379,7 @@ class Engine:
     def _status(self) -> dict:
         sources = [s.status() for s in self.sources]
         slow = self.cameras.status() + ([self.weather.status()] if self.weather.listed else [])
-        slow += self.news.status() + self.markets.status()
+        slow += self.news.status() + self.markets.status() + self.races.status()
         for entry in slow:
             # Camera lists are hours old, the weather, the news and the markets minutes: say the
             # age in whole minutes, or the status would be sent again every second.
@@ -407,6 +419,7 @@ class Engine:
         async with self._switching:
             news_switched = "news" in wanted and self.layers["news"] != wanted["news"]
             markets_switched = "markets" in wanted and self.layers["markets"] != wanted["markets"]
+            races_switched = "races" in wanted and self.layers["races"] != wanted["races"]
             for layer, on in wanted.items():
                 if self.layers[layer] != on:
                     self.layers[layer] = on
@@ -417,6 +430,8 @@ class Engine:
                 await self._send_news()  # at once as well, after the status
             if markets_switched:
                 await self._send_markets()
+            if races_switched:
+                await self._send_races()
             return self._reply(self.layers)
 
     async def _switch(self, layer: str, on: bool) -> None:
@@ -441,6 +456,10 @@ class Engine:
         if layer == "markets":
             # start() returns at once too: the figures arrive in the background.
             await (self.markets.start() if on else self.markets.stop())
+            return
+        if layer == "races":
+            # start() returns at once: the calendars are read in the background.
+            await (self.races.start() if on else self.races.stop())
             return
         for source in self.sources:
             if source.kind != layer:
@@ -669,21 +688,25 @@ class Engine:
 
     async def _post_open(self, request: web.Request) -> web.Response:
         """Open a camera's own page, the page of a ship's or plane's photo,
-        the page of a news item, or one of the Settings panel's fixed
-        addresses in the PC's browser; or the data folder in Explorer. The
-        window names the camera, the object, the item, the link or the
-        folder; the address is the one the engine holds for it, never one
-        the window sends."""
+        the page of a news item, one of the Settings panel's fixed
+        addresses, or the YouTube channel of a race's series in the PC's
+        browser; or the data folder in Explorer. The window names the
+        camera, the object, the item, the link, the race or the folder; the
+        address is the one the engine holds or builds for it, never one the
+        window sends."""
         body = await self._json_object(request)
         camera_id, photo_of, news_id = body.get("camera"), body.get("photo"), body.get("news")
-        folder, link = body.get("folder"), body.get("link")
-        named = [value for value in (camera_id, photo_of, news_id, folder, link) if value is not None]
+        folder, link, race_id = body.get("folder"), body.get("link"), body.get("race")
+        named = [value for value in (camera_id, photo_of, news_id, folder, link, race_id) if value is not None]
         if (len(named) != 1 or not isinstance(named[0], str)
                 or (folder is not None and folder != "data") or (link is not None and link not in LINKS)):
             return web.json_response(
                 {"error": 'wanted exactly one of: {"camera": "<id>"}, {"photo": "<object id>"}, '
                           '{"news": "<id>"}, {"folder": "data"}, '
-                          '{"link": "windy-keys" | "openwaters-token" | "project"}'}, status=400)
+                          '{"link": "windy-keys" | "openwaters-token" | "project"}, '
+                          '{"race": "<id>"}'}, status=400)
+        if race_id is not None:
+            return await self._open_race_stream(race_id)
         if photo_of is not None:
             return await self._open_photo_page(photo_of)
         if news_id is not None:
@@ -1286,6 +1309,64 @@ class Engine:
         self._markets_sent = time.monotonic()
         await self._send(self.markets.message())
 
+    # ---------------------------------------------------------------- races
+
+    async def _get_races(self, request: web.Request) -> web.Response:
+        """The motor races of the next 30 days (docs/ARCHITECTURE.md,
+        "Races"). As if there were none while the layer is off."""
+        return self._reply(self.races.listing())
+
+    async def _open_race_stream(self, race_id: str) -> web.Response:
+        """The YouTube channel of a race's series: only while the layer is
+        on and the race's stream is open; the address is the one the engine
+        builds from its own channel list (engine/races/streams.py), never one
+        from the page. The made-up races open nothing."""
+        address = self.races.stream_address(race_id) if RACE_ID.match(race_id) else None
+        if address is None or not self.layers["races"]:
+            return web.json_response({"error": "there is no stream to open for this race now"}, status=404)
+        if not self.races.opens:
+            self.races.opened.append(address)       # --source fake: noted, never opened
+            return web.Response(status=204)
+        try:
+            await asyncio.to_thread(self.open_in_browser, address)
+        except Exception:
+            log.exception("could not open the browser for race %s", race_id)
+            return web.json_response({"error": "the browser could not be opened"}, status=500)
+        return web.Response(status=204)
+
+    async def _post_test_races(self, request: web.Request) -> web.Response:
+        """--source fake only: every race taken off the map (`next` kept), or brought back."""
+        body = await self._json_object(request)
+        empty = body.get("empty")
+        if set(body) != {"empty"} or not isinstance(empty, bool):
+            return web.json_response({"error": 'wanted: {"empty": true | false}'}, status=400)
+        if not self.layers["races"]:
+            return web.json_response({"error": "the Races layer is off"}, status=409)
+        self.races.set_empty(empty)
+        return self._reply({"empty": empty})
+
+    def _races_changed(self) -> None:
+        """The races store's on_change: tell the windows, but at most every 5 seconds."""
+        if self._races_waiting:
+            return
+        self._races_waiting = True
+        self._soon(self._send_races_when_due())
+
+    async def _send_races_when_due(self) -> None:
+        try:
+            wait = self._races_sent + RACES_PUSH_SECONDS - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+        finally:
+            self._races_waiting = False
+        if self.layers["races"]:
+            await self._send_races()
+
+    async def _send_races(self) -> None:
+        """The "races" message: the counter, the whole list and `next`."""
+        self._races_sent = time.monotonic()
+        await self._send(self.races.message())
+
     def _status_changed(self) -> None:
         """The camera store's on_change: tell the windows now rather than at the next round."""
         self._soon(self._send_status_if_new())
@@ -1317,6 +1398,8 @@ class Engine:
                 await ws.send_str(self._text(self.news.message()))
             if self.layers["markets"]:
                 await ws.send_str(self._text(self.markets.message()))
+            if self.layers["races"]:
+                await ws.send_str(self._text(self.races.message()))
             # A page opened or reloaded while layers are on gets the whole
             # picture. It joins the others in the same breath as the picture is
             # taken: were it to join after the (slow) send, the changes

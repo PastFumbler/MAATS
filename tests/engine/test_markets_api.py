@@ -58,7 +58,7 @@ async def test_markets_is_the_sixth_layer_and_off_at_start(start):
     client = await start(source="fake")
     state = await (await client.get("/api/state")).json()
     assert state["layers"] == layers() and list(state["layers"]) == [
-        "ships", "planes", "cameras", "weather", "news", "markets"]
+        "ships", "planes", "cameras", "weather", "news", "markets", "races"]
     assert "markets" not in json.dumps(state["settings"])            # no setting this round
     assert await listing(client) == OFF
     assert await markets_on(client) == layers(markets=True)

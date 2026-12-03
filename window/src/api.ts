@@ -3,7 +3,7 @@
 
 import type {
   CameraDetail, CameraList, KeyName, Layers, LinkId, MarketHistory, MarketsList, NewsItem, NewsList, ObjectDetail, Photo,
-  Settings, State, Weather,
+  RacesList, Settings, State, Weather,
 } from "./protocol";
 
 /** A refusal of the engine's: its status, and the plain sentence it gave (null when it gave none). */
@@ -77,6 +77,17 @@ export const api = {
    * they change; this is for a window that missed the message. Untrusted: check with cleanFigures.
    */
   getMarkets: () => call<MarketsList>("GET", "/api/markets"),
+  /**
+   * The races the engine holds (docs/ARCHITECTURE.md, "Races"). The engine sends
+   * them by itself whenever they change; this is for a window that missed the
+   * message. Untrusted: check with cleanRaces and cleanNext.
+   */
+  getRaces: () => call<RacesList>("GET", "/api/races"),
+  /**
+   * Asks the engine to open the free YouTube stream of a race's series in the
+   * PC's browser. Only the race's id is sent: the window never holds the address.
+   */
+  openRace: (id: string) => call<void>("POST", "/api/open", { race: id }),
   /**
    * The past of one market figure, for its chart. The engine asks the source
    * at most once a day and only when a chart asks. Untrusted: check with

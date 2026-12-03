@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "about": "The series' own YouTube channels. Each handle and channel id comes from a link on the series' own website; 'source' is the page the free-stream claim came from. Planitir - MAATS never asks YouTube anything: it only opens https://www.youtube.com/@<handle>/live in the user's browser when the user clicks. Check by hand once before each season.",
+  "channels": [
+    {
+      "id": "gt-world",
+      "name": "GT World",
+      "handle": "GTWorld",
+      "channel_id": "UC-yHapH6mW1ceZ_5PDUf1_g",
+      "free_live": "races",
+      "blocked_in": null,
+      "series": ["gtwc-europe", "gtwc-america", "igtc", "gt4-europe"],
+      "source": "https://www.gt-world-challenge-america.com/news/1354/how-to-tune-in-to-sro-america-in-2026",
+      "checked": "2026-12-03"
+    },
+    {
+      "id": "imsa",
+      "name": "IMSA",
+      "handle": "IMSA",
+      "channel_id": "UC9D9hRoUT2OatfVtmnOBXzg",
+      "free_live": "races",
+      "blocked_in": "USA",
+      "series": ["imsa"],
+      "source": "https://imsa.com/news/2025/march/13/imsa-international-coverage-grows-through-greenlight-youtube",
+      "checked": "2026-12-03"
+    },
+    {
+      "id": "formula-e",
+      "name": "Formula E",
+      "handle": "FIAFormulaE",
+      "channel_id": "UC-DuRqsBQOEk_5o1q4Ze-Fg",
+      "free_live": "practice",
+      "blocked_in": null,
+      "series": ["fe"],
+      "source": "https://www.fiaformulae.com/en/news/1083913",
+      "checked": "2026-12-03"
+    },
+    {
+      "id": "btcc",
+      "name": "BTCC",
+      "handle": "OfficialBTCC",
+      "channel_id": "UCPfVLE1ksDAP9A0Pmo7haHg",
+      "free_live": "races",
+      "blocked_in": "UK and North America",
+      "series": [],
+      "source": "https://btcc.net/btcc-to-broadcast-race-day-live-globally-on-youtube/",
+      "checked": "2026-12-03"
+    },
+    {
+      "id": "nls",
+      "name": "Nürburgring Langstrecken-Serie",
+      "handle": "VLNOFFICIAL",
+      "channel_id": "UCQU0BQ0FK1X-t1MXw_6q9yQ",
+      "free_live": "races",
+      "blocked_in": null,
+      "series": [],
+      "source": "https://www.nuerburgring-langstrecken-serie.de/",
+      "checked": "2026-12-03"
+    },
+    {
+      "id": "nurburgring-24h",
+      "name": "Nürburgring 24 Hours",
+      "handle": "24hnbr",
+      "channel_id": "UCKgMzHVA7nsDsDEKKMc9bKA",
+      "free_live": "races",
+      "blocked_in": null,
+      "series": [],
+      "source": "https://www.24h-rennen.de/",
+      "checked": "2026-12-03"
+    }
+  ]
+}

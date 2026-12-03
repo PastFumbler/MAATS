@@ -10,8 +10,11 @@ import { startMap } from "./map";
 import { startNet } from "./net";
 import { News } from "./news";
 import { Places } from "./places";
+import { Races } from "./races";
+import type { RacesProbe } from "./races";
 import { initUi } from "./ui/index";
 import { chartProbe } from "./ui/marketchart";
+import { racesNote } from "./ui/racepanel";
 import { marketsProbe } from "./ui/ribbon";
 
 declare global {
@@ -26,6 +29,11 @@ declare global {
        * chart of a figure's past ({id, range, state, points}), or null while it is closed.
        */
       markets: typeof marketsProbe & { chart: typeof chartProbe };
+      /**
+       * The race markers (docs/ARCHITECTURE.md, "Races"): the races held, the markers drawn
+       * (with state, tag and where they are), how many green rings move, and the map's note (or null).
+       */
+      races: Pick<RacesProbe, "races" | "spots" | "moving" | "stillGreen"> & { note: () => string | null };
     };
   }
 }
@@ -34,9 +42,12 @@ initUi();
 
 const { map, ready, stateTried } = startMap();
 const fleet = new Fleet(map);
-// The news circles and the cameras are drawn in the fleet's overlay, underneath
-// it: the circles lowest, so that a camera, a ship or a plane wins the pointer.
+// The race markers, the news circles and the cameras are drawn in the fleet's
+// overlay, underneath it: the race markers lowest, then the circles, so that a
+// news circle, a camera, a ship or a plane wins the pointer.
 // ("Show on map" lets go of what the camera follows: the news is lent the fleet.)
+const races = new Races(map);
+fleet.addUnderlay(races);
 const news = new News(map, fleet);
 fleet.addUnderlay(news);
 const cameras = new Cameras(map);
@@ -46,4 +57,10 @@ const places = new Places(map, fleet);
 fleet.addUnderlay(places);
 void startNet(fleet).then(stateTried);
 
-window.__maats = { map, fleet, cameras, news, places, bus, ready, markets: { ...marketsProbe, chart: chartProbe } };
+window.__maats = {
+  map, fleet, cameras, news, places, bus, ready, markets: { ...marketsProbe, chart: chartProbe },
+  races: {
+    races: () => races.races(), spots: () => races.spots(), moving: () => races.moving(),
+    stillGreen: () => races.stillGreen(), note: racesNote,
+  },
+};

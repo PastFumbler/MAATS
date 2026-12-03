@@ -2699,6 +2699,242 @@ twice more, each time at another test, then passed twice in full. In the
 two full runs since (201 and 204 tests) it passed every time. Nothing of the
 news map uses the camera groups; the cause was not found.
 
+## Races: the engine side (3 December 2026)
+
+What was built: the layer "races" in the engine (`engine/races/`), the
+route `GET /api/races`, the websocket message `races`, the sixth form of
+`POST /api/open` (`{"race": id}`), the test route `POST /api/test/races`
+and made-up races for `--source fake`. The map markers, the race panel, the
+credits group and the "Races" light are the window's half and are reported
+on separately.
+
+Tried with the real service once (3 December 2026, about 21:10 local time),
+from a scratch data folder, with two of the seven series: four requests to
+`raw.githubusercontent.com` (F1 and F2, 2026 and 2027). Both 2026 files were
+read without a fault; both 2027 files answered "not found", which is normal
+today. On the map: the Abu Dhabi Grand Prix (F1) and the F2 round at Yas
+Marina, both `weekend`, with every session. A second start asked nobody (the
+kept files were fresh). A pretend "next day" asked the two F1 files again
+with the file's ETag.
+
+Decided by the builder (each can be changed):
+
+- **An F1 round is named "<name> Grand Prix"** when the file's `slug` ends in
+  `grand-prix` (the file says only "Abu Dhabi"). Every other series keeps the
+  file's own name ("Abu Dhabi" for F2, "Thailand" for MotoGP).
+- **The `track` field of the MotoGP file is not used**: on the day it was
+  read it named the wrong circuit for some rounds. `location` is shown.
+- **`count` of a races status entry is the races from it on the map now**,
+  not every event it holds; `age` is given only for the automatic calendars.
+- **A failed round says "trying again in 15 min"**, like the markets, rather
+  than a clock time: the engine never writes a time for the user.
+- **A file the service now answers "not found" for**: if it was read
+  before, its kept copy stays in use and the light says "stale" (changed
+  after review: it used to be deleted, and its races vanished). Only a file
+  never read (next year's, before it is published) is quietly noted as
+  missing.
+- **The made-up races open nothing at all**: the open route answers 204 for
+  the two races with an open stream and only notes the address for the
+  tests. The real YouTube addresses are tested with a recorder in place of
+  the browser.
+- **A typed row with a start and no length** counts its race as 2 hours.
+- **The typed list and the circuits were built empty** and filled when the
+  halves were joined (see "Races: joined" below); `tests/engine/test_races.py`
+  checks every row of the real files.
+
+Limits that are not faults:
+
+- **"Scheduled now" is not "live"**: a delay, a red flag or a cancelled
+  session still shows as on.
+- **The states move at most a minute late**: the engine looks at the clock
+  every 60 seconds.
+- **A typed event without a start time** counts its days in UTC widened by
+  12 hours either side, since the track's time zone is not known: its flag
+  can turn "weekend" or "done" up to half a day early or late.
+- **f1calendar.com's data is kept by volunteers.** If it stops, the seven
+  series keep the files already read and the status says they are stale.
+- **The turn of the year**: next year's files are first asked within a day
+  of New Year (UTC), not at the very minute.
+
+Not verified:
+
+- **A real "not modified" answer (304) from GitHub** was not seen from the
+  engine: the pretend "next day" sent the ETag, but GitHub answers the
+  engine's compressed requests with a weak ETag, and whether it then answers
+  304 was not checked (it would cost one more request; a 200 costs about 10
+  kB once a day).
+- **The other five series' files** (F3, F1 Academy, Formula E, IndyCar,
+  MotoGP) were read only by the research, not by the finished engine; the
+  reader is tested on made-up files in their real shape (MotoGP's text
+  positions and numbered qualifying sessions included).
+- **A session that is really on**: nothing was running on 3 December; the
+  first chance is the Abu Dhabi weekend (4 to 6 December).
+- **The window's half** was not run by the engine builder.
+
+## Races: the window side (3 December 2026)
+
+What was built: the seventh switch "Races" under Markets (key R), the
+chequered-flag markers with their series tag, the four looks (faded
+upcoming, bright weekend with a white ring, green pulsing ring "NOW", faded
+done with a tick), the hover card, the race form in the details panel
+(every session in the PC's own time zone, named; status badge; the Watch
+button through the engine's open route only; where the dates come from),
+the map note when no race is within 30 days, the credits group and the
+bottom strip's "Races" light. The reckoning is in `src/raceslogic.ts`
+(18 unit tests, two time zones); `tests/window/races.test.mjs` (12 tests)
+runs the page in the Asia/Tokyo time zone.
+
+Decided by the window builder (each can be changed):
+
+- **The race markers lie lowest of everything on the map**, under the news
+  circles AND under the cameras (the contract wanted them over the cameras).
+  The cameras were already above the news circles, so "under the news, over
+  the cameras" was not possible without moving the cameras under the news.
+  Cameras only show from zoom 9, so the two rarely meet.
+- **"NOW" is added to the tag as " · NOW"** ("F1 · F2 · NOW"), in green.
+- **The switch counts races, not markers**: "9" for nine races on eight
+  flags; "1 now" counts the races with a session on.
+- **The hover card's first line is the event's name; the tag and place are
+  under it**, then "When"; a shared marker adds one line per other series.
+- **The form's heading is the track's name** (or the event's name when no
+  track is known), with the tags and the country under it.
+- **The map note sits over the bottom left corner of the map** and adds the
+  series tag: "No race in the next 30 days. Next: Test Season Opener (F1),
+  Sat 17 Jan".
+- **In a window lower than 700 pixels** each switch of the left toolbar puts
+  its sign beside its name (the value under both), so that seven switches
+  still fit down to 560 pixels high.
+- **"Checked 3 Dec 2026"** is added to a typed race's source line only when
+  the engine's credit does not already say "checked".
+
+Limits that are not faults:
+
+- **A typed event's days are written as the series gives them**, while a
+  session time (if a typed row ever has one) is in the PC's own zone. For
+  the seven automatic series this was changed after review: their days are
+  the days of their sessions in the PC's own zone, so they agree with the
+  rows (before, in Tokyo a Sunday race in Europe could be listed on Monday
+  under days that ended on Sunday).
+- **The joining dot in the tag is small** (the tag's text is 11 pixels).
+
+Not verified:
+
+- **The window against the engine's finished races**: done when the halves
+  were joined (see "Races: joined" below); nothing of the engine's side is
+  staged in `races.test.mjs` any more.
+- **Changes to older window tests**: seven switches instead of six
+  (`cameras`, `markets`, `news`), seven lights instead of six (`cameras`),
+  and the races layer left aside in `edge` ("S and P pressed together").
+  In the full run `filters` j (the alert banner) failed once and passed
+  when run alone.
+- **A real race weekend** in the window: Abu Dhabi (4 to 6 December) is the
+  first chance.
+
+## Races: joined (3 December 2026)
+
+The two halves were joined and checked together; the engine's answers were
+taken as the truth.
+
+What changed when joining:
+
+- **The typed list went in**: 101 events (WEC 9, IMSA 11, GT World Challenge
+  Europe 10 and America 7, Intercontinental GT Challenge 5, GT4 European 6,
+  NASCAR Cup 38, WRC 15) on 69 tracks and rally towns, all in 2027 (none of
+  these series has a race left in December 2026). Every row passes the
+  engine's own checks and every row's track is in `circuits.json`. The
+  positions come from Wikidata. The helper's notes on each page and choice
+  stay private.
+- **The races window test answers nothing in the engine's place any more.**
+  It listens in only; `POST /api/open` is still answered inside the test, as
+  in every window test, so that no tab can open. The late message of test j
+  is now the engine's own last message with races, sent again.
+- **The map note and the hover card name a typed event's day as the series
+  gives it.** A typed event without times starts 12 hours early in the
+  engine (its track's time zone is not known), so the note said "Rallye
+  Monte-Carlo (WRC), Wed 20 Jan" for a rally that starts on Thursday 21
+  January. `next` now carries `first_day` too, and the window names that
+  day; the hover card does the same for an event without session times
+  ("In 12 days, Thu 21 Jan", "Finished Sun 24 Jan").
+- **Joined tags follow the series table**: "F1 · F2", never "F2 · F1" (the
+  F2 weekend starts first and was listed first). The same tag shared by two
+  series shows once ("GT3", not "GT3 · GT3").
+
+Tried live (3 December 2026, about 22:07 local time), in headless Edge
+against the build copy's engine with a scratch data folder, Races only:
+
+- The engine asked `raw.githubusercontent.com` once for each of the 14
+  calendar files (7 series, 2026 and 2027): the seven 2026 files were read,
+  the seven 2027 ones answered "not found", which is normal today. Nothing
+  else was asked, and the page asked nothing outside the PC.
+- On the map: one flag "F1 · F2" for the Abu Dhabi weekend (Formula 1 and
+  Formula 2, both "weekend"), every session listed in the PC's own time and
+  zone (checked against the PC's own clock, session by session). No Watch
+  button, since neither series streams free. The credits group showed the
+  MIT notice word for word. The light said "answering". The map note
+  (shown by handing the page the engine's own message with the races taken
+  out, since a real race was on the map) named the next event, the Rallye
+  Monte-Carlo.
+
+Open:
+
+- **The Abu Dhabi flag stands in the city centre, about 25 km from the Yas
+  Marina circuit.** The calendar data gives that point (all other rounds of
+  this season checked against the typed tracks stand within a kilometre of
+  their track, except the street races of Formula E and Las Vegas, which are
+  not on those tracks). The cure is one row in `circuits.json` for Yas
+  Marina with its Wikidata position and `"fix": [["f1", "Abu Dhabi"], ["f2",
+  "Abu Dhabi"]]`; it needs one Wikidata look-up, which was not allowed in
+  this check. Recommended before the weekend (4 to 6 December).
+- **Ten rally towns are the usual ones of recent years**, not read from a
+  2027 page (Gap, Umeå, Naivasha, Las Palmas, Toyota, Tartu, Jyväskylä,
+  Encarnación, Concepción, Jeddah); Rijeka, Loutraki and Rome come from news
+  about 2026. Only Aberdeen and Knoxville were read as 2027 bases. Each
+  needs a check against its rally's 2027 guide.
+- **IMSA's dates were read from IMSA's release as reposted on midohio.com**
+  (imsa.com refused automatic reads); each row names IMSA's own page.
+- **Two pages give the Spa 24 Hours different first days** (23 June by the
+  Intercontinental GT Challenge, 24 June by GT World Challenge Europe); each
+  row keeps its own page's days, and the two share one flag.
+- **No typed row has a race start time**: no page published one, so the
+  typed series show days only, and their state can turn up to half a day
+  early or late.
+- **Every typed row says "confirmed"**, also the rallies whose town is
+  only the usual one of recent years. Their status is about the dates,
+  which come from the series' own published 2027 calendars; the town (where
+  the flag stands) is the uncertain part, and the form does not say so.
+  Marking them "Provisional" would wrongly say the dates are in doubt. The
+  cure is to check each town against its rally's 2027 guide (and IMSA's
+  dates against imsa.com itself) before the first race in January.
+
+## Races: after review (3 December 2026)
+
+Found by the review and changed:
+
+- **The days of an automatic event agree with its times.** The form's days
+  line ("Tue 1 to Thu 3 Dec") used the world-clock (UTC) days of the
+  sessions, while each session row was in the PC's own time, so near
+  midnight the two disagreed. Now, for the seven series read from
+  f1calendar.com, the days are those of the first and last session in the
+  PC's own time zone. The map note's "Next: ..." day does the same: the
+  engine sends `first_day` only for a typed event without times.
+- **One wrong date in a calendar no longer keeps a race on the map for
+  months.** A session more than 10 days from the middle of its round (a
+  wrong month or year typed by the volunteers) is left out and named in the
+  light's line; a round whose sessions disagree too much to tell is left
+  out whole. The longest real round, the Indianapolis 500, spans 12 days
+  and stays whole.
+- **A calendar read before and now answered "not found" is kept** (see
+  above), and the light says "stale" with the reason.
+- **A damaged kept calendar file can no longer stop the Races switch**
+  from turning on (a file nested thousands of levels deep was the case
+  found); it is ignored and asked for again.
+
+Looked at and left as it is:
+
+- **The flags lie under the cameras** (see "Races: the window side"): the
+  plan's "under the news circles and over the cameras" cannot both hold,
+  because the cameras were already drawn over the news circles.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

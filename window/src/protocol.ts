@@ -51,10 +51,12 @@ export const PLANE_CLASSES = ["Other", "Airliner", "Light aircraft", "Helicopter
 
 export interface Layers {
   ships: boolean; planes: boolean; cameras: boolean; weather: boolean; news: boolean; markets: boolean;
+  /** The seventh switch ("Races"). An engine older than the races does not send it: read as off. */
+  races: boolean;
 }
 
 export interface SourceStatus {
-  id: string; label: string; kind: "ships" | "planes" | "cameras" | "weather" | "news" | "markets";
+  id: string; label: string; kind: "ships" | "planes" | "cameras" | "weather" | "news" | "markets" | "races";
   /** "stale" (camera lists only): an older list is shown because the last fetch failed. */
   state: "off" | "connecting" | "live" | "stale" | "error";
   detail: string; count: number; age: number | null;
@@ -419,6 +421,64 @@ export interface MarketHistory {
   source: string; source_id: string;
 }
 
+// ---------------------------------------------------------------- races
+// See docs/ARCHITECTURE.md, "Races". Published schedules: nothing here is live
+// timing. Every word came from a calendar by way of the engine: plain text
+// only. Untrusted: check with cleanRaces (raceslogic.ts).
+
+export type RaceState = "upcoming" | "weekend" | "now" | "done";
+export type RaceStatus = "confirmed" | "provisional" | "tbc" | "cancelled";
+
+/** One session of a race weekend. `start` in Unix seconds; `minutes`: its usual length. */
+export interface RaceSession { name: string; kind: "practice" | "qualifying" | "race"; start: number; minutes: number; }
+
+/**
+ * The series' free YouTube stream, WITHOUT its address: the engine keeps that and
+ * opens it (POST /api/open {"race": id}) only while `open` is true.
+ */
+export interface RaceStream {
+  channel: string; free: "races" | "practice"; open: boolean; blocked_in: string | null; site: string;
+}
+
+/** One series' event at one track (the RACE of the contract). */
+export interface Race {
+  /** `r:<source id>:<own id>`. */
+  id: string;
+  series: string; tag: string; series_name: string;
+  kind: "circuit" | "rally";
+  name: string;
+  place: string | null; country: string | null;
+  lat: number; lon: number;
+  located: "source" | "circuit";
+  /** YYYY-MM-DD: a typed event's days as the series gives them; an automatic calendar's are the UTC days of its first and last session. */
+  first_day: string; last_day: string;
+  start: number; end: number;
+  /** In time order, at most 15; empty for a typed event without its race's start. */
+  sessions: RaceSession[];
+  status: RaceStatus;
+  state: RaceState;
+  /** The name of the session scheduled to be running now, or null. */
+  on_now: string | null;
+  stream: RaceStream | null;
+  credit: string; credit_link: string | null;
+  source_id: string;
+  /** When the automatic calendar was last read (null for a typed event); `checked`: a typed event's checked day. */
+  read_at: number | null; checked: string | null;
+}
+
+/** The first event after the 30 days, for the map's note. */
+/**
+ * `first_day` (YYYY-MM-DD, as the series gives it) only for an event without session times: the day the map
+ * note names. Null for an event with session times (the note names `start`'s day in the PC's own zone).
+ */
+export interface RaceNext { id: string; name: string; tag: string; start: number; first_day: string | null; }
+
+/** Answer of GET /api/races. */
+export interface RacesList { on: boolean; rev: number; races: Race[]; next: RaceNext | null; }
+
+/** The body of the "races" message: the whole list, every time. */
+export interface RacesBrief { rev: number; races: Race[]; next: RaceNext | null; }
+
 // ---------------------------------------------------------------- settings panel
 // See docs/ARCHITECTURE.md, "Settings panel". Untrusted: check with settingslogic.ts.
 // No answer ever carries a key: at most its last four characters (`ends`).
@@ -475,7 +535,8 @@ export type FromEngine =
   | { t: "status"; layers: Layers; sources: SourceStatus[] }
   | ({ t: "weather" } & Weather)
   | ({ t: "news" } & NewsBrief)
-  | ({ t: "markets" } & MarketsBrief);
+  | ({ t: "markets" } & MarketsBrief)
+  | ({ t: "races" } & RacesBrief);
 
 export type ToEngine =
   // center: the middle of the screen as [lon, lat]; a box as wide as the world cannot tell.
