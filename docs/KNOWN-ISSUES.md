@@ -2564,6 +2564,141 @@ scratch data folder (7 s to ready): News on, a crowd of 100, "Show on map"
 for the made-up earthquake east of Honshu, opened and closed: read; no
 page error.
 
+## Cameras close together (3 December 2026)
+
+What the owner asked: where cameras stand so close that one of them cannot
+be picked, gather them, and on hover show a small ring menu to pick one.
+The rules are in docs/ARCHITECTURE.md, "Cameras", "Cameras close together:
+groups". Ships, planes, news circles, sinking markers and places did not
+change.
+
+**Decisions and their reasons:**
+
+- **24 px decides, measured from the markers themselves:** a camera glyph is
+  13 to 19 px wide, the stack adds 4 px and the pointer finds a marker
+  within 5 px; 24 px apart each can be pointed at, closer one hides the
+  other. It grows with the interface scale on a wide screen.
+- **The group is drawn on its best camera** (a stream before a picture
+  before live video before a link, as before), and each camera joins the
+  nearest group within 24 px of that one. So no two markers on the map are
+  closer than 24 px, the same cameras always make the same groups, and the
+  first button of the ring is the camera Planitir - MAATS can show most of.
+- **A mast stays one button.** Several views from one mast were already one
+  marker whose panel lists the views; in a group the mast is one button with
+  the number of its views, and picking it opens the panel as before. A mast
+  alone, and a camera alone, behave exactly as before (hover card, click).
+- **The number on a group counts cameras, not buttons** (a mast of three
+  and one camera beside it says 4 and shows 2 buttons).
+- **Hover opens, click keeps open.** The pointer must rest on the group for
+  140 ms: passing over it on the way elsewhere opens nothing. A ring the
+  pointer opened closes 300 ms after the pointer leaves the marker, the
+  buttons, their names and the way from the marker to each button (not the
+  whole outline of the ring, which would hold it open over ships and other
+  markers); the mouse wheel over it zooms the map and closes it, as it
+  does anywhere else. A click or tap on the group keeps it open
+  until Esc, a press elsewhere, a map move or a pick, so a touch screen can
+  use it. The keyboard reaches each group in view (at most 40) with Tab,
+  right after the map.
+- **Names are shortened to 20 characters at a word.** Where that makes two
+  different names read the same (the made-up cameras are all "Singapore test
+  camera 1, 2, ..."), the end that tells them apart is kept: "Singapore…camera
+  6"; names with no space to cut at keep the start and the letters where
+  they part ("AAAAA…AAAAAAAAAAAAA1"). The whole name is in the tooltip and
+  for screen readers.
+- **The ring stays small and wholly inside the map.** It may grow (to keep
+  names off each other) only to about 105 to 130 px from its middle. Every
+  button and name keeps off the map's edges, the alert banner, the News
+  handle, the "Center on" button, the details panel and the other things
+  over the map. In the open it is a whole ring; at an edge a half or
+  quarter ring where the names fit, but at an edge or a corner with eight
+  names it is usually a short column of buttons beside the marker, names on
+  the far side (a half or quarter ring would have to grow large: that is
+  what the first version did, up to 840 px tall, off the window). Where
+  nothing fits as it is, it is moved the shortest way that fits, never over
+  its marker, with a thin line to the marker when the move is more than
+  12 px. The "+N more" list opens level with its button, beside the ring,
+  never on the group's marker.
+
+**Limits, and what was not verified:**
+
+- **Groups are worked out when the map comes to rest.** While a zoom is
+  under way, the groups of the last rest stay; they split or join when the
+  map stops (as the owner's rule asked: never per frame).
+- **The map following a ship moves the ring's marker:** the ring closes once
+  its marker has moved 6 px from under it. On a slow ship that is a few
+  seconds; on a fast plane it is soon.
+- **The keyboard stops are only there while the map rests**, and a keyboard
+  user cannot reach a group that is not in view. Shift+Tab or Tab out of a
+  ring the keyboard opened closes it, unless the keyboard goes back to that
+  group's own stop.
+- **A very small map:** where the map is shorter than the column (about
+  8 buttons, 320 to 380 px tall), the column is pushed inside from the top
+  and its last buttons can still lie past the bottom. The window's smallest
+  size (1000 by 600) leaves more room than that.
+- **Only the buttons and names keep off the things over the map:** the empty
+  room between them (where the map shows through, and clicks reach the map)
+  may lie over the banner or the "Center on" button.
+- **A group under the alert banner or another panel** cannot be pointed at
+  (the banner is on top); it can be reached with the keyboard, and its ring
+  then comes out from under the banner.
+- **Real camera lists were not tried.** Only made-up cameras: the stand-in
+  in the tests and the engine's own made-up cameras round the made-up
+  ports. How often real places (a port with a dozen cameras, a motorway
+  junction) end up grouped at zoom 9 to 12 was not looked at; nothing in
+  the rule depends on where the cameras come from.
+- **Touch was not tried on a touch screen.** A tap is a click to the map, so
+  it opens the ring and keeps it open; the buttons are 2.3 rem (about 30 to
+  39 px), a little under the usual 44 px for a finger.
+- **A name the marker did not bring is asked for** when its ring opens (at
+  most 24 at once). The engine sends names with its markers, so this should
+  be rare; for a Windy camera each such question is one request to Windy.
+
+**Changed in other tests, on purpose:** `cameras.test.mjs` i4: the stream
+and the link lying on it are now one group; the test opens its ring and
+checks that the stream comes first and opens from there, instead of
+pointing at the stream's marker.
+
+**Checked:** `tests/window/camgroups.test.mjs` (15 tests: groups with a
+count, hover, pick, the group marked, single cameras and a mast unchanged,
+a mast in a group, "+5 more", the ways it closes, edges with the Center
+button, the alert banner and the details panel, the keyboard, zoom splitting
+groups only at rest, the four map styles, 2,000 made-up cameras with 400
+on one spot (686 markers, gathered in 2 to 4 ms, frames 10.0 ms at rest and
+while the map moves, the same as with Cameras off), and, added after a
+review: every corner and edge at 1000 by 700 and 1366 by 768 with 8 long
+names and with 30 cameras ("+23 more" and its list), and the ring beside the
+banner, the Center button, the News handle and the details panel, each
+button checked to be clickable; passing over a group, the empty room of
+the ring, the wheel; Shift+Tab), `camgrouplogic.test.ts` (20),
+`cameras.test.mjs`. Live in headless Edge at 1600 by 900 against the
+engine's made-up feeds with a scratch data folder: Singapore at zoom 9.1,
+eight made-up cameras as two groups of 3 and two alone, a ring opened, a
+camera picked, the group at the map's corner as a column wholly inside,
+the wheel on a button zooming the map, apart at zoom 10.4. The real
+window, opened from the build copy with a scratch data folder (3.2 s to the
+map): the pointer resting on a group opened its ring, a camera was picked,
+no page error.
+
+**Changed after a review (3 December 2026):** at corners and side edges the
+first version let a half or quarter ring grow until its names no longer
+touched, up to 840 px tall, past the bottom of the window, so that its last
+buttons (with "+N more") could not be clicked; beside the banner or the
+Center button it could lie on the details panel, the banner or the Center
+button. Now the ring may grow only a little, a short column is used where
+no ring fits, and only buttons and names are checked against the map's
+edges and everything over it. Also: hover waits 140 ms; the pointer is held
+only on the marker, buttons, names and the way to them; the wheel over the
+ring zooms the map; Shift+Tab onto another group closes the ring; the
+"+N more" list opens level with its button and never on the marker; names
+without spaces keep the letters that tell them apart.
+
+**Earlier, not settled:** in the first full window run (201 tests, 193
+passed) `newsmap.test.mjs` lost its headless browser part-way ("page,
+context or browser has been closed", 8 tests failed); run alone it lost it
+twice more, each time at another test, then passed twice in full. In the
+two full runs since (201 and 204 tests) it passed every time. Nothing of the
+news map uses the camera groups; the cause was not found.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

@@ -3,6 +3,7 @@
 import { dismissAlerts } from "./alerts";
 import { closeCameraSources } from "./bottomstrip";
 import { closeCamera, shrinkCamera } from "./camerapanel";
+import { closeCameraRing } from "./camgroups";
 import { centerAgain } from "./centerbutton";
 import { closeCredits } from "./creditspanel";
 import { stopFollowing } from "./details";
@@ -30,7 +31,8 @@ const ACTIONS: Record<string, () => void> = {
   // "Center on <name>": back to what is tracked, and follow it again; nothing while the button is not shown.
   // (C is the Cameras layer.)
   t: () => void centerAgain(),
-  // One step back at a time: the alert banner, while the keyboard is in it
+  // One step back at a time: the ring menu of a camera group (its "+N more"
+  // list first); the alert banner, while the keyboard is in it
   // (and nothing else); the search box, while the keyboard is in it; while the
   // keyboard is in the Settings panel, a key box with text in it is emptied,
   // else the panel closes (Esc in its text boxes is handled by the panel
@@ -42,6 +44,8 @@ const ACTIONS: Record<string, () => void> = {
   // "Center on <name>" button while it shows (the map goes back to what is
   // tracked, also from a ship's destination shown on the map), then the tracking.
   escape: () => {
+    // The ring menu of a camera group first: it is what the user is choosing in right now.
+    if (closeCameraRing()) return;
     const active = document.activeElement;
     if (active && document.getElementById("alerts")?.contains(active)) {
       dismissAlerts();

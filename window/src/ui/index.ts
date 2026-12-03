@@ -5,6 +5,7 @@
 import { initAlerts } from "./alerts";
 import { initBottomStrip } from "./bottomstrip";
 import { initCameraPanel } from "./camerapanel";
+import { initCameraGroups } from "./camgroups";
 import { initCenterButton } from "./centerbutton";
 import { initCreditsPanel } from "./creditspanel";
 import { initDetails } from "./details";
@@ -38,6 +39,8 @@ export function initUi(): void {
   initMarketChart();
   initCreditsPanel();
   initHoverCard();
+  // The ring menu of a camera group (it opens where the hover card would).
+  initCameraGroups();
   // The tabs first: the details and the news both tell them what they have to show.
   initNewsTabs();
   initDetails();

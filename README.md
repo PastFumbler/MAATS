@@ -64,6 +64,13 @@ What works today:
   owner's page in your browser. Always with the owner's credit and licence.
   Click a picture to see it large over the map. Where one mast has several
   cameras they share a marker, and the panel lists the views.
+  Where cameras stand so close on the map that one would hide another, they
+  become one marker with a number on it. Rest the pointer on it (or click it,
+  or reach it with the Tab key and press Enter) and a small ring of buttons
+  opens round it, one per camera with its name; pick one to see it. At the
+  edge of the map the buttons stand in a short column beside the marker
+  instead. More than eight: the last button, "+N more", opens a short list of
+  the rest. Zoom in and the cameras come apart.
   A tracked ship or plane lists the cameras within 10 km.
 - **Weather** (off until you press **W**) adds one line to the top strip: the
   average temperature of the area in view, the wind and the conditions in
@@ -149,7 +156,8 @@ nothing on the map already matches it (typed again a minute later, it is
 looked up again). **Esc** lets go of what you are tracking or closes the
 camera on show; while the "Center on" button shows, the first Esc (or
 **T**) takes the map back to what you track instead, and the next Esc lets
-go. A ship's destination, when it can be read, is a link in
+go. While the ring of a camera group is open, Esc closes it first. A ship's
+destination, when it can be read, is a link in
 its details: a click flies the map to that place (see "Ship destinations").
 **F** (while Ships is on) opens and closes the ship filter. **,** (or
 **Ctrl+,**) opens and closes Settings.

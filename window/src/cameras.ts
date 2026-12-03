@@ -8,21 +8,31 @@
 // lie close, the ones MAATS can show itself are drawn on top of link-only
 // ones. The camera on show is drawn once more above the ships, so that it
 // can be found in a busy port.
+//
+// Spots that would lie too close on screen to be told apart are one GROUP
+// marker with a badge saying how many cameras it holds (docs/ARCHITECTURE.md,
+// "Cameras close together: groups"). Pointing at it or clicking it opens the
+// ring menu (ui/camgroups.ts) through "camera:group". The groups are worked
+// out again only when the map rests at another zoom or the list changes,
+// never per frame.
 
 import type { Layer, PickingInfo } from "@deck.gl/core";
-import { IconLayer } from "@deck.gl/layers";
+import { IconLayer, TextLayer } from "@deck.gl/layers";
 import type { Map as MapLibreMap } from "maplibre-gl";
 
 import { api } from "./api";
 import { bus } from "./bus";
-import { boxInside, growBox, inBox, sourceOfCamera, spotsOf } from "./camlogic";
+import { badgeText, GROUP_PIXELS, groupSpots, groupsKey } from "./camgrouplogic";
+import type { CameraGroup, CameraGroupView } from "./camgrouplogic";
+import { boxInside, growBox, inBox, KIND_COLOURS, MODE_RANK, sourceOfCamera, spotsOf } from "./camlogic";
 import type { Box, Spot } from "./camlogic";
 import type { Underlay } from "./fleet";
 import { viewBox } from "./map";
 import { RIM_COLOUR } from "./palette";
 import type { Ink } from "./palette";
 import { CAMERAS_FROM_ZOOM } from "./protocol";
-import type { CameraKind, CameraMarker, CameraMode } from "./protocol";
+import type { CameraMarker, CameraMode } from "./protocol";
+import { mapScale } from "./scale";
 import { ringLayer } from "./selection";
 
 /** The engine is asked for a box this much larger than the view, so that small moves need no new request. */
@@ -45,18 +55,19 @@ const RING_PIXELS = 14;
 const HOVER_RING_PIXELS = 11;
 /** A spot with several cameras shows a second glyph behind the first, this far up and to the right. */
 const STACK_OFFSET: [number, number] = [4, -4];
+/** A group's badge: its middle this far up and to the right of the marker's, and its size by the digits it holds. */
+const BADGE_OFFSET = 9;
+const BADGE_SIZES = [0, 16, 19, 23];
+const BADGE_TEXT_SIZE = 10;
+const BADGE_FILL: [number, number, number, number] = [12, 20, 30, 245];
+const BADGE_RIM: [number, number, number, number] = [236, 242, 226, 255];
+const BADGE_INK: [number, number, number, number] = [255, 255, 255, 255];
+/** The ring menu closes when its marker has moved this far under it (the map following a ship). */
+const RING_DRIFT_PIXELS = 6;
+/** The pointer rests on a group this long before its ring menu opens: passing over it opens nothing. */
+const GROUP_HOVER_MS = 140;
 
-// Cameras are a family of their own between the ships' blues and the planes'
-// ambers: greens and pale tones. The kind picks the shade.
-type Rgb = [number, number, number];
-const KIND_COLOURS: Record<CameraKind, Rgb> = {
-  road: [164, 226, 92],
-  city: [238, 240, 220],
-  port: [140, 240, 214],
-  airport: [240, 226, 130],
-  weather: [196, 206, 255],
-  other: [176, 190, 182],
-};
+const colourOf = (marker: CameraMarker) => KIND_COLOURS[marker[4]] ?? KIND_COLOURS.other;
 
 // ---------------------------------------------------------------- the glyphs
 
@@ -69,12 +80,14 @@ const GLYPHS: readonly Glyph[] = ["picture", "video", "link"];
 function cell(index: number) {
   return { x: index * (CELL + GAP), y: 0, width: CELL, height: CELL, mask: true };
 }
-/** Each glyph, and a fatter twin drawn dark underneath as a rim. */
+/** Each glyph, and a fatter twin drawn dark underneath as a rim; then the badge's disc and its rim. */
 const GLYPH_MAPPING: Record<string, ReturnType<typeof cell>> = {};
 GLYPHS.forEach((glyph, index) => {
   GLYPH_MAPPING[glyph] = cell(2 * index);
   GLYPH_MAPPING[`${glyph}Rim`] = cell(2 * index + 1);
 });
+GLYPH_MAPPING.badge = cell(2 * GLYPHS.length);
+GLYPH_MAPPING.badgeRim = cell(2 * GLYPHS.length + 1);
 
 /** The camera's body: a rounded box with the viewfinder's bump on top. */
 function body(context: CanvasRenderingContext2D, x: number): void {
@@ -87,11 +100,12 @@ function body(context: CanvasRenderingContext2D, x: number): void {
  * The picture holding the camera glyphs, as a data URL (nothing is fetched).
  * A camera with a picture is a filled body with its lens cut out; one with
  * video has a play sign cut out instead; one that is only a link to a page
- * is an empty outline with an arrow leading out of it.
+ * is an empty outline with an arrow leading out of it. Last, two discs: a
+ * group's badge and the larger one that is its rim.
  */
 function drawGlyphs(): string {
   const canvas = document.createElement("canvas");
-  canvas.width = 2 * GLYPHS.length * (CELL + GAP);
+  canvas.width = (2 * GLYPHS.length + 2) * (CELL + GAP);
   canvas.height = CELL;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("no 2D canvas to draw the camera glyphs on");
@@ -126,12 +140,21 @@ function drawGlyphs(): string {
     context.fill();
     context.globalCompositeOperation = "source-over";
   }
+  for (const [name, radius] of [["badge", 26], ["badgeRim", 31.5]] as const) {
+    context.beginPath();
+    context.arc(GLYPH_MAPPING[name]!.x + CELL / 2, CELL / 2, radius, 0, 2 * Math.PI);
+    context.fill();
+  }
   return canvas.toDataURL();
 }
 
 // ---------------------------------------------------------------- the layer
 
 interface Asked { box: Box; view: Box; zoom: number; more: boolean; at: number; sources: string; }
+
+/** Drawing order: link-only first, so that a camera MAATS can show itself lies on top. */
+const drawnFirst = (a: CameraMarker, b: CameraMarker): number =>
+  (MODE_RANK[a[3]] ?? 0) - (MODE_RANK[b[3]] ?? 0) || (a[0] < b[0] ? -1 : 1);
 
 export class Cameras implements Underlay {
   private readonly glyphs = drawGlyphs();
@@ -140,19 +163,43 @@ export class Cameras implements Underlay {
   private sourcesKey = "";
   /** Every camera the engine named for the area. */
   private markers: CameraMarker[] = [];
-  /** The same cameras by spot, in drawing order; one marker is drawn per spot. */
+  /** The same cameras by spot; spots too close together on screen are gathered into groups. */
   private spotList: Spot[] = [];
+  private groupList: CameraGroup[] = [];
+  /** One marker drawn per group (a spot alone is a group of one), in drawing order. */
   private heads: CameraMarker[] = [];
+  /** Those with more than one camera: a second glyph behind them. */
   private stacked: CameraMarker[] = [];
-  /** For each drawn marker's id, how many cameras its spot holds. */
+  /** Those of more than one spot: a badge with the number of cameras. */
+  private badged: CameraMarker[] = [];
+  /** The group of each drawn marker's id, and of every camera's id. */
+  private readonly groupOfHead = new Map<string, CameraGroup>();
+  private readonly groupOfCamera = new Map<string, CameraGroup>();
+  /** For each drawn marker's id, how many cameras its group holds. */
   private readonly sizes = new Map<string, number>();
+  /** What the groups were last worked out for. */
+  private groupedZoom = NaN;
+  private groupedScale = NaN;
+  private groupsKeyNow = "";
+  private groupingTook = 0;
+  /** Whether the keyboard stops were last told about any group ("camera:groups"). */
+  private groupsTold = false;
   private asked: Asked | null = null;
   private asking = false;
   private askedAt = -Infinity;
   private askTimer: number | undefined;
   private selected: string | null = null;
   private hovered: CameraMarker | null = null;
+  /** The group under the pointer, by its key. */
+  private hoveredGroup: string | null = null;
+  /** Opens the ring menu of the group under the pointer, once the pointer has rested on it. */
+  private groupTimer: number | undefined;
+  /** The group whose ring menu is open, as it was told. */
+  private openGroup: CameraGroupView | null = null;
   private pointer = { x: 0, y: 0 };
+  /** The marker drawn above the fleet for the camera on show (the same array while it stays). */
+  private chosenDrawn: CameraMarker[] = [];
+  private badgeOffset: [number, number] = [0, 0];
   private nameTimer: number | undefined;
   private readonly names = new Map<string, string>();
 
@@ -167,18 +214,30 @@ export class Cameras implements Underlay {
       if (!on) this.switchOff();
       else if (changed) this.consider();
     });
-    bus.on("view", () => this.consider());
-    bus.on("camera:select", (selection) => { this.selected = selection?.id ?? null; });
-    // The map moved under a resting pointer: the card must not stay behind.
-    map.on("move", () => { if (this.hovered) this.hover(null, 0, 0); });
+    bus.on("view", () => {
+      this.consider();
+      // At rest: the groups of another zoom, and where they are now for the keyboard.
+      this.regroup(false);
+      this.announceGroups();
+    });
+    bus.on("camera:select", (selection) => {
+      this.selected = selection?.id ?? null;
+      this.announceGroups();
+    });
+    bus.on("camera:group", (group) => { this.openGroup = group; });
+    map.on("movestart", () => this.announceGroups());
+    map.on("move", (event: { originalEvent?: unknown }) => {
+      // The map moved under a resting pointer: the card must not stay behind.
+      if (this.hovered || this.hoveredGroup) this.hover(null, 0, 0);
+      this.closeRingIfMoved(event.originalEvent !== undefined);
+    });
   }
 
   // What fleet.ts asks for (see Underlay).
 
   layers(zoom: number, scale: number, ink: Ink, frame: number): Layer[] {
     if (!this.on || zoom < CAMERAS_FROM_ZOOM || this.markers.length === 0) return [];
-    const grown = Math.min(1, (zoom - CAMERAS_FROM_ZOOM) / 3);
-    const size = (SIZE_FIRST + (SIZE_FULL - SIZE_FIRST) * grown) * scale;
+    const size = this.glyphSize(zoom, scale);
     const shared = {
       data: this.heads,
       iconAtlas: this.glyphs,
@@ -188,7 +247,7 @@ export class Cameras implements Underlay {
       getPosition: (marker: CameraMarker) => [marker[2], marker[1]] as [number, number],
     } as const;
     const layers: Layer[] = [
-      // Behind a spot with several cameras, a second glyph: a small stack.
+      // Behind a spot with several cameras, and behind a group, a second glyph: a small stack.
       new IconLayer<CameraMarker>({
         ...shared, id: "cameras-stack-rim", data: this.stacked, getPixelOffset: STACK_OFFSET,
         getIcon: (marker) => `${GLYPH_OF[marker[3]] ?? "link"}Rim`,
@@ -197,7 +256,7 @@ export class Cameras implements Underlay {
       new IconLayer<CameraMarker>({
         ...shared, id: "cameras-stack", data: this.stacked, getPixelOffset: STACK_OFFSET,
         getIcon: (marker) => GLYPH_OF[marker[3]] ?? "link",
-        getColor: (marker) => KIND_COLOURS[marker[4]] ?? KIND_COLOURS.other,
+        getColor: colourOf,
       }),
       new IconLayer<CameraMarker>({
         ...shared, id: "cameras-rim",
@@ -207,28 +266,37 @@ export class Cameras implements Underlay {
       new IconLayer<CameraMarker>({
         ...shared, id: "cameras",
         getIcon: (marker) => GLYPH_OF[marker[3]] ?? "link",
-        getColor: (marker) => KIND_COLOURS[marker[4]] ?? KIND_COLOURS.other,
+        getColor: colourOf,
         pickable: true,
       }),
+      ...this.badgeLayers("camera-group", this.badged, scale, true),
     ];
-    if (this.hovered && !this.sameSpot(this.hovered, this.selectedMarker())) {
+    if (this.hovered && this.hovered !== this.chosenHead()) {
       layers.push(ringLayer("camera-hover-ring", this.hovered[2], this.hovered[1], frame,
         HOVER_RING_PIXELS * scale, ink.ring));
     }
     return layers;
   }
 
-  /** The camera on show, once more, drawn above the ships and planes with its ring (it cannot be pointed at there). */
+  /**
+   * The camera on show, once more, drawn above the ships and planes with its
+   * ring (it cannot be pointed at there). Inside a group, the group's marker
+   * with its badge is drawn there instead, with the ring: the group is marked.
+   */
   above(zoom: number, scale: number, ink: Ink, frame: number): Layer[] {
-    const marker = this.on && zoom >= CAMERAS_FROM_ZOOM ? this.selectedMarker() : undefined;
-    if (!marker) return [];
-    const grown = Math.min(1, (zoom - CAMERAS_FROM_ZOOM) / 3);
+    const own = this.on && zoom >= CAMERAS_FROM_ZOOM ? this.selectedMarker() : undefined;
+    if (!own) return [];
+    const group = this.groupOfCamera.get(own[0]);
+    const grouped = (group?.spots.length ?? 1) > 1;
+    const marker = grouped ? group!.head : own;
+    if (marker !== this.chosenDrawn[0]) this.chosenDrawn = [marker];
+    const data = this.chosenDrawn;
     const shared = {
-      data: [marker],
+      data,
       iconAtlas: this.glyphs,
       iconMapping: GLYPH_MAPPING,
       sizeUnits: "pixels",
-      getSize: (SIZE_FIRST + (SIZE_FULL - SIZE_FIRST) * grown) * scale,
+      getSize: this.glyphSize(zoom, scale),
       getPosition: (one: CameraMarker) => [one[2], one[1]] as [number, number],
     } as const;
     return [
@@ -240,20 +308,50 @@ export class Cameras implements Underlay {
       new IconLayer<CameraMarker>({
         ...shared, id: "camera-chosen",
         getIcon: (one) => GLYPH_OF[one[3]] ?? "link",
-        getColor: (one) => KIND_COLOURS[one[4]] ?? KIND_COLOURS.other,
+        getColor: colourOf,
       }),
+      ...(grouped ? this.badgeLayers("camera-chosen-group", data, scale, false) : []),
       ringLayer("camera-ring", marker[2], marker[1], frame, RING_PIXELS * scale, ink.ring),
     ];
   }
 
   owns(layerId: string): boolean {
-    return layerId === "cameras";
+    return layerId === "cameras" || layerId === "camera-group-badge";
   }
 
   hover(info: PickingInfo | null, pageX: number, pageY: number): void {
     const marker = (info?.object as CameraMarker | undefined) ?? null;
     clearTimeout(this.nameTimer);
+    const group = marker ? this.groupOfHead.get(marker[0]) : undefined;
+    if (marker && group && group.spots.length > 1) {
+      // A group: its ring menu, and no card.
+      if (this.hovered) {
+        this.hovered = null;
+        bus.emit("camera:hover", null);
+      }
+      this.map.getCanvas().style.cursor = "pointer";
+      if (this.hoveredGroup === group.key) return;
+      this.hoveredGroup = group.key;
+      clearTimeout(this.groupTimer);
+      this.groupTimer = undefined;
+      if (this.openGroup?.key === group.key) return;
+      const key = group.key;
+      this.groupTimer = window.setTimeout(() => {
+        this.groupTimer = undefined;
+        const now = this.groupOfHead.get(key);
+        if (now && this.hoveredGroup === key && this.openGroup?.key !== key && !this.map.isMoving()) {
+          bus.emit("camera:group", { ...this.groupView(now), via: "hover" });
+        }
+      }, GROUP_HOVER_MS);
+      return;
+    }
+    // (Leaving a group leaves its ring menu to itself: the pointer may be on its way to it.)
+    const wasOnGroup = this.hoveredGroup !== null;
+    this.hoveredGroup = null;
+    clearTimeout(this.groupTimer);
+    this.groupTimer = undefined;
     if (!marker) {
+      if (wasOnGroup && !this.hovered) this.map.getCanvas().style.cursor = "";
       if (!this.hovered) return;
       this.hovered = null;
       this.map.getCanvas().style.cursor = "";
@@ -278,7 +376,11 @@ export class Cameras implements Underlay {
 
   click(info: PickingInfo): void {
     const marker = info.object as CameraMarker | undefined;
-    if (marker) bus.emit("camera:select", { id: marker[0] });
+    if (!marker) return;
+    const group = this.groupOfHead.get(marker[0]);
+    // A group is not a camera: the click opens its ring menu (a tap, too).
+    if (group && group.spots.length > 1) bus.emit("camera:group", { ...this.groupView(group), via: "click" });
+    else bus.emit("camera:select", { id: marker[0] });
   }
 
   // For tests and the console (window.__maats.cameras).
@@ -288,12 +390,74 @@ export class Cameras implements Underlay {
     return this.markers;
   }
 
-  /** The spots drawn right now: the camera whose marker is drawn, and every camera of the spot. */
+  /** The spots right now: the camera whose marker stands for the spot, and every camera of the spot. */
   spots(): Spot[] {
     return this.spotList;
   }
 
+  /**
+   * The markers really drawn right now: one per group of spots that lie too
+   * close on screen to be told apart (a spot alone is a group of one), with
+   * where each is on the page.
+   */
+  groups(): { key: string; spots: string[][]; ids: string[]; count: number; lat: number; lon: number; x: number; y: number }[] {
+    const corner = this.map.getContainer().getBoundingClientRect();
+    return this.groupList.map((group) => {
+      const at = this.map.project([group.head[2], group.head[1]]);
+      return {
+        key: group.key, spots: group.spots.map((spot) => spot.ids), ids: group.spots.flatMap((spot) => spot.ids),
+        count: group.count, lat: group.head[1], lon: group.head[2],
+        x: corner.left + window.scrollX + at.x, y: corner.top + window.scrollY + at.y,
+      };
+    });
+  }
+
+  /** How long the last gathering into groups took, in milliseconds. */
+  groupingMs(): number {
+    return this.groupingTook;
+  }
+
   // Inside.
+
+  private glyphSize(zoom: number, scale: number): number {
+    const grown = Math.min(1, (zoom - CAMERAS_FROM_ZOOM) / 3);
+    return (SIZE_FIRST + (SIZE_FULL - SIZE_FIRST) * grown) * scale;
+  }
+
+  /** A group's badge: a dark disc with a light rim, and the number of its cameras. */
+  private badgeLayers(id: string, data: CameraMarker[], scale: number, pickable: boolean): Layer[] {
+    const text = (marker: CameraMarker): string => badgeText(this.groupOfHead.get(marker[0])?.count ?? 0);
+    // The same array while the scale stays: deck.gl then has nothing to compare.
+    if (this.badgeOffset[0] !== BADGE_OFFSET * scale) this.badgeOffset = [BADGE_OFFSET * scale, -BADGE_OFFSET * scale];
+    const offset = this.badgeOffset;
+    const shared = {
+      data,
+      iconAtlas: this.glyphs,
+      iconMapping: GLYPH_MAPPING,
+      sizeUnits: "pixels",
+      getSize: (marker: CameraMarker) => (BADGE_SIZES[text(marker).length] ?? BADGE_SIZES[3]!) * scale,
+      getPosition: (marker: CameraMarker) => [marker[2], marker[1]] as [number, number],
+      getPixelOffset: offset,
+    } as const;
+    return [
+      new IconLayer<CameraMarker>({ ...shared, id: `${id}-badge-rim`, getIcon: () => "badgeRim", getColor: BADGE_RIM }),
+      new IconLayer<CameraMarker>({ ...shared, id: `${id}-badge`, getIcon: () => "badge", getColor: BADGE_FILL, pickable }),
+      new TextLayer<CameraMarker>({
+        id: `${id}-count`, data,
+        getPosition: shared.getPosition,
+        getText: text,
+        getSize: BADGE_TEXT_SIZE * scale,
+        getPixelOffset: offset,
+        getColor: BADGE_INK,
+        getTextAnchor: "middle",
+        getAlignmentBaseline: "center",
+        // A font of this machine: nothing is fetched.
+        fontFamily: '"Segoe UI", system-ui, sans-serif',
+        fontWeight: 700,
+        characterSet: "0123456789+",
+      }),
+    ];
+  }
 
   private nameOf(marker: CameraMarker): string | null {
     return this.names.get(marker[0]) ?? marker[5] ?? null;
@@ -303,8 +467,11 @@ export class Cameras implements Underlay {
     return this.selected === null ? undefined : this.markers.find((marker) => marker[0] === this.selected);
   }
 
-  private sameSpot(a: CameraMarker, b: CameraMarker | undefined): boolean {
-    return b !== undefined && a[1].toFixed(4) === b[1].toFixed(4) && a[2].toFixed(4) === b[2].toFixed(4);
+  /** The marker drawn where the camera on show is: its own spot's, or its group's. */
+  private chosenHead(): CameraMarker | undefined {
+    const marker = this.selectedMarker();
+    if (!marker) return undefined;
+    return this.groupOfCamera.get(marker[0])?.head ?? marker;
   }
 
   private announceHover(): void {
@@ -314,6 +481,56 @@ export class Cameras implements Underlay {
       id: marker[0], x: this.pointer.x, y: this.pointer.y, kind: marker[4], mode: marker[3],
       name: this.nameOf(marker), count: this.sizes.get(marker[0]) ?? 1,
     });
+  }
+
+  /** What the interface is told about a group: where its marker is on the page, and its spots in ring order. */
+  private groupView(group: CameraGroup): CameraGroupView {
+    const corner = this.map.getContainer().getBoundingClientRect();
+    const at = this.map.project([group.head[2], group.head[1]]);
+    const selected = this.selected;
+    return {
+      key: group.key, x: corner.left + window.scrollX + at.x, y: corner.top + window.scrollY + at.y,
+      count: group.count,
+      chosen: selected !== null && group.spots.some((spot) => spot.ids.includes(selected)),
+      cameras: group.spots.map((spot) => ({
+        id: spot.head[0], kind: spot.head[4], mode: spot.head[3], name: this.nameOf(spot.head), count: spot.ids.length,
+      })),
+    };
+  }
+
+  /**
+   * The groups in view, for their keyboard stops: only while the map rests
+   * (an empty list the moment it moves), and only when there is something new to say.
+   */
+  private announceGroups(): void {
+    const resting = this.on && !this.map.isMoving() && this.map.getZoom() >= CAMERAS_FROM_ZOOM;
+    const groups: CameraGroupView[] = [];
+    if (resting) {
+      const box = viewBox(this.map);
+      for (const group of this.groupList) {
+        if (group.spots.length > 1 && inBox(group.head[1], group.head[2], box)) groups.push(this.groupView(group));
+      }
+    }
+    if (groups.length === 0 && !this.groupsTold) return;
+    this.groupsTold = groups.length > 0;
+    bus.emit("camera:groups", { groups });
+  }
+
+  /**
+   * The ring menu closes when the map is moved by hand, or when its marker has
+   * moved away from under it (the map following a ship).
+   */
+  private closeRingIfMoved(byHand: boolean): void {
+    const open = this.openGroup;
+    if (!open) return;
+    const group = this.groupOfHead.get(open.key);
+    let moved = byHand || !group;
+    if (!moved && group) {
+      const corner = this.map.getContainer().getBoundingClientRect();
+      const at = this.map.project([group.head[2], group.head[1]]);
+      moved = Math.hypot(corner.left + at.x - open.x, corner.top + at.y - open.y) > RING_DRIFT_PIXELS;
+    }
+    if (moved) bus.emit("camera:group", null);
   }
 
   private switchOff(): void {
@@ -333,13 +550,49 @@ export class Cameras implements Underlay {
     }
     this.markers = markers;
     this.spotList = spotsOf(markers);
-    this.heads = this.spotList.map((spot) => spot.head);
-    this.stacked = this.spotList.filter((spot) => spot.ids.length > 1).map((spot) => spot.head);
-    this.sizes.clear();
-    for (const spot of this.spotList) this.sizes.set(spot.head[0], spot.ids.length);
-    // The marker under the pointer may be gone, or no longer the one drawn for its spot.
-    if (this.hovered && !this.heads.some((marker) => marker[0] === this.hovered![0])) this.hover(null, 0, 0);
+    this.regroup(true);
+    this.announceGroups();
     this.announce(more);
+  }
+
+  /**
+   * Gathers the spots into groups for the zoom the map rests at (`force`: the
+   * list changed). Nothing is drawn anew when the groups are the same.
+   */
+  private regroup(force: boolean): void {
+    const zoom = this.map.getZoom();
+    const scale = mapScale();
+    if (!force && zoom === this.groupedZoom && scale === this.groupedScale) return;
+    this.groupedZoom = zoom;
+    this.groupedScale = scale;
+    const started = performance.now();
+    const groups = this.spotList.length === 0 ? [] : groupSpots(this.spotList, zoom, GROUP_PIXELS * scale);
+    const key = groupsKey(groups);
+    this.groupingTook = performance.now() - started;
+    if (!force && key === this.groupsKeyNow) return;
+    const changed = key !== this.groupsKeyNow;
+    this.groupsKeyNow = key;
+    this.groupList = groups;
+    this.groupOfHead.clear();
+    this.groupOfCamera.clear();
+    this.sizes.clear();
+    for (const group of groups) {
+      this.groupOfHead.set(group.key, group);
+      this.sizes.set(group.key, group.count);
+      for (const spot of group.spots) for (const id of spot.ids) this.groupOfCamera.set(id, group);
+    }
+    this.heads = groups.map((group) => group.head).sort(drawnFirst);
+    this.stacked = this.heads.filter((marker) => (this.groupOfHead.get(marker[0])?.count ?? 1) > 1);
+    this.badged = this.heads.filter((marker) => (this.groupOfHead.get(marker[0])?.spots.length ?? 1) > 1);
+    // The marker under the pointer may be gone, or no longer the one drawn for its spot.
+    if (this.hovered && !this.groupOfHead.has(this.hovered[0])) this.hover(null, 0, 0);
+    // A ring menu open on a group that is no longer the same closes.
+    if (this.openGroup && changed) {
+      const group = this.groupOfHead.get(this.openGroup.key);
+      const same = group && group.spots.length === this.openGroup.cameras.length
+        && group.spots.every((spot, index) => spot.head[0] === this.openGroup!.cameras[index]!.id);
+      if (!same) bus.emit("camera:group", null);
+    }
   }
 
   /** Tells the interface how many cameras are in view and whose they are. */

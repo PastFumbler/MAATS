@@ -88,6 +88,8 @@ window/                 the page shown in the window
   src/cameras.ts        the camera markers: asks the engine per view, draws under the fleet
   src/camlogic.ts       the plain reckoning of cameras and weather (boxes, reload pacing,
                         which addresses may be shown), tested without a browser
+  src/camgrouplogic.ts  the plain rules of camera groups (gathering by distance on screen,
+                        the ring menu's shape and place, its short names), tested without a browser
   src/marketlogic.ts    the plain reckoning of the markets ribbon (checking a figure, its
                         words, whether the ticker runs), tested without a browser
   src/creditlogic.ts    what the credits panel lists, group by group, tested without a browser
@@ -97,7 +99,8 @@ window/                 the page shown in the window
   src/filterlogic.ts    the plain rules of the ship filter (checking it, judging a ship, the
                         rows, counts and words of the panel), tested without a browser
   src/ui/*.ts           toolbars, strips, hover card, details panel (ui/camerapanel.ts is
-                        its camera form), the weather readout (ui/weather.ts), the ribbon
+                        its camera form), the ring menu of a camera group (ui/camgroups.ts),
+                        the weather readout (ui/weather.ts), the ribbon
                         of market figures (ui/ribbon.ts), the credits panel (ui/creditspanel.ts),
                         the ship filter's button, panel and map note (ui/filters.ts)
 tools/get_pack.py       downloads a map pack and the fonts/symbols into the data folder
@@ -106,7 +109,9 @@ tests/engine/           pytest
 tests/window/           Playwright (Node) against a headless Edge and the fake source:
                         e2e.test.mjs (the normal use), edge.test.mjs (what goes wrong or
                         overlaps), cameras.test.mjs (cameras and weather, answered by a
-                        stand-in inside the test), photos.test.mjs (the photo in the
+                        stand-in inside the test), camgroups.test.mjs (cameras close
+                        together: groups and their ring menu, with made-up cameras; also
+                        measures 2,000 of them), photos.test.mjs (the photo in the
                         details panel, against the engine's own made-up photos),
                         news.test.mjs (the news), markets.test.mjs (the ribbon of market
                         figures and the credits panel, against the engine's own made-up figures),
@@ -409,6 +414,8 @@ be now:
 | `cameras:shown` | cameras | `{count, more, sources[]}`: the cameras in view, whether the engine held some back, and the ids of their sources |
 | `camera:hover` | cameras | `{id, x, y, kind, mode, name, count} | null` (pointer over a camera marker; `count` is how many cameras share its spot) |
 | `camera:select` | cameras or ui | `{id} | null` (clicked: show it in the details panel; the map does not follow) |
+| `camera:groups` | cameras | `{groups: [GROUP, ...]}`: the camera groups in view when the map rests (for their keyboard stops); `[]` the moment the map moves. GROUP is `{key, x, y, count, chosen, cameras: [{id, kind, mode, name, count}, ...]}`: the id of the camera drawn for it, its marker in page pixels, how many cameras, whether it holds the camera on show, and one entry per spot in ring order (`count`: cameras of that spot) (see "Cameras", "Cameras close together: groups") |
+| `camera:group` | cameras or ui | `GROUP` with `via: "hover" | "click" | "key"`: open the ring menu of that group; `null`: close it now (the map moved, the group is gone, the layer is off) |
 | `weather` | net | the latest weather reading, or null |
 | `style:set` | ui | the user chose a map style id; map applies it, net saves the setting |
 | `fleet:counts` | fleet | `{ships, planes, shipsInView, planesInView}` about once a second |
@@ -444,7 +451,9 @@ forms, `data-form="object"` or `"camera"` (parts marked `.form-object` and
 fixed 16:9 place) with `#camera-media` in it (the picture or player; with the
 class `is-large` it lies over the whole map instead),
 `#camera-age`, `#camera-actions`, `#camera-credit` and so on); `#details-near`
-is the list of cameras near a tracked object. `#details-photo` at the top of the
+is the list of cameras near a tracked object. `#camera-ring` is the ring menu of
+a camera group, `#camera-ring-more` its "+N more" list and `#camera-group-keys`
+the groups' keyboard stops (see "Cameras"). `#details-photo` at the top of the
 object form is the photo of the ship or plane (see "Photos"). `#weather` in the top strip is
 the weather readout; `#camera-sources` is the list of every camera source,
 opened from "Cameras" in the bottom strip. The bottom strip's credits are in
@@ -499,7 +508,10 @@ interface in `fleet.ts`), underneath ships and planes, so that a ship over a
 camera wins the pointer. Its optional `above()` gives layers drawn over the
 ships and planes: the camera on show, with its ring, so that it can be found
 in a busy port (it cannot be pointed at there). `cameras.spots()` gives the
-markers really drawn: one per spot (see "Cameras").
+spots (one per position), and `cameras.groups()` the markers really drawn:
+one per group of spots that lie too close to be told apart, with its place
+on the page (see "Cameras", "Cameras close together: groups");
+`cameras.groupingMs()` is how long the last gathering took.
 
 ## Cameras
 
@@ -561,6 +573,104 @@ was checked live.
   else "View 1", "View 2". The marker shown for a spot, and the marker drawn
   on top where two spots lie close, is the one Planitir - MAATS can show most of itself:
   a stream before a picture before live video before a link.
+- **Cameras close together: groups** (`camgrouplogic.ts`, drawn by
+  `cameras.ts`, the ring menu `ui/camgroups.ts`). Where markers would lie so
+  close on screen that one hides the other, they become ONE group marker,
+  and the user picks the camera from a small ring menu round it.
+  - *Which.* The spots (above) are gathered by their distance on screen at
+    the current zoom: spots closer than 24 px (times the interface scale,
+    `scale.ts`) share a group. Measured: a camera glyph is 13 to 19 px wide
+    (its body about three quarters of that), the stack adds 4 px, and the
+    pointer finds a marker within 5 px (`PICK_RADIUS_PIXELS`); markers 24 px
+    apart leave a clear gap that each can be pointed at, closer ones do not.
+    The distance is measured in the map's own pixels at the zoom (the world
+    512 px wide at zoom 0, as the news circles), across the 180 degree line
+    too; turning the map changes no distance, and the map is never tilted.
+    The spots are taken in drawing-on-top order, best first (a stream before
+    a picture before live video before a link, then by id); each joins the
+    nearest group whose first spot lies within 24 px, else it starts one.
+    The group is drawn at its first spot, so it stands on a real camera and
+    no two markers drawn lie closer than 24 px. A spot alone is drawn and
+    behaves exactly as before (one camera, or a stack of views on one mast
+    with the hover card "3 cameras here").
+  - *When.* Worked out again only when the map comes to rest (`view`) at
+    another zoom, when the camera list changes, or when the interface scale
+    changes; never per frame. While a zoom is under way the groups of the
+    last rest stay; zooming in splits them when the map rests.
+  - *Drawn.* The group's best camera glyph, with the stack behind it and a
+    round badge at its upper right: a dark disc with a light rim and the
+    number of cameras in the group in white ("99+" beyond 99). Where the
+    group holds the camera on show, the marker is drawn once more above the
+    ships and planes with the ring of the camera on show (as a single
+    camera on show is), and its button in the ring menu is marked.
+  - *Opening.* The pointer resting on the group for 140 ms (no hover card;
+    a pointer only passing over it opens nothing), clicking or tapping it,
+    or Enter or Space on its keyboard stop opens the ring menu. At rest,
+    every group in view (at most 40, the nearest to the middle of the map
+    first, then in reading order) has an unseen button in `#camera-group-keys`,
+    right after the map in Tab order, laid over its marker; it shows the
+    focus ring when the keyboard is on it, and the pointer passes through it.
+  - *The ring menu* (`#camera-ring`, `role="menu"`). One round button per
+    spot of the group (the camera drawn for the spot), in the order above,
+    clockwise from the top: up to 8; with more than 8 spots, 7 and a button
+    "+N more" that opens `#camera-ring-more`, a short scrollable list of the
+    rest. Each button shows the camera glyph as on the map (picture, video
+    or link) in the colour of its kind, and the number of views where its
+    spot holds several; beside it, on the side away from the middle, its
+    name shortened to 20 characters at a word (`shortName`), or the kind
+    ("Road camera") where the name is not known yet (it is asked for, as
+    the hover card's is). Where shortening makes different names read the
+    same, the part that tells them apart is kept and the middle given up
+    ("Singapore…camera 6"), and where there is no space to cut at, the
+    start and the letters where they part ("AAAAA…AAAAAAAAAAAAA1"); the
+    same name twice gets " 2", " 3". The full
+    name, the kind, what it shows and the number of views are its tooltip
+    and its screen-reader name. Picking one sends `camera:select` with its id,
+    exactly as a click on a single camera, and closes the ring.
+  - *Where* (`placeRing`). Round the marker, and small: the ring grows to
+    keep its names off each other only up to 3.5 button widths from its
+    middle (about 105 to 130 px), never more. Every button and name must lie
+    inside the map less 6 px at its edges, and 6 px clear of whatever stands
+    over or beside the map (the alert banner, the News handle, the button
+    "Center on <name>", the source notes, the ship filter's note and panel,
+    the market card, the chart, the Settings and credits panels, the details
+    panel), even one over the marker itself. Only the buttons and names
+    count: the empty room between them may lie over such things. Tried in
+    turn: the whole ring; a half ring, then a quarter ring, opening to where
+    there is most room; a short column of buttons beside the marker, names
+    on the far side (level with the marker, then hanging down or up). At
+    an edge or a corner with 8 names the column is what usually fits: a
+    half or quarter ring keeps all names on its open side, and they would
+    lie on the next button unless it grew large. Where none fits as it is,
+    the one that needs the shortest move to fit is moved, never over the
+    marker; when that move is more than 12 px a thin line joins it to the
+    marker. Only where the map is too small even for the column is it
+    pushed inside on all four sides (top and left first). The "+N more"
+    list opens level with its button, beside the ring (on the button's
+    side first), else below or above it, else right beside the button;
+    never on the group's marker nor on what stands over the map.
+  - *Closing.* Esc (first in the Esc order, its "+N more" list before the
+    ring; the keyboard goes back to the group's stop if it was in the menu);
+    a press anywhere else (not on the group's own marker); a hand move of the
+    map, or the marker moving more than 6 px under it (the map following a
+    ship); the window changing size; the groups being worked out again
+    without it; the Cameras layer off; a camera picked; the mouse wheel over
+    the ring (it zooms the map there as anywhere else; over the "+N more"
+    list it scrolls the list). A ring the pointer opened also closes when
+    the pointer has been away for 300 ms from the marker, every button and
+    name (12 px round them), the ways from the marker to each button and,
+    when the ring was moved, the line to it, and the list; the rest of the
+    ring's outline does not hold it. A click on the marker keeps it open
+    until one of the above. A ring the keyboard opened also closes when Tab
+    or Shift+Tab takes the keyboard out of it, except back to its own
+    group's stop. Arrow keys go round the menu (and up and
+    down the list), Home and End to the first and last, Enter or Space picks.
+  - *Not grouped.* Ships, planes, news circles, sinking markers and places
+    are untouched. Link-only cameras (on ports, airports or anywhere) are
+    camera markers like any other and are grouped with them.
+  - *Cost.* Gathering uses a grid of 24 px cells: 2,000 cameras take a few
+    milliseconds, once per rest. Drawing adds two small layers (the badges
+    and their numbers) whose data change only when the groups do.
 - **The window.** `cameras.ts` asks `/api/cameras` when the view rests, only
   with the layer on and from zoom 9, for a box a quarter larger than the view
   on every side; it asks again only when the view leaves that box, the camera

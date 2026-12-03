@@ -777,6 +777,89 @@ kbd {
 .card-kind { color: var(--dim); }
 .card-foot { margin-top: 0.5rem; padding-top: 0.4rem; border-top: 1px solid var(--line); font-size: 0.88rem; color: var(--dim); }
 
+/* ---------- camera groups: the ring menu (ui/camgroups.ts) ---------- */
+
+/* Out of the page's grid: everything here is placed on the page by its own pixels. */
+#camera-group-keys, #camera-ring, #camera-ring-more { position: fixed; left: 0; top: 0; }
+#camera-group-keys, #camera-ring { width: 0; height: 0; overflow: visible; pointer-events: none; }
+
+/* A group's keyboard stop: unseen over its marker, a round focus ring when the keyboard lands on it.
+   The pointer passes through it to the map. */
+.camera-group-key {
+  position: absolute; left: -1rem; top: -1rem; width: 2rem; height: 2rem; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; opacity: 0; pointer-events: none;
+}
+.camera-group-key:focus-visible { opacity: 1; outline: 2px solid var(--focus); outline-offset: 2px; }
+
+#camera-ring { z-index: 21; }
+#camera-ring-line {
+  position: absolute; left: 0; top: 0; height: 2px; margin-top: -1px; transform-origin: 0 50%;
+  background: var(--accent); box-shadow: 0 0 0 1px rgba(6, 10, 16, 0.7);
+}
+.ring-item {
+  position: absolute; left: 0; top: 0; padding: 0; border: 0; background: none;
+  pointer-events: auto; cursor: pointer;
+  animation: ring-in 120ms ease-out;
+}
+@keyframes ring-in { from { opacity: 0; } to { opacity: 1; } }
+/* The round button: dark, so that it reads on every map style, with the glyph in the colour of its kind. */
+.ring-disc {
+  position: relative; display: grid; place-items: center;
+  width: 2.3rem; height: 2.3rem; border-radius: 50%;
+  background: rgba(9, 14, 22, 0.95);
+  border: 1px solid var(--line-lit);
+  box-shadow: 0 0 0 1px rgba(6, 10, 16, 0.8), 0 0.3rem 0.9rem rgba(0, 0, 0, 0.55);
+  transition: background-color 120ms, border-color 120ms;
+}
+.ring-disc .icon { width: 1.35rem; height: 1.35rem; stroke-width: 1.7; }
+.ring-more .ring-disc { color: var(--text); font-size: 0.9rem; font-weight: 600; letter-spacing: 0.02em; }
+/* How many views share the camera's mast. */
+.ring-views {
+  position: absolute; right: -0.3rem; top: -0.3rem; min-width: 1.05rem; height: 1.05rem; padding: 0 0.2rem;
+  border-radius: 0.55rem; background: var(--panel-raised); border: 1px solid var(--line-lit);
+  font-size: 0.68rem; line-height: 0.95rem; text-align: center; color: var(--text);
+}
+/* Its name: beside it on the side away from the middle, on a dark pill that reads on every map style. */
+.ring-label {
+  position: absolute; max-width: 11rem; padding: 0.08rem 0.4rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 0.85rem; line-height: 1.25; color: var(--text);
+  background: rgba(9, 14, 22, 0.9); border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(6, 10, 16, 0.6);
+}
+.ring-item[data-side="right"] .ring-label { left: calc(100% + 4px); top: 50%; transform: translateY(-50%); }
+.ring-item[data-side="left"] .ring-label { right: calc(100% + 4px); top: 50%; transform: translateY(-50%); }
+.ring-item[data-side="above"] .ring-label { bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); }
+.ring-item[data-side="below"] .ring-label { top: calc(100% + 4px); left: 50%; transform: translateX(-50%); }
+.ring-item:hover .ring-disc, .ring-item:focus-visible .ring-disc { background: var(--panel-hover); border-color: var(--accent); }
+.ring-item:hover .ring-label, .ring-item:focus-visible .ring-label { color: #fff; }
+.ring-item:focus-visible { outline: none; }
+.ring-item:focus-visible .ring-disc { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* The camera on show (or, on "+N more", one of the rest). */
+.ring-item[aria-current="true"] .ring-disc { border: 2px solid var(--accent); }
+.ring-item[aria-current="true"] .ring-label { border-bottom: 2px solid var(--accent); }
+
+/* "+N more": the rest of the group, a short list that scrolls. */
+#camera-ring-more {
+  z-index: 22; width: 17rem; max-height: 15rem; overflow-y: auto; padding: 0.3rem 0;
+  background: rgba(9, 14, 22, 0.97);
+  border: 1px solid var(--line-lit); border-top-color: var(--accent);
+  box-shadow: 0 0.6rem 1.8rem rgba(0, 0, 0, 0.6);
+  scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin;
+}
+#camera-ring-more-list { list-style: none; }
+.ring-row {
+  display: flex; align-items: center; gap: 0.55rem; width: 100%; padding: 0.3rem 0.7rem;
+  border: 0; background: none; text-align: left; cursor: pointer;
+}
+.ring-row .ring-disc { width: 1.8rem; height: 1.8rem; flex: none; box-shadow: none; }
+.ring-row .ring-disc .icon { width: 1.1rem; height: 1.1rem; }
+.ring-row .ring-views { right: -0.4rem; top: -0.35rem; }
+.ring-row .ring-label { position: static; max-width: none; min-width: 0; padding: 0; background: none; box-shadow: none; }
+.ring-row:hover, .ring-row:focus-visible { background: var(--panel-hover); }
+.ring-row:hover .ring-disc, .ring-row:focus-visible .ring-disc { border-color: var(--accent); }
+.ring-row[aria-current="true"] .ring-label { color: var(--accent); }
+
 /* Label and value pairs: the hover card and the details panel share this table. */
 /* A long label wraps rather than squeeze every value into a sliver. */
 .pairs { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); gap: 0.22rem 1rem; }

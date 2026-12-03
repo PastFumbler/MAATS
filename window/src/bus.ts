@@ -2,6 +2,7 @@
 // See docs/ARCHITECTURE.md, "The window's internal contract". Do not change
 // the event names or payloads without changing that table too.
 
+import type { CameraGroupView } from "./camgrouplogic";
 import type { CreditGroupName, PhotoShown } from "./creditlogic";
 import type { PlaceShow } from "./placelogic";
 import type {
@@ -75,6 +76,16 @@ export interface Events {
   } | null;
   /** A camera was chosen (show it in the details panel; the map does not follow it), or null to close it. */
   "camera:select": { id: string } | null;
+  /**
+   * The camera groups in view while the map rests, for their keyboard stops;
+   * an empty list the moment it moves (docs/ARCHITECTURE.md, "Cameras close together: groups").
+   */
+  "camera:groups": { groups: CameraGroupView[] };
+  /**
+   * Open the ring menu of that group (the pointer came onto its marker, it was
+   * clicked or tapped, or Enter was pressed on its keyboard stop), or null to close it now.
+   */
+  "camera:group": (CameraGroupView & { via: "hover" | "click" | "key" }) | null;
   /** The weather of the area in view, or null when the weather layer is off. */
   "weather": Weather | null;
   /** The body of the latest "news" message; total 0 and no pins while the news layer is off. */

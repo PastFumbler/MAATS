@@ -50,6 +50,20 @@ export const KIND_WORDS: Record<CameraKind, string> = {
   weather: "Weather camera", other: "Camera",
 };
 
+/**
+ * Cameras are a family of their own between the ships' blues and the planes'
+ * ambers: greens and pale tones. The kind picks the shade, on the map and in
+ * the ring menu of a camera group alike.
+ */
+export const KIND_COLOURS: Record<CameraKind, [number, number, number]> = {
+  road: [164, 226, 92],
+  city: [238, 240, 220],
+  port: [140, 240, 214],
+  airport: [240, 226, 130],
+  weather: [196, 206, 255],
+  other: [176, 190, 182],
+};
+
 export const MODE_WORDS: Record<CameraMode, string> = {
   image: "Still picture", hls: "Live video", youtube: "YouTube stream", link: "Link to its page",
 };
@@ -136,7 +150,7 @@ export interface Spot {
 }
 
 /** Which marker wins a spot, and which is drawn on top where two lie close: the more MAATS can show itself. */
-const MODE_RANK: Record<CameraMode, number> = { link: 0, hls: 1, image: 2, youtube: 3 };
+export const MODE_RANK: Record<CameraMode, number> = { link: 0, hls: 1, image: 2, youtube: 3 };
 
 const spotKey = (marker: CameraMarker): string => `${marker[1].toFixed(4)},${marker[2].toFixed(4)}`;
 

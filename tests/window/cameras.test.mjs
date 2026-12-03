@@ -711,7 +711,7 @@ test("i3: a picture of any shape is shown whole; a click shows it large over the
   nothingLeftThisPc();
 });
 
-test("i4: a stream is chosen over a link that lies on it; a plain http page is named as not secure", async () => {
+test("i4: a stream and a link that lies on it are one group; the stream comes first; a plain http page is named as not secure", async () => {
   const extra = [
     // The stream first in the list: drawn in that order, the link would lie on top of it.
     camera("youtube", 47, 0.03, 0.06, "youtube", "port", "Stream under a link",
@@ -724,12 +724,19 @@ test("i4: a stream is chosen over a link that lies on it; a plain http page is n
   const at = await markerPoint("c:youtube:47");
   const link = await markerPoint("c:osm:48");
   assert.ok(Math.hypot(at.x - link.x, at.y - link.y) < 3, "the two markers are not on top of each other");
+  // Too close to point at one by one: one group marker, drawn for the stream, whose ring lists the stream first
+  // (docs/ARCHITECTURE.md, "Cameras close together: groups"; tests/window/camgroups.test.mjs has the rest).
+  const group = await page.evaluate(() => window.__maats.cameras.groups().find((one) => one.ids.includes("c:osm:48")));
+  assert.deepEqual([group.key, group.ids], ["c:youtube:47", ["c:youtube:47", "c:osm:48"]]);
   await page.mouse.move(at.x - 40, at.y - 40);
   await page.mouse.move(at.x, at.y, { steps: 4 });
-  await page.waitForSelector("#hover-card:not([hidden])");
-  await page.waitForFunction(() => document.querySelector("#hover-card .card-name").textContent === "Stream under a link");
-  await page.mouse.click(at.x, at.y);
+  await page.waitForFunction(() => !document.getElementById("camera-ring").hidden);
+  assert.ok(await page.isHidden("#hover-card"));
+  assert.deepEqual(await page.locator("#camera-ring .ring-item").evaluateAll((all) => all.map((one) => one.dataset.camera)),
+    ["c:youtube:47", "c:osm:48"]);
+  await page.click('#camera-ring [data-camera="c:youtube:47"]');
   await page.waitForFunction(() => document.getElementById("camera-title").textContent === "Stream under a link");
+  assert.ok(await page.evaluate(() => document.getElementById("camera-ring").hidden));
 
   // The link-only camera's button leads to its `url` (the webcam's page), and the words say where, and that it is not secure.
   await choose("c:osm:49");
