@@ -886,6 +886,21 @@ test("j: the tabs never take a tracked ship away: Details and News side by side"
   const third = await whereOnScreen(page, stage.objects, id);
   await page.mouse.click(third.x, third.y);
   await until(async () => (await tab()) === "details", "a click on the tracked ship did not bring Details up");
+  // Another ship clicked while Details is in front and the news side is open: Details stays in
+  // front (it once went to News: the panel emptied itself for a moment between the two ships).
+  // (The camera lets go of the first ship first, or it would pull the map back to it.)
+  await page.evaluate(() => window.__maats.fleet.letGo());
+  const other = await findLoneObject(page, stage.objects, 0, 9, (item) => item[0] !== id);
+  const otherAt = await whereOnScreen(page, stage.objects, other);
+  await page.mouse.click(otherAt.x, otherAt.y);
+  await until(async () => (await tracked()).id === other, "the second ship was not tracked");
+  await sleep(300);
+  assert.equal(await tab(), "details");
+  assert.ok(await visible("#details-title"));
+  // Back to the first ship for what follows.
+  await page.evaluate((ship) => window.__maats.bus.emit("fleet:select", { id: ship }), id);
+  await page.waitForFunction((name) => document.getElementById("details-title").textContent === name, name);
+  assert.equal(await tab(), "details");
 
   // "Stop tracking" with the news side open: the News tab comes to the front, the panel stays.
   await page.click("#details-stop");

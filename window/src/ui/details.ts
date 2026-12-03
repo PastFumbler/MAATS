@@ -291,7 +291,8 @@ export function initDetails(): void {
     }
   }
 
-  function close(): void {
+  /** Forgets the object on show, without telling anyone the panel is empty. */
+  function forget(): void {
     selected = null;
     detail = null;
     destination = null;
@@ -300,12 +301,18 @@ export function initDetails(): void {
     photo.clear();
     clearInterval(refreshTimer);
     clearInterval(ageTimer);
+  }
+
+  function close(): void {
+    forget();
     showBack();
     arrange();
   }
 
   function open(id: string): void {
-    close();
+    // Not close(): from one ship to the next the panel never reports itself
+    // empty, or the News tab, when open, would take the front for good.
+    forget();
     selected = id;
     showBack();
     for (const list of [fields, position, data]) {
