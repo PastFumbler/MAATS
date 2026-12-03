@@ -618,7 +618,8 @@ Limits of the window, known and left:
   front**; it stops when the camera is closed.
 - **No switches for single news sources, no unread count, no ticker, no
   search**; the list shows at most 300 rows and the map the newest 200
-  circles. The "News" light in the bottom strip is not clickable. The
+  circles (since "News on the map", 3 December 2026: the 200 most severe,
+  then newest). The "News" light in the bottom strip is not clickable. The
   topic buttons take up to four lines of the narrow panel.
 - **The panel covers the east of the map** when it is open at world zoom
   (the Kamchatka and Aleutian earthquakes were under it).
@@ -2394,7 +2395,8 @@ round the tracked object.
   fraction of a second when it lands.
 - A news item's "Show on map" still does nothing while something is
   followed (unchanged); when it is made to move the map, it can let go and
-  the same button brings the object back.
+  the same button brings the object back. (Done since: see "News on the
+  map" below.)
 - **The flight back stopped on the way** (a drag, an arrow key or the
   wheel during it): the camera stays let go and the button comes back. The
   first version of this change took such a stop for an arrival for a moment,
@@ -2423,6 +2425,144 @@ of the middle; a drag showed "Center on VHFCC"; T brought it back. The real
 window, opened once from the build copy with a scratch data folder (9 s): a
 drag showed "Center on TESTWAVE PILOT", a click flew back and followed, no
 page-policy violation, no error.
+
+## News on the map (3 December 2026)
+
+What the owner asked: zoomed out, only the most breaking news; more as you
+zoom in; topics as tick boxes that also filter the map, all ticked at
+first; a "Show on map" button for news in the side panel; and a ping that
+stops once its news has been read. The rules are in docs/ARCHITECTURE.md,
+"News on the map: what shows when, topics, read pins". How the news is
+fetched and which sources are on did not change.
+
+**Decisions and their reasons:**
+
+- **How many pins at which zoom: 10 over the whole world, twice as many for
+  every zoom level in, everything from zoom 6**, chosen by measuring (below):
+  at world view 10 is about what fits without rings touching once pins
+  cluster along the coasts, and the circles left are the severe ones. The
+  pins are chosen among those in view (widened by a fifth on each side),
+  most severe first, then newest; a pin closer than 44 px to one already
+  kept is left out (rings are 42 px across at full size), one within 12 px
+  shares its circle as before.
+- **"Alerts at warning or worse always show" was read as the alert
+  banner's items** (new in the last 10 minutes, orange, red or a sinking),
+  not every orange pin: in the real feeds every strike and closure headline
+  is orange, and showing all of them always would undo the level of detail.
+  Sinking markers show whatever the zoom. The item open in the News tab and
+  the item just shown with "Show on map" show whatever the zoom as well,
+  and these push no other pin away. The topics still apply to all of them
+  (unticking every topic empties the map, alerts of the banner included),
+  except the item open and the item just shown, which the user asked for.
+- **An item just closed stays on the map, now a still read dot, until the
+  map next moves**, even when zoomed out too far for it to be chosen: so
+  you see it turn read instead of seeing it vanish. Once the map has moved
+  it takes its chance like any other, and a mild one is then usually left
+  out at world view.
+- **After a pan at the same zoom, the pins already drawn keep their place**
+  ahead of other pins of the same severity, so a short pan does not swap
+  one pin for another. A more severe pin coming into the area round the
+  view still takes its place. New news or another zoom ranks everything
+  afresh, newest first.
+- **The engine sends the 200 most severe pins (then the newest), not just
+  the newest 200**: with more than 200 items with a position, an older red
+  item was missing from the map at every zoom before.
+- **Which pins show is worked out again only when the map comes to rest**
+  (150 ms after it stops), when the news, the topics or the item open
+  change, and at most once a second while the camera follows a ship. During
+  a long drag the pins of where it started stay; newly reached areas fill in
+  when the map stops.
+- **Topics are remembered as the ones UNticked** (`news_topics_off`), so a
+  topic added in a later version starts ticked. The tick boxes are folded
+  under one "Topics" button so that the list keeps its room at 1366 by 768.
+  Topics with no items stay in the list, greyed, so that a choice can be
+  made before such news comes.
+- **"Show on map" uses the news circle's own marking, not the shared
+  place:show**: place:show leaves a white dot and a label until it is put
+  away, which suits a ship's destination but would linger after a news item
+  is closed. The news marking (a white ring with a dark edge, and four rings
+  growing out of it, like a place's) goes by itself after six seconds. It
+  lets go of a followed ship the same way a drag does, keeping the zoom, so
+  "Center on" returns at the zoom the ship was followed at. The button sits
+  beside the row (a row is already a button, and a button cannot hold
+  another), and it does not open the item.
+- **Read is kept by the engine**, in `news-read.json` in the data folder:
+  ids, the severity read at, and when; at most 2,000, none older than 40
+  days, and the marks of items gone from a source that has answered since
+  the start are dropped. The page talks only to the engine, so every window
+  agrees. The page marks a circle read at once and does not wait for the
+  engine's next message.
+- **An item that comes back with a higher severity is unread again**; a
+  lower one stays read.
+- **A read circle keeps its colour at 75 % opacity with its rim**: on the
+  four map styles a read dot still differs from the map beside it in 27 %
+  (Operations), 45 % (Dark), 50 % (Light) and 46 % (Neon) of the pixels of
+  an 18 px square round it (tests/window/newsmap.test.mjs i).
+
+**What was measured** (headless Edge, the made-up news and a made-up crowd
+of 150 pins spread over the world, `tests/window/newsmap.test.mjs`):
+
+- 1366 by 768, News panel open: world view (zoom 1.6) 7 circles, zoom 3
+  13, zoom 4 10, zoom 5 3 (the view gets smaller as it comes in); no two
+  rings touching at any zoom under 6.
+- 1920 by 1080: world view (zoom 2.1) 8 circles (11 pins with those sharing
+  a circle, of 115 in view), zoom 4 15; no rings touching.
+- Frames at world view with 3,000 fake ships and 1,500 planes, 1366 by 768:
+  median 10.0 ms and 99th percentile 11.1 ms with the news on (157 pins
+  held), 10.0 ms and 11.2 ms with it off: no cost to speak of.
+
+**Limits:**
+
+- **Only pins in view are drawn further out than zoom 6.** While the map is
+  dragged, a region coming into view stays without pins until the map stops
+  (150 ms). From zoom 6 every pin is drawn, in view or not.
+- **During a zoom** the pins chosen for the zoom it started at stay until
+  it ends: zooming out briefly shows more than the budget, zooming in
+  briefly fewer.
+- **A short pan at zoom 3 can still change a pin that stays on screen**,
+  when the pan brings a more severe pin into the area round the view (it
+  takes the place) or takes one out of it (another comes in). Measured: six
+  pans of 120 by 40 px at zoom 3 with a crowd of 200 changed 0 pins at 1000
+  by 700, 2 at 1366 by 768 and 0 at 1920 by 1080 (before the fix: 0, 2 and
+  3); at zoom 4.5 none. A still map never changes.
+- **While the camera follows a ship**, the map counts as moving, so an item
+  just closed may leave the map at the next once-a-second choice instead of
+  staying as a read dot.
+- **The read marks are per PC, not per person**: everyone using the same
+  Windows account shares them.
+- **Severity going up again cannot be tried with the made-up news** in the
+  window (the made-up items never change); it is tested in the engine
+  (`tests/engine/test_news_read.py`).
+- With several items in one circle, the circle pulses until every one of
+  them has been read: opening one of three leaves it pulsing.
+- Whenever not every topic is ticked ("Topics: 11 of 12", "Topics: 10 of
+  12", ... "Topics: none"), the three buttons above the list take two lines
+  at 1366 by 768 (one line with all ticked).
+
+**Changed in other tests, on purpose:** `news.test.mjs` d (tick boxes in
+place of the topic buttons), e and i (a circle read earlier in the file no
+longer pulses), f (the press item now also says "Show on map"), k (the
+thirty staged circles now stand close together at zoom 4, since at world
+view only ten show); `alerts.test.mjs` b (the Sinking tick box); both now
+start with no item read; `settings.test.mjs` (the check that no text box
+holds a key now skips tick boxes, whose value is always "on").
+
+**Found in review and fixed:** unticking every topic left the alert
+banner's pins on the map (now hidden like the rest; `newsmap.test.mjs` k);
+past 200 pins the engine dropped older severe ones (`test_news_store.py`);
+a mild item closed at world view vanished instead of turning read
+(`newsmap.test.mjs` l); short pans swapped pins of the same severity
+(`newslogic.test.ts`); the "Most serious on the map" rows had no "Show on
+map" button, and a read sinking row looked unread (`newsmap.test.mjs` m).
+
+**Checked:** `tests/window/newsmap.test.mjs` (14 tests), the engine's
+`tests/engine/test_news_read.py` (28), the window's unit tests. Live in
+headless Edge at 1920 by 1080 against the fake engine with a scratch data
+folder: world view, zoom 4, "Show on map" for the Suez Canal, opened and
+closed, read. The real window, opened once from the build copy with a
+scratch data folder (7 s to ready): News on, a crowd of 100, "Show on map"
+for the made-up earthquake east of Honshu, opened and closed: read; no
+page error.
 
 ## Behaviour
 

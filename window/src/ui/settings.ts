@@ -40,6 +40,7 @@ import { ago, count } from "./format";
 import { byId, el, icon, watch } from "./kit";
 import { chooseStyle, STYLE_IDS } from "./mapbar";
 import { closeMarketChart } from "./marketchart";
+import { showTopicBoxes } from "./newstopics";
 import { setTip } from "./tooltip";
 
 const STATE_WORDS: Record<SourceStatus["state"], string> = {
@@ -199,6 +200,7 @@ export function initSettings(): void {
   const newsList = byId("settings-news-list");
   const newsNone = byId("settings-news-none");
   const newsLayer = byId("settings-news-layer");
+  const newsTopics = byId("settings-news-topics");
   // Cameras
   const cameraList = byId("settings-camera-list");
   const camerasNone = byId("settings-cameras-none");
@@ -381,6 +383,8 @@ export function initSettings(): void {
   function renderNews(): void {
     const state = bus.latest("state");
     setSwitch(alertsSwitch, state?.settings.news_alerts !== false);
+    // The same topics as the News tab's tick boxes: one setting, kept apart from the sources below.
+    showTopicBoxes(newsTopics, null);
     const groups = newsGroups(state?.sources ?? [], state?.settings.news_off);
     newsNone.hidden = groups.length > 0 || !state;
     // With the layer off every source rests: its light would only say "off" beside a switch that says "On".
@@ -1075,6 +1079,7 @@ export function initSettings(): void {
   bus.on("style:set", () => { if (open && section === "display") renderDisplay(); });
   watch("ship-filter:set", () => { if (open && section === "ships") renderShips(); });
   watch("fleet:counts", () => { if (open && section === "ships") renderShips(); });
+  bus.on("news:topics", () => { if (open && section === "news") renderNews(); });
 
   // After the reload that lets Windy's pictures in, the panel opens again at Your keys.
   let after: string | null = null;

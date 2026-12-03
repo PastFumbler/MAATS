@@ -14,8 +14,12 @@ import type { Dock, DockEvent } from "./newslogic";
 import {
   areaName, cleanSinkings, sinkKey, sinkPingAt, SINK_PERIOD_MS, sinkSpotsOf, TOP_SINKINGS_AT_MOST,
 } from "./newslogic";
+import {
+  BUDGET_AT_WORLD, choosePins, cleanTopicsOff, FULL_FROM_ZOOM, passesTopics, PIN_SPACING_PIXELS, pinBudget, pinIsRead,
+  rankPins, switchTopic, topicsWords, widenView,
+} from "./newslogic";
 import { NEWS_TAGS } from "./protocol";
-import type { NewsPin, NewsSink, SourceStatus } from "./protocol";
+import type { NewsPin, NewsSink, NewsTag, SourceStatus } from "./protocol";
 
 const id = (n: number, source = "fake-press"): string => `n:${source}:${n.toString(16).padStart(12, "0")}`;
 
@@ -182,16 +186,20 @@ test("the filter buttons are the topics that have items, in the fixed order", ()
   assert.deepEqual(tagButtons(null), []);
 });
 
-test("the list is filtered by topic and by what is on the map", () => {
+test("the list is filtered by the topics ticked (any tag ticked shows it) and by what is on the map", () => {
   const rows = cleanRows([
     row({ id: id(1), tags: ["strike", "port"], ping: true }),
     row({ id: id(2), tags: ["trade"], ping: false, severity: 0, lat: null, lon: null }),
     row({ id: id(3), tags: ["port"], ping: false, severity: 0 }),
   ]);
-  assert.deepEqual(filterRows(rows, "", false).map((one) => one.id), [id(1), id(2), id(3)]);
-  assert.deepEqual(filterRows(rows, "port", false).map((one) => one.id), [id(1), id(3)]);
-  assert.deepEqual(filterRows(rows, "", true).map((one) => one.id), [id(1)]);
-  assert.deepEqual(filterRows(rows, "trade", true), []);
+  const allBut = (...ticked: NewsTag[]): NewsTag[] => NEWS_TAGS.filter((tag) => !ticked.includes(tag));
+  assert.deepEqual(filterRows(rows, [], false).map((one) => one.id), [id(1), id(2), id(3)]);
+  assert.deepEqual(filterRows(rows, allBut("port"), false).map((one) => one.id), [id(1), id(3)]);
+  // A dock strike also tagged port shows with Port unticked, as long as Strike is ticked.
+  assert.deepEqual(filterRows(rows, ["port"], false).map((one) => one.id), [id(1), id(2)]);
+  assert.deepEqual(filterRows(rows, [], true).map((one) => one.id), [id(1)]);
+  assert.deepEqual(filterRows(rows, allBut("trade"), true), []);
+  assert.deepEqual(filterRows(rows, [...NEWS_TAGS], false), []);
   assert.deepEqual(countTags(rows).filter(([, , n]) => n > 0).map(([tag, , n]) => [tag, n]),
     [["strike", 1], ["port", 2], ["trade", 1]]);
 });
@@ -471,12 +479,12 @@ test("a sinking item says how its position was found", () => {
 
 test("sinking markers are checked on arrival", () => {
   const good: NewsSink = [id(1), 45.8, -6.2, 2, "press", "Crew abandon ship as 'Silver Testwave' takes on water", "ship", "s:200000001"];
-  assert.deepEqual(cleanSinkings([good]), [good]);
+  assert.deepEqual(cleanSinkings([good]), [[...good, [], false]]);
   assert.deepEqual(cleanSinkings(null), []);
   assert.deepEqual(cleanSinkings([[id(2), "45", -6, 2, "press", "t", "area", null], ["n:bad", 1, 1, 2, "press", "t", "area", null],
     [id(3), 95, 1, 2, "press", "t", "area", null]]), []);
   const odd = cleanSinkings([[id(4), 1, 2, 0, "rumour", "", "nowhere", "s:200000001"]])[0]!;
-  assert.deepEqual(odd, [id(4), 1, 2, 2, "press", "Sinking ship", "headline", null]);
+  assert.deepEqual(odd, [id(4), 1, 2, 2, "press", "Sinking ship", "headline", null, [], false]);
   assert.equal(cleanSinkings([[id(5), 1, 2, 2, "press", "t", "ship", "p:000b01"]])[0]![7], null, "only a ship's id");
   assert.equal(cleanSinkings([good, good]).length, 1);
 });
@@ -512,4 +520,201 @@ test("sinking markers gather on their own, the newest on top", () => {
   assert.deepEqual(sinkPingAt(SINK_PERIOD_MS), sinkPingAt(0));
   assert.ok(sinkPingAt(1000).grow < pingAt(1000).grow, "slower than a circle's");
   assert.ok(SINK_PERIOD_MS > PING_PERIOD_MS);
+});
+
+// ---------------------------------------------------------------- news on the map: topics, detail, read
+
+test("topics: an item shows when any of its tags is ticked; a pin without tags always shows", () => {
+  assert.equal(passesTopics(["strike", "port"], []), true);
+  assert.equal(passesTopics(["strike", "port"], ["port"]), true);
+  assert.equal(passesTopics(["strike", "port"], ["port", "strike"]), false);
+  assert.equal(passesTopics([], [...NEWS_TAGS]), true);
+  assert.equal(passesTopics(undefined, [...NEWS_TAGS]), true);
+  assert.deepEqual(cleanTopicsOff(["trade", "wars", "trade", 3, "strike"]), ["strike", "trade"]);
+  assert.deepEqual(cleanTopicsOff("strike"), []);
+  assert.deepEqual(cleanTopicsOff(null), []);
+  assert.deepEqual(switchTopic([], "security", false), ["security"]);
+  assert.deepEqual(switchTopic(["security", "oil"], "security", true), ["oil"]);
+  assert.deepEqual(switchTopic(["oil"], "strike", false), ["strike", "oil"]);          // the fixed order
+  assert.equal(topicsWords([]), "Topics: all");
+  assert.equal(topicsWords(["oil", "trade", "air"]), "Topics: 9 of 12");
+  assert.equal(topicsWords([...NEWS_TAGS]), "Topics: none");
+});
+
+test("pins carry their tags and whether they are read; an older engine's pins pass every topic", () => {
+  const [full, old] = cleanPins([
+    [id(1), 10, 20, 2, "press", "Dock strike at a made-up port", ["port", "strike", "wars"], true],
+    [id(2), 11, 21, 1, "alert", "Made-up notice"],
+  ]);
+  assert.deepEqual(full!.slice(6), [["strike", "port"], true]);
+  assert.deepEqual(old!.slice(6), [[], false]);
+  const [sink] = cleanSinkings([[id(3), 1, 2, 2, "press", "Made-up sinking", "headline", null, ["sinking", "accident"], true]]);
+  assert.deepEqual(sink!.slice(8), [["sinking", "accident"], true]);
+  assert.equal(cleanRow(row({ read: true }))!.read, true);
+  assert.equal(cleanRow(row({ read: "yes" }))!.read, false);
+  assert.equal(cleanRow(row())!.read, false);
+});
+
+test("read: the engine says so, or this window marked it at a severity at least the pin's", () => {
+  const none = new Map<string, number>();
+  assert.equal(pinIsRead(id(1), 2, true, none), true);
+  assert.equal(pinIsRead(id(1), 2, false, none), false);
+  assert.equal(pinIsRead(id(1), 2, undefined, new Map([[id(1), 2]])), true);
+  // Worse news is unread again.
+  assert.equal(pinIsRead(id(1), 3, false, new Map([[id(1), 2]])), false);
+  assert.equal(pinIsRead(id(1), 1, false, new Map([[id(1), 2]])), true);
+});
+
+test("a circle is read only when every item of it is read", () => {
+  const pins: NewsPin[] = [
+    [id(1), 10, 20, 2, "press", "a", [], true],
+    [id(2), 10, 20.001, 1, "press", "b", [], false],
+    [id(3), -30, -40, 1, "alert", "c", [], true],
+  ];
+  const spots = spotsOfPins(pins, 3);
+  assert.deepEqual(spots.map((spot) => [spot.id, spot.read]), [[id(1), false], [id(3), true]]);
+  const all = spotsOfPins(pins, 3, 12, () => true);
+  assert.deepEqual(all.map((spot) => spot.read), [true, true]);
+  assert.notEqual(spotsKey(spots), spotsKey(all));         // the key changes with the read state
+  const sinks: NewsSink[] = [[id(4), 1, 2, 2, "press", "s", "headline", null, [], true]];
+  assert.equal(sinkSpotsOf(sinks, 3)[0]!.read, true);
+  assert.equal(sinkSpotsOf(sinks, 3, 12, () => false)[0]!.read, false);
+});
+
+test("the budget: 10 pins over the whole world, twice as many each zoom level, every one from zoom 6", () => {
+  assert.equal(pinBudget(0), BUDGET_AT_WORLD);
+  assert.equal(pinBudget(1.6), 10);
+  assert.equal(pinBudget(2), 10);
+  assert.equal(pinBudget(3), 20);
+  assert.equal(pinBudget(4), 40);
+  assert.equal(pinBudget(5), 80);
+  assert.equal(pinBudget(FULL_FROM_ZOOM), Infinity);
+  assert.equal(pinBudget(12), Infinity);
+  for (let zoom = 0; zoom < 6; zoom += 0.25) assert.ok(pinBudget(zoom + 0.25) >= pinBudget(zoom));
+});
+
+test("the rank: the most severe first, then the newest", () => {
+  const pins: NewsPin[] = [
+    [id(1), 0, 0, 1, "press", "newest notice"],
+    [id(2), 0, 0, 3, "alert", "newest severe"],
+    [id(3), 0, 0, 2, "press", "warning"],
+    [id(4), 0, 0, 3, "alert", "older severe"],
+  ];
+  assert.deepEqual(rankPins(pins).map((pin) => pin[0]), [id(2), id(4), id(3), id(1)]);
+  // The pins drawn until now come first among the same severity, never ahead of a more severe one.
+  assert.deepEqual(rankPins(pins, new Set([id(4), id(1)])).map((pin) => pin[0]), [id(4), id(2), id(3), id(1)]);
+  assert.deepEqual(rankPins(pins, new Set([id(1)])).map((pin) => pin[0]), [id(2), id(4), id(3), id(1)]);
+});
+
+test("after a short pan the pins already drawn stay; a newer one of the same severity does not push one out", () => {
+  // Ten notices 10 degrees apart (57 px at zoom 2), and a newer one just east of the first view.
+  const old: NewsPin[] = [];
+  for (let n = 0; n < 10; n++) old.push([id(10 + n), 0, -50 + n * 10, 1, "press", `old ${n}`]);
+  const newer: NewsPin = [id(9), 0, 100, 1, "press", "newer, east"];
+  const pins = [newer, ...old];
+  const first = choosePins(pins, 2, [-60, -10, 60, 10]);
+  assert.deepEqual(first.shown, old);
+  const panned: [number, number, number, number] = [-40, -10, 80, 10];
+  // Without knowing what was drawn, the newer one would take the place of the oldest...
+  assert.ok(choosePins(pins, 2, panned).shown.includes(newer));
+  // ... but the pins drawn until now keep theirs.
+  const before = new Set(first.shown.map((pin) => pin[0]));
+  const second = choosePins(pins, 2, panned, new Set(), undefined, undefined, before);
+  assert.deepEqual(second.shown, old);
+  // A more severe one still wins its place.
+  const severe: NewsPin = [id(8), 0, 100, 3, "alert", "severe, east"];
+  const third = choosePins([severe, ...old], 2, panned, new Set(), undefined, undefined, before);
+  assert.ok(third.shown.includes(severe));
+});
+
+test("the view is widened a little, and never more than the world", () => {
+  const close = (a: number[], b: number[]): boolean => a.every((value, i) => Math.abs(value - b[i]!) < 1e-9);
+  assert.ok(close(widenView([0, 0, 10, 10]), [-2, -2, 12, 12]));
+  assert.deepEqual(widenView([-180, -80, 180, 80]), [-180, -90, 180, 90]);
+  assert.deepEqual(widenView([-100, -60, 150, 70]), [-150, -86, -160, 90]);   // 350 degrees wide, across the line
+  assert.deepEqual(widenView([-120, -60, 150, 70]), [-180, -86, 180, 90]);
+  // Across the 180 degree line.
+  const [west, , east] = widenView([170, 0, -170, 10]);
+  assert.ok(Math.abs(west - 166) < 1e-9 && Math.abs(east - -166) < 1e-9);
+});
+
+/** A made-up crowd: pins on a grid of 1.5 degrees, severities 1, 2, 1, 3 in turn, newest first. */
+function crowd(count: number): NewsPin[] {
+  const pins: NewsPin[] = [];
+  for (let n = 0; n < count; n++) {
+    const severity = ([1, 2, 1, 3] as const)[n % 4]!;
+    pins.push([id(100 + n), 40 + Math.floor(n / 10) * 1.5, -10 + (n % 10) * 1.5, severity, "press", `crowd ${n}`]);
+  }
+  return pins;
+}
+
+const EUROPE: [number, number, number, number] = [-20, 30, 20, 60];
+const WORLD: [number, number, number, number] = [-180, -85, 180, 85];
+
+test("zoomed out only the most breaking show; none closer than the spacing; zooming in reveals more", () => {
+  const pins = crowd(100);
+  const world = choosePins(pins, 2, WORLD);
+  // (Pins within 12 px of a kept one share its circle: the budget counts circles.)
+  const circles = spotsOfPins(world.shown, 2);
+  assert.ok(circles.length <= BUDGET_AT_WORLD, `${circles.length} circles at world view`);
+  assert.equal(world.inView, 100);
+  assert.equal(world.thinned, 100 - world.shown.length);
+  // The most severe go first.
+  assert.ok(circles.every((spot) => spot.severity === 3), "a milder circle showed while a severe one was thinned");
+  const counts = [2, 3, 4, 5, 5.5].map((zoom) => spotsOfPins(choosePins(pins, zoom, EUROPE).shown, zoom).length);
+  for (let i = 1; i < counts.length; i++) assert.ok(counts[i]! >= counts[i - 1]!, `fewer circles further in: ${counts}`);
+  assert.ok(counts[0]! <= 10 && counts.at(-1)! > 40, `circles: ${counts}`);
+  assert.equal(choosePins(pins, 6, EUROPE).shown.length, 100);
+  // No two kept pins (other than mates within 12 px) are closer than the spacing on screen.
+  const at = (pin: NewsPin, zoom: number): [number, number] => {
+    const size = 512 * 2 ** zoom;
+    const y = Math.log(Math.tan(Math.PI / 4 + (pin[1] * Math.PI) / 360));
+    return [((pin[2] + 180) / 360) * size, (0.5 - y / (2 * Math.PI)) * size];
+  };
+  const shown = choosePins(pins, 4, EUROPE).shown;
+  for (const a of shown) {
+    for (const b of shown) {
+      if (a === b) continue;
+      const [ax, ay] = at(a, 4), [bx, by] = at(b, 4);
+      const gap = Math.hypot(ax - bx, ay - by);
+      assert.ok(gap <= 12 || gap >= PIN_SPACING_PIXELS, `two pins ${gap.toFixed(1)} px apart`);
+    }
+  }
+});
+
+test("pins outside the view do not use up the budget; the shown keep the engine's order", () => {
+  const pins = crowd(40);
+  const far: NewsPin = [id(9), -40, 150, 3, "alert", "far away"];
+  const choice = choosePins([far, ...pins], 4, EUROPE);
+  assert.ok(!choice.shown.includes(far));
+  assert.equal(choice.inView, 40);
+  const order = [far, ...pins].filter((pin) => choice.shown.includes(pin));
+  assert.deepEqual(choice.shown, order);
+});
+
+test("a pin within 12 px of a kept one shares its circle; the always-shown are never thinned", () => {
+  const near: NewsPin[] = [
+    [id(1), 50, 0, 3, "alert", "kept"],
+    [id(2), 50, 0.01, 1, "press", "mate"],
+    [id(3), 50, 1.2, 1, "press", "too close at zoom 3 (14 px): thinned"],
+  ];
+  const choice = choosePins(near, 3, EUROPE);
+  assert.deepEqual(choice.shown.map((pin) => pin[0]), [id(1), id(2)]);
+  assert.equal(choice.thinned, 1);
+  // Always shown: whatever the zoom, the budget and the spacing (the alert of the banner, the item open).
+  // ... and they push no other pin away.
+  const kept = choosePins(near, 3, EUROPE, new Set([id(3)]));
+  assert.deepEqual(kept.shown.map((pin) => pin[0]), [id(1), id(2), id(3)]);
+  const pins = crowd(100);
+  const always = new Set([pins[0]![0], pins[1]![0]]);                // a notice and a warning
+  const world = choosePins(pins, 1.5, WORLD, always);
+  assert.ok(world.shown.some((pin) => pin[0] === pins[0]![0]) && world.shown.some((pin) => pin[0] === pins[1]![0]));
+  assert.ok(spotsOfPins(world.shown, 1.5).length <= BUDGET_AT_WORLD + 2);
+});
+
+test("nothing pops while nothing changes: the same pins, zoom and view give the same choice", () => {
+  const pins = crowd(80);
+  const one = choosePins(pins, 3.3, EUROPE).shown.map((pin) => pin[0]);
+  const two = choosePins([...pins], 3.3, EUROPE).shown.map((pin) => pin[0]);
+  assert.deepEqual(one, two);
 });

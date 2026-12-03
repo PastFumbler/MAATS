@@ -19,13 +19,14 @@ import { bus } from "../bus";
 import { engineNow } from "../clock";
 import {
   cleanItem, cleanOil, cleanPins, cleanRows, countTags, dayWords, filterRows, isNewsId, kindWords, matesOf, newsAge,
-  oilWords, placeWords, SEVERITY_WORDS, tagButtons, TAG_LABELS, topRows,
+  oilWords, placeWords, SEVERITY_WORDS, TAG_LABELS, dockView, topicsWords, topRows,
 } from "../newslogic";
 import { NEWS_TAGS } from "../protocol";
 import type { NewsItem, NewsList, NewsRow, NewsTag, Oil } from "../protocol";
 import { latitude, longitude } from "./format";
 import { byId, el, icon } from "./kit";
 import { dockDo, dockNow, newsInFront, onDock } from "./newstabs";
+import { showTopicBoxes, topicsOff } from "./newstopics";
 import { setTip } from "./tooltip";
 
 /** After a list that could not be read, or was read before the engine had the layer on. */
@@ -56,10 +57,12 @@ function outsideLink(words: string, address: string): HTMLAnchorElement {
  * The sign of a circle on the map, in the colour of its severity; for an item
  * about a ship sinking, the sinking marker's glyph in its own colour (see styles.css).
  */
-function pinSign(severity: number, sinking = false): SVGSVGElement {
+function pinSign(severity: number, sinking = false, read = false): SVGSVGElement {
   const sign = icon(sinking ? "sinking" : "ping");
   sign.classList.add("news-pin");
   if (sinking) sign.classList.add("is-sinking");
+  // Read: the dot without its ring, as on the map ("News on the map", 4).
+  if (read) sign.classList.add("is-read");
   sign.removeAttribute("aria-hidden");
   sign.setAttribute("role", "img");
   sign.setAttribute("aria-label", sinking ? "On the map: a sinking ship"
@@ -88,6 +91,8 @@ export function initNewsPanel(): void {
   const oilLine = byId("newspanel-oil");
   const listView = byId("newspanel-listview");
   const filters = byId("newspanel-filters");
+  const topicsOpen = byId<HTMLButtonElement>("newspanel-topics-open");
+  const topicsWordsSpan = byId("newspanel-topics-words");
   const onMap = byId<HTMLButtonElement>("newspanel-onmap");
   const empty = byId("newspanel-empty");
   const list = byId("newspanel-list");
@@ -101,6 +106,7 @@ export function initNewsPanel(): void {
   const place = byId("newsitem-place");
   const text = byId("newsitem-text");
   const open = byId<HTMLButtonElement>("newsitem-open");
+  const locate = byId<HTMLButtonElement>("newsitem-locate");
   const openText = byId("newsitem-open-text");
   const note = byId("newsitem-note");
   const also = byId("newsitem-also");
@@ -124,8 +130,9 @@ export function initNewsPanel(): void {
   let retryTimer = 0;
   /** Goes up when the layer goes off: answers still on their way are dropped. */
   let turn = 0;
-  let tag: NewsTag | "" = "";
   let onMapOnly = false;
+  /** Items marked read by this window: their rows say so at once, before the engine's next list. */
+  const readHere = new Map<string, number>();
   /** What the filters, the list and the oil line say right now: each is rebuilt only when that changes. */
   let filtersKey = "", listKey = "", oilKey = "";
 
@@ -177,31 +184,32 @@ export function initNewsPanel(): void {
     else if (heldRev !== wantedRev()) void readList();
   }
 
+  /** The topics: the button that says how many are ticked, and the tick boxes under it with the counts. */
   function showFilters(): void {
-    const counted = tagButtons(tags);
-    if (tag !== "" && !counted.some(([id]) => id === tag)) tag = "";
-    const key = JSON.stringify([counted, tag]);
+    const off = topicsOff();
+    const counts = new Map<NewsTag, number>();
+    for (const one of tags) {
+      if (Array.isArray(one) && (NEWS_TAGS as readonly string[]).includes(one[0]) && typeof one[2] === "number") {
+        counts.set(one[0], one[2]);
+      }
+    }
+    const key = JSON.stringify([[...counts], off, loaded]);
     if (filtersKey !== key) {
       filtersKey = key;
-      const focused = document.activeElement instanceof HTMLElement && filters.contains(document.activeElement)
-        ? document.activeElement.dataset.tag : undefined;
-      const button = (id: string, label: string, n: number | null): HTMLButtonElement => {
-        const made = el("button", "news-filter");
-        made.type = "button";
-        made.dataset.tag = id;
-        made.setAttribute("aria-pressed", String(id === tag));
-        made.append(el("span", "", label));
-        if (n !== null) made.append(" ", el("span", "news-filter-count", String(n)));
-        return made;
-      };
-      filters.replaceChildren(button("", "All", null), ...counted.map(([id, label, n]) => button(id, label, n)));
-      if (focused !== undefined) filters.querySelector<HTMLElement>(`[data-tag="${focused}"]`)?.focus();
+      showTopicBoxes(filters, loaded ? counts : null);
+      const words = topicsWords(off);
+      if (topicsWordsSpan.textContent !== words) topicsWordsSpan.textContent = words;
+      topicsOpen.dataset.active = String(off.length > 0);
     }
     onMap.setAttribute("aria-pressed", String(onMapOnly));
   }
 
+  /** Read: the engine says so, or this window marked it at a severity at least its own. */
+  const isRead = (row: NewsRow): boolean => row.read || (readHere.get(row.id) ?? -1) >= row.severity;
+
   function rowOf(row: NewsRow): HTMLLIElement {
-    const line = el("li");
+    const line = el("li", "news-line");
+    const read = isRead(row);
     const choose = el("button", "news-row");
     choose.type = "button";
     choose.dataset.news = row.id;
@@ -209,13 +217,25 @@ export function initNewsPanel(): void {
     choose.dataset.severity = String(row.severity);
     choose.dataset.onmap = String(row.ping);
     choose.dataset.sinking = String(row.sinking);
+    choose.dataset.read = String(read);
     choose.append(el("span", "news-title", row.title));
-    if (row.ping) choose.append(pinSign(row.severity, row.sinking));
+    if (row.ping) choose.append(pinSign(row.severity, row.sinking, read));
     const facts = el("span", "news-facts");
     // The topics follow the publisher and the age on the same line where there is room.
     facts.append(el("span", "news-source", sourceWords(row)), ageSpan(row.published), tagChips(row));
     choose.append(facts);
     line.append(choose);
+    // "Show on map": beside the row, never inside it (a button holds no button).
+    if (row.lat !== null && row.lon !== null) {
+      const find = el("button", "news-locate");
+      find.type = "button";
+      find.dataset.locate = row.id;
+      find.setAttribute("aria-label", `Show on map: ${row.title}`);
+      setTip(find, "Show on map");
+      find.append(icon("locate"));
+      line.append(find);
+      line.classList.add("has-locate");
+    }
     return line;
   }
 
@@ -234,27 +254,45 @@ export function initNewsPanel(): void {
       choose.dataset.top = row.id;
       choose.dataset.severity = String(row.severity);
       choose.dataset.sinking = String(row.sinking);
-      choose.append(pinSign(row.severity, row.sinking), el("span", "news-top-title", row.title), ageSpan(row.published));
-      block.append(choose);
+      choose.append(pinSign(row.severity, row.sinking, isRead(row)), el("span", "news-top-title", row.title), ageSpan(row.published));
+      if (row.lat === null || row.lon === null) {
+        block.append(choose);
+        continue;
+      }
+      // "Show on map" here too, beside the row (a button holds no button).
+      const line = el("div", "news-top-line");
+      const find = el("button", "news-top-locate");
+      find.type = "button";
+      find.dataset.locate = row.id;
+      find.setAttribute("aria-label", `Show on map: ${row.title}`);
+      setTip(find, "Show on map");
+      find.append(icon("locate"));
+      line.append(choose, find);
+      block.append(line);
     }
     return block;
   }
 
   function showList(): void {
     showFilters();
-    const shown = filterRows(rows, tag, onMapOnly);
-    // Only over the whole list: a filtered list is already short.
-    const top = tag === "" && !onMapOnly ? topRows(rows) : [];
+    const off = topicsOff();
+    const shown = filterRows(rows, off, onMapOnly);
+    // Over the list whenever "On the map only" is off, from what the topics let through.
+    const top = !onMapOnly ? topRows(filterRows(rows, off, false)) : [];
     // Rebuilt only when what it says has changed: the keyboard's place in it survives a new list.
-    const key = JSON.stringify([top.map((row) => [row.id, row.title, row.severity, row.published, row.sinking]), shown]);
+    const key = JSON.stringify([top.map((row) => [row.id, row.title, row.severity, row.published, row.sinking, isRead(row)]),
+      shown, shown.map(isRead)]);
     if (listKey !== key) {
       listKey = key;
       const active = document.activeElement instanceof HTMLElement && list.contains(document.activeElement)
         ? document.activeElement : null;
-      const focused = active?.dataset.news, focusedTop = active?.dataset.top;
+      const focused = active?.dataset.news, focusedTop = active?.dataset.top, focusedLocate = active?.dataset.locate;
       list.replaceChildren(...(top.length ? [topOf(top)] : []), ...shown.map(rowOf));
       if (focused) focusRow(focused);
-      else if (focusedTop && isNewsId(focusedTop)) {
+      else if (focusedLocate && isNewsId(focusedLocate)) {
+        const where = active?.classList.contains("news-top-locate") ? ".news-top-locate" : ".news-locate";
+        list.querySelector<HTMLElement>(`${where}[data-locate="${focusedLocate}"]`)?.focus({ preventScroll: true });
+      } else if (focusedTop && isNewsId(focusedTop)) {
         list.querySelector<HTMLElement>(`[data-top="${focusedTop}"]`)?.focus({ preventScroll: true });
       }
     }
@@ -308,6 +346,9 @@ export function initNewsPanel(): void {
 
   /** The item on show, or null while the list is. */
   let shownId: string | null = null;
+  /** Its position (for "Show on map") and its severity (it is read at that severity), once known. */
+  let shownPlace: { lat: number; lon: number } | null = null;
+  let shownSeverity = -1;
   /** Goes up whenever another item is shown: late answers of an earlier one are dropped. */
   let itemTurn = 0;
   let noticeTimer = 0;
@@ -361,6 +402,9 @@ export function initNewsPanel(): void {
     text.textContent = words;
     text.hidden = words === "";
 
+    locate.hidden = item.lat === null || item.lon === null;
+    shownPlace = item.lat !== null && item.lon !== null ? { lat: item.lat, lon: item.lon } : null;
+    shownSeverity = item.severity;
     open.hidden = item.link_site === null;
     openText.textContent = item.link_site === null ? "" : `Open at ${item.link_site}`;
     note.hidden = item.kind !== "press";
@@ -387,7 +431,9 @@ export function initNewsPanel(): void {
     kindLine.replaceChildren("News");
     title.textContent = "";
     meta.replaceChildren();
-    for (const part of [place, text, open, note, credit, ship]) part.hidden = true;
+    for (const part of [place, text, open, note, credit, ship, locate]) part.hidden = true;
+    shownPlace = null;
+    shownSeverity = -1;
     shipOf = null;
   }
 
@@ -523,7 +569,30 @@ export function initNewsPanel(): void {
     listView.hidden = now.item !== null;
   }
 
+  /**
+   * An item whose view was open in front of the user and is not any more
+   * (Back, Esc, another item, another tab, the news side closed) is read: its
+   * circle stops pulsing at once, and the engine remembers it.
+   */
+  function markRead(id: string): void {
+    const severity = rows.find((row) => row.id === id)?.severity
+      ?? cleanPins(bus.latest("news")?.pins).find((pin) => pin[0] === id)?.[3]
+      ?? bus.latest("news")?.sinkings.find((sink) => sink[0] === id)?.[3]
+      ?? (shownId === id && shownSeverity >= 0 ? shownSeverity : undefined);
+    if (severity !== undefined && (readHere.get(id) ?? -1) < severity) {
+      readHere.set(id, severity);
+      bus.emit("news:read", { id, severity });
+    }
+    api.markNewsRead([id]).catch((error: unknown) => console.warn("could not mark a news item read", error));
+    // Its row says so at once (the list is not read again for that).
+    if (loaded) showList();
+  }
+
   onDock((now, before) => {
+    // Read once its view is no longer in front.
+    const viewing = (dock: typeof now): string | null => (dock.item !== null && dockView(dock).tab === "news" ? dock.item : null);
+    const left = viewing(before);
+    if (left !== null && left !== viewing(now)) markRead(left);
     if (!now.layerOn && before.layerOn) {
       // The layer went off: nothing of the news is kept on the page.
       turn++;
@@ -534,8 +603,9 @@ export function initNewsPanel(): void {
       listOil = null;
       loaded = failed = false;
       heldRev = -1;
-      tag = "";
       onMapOnly = false;
+      filters.hidden = true;
+      topicsOpen.setAttribute("aria-expanded", "false");
       shownId = null;
       spotGroup = [];
       also.hidden = true;
@@ -578,6 +648,13 @@ export function initNewsPanel(): void {
     body.focus({ preventScroll: true });
   });
   list.addEventListener("click", (event) => {
+    // "Show on map" beside a row: the map flies there; the list stays as it is.
+    const find = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-locate]") : null;
+    if (find) {
+      const row = rows.find((one) => one.id === find.dataset.locate);
+      if (row && row.lat !== null && row.lon !== null) bus.emit("news:locate", { id: row.id, lat: row.lat, lon: row.lon });
+      return;
+    }
     const chosen = event.target instanceof Element
       ? event.target.closest<HTMLElement>("[data-news], [data-top]") : null;
     const id = chosen?.dataset.news ?? chosen?.dataset.top;
@@ -585,11 +662,13 @@ export function initNewsPanel(): void {
     bus.emit("news:select", { id, from: "list" });
     back.focus({ preventScroll: true });
   });
-  filters.addEventListener("click", (event) => {
-    const chosen = event.target instanceof Element
-      ? event.target.closest<HTMLElement>("[data-tag]")?.dataset.tag : undefined;
-    if (chosen === undefined) return;
-    tag = (NEWS_TAGS as readonly string[]).includes(chosen) ? chosen as NewsTag : "";
+  // The tick boxes themselves are the topics module's (showTopicBoxes); here they are only folded and unfolded.
+  topicsOpen.addEventListener("click", () => {
+    filters.hidden = !filters.hidden;
+    topicsOpen.setAttribute("aria-expanded", String(!filters.hidden));
+    if (!filters.hidden && topicsOpen.matches(":focus-visible")) filters.querySelector<HTMLElement>("input")?.focus();
+  });
+  bus.on("news:topics", () => {
     showList();
     list.scrollTop = 0;
   });
@@ -617,6 +696,9 @@ export function initNewsPanel(): void {
   bus.on("state", showAlertsSwitch);
   showAlertsSwitch();
   open.addEventListener("click", openPage);
+  locate.addEventListener("click", () => {
+    if (shownId !== null && shownPlace !== null) bus.emit("news:locate", { id: shownId, ...shownPlace });
+  });
   byId("newspanel-close").addEventListener("click", () => dockDo({ type: "close" }));
 
   window.setInterval(() => {

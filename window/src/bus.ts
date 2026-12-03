@@ -5,7 +5,7 @@
 import type { CreditGroupName, PhotoShown } from "./creditlogic";
 import type { PlaceShow } from "./placelogic";
 import type {
-  CameraKind, CameraMode, Item, Layers, MarketsBrief, NewsBrief, NewsKind, Settings, ShipFilter, State, Weather,
+  CameraKind, CameraMode, Item, Layers, MarketsBrief, NewsBrief, NewsKind, NewsTag, Settings, ShipFilter, State, Weather,
 } from "./protocol";
 
 export interface Events {
@@ -91,6 +91,16 @@ export interface Events {
    * tracked or the camera on show.
    */
   "news:select": { id: string; from: "map" | "list" | "alert"; mates?: string[] } | null;
+  /**
+   * The news topics unticked now (docs/ARCHITECTURE.md, "News on the map"): sent once
+   * at the start from the settings and on every tick (ui/newstopics.ts). The list,
+   * the map and the Settings panel follow it.
+   */
+  "news:topics": { off: NewsTag[] };
+  /** "Show on map" was pressed for that item: the map side flies there and marks its spot. */
+  "news:locate": { id: string; lat: number; lon: number };
+  /** That item's view was closed: it is read, at that severity (its circle stops pulsing at once). */
+  "news:read": { id: string; severity: number };
   /** Alerts not yet seen in the News tab, for the tab and the handle (ui/alerts.ts). */
   "news:alerts": { unseen: number; severity: 0 | 2 | 3; sinking: boolean };
   /** Take the map to this object and track it (from the search box or a sinking item). Only the map side acts on it. */

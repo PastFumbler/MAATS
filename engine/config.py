@@ -7,7 +7,7 @@ import os
 import re
 from pathlib import Path
 
-from .protocol import DEFAULT_SETTINGS, MAP_STYLES, ship_filter_problem
+from .protocol import DEFAULT_SETTINGS, MAP_STYLES, news_topics_problem, ship_filter_problem
 
 # The built page. The only folder outside the data folder that is ever served.
 WINDOW_DIST = Path(__file__).resolve().parent.parent / "window" / "dist"
@@ -84,6 +84,9 @@ def _problem(key: str, value) -> str | None:
     if key == "ship_filter":
         # Replaced whole by a PUT; nothing inside it is merged (docs/ARCHITECTURE.md, "Ship filters").
         return ship_filter_problem(value)
+    if key == "news_topics_off":
+        # Replaced whole by a PUT (docs/ARCHITECTURE.md, "News on the map").
+        return news_topics_problem(value)
     return f"unknown setting: {key[:40]}"
 
 

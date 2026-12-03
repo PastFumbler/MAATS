@@ -223,7 +223,9 @@ class NewsItem:
             return None
         return (urlsplit(self.link).hostname or "").lower() or None
 
-    def row(self) -> dict:
+    def row(self, read: bool = False) -> dict:
+        """One ROW of GET /api/news. `read`: the user has read it (the store's
+        ReadMarks know; "News on the map")."""
         return {
             "id": self.id, "kind": self.kind, "title": self.title, "source": self.source,
             "source_id": self.source_id, "also": list(self.also),
@@ -232,22 +234,24 @@ class NewsItem:
             "lat": self.lat, "lon": self.lon, "place": self.place, "located": self.located,
             "ping": self.ping, "link_site": self.link_site,
             "sinking": self.sinking, "placement": self.placement, "ship_id": self.ship_id,
-            "ship_name": self.ship_name, "ship_ts": self.ship_ts,
+            "ship_name": self.ship_name, "ship_ts": self.ship_ts, "read": bool(read),
         }
 
-    def full(self) -> dict:
-        return {**self.row(), "text": self.text, "credit": self.credit,
+    def full(self, read: bool = False) -> dict:
+        return {**self.row(read), "text": self.text, "credit": self.credit,
                 "credit_link": self.credit_link}
 
-    def pin(self) -> list:
+    def pin(self, read: bool = False) -> list:
+        """One PIN: [id, lat, lon, severity, kind, title, tags, read]."""
         return [self.id, self.lat, self.lon, self.severity, self.kind,
-                _cut(self.title, PIN_TITLE_MAX)]
+                _cut(self.title, PIN_TITLE_MAX), list(self.tags), bool(read)]
 
-    def sink(self) -> list:
-        """One SINK of the "news" message: a sinking-ship marker."""
+    def sink(self, read: bool = False) -> list:
+        """One SINK of the "news" message: a sinking-ship marker,
+        [id, lat, lon, severity, kind, title, placement, ship_id, tags, read]."""
         return [self.id, self.lat, self.lon, self.severity, self.kind,
                 _cut(self.title, PIN_TITLE_MAX), self.placement,
-                self.ship_id if self.placement == "ship" else None]
+                self.ship_id if self.placement == "ship" else None, list(self.tags), bool(read)]
 
     def alert(self) -> list:
         """One ALERT of the "news" message."""

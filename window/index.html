@@ -29,6 +29,8 @@
     <symbol id="i-news" viewBox="0 0 24 24"><path d="M4.5 5h12v14h-10a2 2 0 0 1-2-2zM16.5 9.5h3V17a2 2 0 0 1-2 2h-1M7.5 9h6M7.5 12.5h6M7.5 16h3.5"/></symbol>
     <!-- The same sign as a news circle on the map: a dot with its ring. -->
     <symbol id="i-ping" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="8.5"/></symbol>
+    <!-- A map pin with its middle: "Show on map" for a news item. -->
+    <symbol id="i-locate" viewBox="0 0 24 24"><path d="M12 21.5s-6.6-6.3-6.6-11.2a6.6 6.6 0 0 1 13.2 0c0 4.9-6.6 11.2-6.6 11.2z"/><circle cx="12" cy="10.3" r="2.3"/></symbol>
     <!-- A sight: "Center on <name>" brings what is tracked back to the middle of the map. -->
     <symbol id="i-center" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></symbol>
     <!-- A price going its way: the Markets switch and the ribbon's own sign. -->
@@ -354,7 +356,12 @@
 
       <div id="newspanel-listview">
         <div class="news-controls">
-          <div id="newspanel-filters" role="group" aria-label="Show one topic"></div>
+          <!-- The topics: tick boxes for the list and the map, folded away under this button. -->
+          <button type="button" id="newspanel-topics-open" aria-expanded="false" aria-controls="newspanel-filters"
+                  data-tip="Choose the kinds of news shown in the list and on the map">
+            <svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg>
+            <span id="newspanel-topics-words">Topics: all</span>
+          </button>
           <button type="button" id="newspanel-onmap" aria-pressed="false">
             <svg class="icon" aria-hidden="true"><use href="#i-ping"/></svg>
             <span>On the map only</span>
@@ -364,6 +371,7 @@
             <svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>
             <span>Alerts</span>
           </button>
+          <div id="newspanel-filters" role="group" aria-label="Topics shown in the list and on the map" hidden></div>
         </div>
         <p id="newspanel-empty" role="status">Fetching the news</p>
         <ul id="newspanel-list" aria-label="News, newest first"></ul>
@@ -387,6 +395,11 @@
             <span id="newsitem-ship-gone" hidden></span>
           </button>
           <p id="newsitem-text" hidden></p>
+          <!-- Only for an item with a position: the map flies there and marks the spot. -->
+          <button type="button" id="newsitem-locate" class="action" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg>
+            <span>Show on map</span>
+          </button>
           <button type="button" id="newsitem-open" class="action" hidden>
             <svg class="icon" aria-hidden="true"><use href="#i-open"/></svg>
             <span id="newsitem-open-text"></span>
@@ -580,6 +593,9 @@
           <p class="setting-said" role="status"></p>
         </li>
       </ul>
+      <h3 class="settings-head">Topics shown in the list and on the map</h3>
+      <p class="settings-note">Which kinds of news you see. Sources (below) decide what is fetched at all.</p>
+      <div id="settings-news-topics" role="group" aria-label="Topics shown in the list and on the map"></div>
       <h3 class="settings-head">Sources</h3>
       <p class="settings-note">Each switch takes effect at once, whether News is on or off.</p>
       <p id="settings-news-layer" class="settings-note is-lit" hidden>News is off: no source is asked until you switch it on.</p>

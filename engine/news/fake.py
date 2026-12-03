@@ -97,6 +97,13 @@ TEST_KINDS = {
 }
 TEST_FIRST_NUMBER = 0xE001      # the ids of the made-up arrivals count up from 00000000e001
 
+# The crowd of POST /api/test/news {"crowd": n} ("News on the map"): made-up pins
+# spread over the world, for measuring and testing the level of detail.
+CROWD_MOST = 200
+CROWD_PREFIX = "n:fake-press:0000000c"   # then four hex digits of the crowd number
+CROWD_SEVERITIES = (1, 2, 1, 3, 1, 2)
+CROWD_TAGS = ("strike", "closure", "security", "weather", "accident")
+
 # (id ending, name, ships a day, share of a year ago or None for "about the same", severity, lat, lon, a year ago)
 CHOKEPOINTS = (
     ("c1", "Suez Canal", 31, "45 % below the same week a year ago", 2, 30.46, 32.35, 56),
@@ -196,6 +203,36 @@ class FakeNews(NewsStore):
         # (the setting `news_off`, the test route and the sinking ship's
         # placement move it on).
         self.rev = 1
+
+    def add_crowd(self, count: int) -> list[str]:
+        """POST /api/test/news {"crowd": n}: n made-up press items with a
+        position, spread over the world by a fixed rule (the same n gives the
+        same items), severity 1, 2, 1, 3, 1, 2 in turn, published a minute
+        apart, marked "fill" (they do not alert). A second crowd replaces
+        the first. The caller has checked n and that the layer is on."""
+        now = self._clock()
+        for item_id in [item_id for item_id in self._items if item_id.startswith(CROWD_PREFIX)]:
+            self._drop(item_id)
+        ids = []
+        for number in range(1, count + 1):
+            # Latitudes from 55 S to 65 N, longitudes round the world by the golden angle.
+            lat = round(-55.0 + (number * 37 % 120) + (number * 7 % 10) / 10.0, 2)
+            lon = round((number * 137.508) % 360.0 - 180.0, 2)
+            tags = [CROWD_TAGS[(number - 1) % len(CROWD_TAGS)]] + (["port"] if number % 3 == 0 else [])
+            item_id = f"{CROWD_PREFIX}{number:04x}"
+            link = f"https://news.example.com/crowd/{number}"
+            item = NewsItem(
+                id=item_id, kind="press", source_id="fake-press", source="Example Shipping Daily", key=link,
+                title=f"Test crowd {number}: made-up disruption number {number}", published=now - number * MINUTE,
+                tags=tags, severity=CROWD_SEVERITIES[(number - 1) % len(CROWD_SEVERITIES)], lat=lat, lon=lon,
+                place=f"Test place {number}", located="headline", link=link, credit="Example Shipping Daily",
+                credit_link="https://news.example.com/", leaves=now + 7 * DAY)
+            item.arrival, item.seen = "fill", now
+            self._items[item.id] = item
+            ids.append(item.id)
+        self._trim()
+        self._changed()
+        return ids
 
     def add_test(self, kinds: list[str]) -> list[str]:
         """POST /api/test/news: made-up items that ARRIVE NOW (marked new,

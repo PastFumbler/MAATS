@@ -26,7 +26,7 @@ TAGS_OFF = [["sinking", "Sinking", 0], ["strike", "Strike", 0], ["closure", "Clo
 OFF = {"on": False, "rev": 0, "total": 0, "items": [], "tags": TAGS_OFF, "oil": None}
 ROW_KEYS = {"id", "kind", "title", "source", "source_id", "also", "published", "data_date", "tags",
             "severity", "lat", "lon", "place", "located", "ping", "link_site",
-            "sinking", "placement", "ship_id", "ship_name", "ship_ts"}
+            "sinking", "placement", "ship_id", "ship_name", "ship_ts", "read"}
 # The tag counts of the made-up list, in the fixed order (sinking first).
 COUNTS = [5, 1, 0, 2, 4, 2, 0, 7, 1, 1, 1, 0]
 
@@ -339,12 +339,12 @@ async def test_the_news_message_on_switching_and_on_connecting(start):
     assert [sink[0][-2:] for sink in message["sinkings"]] == ["d1", "d5", "d2", "d3"]
     assert message["sinkings"][1] == ["n:fake-alerts:0000000000d5", 34.2, 24.8, 2, "alert",
                                       "Navigation warning: vessel reported sinking south of Crete",
-                                      "source", None]
+                                      "source", None, ["sinking", "accident"], False]
     assert [sink[6] for sink in message["sinkings"]] == ["headline", "source", "headline", "area"]
     assert [pin[0][-2:] for pin in message["pins"]] == ["a1", "b1", "b2", "a3", "b3", "c1", "c3"]
     assert [pin[3] for pin in message["pins"]] == [1, 3, 2, 1, 1, 2, 3]
     assert message["pins"][0] == ["n:fake-press:0000000000a1", 51.95, 4.14, 1, "press",
-                                  "Dock workers walk out at the Port of Rotterdam"]
+                                  "Dock workers walk out at the Port of Rotterdam", ["strike", "port"], False]
     assert message["pins"][5][4] == "chokepoint" and message["pins"][1][4] == "alert"
     assert message["oil"]["brent"] == 80.25
     assert "items" not in message                            # the list itself never travels here

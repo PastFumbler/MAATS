@@ -382,6 +382,8 @@ before(async () => {
   assert.ok(existsSync(join(TEST_HOME, "packs", "world-z5.pmtiles")),
     "the test map pack is missing: run tools/get_pack.py --home tests/data --maxzoom 5");
   rmSync(join(TEST_HOME, "settings.json"), { force: true });
+  // Which items were read is kept by the engine between starts: these tests begin with none read.
+  rmSync(join(TEST_HOME, "news-read.json"), { force: true });
   port = await freePort();
   engine = await startTestEngine(port);
   browser = await launchBrowser();
@@ -399,6 +401,8 @@ before(async () => {
 after(async () => {
   await browser?.close();
   if (engine) await stopEngine(engine);
+  // The read marks this file made stay out of the shared test data folder.
+  rmSync(join(TEST_HOME, "news-read.json"), { force: true });
 });
 
 test("a: News is a fifth switch, off at the start, and nothing is asked for", async () => {
@@ -555,39 +559,55 @@ test("c: a press story is its headline, its publisher and its age; signs in a he
   assert.equal(await page.locator("#newspanel-list :is(img, iframe, a, video, object)").count(), 0);
 });
 
-test("d: the list can be filtered by topic and by what is on the map", async () => {
-  const filters = () => page.$$eval("#newspanel-filters [data-tag]", (buttons) => buttons.map((button) =>
-    [button.dataset.tag, button.getAttribute("aria-pressed")]));
-  // One button per topic that has items, in the fixed order, and "All".
-  assert.deepEqual((await filters()).map(([tag]) => tag),
-    ["", "sinking", "strike", "port", "chokepoint", "weather", "accident", "oil", "trade", "air"]);
-  assert.deepEqual((await filters()).filter(([, pressed]) => pressed === "true"), [["", "true"]]);
-  assert.equal(await text('#newspanel-filters [data-tag="chokepoint"]'), "Canal or strait 4");
+test("d: the list can be filtered by topics (tick boxes) and by what is on the map", async () => {
+  const boxes = () => page.$$eval("#newspanel-filters input[data-tag]", (all) => all.map((box) => [box.dataset.tag, box.checked]));
+  const topIds = () => page.$$eval(".news-top-row", (rows) => rows.map((row) => row.dataset.top));
+  // Folded away under one button until asked for; then twelve tick boxes in the fixed order, all ticked, with counts.
+  assert.ok(await hidden("#newspanel-filters"));
+  assert.equal(await text("#newspanel-topics-open"), "Topics: all");
+  await page.click("#newspanel-topics-open");
+  assert.equal(await attr("#newspanel-topics-open", "aria-expanded"), "true");
+  assert.deepEqual((await boxes()).map(([tag]) => tag), TAG_ORDER);
+  assert.ok((await boxes()).every(([, on]) => on));
+  assert.equal(await text('#newspanel-filters label[data-tag="chokepoint"]'), "Canal or strait 4");
+  // A topic with nothing in it stays, greyed, so that it can be chosen before such news comes.
+  assert.equal(await attr('#newspanel-filters label[data-tag="security"]', "data-empty"), "true");
 
-  await page.click('#newspanel-filters [data-tag="strike"]');
+  await page.click('#newspanel-filters [data-topics="none"]');
+  await listShows([]);
+  assert.equal(await text("#newspanel-empty"), "Nothing matches these filters");
+  assert.equal(await text("#newspanel-topics-words"), "Topics: none");
+  await page.check('#newspanel-filters input[data-tag="strike"]');
   await listShows([P(1)]);
-  assert.deepEqual((await filters()).filter(([, pressed]) => pressed === "true"), [["strike", "true"]]);
-  await page.click('#newspanel-filters [data-tag="chokepoint"]');
-  await listShows([P(3), C(1), C(2), C(3)]);
+  assert.equal(await text("#newspanel-topics-words"), "Topics: 1 of 12");
+  await page.check('#newspanel-filters input[data-tag="chokepoint"]');
+  // Any tag ticked shows the item: P(3) is tagged chokepoint and accident.
+  await listShows([P(1), P(3), C(1), C(2), C(3)]);
+  // The block of the most serious stands over what the topics let through.
+  assert.deepEqual(await topIds(), [C(3), C(1)]);
   await save("d-filter-topic", page.locator("#details"));
 
   assert.equal(await attr("#newspanel-onmap", "aria-pressed"), "false");
   await page.click("#newspanel-onmap");
   assert.equal(await attr("#newspanel-onmap", "aria-pressed"), "true");
-  await listShows([P(3), C(1), C(3)]);
-  await page.click('#newspanel-filters [data-tag="trade"]');
+  await listShows([P(1), P(3), C(1), C(3)]);
+  assert.equal(await page.locator("#newspanel-list .news-top").count(), 0);
+  await page.uncheck('#newspanel-filters input[data-tag="strike"]');
+  await page.uncheck('#newspanel-filters input[data-tag="chokepoint"]');
+  await page.check('#newspanel-filters input[data-tag="trade"]');
   await listShows([]);
   assert.ok(await hidden("#newspanel-list"));
   assert.equal(await text("#newspanel-empty"), "Nothing matches these filters");
-  // The block of the most serious stands over the whole list only: a filtered list is short already.
-  assert.equal(await page.locator("#newspanel-list .news-top").count(), 0);
   await save("d-filter-nothing", page.locator("#details"));
 
-  await page.click('#newspanel-filters [data-tag=""]');
+  await page.click('#newspanel-filters [data-topics="all"]');
   await listShows(ORDER.filter((id) => ON_MAP_ROWS.includes(id)));
+  assert.equal(await text("#newspanel-topics-words"), "Topics: all");
   await page.click("#newspanel-onmap");
   await listShows(ORDER);
-  // Filtering asks nobody.
+  await page.click("#newspanel-topics-open");
+  assert.ok(await hidden("#newspanel-filters"));
+  // Filtering asks nobody for the list.
   assert.ok(stage.asked.list.length <= 2);
 });
 
@@ -597,7 +617,9 @@ test("e: every disruption with a position is a circle on the map; hover names it
   assert.deepEqual(drawn.map((spot) => spot.id).sort(), [...ON_MAP].sort());
   // Most severe first, then newest.
   assert.deepEqual(drawn.map((spot) => spot.severity), [3, 3, 2, 2, 1, 1, 1]);
-  assert.equal(await moving(), 7);
+  // Hormuz was opened and closed in b: it is read and has stopped pulsing; the six others move.
+  assert.deepEqual(drawn.filter((spot) => spot.read).map((spot) => spot.id), [C(3)]);
+  assert.equal(await moving(), 6);
 
   // The rings move: the map does not look the same from one moment to the next.
   const first = await save("e-circles", mapOnly());
@@ -681,7 +703,7 @@ test("f: a press item shows the headline, the publisher, the age and one button;
   // Everything written in the item view is one of: kind, headline, publisher, age, topics, place, button, note, credit.
   const all = await text("#newsitem-body");
   const rest = ["Press headline, notice", "Dock workers walk out at the Port of Rotterdam", "Example Shipping Daily",
-    "Strike", "Port", "Place named in the headline: Port of Rotterdam", "Open at news.example.com",
+    "Strike", "Port", "Place named in the headline: Port of Rotterdam", "Show on map", "Open at news.example.com",
     "The article opens in your browser. Planitir - MAATS shows only the headline.", "Example Shipping Daily"]
     .reduce((left, part) => left.replace(part, ""), all).replace(/\d+ min|\d+\.\d+° [NSEW],?/g, "").trim();
   assert.equal(rest, "", `the press item says more than it may: "${rest}"`);
@@ -778,7 +800,7 @@ test("h: choosing an item in the list eases the map to its circle when that is o
   await mapSettled(page);
 });
 
-test("i: with reduced motion no ring moves: every circle has one still ring", async () => {
+test("i: with reduced motion no ring moves: every unread circle has one still ring", async () => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   assert.equal(await moving(), 0);
   assert.equal((await spots()).length, 7);
@@ -788,7 +810,10 @@ test("i: with reduced motion no ring moves: every circle has one still ring", as
   const later = await page.locator("#map").screenshot();
   assert.equal((await pictureFacts(page, first, later)).changed, 0, "something on the map still moves");
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  assert.equal(await moving(), 7);
+  // Only the circles not yet read move (most were opened and closed above).
+  const unread = (await spots()).filter((spot) => !spot.read).length;
+  assert.ok(unread >= 1 && unread < 7, `${unread} unread circles`);
+  assert.equal(await moving(), unread);
   // For the eye: on the light map the dots keep their dark rim and the rings are drawn deeper.
   await page.keyboard.press("3");
   await mapSettled(page);
@@ -941,14 +966,16 @@ test("k: the cost in frames: thirty circles over the fake ships and planes", asy
   await page.keyboard.press("p");
   await page.evaluate((start) => window.__maats.map.jumpTo(start), START);
   await until(() => page.evaluate(() => window.__maats.fleet.size().planes > 100), "no planes arrived");
-  // staged: thirty circles in view at once, five rows of six, a third of each severity.
+  // staged: thirty circles in view at once, five rows of six, a third of each severity. Close enough
+  // together to be in view at zoom 4, where the budget (40) lets every one of them show ("News on the map").
+  await page.evaluate(() => window.__maats.map.jumpTo({ center: [-37.5, 47], zoom: 4 }));
   const thirty = [];
   for (let row = 0; row < 5; row++) {
     for (let column = 0; column < 6; column++) {
       const n = row * 6 + column;
       thirty.push({
         ...stage.items.find((item) => item.id === A(1)), id: `n:fake-alerts:0000000001${n.toString(16).padStart(2, "0")}`,
-        title: `Made-up alert number ${n + 1}`, lat: 55 - row * 18, lon: -65 + column * 30, severity: 1 + (n % 3),
+        title: `Made-up alert number ${n + 1}`, lat: 52 - row * 2.5, lon: -45 + column * 3, severity: 1 + (n % 3),
         published: Date.now() / 1000 - n * 60, place: null,
       });
     }
@@ -977,7 +1004,7 @@ test("k: the cost in frames: thirty circles over the fake ships and planes", asy
   const without = await frameTimes(page, 5);
   const line = (name, f) => `${name}: median ${f.median.toFixed(1)} ms, 99th percentile ${f.p99.toFixed(1)} ms, `
     + `worst ${f.worst.toFixed(1)} ms over ${f.frames} frames`;
-  console.log(`frames at world zoom with ${size.ships} ships and ${size.planes} planes, 1366 by 768:`);
+  console.log(`frames at zoom 4 with ${size.ships} ships and ${size.planes} planes, 1366 by 768:`);
   console.log(line("  without news circles", without));
   console.log(line("  with 30 circles, 20 rings moving", withNews));
   console.log(line("  with 30 circles, reduced motion", still));
@@ -986,6 +1013,7 @@ test("k: the cost in frames: thirty circles over the fake ships and planes", asy
     `the circles cost frames: ${withNews.median.toFixed(1)} ms against ${without.median.toFixed(1)} ms`);
   assert.ok(withNews.p99 <= without.p99 + 12,
     `the circles make frames stumble: 99th percentile ${withNews.p99.toFixed(1)} ms against ${without.p99.toFixed(1)} ms`);
+  await page.evaluate((start) => window.__maats.map.jumpTo(start), START);
   stage.restore();
   await until(async () => (await spots()).length === 7, "the engine's own circles did not come back");
   await page.keyboard.press("s");

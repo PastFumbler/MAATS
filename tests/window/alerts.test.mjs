@@ -89,6 +89,8 @@ before(async () => {
   assert.ok(existsSync(join(TEST_HOME, "packs", "world-z5.pmtiles")),
     "the test map pack is missing: run tools/get_pack.py --home tests/data --maxzoom 5");
   rmSync(join(TEST_HOME, "settings.json"), { force: true });
+  // Which items were read is kept by the engine between starts: these tests begin with none read.
+  rmSync(join(TEST_HOME, "news-read.json"), { force: true });
   port = await freePort();
   engine = await startTestEngine(port);
   browser = await launchBrowser();
@@ -98,6 +100,8 @@ before(async () => {
 after(async () => {
   await browser?.close();
   if (engine) await stopEngine(engine);
+  // The read marks this file made stay out of the shared test data folder.
+  rmSync(join(TEST_HOME, "news-read.json"), { force: true });
 });
 
 test("a: switching News on floods nobody; the sinking ships have a marker of their own", async () => {
@@ -148,18 +152,21 @@ test("a: switching News on floods nobody; the sinking ships have a marker of the
   nothingLeftThisPc();
 });
 
-test("b: the Sinking chip comes first; the most serious block names the sinkings first; rows carry the colour", async () => {
-  const chips = await page.$$eval("#newspanel-filters [data-tag]", (buttons) => buttons.map((button) => button.dataset.tag));
-  assert.deepEqual(chips.slice(0, 2), ["", "sinking"]);
-  assert.equal(await text('#newspanel-filters [data-tag="sinking"]'), "Sinking 5");
+test("b: the Sinking topic comes first; the most serious block names the sinkings first; rows carry the colour", async () => {
+  await page.click("#newspanel-topics-open");
+  const boxes = await page.$$eval("#newspanel-filters input[data-tag]", (all) => all.map((box) => box.dataset.tag));
+  assert.equal(boxes[0], "sinking");
+  assert.equal(await text('#newspanel-filters label[data-tag="sinking"]'), "Sinking 5");
   const top = await page.$$eval(".news-top-row", (rows) => rows.map((row) => [row.dataset.top, row.dataset.sinking]));
   assert.deepEqual(top.slice(0, 3), [[D(1), "true"], [D(5), "true"], [D(2), "true"]]);
   assert.equal(top.length, 5);
   assert.equal(await page.locator(".news-top-row[data-sinking=\"true\"] .news-pin use").first().getAttribute("href"), "#i-sinking");
   assert.equal(await page.locator(".news-top-row[data-sinking=\"true\"] .news-pin").first()
     .evaluate((node) => getComputedStyle(node).color), SINKING_RGB);
-  await page.click('#newspanel-filters [data-tag="sinking"]');
-  await until(async () => (await page.locator("#newspanel-list .news-row").count()) === 5, "the Sinking chip did not filter");
+  // Sinking alone.
+  await page.click('#newspanel-filters [data-topics="none"]');
+  await page.check('#newspanel-filters input[data-tag="sinking"]');
+  await until(async () => (await page.locator("#newspanel-list .news-row").count()) === 5, "the Sinking topic did not filter");
   const rows = await page.$$eval("#newspanel-list .news-row", (all) => all.map((row) => [row.dataset.sinking,
     getComputedStyle(row).borderLeftColor]));
   assert.ok(rows.every(([sinking, edge]) => sinking === "true" && edge === "rgb(214, 36, 150)"));
@@ -169,7 +176,8 @@ test("b: the Sinking chip comes first; the most serious block names the sinkings
   await page.waitForSelector(`#newspanel-item[data-news="${D(4)}"]`, { state: "visible" });
   assert.equal(await text("#newsitem-place"), "In the list only: no position could be found");
   await page.click("#newsitem-back");
-  await page.click('#newspanel-filters [data-tag=""]');
+  await page.click('#newspanel-filters [data-topics="all"]');
+  await page.click("#newspanel-topics-open");
   // The switch for the alerts stands beside "On the map only", on.
   assert.equal(await attr("#newspanel-alerts", "aria-pressed"), "true");
   assert.equal(await text("#newspanel-alerts"), "Alerts");

@@ -1016,14 +1016,39 @@ kbd {
 #newspanel-listview { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* The topics and "On the map only" share their lines, to leave the list its room. */
 .news-controls { flex: none; display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0.55rem 1rem; border-bottom: 1px solid var(--line); }
-#newspanel-filters { display: contents; }
-.news-filter, #newspanel-onmap {
+/* The topics: a button that says how many are ticked, and the tick boxes folded away under it ("News on the map"). */
+#newspanel-filters:not([hidden]) {
+  flex-basis: 100%; margin-top: 0.15rem; padding: 0.4rem 0.5rem 0.45rem;
+  border: 1px solid var(--line); border-radius: 2px; background: var(--panel-raised);
+}
+#newspanel-filters, #settings-news-topics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.1rem 0.6rem; }
+#newspanel-filters[hidden] { display: none; }
+#settings-news-topics { margin: 0.35rem 0 0.9rem; }
+.news-topic {
+  display: flex; align-items: center; gap: 0.4rem; min-width: 0; padding: 0.12rem 0.1rem;
+  font-size: 0.86rem; cursor: pointer;
+}
+.news-topic input { flex: none; width: 0.95rem; height: 0.95rem; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.news-topic-name { min-width: 0; overflow-wrap: anywhere; }
+.news-topic-count { margin-left: auto; font-size: 0.78rem; color: var(--faint); }
+.news-topic[data-empty="true"] .news-topic-name { color: var(--dim); }
+.news-topic-all { grid-column: 1 / -1; display: flex; gap: 0.3rem; margin-top: 0.25rem; }
+.news-topic-button {
+  padding: 0.08rem 0.55rem; border: 1px solid var(--line-lit); border-radius: 2px;
+  background: var(--panel); color: var(--dim); cursor: pointer; font-size: 0.82rem;
+}
+.news-topic-button:hover:not(:disabled) { background: var(--panel-hover); color: var(--text); }
+.news-topic-button:disabled { color: var(--faint); cursor: default; }
+.news-filter, #newspanel-onmap, #newspanel-topics-open {
   display: flex; align-items: center; gap: 0.3rem;
   padding: 0.12rem 0.5rem; border: 1px solid var(--line-lit); border-radius: 2px;
   background: var(--panel-raised); color: var(--dim); cursor: pointer; font-size: 0.85rem; white-space: nowrap;
   transition: background-color 120ms, border-color 120ms, color 120ms;
 }
-.news-filter:hover, #newspanel-onmap:hover { background: var(--panel-hover); color: var(--text); }
+.news-filter:hover, #newspanel-onmap:hover, #newspanel-topics-open:hover { background: var(--panel-hover); color: var(--text); }
+#newspanel-topics-open .icon { width: 0.95rem; height: 0.95rem; }
+#newspanel-topics-open[aria-expanded="true"], #newspanel-topics-open[data-active="true"] { border-color: var(--accent); color: var(--text); }
+#newspanel-topics-open[data-active="true"] .icon { color: var(--accent); }
 .news-filter[aria-pressed="true"], #newspanel-onmap[aria-pressed="true"] { border-color: var(--accent); color: var(--text); }
 .news-filter-count { font-size: 0.78rem; color: var(--faint); }
 .news-filter[aria-pressed="true"] .news-filter-count { color: var(--dim); }
@@ -1041,6 +1066,26 @@ kbd {
   transition: background-color 120ms;
 }
 .news-row:hover { background: var(--panel-hover); }
+/* "Show on map" stands beside a row that has a position, never inside it. */
+.news-line.has-locate { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--line); }
+.news-line.has-locate .news-row { border-bottom: 0; }
+.news-locate {
+  display: flex; align-items: center; justify-content: center; width: 2.3rem;
+  border: 0; border-left: 1px solid var(--line); background: none; color: var(--dim); cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+.news-locate:hover, .news-top-locate:hover { background: var(--panel-hover); color: var(--accent); }
+.news-locate .icon, .news-top-locate .icon { width: 1.15rem; height: 1.15rem; }
+/* The same beside a row of the "Most serious on the map" block. */
+.news-top-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.news-top-locate {
+  display: flex; align-items: center; justify-content: center; width: 2.3rem;
+  border: 0; background: none; color: var(--dim); cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+/* A read item: its marker's dot without the ring, as on the map; a read sinking item's sign is paler. */
+.news-pin.is-read:not(.is-sinking) { stroke: none; opacity: 0.85; }
+.news-pin.is-read.is-sinking { opacity: 0.55; }
 /* A row whose item is a circle on the map carries that circle's colour and its sign. */
 .news-row[data-onmap="true"][data-severity="1"] { border-left-color: var(--news-1); }
 .news-row[data-onmap="true"][data-severity="2"] { border-left-color: var(--news-2); }
@@ -1101,7 +1146,8 @@ kbd {
 #newsitem-meta .news-tags { flex-basis: 100%; }
 #newsitem-place { margin-top: 0.8rem; padding: 0.4rem 0.7rem; border-left: 2px solid var(--line-lit); background: var(--panel-raised); font-size: 0.92rem; overflow-wrap: anywhere; }
 #newsitem-text { margin-top: 0.9rem; white-space: pre-wrap; line-height: 1.5; overflow-wrap: anywhere; }
-#newsitem-open { margin-top: 1rem; }
+#newsitem-open, #newsitem-locate { margin-top: 1rem; }
+#newsitem-locate:not([hidden]) + #newsitem-open { margin-top: 0.45rem; }
 #newsitem-note { margin-top: 0.5rem; font-size: 0.88rem; line-height: 1.45; color: var(--dim); }
 #newsitem-also { margin-top: 1rem; padding-top: 0.7rem; border-top: 1px solid var(--line); }
 #newsitem-also-list { list-style: none; margin-top: 0.3rem; }

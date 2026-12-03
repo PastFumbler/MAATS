@@ -177,8 +177,9 @@ lists**. It has seven tabs:
   readout in the top strip; speeds of ships and planes are always in knots.
 - **Ships**: whether a ship filter is on, and a button that opens the ship
   filter (see "Ship filter").
-- **News**: the alerts switch (the same as the bell in the News panel) and
-  one switch per news source, in four groups: trade press, official
+- **News**: the alerts switch (the same as the bell in the News panel), the
+  topics shown in the list and on the map (the same tick boxes as the News
+  panel's), and one switch per news source, in four groups: trade press, official
   alerts, chokepoints and the oil price. GDACS and the EIA articles start
   off (see "News"); you can switch them on here.
 - **Cameras**: one switch per camera source, with its licence.
@@ -507,7 +508,7 @@ With **News** on, the right-hand panel gains a News tab: a list, newest
 first (with the few gravest items that are on the map repeated above it,
 under "Most serious on the map"), that can be narrowed by topic (sinking, strike, closure, port, canal or strait,
 weather, conflict and security, accident, oil and fuel, rates and trade, air
-cargo) or to what is on the map. Nothing is fetched until you switch it on;
+cargo, other) or to what is on the map. Nothing is fetched until you switch it on;
 everything stops when you switch it off. No key, no sign-up, no account.
 
 There are three kinds of item, and the difference matters:
@@ -569,6 +570,43 @@ motion). Hover names it; a click opens it in the News tab, and when several
 items share the spot the item lists the others under "Also at this spot on
 the map". A small "News"
 button at the edge of the map brings the panel back after you close it.
+
+**What shows at which zoom.** Zoomed out, only the most breaking news is
+on the map: at most 10 circles over the whole world, the most severe first
+and then the newest, and never two so close that their rings touch. Each
+zoom level in doubles that (20, 40, 80), and from zoom 6 every circle
+shows. Sinking ships, anything in the alert banner, and the item you have
+open show whatever the zoom (as long as one of their topics is ticked, see
+below); an item you have just closed stays, as a read dot, until you next
+move the map. The choice is made again only when the map comes to rest,
+so nothing blinks in and out while you look, and after a short pan the
+circles already there keep their place.
+
+**Topics.** The "Topics" button in the News panel opens twelve tick boxes
+(all ticked at first, with All and None). They filter the list AND the map:
+an item shows when any of its topics is ticked, so "Strike" alone shows
+every strike, and "Conflict and security" covers wars and attacks. With
+none ticked the map shows no news at all, alerts included (the alert
+banner itself is not filtered). Your
+choice is remembered between starts, and the same tick boxes are in
+**Settings, News** (apart from the sources, which decide what is fetched at
+all).
+
+**Show on map.** Every item with a position has a small map-pin button
+beside its row (in the list and in the "Most serious on the map" block),
+and a "Show on map" button when you open it: the map flies
+there (to zoom 6 to 8) and marks the spot with a white ring for six
+seconds. If you are tracking a ship or plane, the map lets go of it and the
+"Center on ..." button at the bottom of the map brings it back. A plain
+click on a row only opens the item, as before.
+
+**Read and unread.** Once you have opened an item and closed it again, its
+circle stops pulsing and stays as a still, slightly paler dot, so new
+circles stand out from the ones you have read. Planitir - MAATS remembers
+this between starts (only which items, in the small file `news-read.json`
+in the data folder; nothing of the news itself is kept). If an item comes
+back worse (an orange storm turned red) it pulses again. With Windows set to
+reduce motion, an unread circle has a still ring and a read one has none.
 
 **A ship sinking** (a headline or official report of a ship that sank,
 capsized, foundered, is taking on water, listing heavily, abandoned, or

@@ -39,11 +39,13 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # robots files ask programs to stay away); every other news source starts on.
 # news_alerts: flash a banner when serious news arrives (docs/ARCHITECTURE.md, "Alerts").
 # ship_filter: which ships the map shows ({} = every ship; see "The setting ship_filter").
+# news_topics_off: the news topics the user unticked ([] = all ticked; see "News on the map:
+# what shows when, topics, read pins"). The window filters with it; the engine only keeps it.
 # chart: reserved for sea charts later; nothing reads it today and the panel
 # does not show it. ("sound" was removed on 3 December 2026: nothing read it.)
 DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_alerts": True,
-                    "ship_filter": {}}
+                    "ship_filter": {}, "news_topics_off": []}
 MAP_STYLES = ("ops", "dark", "light", "neon")
 
 # ------------------------------------------------------------- ship filter
@@ -124,13 +126,30 @@ def ship_filter_problem(value) -> str | None:
             return f"ship_filter.{key} lists an entry twice"
     return None
 
+def news_topics_problem(value) -> str | None:
+    """Why a `news_topics_off` setting cannot be accepted, or None if it can:
+    a list of the news topic ids the user unticked, each one of the fixed
+    tags (engine/news/model.py, TAGS), none twice."""
+    from .news.model import TAG_IDS     # here, not above: the news package imports this module
+    if not isinstance(value, list):
+        return "news_topics_off must be a list of news topic ids"
+    if len(value) > len(TAG_IDS):
+        return f"news_topics_off lists more than {len(TAG_IDS)} topics"
+    for entry in value:
+        if not isinstance(entry, str) or entry not in TAG_IDS:
+            return f"news_topics_off: unknown topic {str(entry)[:40]!r} (one of {', '.join(TAG_IDS)})"
+    if len(set(value)) != len(value):
+        return "news_topics_off names a topic twice"
+    return None
+
 # News (docs/ARCHITECTURE.md, "News"). The tags and their order are in
-# engine/news/model.py (TAGS); a PIN is [id, lat, lon, severity, kind, title];
-# a SINK [id, lat, lon, severity, kind, title, placement, ship_id]; an ALERT
+# engine/news/model.py (TAGS); a PIN is [id, lat, lon, severity, kind, title, tags, read];
+# a SINK [id, lat, lon, severity, kind, title, placement, ship_id, tags, read]; an ALERT
 # [id, severity, kind, title, source, published, seen, sinking, lat, lon].
 NEWS_KINDS = ("press", "alert", "chokepoint")
 NEWS_LIMIT = 300                # items in one answer of GET /api/news, and held, at most
 NEWS_PUSH_SECONDS = 5.0         # the "news" message goes out at most this often
+NEWS_READ_MOST = 50             # ids in one POST /api/news/read, at most
 
 # Markets (docs/ARCHITECTURE.md, "Markets"). The figures, their order and the
 # classes of `age` are in engine/markets/base.py (SPECS).

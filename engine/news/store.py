@@ -12,6 +12,8 @@ the counter `rev`, the pins and the filters.
     await store.stop()                    # the layer was switched off
     store.world = world                   # the ships held, for placing a sinking at its ship
     store.ships_changed()                 # the Ships layer was switched: place sinkings again now
+    store.marks = ReadMarks(path)         # which items the user has read (the one thing kept on disk)
+    store.mark_read(ids)                  # POST /api/news/read
 
 Every item taken in is marked: "fill" when it came in its source's first
 answer since that source was started, else "new", with the moment (`seen`).
@@ -25,7 +27,9 @@ place its headline names, the approximate sea area it names, or nowhere
 Nothing is fetched until start(), and every request stops with stop(). What
 is held stays in memory across stop() and start(), and so does each source's
 pacing: off and on again inside a feed's period asks nobody. While stopped,
-nothing is given out. NOTHING HERE IS EVER WRITTEN TO DISK.
+nothing is given out. NOTHING OF THE NEWS IS EVER WRITTEN TO DISK: only the
+ids of the items the user has read, with their severity and when, through
+ReadMarks ("News on the map: what shows when, topics, read pins").
 """
 
 import asyncio
@@ -40,6 +44,7 @@ from .base import NewsSource, link_allowed
 from .fetch import Fetcher
 from .model import CEILING, PINS_MAX, TAGS, NewsItem
 from .places import is_area
+from .readmarks import ReadMarks
 from .sinking import ship_names
 
 log = logging.getLogger(__name__)
@@ -186,6 +191,9 @@ class NewsStore:
         self._quick_until = float("-inf")       # look every second until then (ships_changed)
         self._names_at = float("-inf")
         self._names: dict[str, list[str]] = {}   # normalised ship name -> ids held
+        # Which items the user has read: in memory only unless the engine hands
+        # over one kept in the data folder ("News on the map").
+        self.marks = ReadMarks(None)
 
     # --------------------------------------------------------------- outside
 
@@ -205,6 +213,7 @@ class NewsStore:
             source.filled = False       # its next answer is the fill again
         self._expire(now)
         self._place_all()
+        self._prune_marks()
         self.fetcher.join(self)
         self.rev += 1                   # from nothing to what is held: a change a window can see
         self._task = asyncio.create_task(self._run())
@@ -294,13 +303,13 @@ class NewsStore:
                   and (not map_only or item.ping)
                   and (bbox is None or item.inside(bbox))]
         return {"on": True, "rev": self.rev, "total": len(held),
-                "items": [item.row() for item in chosen[:limit]],
+                "items": [item.row(self._read(item)) for item in chosen[:limit]],
                 "tags": [[tag_id, label, counts[tag_id]] for tag_id, label in TAGS],
                 "oil": self.oil()}
 
     def get(self, item_id: str) -> dict | None:
         item = self._held(item_id)
-        return item.full() if item is not None else None
+        return item.full(self._read(item)) if item is not None else None
 
     def link_of(self, item_id: str) -> str | None:
         """The page the engine may open for this item: only the address it
@@ -316,8 +325,14 @@ class NewsStore:
         if not self.running:
             return {**OFF_MESSAGE, "alerts": [], "sinkings": []}
         held = self._sorted()
-        pins = [item.pin() for item in held if item.ping and not item.sinking][:PINS_MAX]
-        sinkings = [item.sink() for item in held if item.sinking and item.lat is not None][:SINKINGS_MAX]
+        # At most PINS_MAX pins: the most severe kept first, then the newest
+        # (the window's own ranking, "News on the map", 1), so an older severe
+        # pin is never pushed out by newer milder ones; sent newest first.
+        pinned = [item for item in held if item.ping and not item.sinking]
+        kept = {id(item) for item in sorted(pinned, key=lambda item: -item.severity)[:PINS_MAX]}
+        pins = [item.pin(self._read(item)) for item in pinned if id(item) in kept]
+        sinkings = [item.sink(self._read(item)) for item in held
+                    if item.sinking and item.lat is not None][:SINKINGS_MAX]
         return {"t": "news", "rev": self.rev, "total": len(held), "pins": pins, "oil": self.oil(),
                 "alerts": [item.alert() for item in self.alerts()], "sinkings": sinkings}
 
@@ -336,6 +351,21 @@ class NewsStore:
                   and item.seen - item.published <= ALERT_STALE_SECONDS]
         chosen.sort(key=lambda item: (-item.seen, item.id))
         return chosen[:ALERTS_MAX]
+
+    def mark_read(self, ids) -> list[str]:
+        """POST /api/news/read: each id held and shown now is marked read at
+        its present severity. Answers the ids that are read now (those not
+        held are left out). A change a window can see moves `rev` on."""
+        now, read, changed = self._clock(), [], False
+        for item_id in ids:
+            item = self._held(item_id)
+            if item is None:
+                continue
+            changed = self.marks.mark(item.id, item.severity, now) or changed
+            read.append(item.id)
+        if changed:
+            self._changed()
+        return read
 
     def ships_changed(self) -> None:
         """The Ships layer was switched (or a test wants it now): place the sinkings again soon."""
@@ -358,6 +388,23 @@ class NewsStore:
                              f"trying again in {_minutes(source.next_at - now)}")
         else:
             source.state, source.detail = ("live" if source.answered is not None else "connecting"), ""
+
+    def _read(self, item: NewsItem) -> bool:
+        """Read: marked at a severity at least its own now (worse news is unread again)."""
+        return self.marks.is_read(item.id, item.severity)
+
+    def _prune_marks(self) -> None:
+        """The items gone from a source that has answered since the engine
+        started, and is switched on, are forgotten by the read marks. A mark
+        of a source that has not answered yet stays: its item may come back."""
+        answered = {source.id for source in self.sources
+                    if source.answered is not None and self._enabled(source)}
+        if not answered or not len(self.marks):
+            return
+        gone = [item_id for item_id in self.marks.ids()
+                if item_id.split(":")[1] in answered and item_id not in self._items]
+        if gone:
+            self.marks.forget(gone)
 
     def _enabled(self, source: NewsSource) -> bool:
         return source.id not in self._off
@@ -521,6 +568,7 @@ class NewsStore:
             while True:
                 now = self._clock()
                 if self._expire(now):
+                    self._prune_marks()
                     self._changed()
                 due = [source for source in self.sources
                        if self._enabled(source) and source.next_at <= now]
@@ -576,6 +624,7 @@ class NewsStore:
         if getattr(source, "oil_changed", False):
             source.oil_changed = False
             changed = True
+        self._prune_marks()
         if changed:
             self._changed()
 

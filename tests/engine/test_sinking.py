@@ -319,7 +319,7 @@ def test_the_placement_order():
     assert (at_ship.placement, at_ship.located, at_ship.place, at_ship.lat, at_ship.lon) == (
         "ship", "ship", "SILVER TESTWAVE", 45.8, -6.2)
     assert (at_ship.ship_id, at_ship.ship_name) == ("s:200000001", "SILVER TESTWAVE") and at_ship.ship_ts
-    assert at_ship.row()["placement"] == "ship" and at_ship.sink()[6:] == ["ship", "s:200000001"]
+    assert at_ship.row()["placement"] == "ship" and at_ship.sink()[6:] == ["ship", "s:200000001", ["sinking", "accident"], False]
     assert (headline.placement, headline.place, headline.located) == ("headline", "Kiel Canal", "headline")
     assert (area.placement, area.place) == ("area", "Sea off Malta (approximate area)") and is_area(area.place)
     assert (nowhere.placement, nowhere.lat, nowhere.ship_id) == ("list", None, None) and not nowhere.ping

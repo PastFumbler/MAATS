@@ -822,7 +822,10 @@ element ids), this section is right.
   is off.** What the engine already holds stays in its memory while the layer
   is off (so that off and on again within a feed's period asks nobody), but
   none of it is given out: with the layer off the routes below answer as if
-  there were nothing. Nothing of the news is ever written to disk.
+  there were nothing. Nothing of the news is ever written to disk. (AMENDED,
+  3 December 2026: only the ids of the items the user has read, with their
+  severity and when, are kept in `news-read.json`; see "News on the map:
+  what shows when, topics, read pins".)
 
 ### The item
 
@@ -837,6 +840,8 @@ news item = {"id": "n:gdacs:3f9a1c0b7d2e", "kind": "press|alert|chokepoint",
              "text": "..." | null, "credit": "...", "credit_link": "https://..." | null}
 ROW       = the same object without "text", "credit" and "credit_link"
 PIN       = [id, lat, lon, severity, kind, title]
+            (AMENDED: [id, lat, lon, severity, kind, title, tags, read]; ROW gains "read";
+             see "News on the map: what shows when, topics, read pins")
 OIL       = {"brent": 80.25, "previous": 79.9 | null, "date": "2026-11-24",
              "credit": "U.S. Energy Information Administration",
              "link": "https://www.eia.gov/dnav/pet/hist/RBRTED.htm"}
@@ -949,7 +954,9 @@ the layer (so it is 1 or more whenever the layer is on, and a window that
 saw the layer go off and on reads the list again); it is the same number
 `GET /api/news` answers; the window reads the list again only when the `rev`
 it holds differs and the News tab needs it. `pins` holds every item with
-`ping` true, newest first, at most 200; a pin's `title` is the item's title
+`ping` true, newest first, at most 200 (AMENDED, 3 December 2026: past
+200 the most severe are kept first, then the newest; see "News on the map:
+what shows when, topics, read pins", 1); a pin's `title` is the item's title
 cut to 120 characters, so that hover needs no request. The list itself never
 travels in this message. The protocol version stays 1.
 
@@ -1153,7 +1160,7 @@ price"); their credits are empty like the fake fleet's, and the "Test data"
 badge shows. The list is the twelve items below, complete at the moment the
 layer is switched on (the answer to `POST /api/layers` already has them
 behind it) and then unchanged: `rev` is 1 and stays 1 (only a change of
-`news_off` moves it on). `published` is the
+`news_off` moves it on; AMENDED: and a marking as read, `POST /api/news/read`). `published` is the
 moment the engine started minus the age given, so ages on screen are steady.
 Every press link is on `news.example.com`, `freight.example.org` or
 `aircargo.example.net`; `POST /api/open` opens such a made-up address like a
@@ -1206,7 +1213,10 @@ null only here).
   | `news:select` | news or ui | `{id, from: "map" | "list", mates?: [id, ...]} | null`: show that item in the News tab; null closes the item view. It never touches `fleet:select` or `camera:select` |
 
 - **The map** (`src/news.ts`, rules that need no page in
-  `src/newslogic.ts`). One circle per pin, drawn in the fleet's deck.gl
+  `src/newslogic.ts`). (AMENDED, 3 December 2026: further out than zoom 6
+  only the most breaking pins show, read circles stop pulsing, and "Show on
+  map" marks an item's spot; see "News on the map: what shows when, topics,
+  read pins".) One circle per pin, drawn in the fleet's deck.gl
   overlay UNDER ships, planes and cameras (so those win the pointer), at
   every zoom while the layer is on: a steady dot about 12 px across with a
   dark middle (so that it is not taken for a plane's dot) and a
@@ -1253,7 +1263,7 @@ null only here).
   | `#dock-handle` | a small button at the right edge of the map, "News" and the count (`#dock-handle-count`), shown only while the News layer is on and `#details` is hidden; it opens the panel on the News tab |
   | `#newspanel` | everything of the News tab (class `tab-news`; the existing parts are shown only with `data-tab="details"`) |
   | `#newspanel-oil` | the header line "Brent 80.25 USD a barrel, 24 Nov" with the change from `previous`; the credit as its tooltip and as a link; hidden when `oil` is null |
-  | `#newspanel-filters` | one button per tag that has items, `data-tag="<id>"`, and "All" with `data-tag=""`; one is chosen at a time (`aria-pressed`) |
+  | `#newspanel-filters` | one button per tag that has items, `data-tag="<id>"`, and "All" with `data-tag=""`; one is chosen at a time (`aria-pressed`). (AMENDED, 3 December 2026: twelve tick boxes that filter the list AND the map, all ticked at first and remembered as `news_topics_off`; see "News on the map: what shows when, topics, read pins") |
   | `#newspanel-onmap` | the switch "On the map only" (`aria-pressed`) |
   | `#newspanel-list > li.news-top` | only over the whole list (no topic chosen, "On the map only" off) and only when there is something to put in it: the block "Most serious on the map", at most five buttons `.news-top-row` with `data-top="<id>"` and `data-severity`, for the items with `ping` true and `severity` 2 or 3, the most severe first and then the newest; one line each (glyph, title, age). They are NOT rows of the list: every one of them also stands in the newest-first list below. A click chooses the item like a row does |
   | `#newspanel-list` | the list (`ul`), newest first. Each row is `li > button.news-row` with `data-news="<id>"`, `data-kind`, `data-severity` and `data-onmap="true|false"`, holding `.news-title`, then one line `.news-facts` with `.news-source` (with "also in ..." when `also` is not empty), `.news-age` and `.news-tags` (for an `alert` or a `chokepoint` the first chip says so: "Official alert", or "Official report" for an `alert` of severity 0, and "Traffic count"), and, when `ping` is true, the marker glyph `.news-pin` (a dot with its ring, in the severity's colour; rows on the map also carry that colour on their left edge) |
@@ -4634,6 +4644,9 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
 - **Alerts**: `#settings-news-alerts`, "Flash a banner when serious news
   arrives" (`news_alerts`, the same as the bell of the News tab; both
   follow the setting).
+- **Topics** (ADDED 3 December 2026): `#settings-news-topics`, the same
+  twelve tick boxes as the News tab, between the alerts and the sources;
+  see "News on the map: what shows when, topics, read pins".
 - **Sources**: `#settings-news-list`, one row per status entry of kind
   `news` (`li[data-source="<id>"]`), whether the News layer is on or off
   (the engine lists every source either way, state `off` while the layer
@@ -5341,6 +5354,297 @@ which keys are a hand move (`isHandKey`), the zoom step of a double-click
 **What it costs**: in the frame step two comparisons and one look-up of the
 selected object (to know whether the button shows); no layer, nothing drawn.
 
+## News on the map: what shows when, topics, read pins
+
+Added 3 December 2026. The owner asked, in four related requests (all
+decided on his standing "go with your recommendations"):
+
+1. "When zoomed out show the most breaking news. When the user zooms in,
+   show more pings for strikes, closures, wars, etc if the user selects them
+   in news filters. Show all pings by default."
+2. "when opening news from the sidebar add a button to locate the news on
+   map if it has a ping"
+3. "When clicking on a news ping for the first time, stop its ping once
+   closed, that way the user can easily tell new pings from read ones"
+4. Nothing changes in how the news is fetched or which sources are on.
+
+This section is the contract. Where it and "News", "Alerts" or "Sinking
+ships" disagree (the shape of a PIN and a SINK, a ROW's keys, the topic
+buttons of the News tab, "nothing of the news is ever written to disk",
+`rev` of the made-up news), this section is right; those places carry an
+AMENDED note.
+
+### Words
+
+- **Pin**: a news circle or a sinking marker on the map.
+- **Rank**: the order in which pins are chosen when not all of them can
+  show: the most severe first (3, then 2, then 1), and among the same
+  severity the newest first. Read or not does not change the rank. One
+  exception, for steadiness: when the choice is worked out again at the
+  same zoom with the same pins (after a pan), the pins drawn until then
+  come first among the same severity (see 1).
+- **Topic**: one of the twelve tags of "News" (`sinking`, `strike`,
+  `closure`, `port`, `chokepoint`, `weather`, `security` "Conflict and
+  security" (wars), `accident`, `oil`, `trade`, `air`, `other`).
+- **Read**: an item whose item view in the News tab has been opened and
+  then closed.
+
+### 1. What shows at which zoom (level of detail)
+
+Rules without a page in `src/newslogic.ts` (`rankPins`, `pinBudget`,
+`choosePins`), tested by `src/newslogic.test.ts`; the map side in
+`src/news.ts`.
+
+- **Zoom 6 and closer: every pin shows** (the circles closer than 12 px
+  still share one circle, as before). `FULL_FROM_ZOOM = 6`.
+- **Further out than zoom 6, only the most breaking.** Of the pins inside
+  the view (widened by 20 % of its width and height on each side, so that
+  a ring at the edge is not cut), in rank order, a pin is:
+  - **kept** when no kept pin lies within `PIN_SPACING_PIXELS` (44 px, a
+    little more than a moving ring's full width of 42 px) of it on screen,
+    and fewer than the budget are kept;
+  - **put with** a kept pin it lies within 12 px of (it shares that circle,
+    and is listed under "Also at this spot", exactly as before);
+  - **thinned** (not drawn) otherwise: it is too close to a higher-ranked
+    pin, or the budget is used up. Zooming in brings it back.
+- **The budget** (`pinBudget(zoom)`): 10 pins up to zoom 2 (the whole
+  world), then twice as many for every zoom level further in: 20 at zoom 3,
+  40 at zoom 4, 80 at zoom 5; everything from zoom 6. The numbers were
+  measured with a crowd of 150 made-up pins (and the 7 of the made-up
+  news) at 1366 by 768 and at 1920 by 1080, and checked again with 200
+  (see "What was measured" below).
+- **Shown whatever the zoom and the budget** (never thinned), as long as
+  one of their topics is ticked (see 2): every sinking marker; every pin
+  whose item is in the alert banner's list (`alerts` of the `news` message:
+  it arrived in the last 10 minutes and is a warning, severe, or a sinking;
+  see "Alerts"); the item open in the News tab; the item just shown with
+  "Show on map" (below); and the item just closed, until the map next
+  moves (so that it is seen turning into a still, read dot instead of
+  vanishing; after the move it takes its chance like any other). These do
+  not use up the budget and push no other pin away (an item left open must
+  not hide a severe pin beside it). Only the item open and the item shown
+  with "Show on map" are drawn even when their topics are all unticked
+  (the user asked for that very item); an alert of the banner whose topics
+  are all unticked is hidden like any other pin (it still stands in the
+  banner itself, which the topics do not touch).
+- **Steadiness after a pan.** When the choice is worked out again at the
+  same zoom (within 0.05) and the engine's pins are the same ids and
+  severities as at the last choice, the pins drawn until then rank ahead
+  of the others of the SAME severity (`choosePins(..., before)`), leaving
+  out those drawn only because they had to be (the list above). So a short
+  pan does not swap one pin for another of the same severity. A more severe
+  pin coming into the widened view still takes its place, and a pin leaving
+  it can let another one in. New pins or another zoom: ranked afresh,
+  newest first.
+- **What the engine sends.** `pins` of the `news` message holds at most
+  200 (`PINS_MAX`); when more items have a position, the engine keeps the
+  most severe first and then the newest (the same rank), and sends those
+  newest first. (AMENDED: before, it kept simply the newest 200, so an
+  older severe item could be missing from the map at every zoom.)
+- **Nothing pops in or out while the map sits still.** Which pins show is
+  worked out again only: when the map has come to rest after a move or a
+  zoom (`moveend`, then 150 ms without another move), at most once a second
+  while the map keeps moving by itself (the camera following a ship), when
+  the pins change (a `news` message), when the topics change, and when the
+  item open or the banner's list changes. Never per frame. During a zoom
+  the pins of the zoom it started at stay, and the 12 px sharing of circles
+  follows the zoom as before.
+- **For tests**: `window.__maats.news.detail()` gives `{zoom, budget,
+  inView, shown, thinned, always}` as of the last working out (`inView`:
+  pins in the widened view after the topics; `shown`: pins drawn, mates
+  included; `thinned`: pins in the widened view not drawn); `news.spots()`
+  as before gives the circles drawn, now with `read`.
+
+### 2. Topics: tick boxes for the list and the map
+
+- **The News tab.** The single-choice topic buttons of `#newspanel-filters`
+  are gone. In their place, in `.news-controls`, a button
+  `#newspanel-topics-open` (`aria-expanded`, `aria-controls=
+  "newspanel-filters"`) that says "Topics: all" or "Topics: 9 of 12" (and
+  carries `data-active="true"` when not all are ticked), and under it,
+  folded away until pressed, `#newspanel-filters` (`role="group"`,
+  `aria-label="Topics shown in the list and on the map"`): twelve tick
+  boxes, `label.news-topic > input[type=checkbox][data-tag="<id>"]` with the
+  topic's label and the number of items held that carry it (topics with no
+  items stay, greyed, so that a choice can be made before such news comes),
+  in the fixed order, then two buttons `button[data-topics="all"]` "All"
+  and `button[data-topics="none"]` "None". All are ticked at first.
+- **What a tick does.** An item shows, in the list AND on the map, when
+  ANY of its tags is ticked. So with only "Strike" ticked, a dock strike
+  also tagged `port` shows; with "Port" unticked and "Strike" ticked it
+  still shows. With nothing ticked nothing shows ("Nothing matches these
+  filters"), on the map too: no circle and no sinking marker, also none of
+  the alert banner's (only the item open and the item just shown with
+  "Show on map" stay). A pin the engine sent without tags (an older engine) always
+  passes. "On the map only" stays and works with the topics. The block
+  "Most serious on the map" shows over the list whenever "On the map only"
+  is off, from the items the topics let through (it used to show only with
+  no topic chosen).
+- **Remembered between starts**: the setting `news_topics_off`, a list of
+  the topic ids the user UNticked (default `[]`: all ticked; a topic added
+  in a later version is therefore ticked). Checked in the engine by
+  `news_topics_problem(value)` in `engine/protocol.py`, called from
+  `config.py`: a list of at most twelve strings, each one of the twelve
+  ids, none twice. `PUT /api/settings` answers 400 with the reason for
+  anything else; a value in `settings.json` that fails is ignored at start
+  (all ticked), as for every other key. The engine itself filters nothing
+  with it: the routes, the message and the alerts are as before. The
+  window saves it through `settings:set` 500 ms after the last tick (the
+  list and the map follow every tick at once), and at once on `pagehide`
+  with `api.saveSettingsOnLeave`, like `ship_filter`.
+- **The Settings panel's News tab** shows the same state, clearly apart
+  from the sources: a heading "Topics shown in the list and on the map"
+  with the line "Which kinds of news you see. Sources (below) decide what
+  is fetched at all.", then `#settings-news-topics` with the same twelve
+  tick boxes (`input[data-tag]`) and All and None, then the heading
+  "Sources" and the switches as before. A tick in either place is the same
+  setting; both follow the bus event `news:topics`.
+- **Bus event** `news:topics`: `{off: NewsTag[]}`, the topics unticked now.
+  Sent once at the start from the settings and on every change (by
+  `src/ui/newstopics.ts`, which owns the state and the saving). The map
+  side, the list and the Settings panel listen.
+
+### 3. "Show on map"
+
+- **Where.** Every item that has a position (`lat` and `lon` not null),
+  whether or not it is a circle on the map:
+  - in the list, a small button beside the row, `button.news-locate`
+    (`data-locate="<id>"`, the icon `#i-locate`, `aria-label="Show on map:
+    <title>"`, tip "Show on map"). The row itself stays the button it was
+    (`li > button.news-row`, then `button.news-locate`): nothing new is put
+    inside it. Rows without a position have no such button;
+  - in the block "Most serious on the map" over the list, the same small
+    button beside each row with a position, `button.news-top-locate`
+    (`data-locate="<id>"`, same icon, label and tip), the two in a
+    `div.news-top-line`;
+  - in the item view, `button#newsitem-locate.action` "Show on map", above
+    "Open at ...", hidden without a position.
+- **What it does** (bus event `news:locate` `{id, lat, lon}`, the map side
+  in `src/news.ts`):
+  1. While a ship or plane is followed, the camera lets go of it, exactly
+     as a drag of the map does (it stays selected: ring, trail, details),
+     and the zoom it had is kept for the way back. The button "Center on
+     <name>" of "Tracking and looking around" then shows, and brings it
+     back at that zoom.
+  2. The map flies to the item (`flyTo`, 1.5 s; a jump with
+     `prefers-reduced-motion: reduce`) at zoom 6 when it is further out,
+     at zoom 8 when it is further in, otherwise at the zoom it has.
+  3. On arrival the item's own spot is marked for 6 seconds the way a place
+     on show is: a steady white ring with a dark edge, and (not with reduced
+     motion) a white ring growing out of it and fading, four times. Then the
+     marking goes. The item is drawn whatever the level of detail (see 1),
+     so a circle is there to be found; an item that is no circle (a plain
+     fact with a position) is marked all the same.
+  4. A plain click on a row does what it did: it opens the item, and the
+     map eases to it only when it lies outside the view and nothing is
+     followed. The button is the explicit way.
+  It does not open the item view by itself (the list stays where it was);
+  from the item view the item is already open. It never changes what is
+  selected or the tab.
+- **For tests**: `window.__maats.news.marked()` gives `{id, lat, lon,
+  until}` of the marking on show, or null.
+
+### 4. Read pins stop pulsing
+
+- **When an item becomes read.** Its item view was opened (from the map,
+  the list, the "Most serious" block, the banner or "Also at this spot")
+  and then closed: Back, Esc, choosing another item, another tab brought to
+  the front, or the news side closed. Merely showing in the list, being
+  hovered, or being shown with "Show on map" does not make it read.
+- **On the map.** A circle whose items are ALL read stops pulsing: no
+  moving ring, and a still dot in its severity's colour at 75 % opacity
+  with its rim (checked to stay visible on Operations, Dark, Light and
+  Neon). A circle with ANY unread item keeps its ring. The at most 20
+  moving rings go to unread circles only. A sinking marker that is read
+  keeps its disc and glyph and loses its ring. With `prefers-reduced-motion:
+  reduce` an unread circle has its one still ring and a read one has none:
+  the difference stays without motion.
+- **In the list**, rows carry `data-read="true|false"`; the marker glyph of
+  a read row shows its dot without the ring (`.news-pin.is-read`); the
+  sinking glyph of a read sinking row is paler (opacity 0.55), as its marker
+  on the map loses its ring.
+- **Remembered between starts, by the engine** (the page talks only to
+  the engine, and every window of the PC then agrees):
+  `engine/news/readmarks.py`, `ReadMarks`, the file `news-read.json` in
+  the data folder: `{"version": 1, "read": {"<id>": [severity, at], ...}}`
+  (`at` Unix seconds of the marking). Only ids, severities and times: no
+  title, no address, no place. At most 2,000 entries (the oldest marking
+  goes first) and none older than 40 days. A file that is missing,
+  unreadable or of another shape counts as empty and is replaced at the
+  next marking; an entry that is not an id and a severity 0 to 3 is
+  dropped. Written beside and swapped in (`news-read.json.tmp`, then
+  `os.replace`); a failure to write is logged by type only and the marks
+  stay in memory (written again at the next change).
+- **Pruned when items leave.** After each answer of a source and when the
+  layer goes on, the marks of ids whose source (the part between the two
+  colons) has answered since the engine started, is switched on, and no
+  longer holds the item, are forgotten. A mark of an id from a source that
+  has not answered yet stays (the item may come back), until the 40 days.
+- **An item that comes back worse is unread again.** An item is read when
+  its mark's severity is at least its severity now. When an item is updated
+  with a higher severity (a storm upgraded from orange to red) it pulses
+  again; a lower one stays read.
+- **The wire.**
+  - `POST /api/news/read` with `{"ids": [id, ...]}` (1 to 50 different
+    ids, each matching the id pattern; `application/json` as every body):
+    marks each id that is held and shown now with its present severity.
+    Answers 200 `{"read": [ids now read]}` (ids not held are left out; with
+    the layer off the list is empty). 400 for anything else. When a mark
+    changed, `rev` grows by one and the `news` message follows within the
+    usual 5 seconds. (So the `rev` of the made-up news also moves on with
+    a marking: AMENDED.)
+  - ROW gains `"read": bool` (and so does the full item).
+  - PIN becomes `[id, lat, lon, severity, kind, title, tags, read]`, SINK
+    `[id, lat, lon, severity, kind, title, placement, ship_id, tags, read]`:
+    `tags` the item's tags (a list, in the fixed order; the window needs
+    them for the topics), `read` true or false. The protocol version stays
+    1; a window that reads only the first six (or eight) places is not
+    disturbed.
+- **In the window, at once.** The page does not wait for the engine: on
+  closing, it marks the item read in its own memory (`news:read` on the
+  bus, `{id, severity}`) and the pin stops at once; the engine's next
+  message agrees. A pin is read for the window when the engine says so or
+  when the window marked it with a severity at least the pin's.
+- **For tests**: `window.__maats.news.spots()` gives `read` per circle,
+  `window.__maats.news.moving()` counts only unread circles' rings, and
+  `window.__maats.news.stillRings()` the still rings with reduced motion.
+
+### Bus events (added to `bus.ts`)
+
+| Event | Sent by | Meaning |
+|---|---|---|
+| `news:topics` | ui (newstopics) | `{off: NewsTag[]}`: the topics unticked now |
+| `news:locate` | ui (newspanel) | `{id, lat, lon}`: "Show on map" was pressed for that item |
+| `news:read` | ui (newspanel) | `{id, severity}`: that item's view was closed: it is read |
+
+### `--source fake`: a crowd
+
+`POST /api/test/news` (fake only, see "Alerts") also takes `{"crowd": n}`
+(n 1 to 200, instead of `add`): n made-up press items with a position,
+spread over the world by a fixed rule (the same n gives the same items),
+severity 1, 2, 1, 3, 1, 2 and so on in turn, tags taken in turn from
+`strike`, `closure`, `security`, `weather`, `accident` (each with `port`
+every third item), titles "Test crowd N: made-up disruption number N",
+on `news.example.com`, ids `n:fake-press:0000000c<4 hex digits of N>`,
+published one minute apart before the request, marked `fill` (so they do
+not alert), `ping` true. Answers `{"ids": [...]}`; 409 with the layer off.
+A second crowd replaces the first. For measuring and for the tests of the
+level of detail only.
+
+### What was measured (3 December 2026)
+
+See KNOWN-ISSUES, "News on the map": the pins shown and how many rings
+would touch, at world view and at zooms 3, 4 and 5, at 1366 by 768 and
+1920 by 1080, with the made-up crowd; and the frame times with the fake
+ships, planes and the crowd on.
+
+### Who builds what
+
+| Side | Files |
+|---|---|
+| Engine | `engine/news/readmarks.py` (new), `engine/news/store.py` (marks, `read` in rows, pins and sinks, pruning), `engine/news/model.py`, `engine/news/fake.py` (the crowd), `engine/app.py` (`POST /api/news/read`, the crowd), `engine/protocol.py` and `engine/config.py` (`news_topics_off`); tests `tests/engine/test_news_read.py` (new) and the news tests that compare pins |
+| Window | `src/newslogic.ts` (ranking, budget, choosing, topics, read) and its test, `src/news.ts`, `src/ui/newstopics.ts` (new), `src/ui/newspanel.ts`, `src/ui/settings.ts`, `src/fleet.ts` (`letGo` keeping the zoom), `src/main.ts`, `src/net.ts`, `src/api.ts`, `src/bus.ts`, `src/protocol.ts`, `index.html`, `styles.css`; tests `tests/window/newsmap.test.mjs` (new; screenshots to `tests/artifacts/newsmap/`, in a scratch data folder of its own) |
+
 ## Keys
 
 `<data folder>/keys.json` is written by the user, by hand, and only read:
@@ -5593,6 +5897,12 @@ interface says that no map is installed.
   cameras in view. It measures the frame times with the ticker moving,
   standing still and off, and prints them. Its screenshots go to
   `tests/artifacts/markets/`.
+  `newsmap.test.mjs` runs against the engine's own made-up news and its
+  made-up crowd of pins (`POST /api/test/news {"crowd": n}`), in a scratch
+  data folder of its own (a copy of the test map pack, deleted afterwards):
+  the level of detail, the topics, "Show on map" while tracking, read pins
+  on all four map styles and with reduced motion, and the frame times.
+  Nothing is staged in it. Its screenshots go to `tests/artifacts/newsmap/`.
   `settings.test.mjs` runs against the engine's own Settings routes (keys,
   storage, the place-list job) with made-up keys only, in a scratch data
   folder of its own (a copy of the test map pack, deleted afterwards, so

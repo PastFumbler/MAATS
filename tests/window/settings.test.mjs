@@ -141,7 +141,8 @@ async function keySaid(name, complaint) {
 async function noKeyAnywhere() {
   const seen = await page.evaluate(() => ({
     html: document.documentElement.outerHTML,
-    values: [...document.querySelectorAll("input")].map((input) => input.value),
+    // (Text boxes only: a tick box, such as a news topic's, holds the word "on" whatever is ticked.)
+    values: [...document.querySelectorAll("input:not([type=checkbox])")].map((input) => input.value),
     stored: JSON.stringify({ ...sessionStorage, ...localStorage }),
   }));
   for (const key of MADE_UP) {

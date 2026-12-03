@@ -15,6 +15,7 @@ import { initMapBar } from "./mapbar";
 import { initMarketChart } from "./marketchart";
 import { initNewsPanel } from "./newspanel";
 import { initNewsTabs } from "./newstabs";
+import { initNewsTopics } from "./newstopics";
 import { initRibbon } from "./ribbon";
 import { initSearch } from "./search";
 import { initSettings } from "./settings";
@@ -42,6 +43,8 @@ export function initUi(): void {
   initDetails();
   initCameraPanel();
   initCenterButton();
+  // The topics before the panels that show them: they start from the settings.
+  initNewsTopics();
   initNewsPanel();
   // After the tabs: the banner asks them whether the News tab is in front.
   initAlerts();

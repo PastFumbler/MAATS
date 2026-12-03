@@ -70,6 +70,8 @@ export const api = {
   getNewsItem: (id: string) => call<NewsItem>("GET", `/api/news/${encodeURIComponent(id)}`),
   /** Asks the engine to open a news item's page in the PC's browser. Only the id is sent: the window holds no address. */
   openNews: (id: string) => call<void>("POST", "/api/open", { news: id }),
+  /** Tells the engine these items were read (their view was opened and closed). Answers the ids it marked. */
+  markNewsRead: (ids: string[]) => call<{ read: string[] }>("POST", "/api/news/read", { ids }),
   /**
    * The market figures the engine holds. The engine sends them by itself whenever
    * they change; this is for a window that missed the message. Untrusted: check with cleanFigures.

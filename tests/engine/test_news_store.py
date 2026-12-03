@@ -516,6 +516,25 @@ async def test_the_message_carries_the_pins_and_never_the_list(bench):
     assert [pin[5].split()[1] for pin in message["pins"][:3]] == ["0", "1", "2"]
 
 
+async def test_past_the_pin_limit_the_most_severe_are_kept_before_the_newest(bench):
+    # "News on the map", 1: more pins than PINS_MAX: the oldest are severe and must still reach the map.
+    alerts = Scripted("alerts", "Test alerts", "alert")
+    count = PINS_MAX + 20
+    alerts.answers = [[alert(n, alerts, severity=3 if n >= count - 3 else 1, lat=n * 0.2)
+                       for n in range(count)]]
+    b = bench(alerts)
+    await b.store.start()
+    await b.settle()
+    pins = b.store.message()["pins"]
+    assert len(pins) == PINS_MAX
+    numbers = [int(pin[5].split()[-1]) for pin in pins]
+    # The three oldest (severity 3) are there, the 23 oldest of the mild ones are not...
+    assert {count - 3, count - 2, count - 1} <= set(numbers)
+    assert all(n not in numbers for n in range(PINS_MAX - 3, count - 3))
+    # ... and the pins still come newest first.
+    assert numbers == sorted(numbers)
+
+
 async def test_rev_grows_only_when_a_window_could_see_a_difference(bench):
     feed = Scripted()
     feed.answers = [[story(1)], [story(1)], None, [story(1), story(2)]]

@@ -322,7 +322,7 @@ async def test_a_sinking_at_a_made_up_ship(start):
     d1 = await (await client.get("/api/news/n:fake-press:0000000000d1")).json()
     assert (d1["placement"], d1["lat"], d1["lon"]) == ("ship", 45.8, -6.2)
     message = client.engine.news.message()
-    assert message["sinkings"][0][6:] == ["ship", item["ship_id"]] or message["sinkings"][1][6:] == [
+    assert message["sinkings"][0][6:8] == ["ship", item["ship_id"]] or message["sinkings"][1][6:8] == [
         "ship", "s:200000001"]
 
 
@@ -337,7 +337,7 @@ async def test_turning_ships_on_after_news_moves_the_item_and_rev(start):
     d1 = next(sink for sink in message["sinkings"] if sink[0].endswith("d1"))
     assert d1 == ["n:fake-press:0000000000d1", 45.8, -6.2, 2, "press",
                   "Crew abandon ship as 'Silver Testwave' takes on water in the Bay of Biscay", "ship",
-                  "s:200000001"]
+                  "s:200000001", ["sinking", "accident"], False]
     await ws.close()
 
 

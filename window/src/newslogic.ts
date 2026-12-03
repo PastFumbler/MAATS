@@ -164,6 +164,7 @@ export function cleanRow(raw: unknown): NewsRow | null {
     ship_id: onShip && isShipId(row.ship_id) ? row.ship_id : null,
     ship_name: onShip ? line(row.ship_name, 120) || null : null,
     ship_ts: onShip ? numberOrNull(row.ship_ts) : null,
+    read: row.read === true,
   };
 }
 
@@ -200,6 +201,11 @@ export function cleanItem(raw: unknown): NewsItem | null {
   };
 }
 
+/** A pin's tags, known ones only, in the fixed order; empty when none were sent (then it passes every topic). */
+function tagsOf(raw: unknown): NewsTag[] {
+  return Array.isArray(raw) ? NEWS_TAGS.filter((tag) => raw.includes(tag)) : [];
+}
+
 /** The circles of a "news" message, cleaned. */
 export function cleanPins(raw: unknown): NewsPin[] {
   if (!Array.isArray(raw)) return [];
@@ -213,7 +219,7 @@ export function cleanPins(raw: unknown): NewsPin[] {
     if (!at || !KINDS.includes(one[4] as string)) continue;
     seen.add(one[0]);
     pins.push([one[0], at[0], at[1], (severity || 1) as 1 | 2 | 3, one[4] as NewsKind,
-      line(one[5], PIN_TITLE_AT_MOST) || "News"]);
+      line(one[5], PIN_TITLE_AT_MOST) || "News", tagsOf(one[6]), one[7] === true]);
   }
   return pins;
 }
@@ -258,7 +264,7 @@ export function cleanSinkings(raw: unknown): NewsSink[] {
       ? one[6] as NewsPlacement : "headline";
     sinks.push([one[0], at[0], at[1], (severityOf(one[3]) || 2) as 1 | 2 | 3,
       KINDS.includes(one[4] as string) ? one[4] as NewsKind : "press", line(one[5], PIN_TITLE_AT_MOST) || "Sinking ship",
-      placement, placement === "ship" && isShipId(one[7]) ? one[7] : null]);
+      placement, placement === "ship" && isShipId(one[7]) ? one[7] : null, tagsOf(one[8]), one[9] === true]);
   }
   return sinks;
 }
@@ -292,9 +298,40 @@ export function countTags(rows: readonly NewsRow[]): NewsList["tags"] {
   return NEWS_TAGS.map((tag) => [tag, TAG_LABELS[tag], rows.filter((row) => row.tags.includes(tag)).length]);
 }
 
-/** The rows the list shows: of one topic (or "" for all), and only those on the map if asked. */
-export function filterRows(rows: readonly NewsRow[], tag: NewsTag | "", onMapOnly: boolean): NewsRow[] {
-  return rows.filter((row) => (tag === "" || row.tags.includes(tag)) && (!onMapOnly || row.ping));
+/**
+ * The rows the list shows: those of a ticked topic (`off`: the topics
+ * unticked), and only those on the map if asked.
+ */
+export function filterRows(rows: readonly NewsRow[], off: readonly NewsTag[], onMapOnly: boolean): NewsRow[] {
+  return rows.filter((row) => passesTopics(row.tags, off) && (!onMapOnly || row.ping));
+}
+
+// ---------------------------------------------------------------- topics ("News on the map")
+
+/**
+ * An item shows when ANY of its tags is ticked (`off`: the topics unticked).
+ * No tags known (a pin of an older engine): it always shows.
+ */
+export function passesTopics(tags: readonly NewsTag[] | undefined, off: readonly NewsTag[]): boolean {
+  if (!tags || tags.length === 0 || off.length === 0) return true;
+  return tags.some((tag) => !off.includes(tag));
+}
+
+/** The setting `news_topics_off` as the window uses it: known topics only, each once, in the fixed order. */
+export function cleanTopicsOff(raw: unknown): NewsTag[] {
+  return Array.isArray(raw) ? NEWS_TAGS.filter((tag) => raw.includes(tag)) : [];
+}
+
+/** One topic ticked (on) or unticked: the new list of those unticked, in the fixed order. */
+export function switchTopic(off: readonly NewsTag[], tag: NewsTag, on: boolean): NewsTag[] {
+  return NEWS_TAGS.filter((one) => (one === tag ? !on : off.includes(one)));
+}
+
+/** What the button over the tick boxes says: "Topics: all", "Topics: 9 of 12", "Topics: none". */
+export function topicsWords(off: readonly NewsTag[]): string {
+  const ticked = NEWS_TAGS.length - cleanTopicsOff(off).length;
+  if (ticked === NEWS_TAGS.length) return "Topics: all";
+  return ticked === 0 ? "Topics: none" : `Topics: ${ticked} of ${NEWS_TAGS.length}`;
 }
 
 /** How many rows the "most serious" block above the list holds at most. */
@@ -352,6 +389,8 @@ export interface NewsSpot {
   severity: 1 | 2 | 3;
   kind: NewsKind;
   title: string;
+  /** Every item of the spot has been read: the circle stops pulsing ("News on the map"). */
+  read: boolean;
 }
 
 /** The map's own measure: the world is 512 pixels wide at zoom 0 and doubles with every level. */
@@ -371,7 +410,8 @@ function worldPixels(lat: number, lon: number, zoom: number): [number, number] {
  * given most severe first, then newest: that is the order in which they are
  * chosen to carry a moving ring, and the reverse of the order they are drawn in.
  */
-export function spotsOfPins(pins: readonly NewsPin[], zoom: number, radius = SPOT_RADIUS_PIXELS): NewsSpot[] {
+export function spotsOfPins(pins: readonly NewsPin[], zoom: number, radius = SPOT_RADIUS_PIXELS,
+  isRead: (pin: NewsPin) => boolean = (pin) => pin[7] === true): NewsSpot[] {
   const size = WORLD_PIXELS * 2 ** zoom;
   // A stable sort: among equals the newest (the earliest in the list) stays first.
   const ranked = [...pins].sort((a, b) => b[3] - a[3]);
@@ -383,15 +423,138 @@ export function spotsOfPins(pins: readonly NewsPin[], zoom: number, radius = SPO
       const across = Math.abs(spot.x - x);
       return Math.hypot(Math.min(across, size - across), spot.y - y) <= radius;
     });
-    if (near) near.ids.push(pin[0]);
-    else spots.push({ id: pin[0], ids: [pin[0]], lat: pin[1], lon: pin[2], severity: pin[3], kind: pin[4], title: pin[5], x, y });
+    const read = isRead(pin);
+    if (near) {
+      near.ids.push(pin[0]);
+      near.read &&= read;
+    } else {
+      spots.push({ id: pin[0], ids: [pin[0]], lat: pin[1], lon: pin[2], severity: pin[3], kind: pin[4], title: pin[5], read, x, y });
+    }
   }
   return spots.map(({ x: _x, y: _y, ...spot }) => spot);
 }
 
 /** What says two lists of spots are the same circles (so that nothing need be drawn anew). */
 export function spotsKey(spots: readonly NewsSpot[]): string {
-  return spots.map((spot) => `${spot.ids.join("+")}@${spot.lat},${spot.lon}/${spot.severity}`).join("|");
+  return spots.map((spot) => `${spot.ids.join("+")}@${spot.lat},${spot.lon}/${spot.severity}${spot.read ? "r" : ""}`).join("|");
+}
+
+// ---------------------------------------------------------------- what shows at which zoom ("News on the map")
+
+/** From this zoom on every pin shows (circles closer than 12 px still share one). */
+export const FULL_FROM_ZOOM = 6;
+/** Further out, a pin closer than this to a pin already kept is thinned: a moving ring is 42 px across. */
+export const PIN_SPACING_PIXELS = 44;
+/** The view is widened by this share of its width and height on each side, so that a ring at the edge is not cut. */
+export const VIEW_MARGIN = 0.2;
+/** Pins kept up to zoom 2 (the whole world in view); twice as many for every zoom level further in. */
+export const BUDGET_AT_WORLD = 10;
+
+/** How many pins may be kept at a zoom: 10 up to zoom 2, 20 at 3, 40 at 4, 80 at 5; every one from zoom 6. */
+export function pinBudget(zoom: number): number {
+  if (zoom >= FULL_FROM_ZOOM) return Infinity;
+  return Math.round(BUDGET_AT_WORLD * 2 ** Math.max(0, zoom - 2));
+}
+
+/**
+ * The rank in which pins are kept when not all can show: the most severe
+ * first, and among the same severity the newest first. `pins` come newest
+ * first, as the engine sends them; the sort keeps that order among equals.
+ * Among the same severity, the ids in `before` (the pins drawn until now)
+ * come first, so that a short pan does not swap one pin for another of the
+ * same severity.
+ */
+export function rankPins<P extends NewsPin>(pins: readonly P[], before: ReadonlySet<string> = new Set()): P[] {
+  const held = (pin: P): number => (before.has(pin[0]) ? 1 : 0);
+  return [...pins].sort((a, b) => b[3] - a[3] || held(b) - held(a));
+}
+
+type Box = [west: number, south: number, east: number, north: number];
+
+/** The view widened by VIEW_MARGIN on each side; the whole width of the world when that is more than it. */
+export function widenView(view: Box, margin = VIEW_MARGIN): Box {
+  const [west, south, east, north] = view;
+  const height = north - south;
+  const lowest = Math.max(-90, south - height * margin), highest = Math.min(90, north + height * margin);
+  const width = west <= east ? east - west : east + 360 - west;
+  const wider = width * (1 + 2 * margin);
+  if (width >= 360 || wider >= 360) return [-180, lowest, 180, highest];
+  const wrap = (lon: number): number => ((((lon + 180) % 360) + 360) % 360) - 180;
+  return [wrap(west - width * margin), lowest, wrap(east + width * margin), highest];
+}
+
+function inside(lat: number, lon: number, box: Box): boolean {
+  if (lat < box[1] || lat > box[3]) return false;
+  if (box[2] - box[0] >= 360) return true;
+  return box[0] <= box[2] ? lon >= box[0] && lon <= box[2] : lon >= box[0] || lon <= box[2];
+}
+
+export interface PinChoice<P extends NewsPin> {
+  /** The pins to draw, in the order they were given (newest first): those kept, their mates, and the ones always shown. */
+  shown: P[];
+  /** Pins in the widened view. */
+  inView: number;
+  /** Pins in the widened view that are not drawn. */
+  thinned: number;
+  budget: number;
+}
+
+/**
+ * Which pins show at a zoom ("News on the map", 1). From FULL_FROM_ZOOM every
+ * one. Further out, of the pins in the widened view, in rank order: a pin
+ * within `radius` pixels of one kept shares its circle; one within `spacing`
+ * of one kept, or once `budget` are kept, is thinned; any other is kept. The
+ * ids in `always` are drawn whatever the zoom (an alert of the banner, the
+ * item open, the item just shown): they use up no budget and push no other
+ * pin away (an item left open must not hide a severe pin beside it). The
+ * ids in `before` (the pins drawn until now) rank ahead of others of the same
+ * severity (see rankPins).
+ */
+export function choosePins<P extends NewsPin>(pins: readonly P[], zoom: number, view: Box,
+  always: ReadonlySet<string> = new Set(), radius = SPOT_RADIUS_PIXELS, spacing = PIN_SPACING_PIXELS,
+  before: ReadonlySet<string> = new Set()): PinChoice<P> {
+  const budget = pinBudget(zoom);
+  const box = widenView(view);
+  const inView = pins.filter((pin) => inside(pin[1], pin[2], box)).length;
+  if (budget === Infinity) return { shown: [...pins], inView, thinned: 0, budget };
+  const size = WORLD_PIXELS * 2 ** zoom;
+  const placed: [number, number][] = [];
+  const keep = new Set<string>();
+  const nearest = (x: number, y: number): number => {
+    let best = Infinity;
+    for (const [px, py] of placed) {
+      // Across the 180 degree line two places may be neighbours too.
+      const across = Math.abs(px - x);
+      best = Math.min(best, Math.hypot(Math.min(across, size - across), py - y));
+    }
+    return best;
+  };
+  for (const pin of pins) if (always.has(pin[0])) keep.add(pin[0]);
+  let kept = 0, thinned = 0;
+  for (const pin of rankPins(pins, before)) {
+    if (keep.has(pin[0]) || !inside(pin[1], pin[2], box)) continue;
+    const [x, y] = worldPixels(pin[1], pin[2], zoom);
+    const gap = nearest(x, y);
+    if (gap <= radius) keep.add(pin[0]);
+    else if (gap < spacing || kept >= budget) thinned++;
+    else {
+      keep.add(pin[0]);
+      placed.push([x, y]);
+      kept++;
+    }
+  }
+  return { shown: pins.filter((pin) => keep.has(pin[0])), inView, thinned, budget };
+}
+
+/**
+ * Whether a pin counts as read: the engine says so, or this window marked it
+ * read (`marked`: id -> the severity it had then) at a severity at least its own.
+ */
+export function pinIsRead(id: string, severity: number, engineSays: boolean | undefined,
+  marked: ReadonlyMap<string, number>): boolean {
+  if (engineSays === true) return true;
+  const at = marked.get(id);
+  return at !== undefined && at >= severity;
 }
 
 /** One ring is born, grows and fades in this long. */
@@ -427,6 +590,8 @@ export interface SinkSpot {
   title: string;
   placement: NewsPlacement;
   ship_id: string | null;
+  /** Every item of the marker has been read: it loses its ring. */
+  read: boolean;
 }
 
 /**
@@ -434,7 +599,8 @@ export interface SinkSpot {
  * share one, the newest on top (sinkings come newest first). Never merged with
  * the news circles. Given newest first; drawn in the reverse order.
  */
-export function sinkSpotsOf(sinks: readonly NewsSink[], zoom: number, radius = SPOT_RADIUS_PIXELS): SinkSpot[] {
+export function sinkSpotsOf(sinks: readonly NewsSink[], zoom: number, radius = SPOT_RADIUS_PIXELS,
+  isRead: (sink: NewsSink) => boolean = (sink) => sink[9] === true): SinkSpot[] {
   const size = WORLD_PIXELS * 2 ** zoom;
   const spots: (SinkSpot & { x: number; y: number })[] = [];
   for (const sink of sinks) {
@@ -443,11 +609,14 @@ export function sinkSpotsOf(sinks: readonly NewsSink[], zoom: number, radius = S
       const across = Math.abs(spot.x - x);
       return Math.hypot(Math.min(across, size - across), spot.y - y) <= radius;
     });
-    if (near) near.ids.push(sink[0]);
-    else {
+    const read = isRead(sink);
+    if (near) {
+      near.ids.push(sink[0]);
+      near.read &&= read;
+    } else {
       spots.push({
         id: sink[0], ids: [sink[0]], lat: sink[1], lon: sink[2], severity: sink[3], kind: sink[4], title: sink[5],
-        placement: sink[6], ship_id: sink[7], x, y,
+        placement: sink[6], ship_id: sink[7], read, x, y,
       });
     }
   }
@@ -456,7 +625,7 @@ export function sinkSpotsOf(sinks: readonly NewsSink[], zoom: number, radius = S
 
 /** What says two lists of sinking spots are the same markers. */
 export function sinkKey(spots: readonly SinkSpot[]): string {
-  return spots.map((spot) => `${spot.ids.join("+")}@${spot.lat},${spot.lon}/${spot.placement}`).join("|");
+  return spots.map((spot) => `${spot.ids.join("+")}@${spot.lat},${spot.lon}/${spot.placement}${spot.read ? "r" : ""}`).join("|");
 }
 
 /** Where a sinking ring is at a moment: the same shape of motion as a circle's, over its own longer period. */

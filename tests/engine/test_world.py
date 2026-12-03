@@ -129,7 +129,7 @@ def test_settings_survive_a_damaged_file(home):
     settings = Settings(path)
     assert settings.values == {"map_style": "light", "chart": "none", "units": "metric",
                                "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"],
-                               "news_alerts": True, "ship_filter": {}}
+                               "news_alerts": True, "ship_filter": {}, "news_topics_off": []}
     with pytest.raises(ValueError):
         settings.merge({"map_style": "dark", "extra": 1})
     assert settings.values["map_style"] == "light"

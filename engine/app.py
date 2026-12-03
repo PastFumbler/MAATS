@@ -40,8 +40,9 @@ from .markets import RANGES as MARKET_RANGES, make_markets
 from .markets.base import BY_ID as MARKET_FIGURES
 from .markets.fake import TEST_MODES as MARKET_TEST_MODES
 from .news import make_news
-from .news.fake import TEST_KINDS as NEWS_TEST_KINDS
+from .news.fake import CROWD_MOST as NEWS_CROWD_MOST, TEST_KINDS as NEWS_TEST_KINDS
 from .news.model import ID_PATTERN as NEWS_ID, TAG_IDS as NEWS_TAGS
+from .news.readmarks import ReadMarks
 from .packs import file_response, list_packs
 from .photos import NOT_FOUND, make_photos
 from .placedb import none_state as no_places, open_places
@@ -49,7 +50,7 @@ from .placejob import PlaceJobs
 from .policy import page_policy
 from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_KIND, I_LAT, I_LON, I_NAME, I_SPEED,
                        I_TS, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
-                       PROTOCOL_VERSION, ship_types)
+                       NEWS_READ_MOST, PROTOCOL_VERSION, ship_types)
 from .search import LIMIT_DEFAULT, LIMIT_MAX, Q_MAX, Search
 from .sources import make_sources
 from .sources.openwaters import OpenWaters
@@ -180,6 +181,8 @@ class Engine:
         self.news = make_news(source, switched_off=self.settings.values["news_off"])
         self.news.on_change = self._news_changed
         self.news.world = self.world                 # a sinking ship's news is placed at the ship
+        # Which items the user has read: only their ids, kept between starts ("News on the map").
+        self.news.marks = ReadMarks(home / "news-read.json")
         self.source_choice = source
         self._news_sent = 0.0                        # when the "news" message last went out
         self._news_waiting = False                   # one is due as soon as the 5 seconds are over
@@ -234,6 +237,7 @@ class Engine:
             web.get("/api/weather", self._get_weather),
             web.get("/api/news", self._get_news),
             web.get("/api/news/{id}", self._get_news_item),
+            web.post("/api/news/read", self._post_news_read),
             web.get("/api/markets", self._get_markets),
             web.get("/api/markets/history/{id}", self._get_market_history),
             web.get("/api/search", self._get_search),
@@ -1172,9 +1176,28 @@ class Engine:
             return web.json_response({"error": "the browser could not be opened"}, status=500)
         return web.Response(status=204)
 
-    async def _post_test_news(self, request: web.Request) -> web.Response:
-        """--source fake only: made-up items that arrive now ("Alerts")."""
+    async def _post_news_read(self, request: web.Request) -> web.Response:
+        """Marks items read (their item view was opened and closed): their
+        circles stop pulsing (docs/ARCHITECTURE.md, "News on the map")."""
         body = await self._json_object(request)
+        ids = body.get("ids")
+        if (set(body) != {"ids"} or not isinstance(ids, list) or not 1 <= len(ids) <= NEWS_READ_MOST
+                or not all(isinstance(one, str) and NEWS_ID.match(one) for one in ids)
+                or len(set(ids)) != len(ids)):
+            return self._reply({"error": f'wanted: {{"ids": [1 to {NEWS_READ_MOST} different news ids]}}'}, 400)
+        return self._reply({"read": self.news.mark_read(ids)})
+
+    async def _post_test_news(self, request: web.Request) -> web.Response:
+        """--source fake only: made-up items that arrive now ("Alerts"), or a
+        crowd of made-up pins ("News on the map")."""
+        body = await self._json_object(request)
+        crowd = body.get("crowd")
+        if set(body) == {"crowd"}:
+            if isinstance(crowd, bool) or not isinstance(crowd, int) or not 1 <= crowd <= NEWS_CROWD_MOST:
+                return web.json_response({"error": f'wanted: {{"crowd": 1 to {NEWS_CROWD_MOST}}}'}, status=400)
+            if not self.layers["news"]:
+                return web.json_response({"error": "the News layer is off"}, status=409)
+            return self._reply({"ids": self.news.add_crowd(crowd)})
         kinds = body.get("add")
         if (set(body) != {"add"} or not isinstance(kinds, list) or not 1 <= len(kinds) <= 5
                 or not all(isinstance(kind, str) and kind in NEWS_TEST_KINDS for kind in kinds)):

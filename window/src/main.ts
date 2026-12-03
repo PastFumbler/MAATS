@@ -36,7 +36,8 @@ const { map, ready, stateTried } = startMap();
 const fleet = new Fleet(map);
 // The news circles and the cameras are drawn in the fleet's overlay, underneath
 // it: the circles lowest, so that a camera, a ship or a plane wins the pointer.
-const news = new News(map, () => fleet.following);
+// ("Show on map" lets go of what the camera follows: the news is lent the fleet.)
+const news = new News(map, fleet);
 fleet.addUnderlay(news);
 const cameras = new Cameras(map);
 fleet.addUnderlay(cameras);

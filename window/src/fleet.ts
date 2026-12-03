@@ -337,9 +337,12 @@ export class Fleet implements FleetSink {
   /**
    * The camera stops following the selected object, which stays selected
    * (its ring, trail and details stay), exactly as a drag of the map does.
-   * For places.ts, which flies the map to a place.
+   * For places.ts, which flies the map to a place, and for news.ts ("Show on
+   * map"). `keepZoom`: the zoom the map has now is the one "Center on" goes
+   * back to, as after a drag.
    */
-  letGo(): void {
+  letGo(keepZoom = false): void {
+    if (keepZoom && this.selection.following) this.backZoom = this.map.getZoom();
     this.stopFollowing();
   }
 

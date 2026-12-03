@@ -137,6 +137,11 @@ export interface Settings {
   news_alerts?: boolean;
   /** Which ships the map shows (docs/ARCHITECTURE.md, "Ship filters"). Default {}: every ship. Untrusted: cleanFilter. */
   ship_filter?: ShipFilter;
+  /**
+   * The news topics the user unticked (docs/ARCHITECTURE.md, "News on the map"). Default []:
+   * every topic ticked. The window filters the list and the map with it. Untrusted: cleanTopicsOff.
+   */
+  news_topics_off?: NewsTag[];
 }
 
 /**
@@ -278,6 +283,8 @@ export interface NewsRow {
   placement: NewsPlacement | null;
   /** Only with placement "ship": the ship (`s:` and nine digits), its name, and when its position was true. */
   ship_id: string | null; ship_name: string | null; ship_ts: number | null;
+  /** The user has read it: its item view was opened and closed ("News on the map"). False when the engine does not say. */
+  read: boolean;
 }
 
 /** Answer of GET /api/news/<id>. `text` is always null for a press story. */
@@ -285,8 +292,13 @@ export interface NewsItem extends NewsRow {
   text: string | null; credit: string; credit_link: string | null;
 }
 
-/** One circle on the map. */
-export type NewsPin = [id: string, lat: number, lon: number, severity: 1 | 2 | 3, kind: NewsKind, title: string];
+/**
+ * One circle on the map. `tags` and `read` ("News on the map") are always
+ * there once cleanPins has checked a pin; an older engine leaves them out.
+ * Empty `tags`: not known, and the pin passes every topic.
+ */
+export type NewsPin = [id: string, lat: number, lon: number, severity: 1 | 2 | 3, kind: NewsKind, title: string,
+  tags?: NewsTag[], read?: boolean];
 
 /** The daily Brent price. `link` may be null only for the engine's made-up price. */
 export interface Oil { brent: number; previous: number | null; date: string; credit: string; link: string | null; }
@@ -306,7 +318,7 @@ export type NewsAlert = [id: string, severity: 0 | 1 | 2 | 3, kind: NewsKind, ti
 
 /** One sinking marker on the map ("Sinking ships"). `ship_id` only with placement "ship". */
 export type NewsSink = [id: string, lat: number, lon: number, severity: 1 | 2 | 3, kind: NewsKind, title: string,
-  placement: NewsPlacement, ship_id: string | null];
+  placement: NewsPlacement, ship_id: string | null, tags?: NewsTag[], read?: boolean];
 
 /** The body of the "news" message: what changed is read from the routes, never sent whole. */
 export interface NewsBrief {
