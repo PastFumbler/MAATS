@@ -101,6 +101,9 @@ window/                 the page shown in the window
   src/placelogic.ts     the plain rules of a ship's destination (checking it, its words, the
                         line's words, whether ship and place fit), tested without a browser
   src/places.ts         the shared map action "place:show": flight, ping, name and dashed line
+  src/glyphs.ts         how the letters of every outlined map label are drawn, and words as one
+                        picture (see "Rendering rules", "Letters on the map"); src/glyphlogic.ts
+                        its plain rules, tested without a browser
   src/filterlogic.ts    the plain rules of the ship filter (checking it, judging a ship, the
                         rows, counts and words of the panel), tested without a browser
   src/wxmaps.ts         the weather maps' colour layer in the map's style (see "Weather maps");
@@ -4485,11 +4488,23 @@ PLACE = {"id": "g:9000001", "kind": "country|town|port|airport|sea", "what": "Ci
   (it stays selected: ring, trail, details) and the zoom it had is kept for
   the way back (`letGo(true)`); the "Center on <name>" button shows and
   brings it back. The map flies to `bbox` (fit) or to the point at `zoom`,
-  then pings and labels the place as for a destination. The dot and the
-  label stay until something else puts them away: another place, a change
-  of selection, a `search:go`, or the Center button (`fleet:center`, new
+  then pings and labels the place as for a destination. CHANGED (4
+  December 2026, the owner: "after searching for djibouti, the ping on the
+  map wont go away"): after the 6 s of the ping the dot and the label stay
+  20 s more (`PLACE_STAY_MS`), then fade out over 1.5 s (`PLACE_FADE_MS`;
+  with reduced motion no fade, they just go) and the map side puts the
+  place away itself (`place:show` null, nothing flies back). Before that,
+  something else puts them away at once: another place, a change of
+  selection, a `search:go`, opening the search box for a new search
+  (`ui/search.ts`), a click on the map (MapLibre's `click`, never a drag),
+  `news:locate`, a race or a camera chosen (non-null `race:select`,
+  `camera:select`), or the Center button (`fleet:center`, new
   here: a place without `from` is put away quietly, nothing flies back
-  because the button's own flight goes back). With nothing tracked there is
+  because the button's own flight goes back). A ship's destination (a
+  `place:show` WITH `from`) keeps its own rule ("Places and ship
+  destinations"): it is not timed and none of these new things put it
+  away. `shown()` also gives `opacity` (1, falling to 0 in the fade) and
+  `drawn` ("letters" or "picture", see "Letters on the map"). With nothing tracked there is
   no Center button: Esc then puts the place away (REVIEWED, added by the
   fixer: nothing could), the map staying where it is. In the Esc order
   (`ui/shortcuts.ts`) this step comes right after the Center button and
@@ -5569,7 +5584,9 @@ What the map side (`src/places.ts`, new) does with a non-null `place:show`:
    pulses, as wide, grow out of it to 38 px.)
 4. **Labels** the place: `label` (with "probably" when `sure` is false) in
    white with a dark halo beside it. After the ping a small steady white dot
-   with a dark edge and the label stay until the place is put away.
+   with a dark edge and the label stay until the place is put away. (CHANGED
+   4 December 2026: a place WITHOUT `from` fades out 20 s after its ping and
+   goes by itself; see "Place search", "The map side".)
 5. **Draws the line**, only with `from` and while the ship is in the
    picture: a dashed white line (about 70 % opaque, 1.5 px) from the ship's
    drawn position (followed each frame) to the place, along the great
@@ -8994,6 +9011,40 @@ interface says that no map is installed.
 
 - Ships and planes are deck.gl layers over MapLibre (`MapLibreOverlay`), fed
   from typed arrays. Never a MapLibre GeoJSON source for the fleet.
+- **Letters on the map** (added 4 December 2026). Every outlined (SDF)
+  deck.gl TextLayer spreads `SDF_TEXT` of `src/glyphs.ts` into its props:
+  the font and deck.gl's `_getFontRenderer`, a renderer of our own. deck.gl
+  keeps ONE picture of letters ("font atlas") per font, weight and
+  settings, shared by every TextLayer that has them (the ships' names, the
+  warm-up label and the place on show share one), so every such layer must
+  draw letters the same way. Why: deck.gl 9.4.2 sets aside room for a letter
+  by its own measure while @mapbox/tiny-sdf 2.3.0, which draws it, crops
+  the drawing to the ink; a letter whose ink starts left of the pen ("j")
+  spilled into the next letter's room and was drawn over ("Djibouti" read
+  "D", a mark and the stem of a "k"; so did "y" and "z", "0" and "/"), and
+  every letter lost the gap before its ink. The renderer draws each letter
+  once with tiny-sdf and measures it from that very drawing
+  (`glyphRoom` in `src/glyphlogic.ts`): the room is the drawing, a letter
+  whose ink starts right of the pen gets that gap as empty columns, and one
+  whose ink starts left of the pen stands at the pen and moves the pen on
+  by as much more (its tail no longer tucks under the letter before;
+  nothing is cut or overlaps). Names are put in one fixed form first
+  (`drawableText`, NFC: an accent typed as a separate mark joins its
+  letter). Latin with accents, Greek, Cyrillic, Chinese and Japanese are
+  drawn letter by letter (the browser picks a font of this machine for a
+  letter Segoe UI lacks). Writing that letters drawn one by one cannot show
+  (`needsShaping`: Arabic, Hebrew and other right-to-left scripts, the
+  Indian and South-East Asian scripts, marks left separate, emoji) is drawn
+  for the place on show as ONE picture by the browser (`wordsPicture`, an
+  IconLayer `place-label-picture`, same box, same place), which joins and
+  orders it as any page does. Ships' names and race tags are plain ASCII and
+  never need that. The camera counts (not outlined, figures only) keep
+  deck.gl's own drawing. Tests: `src/glyphlogic.test.ts`, and
+  `tests/window/placesearch.test.mjs` "l" (reads deck.gl's picture of
+  letters back for made-up names with every letter a to z and A to Z, the
+  digits, accents, Greek, Cyrillic, Chinese and Japanese: no two rooms
+  overlap, each holds its letter as the browser draws it, each stands where
+  the font puts it) and "m" (Arabic, Hebrew, Devanagari as a picture).
 - Below zoom 8.5: dots, 3 to 6 px across, coloured by class. From zoom 8.5:
   oriented shapes (ship outline scaled to `size_m` when close enough to
   matter, plane silhouette), and from zoom 9 name labels for what is in view.

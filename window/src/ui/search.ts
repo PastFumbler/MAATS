@@ -344,6 +344,10 @@ export function initSearch(): void {
 
   openBox = () => {
     if (!isOpen()) {
+      // A new search: a place found before (no ship of its own) leaves the map at once
+      // (docs/ARCHITECTURE.md, "Place search"). A ship's destination stays.
+      const found = bus.latest("place:show");
+      if (found && !found.from) bus.emit("place:show", null);
       const active = document.activeElement;
       cameFrom = active instanceof HTMLElement && active !== document.body ? active : null;
       root.dataset.open = "true";

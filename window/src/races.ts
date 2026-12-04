@@ -23,6 +23,7 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 
 import { bus } from "./bus";
 import type { Underlay } from "./fleet";
+import { SDF_TEXT } from "./glyphs";
 import { INK_ON_NEON } from "./palette";
 import type { Ink } from "./palette";
 import type { Race } from "./protocol";
@@ -251,9 +252,9 @@ export class Races implements Underlay, RacesProbe {
       updateTriggers: { getColor: [ink.label.join(), onLight] },
       outlineColor: ink.halo,
       // A font of this machine: nothing is fetched. Tags are plain letters and figures, "+" and the joining dot.
-      fontFamily: '"Segoe UI", system-ui, sans-serif',
+      // The letters are drawn as glyphs.ts draws them, as for every outlined label.
+      ...SDF_TEXT,
       fontWeight: 700,
-      fontSettings: { sdf: true },
       outlineWidth: 3,
       characterSet: TAG_CHARACTERS,
     }));

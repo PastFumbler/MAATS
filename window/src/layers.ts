@@ -4,6 +4,7 @@
 import type { Layer } from "@deck.gl/core";
 import { IconLayer, PathLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 
+import { SDF_TEXT } from "./glyphs";
 import type { Ink } from "./palette";
 import { KIND_PLANE } from "./protocol";
 import { SHAPE_MAPPING, SHAPE_SCALE } from "./shapes";
@@ -149,10 +150,10 @@ const LABEL_LOOK = {
   getTextAnchor: "start",
   getAlignmentBaseline: "center",
   // A font of this machine: nothing is fetched. Names and callsigns are plain
-  // ASCII, which is the set of characters deck.gl prepares by default.
-  fontFamily: '"Segoe UI", system-ui, sans-serif',
+  // ASCII, which is the set of characters deck.gl prepares by default. The
+  // letters are drawn as glyphs.ts draws them, as for every outlined label.
+  ...SDF_TEXT,
   fontWeight: 600,
-  fontSettings: { sdf: true },
   outlineWidth: 3,
 } as const;
 

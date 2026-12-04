@@ -438,3 +438,31 @@ export function placePingAt(elapsed: number): { grow: number; alpha: number } | 
   const period = PLACE_PING_MS / PLACE_PING_RINGS;
   return pingAt(((elapsed % period) / period) * PING_PERIOD_MS);
 }
+
+// ---------------------------------------------------------------- a place of its own goes by itself
+
+/**
+ * A place shown without a ship (from the search box, a typed position): after
+ * its ping, its dot and name stay this long, then fade out over
+ * PLACE_FADE_MS and are put away (added 4 December 2026: the owner's
+ * "the ping on the map won't go away"). A ship's destination is not timed.
+ */
+export const PLACE_STAY_MS = 20000;
+export const PLACE_FADE_MS = 1500;
+
+/** When a place of its own is put away, in ms after its ping began; at once after its stay with reduced motion (no fade). */
+export function placeGoneAfter(calm: boolean): number {
+  return PLACE_PING_MS + PLACE_STAY_MS + (calm ? 0 : PLACE_FADE_MS);
+}
+
+/**
+ * How opaque a place of its own is drawn, `elapsed` ms after its ping began:
+ * 1 through the ping and the stay, then down to 0 over the fade (none with
+ * reduced motion); 0 once it is gone.
+ */
+export function placeOpacityAt(elapsed: number, calm: boolean): number {
+  if (!(elapsed >= 0)) return 1;
+  if (elapsed >= placeGoneAfter(calm)) return 0;
+  const fading = elapsed - PLACE_PING_MS - PLACE_STAY_MS;
+  return fading <= 0 ? 1 : 1 - fading / PLACE_FADE_MS;
+}

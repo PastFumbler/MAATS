@@ -3655,8 +3655,13 @@ online for it.
   town that near shows its country only. Two names of one harbour where one
   is the other with more letters ("Antwerp", "Antwerpen") are one row; other
   pairs may still show twice.
-- **A found place with nothing tracked** is put away with Esc (the map
-  stays); a click on the empty map does not put it away.
+- **A found place goes by itself** (CHANGED 4 December 2026, the owner:
+  "after searching for djibouti, the ping on the map wont go away"): its
+  dot and name stay 20 s after the 6 s ping, fade out in 1.5 s and go. Esc,
+  a click on the map, opening the search box, or choosing a ship, a news
+  item's "Show on map", a race or a camera puts it away at once. A ship's
+  destination is not timed (unchanged). Not verified: whether 20 s suits
+  the owner; it is one number, `PLACE_STAY_MS` in `src/placelogic.ts`.
 - **Text in other letters** ("東京", "Москва") finds nothing: the line under
   the box says that names are searched in Latin letters.
 - **At 1366 by 768 and at 1920 by 1080** the eighth row of a long list is
@@ -3668,6 +3673,50 @@ online for it.
   accessibility tree. Checked by eye: the list at
   1366 by 768 and at 1000 by 560 with the real lists ("san jose", "lon"):
   every row inside the box, nothing cut, no sideways scroll.
+
+## Letters on the map (4 December 2026)
+
+The rule is in docs/ARCHITECTURE.md, "Rendering rules", "Letters on the map".
+
+- **The cause** of "Djibouti" drawn as "D", a stray mark and an "I": deck.gl
+  9.4.2 and the letter-drawing library it uses (@mapbox/tiny-sdf 2.3.0)
+  disagreed on how wide a letter's room is. A "j" (ink starting left of
+  the pen) spilled into the "k" beside it in deck.gl's shared picture of
+  letters and the "k" was drawn over it; "y" and "z", "0" and "/" too.
+  Ships' names share that picture, but are in capitals, which hid it. Fixed
+  by our own renderer for every outlined label (`src/glyphs.ts`); not by
+  pinning another tiny-sdf, which is deck.gl's own dependency.
+- **`@mapbox/tiny-sdf` is imported directly** though `window/package.json`
+  does not list it: it comes with `@deck.gl/layers` (so the renderer uses
+  exactly the version deck.gl uses). Should an upgrade of deck.gl drop it,
+  the build fails loudly.
+- **deck.gl's `_getFontRenderer`** is an underscored (less settled) prop of
+  TextLayer. A deck.gl upgrade must be checked with placesearch "l", which
+  reads the picture of letters back.
+- **A letter whose ink reaches left of the pen** ("j") stands at the
+  pen with a little more room after it: its tail no longer tucks under the
+  letter before. At label size that is about one pixel.
+- **Right-to-left and joined writing** (Arabic, Hebrew, the Indian scripts,
+  emoji) is drawn only for the place on show, as one picture; ships' names,
+  race tags and the line's words are ASCII. The place lists' names are in
+  Latin letters almost always: in a scratch copy of the owner's real lists
+  (4 December 2026), 5 of 268,294 names need the picture; 44,934 carry
+  accents and are drawn letter by letter. Djibouti's own name there is plain
+  "Djibouti": the fault was the drawing, not the name.
+- **Not verified:** a letter no font of the PC has (it shows as an empty
+  box, as on any page), and names longer than about 70 letters in the
+  picture form (drawn, not checked by eye). Checked by eye: the made-up
+  names of placesearch "l" and "m" (screenshots in
+  `tests/artifacts/placesearch/`, `l-name-*.png`, `m-picture-*.png`).
+- **Small accents and hyphens are faint at 100 % screen scale** (reviewed 4
+  December 2026, 23 names checked by eye): the acute of "ó", "ń", "í" and
+  the hyphen of "Œuf-en-Ternois" are thin, about one pixel, at label size.
+  They are there and sharp at 300 %. deck.gl's own drawing gives exactly the
+  same strokes (compared side by side): it is how outlined letters look
+  this small, not the new renderer. Not changed.
+- **Picture names look a little bolder** than names drawn letter by letter
+  (Arabic, Hebrew, Devanagari, Thai): the browser's halo round them is
+  slightly heavier. Same size, same box, same place.
 
 ## Plane filters (4 December 2026)
 

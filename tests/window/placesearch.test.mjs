@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  freePort, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
+  ARTIFACTS, freePort, launchBrowser, mapSettled, openPage, pictureFacts, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
 } from "./harness.mjs";
 
 const FOLDER = "placesearch";
@@ -441,6 +441,198 @@ test("i: a place search is quick", async () => {
   });
   console.log(`place search round trips with the fake fleet held: median ${times[5].toFixed(1)} ms, slowest ${times.at(-1).toFixed(1)} ms`);
   assert.ok(times[5] < 250, `a search takes ${times[5].toFixed(0)} ms`);
+});
+
+// ---------------------------------------------------------------- the place goes by itself; its name's letters
+
+/** Shows a place as the search box does (no ship of its own) and waits until it pings. */
+async function showPlace(label, lat = 51.92, lon = 4.3, zoom = 11) {
+  await page.evaluate((show) => window.__maats.bus.emit("place:show", show), { lat, lon, label, sure: true, zoom });
+  await landed(label);
+}
+
+/** The deck.gl layers drawn now, by id. */
+const drawnLayers = () => page.evaluate(() =>
+  window.__maats.fleet.overlay._deck.layerManager.getLayers().map((layer) => layer.id));
+
+test("j: a place from the search pings, stays 20 s, fades out and goes by itself (REVIEWED: it never went)", async () => {
+  // The owner (4 December 2026): "after searching for djibouti, the ping on the map wont go away".
+  await search("Testhaven");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await landed("Testhaven, Netherlands");
+  const landedAt = Date.now();
+  let on = await shown();
+  assert.ok(on.pinging);
+  assert.equal(on.opacity, 1);
+  await sleep(15000);
+  on = await shown();
+  assert.ok(on && !on.pinging && on.opacity === 1, "the dot and name must stay fully there after the ping");
+  assert.ok((await drawnLayers()).includes("place-dot"));
+  await mapSettled(page);
+  await save("j-place-stays");
+  // About 26 s after landing it fades (1.5 s), then it is gone.
+  await until(async () => ((await shown())?.opacity ?? 0) < 1, "the place never began to fade", 14000);
+  const fading = await shown();
+  assert.ok(fading && fading.opacity > 0, "it must fade out, not vanish");
+  const fadeBegan = (Date.now() - landedAt) / 1000;
+  assert.ok(fadeBegan > 25 && fadeBegan < 28, `it began to fade ${fadeBegan.toFixed(1)} s after landing, not about 26`);
+  await until(async () => (await shown()) === null, "the place stayed after its fade", 4000);
+  assert.equal(await page.evaluate(() => window.__maats.bus.latest("place:show")), null, "put away for everyone, as Esc would");
+  assert.ok(!(await drawnLayers()).some((id) => id.startsWith("place-")), "something of the place is still drawn");
+  nothingLeftThisPc();
+});
+
+test("k: a click on the map or a new search puts a found place away at once", async () => {
+  await showPlace("Testhaven, Netherlands");
+  // A click on the map (an empty corner of the sea, away from every ship).
+  const box = await page.locator("#map").boundingBox();
+  await page.evaluate(() => window.__maats.map.jumpTo({ center: [3.2, 52.6], zoom: 11 }));
+  await page.mouse.click(box.x + 40, box.y + box.height - 60);
+  await until(async () => (await shown()) === null, "a click on the map left the place on show", 2000);
+  if ((await tracked()).id !== null) await page.keyboard.press("Escape");
+  // A new search: opening the box puts the found place away.
+  await showPlace("Testhaven, Netherlands");
+  await page.keyboard.press("/");
+  await until(async () => (await shown()) === null, "a new search left the place on show", 2000);
+  await closeBox();
+  nothingLeftThisPc();
+});
+
+/**
+ * Every letter of the name on show, read back from deck.gl's picture of
+ * letters: each has its own room (no two rooms overlap), holds that letter and
+ * only it (its ink as wide, as tall and about as large as the browser draws
+ * it), and is placed where the font puts it (or, for a letter reaching back
+ * left of the pen, at the pen). Returns the problems found.
+ */
+const letterProblems = () => page.evaluate(() => {
+  const layer = window.__maats.fleet.overlay._deck.layerManager.getLayers().find((one) => one.id === "place-label");
+  if (!layer) return ["no place-label layer"];
+  const manager = layer.state.fontAtlasManager;
+  const { mapping, atlas, props } = manager;
+  const problems = [];
+  const frames = Object.entries(mapping);
+  for (let i = 0; i < frames.length; i++) {
+    for (let j = i + 1; j < frames.length; j++) {
+      const [ca, a] = frames[i], [cb, b] = frames[j];
+      if (a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height) {
+        problems.push(`the rooms of "${ca}" and "${cb}" overlap`);
+      }
+    }
+  }
+  const atlasPixels = atlas.data.getContext("2d").getImageData(0, 0, atlas.width, atlas.height).data;
+  const inked = (pixels, width, x0, y0, w, h, threshold) => {
+    let count = 0, left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    for (let y = y0; y < y0 + h; y++) {
+      for (let x = x0; x < x0 + w; x++) {
+        if (pixels[4 * (y * width + x) + 3] < threshold) continue;
+        count++;
+        left = Math.min(left, x - x0); right = Math.max(right, x - x0 + 1);
+        top = Math.min(top, y - y0); bottom = Math.max(bottom, y - y0 + 1);
+      }
+    }
+    return { count, left, width: right - left, height: bottom - top };
+  };
+  const reference = document.createElement("canvas");
+  const size = props.fontSize * 2;
+  reference.width = reference.height = size;
+  const context = reference.getContext("2d", { willReadFrequently: true });
+  context.font = `${props.fontWeight} ${props.fontSize}px ${props.fontFamily}`;
+  context.textBaseline = "alphabetic";
+  const label = layer.props.getText();
+  let pen = 0;
+  for (const char of Array.from(label)) {
+    if (char === "\n") { pen = 0; continue; }
+    const frame = mapping[char];
+    if (!frame) { problems.push(`"${char}" is missing`); continue; }
+    if (char.trim() !== "") {
+      // The browser's own drawing of the letter.
+      context.clearRect(0, 0, size, size);
+      context.fillText(char, size / 4, size * 0.7);
+      // (tiny-sdf puts the edge where a pixel is about 22 % covered, gamma-corrected: so is it counted here.)
+      const native = inked(context.getImageData(0, 0, size, size).data, size, 0, 0, size, size, 56);
+      const metrics = context.measureText(char);
+      const own = inked(atlasPixels, atlas.width, frame.x, frame.y, frame.width, frame.height, 192);
+      if (Math.abs(own.width - native.width) > 3 || Math.abs(own.height - native.height) > 3
+        || Math.abs(own.count / native.count - 1) > 0.15) {
+        problems.push(`"${char}" in the picture is ${own.width}x${own.height} (${own.count} px), drawn alone ${native.width}x${native.height} (${native.count} px)`);
+      }
+      // Where its ink stands, from the pen (as deck.gl places it), against where the font puts it.
+      const inkAt = pen + frame.anchorX - frame.width / 2 + own.left;
+      const fontAt = -metrics.actualBoundingBoxLeft;
+      const wanted = fontAt >= 0 ? pen + fontAt : pen;
+      if (Math.abs(inkAt - wanted) > 2.5) problems.push(`"${char}" stands ${(inkAt - pen).toFixed(1)} px from the pen, not ${(wanted - pen).toFixed(1)}`);
+    }
+    pen += frame.advance;
+  }
+  return problems;
+});
+
+/** A crop of the place's dot and name (for a person to look at). */
+async function saveName(name) {
+  const at = await page.evaluate(() => {
+    const { map, places } = window.__maats;
+    const on = places.shown();
+    const corner = map.getContainer().getBoundingClientRect();
+    const point = map.project([on.lon, on.lat]);
+    return { x: corner.left + point.x, y: corner.top + point.y };
+  });
+  await page.screenshot({ path: join(ARTIFACTS, FOLDER, `${name}.png`), clip: { x: at.x - 10, y: at.y - 30, width: 420, height: 60 } });
+}
+
+/** Made-up names: every letter a to z and A to Z, the digits, common accents, and other scripts. */
+const NAMES = [
+  "Djibouti", "Abcdefghijklm nopqrstuvwxyz", "ABCDEFGHIJKLM NOPQRSTUVWXYZ", "Port 0123456789 jjj fj gy",
+  "Ångström-Éclair Çaïque Ñoño", "Øresby Łódźka Şişli Žabčice Straße", "Αθήνα Τεστόπολη", "Тестоград Йошкин",
+  "测试港 テスト港", "Ḩesto Ṭawrī Ẓabbiq",
+];
+
+test("l: every letter of a place's name is drawn from its own room, as the font draws it (REVIEWED: 'Djibouti' read 'D', a mark, a 'k')", async () => {
+  await page.evaluate(() => window.__maats.map.jumpTo({ center: [3.2, 52.6], zoom: 9 }));
+  await mapSettled(page);
+  const all = [];
+  for (const [index, name] of NAMES.entries()) {
+    await showPlace(name, 52.6, 3.0, 9);
+    const on = await shown();
+    assert.equal(on.drawn, "letters", `${name} should be drawn letter by letter`);
+    await sleep(200);
+    all.push(...(await letterProblems()).map((problem) => `${name}: ${problem}`));
+    await saveName(`l-name-${index}`);
+  }
+  assert.deepEqual(all, [], "letters drawn wrong");
+  // Accents written as separate marks are joined to their letters first.
+  await showPlace("Tésthaven", 52.6, 3.0, 9);
+  await sleep(200);
+  assert.equal(await page.evaluate(() =>
+    window.__maats.fleet.overlay._deck.layerManager.getLayers().find((one) => one.id === "place-label").props.getText()),
+  "Tésthaven");
+  assert.deepEqual(await letterProblems(), []);
+  nothingLeftThisPc();
+});
+
+test("m: writing whose letters join or run right to left is drawn by the browser as one picture", async () => {
+  for (const [index, name] of ["جيبوتي", "חיפה טסט", "परीक्षा नगर"].entries()) {
+    await showPlace(name, 52.6, 3.0, 9);
+    assert.equal((await shown()).drawn, "picture", name);
+    await until(async () => (await drawnLayers()).includes("place-label-picture"), `${name}: no picture drawn`, 3000);
+    assert.ok(!(await drawnLayers()).includes("place-label"), `${name} is also drawn letter by letter`);
+    await sleep(400);
+    await saveName(`m-picture-${index}`);
+  }
+  // Drawn on the dark box: the crop is not empty.
+  const png = await page.screenshot({ clip: await page.evaluate(() => {
+    const { map, places } = window.__maats;
+    const on = places.shown();
+    const corner = map.getContainer().getBoundingClientRect();
+    const point = map.project([on.lon, on.lat]);
+    return { x: corner.left + point.x + 12, y: corner.top + point.y - 10, width: 60, height: 20 };
+  }) });
+  assert.ok((await pictureFacts(page, png)).colours > 20, "the picture of the name is not drawn");
+  await page.keyboard.press("Escape");
+  await until(async () => (await shown()) === null, "Esc left the place on show", 2000);
+  nothingLeftThisPc();
 });
 
 test("z: nothing left this PC and the page reported no errors", async () => {

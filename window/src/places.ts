@@ -9,7 +9,10 @@
 // pings: a steady white ring stands round it for six seconds, and a second
 // ring grows out of it and fades, four times, with the same calm shape as a
 // news circle's ring. A steady white dot and the
-// place's name stay until it is put away. From the ship, a dashed white line
+// place's name stay: a ship's destination until it is put away; a place of its
+// own (search box, typed position) 20 seconds after the ping, then they fade
+// out and it is put away by itself, at once on Esc, a click on the map, a new
+// search or something else chosen. From the ship, a dashed white line
 // runs along the great circle to the place, labelled with the distance "in a
 // straight line" and "not the sea route": it is never a route.
 //
@@ -23,14 +26,18 @@
 // only when the ship has moved or the zoom has changed.
 
 import type { Layer } from "@deck.gl/core";
-import { PathLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
+import { IconLayer, PathLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 import type { Map as MapLibreMap } from "maplibre-gl";
 
 import { bus } from "./bus";
 import type { Underlay } from "./fleet";
+import { SDF_TEXT, wordsPicture } from "./glyphs";
+import type { WordsPicture } from "./glyphs";
+import { drawableText, needsShaping } from "./glyphlogic";
 import {
   dashes, FIT_MAX_ZOOM, FIT_PADDING, fitsTogether, fitView, greatCircleKm, greatCirclePoints, isPlaceShow, linePixels,
-  lineWords, mapWords, midpoint, PLACE_PING_MS, PLACE_ZOOM, placePingAt, WORDS_ON_LINE_FROM_PIXELS, wordsReach,
+  lineWords, mapWords, midpoint, PLACE_PING_MS, PLACE_ZOOM, placeGoneAfter, placeOpacityAt, placePingAt,
+  WORDS_ON_LINE_FROM_PIXELS, wordsReach,
 } from "./placelogic";
 import type { PlaceShow } from "./placelogic";
 import { mapScale } from "./scale";
@@ -61,15 +68,21 @@ const UNDER_LINE: Rgba = [6, 10, 16, 110];
 const WORDS_BOX: Rgba = [9, 14, 22, 215];
 
 const TEXT_LOOK = {
-  fontFamily: '"Segoe UI", system-ui, sans-serif',
+  // The letters are drawn as glyphs.ts draws them, as for every outlined label (the ships' names share them).
+  ...SDF_TEXT,
   fontWeight: 600,
-  fontSettings: { sdf: true },
   outlineWidth: 3,
   outlineColor: HALO,
   getColor: WHITE,
   // Place names carry letters beyond plain ASCII ("Saint-Test Éclair"): the letters are taken from the words themselves.
   characterSet: "auto",
 } as const;
+/** The name's box round its words, in pixels (times the scale). */
+const LABEL_PADDING: [number, number] = [5, 3];
+const LABEL_LINE_HEIGHT = 1.25;
+/** Where the name's picture lies in itself, for its IconLayer. */
+interface IconFrame { x: number; y: number; width: number; height: number; anchorX: number; anchorY: number }
+const css = ([r, g, b, a]: Rgba): string => `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})`;
 
 /** What fleet.ts lends this layer: where the ship is, which one is selected, and its camera. */
 export interface PlaceFleet {
@@ -106,6 +119,10 @@ export class Places implements Underlay {
   private readonly calm = window.matchMedia("(prefers-reduced-motion: reduce)");
   /** The line's dashes, and what they were worked out for. */
   private line: { key: string; pieces: LonLat[][]; middle: LonLat[]; pixels: number } | null = null;
+  /** Puts a place of its own away once it has faded (see placeGoneAfter). */
+  private goneTimer = 0;
+  /** The name drawn as one picture (writing that cannot be drawn letter by letter), and what it was drawn for. */
+  private picture: { key: string; words: WordsPicture; mapping: { words: IconFrame } } | null = null;
 
   constructor(private readonly map: MapLibreMap, private readonly fleet: PlaceFleet) {
     bus.on("place:show", (show) => (show ? this.show(show) : this.putAway()));
@@ -116,7 +133,13 @@ export class Places implements Underlay {
     // A place from the search box (no ship of its own): the "Center on" button takes
     // the map back to what is tracked, and the place goes with nothing flying back
     // (docs/ARCHITECTURE.md, "Place search"). A destination is put away by the button itself.
-    bus.on("fleet:center", () => { if (this.onShow && !this.onShow.show.from) this.dropQuietly(); });
+    bus.on("fleet:center", () => this.dropFound());
+    // A place of its own also goes at once when something else is chosen, or the map is
+    // clicked (a click, not a drag: MapLibre tells the two apart). A destination stays.
+    map.on("click", () => this.dropFound());
+    bus.on("news:locate", () => this.dropFound());
+    bus.on("race:select", (chosen) => { if (chosen) this.dropFound(); });
+    bus.on("camera:select", (chosen) => { if (chosen) this.dropFound(); });
   }
 
   // What fleet.ts asks for (see Underlay). Nothing here can be pointed at.
@@ -162,6 +185,8 @@ export class Places implements Underlay {
     const elapsed = performance.now() - on.landedAt;
     const still = this.calm.matches;
     const ping = still ? null : placePingAt(elapsed);
+    // A place of its own fades out after its stay; a destination stays as it is.
+    const opacity = show.from ? 1 : placeOpacityAt(elapsed, still);
     if (elapsed < PLACE_PING_MS) {
       const ring = {
         data: on.row, getPosition: (point: LonLat) => point, radiusUnits: "pixels" as const,
@@ -187,19 +212,32 @@ export class Places implements Underlay {
     }
 
     layers.push(new ScatterplotLayer<LonLat>({
-      id: "place-dot", data: on.row, getPosition: (point) => point,
+      id: "place-dot", data: on.row, getPosition: (point) => point, opacity,
       radiusUnits: "pixels", getRadius: DOT_RADIUS * scale, getFillColor: WHITE,
       stroked: true, lineWidthUnits: "pixels", getLineWidth: 1.5, getLineColor: EDGE,
     }));
     // Alone, the ship and the middle of the line are out of sight: the line's words go under the place's own.
-    const label = wordsWithName && words ? `${mapWords(show)}\n${words}` : mapWords(show);
+    const label = this.labelOf(on, wordsWithName);
+    if (needsShaping(label)) {
+      // Writing whose letters join or run right to left: drawn by the browser as one picture
+      // (glyphlogic.ts, needsShaping), in the same box, at the same place.
+      const picture = this.pictureOf(label, scale);
+      layers.push(new IconLayer<LonLat>({
+        id: "place-label-picture", data: on.row, getPosition: (point) => point, opacity,
+        iconAtlas: picture.words.url, iconMapping: picture.mapping, getIcon: () => "words",
+        sizeUnits: "pixels", getSize: picture.words.height,
+        getPixelOffset: [(LABEL_OFFSET - LABEL_PADDING[0]) * scale, 0],
+      }));
+      return layers;
+    }
     layers.push(new TextLayer<LonLat>({
-      ...TEXT_LOOK, id: "place-label", data: on.row, getPosition: (point) => point,
+      ...TEXT_LOOK, id: "place-label", data: on.row, getPosition: (point) => point, opacity,
       getText: () => label, updateTriggers: { getText: label },
       getSize: LABEL_SIZE * scale, getTextAnchor: "start", getAlignmentBaseline: "center",
-      getPixelOffset: [LABEL_OFFSET * scale, 0], lineHeight: 1.25,
+      getPixelOffset: [LABEL_OFFSET * scale, 0], lineHeight: LABEL_LINE_HEIGHT,
       // On the same dark box as the line's words: it reads among the ships' names, and is not taken for one.
-      background: true, getBackgroundColor: WORDS_BOX, backgroundPadding: [5 * scale, 3 * scale],
+      background: true, getBackgroundColor: WORDS_BOX,
+      backgroundPadding: [LABEL_PADDING[0] * scale, LABEL_PADDING[1] * scale],
       backgroundBorderRadius: 2,
     }));
     return layers;
@@ -219,21 +257,28 @@ export class Places implements Underlay {
 
   // For tests and the console (window.__maats.places).
 
-  /** The place on show, or null. `line`: the dashed line is drawn; `pinging`: the six seconds of the ping. */
+  /**
+   * The place on show, or null. `line`: the dashed line is drawn; `pinging`: the six seconds of the ping;
+   * `opacity`: of its dot and name (a place of its own fades out); `drawn`: its name drawn letter by letter
+   * ("letters") or as one picture by the browser ("picture", see glyphlogic.ts).
+   */
   shown(): {
     lat: number; lon: number; label: string; sure: boolean; line: boolean; pinging: boolean; alone: boolean;
     km: number | null; hours: number | null; landed: boolean; words: string | null; from: string | null;
-    bbox: [number, number, number, number] | null; zoom: number | null;
+    bbox: [number, number, number, number] | null; zoom: number | null; opacity: number; drawn: "letters" | "picture";
   } | null {
     const on = this.onShow;
     if (!on) return null;
     const landed = on.landedAt !== null;
     const ship = on.show.from ? this.fleet.positionOf(on.show.from.id) : null;
+    const elapsed = landed ? performance.now() - on.landedAt! : 0;
     return {
       lat: on.show.lat, lon: on.show.lon, label: on.show.label, sure: on.show.sure,
-      line: landed && ship !== null, pinging: landed && performance.now() - on.landedAt! < PLACE_PING_MS,
+      line: landed && ship !== null, pinging: landed && elapsed < PLACE_PING_MS,
       alone: on.alone, km: on.km, hours: on.hours, landed, words: this.lineText(on), from: on.show.from?.id ?? null,
       bbox: on.show.bbox ?? null, zoom: on.show.zoom ?? null,
+      opacity: on.show.from ? 1 : placeOpacityAt(elapsed, this.calm.matches),
+      drawn: needsShaping(this.labelOf(on, false)) ? "picture" : "letters",
     };
   }
 
@@ -271,6 +316,7 @@ export class Places implements Underlay {
     }
     this.onShow = { ...onShow, alone };
     this.line = null;
+    clearTimeout(this.goneTimer);
     const turn = ++this.turn;
     // (MapLibre jumps instead of flying for those who asked for less motion.)
     this.fly(turn, () => {
@@ -283,15 +329,24 @@ export class Places implements Underlay {
         this.map.flyTo({ center: place, zoom: show.zoom ?? PLACE_ZOOM, duration: FLY_MS });
       }
     }, () => {
-      if (this.onShow?.show === show) this.onShow.landedAt = performance.now();
+      if (this.onShow?.show !== show) return;
+      this.onShow.landedAt = performance.now();
+      // A place of its own goes by itself once it has faded (docs/ARCHITECTURE.md, "Place search").
+      if (!show.from) {
+        this.goneTimer = window.setTimeout(() => {
+          if (this.onShow?.show === show) this.dropQuietly();
+        }, placeGoneAfter(this.calm.matches));
+      }
     });
   }
 
   private putAway(): void {
+    clearTimeout(this.goneTimer);
     const on = this.onShow;
     if (!on) return;
     this.onShow = null;
     this.line = null;
+    this.picture = null;
     const before = this.before;
     this.before = null;
     const id = on.show.from?.id;
@@ -307,6 +362,33 @@ export class Places implements Underlay {
       return;
     }
     this.fleet.flyBack(id, before?.zoom ?? null);
+  }
+
+  /** A place of its own (no ship) goes, nothing flies back; a ship's destination stays. */
+  private dropFound(): void {
+    if (this.onShow && !this.onShow.show.from) this.dropQuietly();
+  }
+
+  /** The name as drawn: one fixed form of its letters; `withWords` adds the line's words under it. */
+  private labelOf(on: OnShow, withWords: boolean): string {
+    const words = withWords ? this.lineText(on) : null;
+    return drawableText(words ? `${mapWords(on.show)}\n${words}` : mapWords(on.show));
+  }
+
+  /** The name as one picture, drawn again only when the words or the scale change. */
+  private pictureOf(label: string, scale: number): { words: WordsPicture; mapping: { words: IconFrame } } {
+    const key = `${scale}|${label}`;
+    if (this.picture?.key === key) return this.picture;
+    const words = wordsPicture(label, {
+      size: LABEL_SIZE * scale, weight: 600, lineHeight: LABEL_LINE_HEIGHT,
+      padding: [LABEL_PADDING[0] * scale, LABEL_PADDING[1] * scale],
+      ink: css(WHITE), halo: css(HALO), box: css(WORDS_BOX),
+    });
+    const mapping = {
+      words: { x: 0, y: 0, width: words.pixelWidth, height: words.pixelHeight, anchorX: 0, anchorY: words.pixelHeight / 2 },
+    };
+    this.picture = { key, words, mapping };
+    return this.picture;
   }
 
   /** The selection changed: the place goes, nothing flies back (fleet.ts already did what the selection asks). */

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import {
   cleanDestination, cleanReading, dashes, destinationRow, FIT_ALONE_BELOW, fitsTogether, fitView, greatCircleKm,
   greatCirclePoints, isClickable, isPlaceShow, kmWords, LABEL_AT_MOST, lineWords, mapWords, midpoint, NOTE_BETWEEN,
-  NOTE_HEADING, NOTE_MAYBE_A_CODE, NOTE_NO_LISTS, NOTE_NOT_LISTED, NOTE_PART_MISSING, NOT_A_ROUTE, PLACE_PING_MS, PLACE_PING_RINGS, PLACE_ZOOM, placePingAt, linePixels, placeShowFor, placeWords, timeWords, WORDS_ON_LINE_FROM_PIXELS, wordsReach,
+  NOTE_HEADING, NOTE_MAYBE_A_CODE, NOTE_NO_LISTS, NOTE_NOT_LISTED, NOTE_PART_MISSING, NOT_A_ROUTE, PLACE_FADE_MS, PLACE_PING_MS, PLACE_PING_RINGS, PLACE_STAY_MS, PLACE_ZOOM, placeGoneAfter, placeOpacityAt, placePingAt, linePixels, placeShowFor, placeWords, timeWords, WORDS_ON_LINE_FROM_PIXELS, wordsReach,
 } from "./placelogic";
 import type { Destination, Reading } from "./protocol";
 
@@ -310,6 +310,22 @@ test("the ping: four calm rings in six seconds, then none", () => {
   assert.equal(placePingAt(6000), null);
   assert.equal(placePingAt(-1), null);
   assert.equal(placePingAt(NaN), null);
+});
+
+test("a place of its own stays 20 seconds after its ping, fades out in 1.5 s and is gone; with less motion it just goes", () => {
+  assert.equal(PLACE_STAY_MS, 20000);
+  assert.equal(PLACE_FADE_MS, 1500);
+  assert.equal(placeGoneAfter(false), 27500);
+  assert.equal(placeGoneAfter(true), 26000);
+  assert.equal(placeOpacityAt(0, false), 1);
+  assert.equal(placeOpacityAt(5999, false), 1);
+  assert.equal(placeOpacityAt(26000, false), 1, "fully there to the end of its stay");
+  assert.equal(placeOpacityAt(26750, false), 0.5);
+  assert.equal(placeOpacityAt(27500, false), 0);
+  assert.equal(placeOpacityAt(99999, false), 0);
+  assert.equal(placeOpacityAt(25999, true), 1);
+  assert.equal(placeOpacityAt(26000, true), 0, "no fade with reduced motion");
+  assert.equal(placeOpacityAt(NaN, false), 1);
 });
 
 test("the place's words to the right of it are fitted in too", () => {
