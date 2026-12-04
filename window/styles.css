@@ -1123,6 +1123,38 @@ kbd {
   font-size: 0.92rem; color: var(--text); pointer-events: none;
 }
 
+/* ---------- the weather maps' card (ui/wxcard.ts) ---------- */
+
+/* Over the bottom left of the map while Temperature or Rain is on. A race note that would stand there moves right. */
+#wxcard {
+  grid-area: 2 / 2; z-index: 3; align-self: end; justify-self: start;
+  display: grid; gap: 0.3rem;
+  width: min(17.5rem, calc(100% - 2.4rem)); margin: 0.9rem 1.2rem; padding: 0.55rem 0.75rem 0.6rem;
+  border: 1px solid var(--line-lit); border-left: 2px solid var(--accent); border-radius: 2px;
+  background: rgba(9, 14, 22, 0.92); box-shadow: 0 0.35rem 1.2rem rgba(0, 0, 0, 0.5);
+  font-size: 0.85rem; color: var(--text);
+}
+:root:has(#wxcard:not([hidden])) #races-note { justify-self: end; }
+#wxcard-title { font-size: 0.92rem; font-weight: 600; }
+#wxcard-legend { display: grid; grid-template-columns: 1fr auto; column-gap: 0.5rem; align-items: center; }
+#wxcard-bar {
+  grid-column: 1; height: 0.6rem; border-radius: 1px;
+  /* Grey under the colours, so that light rain's see-through start is seen as such. */
+  background-color: #39424e; border: 1px solid rgba(255, 255, 255, 0.18);
+}
+#wxcard-ticks { grid-column: 1; position: relative; height: 1rem; font-size: 0.72rem; color: var(--dim); }
+.wx-tick { position: absolute; top: 0.05rem; transform: translateX(-50%); white-space: nowrap; }
+.wx-tick:first-child { transform: none; }
+.wx-tick:last-child { transform: translateX(-100%); }
+#wxcard-unit { grid-column: 2; grid-row: 1 / 3; align-self: start; font-size: 0.78rem; color: var(--dim); }
+.wxcard-row { display: flex; justify-content: space-between; gap: 0.6rem; color: var(--dim); }
+.wxcard-row output { color: var(--text); }
+#wxcard input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; }
+#wxcard input[type="range"]:disabled { cursor: default; opacity: 0.5; }
+#wxcard-run, #wxcard-age, #wxcard-credit { font-size: 0.78rem; color: var(--dim); }
+#wxcard[data-warn="true"] #wxcard-age { color: var(--late); }
+#wxcard-credit a { color: var(--focus); text-underline-offset: 0.2em; }
+
 /* ---------- the panel's two tabs, and the news ---------- */
 
 /* The tabs are there only while the News layer is on. What belongs to a tab

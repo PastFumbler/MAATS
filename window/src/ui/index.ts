@@ -25,6 +25,7 @@ import { initShortcuts } from "./shortcuts";
 import { initTooltips } from "./tooltip";
 import { initTopStrip } from "./topstrip";
 import { initWeather } from "./weather";
+import { initWxCard } from "./wxcard";
 
 /** Called once by main.ts when the page has loaded. */
 export function initUi(): void {
@@ -35,6 +36,7 @@ export function initUi(): void {
   initLayers();
   initFilters();
   initMapBar();
+  initWxCard();
   initBottomStrip();
   initRibbon();
   initMarketChart();

@@ -49,6 +49,18 @@ function assertLocal(style: StyleSpecification): StyleSpecification {
   return style;
 }
 
+/**
+ * What other parts of the map side add to every style the map draws (the
+ * weather maps' colours, wxmaps.ts): each is handed the style as built and
+ * gives it back with its own sources and layers in it, so that a change of
+ * look never drops them.
+ */
+type StyleAddition = (style: StyleSpecification) => StyleSpecification;
+const additions: StyleAddition[] = [];
+export function addToEveryStyle(addition: StyleAddition): void {
+  additions.push(addition);
+}
+
 /** How the map shown looks, so that what is drawn over it picks ink that stays legible. */
 export type Tone = "dark" | "light" | "neon";
 export function mapTone(map: MapLibreMap): Tone {
@@ -148,6 +160,7 @@ export function startMap(): MapSide {
     if (!street) made = emptyStyle();
     else if (drawn === "terrain" && terrain) made = terrainStyle(street, terrain, options, origin);
     else made = streetStyle(drawn === "terrain" ? "ops" : drawn, street, origin);
+    for (const addition of additions) made = addition(made);
     map.setStyle(assertLocal(made));
     // Whatever is drawn over the map (labels, the selection ring) reads this to stay legible.
     const light = street && (drawn === "light" || drawn === "neon" || drawn === "terrain");

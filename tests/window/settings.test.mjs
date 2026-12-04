@@ -141,8 +141,9 @@ async function keySaid(name, complaint) {
 async function noKeyAnywhere() {
   const seen = await page.evaluate(() => ({
     html: document.documentElement.outerHTML,
-    // (Text boxes only: a tick box, such as a news topic's, holds the word "on" whatever is ticked.)
-    values: [...document.querySelectorAll("input:not([type=checkbox])")].map((input) => input.value),
+    // (Text boxes only: a tick box, such as a news topic's, holds the word "on" whatever is ticked, and a
+    // slider, such as the weather map card's, always holds a number.)
+    values: [...document.querySelectorAll("input:not([type=checkbox]):not([type=range])")].map((input) => input.value),
     stored: JSON.stringify({ ...sessionStorage, ...localStorage }),
   }));
   for (const key of MADE_UP) {
@@ -346,7 +347,7 @@ test("c: Display: a map style and the units from the panel, in step with the too
   assert.deepEqual(await page.$$eval("#settings-units [role=radio]", (buttons) => buttons.map((one) => one.textContent.trim())),
     ["Metric (km/h, °C)", "Nautical (knots, °C)", "Imperial (mph, °F)"]);
   assert.equal(await text("#settings-units-note"),
-    "For now this changes only the weather readout in the top strip. Speeds of ships and planes are always in knots.");
+    "For now this changes only the weather readout in the top strip and the weather maps' legend. Speeds of ships and planes are always in knots.");
   await page.click('#settings-units [data-units="nautical"]');
   await until(async () => (await text("#settings-units-said")) === "Saved", "the units were never said to be saved");
   assert.equal((await state()).settings.units, "nautical");
@@ -709,7 +710,7 @@ test("g: Data: the map pack, the place lists and their made-up download, the fol
   assert.equal(await text("#settings-folder"), "the folder named by MAATS_HOME");
   assert.ok(!(await text("#settings-panel")).includes(home), "the data folder's full path is shown");
   assert.deepEqual(await page.$$eval("#settings-caches li", (rows) => rows.map((li) => li.dataset.part)),
-    ["packs", "places", "camera-lists", "market-history", "tools"]);
+    ["packs", "places", "camera-lists", "market-history", "weather-maps", "tools"]);
   assert.match(await text('#settings-caches li[data-part="packs"] .part-size'), /^\d[\d.]* (KB|MB|GB|bytes) · [\d,]+ files?$/);
   assert.equal(await page.$$eval("#settings-caches .part-clear", (buttons) => buttons.length), 1, "only one part can be cleared");
   // Clear: not while Cameras is on (the button, and the engine).

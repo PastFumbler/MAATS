@@ -90,6 +90,9 @@ What works today:
 - **Weather** (off until you press **W**) adds one line to the top strip: the
   average temperature of the area in view, the wind and the conditions in
   plain words (see "The weather readout").
+- **Weather maps** (right toolbar, **H** Temperature and **U** Rain) colour
+  the whole map with NOAA's forecast, from now to 48 hours ahead, under the
+  place names (see "Weather maps").
 - **News** (off until you press **N**) gathers what affects the movement of
   cargo: headlines from twelve shipping, air-cargo and oil trade publishers,
   official alerts (strong earthquakes, storms and floods, navigation
@@ -165,7 +168,7 @@ a photo service for one photo of it (Planespotters.net, Wikimedia Commons or
 Airport-Data.com): that service then sees your internet address and which
 ship or plane you looked at, and it is told the app's name and the project's
 public address, nothing about you. **C** shows cameras (zoom in to
-see them) and **W** the weather readout. **1 2 3 4** choose the map style
+see them) and **W** the weather readout; **H** and **U** the temperature and rain maps. **1 2 3 4** choose the map style
 (**5** is Terrain, once a terrain map is installed),
 **/** (or Ctrl+F) opens the search: a ship by its name, IMO or MMSI number
 or call sign ("IMO 1111117" works as well as the bare number), a plane by
@@ -279,7 +282,8 @@ lists** or a map's **Download**. It has seven tabs:
   and says where to get it until a terrain map is installed), the Terrain
   look's two switches (**Contour lines**, **Height colours**), and the units:
   metric, nautical or imperial. For now the units change only the weather
-  readout in the top strip; speeds of ships and planes are always in knots.
+  readout in the top strip and the weather maps' legend; speeds of ships and
+  planes are always in knots.
 - **Ships**: whether a ship filter is on, and a button that opens the ship
   filter (see "Ship filter").
 - **News**: the alerts switch (the same as the bell in the News panel), the
@@ -355,6 +359,7 @@ full path holds your Windows user name.
 | Cameras | 27 public sources, listed under "Cameras" | Roads, ports, airports and city views in about twenty countries |
 | Cameras | [Windy Webcams](https://www.windy.com/webcams), only with your own key | World-wide, the area in view |
 | Weather | [Open-Meteo](https://open-meteo.com/) | The area in view |
+| Weather maps | [NOAA GFS](https://registry.opendata.aws/noaa-gfs-bdp-pds/) on AWS Open Data | Temperature and rain forecasts of the whole world, now to 48 hours ahead |
 | News | 12 trade publishers' feeds (and the Panama Canal Authority's, off until you switch it on), GDACS, USGS, NOAA, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
 | Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
 | Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes, ports, airports, seas and country outlines, for reading ships' destinations and for the place search; nothing is asked online while the app runs |
@@ -697,6 +702,40 @@ an average would mean nothing: the readout then gives the weather at the
 middle of the map and says "at centre". It is the model's current weather,
 not a measurement at a station, and not for navigation. Open-Meteo's free
 service is for non-commercial use; Planitir - MAATS stays far inside its limits.
+
+## Weather maps
+
+Under **Weather maps** in the right toolbar, **Temperature** (key **H**) and
+**Rain** (key **U**) colour the whole map with a forecast, one at a time,
+under the place names and borders so that those stay readable. A card at the
+bottom left of the map has the legend (in °C or °F, mm/h or inches an hour,
+as Settings' units say), a **time slider** from now to 48 hours ahead in
+3-hour steps, an **opacity** slider (it is remembered), the model run ("GFS
+run 06 UTC, valid 14:00 your time") and how old the forecast is.
+
+- The forecast is NOAA's Global Forecast System (GFS), from NOAA's open
+  data on Amazon's servers: free, public domain, no key. Planitir - MAATS
+  asks only while a weather map is on, and only for the one field on show
+  at the time chosen: an index file and one piece of the big forecast file,
+  about 0.7 to 0.9 MB. A new run is fetched at most every 6 hours; "now"
+  moves on in 3-hour steps.
+- The fields are kept in the data folder (`weather\gfs\`), the newest two
+  runs only (about 1 MB per field and time: a few MB as a rule, about 80 MB
+  at the very most if every time of both maps of both runs was looked at),
+  so the maps open without the
+  internet. If NOAA cannot be reached the saved forecast is shown and the
+  card says how old it is ("Saved on this PC, 14 h old"). With nothing saved
+  yet, the card says what went wrong and when it tries again; a time NOAA has
+  not published yet is said so ("NOAA has not published this time yet") and
+  does not hold up the other times.
+- **Rain** is all that falls, snow counted as the water it melts to (the card
+  says "Rain and snow forecast"): in winter a band over Russia or Canada is
+  mostly snow.
+- It is a forecast of a world model about 28 km apart, not a measurement:
+  local showers are smoothed out, and a run is ready about 4 to 5 hours
+  after its hour, so "now" comes from a run 5 to 11 hours old. Not for
+  navigation.
+- Wind (moving particles) and rain radar are planned next.
 
 ## News
 
@@ -1143,6 +1182,9 @@ No test downloads a real map: the Map library's tests use tiny made-up map
 files, a stand-in for the publisher's server on this PC and a stand-in for
 the pmtiles tool. The Terrain tests use a small made-up terrain map of two
 cone-shaped mountains (`tests/helpers/tinypacks.py`), made on the spot.
+No real forecast is in the repository: the weather map tests play NOAA's
+server on this PC with made-up forecast files written by
+`tests/helpers/gribmaker.py`, and the window uses the engine's made-up fields.
 
 `npm run test:window` needs Microsoft Edge and a small test map, fetched once
 (15 MB plus fonts) with:
@@ -1184,6 +1226,10 @@ each user's own key and come under Windy's terms.
 - Ship positions around Finland: Source: Fintraffic / digitraffic.fi, license
   CC 4.0 BY.
 - Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
+- Weather maps: forecast based on NOAA GFS data ([NOAA's Global Forecast
+  System](https://registry.opendata.aws/noaa-gfs-bdp-pds/), public domain,
+  from the NOAA Open Data Dissemination Program on AWS). Planitir - MAATS
+  rounds and colours the numbers, so they are not NOAA's original data.
 - Photos of planes: [Planespotters.net](https://www.planespotters.net/) and
   its photographers, each named beside the picture, which links to the
   photo's page there; [Airport-Data.com](https://airport-data.com/) and its

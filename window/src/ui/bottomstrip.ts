@@ -41,6 +41,10 @@ const STATE_WORDS: Record<SourceStatus["state"], string> = {
 const QUIET_SECONDS = 30;
 /** What a light says when its source's own name does not fit: what the source is for. */
 const KIND_WORDS: Partial<Record<SourceStatus["kind"], string>> = { ships: "Ships", planes: "Planes", weather: "Weather" };
+/** A source that is of a kind but not what the kind's word means: the weather maps beside the weather readout. */
+const OWN_WORDS: Record<string, string> = { "gfs": "Weather maps", "fake-gfs": "Weather maps" };
+/** Weather sources whose credit stands on their own card over the map (ui/wxcard.ts), not in the strip. */
+const CREDITED_ON_CARD = new Set(["gfs", "fake-gfs"]);
 /** How far the lights have given way, from 0 (everything shown) to this (short names). */
 const FIT_LEVELS = 4;
 
@@ -309,9 +313,11 @@ function keptCredits(state: State): HTMLElement[] {
     terrain.append(creditLink(TERRAIN_STRIP_WORDS, MAPTERHORN_LINK, `${TERRAIN_SOURCES_WORDS}. ${COPERNICUS_WORDS}`));
     lines.push(terrain);
   }
-  // The weather's credit says what it is by itself ("Weather data by Open-Meteo.com").
+  // The weather's credit says what it is by itself ("Weather data by Open-Meteo.com"). The weather
+  // maps' is not here: their card, in sight whenever a map is drawn, carries it in full (and the
+  // credits panel); in the strip even "NOAA GFS" cut every light to a few letters at 1366 x 768 on Terrain.
   for (const source of state.sources) {
-    if (source.kind !== "weather" || !source.credit || source.state === "off") continue;
+    if (source.kind !== "weather" || !source.credit || source.state === "off" || CREDITED_ON_CARD.has(source.id)) continue;
     const group = el("span", "credit-group");
     group.dataset.credit = source.id;
     group.append(/^https:\/\//.test(source.link)
@@ -372,8 +378,9 @@ export function initBottomStrip(): void {
     const single = state.sources.filter((source) => !SHARED_KINDS.includes(source.kind));
     const lights = single.map((source) => {
       // "Ships", or "Ships 1" and "Ships 2" where two sources do the same job.
-      const word = KIND_WORDS[source.kind] ?? source.label;
-      const same = single.filter((other) => other.kind === source.kind);
+      const wordOf = (one: SourceStatus): string => OWN_WORDS[one.id] ?? KIND_WORDS[one.kind] ?? one.label;
+      const word = wordOf(source);
+      const same = single.filter((other) => wordOf(other) === word);
       return sourceLight(source, same.length > 1 ? `${word} ${same.indexOf(source) + 1}` : word);
     });
     if (cameras.length) lights.push(cameraLight(cameras, listOpen));

@@ -3737,6 +3737,65 @@ filters". Limits that are not faults:
   above the choice tabs); the live feed in the real window (it was opened
   once with the made-up fleet); live areas other than London.
 
+## Weather maps (4 December 2026)
+
+Round W1: temperature and rain forecast maps from NOAA GFS (see
+docs/ARCHITECTURE.md, "Weather maps"). Built and tried with the engine's
+made-up fields and, once, with NOAA's real forecast.
+
+- **No new Python package.** The plan named numpy and gribberish (about
+  53 MB). They are not in the engine's environment, and this round was not
+  to install anything into it, so the engine reads the two GRIB2 fields
+  with its own small decoder (`engine/grib2.py`, plain Python, about 0.3 s a
+  field) and draws the tiles with Python's own zlib (5 to 20 ms a tile). If
+  NOAA ever packs these fields another way (JPEG 2000, template 5.40, as GFS
+  did years ago), the decoder refuses it, that time is not asked for again
+  for that run, and the card says "NOAA sent this time in a form this app
+  cannot read"; numpy and a GRIB library would then be the way out. A field
+  damaged on the way but of the right size is treated the same way: it is
+  fetched again only with the next run (about 6 hours), not at every try.
+- **Only the GFS world grid of 0.25 degrees is accepted**, and only the two
+  fields by their `.idx` names (`TMP:2 m above ground`, `PRATE:surface`,
+  the rate at that moment). A change of NOAA's file names or paths stops the
+  maps with a plain error; the saved runs still show.
+- **The slider fetches each step it stops on**, one field of about 0.7 to
+  0.9 MB. Dragging over all 16 steps of one run fetches about 13 MB. Nothing
+  is fetched in advance.
+- **Pixels are worked out between forecast points** (one point every 28 km
+  or so): close in, beyond zoom 5, the map enlarges the zoom-5 pictures, so
+  a coastline does not cut the colours sharply. Rain under 0.1 mm/h is not
+  drawn, and light rain is half see-through.
+- **"Now" is the 3-hour step nearest the present** of a run 5 to 11 hours
+  old, so a map labelled "now" may be for up to 90 minutes earlier or later.
+- **"Rain" is all that falls**, snow counted as the water it melts to (GFS's
+  precipitation rate): the card says "Rain and snow forecast", but the
+  switch is still called "Rain" for room. Rain and snow are not told apart.
+- **A time NOAA has not published yet** shows no picture, and the card says
+  so and when it asks again (5, 10, 20, then every 30 minutes); the other
+  times work meanwhile.
+- **The NOAA credit is not in the bottom strip**: it is on the weather map's
+  card (always in sight while a map is drawn) and in the credits panel. In
+  the strip, beside the Map and Terrain credits, even "NOAA GFS" cut every
+  source light to a few letters at 1366 x 768 on Terrain. If the card is
+  ever made foldable, the credit must move back to the strip.
+- **On the Light look the country names turn dark grey** while a weather map
+  is on (their own pale grey vanished over the cyans and greens); they get
+  their grey back when it goes. The other looks keep their names as they are.
+- **The forecasts folder** is a few MB as a rule, about 76 MB at the very
+  most (every time of both maps looked at, for two runs).
+- **The made-up fields of `--source fake`** are smooth stripes and bands that
+  drift east; they look nothing like weather, on purpose.
+- **The right toolbar is full at 1000 x 560** with all five looks and the two
+  switches; a note under the looks ("The Terrain map is not installed") then
+  makes it scroll a little.
+- **Not built (round W2):** wind particles, rain radar (RainViewer). The
+  plan's "Now / +3 h / +24 h" buttons became one slider from now to +48 h in
+  3-hour steps, which holds all three.
+- **Not verified:** a whole day with a map on (runs changing over, "now"
+  moving on), and NOAA answering 429 or 503 for real (only the stand-in's
+  were tried). The live check made eight requests to NOAA in all (three
+  `.idx` files and five byte ranges).
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

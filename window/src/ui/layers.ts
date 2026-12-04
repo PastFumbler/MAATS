@@ -7,10 +7,12 @@ import { switchWords } from "../marketlogic";
 import { CAMERAS_FROM_ZOOM } from "../protocol";
 import type { Layers } from "../protocol";
 import { switchWords as raceSwitchWords } from "../raceslogic";
+import { wxShown } from "../wxlogic";
 import { count } from "./format";
 import { byId, watch } from "./kit";
 
-type LayerName = keyof Layers;
+/** The left toolbar's switches (the weather maps are in the right toolbar, ui/wxcard.ts). */
+type LayerName = Exclude<keyof Layers, "temperature" | "rain">;
 const LAYER_NAMES: readonly LayerName[] = ["ships", "planes", "cameras", "weather", "news", "markets", "races"];
 
 /** Asks for a layer to be flipped. The switch itself moves when net.ts publishes the new state. */
@@ -67,7 +69,8 @@ export function initLayers(): void {
       const text = on ? told(name) : "off";
       if (value.textContent !== text) value.textContent = text;
     }
-    hint.hidden = !layers || LAYER_NAMES.some((name) => layers[name]);
+    // A weather map (right toolbar) is something shown too.
+    hint.hidden = !layers || LAYER_NAMES.some((name) => layers[name]) || wxShown(layers) !== null;
   }
 
   watch("state", render);

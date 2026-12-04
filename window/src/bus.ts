@@ -10,6 +10,7 @@ import type {
   PlaneKind, RacesBrief, RaceTrack, Settings, ShipFilter, State, StormName, Weather,
 } from "./protocol";
 import type { TrackLineState } from "./tracklogic";
+import type { WxMaps } from "./wxlogic";
 
 export interface Events {
   /** Answer of /api/state, and every later status message merged into it. */
@@ -197,6 +198,10 @@ export interface Events {
    * Sent by the interface (details, shortcuts) and by the map side (places.ts).
    */
   "place:show": PlaceShow | null;
+  /** The weather maps (net): the latest WXMAPS, checked; the empty one while both switches are off. */
+  "wxmaps": WxMaps;
+  /** The step the weather maps should show, in hours after "now" (ui: the card's slider); net posts it. */
+  "wxmaps:time": { ahead: number };
 }
 
 type Handler<K extends keyof Events> = (payload: Events[K]) => void;

@@ -8,6 +8,7 @@ import { cleanPacks } from "./maplibrarylogic";
 import { cleanFigures } from "./marketlogic";
 import { cleanAlerts, cleanSinkings } from "./newslogic";
 import { cleanNext, cleanRaces } from "./raceslogic";
+import { cleanWx, wxShown } from "./wxlogic";
 import { PROTOCOL_VERSION } from "./protocol";
 import type { FromEngine, Item, Layers, NewsBrief, Settings, State, ToEngine } from "./protocol";
 
@@ -59,6 +60,7 @@ export function startNet(fleet: FleetSink): Promise<void> {
   bus.on("layers:set", setLayers);
   bus.on("style:set", saveStyle);
   bus.on("settings:set", saveSettings);
+  bus.on("wxmaps:time", ({ ahead }) => setWxTime(ahead));
   // The engine sends the weather when it changes; this is only a safety net.
   window.setInterval(() => { if (state?.layers.weather) void refreshWeather(); }, WEATHER_ASK_MS);
   bus.on("view", ({ bbox, zoom, center }) => {
@@ -129,8 +131,40 @@ function askRaces(): void {
   }), 0);
 }
 
+/**
+ * Tells the map and the card what the weather maps show. A question's answer
+ * never overrides a newer message; while both switches are off nothing is
+ * shown, whatever arrives.
+ */
+function publishWx(raw: unknown): void {
+  const clean = cleanWx(raw);
+  const held = bus.latest("wxmaps");
+  if (clean.on && (state === undefined || wxShown(state.layers) === null)) return;
+  if (clean.on && held?.on && clean.rev < held.rev) return;
+  bus.emit("wxmaps", clean);
+}
+
+/** Asks for the weather maps: the safety net, as askMarkets is. Never before a switch it follows. */
+function askWx(): void {
+  window.setTimeout(() => void layerQueue.then(async () => {
+    if (!state || wxShown(state.layers) === null) return;
+    try {
+      publishWx(await api.getWx());
+    } catch (error) {
+      console.warn("could not read the weather maps", error);
+    }
+  }), 0);
+}
+
+/** The card's slider: the step the maps show. */
+function setWxTime(ahead: number): void {
+  if (!state || wxShown(state.layers) === null) return;
+  api.setWxTime(ahead).then(publishWx, (error) => console.warn("could not choose the weather maps' time", error));
+}
+
 function publish(next: State): void {
   const weatherWas = state?.layers.weather === true;
+  const wxWas = wxShown(state?.layers) !== null;
   const newsWas = state?.layers.news === true;
   const marketsWas = state?.layers.markets === true;
   const racesWas = state?.layers.races === true;
@@ -146,6 +180,10 @@ function publish(next: State): void {
   const racesIs = next.layers.races === true;
   if (racesWas && !racesIs && bus.latest("races")?.rev !== 0) publishRaces(0, [], null);
   if (racesIs && !racesWas) askRaces();
+  // The weather maps the same way: off, the colours and the card go at once.
+  const wxIs = wxShown(next.layers) !== null;
+  if (wxWas && !wxIs && bus.latest("wxmaps")?.on !== false) bus.emit("wxmaps", cleanWx(null));
+  if (wxIs && !wxWas) askWx();
   const weatherIs = next.layers.weather === true;
   if (weatherIs && !weatherWas) void refreshWeather();
   // Off: the last reading is dropped, so that it is not shown again as if it were new.
@@ -246,6 +284,7 @@ function connect(fleet: FleetSink): void {
       if (state?.layers.weather) void refreshWeather();
       if (state?.layers.markets) askMarkets();
       if (state?.layers.races) askRaces();
+      if (wxShown(state?.layers) !== null) askWx();
     }
     wasConnected = true;
     send({ t: "follow", id: followed });
@@ -308,6 +347,9 @@ function receive(message: FromEngine, fleet: FleetSink): void {
       // The whole list, every time; one still on its way when the layer went off is dropped.
       if (state !== undefined && state.layers.races !== true) break;
       publishRaces(message.rev, message.races, message.next);
+      break;
+    case "wxmaps":
+      publishWx(message);
       break;
     case "packs": {
       // A map was installed or removed: the map, the toolbar and Settings follow the state, no restart.

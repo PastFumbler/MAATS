@@ -38,6 +38,8 @@ engine/                 Python package
   keys.py               the user's own keys (keys.json): read once, never let out
   policy.py             the page's Content-Security-Policy, built in one place
   weather.py            the weather readout: Open-Meteo, averaged over the view
+  wxmaps.py             the weather maps: NOAA GFS fields, kept on this PC, made into map tiles
+                        (see "Weather maps"); grib2.py reads the fields, wxtiles.py draws the tiles
   photos.py             one photo of a ship or plane for the details panel (see "Photos")
   placedb.py            the place lists on this PC (places.sqlite), opened once, read-only;
                         the made-up list for --source fake (see "Places and ship destinations")
@@ -101,6 +103,9 @@ window/                 the page shown in the window
   src/places.ts         the shared map action "place:show": flight, ping, name and dashed line
   src/filterlogic.ts    the plain rules of the ship filter (checking it, judging a ship, the
                         rows, counts and words of the panel), tested without a browser
+  src/wxmaps.ts         the weather maps' colour layer in the map's style (see "Weather maps");
+                        src/wxlogic.ts its plain rules (checking, place in the style, legend, words),
+                        tested without a browser; src/ui/wxcard.ts the two switches and the card
   src/ui/*.ts           toolbars, strips, hover card, details panel (ui/camerapanel.ts is
                         its camera form), the ring menu of a camera group (ui/camgroups.ts),
                         the weather readout (ui/weather.ts), the ribbon
@@ -123,6 +128,7 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         filters.test.mjs (the ship filter, against the engine's own made-up
                         facts; also measures 20,000 ships),
                         races.test.mjs (the race markers and the race form, in Tokyo time),
+                        weathermaps.test.mjs (the weather maps, see "Weather maps"),
                         showcase.mjs and real-window.mjs
                         (pictures, not verdicts),
                         live-window.mjs (pictures of the real window with the REAL feeds;
@@ -145,6 +151,7 @@ bin/pmtiles.exe         the extraction tool, fetched by tools/get_pack.py
 places/raw/<source>/<file>  the place lists as downloaded by tools/get_places.py
 places/places.sqlite    the one place file the engine reads (see "Places and ship destinations")
 markets/history/        the market charts' past prices (see "History and the chart")
+weather/gfs/<run>/      the weather maps' forecast fields, the newest two runs (see "Weather maps")
 ```
 
 ## Starting
@@ -189,6 +196,10 @@ Opening the panel contacts nothing. With `--source fake` neither contacts
 anything (made-up answers); with `--source none` no test asks a service and
 no download runs. Everything else in this rule stands.
 
+The weather maps (4 December 2026, "Weather maps") follow the rule as it
+stands: NOAA is asked only while Temperature or Rain is on, and only for
+the field of the switch that is on.
+
 ## Safety of the local server
 
 - Binds 127.0.0.1 only.
@@ -218,7 +229,7 @@ no download runs. Everything else in this rule stands.
 | `GET /` | the page (`window/dist/index.html`) |
 | `GET /assets/<file>` | `window/dist/<file>` (app.js, styles.css, images) |
 | `GET /api/state` | `{version, layers, sources, packs, settings}` (shapes below) |
-| `POST /api/layers` | body: any subset of `{"ships": bool, "planes": bool, "cameras": bool, "weather": bool, "news": bool, "markets": bool, "races": bool}`; starts or stops feeds; answers the new `layers` (all seven keys) |
+| `POST /api/layers` | body: any subset of `{"ships": bool, "planes": bool, "cameras": bool, "weather": bool, "news": bool, "markets": bool, "races": bool, "temperature": bool, "rain": bool}`; starts or stops feeds; answers the new `layers` (all nine keys; the last two since 4 December 2026, see "Weather maps") |
 | `PUT /api/settings` | body: partial settings object, merged and saved; answers all settings |
 | `GET /api/object/<id>` | the full detail record of one ship or plane, 404 if unknown |
 | `GET /api/cameras?bbox=w,s,e,n&zoom=z` | `{"cameras": [MARKER, ...], "more": bool, "min_zoom": 9}`; `cameras` is empty while the layer is off or `zoom` is under 9; at most 500 markers, `more` says there were more; 400 for a malformed `bbox` or `zoom` |
@@ -233,6 +244,7 @@ no download runs. Everything else in this rule stands.
 | `GET /api/markets/history/<id>?range=1m\|3m\|1y\|5y` | the past of one market figure, for its chart (see "Markets", "History and the chart"); 400 for another range, 404 for an id that is not one of the ten figures, 409 while the Markets layer is off, 502 or 503 as said there |
 | `GET /api/races` | `{"on": bool, "rev": n, "races": [RACE, ...], "next": {...} \| null}`: the motor races of the next 30 days (see "Races"); `{"on": false, "rev": 0, "races": [], "next": null}` while the layer is off |
 | `GET /api/races/<id>/track` | the outline of that race's track, or why there is none (see "Races", "Track outlines"); 404 for an id not in the list or while the layer is off |
+| `GET /api/wx`, `POST /api/wx/time`, `GET /wx/map/...` | the weather maps (see "Weather maps", "Routes") |
 | `GET /packs/<path>` | a file under the data folder's `packs/`, with correct `Range` support (206, `Accept-Ranges: bytes`, `Content-Range`), `Cache-Control: no-store` for `.pmtiles` |
 | `GET /ws` | the websocket |
 
@@ -240,7 +252,7 @@ Shapes:
 
 ```
 layers   = {"ships": false, "planes": false, "cameras": false, "weather": false, "news": false,
-            "markets": false, "races": false}
+            "markets": false, "races": false, "temperature": false, "rain": false}
 sources  = [{"id": "adsbfi", "label": "adsb.fi", "kind": "planes|ships|cameras|weather|news|markets|races",
              "state": "off|connecting|live|stale|error", "detail": "", "count": 0, "age": null,
              "credit": "adsb.fi", "link": "https://adsb.fi", "credit_detail": "Plane positions: ..."}]
@@ -327,6 +339,7 @@ Engine to window:
                                                        when a race changes (at most every 5 seconds),
                                                        when the Races layer is switched, and after
                                                        "status", "news" and "markets" (see "Races")
+{"t": "wxmaps", ...WXMAPS}                            the weather maps (see "Weather maps")
 {"t": "markets", "rev": n, "figures": [FIGURE, ...]}   when a market figure changes (at most every
                                                        5 seconds), when the Markets layer is
                                                        switched, and after "status" (and "news")
@@ -455,6 +468,8 @@ be now:
 | `race:track` | tracks | `{id, state, words, source} | null`: the track asked for the race form (`state` "loading", "found", "none", "rally" or "failed"; `words` the form's line), or null when it is put away (see "Races", "Track outlines") |
 | `credits:open` | ui | `{open, group?}`: the credits panel was asked to open (at that group) or to close (see "The credits panel") |
 | `photo:shown` | ui (photo) | `{id, credit, licence, licence_link, source, page} | null`: the photo now on show in the details panel, or null |
+| `wxmaps` | net | the latest WXMAPS of the weather maps, checked by `cleanWx`; the empty one while both switches are off (see "Weather maps") |
+| `wxmaps:time` | ui (wxcard) | `{ahead}`: the step the weather maps should show, in hours after "now"; net posts it |
 
 Ownership: `map.ts`, `fleet.ts`, `net.ts`, `main.ts` are the map side.
 `index.html`, `styles.css`, `ui/*.ts` are the interface side. The interface
@@ -760,10 +775,347 @@ plain words, for the area in view.
 - The readout says "at centre" at every window width; "average in view" gives
   way to the tooltip below 1,500 px.
 - It stops for the day at 9,000 points asked (Open-Meteo allows 10,000 calls
-  a day and does not say how a nine-point request counts), and backs off 1 to
+  a day and counts each point as one call, measured 2 December 2026), and backs off 1 to
   30 minutes after a failure, keeping the reading of the same view meanwhile.
 - `at` is when the reading was taken (Unix seconds); the window dims a
   reading older than 25 minutes.
+
+## Weather maps
+
+Added 4 December 2026 (round W1). Two colour maps of the whole world, drawn
+by the map itself UNDER its place names and borders: **Temperature** (2 m
+above the ground) and **Rain** (the rate of all that falls at that moment,
+snow counted as the water it melts to: the card calls it "Rain and snow
+forecast"). Both are
+forecasts of NOAA's Global Forecast System (GFS), for "now" and the next
+48 hours in 3-hour steps. Wind (moving particles) and radar are round W2:
+nothing of them is built here, and `wind` is not a layer yet. Where this
+section and an older part of this file disagree, this section is right:
+`layers` has two more switches, the routes and the websocket message below
+are added, the data folder holds `weather/`, `settings` holds
+`wxmap_opacity`, and "Nothing they send is written to disk" ("The real
+feeds") has one exception, named in "On this PC" below.
+
+- **No key, no account.** NOAA's GFS files on the AWS Open Data copy
+  (`noaa-gfs-bdp-pds`), public domain. Credited "Forecast based on NOAA GFS
+  data" (never "NOAA data": the app rounds and recolours the numbers, and
+  NOAA asks that changed data is not presented as original).
+- **Nothing is contacted while both switches are off,** whatever the source,
+  and nothing is fetched for a switch that is off.
+- **The page's policy does not change.** The engine fetches, decodes and
+  draws; the page reads map tiles from `127.0.0.1` only.
+- **No new Python package.** The engine reads the few GRIB2 fields it needs
+  with its own small decoder (`engine/grib2.py`) and writes the PNG tiles
+  with Python's own `zlib`: no numpy, no GRIB library. (The plan's
+  gribberish and numpy were not installed: the decoder of the templates GFS
+  uses is about 300 lines, tested with made-up files.)
+
+### The layers
+
+`layers` gains `temperature` and `rain` (the eighth and ninth switches),
+both off at start. The window shows one colour map at a time: switching one
+on sends `{"temperature": true, "rain": false}` (or the other way round), in
+one request. The engine itself accepts both on (it would serve both), and
+`POST /api/layers` takes the two keys like the others.
+
+### Where the forecast comes from (`engine/wxmaps.py`)
+
+- Host `noaa-gfs-bdp-pds.s3.amazonaws.com` only, https only, no redirects
+  followed, User-Agent `MAATS/0.1 (desktop tracker)`, one request at a time.
+- A run is named by its date and hour in UTC, `YYYYMMDDHH` (hours 00, 06,
+  12, 18). Its files for forecast hour `FFF` (three digits):
+  `gfs.YYYYMMDD/HH/atmos/gfs.tHHz.pgrb2.0p25.fFFF` and the same with `.idx`.
+- **Fields.** Temperature: the `.idx` line `TMP:2 m above ground:`. Rain:
+  the line `PRATE:surface:` whose time words are not an average or a total
+  (not `ave`, not `acc`): the rate at that moment, kg/m²/s, × 3600 = mm/h.
+- **How one field is fetched:** the `.idx` (text, at most 512 KB) is read,
+  the field's line found, and its bytes asked for with ONE request
+  `Range: bytes=<its offset>-<next line's offset - 1>` (about 0.5 to 1 MB).
+  The answer must be 206 with exactly that length (at most 8 MB), start
+  with `GRIB` and end with `7777`. A range never goes "to the end": a field
+  that is the last line of its `.idx` (which NOAA's never are) means the
+  index is cut short, and is a failure. The `.idx` of a run and hour is read
+  once and kept in memory while the run is in use and a map is on (switching
+  Temperature to Rain or back keeps it: the engine switches the new map on
+  before the old one off, so the two are never both off in between); after
+  a failure of that step it is read afresh.
+- **Which run:** the newest run at least 5 hours old (a run is complete
+  about 3.5 to 5 hours after its hour). If its `.idx` answers 404, the run
+  before it is tried; never more than two runs per look. A newer run is
+  looked for only when the run in use is 11 hours old or more (a newer one
+  should then be out), and at most every 30 minutes: so the forecast is
+  replaced at most every 6 hours.
+- **"Now"** is the forecast hour of the run in use nearest to the present
+  time, in 3-hour steps (the run's hour + 0, 3, 6 ...). The time slider
+  offers "now" and the 16 steps after it (+3 h to +48 h). Only the field of
+  the switch that is on, at the step chosen, is fetched: one field, about
+  0.5 to 1 MB. A step already on this PC is never fetched again.
+- **Decoding** (`engine/grib2.py`) runs in a worker thread. It reads GRIB2
+  edition 2 with grid template 3.0 (a latitude/longitude grid) and data
+  templates 5.0 (simple packing), 5.2 and 5.3 (complex packing, with spatial
+  differencing of order 1 or 2: what GFS uses), with or without a bitmap.
+  It checks the field is what the `.idx` said (discipline 0; category 0
+  number 0 for temperature, category 1 number 7 for the rain rate) and that
+  the grid is 1440 x 721 points, 0.25 degrees apart. Anything else is
+  refused ("NOAA sent a field that could not be read").
+- **Failures** (no answer, 5xx, 403, an index that cannot be used, a part of
+  the wrong size, the disk): the state is `error` (or `stale`, below) with a
+  plain detail, WXMAPS `trouble` says it in the card's words and `retry_at`
+  when, and the next try is after 1, 2, 4 ... 30 minutes, for every step. A
+  429 or 503 waits at least as long as asked.
+- **A step's own problems** hold up no other step and are not failures:
+  - a 404 for a step of the run in use (NOAA running late): that step is
+    `missing`, asked for again after 5, 10, 20, 30 minutes; the other steps
+    are fetched as usual and the state stays `live`;
+  - a field that cannot be read (a damaged one, or a packing the decoder
+    does not read, such as JPEG 2000): that step is `unreadable` and is not
+    asked for again while that run is in use (the same bytes would come);
+    the state is `error` while it is the step chosen.
+  Neither shows another time's picture meanwhile: the card says why.
+
+### On this PC (the one exception to "nothing is written to disk")
+
+- `<data folder>/weather/gfs/<run>/<layer>-<FFF>.bin`: one file per field
+  and forecast hour, the newest **two** runs only; older run folders are
+  deleted (only folders named as a run, only files named as a field). A
+  field is 64 bytes of header and 1440 x 721 bytes, one byte per point
+  (about 1 MB), rows from 90 N to 90 S, columns from 180 W eastwards.
+  Written as `.tmp` and then renamed. As a rule a few MB; at the very most
+  (every step of both maps looked at while a run was in use, "now" moving
+  on from hour 6 to 12: 19 hours x 2 maps, for two runs) about 76 MB.
+- **One byte per point.** 0 means "nothing to draw" (no data, or rain under
+  0.05 mm/h). Temperature: 1 to 255 for -60 to +50 °C (steps of about
+  0.43 °C). Rain: 1 to 255 for 0.05 to 100 mm/h on a log scale.
+- **The header** (little-endian): `MAATSWX1`, the layer (16 bytes, ASCII),
+  width and height (two 16-bit numbers), the run and the valid time (Unix
+  seconds, 64-bit), the forecast hour (16-bit), when it was fetched (Unix
+  seconds, 64-bit), zeros up to 64 bytes.
+- **Offline:** at a switch-on the runs on this PC are read first. When NOAA
+  cannot be reached, the newest run on this PC is shown: the step nearest
+  the time chosen that is on this PC. The state is then `stale`, the
+  detail says so, and the card says how old the forecast is.
+- The map pictures (tiles) are made in memory from these files, in a worker
+  thread, at most 32 MB of them kept; never written to disk.
+- Settings, Data lists the folder: "Weather map forecasts" (id
+  `weather-maps`), note "The newest two forecast runs, so that the maps open
+  without the internet. Fetched again while a weather map is on." It cannot
+  be cleared from the panel.
+
+### The tiles
+
+256-pixel PNG tiles in the map's own projection (Web Mercator), zoom 0 to
+5 (one forecast point is about 28 km; the map enlarges zoom-5 tiles beyond).
+Each pixel is worked out from the four nearest forecast points (bilinear,
+across the 180 degree line too). A tile is a palette PNG: its 256 colours
+are the layer's colour table, byte 0 fully see-through.
+
+- **Temperature colours** (°C, between them blended): -40 `#a35bd6`, -30
+  `#6a52d9`, -20 `#3b6fe0`, -10 `#2fa6e6`, 0 `#3fcfc4`, 5 `#5cc97a`, 10
+  `#a9d94a`, 15 `#efd84a`, 20 `#f5ad3b`, 25 `#ef7a2e`, 30 `#de4a2a`, 40
+  `#a3172f`, 50 `#6b0a3d`; fully opaque.
+- **Rain colours** (mm/h): under 0.1 see-through; 0.1 `#7cc4ff` (half
+  see-through), 0.5 `#3d8bff`, 1 `#2563eb`, 2 `#16a34a`, 5 `#eab308`, 10
+  `#f97316`, 20 `#dc2626`, 50 `#c026d3`, 100 `#f0abfc`.
+- These colours are the same on every look; the opacity slider (and the
+  map underneath) does the rest. They were checked on all five looks.
+
+### Routes
+
+| Route | Meaning |
+|---|---|
+| `GET /api/wx` | the WXMAPS shape below; always 200; `on` false and nothing in it while both switches are off |
+| `POST /api/wx/time` | body `{"ahead": n}`, n one of 0, 3, ... 48: the step the maps show, in hours after "now"; answers WXMAPS. 400 for anything else, 409 while both switches are off |
+| `GET /wx/map/<layer>/<run>/<hour>/<z>/<x>/<y>.png` | one tile (`image/png`, `Cache-Control: private, max-age=86400`: the address names the run and hour, so its picture never changes). 404 while that layer is off, for a field not on this PC, a zoom over 5, a tile outside the world, or a malformed address |
+
+```
+WXMAPS = {"on": true, "rev": 12,
+          "run": "2026120406", "run_at": 1764828000,     the run in use (null, null: none yet)
+          "ahead": 0, "now": 6,                          the step chosen; the run's forecast hour of "now"
+          "steps": [{"ahead": 0, "hour": 6, "valid": 1764849600}, ...],   17 entries ([] without a run)
+          "layers": {"temperature": LAYER, "rain": LAYER},
+          "fetched": 1764845000,                         when a field of the run in use was last kept (null: none yet)
+          "offline": false,                              a run kept on this PC is shown: NOAA was not reached
+          "trouble": null, "retry_at": null,             the last failure's words ("NOAA has no recent forecast
+                                                         run") and when NOAA is asked again, while it lasts
+          "maxzoom": 5,
+          "legends": {"temperature": {"unit": "°C", "stops": [[-40, "#a35bd6"], ...]},
+                      "rain": {"unit": "mm/h", "stops": [[0.1, "#7cc4ff"], ...]}},
+          "credit": "Forecast based on NOAA GFS data", "link": "https://registry.opendata.aws/noaa-gfs-bdp-pds/"}
+LAYER  = {"on": true, "loading": false,
+          "hour": 6, "valid": 1764849600,                the step shown (null while none is ready)
+          "tiles": "/wx/map/temperature/2026120406/6/{z}/{x}/{y}.png",   null while none is ready
+          "saved": [6, 9],                               the forecast hours of the run in use on this PC
+          "problem": null, "again": null}                the step chosen: "missing" (not published yet; asked
+                                                         again at `again`) or "unreadable" (never asked again)
+```
+
+`rev` grows with every change. With both off: `{"on": false, "rev": n, "run":
+null, "run_at": null, "ahead": 0, "now": null, "steps": [], "layers":
+{"temperature": OFF, "rain": OFF}, "fetched": null, "offline": false,
+"trouble": null, "retry_at": null, "maxzoom": 5, "legends": ..., "credit":
+..., "link": ...}` with `OFF = {"on": false, "loading": false, "hour": null,
+"valid": null, "tiles": null, "saved": [], "problem": null, "again": null}`.
+`trouble` is given while a map is on also before any run is known. The
+chosen step goes back to 0 ("now") when both are off.
+
+### Websocket message
+
+`{"t": "wxmaps", ...WXMAPS}`: whenever WXMAPS changes (at most every
+second), when either switch is flipped, and after "status" to a window
+that connects while one is on.
+
+### Status entry
+
+One entry in `sources` (kind `weather`, so the bottom strip and the credits
+panel treat it as they treat the readout's): id `gfs`, label "NOAA GFS",
+credit "Forecast based on NOAA GFS data", link
+`https://registry.opendata.aws/noaa-gfs-bdp-pds/`, credit_detail "Forecast
+based on NOAA GFS data (NOAA's Global Forecast System, public domain, from
+the NOAA Open Data Dissemination Program on AWS). Rounded and coloured by
+Planitir - MAATS.". `state` off, `connecting` (a field is on its way and
+none is shown), `live`, `stale` (a saved run is shown because NOAA could not
+be reached), `error`; `count` the fields of the run in use on this PC;
+`age` seconds since a field of the run in use was last kept (null while
+none has been: a run found whose field then fails is never "fresh"). It is
+of kind `weather`, but unlike the readout's its credit is NOT kept in the
+strip (`#credits-kept`): the card, in sight whenever a weather map is
+drawn, carries it in full as a link, and the credits panel's Weather group
+lists it. (In the strip even "NOAA GFS" cut every light to a few letters at
+1366 x 768 on Terrain, measured.) Its light in the bottom strip, when names give way to what a source is
+for, says "Weather maps" (not "Weather 2" beside the readout's "Weather").
+
+### Setting
+
+`wxmap_opacity`: a whole number from 20 to 100, default 60, the colour
+map's opacity in percent (the card's slider; saved at once).
+
+### `--source fake` and `--source none`
+
+`fake` (id `fake-gfs`, label "Test weather maps", no credit): made-up
+fields worked out from latitude, longitude and the forecast hour (warm at
+the equator, cold at the poles, bands of rain that move east with the
+hours), for a made-up run at least 6 hours old, every step at once, in memory only:
+nothing is contacted and nothing is written. `none`: the switches drive
+nothing and there is no entry.
+
+### The window
+
+- **Switches:** in the right toolbar under the looks, a line, the heading
+  "Weather maps" (`#wxmaps-label`) and two buttons
+  `button.tool[data-wxmap="temperature"]` "Temperature" (key H, tip
+  "Temperature forecast map (NOAA GFS), under the place names") and
+  `button.tool[data-wxmap="rain"]` "Rain" (key U, tip "Rain and snow (as
+  water) forecast map (NOAA GFS), under the place names"), `aria-pressed`. One on switches the
+  other off; pressed again, it goes off. The readout switch (Weather, key
+  W) is unchanged and independent.
+- **The map** (`src/wxmaps.ts`): a raster source `wxmap` (the LAYER's
+  `tiles`, `tileSize` 256, `maxzoom` 5) and a raster layer `wxmap`
+  (`raster-opacity` the setting / 100, `raster-resampling` linear,
+  `raster-fade-duration` 0) placed directly before the first symbol layer
+  or border line of the style (`wxBeforeLayer` in `src/wxlogic.ts`), so
+  that place names and borders are drawn over the colours. It is added
+  again after every change of look. A new step or run changes the source's
+  tiles; while it is on its way the picture before it stays, unless the
+  step chosen is `missing` or `unreadable` (then no picture). Without a map
+  pack the layer lies on the plain background.
+- **Country names over the colours:** a look that writes them in a mid grey
+  on a light halo (only Light: `#a3a3a3`) has them in `#3d3d3d` while a
+  colour map is drawn, and gets its own grey back when it goes
+  (`wxLabelInk`); the other looks keep theirs.
+- **The card** `#wxcard` (bottom left over the map, `role="region"`,
+  `aria-label="Weather map"`), shown while a weather map is on:
+  `#wxcard-title` ("Temperature forecast" or "Rain and snow forecast"); the
+  legend `#wxcard-legend` (a colour bar and its numbers in Settings' units:
+  °C, or °F with imperial; mm/h, or in/h with imperial, one figure each:
+  0.004, 0.04, 0.2, 0.8, 4); the time slider
+  `#wxcard-time` (`input type="range"`, 0 to 16, steps of 3 hours) with
+  `#wxcard-when` ("Thu 15:00, now" or "Fri 12:00, in 21 h", the user's own
+  time); `#wxcard-opacity` (`input type="range"`, 20 to 100); `#wxcard-run`
+  ("GFS run 06 UTC, valid 12:00 your time"), `#wxcard-age` ("Downloaded
+  2 h ago", "Saved on this PC, 14 h old: NOAA could not be reached" (the
+  `trouble` words), "NOAA has not published this time yet. Trying again in
+  5 min.", "NOAA sent this time in a form this app cannot read. Try another
+  time.", "NOAA has no recent forecast run. Trying again in 1 min." (the
+  `trouble` words, with nothing on this PC), or "Loading the forecast...";
+  in the warning colour, `#wxcard[data-warn="true"]`, when something is
+  wrong) and `#wxcard-credit` "Forecast based on NOAA
+  GFS data" (a link). The slider asks `POST /api/wx/time` a quarter of a
+  second after it stops moving. Words in the card are put in with
+  `textContent`.
+- **Bus events:** `wxmaps` (net: the latest WXMAPS, already checked by
+  `cleanWx`; the empty one while both are off) and `wxmaps:time`
+  (`{ahead}`, ui: net posts it).
+- `window.__maats.wxmaps()` gives the tests what is drawn: `{layer, tiles,
+  before, opacity, loaded}` or null.
+
+### Tests
+
+- Engine (`tests/engine/test_wxmaps.py`), against a stand-in NOAA on
+  127.0.0.1 with a made-up `.idx` and made-up GRIB2 fields of a few hundred
+  bytes, written by the test (simple packing, and complex packing with
+  spatial differencing of order 1 and 2, with and without a bitmap): the
+  decoder; the byte range asked; only the field switched on is fetched;
+  the run before when the newest answers 404; the files on disk and the
+  clean-up to two runs; a start with NOAA gone uses the saved run
+  (`stale`); a tile's colours; nothing fetched while both are off; the
+  back-off; the card's words of a failure with nothing saved; a step not
+  published yet (no other step held up); an unreadable field (not asked
+  again); a cut-short index (asked afresh, no range without an end);
+  Temperature to Rain and back (the step kept, no index read twice); the
+  routes, the layers, the message, the status entry, fake and none. No real
+  forecast is in the repository.
+- Window (`tests/window/weathermaps.test.mjs`, `--source fake`, a scratch
+  data folder): the two switches and their keys, one at a time; the colours
+  are drawn under the place names (the layer's place in the style) on all
+  five looks, and the layer survives a change of look; the card (legend in
+  °C and °F, the slider, opacity, the run words, the credit); the strip's
+  credit; no request leaves the PC; no page-policy violation; the frame
+  times with the temperature map on (median at most 20 ms and at most 2 ms
+  more than without). Screenshots to `tests/artifacts/weathermaps/`.
+
+### Built and tried (4 December 2026)
+
+Built to this section, engine and window together. Where building showed
+more than the text above said:
+
+- **No numpy, no gribberish.** Neither is in the engine's environment, and
+  the round was not to add packages, so `engine/grib2.py` reads GRIB2
+  itself: about 0.3 s for a whole 0.25-degree field (1,038,240 points) on
+  this PC, in a worker thread. `engine/wxtiles.py` makes a tile in 5 to
+  20 ms. `requirements.txt` is unchanged.
+- **Real NOAA fields read right** (the live check, below): template 5.3,
+  order 2, no bitmap, about 32,700 groups, for both fields. Temperature
+  ran from -42.7 to +43.5 °C with Siberia at -37, the Sahara at +23 and
+  Helsinki at +3.7; the rain rate up to 15.6 mm/h. The continents show in
+  the colours where they should.
+- **Sizes measured:** the 2 m temperature field 872,536 bytes, the rain
+  rate 673,040 bytes (run 06 UTC, hour 6); each `.idx` 743 lines.
+- **The colours go into every style** through `addToEveryStyle` in
+  `map.ts`, so a change of look carries them over without a flash; the
+  layer above them is `boundaries_country` on the street looks (borders and
+  names on top).
+- **Measured** in headless Edge (made-up fields, 1366 x 768, panning at
+  zoom 3.5): the median frame 10.0 ms without a weather map and 10.0 ms
+  with the temperature map.
+- **The right toolbar** fits exactly at 1000 x 560 with all five looks and
+  both switches (no scrolling); the switches sit closer below 640 pixels
+  high as the looks do.
+- **Live check** (4 December 2026, about 12:50 UTC, scratch data folders
+  only): one `.idx` and two byte ranges by a check script, the same three
+  in headless Edge with `--source live`, and one `.idx` and one byte range
+  in the real WebView2 window from the build copy (open about 9 seconds).
+  No page-policy violation, no request from the page outside this PC, the
+  credit in the strip, "Weather maps" lit.
+- **After the review** (same day): the card says what went wrong instead
+  of "Loading" for ever (`trouble`, `problem`); a step not published yet
+  or unreadable is that step's matter only, not a pause for all of them;
+  no range without an end, and the `.idx` read afresh after a failure;
+  Temperature to Rain no longer goes through "both off"; the age counts
+  from a field kept, not an index found; Light's country names darkened
+  over the colours; "Rain and snow forecast"; the credit only on the card
+  and in the credits panel, no longer in the strip (it cut the lights at
+  1366 x 768 on Terrain); the in/h legend in one figure. Engine tests in `tests/engine/test_wxmaps.py`
+  and the window's in `weathermaps.test.mjs` (h2) cover each.
 
 ## Photos
 
@@ -6425,8 +6777,9 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
 - **Units**: three choices in `#settings-units` (`data-units`): "Metric
   (km/h, °C)", "Nautical (knots, °C)", "Imperial (mph, °F)", saved as
   `units`. Under them, `#settings-units-note`: "For now this changes only
-  the weather readout in the top strip. Speeds of ships and planes are
-  always in knots."
+  the weather readout in the top strip and the weather maps' legend. Speeds
+  of ships and planes are always in knots." (the weather maps' words added
+  4 December 2026, see "Weather maps")
 
 #### Ships (`#settings-ships`)
 
@@ -8529,7 +8882,9 @@ Open Waters is shown at once as "Open Waters refused this app", stops the
 round it happened in, and is tried again only after 5, 10, 20, then 30
 minutes. The pacing belongs to the source, not to one run of it: switching a
 layer off and on does not reset a request budget, a connection spacing or a
-pause a service asked for. Nothing they send is written to disk. The figures
+pause a service asked for. Nothing they send is written to disk (AMENDED
+4 December 2026: except the weather maps' forecast fields, the newest two
+runs, see "Weather maps", "On this PC"). The figures
 below are constants at the top of each file.
 
 **Planes: `adsbfi` (opendata.adsb.fi).** The service answers "the planes
@@ -8650,7 +9005,9 @@ interface says that no map is installed.
 
 ## Tests
 
-- `tests/engine`: pytest, no network. Token and Origin rules, byte ranges,
+- `tests/engine`: pytest, no network. The weather maps (`test_wxmaps.py`, see
+  "Weather maps": NOAA played by a stand-in with made-up GRIB2 fields written
+  by `tests/helpers/gribmaker.py`). Token and Origin rules, byte ranges,
   layer switching, the fake source, message shapes, the camera sources and
   routes, the weather, the photo look-up (`test_photos.py`: the four photo
   services are played by one stand-in on this PC; every registration, name

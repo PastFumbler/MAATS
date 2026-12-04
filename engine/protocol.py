@@ -34,7 +34,8 @@ PLANE_CLASSES = ("Other", "Airliner", "Light aircraft", "Helicopter", "Military"
 CARRY_SECONDS = {KIND_SHIP: 180, KIND_PLANE: 60}
 
 # The switches of POST /api/layers. All off at start.
-LAYERS = ("ships", "planes", "cameras", "weather", "news", "markets", "races")
+# "temperature" and "rain" are the weather maps (docs/ARCHITECTURE.md, "Weather maps").
+LAYERS = ("ships", "planes", "cameras", "weather", "news", "markets", "races", "temperature", "rain")
 
 # Nothing about cameras is sent while the map is zoomed out further than this.
 CAMERA_MIN_ZOOM = 9
@@ -56,10 +57,11 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # does not show it. ("sound" was removed on 3 December 2026: nothing read it.)
 # terrain_contours, terrain_tints: the Terrain look's two switches, Contour
 # lines and Height colours (docs/ARCHITECTURE.md, "Terrain").
+# wxmap_opacity: the weather maps' opacity in percent, 20 to 100 ("Weather maps").
 DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_on": [],
                     "news_alerts": True, "ship_filter": {}, "plane_filter": {}, "news_topics_off": [],
-                    "terrain_contours": True, "terrain_tints": True}
+                    "terrain_contours": True, "terrain_tints": True, "wxmap_opacity": 60}
 # "terrain" is accepted whatever is installed: the page falls back to "ops"
 # while no terrain map is there.
 MAP_STYLES = ("ops", "dark", "light", "neon", "terrain")

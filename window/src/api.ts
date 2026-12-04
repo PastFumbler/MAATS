@@ -83,6 +83,10 @@ export const api = {
    * message. Untrusted: check with cleanRaces and cleanNext.
    */
   getRaces: () => call<RacesList>("GET", "/api/races"),
+  /** The weather maps (docs/ARCHITECTURE.md, "Weather maps"): checked by cleanWx before use. */
+  getWx: () => call<unknown>("GET", "/api/wx"),
+  /** The step the weather maps show, in hours after "now" (0 to 48, steps of 3). */
+  setWxTime: (ahead: number) => call<unknown>("POST", "/api/wx/time", { ahead }),
   /**
    * Asks the engine to open the free YouTube stream of a race's series in the
    * PC's browser. Only the race's id is sent: the window never holds the address.

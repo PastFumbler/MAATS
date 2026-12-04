@@ -45,9 +45,9 @@ What MAATS does:
     are rounded to a coarse grid and their readings kept for 15 minutes, so
     panning a little, or coming back, asks nothing. At the very most that is
     6 requests a minute. MAATS also stops for the day at 9,000 POINTS asked
-    (1,000 nine-point requests): Open-Meteo's page does not say whether a
-    nine-point request counts as one call or as nine, and this is under
-    10,000 either way.
+    (1,000 nine-point requests): Open-Meteo counts each point as one call
+    (measured on 2 December 2026: 100 points cost 100.0), so this stays
+    under its 10,000 calls a day.
   * A failure keeps the old reading, shows why, and is tried again after 1,
     2, 4 ... 30 minutes, or as long as the service asks.
 """

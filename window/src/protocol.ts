@@ -83,6 +83,8 @@ export interface Layers {
   ships: boolean; planes: boolean; cameras: boolean; weather: boolean; news: boolean; markets: boolean;
   /** The seventh switch ("Races"). An engine older than the races does not send it: read as off. */
   races: boolean;
+  /** The weather maps (docs/ARCHITECTURE.md, "Weather maps"): one at a time. An older engine does not send them. */
+  temperature?: boolean; rain?: boolean;
 }
 
 export interface SourceStatus {
@@ -199,6 +201,8 @@ export interface Settings {
   map_style: "ops" | "dark" | "light" | "neon" | "terrain"; chart: string; units: "metric" | "nautical" | "imperial";
   /** The Terrain look's two switches (docs/ARCHITECTURE.md, "Terrain"). Default true: an older engine means "on". */
   terrain_contours?: boolean; terrain_tints?: boolean;
+  /** The weather maps' opacity in percent, 20 to 100 (docs/ARCHITECTURE.md, "Weather maps"). Default 60. */
+  wxmap_opacity?: number;
   /** Camera source ids: opt-in sources switched on, and default sources switched off. */
   cameras_on?: string[]; cameras_off?: string[];
   /** News source ids switched off (docs/ARCHITECTURE.md, "News"; the Settings panel's News tab). */
@@ -699,6 +703,8 @@ export type FromEngine =
   | ({ t: "news" } & NewsBrief)
   | ({ t: "markets" } & MarketsBrief)
   | ({ t: "races" } & RacesBrief)
+  // The weather maps (docs/ARCHITECTURE.md, "Weather maps"): checked by cleanWx before anything uses it.
+  | ({ t: "wxmaps" } & Record<string, unknown>)
   // After a map was installed or removed: what is in the packs folder now (docs/ARCHITECTURE.md, "Map library").
   | { t: "packs"; packs: Pack[] };
 

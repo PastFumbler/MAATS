@@ -1,0 +1,163 @@
+// The weather maps on the map (docs/ARCHITECTURE.md, "Weather maps"): the
+// engine's colour tiles of temperature or rain as one MapLibre raster layer,
+// placed under the first place name or border of whatever look is drawn, so
+// that names and borders stay on top. Every style the map builds carries it
+// (map.ts's addToEveryStyle), so a change of look keeps it; a new step, a new
+// run or another opacity changes it where it is.
+
+import type { Map as MapLibreMap, RasterLayerSpecification, RasterSourceSpecification, RasterTileSource,
+  StyleSpecification } from "maplibre-gl";
+
+import { bus } from "./bus";
+import { addToEveryStyle } from "./map";
+import {
+  keepsLastPicture, OPACITY_DEFAULT, opacityOf, WX_LAYER_ID, WX_SOURCE, wxBeforeLayer, wxLabelInk, wxShown,
+} from "./wxlogic";
+import type { WxLayer } from "./wxlogic";
+
+interface Drawn { layer: WxLayer; tiles: string; maxzoom: number; }
+
+/** What the map draws, for the tests and the console (window.__maats.wxmaps()). */
+export interface WxProbe {
+  layer: WxLayer; tiles: string;
+  /** The layer drawn directly above the colours (a place name or a border), or null when they are on top. */
+  before: string | null;
+  opacity: number; loaded: boolean;
+  /** The country names' ink as drawn now (null in a style without them). */
+  countryInk: string | null;
+}
+
+export class WxMapLayer {
+  private drawn: Drawn | null = null;
+  private opacity = OPACITY_DEFAULT / 100;
+  private sourceTiles: string | null = null;
+  private waiting = false;
+  /** The country names darkened while the colours are drawn, with the look's own ink to put back. */
+  private ink: { id: string; was: string; ink: string } | null = null;
+
+  constructor(private readonly map: MapLibreMap) {
+    addToEveryStyle((style) => this.addTo(style));
+    bus.on("wxmaps", () => this.update());
+    bus.on("state", () => this.update());
+  }
+
+  probe(): WxProbe | null {
+    const drawn = this.drawn;
+    if (!drawn || !this.map.getLayer(WX_LAYER_ID)) return null;
+    const order = this.map.getLayersOrder();
+    const at = order.indexOf(WX_LAYER_ID);
+    return {
+      layer: drawn.layer, tiles: drawn.tiles, before: order[at + 1] ?? null,
+      opacity: Number(this.map.getPaintProperty(WX_LAYER_ID, "raster-opacity")),
+      loaded: this.map.isSourceLoaded(WX_SOURCE),
+      countryInk: this.map.getLayer("places_country")
+        ? String(this.map.getPaintProperty("places_country", "text-color")) : null,
+    };
+  }
+
+  /** What should be drawn now: the map that is on, at the step the engine has ready. */
+  private wanted(): Drawn | null {
+    const layer = wxShown(bus.latest("state")?.layers);
+    if (!layer) return null;
+    const wx = bus.latest("wxmaps");
+    const shown = wx?.on ? wx.layers[layer] : undefined;
+    if (shown?.tiles) return { layer, tiles: `${location.origin}${shown.tiles}`, maxzoom: wx!.maxzoom };
+    // Another step or a newer run on its way: what is drawn stays until it is in (but not for a
+    // step that will not come: the card says so, and the map must not show another time meanwhile).
+    if (this.drawn?.layer === layer && keepsLastPicture(shown)) return this.drawn;
+    return null;
+  }
+
+  /** Darkens the country names over the colours where the look's own grey would vanish (wxLabelInk). */
+  private inkIn(style: StyleSpecification): StyleSpecification {
+    const fix = wxLabelInk(style.layers);
+    this.ink = fix;
+    if (!fix) return style;
+    return {
+      ...style,
+      layers: style.layers.map((layer) => (layer.id === fix.id && layer.type === "symbol"
+        ? { ...layer, paint: { ...layer.paint, "text-color": fix.ink } } : layer)),
+    };
+  }
+
+  /** The same on the style already drawn (`on`), or the look's own ink back (`!on`). */
+  private inkOnMap(on: boolean): void {
+    const { map } = this;
+    if (on && !this.ink) {
+      const fix = wxLabelInk(map.getStyle().layers);
+      if (fix && map.getLayer(fix.id)) {
+        map.setPaintProperty(fix.id, "text-color", fix.ink);
+        this.ink = fix;
+      }
+    } else if (!on && this.ink) {
+      if (map.getLayer(this.ink.id)) map.setPaintProperty(this.ink.id, "text-color", this.ink.was);
+      this.ink = null;
+    }
+  }
+
+  private sourceOf(drawn: Drawn): RasterSourceSpecification {
+    return { type: "raster", tiles: [drawn.tiles], tileSize: 256, minzoom: 0, maxzoom: drawn.maxzoom };
+  }
+
+  private layerOf(): RasterLayerSpecification {
+    return {
+      id: WX_LAYER_ID, type: "raster", source: WX_SOURCE,
+      paint: { "raster-opacity": this.opacity, "raster-resampling": "linear", "raster-fade-duration": 0 },
+    };
+  }
+
+  /** Every style the map builds: with the colours under its first name or border. */
+  private addTo(style: StyleSpecification): StyleSpecification {
+    const drawn = this.drawn;
+    this.sourceTiles = drawn?.tiles ?? null;
+    this.ink = null;
+    if (!drawn) return style;
+    const layers = [...style.layers];
+    const before = wxBeforeLayer(layers);
+    layers.splice(before ? layers.findIndex((layer) => layer.id === before) : layers.length, 0, this.layerOf());
+    return this.inkIn({ ...style, sources: { ...style.sources, [WX_SOURCE]: this.sourceOf(drawn) }, layers });
+  }
+
+  private update(): void {
+    this.opacity = opacityOf(bus.latest("state")?.settings) / 100;
+    this.drawn = this.wanted();
+    this.sync();
+  }
+
+  /** Brings the map's own style in line with what should be drawn. */
+  private sync(): void {
+    const { map } = this;
+    const drawn = this.drawn;
+    try {
+      const layer = map.getLayer(WX_LAYER_ID);
+      const source = map.getSource(WX_SOURCE) as RasterTileSource | undefined;
+      if (!drawn) {
+        if (layer) map.removeLayer(WX_LAYER_ID);
+        if (source) map.removeSource(WX_SOURCE);
+        this.sourceTiles = null;
+        this.inkOnMap(false);
+        return;
+      }
+      if (!source) {
+        map.addSource(WX_SOURCE, this.sourceOf(drawn));
+      } else if (this.sourceTiles !== drawn.tiles) {
+        source.setTiles([drawn.tiles]);
+      }
+      this.sourceTiles = drawn.tiles;
+      if (!layer) {
+        map.addLayer(this.layerOf(), wxBeforeLayer(map.getStyle().layers));
+        this.inkOnMap(true);
+      } else if (map.getPaintProperty(WX_LAYER_ID, "raster-opacity") !== this.opacity) {
+        map.setPaintProperty(WX_LAYER_ID, "raster-opacity", this.opacity);
+      }
+    } catch {
+      // The style is still loading: once it has, try again (the next style carries the layer anyway).
+      if (this.waiting) return;
+      this.waiting = true;
+      void this.map.once("styledata", () => {
+        this.waiting = false;
+        this.sync();
+      });
+    }
+  }
+}

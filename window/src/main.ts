@@ -16,6 +16,8 @@ import { Races } from "./races";
 import type { RacesProbe } from "./races";
 import { RaceTracks } from "./tracks";
 import type { TracksProbe } from "./tracks";
+import { WxMapLayer } from "./wxmaps";
+import type { WxProbe } from "./wxmaps";
 import { initUi } from "./ui/index";
 import { chartProbe } from "./ui/marketchart";
 import { racesNote } from "./ui/racepanel";
@@ -42,6 +44,8 @@ declare global {
       tracks: TracksProbe;
       /** The Terrain look's contour lines ("Terrain"): how many tiles were made, how long they took, and where. */
       contours: () => ContourStats;
+      /** The weather map drawn ("Weather maps"): its layer, tiles, the layer above it, opacity; or null. */
+      wxmaps: () => WxProbe | null;
     };
   }
 }
@@ -49,6 +53,8 @@ declare global {
 initUi();
 
 const { map, ready, stateTried } = startMap();
+// The weather maps' colours: a layer of the map's own style, under its names and borders.
+const wxmaps = new WxMapLayer(map);
 const fleet = new Fleet(map);
 // The race markers, the news circles and the cameras are drawn in the fleet's
 // overlay, underneath it: the race markers lowest, then the circles, so that a
@@ -72,6 +78,7 @@ window.__maats = {
   map, fleet, cameras, news, places, bus, ready, markets: { ...marketsProbe, chart: chartProbe },
   tracks: { shown: () => tracks.shown() },
   contours: contourStats,
+  wxmaps: () => wxmaps.probe(),
   races: {
     races: () => races.races(), spots: () => races.spots(), moving: () => races.moving(),
     stillGreen: () => races.stillGreen(), note: racesNote,

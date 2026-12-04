@@ -755,12 +755,12 @@ async def test_storage_counts_each_part(start, home, tmp_path):
     assert body["folder"] == "the folder named by MAATS_HOME"
     assert body["memory_only"] == ["news", "windy squares", "photos", "market figures"]
     parts = {part["id"]: part for part in body["parts"]}
-    assert list(parts) == ["packs", "places", "camera-lists", "market-history", "tools"]
+    assert list(parts) == ["packs", "places", "camera-lists", "market-history", "weather-maps", "tools"]
     assert (parts["packs"]["bytes"], parts["packs"]["files"]) == (1324, 3)     # through the junction too
     assert (parts["places"]["bytes"], parts["places"]["waiting"]) == (50, False)
     assert (parts["camera-lists"]["bytes"], parts["camera-lists"]["files"]) == (15, 2)
     assert (parts["market-history"]["bytes"], parts["tools"]["bytes"]) == (4, 6)
-    assert [part["clear"] for part in body["parts"]] == [False, False, True, False, False]
+    assert [part["clear"] for part in body["parts"]] == [False, False, True, False, False, False]
     assert parts["camera-lists"]["note"] == "Fetched again, at most once a day, when Cameras is on."
     write(home / "places" / "places-new.sqlite", 9)
     body = await (await client.get("/api/storage", headers=page(client, write=False))).json()

@@ -29,6 +29,9 @@ PARTS = (
     ("market-history", "Market chart history", os.path.join("markets", "history"),
      "Kept so the charts open without asking again. Part of the dollar index's past "
      "cannot be fetched again."),
+    ("weather-maps", "Weather map forecasts", "weather",
+     "The newest two forecast runs, so that the maps open without the internet. Fetched again while "
+     "a weather map is on."),
     ("tools", "Map tool (pmtiles.exe)", "bin", ""),
 )
 CLEARABLE = "camera-lists"

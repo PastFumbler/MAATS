@@ -17,6 +17,7 @@ import { closeRace } from "./racepanel";
 import { closeMarketCard } from "./ribbon";
 import { closeSearch, openSearch } from "./search";
 import { closeSettings, openSettings, settingsEscape, toggleSettings } from "./settings";
+import { toggleWxMap } from "./wxcard";
 
 const ACTIONS: Record<string, () => void> = {
   s: () => toggleLayer("ships"),
@@ -26,6 +27,9 @@ const ACTIONS: Record<string, () => void> = {
   n: () => toggleLayer("news"),
   m: () => toggleLayer("markets"),
   r: () => toggleLayer("races"),
+  // The weather maps, one at a time (docs/ARCHITECTURE.md, "Weather maps"): H for heat, U for umbrella.
+  h: () => toggleWxMap("temperature"),
+  u: () => toggleWxMap("rain"),
   "/": openSearch,
   // The ship filter panel, only while Ships is on (the panel says so itself).
   f: () => toggleShipFilter(),

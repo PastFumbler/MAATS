@@ -4,7 +4,8 @@ Besides the feeds of ships and planes it holds the camera store
 (engine/cameras, layer "cameras"), the weather readout (weather.py, layer
 "weather"), the news (engine/news, layer "news"), the market figures
 (engine/markets, layer "markets"), the motor races (engine/races, layer
-"races"), the photo look-up for the details
+"races"), the weather maps (wxmaps.py, layers "temperature" and "rain"),
+the photo look-up for the details
 panel (photos.py) and the search of the top strip (search.py). The user's
 own keys (keys.py) never leave it: the Settings panel can send a key in, and
 nothing ever sends one back (keytest.py tests one; storage.py, placejob.py
@@ -20,6 +21,7 @@ import json
 import logging
 import math
 import os
+import re
 import shutil
 import socket
 import time
@@ -65,6 +67,8 @@ from .sources.fake import fake_airline_names
 from .sources.openwaters import OpenWaters
 from .storage import CLEARABLE, clear_camera_lists, folder_words, storage as storage_of, windows_size
 from .weather import make_weather
+from .wxmaps import AHEAD_MOST, STEP_HOURS, make_wxmaps
+from .wxtiles import LAYERS as WX_LAYERS
 from .world import World
 
 log = logging.getLogger(__name__)
@@ -121,6 +125,9 @@ SAID_LATER = "Removed when Planitir - MAATS next starts."
 SAID_THROUGH_LINK = "This map is reached through a link: remove it by hand."
 SAID_BEING_REMOVED = "This map is being removed."
 SAID_NEEDS_STREET = "Needs a street map first"
+# The weather maps' tile addresses: a run (YYYYMMDDHH) and small whole numbers.
+WX_RUN = re.compile(r"[0-9]{10}")
+WX_NUMBER = re.compile(r"[0-9]{1,3}")
 
 
 def _free_space(path: Path) -> int:
@@ -213,6 +220,10 @@ class Engine:
         self.cameras.on_change = self._status_changed
         self.weather = make_weather(source)
         self.weather.on_change = self._weather_changed
+        # The weather maps (docs/ARCHITECTURE.md, "Weather maps"): NOAA is asked only
+        # while Temperature or Rain is on; the forecast fields are kept in weather/.
+        self.wxmaps = make_wxmaps(source, home)
+        self.wxmaps.on_change = self._wxmaps_changed
         # One photo of a ship or plane, looked for when its details panel opens.
         self.photos = make_photos(source)
         # The place lists on this PC (docs/ARCHITECTURE.md, "Places and ship
@@ -294,6 +305,9 @@ class Engine:
             web.get("/api/photo/{id}", self._get_photo),
             web.get("/api/photo-sample/{name}", self._photo_sample),
             web.get("/api/weather", self._get_weather),
+            web.get("/api/wx", self._get_wx),
+            web.post("/api/wx/time", self._post_wx_time),
+            web.get("/wx/map/{layer}/{run}/{hour}/{z}/{x}/{name}", self._get_wx_tile),
             web.get("/api/news", self._get_news),
             web.get("/api/news/{id}", self._get_news_item),
             web.post("/api/news/read", self._post_news_read),
@@ -330,6 +344,7 @@ class Engine:
             await source.stop()
         await self.cameras.stop()
         await self.weather.stop()
+        await self.wxmaps.stop()
         await self.news.stop()
         await self.markets.stop()
         await self.markets.history.stop()
@@ -435,6 +450,7 @@ class Engine:
     def _status(self) -> dict:
         sources = [s.status() for s in self.sources]
         slow = self.cameras.status() + ([self.weather.status()] if self.weather.listed else [])
+        slow += [self.wxmaps.status()] if self.wxmaps.listed else []
         slow += self.news.status() + self.markets.status() + self.races.status()
         for entry in slow:
             # Camera lists are hours old, the weather, the news and the markets minutes: say the
@@ -481,7 +497,10 @@ class Engine:
             news_switched = "news" in wanted and self.layers["news"] != wanted["news"]
             markets_switched = "markets" in wanted and self.layers["markets"] != wanted["markets"]
             races_switched = "races" in wanted and self.layers["races"] != wanted["races"]
-            for layer, on in wanted.items():
+            wx_switched = any(layer in wanted and self.layers[layer] != wanted[layer] for layer in WX_LAYERS)
+            # A weather map switched off goes last: Temperature to Rain in one request then never passes
+            # through "both off", which would put the time back to "now" and forget what was read.
+            for layer, on in sorted(wanted.items(), key=lambda item: item[0] in WX_LAYERS and not item[1]):
                 if self.layers[layer] != on:
                     self.layers[layer] = on
                     await self._switch(layer, on)
@@ -493,6 +512,8 @@ class Engine:
                 await self._send_markets()
             if races_switched:
                 await self._send_races()
+            if wx_switched:
+                await self._send({"t": "wxmaps", **self.wxmaps.answer()})
             return self._reply(self.layers)
 
     async def _switch(self, layer: str, on: bool) -> None:
@@ -521,6 +542,10 @@ class Engine:
         if layer == "races":
             # start() returns at once: the calendars are read in the background.
             await (self.races.start() if on else self.races.stop())
+            return
+        if layer in WX_LAYERS:
+            # Returns at once: the forecast is fetched in the background, one field at a time.
+            await self.wxmaps.switch(layer, on)
             return
         for source in self.sources:
             if source.kind != layer:
@@ -826,6 +851,41 @@ class Engine:
 
     async def _get_weather(self, request: web.Request) -> web.Response:
         return self._reply(self.weather.reading())
+
+    # ------------------------------------------------------- weather maps
+
+    async def _get_wx(self, request: web.Request) -> web.Response:
+        return self._reply(self.wxmaps.answer())
+
+    async def _post_wx_time(self, request: web.Request) -> web.Response:
+        body = await self._json_object(request)
+        ahead = body.get("ahead")
+        if (set(body) != {"ahead"} or not isinstance(ahead, int) or isinstance(ahead, bool)
+                or not 0 <= ahead <= AHEAD_MOST or ahead % STEP_HOURS):
+            return self._reply({"error": f"ahead must be one of 0, {STEP_HOURS}, ... {AHEAD_MOST}"}, 400)
+        if not self.wxmaps.on:
+            return self._reply({"error": "no weather map is on"}, 409)
+        self.wxmaps.set_ahead(ahead)
+        return self._reply(self.wxmaps.answer())
+
+    async def _get_wx_tile(self, request: web.Request) -> web.StreamResponse:
+        info = request.match_info
+        layer, run, name = info["layer"], info["run"], info["name"]
+        numbers = (info["hour"], info["z"], info["x"], name[:-4])
+        if (layer not in WX_LAYERS or not WX_RUN.fullmatch(run) or not name.endswith(".png")
+                or not all(WX_NUMBER.fullmatch(number) for number in numbers)):
+            raise web.HTTPNotFound()
+        hour, z, x, y = (int(number) for number in numbers)
+        made = await self.wxmaps.tile(layer, run, hour, z, x, y)
+        if made is None:
+            raise web.HTTPNotFound()
+        # The address names the run and the hour: its picture never changes.
+        return web.Response(body=made, content_type="image/png",
+                            headers={"Cache-Control": "private, max-age=86400"})
+
+    def _wxmaps_changed(self) -> None:
+        self._soon(self._send({"t": "wxmaps", **self.wxmaps.answer()}))
+        self._status_changed()
 
     # ------------------------------------------------------ the Settings panel
     # docs/ARCHITECTURE.md, "Settings panel", "Routes". Every answer of these
@@ -1771,6 +1831,8 @@ class Engine:
                 await ws.send_str(self._text(self.markets.message()))
             if self.layers["races"]:
                 await ws.send_str(self._text(self.races.message()))
+            if self.wxmaps.on:
+                await ws.send_str(self._text({"t": "wxmaps", **self.wxmaps.answer()}))
             # A page opened or reloaded while layers are on gets the whole
             # picture. It joins the others in the same breath as the picture is
             # taken: were it to join after the (slow) send, the changes

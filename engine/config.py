@@ -64,6 +64,9 @@ def _problem(key: str, value) -> str | None:
         return None if value in UNITS else f"units must be one of {', '.join(UNITS)}"
     if key in ("news_alerts", "terrain_contours", "terrain_tints"):
         return None if isinstance(value, bool) else f"{key} must be true or false"
+    if key == "wxmap_opacity":
+        ok = isinstance(value, int) and not isinstance(value, bool) and 20 <= value <= 100
+        return None if ok else "wxmap_opacity must be a whole number from 20 to 100"
     if key in ("cameras_on", "cameras_off"):
         if not isinstance(value, list) or not all(isinstance(name, str) for name in value):
             return f"{key} must be a list of camera source ids"
