@@ -413,7 +413,7 @@ test("with no map installed the window says what to do, and fits at its smallest
     const opened = await openPage(browser, barePort, { width: 1000, height: 560 });
     const small = opened.page;
     assert.ok(await small.isVisible("#no-map"));
-    assert.match(await small.getAttribute("#no-map", "data-tip"), /get_pack\.py/);
+    assert.match(await small.getAttribute("#no-map-open", "data-tip"), /get_pack\.py/);
     for (const style of ["ops", "dark", "light", "neon"]) {
       assert.equal(await small.getAttribute(`[data-style="${style}"]`, "aria-disabled"), "true");
     }

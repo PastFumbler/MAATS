@@ -473,6 +473,7 @@ be now:
 | `photo:shown` | ui (photo) | `{id, credit, licence, licence_link, source, page} | null`: the photo now on show in the details panel, or null |
 | `wxmaps` | net | the latest WXMAPS of the weather maps, checked by `cleanWx`; the empty one while both switches are off (see "Weather maps") |
 | `wxmaps:time` | ui (wxcard) | `{ahead}`: the step the weather maps should show, in hours after "now"; net posts it |
+| `maps:job` | ui (maplibrary, mapsbutton) | `MAPJOB | null`: the engine's map download as the page last heard of it, checked by `cleanMapJob`; the toolbar's Maps button marks a running one (see "The Maps button") |
 
 Ownership: `map.ts`, `fleet.ts`, `net.ts`, `main.ts` are the map side.
 `index.html`, `styles.css`, `ui/*.ts` are the interface side. The interface
@@ -1102,7 +1103,9 @@ more than the text above said:
   with the temperature map.
 - **The right toolbar** fits exactly at 1000 x 560 with all five looks and
   both switches (no scrolling); the switches sit closer below 640 pixels
-  high as the looks do.
+  high as the looks do. (AMENDED 4 December 2026: the Maps button stands
+  between the looks and the weather maps; it still fits, see "The Maps
+  button".)
 - **Live check** (4 December 2026, about 12:50 UTC, scratch data folders
   only): one `.idx` and two byte ranges by a check script, the same three
   in headless Edge with `--source live`, and one `.idx` and one byte range
@@ -3164,7 +3167,10 @@ engine/races/youtube_channels.json  the series' own YouTube channels
   the circuit's point, name and country, `located` `circuit`. Two circuits
   matching, or none: the round keeps no point (`lat` and `lon` null). A
   `fix` row still comes first. The window draws no flag for a race without
-  a point and keeps it everywhere else.)
+  a point and keeps it everywhere else. The engine's log says so in ONE
+  line per calendar file, once the circuits are known: "race calendar
+  f1calendar indycar 2026: 14 rounds without a place are listed but not on
+  the map" (4 December 2026; it was one line per round).)
 - **Position corrections.** A circuit row may hold `"fix": [["fe",
   "London"]]`: that series' rounds of that name (as the file writes it,
   without regard to case) stand on the circuit's point, with its name and
@@ -7726,9 +7732,13 @@ tells it when the Data tab is shown or left.
 - The page asks `GET /api/maps` when the tab is shown and when a job ends;
   `GET /api/maps/download` once a second while a job runs and the Data tab
   is in front. The job goes on when the panel closes; its progress shows
-  again when the tab is opened.
+  again when the tab is opened. (AMENDED 4 December 2026: the library
+  tells the bus what it heard, `maps:job`, and the toolbar's Maps button
+  asks every 2 s by itself while a download runs and the library is not
+  asking; see "The Maps button".)
 - The `#no-map` tip and the Display line now point to Settings, Data, Map
-  library.
+  library. (AMENDED 4 December 2026: the note is a button that opens it;
+  see "The Maps button".)
 
 ### Tests
 
@@ -8084,6 +8094,65 @@ more than the text above said:
 - **Live**: Mapterhorn's world file was asked once for its 127-byte header:
   WebP, zoom 0 to 12, Last-Modified 11 September 2026, as the research
   found. Nothing else was fetched from Mapterhorn.
+
+## The Maps button
+
+The owner asked on 4 December 2026: "Add a button to view and download maps
+on the right toolbar, under map styles". Built the same day
+(`src/ui/mapsbutton.ts`, words in `maplibrarylogic.ts`).
+
+- **Where.** `button.tool#maps-open` "Maps", directly under the map style
+  buttons and above the line and "Weather maps". Its sign `#i-maps` is three
+  maps stacked. `aria-controls="settings-panel"`, `aria-keyshortcuts="L"`,
+  `data-keys="L"`, tip "Maps: see, download and remove maps (Settings,
+  Data, Map library)". It is there whatever look is chosen (all five) and
+  with no map installed.
+- **What it does.** A click, Enter, or the key **L** (free before; L for
+  library, Shift+L too, never while typing) opens Settings on the Data tab
+  (`openMapLibrary` in `settings.ts`), scrolled to its top, the Map
+  library, with the focus on its heading `h3#maps-head` (`tabindex="-1"`).
+  It never closes the panel (Esc, ✕, the gear and `,` do). Closed with the
+  keyboard, the focus goes back to where it was opened from, as for the
+  gear (after L: the gear).
+- **While a map downloads**, a small amber dot `#maps-busy` stands on the
+  sign (it blinks slowly; steady with less motion asked for) and
+  `data-busy="true"`; the tooltip and `aria-description` say "A map is
+  downloading: Standard. Downloading: 1.21 GB of 3.53 GB · 11.2 MB/s ·
+  about 3 min left. Click to see it.", and change while the tooltip is on
+  show (`retip` in `tooltip.ts`). The page hears of the download from the
+  Map library (bus `maps:job`) and asks `GET /api/maps/download` itself:
+  once when the page starts (a download may be running from before a
+  reload), when the link to the engine comes back, and every 2 s while a
+  download runs and the library has not asked for that long. Nobody but the
+  engine is asked.
+- **"No map installed"** (`#no-map`): its words are now a button
+  `#no-map-open` that does what the Maps button does; its tip "Open the Map
+  library (Settings, Data) to download a map: ...", key L.
+- **Room.** Below 640 px high the Maps button and the note put their sign
+  beside their words, the looks' swatches are 1.35rem high and the line
+  above "Weather maps" has less margin. Measured in headless Edge: at
+  1000 x 560 the toolbar has 499 px; five looks, Maps, both weather maps,
+  "4 more later" and the gear take 482 px (17 to spare); with no map, four
+  looks and the note, 479 px. At 1366 x 768 nothing changed but the button
+  (52 px). The fallback line `#style-said`, shown for 8 s, can still make
+  the toolbar scroll at 1000 x 560, as before.
+- **Tests:** `tests/window/mapsbutton.test.mjs` (its place, words and tip;
+  a click opens Settings Data at the library with the focus on it on each
+  of the five looks; L, Shift+L, Enter and Esc; the dot and the tooltip's
+  progress during the made-up download with Settings closed; a download
+  running before a reload is marked; the toolbar fits at 1000 x 560 and
+  1366 x 768; with no map, the note opens the library and the toolbar fits;
+  nothing leaves the PC). Screenshots to `tests/artifacts/mapsbutton/`.
+  The tooltip's words are tested in `maplibrarylogic.test.ts`.
+- **Reviewed** (4 December 2026, headless Edge at 1000 x 560, 1366 x 768
+  and 1920 x 1080 on all five looks). Fixed: at 1000 x 560 the dot's dark
+  ring touched the M of "Maps" (the gap is wider and the dot nearer the
+  sign); the focus box of the library's heading lay on its letters (now
+  0.2rem clear); and Esc after the note had gone (a map came in meanwhile)
+  left the keyboard nowhere: the panel now gives it back only to an opener
+  that can still be seen (`checkVisibility` in `settings.ts`), else to the
+  gear. Checked in `mapsbutton.test.mjs` c, f and g. A download is only
+  ever started from the Map library, so the page always hears of it.
 
 ## Tracking and looking around
 

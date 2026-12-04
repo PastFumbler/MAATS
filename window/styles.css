@@ -298,12 +298,49 @@ kbd {
 #style-said[hidden] { display: none; }
 
 #no-map {
-  display: grid; justify-items: center; gap: 0.2rem;
-  margin: 0.4rem 0.4rem 0; padding: 0.45rem 0.3rem;
+  margin: 0.4rem 0.4rem 0;
   border: 1px solid var(--accent); border-radius: 2px;
   font-size: 0.88rem; line-height: 1.2; text-align: center; color: var(--accent);
 }
+/* The whole note is a button: it opens the Map library, as the Maps button does. */
+#no-map-open {
+  display: grid; justify-items: center; gap: 0.2rem;
+  width: 100%; padding: 0.45rem 0.3rem;
+  border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
+}
+#no-map-open:hover { background: var(--panel-hover); }
 #no-map .icon { width: 1.2rem; height: 1.2rem; }
+
+/* The Maps button (ui/mapsbutton.ts): three maps stacked; a dot on them while a map downloads. */
+.maps-icon { position: relative; display: block; line-height: 0; }
+#maps-busy {
+  position: absolute; top: -0.1rem; right: -0.3rem;
+  width: 0.6rem; height: 0.6rem; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 2px var(--panel), 0 0 0.5rem rgba(255, 184, 77, 0.7);
+  animation: maps-busy 1.6s ease-in-out infinite;
+}
+#maps-busy[hidden] { display: none; }
+@keyframes maps-busy { 50% { opacity: 0.45; } }
+
+/* In a low window (down to 1000 x 560) the Maps button made the right toolbar
+   scroll: there, the Maps button and the "No map installed" note put their sign
+   beside their words, and the looks' swatches and the line are a little lower,
+   so that five looks, Maps, both weather maps and the gear fit without scrolling. */
+@media (max-height: 640px) {
+  #maps-open {
+    grid-template-columns: auto auto; justify-content: center; align-items: center;
+    column-gap: 0.45rem; padding: 0.32rem 0.15rem 0.26rem;
+  }
+  #maps-open .icon { width: 1.3rem; height: 1.3rem; }
+  /* The dot and its dark ring stay clear of the word beside the sign. */
+  #maps-busy { right: -0.2rem; }
+  #toolbar-right .swatch { height: 1.35rem; }
+  #toolbar-right hr { margin: 0.35rem auto; }
+  #no-map-open {
+    grid-template-columns: auto auto; align-items: center; column-gap: 0.25rem;
+    padding: 0.3rem 0.25rem; text-align: left;
+  }
+}
 
 /* ---------- start hint ---------- */
 
@@ -1871,6 +1908,8 @@ kbd {
   margin-top: 0.85rem; padding-bottom: 0.22rem; border-bottom: 1px solid var(--line);
   font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; color: var(--accent);
 }
+/* The Map library's heading takes the focus (the Maps button, L): its box stands clear of the letters. */
+#maps-head:focus-visible { outline-offset: 0.2rem; }
 .settings-section h4 { margin: 0; font: inherit; font-weight: 500; color: var(--text); }
 .settings-section > p, .settings-section > button, .settings-section > div { margin-top: 0.5rem; }
 .settings-note, .setting-note { font-size: 0.85rem; line-height: 1.4; color: var(--dim); }

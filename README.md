@@ -154,8 +154,9 @@ cd ..
 #    (Or later, inside the app: Settings, Data, "Download place lists".)
 .venv\Scripts\python.exe tools\get_places.py
 
-# 4. Run, with the real feeds. The first time there is no map yet: open
-#    Settings (the gear), Data, Map library, and press Download on a street
+# 4. Run, with the real feeds. The first time there is no map yet: press
+#    Maps in the right toolbar (or L; it opens Settings, Data, Map library)
+#    and press Download on a street
 #    map ("Detailed", 7.56 GB, is the size the plan recommends: ports,
 #    airports and towns are sharp). See "Maps" below.
 .venv\Scripts\python.exe run.py
@@ -184,7 +185,8 @@ destination, when it can be read, is a link in
 its details: a click flies the map to that place (see "Ship destinations").
 **F** (while Ships or Planes is on) opens and closes the filter panel, on
 the side you used last (Ships or Planes). **,** (or
-**Ctrl+,**) opens and closes Settings.
+**Ctrl+,**) opens and closes Settings. **L** opens the Map library, as the
+**Maps** button under the map styles does.
 
 `run.py --source fake` runs the same window with a made-up fleet (3,000 ships,
 1,500 planes), made-up cameras, made-up weather and made-up photos, and no internet at all;
@@ -197,8 +199,11 @@ still runs, on a plain dark background.
 ## Maps
 
 The map is drawn from files on your own disk, downloaded once: nothing
-streams from the internet while you use it. Open **Settings → Data → Map
-library**. Each map has its size (written the way Windows writes sizes),
+streams from the internet while you use it. Press **Maps** in the right
+toolbar, under the map styles (or the key **L**, or "No map installed"):
+it opens **Settings → Data → Map library**. While a map downloads, a small
+amber dot shows on the Maps button and its tooltip says how far it has
+got. Each map has its size (written the way Windows writes sizes),
 what it shows, how sharp it is, its licence and credit, a link to the
 publisher's page, and one button:
 
@@ -1150,7 +1155,9 @@ switch it on. No key, no sign-up, no account.
   2026, F2 Miami and Montreal): such a round stands on its track when the
   round's name names one Planitir - MAATS knows (Long Beach, Indianapolis,
   Detroit, Road America), and otherwise has no flag on the map. It is still
-  counted with the races, never a flag in the sea off West Africa.
+  counted with the races, never a flag in the sea off West Africa. The
+  engine's log counts them in one line per calendar file ("14 rounds
+  without a place are listed but not on the map").
 - **Quiet months.** After the last race of a season the map can stay empty
   for weeks; a line over the map then names the next race Planitir - MAATS
   knows of.

@@ -14,15 +14,23 @@ export function setTip(target: HTMLElement, text: string): void {
 }
 
 let hideNow: () => void = () => {};
+let retipNow: (target: HTMLElement) => void = () => {};
 
 /** Takes away the tooltip on show, if any (a control that has just done its work). */
 export function hideTooltip(): void {
   hideNow();
 }
 
+/** The tooltip on show is this element's: its new words are shown at once (a download's progress). */
+export function retip(target: HTMLElement): void {
+  retipNow(target);
+}
+
 export function initTooltips(): void {
   const tip = byId("tooltip");
   let timer = 0;
+  /** Whose tooltip is on show. */
+  let shownFor: HTMLElement | null = null;
 
   for (const target of document.querySelectorAll<HTMLElement>("[data-tip]")) {
     setTip(target, target.dataset.tip ?? "");
@@ -34,6 +42,7 @@ export function initTooltips(): void {
     tip.replaceChildren(el("span", "", target.dataset.tip));
     if (target.dataset.keys) tip.append(el("kbd", "", target.dataset.keys));
     tip.hidden = false;
+    shownFor = target;
 
     const box = target.getBoundingClientRect();
     const side = target.closest<HTMLElement>("[data-tip-side]")?.dataset.tipSide ?? "down";
@@ -51,8 +60,12 @@ export function initTooltips(): void {
   function hide(): void {
     clearTimeout(timer);
     tip.hidden = true;
+    shownFor = null;
   }
   hideNow = hide;
+  retipNow = (target) => {
+    if (shownFor === target && !tip.hidden && target.isConnected) show(target);
+  };
 
   const tipTarget = (event: Event): HTMLElement | null =>
     event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tip]") : null;

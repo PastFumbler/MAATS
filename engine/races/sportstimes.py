@@ -157,6 +157,8 @@ def read_file(body: bytes, folder: str, year: int, read_at: float | None,
     events: list[Event] = []
     left_out: list[str] = []
     seen: set[int] = set()
+    # Rounds with no point of their own and no circuit of their name: one log line for the file.
+    unplaced = 0
     for index, row in enumerate(data["races"][:ROUNDS_MOST]):
         number = row.get("round") if isinstance(row, dict) else None
         if isinstance(number, bool) or not isinstance(number, int) or not 1 <= number <= ROUNDS_MOST:
@@ -201,10 +203,10 @@ def read_file(body: bytes, folder: str, year: int, read_at: float | None,
         fixed = fixes.get((series, own_name.casefold()))
         if fixed is None and point is None:
             fixed = circuit_named(circuits, own_name, row.get("location"))
-            # Said only once the circuits are known: at start the kept files
+            # Counted only once the circuits are known: at start the kept files
             # are read before circuits.json, and read again (refix) after it.
             if fixed is None and circuits:
-                log.info("race calendar: %s has no point and no circuit of that name: listed, not on the map", where)
+                unplaced += 1
         if fixed is not None:
             lat, lon, place, country, located = fixed.lat, fixed.lon, fixed.name, fixed.country, "circuit"
         events.append(Event(
@@ -216,7 +218,16 @@ def read_file(body: bytes, folder: str, year: int, read_at: float | None,
             credit=CREDIT, credit_link=LINK, read_at=read_at, checked=None))
     if len(data["races"]) > ROUNDS_MOST:
         left_out.append(f"{folder} {year}: rounds after the {ROUNDS_MOST}th")
+    if unplaced:
+        log.info("race calendar f1calendar %s %d: %s", folder, year, unplaced_words(unplaced))
     return events, left_out
+
+
+def unplaced_words(count: int) -> str:
+    """The end of the one log line of a calendar file whose rounds have no place."""
+    if count == 1:
+        return "1 round without a place is listed but not on the map"
+    return f"{count} rounds without a place are listed but not on the map"
 
 
 def _write_beside(path: Path, data: bytes) -> None:

@@ -16,7 +16,7 @@ import { newsEscape } from "./newstabs";
 import { closeRace } from "./racepanel";
 import { closeMarketCard } from "./ribbon";
 import { closeSearch, openSearch } from "./search";
-import { closeSettings, openSettings, settingsEscape, toggleSettings } from "./settings";
+import { closeSettings, openMapLibrary, openSettings, settingsEscape, toggleSettings } from "./settings";
 import { toggleWxMap } from "./wxcard";
 
 const ACTIONS: Record<string, () => void> = {
@@ -35,6 +35,8 @@ const ACTIONS: Record<string, () => void> = {
   f: () => toggleShipFilter(),
   // The Settings panel (the keyboard goes to the tab in front).
   ",": () => toggleSettings(true),
+  // The Map library: Settings, Data, the keyboard on the library (as the toolbar's Maps button). L for library.
+  l: () => openMapLibrary(true),
   // "Center on <name>": back to what is tracked, and follow it again; nothing while the button is not shown.
   // (C is the Cameras layer.)
   t: () => void centerAgain(),

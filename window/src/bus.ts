@@ -6,8 +6,8 @@ import type { CameraGroupView } from "./camgrouplogic";
 import type { CreditGroupName, PhotoShown } from "./creditlogic";
 import type { PlaceShow } from "./placelogic";
 import type {
-  AltitudeBand, CameraKind, CameraMode, Item, Layers, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag, PlaneFilter,
-  PlaneKind, RacesBrief, RaceTrack, Settings, ShipFilter, State, StormName, Weather,
+  AltitudeBand, CameraKind, CameraMode, Item, Layers, MapJob, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag,
+  PlaneFilter, PlaneKind, RacesBrief, RaceTrack, Settings, ShipFilter, State, StormName, Weather,
 } from "./protocol";
 import type { TrackLineState } from "./tracklogic";
 import type { WxMaps } from "./wxlogic";
@@ -202,6 +202,13 @@ export interface Events {
   "wxmaps": WxMaps;
   /** The step the weather maps should show, in hours after "now" (ui: the card's slider); net posts it. */
   "wxmaps:time": { ahead: number };
+  /**
+   * The engine's map download as the page last heard of it (already checked by
+   * cleanMapJob), or null when it has none: sent by the Map library (ui/maplibrary.ts)
+   * whenever it asks, and by the toolbar's Maps button (ui/mapsbutton.ts), which
+   * marks a running download.
+   */
+  "maps:job": MapJob | null;
 }
 
 type Handler<K extends keyof Events> = (payload: Events[K]) => void;

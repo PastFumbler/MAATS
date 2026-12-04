@@ -61,6 +61,7 @@ let toggleImpl: (byKeyboard: boolean) => void = () => { /* not ready yet */ };
 let openImpl: (section: Section | undefined, byKeyboard: boolean) => void = () => { /* not ready yet */ };
 let closeImpl: () => boolean = () => false;
 let escapeImpl: () => boolean = () => false;
+let libraryImpl: (byKeyboard: boolean) => void = () => { /* not ready yet */ };
 
 /** `,` and `Ctrl+,` (and the gear): opens or closes the panel. */
 export function toggleSettings(byKeyboard = false): void {
@@ -70,6 +71,15 @@ export function toggleSettings(byKeyboard = false): void {
 /** Opens the panel (at that tab, when one is named); never closes it. */
 export function openSettings(section?: Section, byKeyboard = false): void {
   openImpl(section, byKeyboard);
+}
+
+/**
+ * The toolbar's Maps button, the L key and the "No map installed" note: opens
+ * the panel (never closes it) on the Data tab, scrolled to its top, the Map
+ * library, with the keyboard focus on the library's heading.
+ */
+export function openMapLibrary(byKeyboard = false): void {
+  libraryImpl(byKeyboard);
 }
 
 /** Closes the panel if it is open. True if it was. */
@@ -1023,8 +1033,10 @@ export function initSettings(): void {
     if (byKeyboard || keyboardInside) {
       // Back to where the panel was asked for, unless the keyboard has already gone elsewhere.
       if (inPanel || document.activeElement === document.body || document.activeElement === null) {
-        const back = opener?.isConnected && !opener.hidden && !(opener as HTMLButtonElement).disabled
-          && !panel.contains(opener) ? opener : gear;
+        // checkVisibility: also gone when a box around it was hidden (the "No map installed"
+        // note, once a map is in): focus() would do nothing there, and the keyboard would be lost.
+        const back = opener?.isConnected && !opener.hidden && opener.checkVisibility()
+          && !(opener as HTMLButtonElement).disabled && !panel.contains(opener) ? opener : gear;
         back.focus();
       }
     } else if (inPanel && active instanceof HTMLElement) {
@@ -1052,6 +1064,14 @@ export function initSettings(): void {
 
   toggleImpl = (keyboard) => setOpen(!open, keyboard);
   openImpl = (at, keyboard) => setOpen(true, keyboard, at);
+  const dataBody = bodies.get("data")!;
+  const libraryHead = byId("maps-head");
+  libraryImpl = (keyboard) => {
+    setOpen(true, keyboard, "data");
+    // The library is the first thing in the Data tab: its top, and the focus on its heading.
+    dataBody.scrollTop = 0;
+    libraryHead.focus({ preventScroll: true });
+  };
   closeImpl = () => {
     if (!open) return false;
     setOpen(false);

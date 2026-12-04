@@ -253,6 +253,20 @@ export function barValueWords(job: Pick<MapJob, "step" | "done" | "total" | "spe
   return words ? `${job.step}: ${words}` : job.step;
 }
 
+/** The toolbar's Maps button (ui/mapsbutton.ts): its tooltip while no map downloads. */
+export const MAPS_TIP_WORDS = "Maps: see, download and remove maps (Settings, Data, Map library)";
+
+/**
+ * The Maps button's tooltip: the words above, or, while a map downloads,
+ * "A map is downloading: Standard. Downloading: 1.21 GB of 3.53 GB · 11.2 MB/s
+ * · about 3 min left. Click to see it."
+ */
+export function mapsTipWords(job: MapJob | null | undefined): string {
+  if (!job || job.state !== "running") return MAPS_TIP_WORDS;
+  const progress = barValueWords(job) || "Starting";
+  return `A map is downloading: ${job.name}. ${progress}. Click to see it.`;
+}
+
 /** What the row's one button says, and whether it can be pressed. */
 export interface ButtonWords { words: string; disabled: boolean; remove: boolean }
 

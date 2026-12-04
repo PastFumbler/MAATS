@@ -9,7 +9,7 @@ import {
   ALL_STYLES, availableStyles, barLabel, barValueWords, buttonWords, cancelLabel, CANCELLED_KEPT_WORDS, cancelQuestion,
   chooseStreetPack, chooseTerrainPack, cleanMapJob, cleanMapJobAnswer, cleanMaps, cleanPacks, creditWords, endWords,
   failedWords, FALLBACK_WORDS, isOnlyStreetMap, isOnlyTerrainMap, LATER_WORDS, leftWords, linkLabel, lookToDraw,
-  otherWords, progressWords, publisherWords, removeQuestion, rowSize, ruleWords, sharpWords, speedWords, topWords,
+  MAPS_TIP_WORDS, mapsTipWords, otherWords, progressWords, publisherWords, removeQuestion, rowSize, ruleWords, sharpWords, speedWords, topWords,
   useWords,
 } from "./maplibrarylogic";
 import type { MapJob, MapRow, Pack } from "./protocol";
@@ -167,6 +167,18 @@ test("the names a screen reader hears say which map", () => {
   assert.equal(barValueWords(job()), "Downloading: 1.21 GB of 16.6 GB · 11.2 MB/s · about 23 min left");
   assert.equal(barValueWords(job({ step: "Measuring", total: 0, done: 0, speed: null, left_s: null })), "Measuring");
   assert.equal(barValueWords(job({ step: "", speed: null, left_s: null })), "1.21 GB of 16.6 GB");
+});
+
+test("the toolbar's Maps button says in its tooltip how a map download is getting on", () => {
+  assert.equal(mapsTipWords(null), MAPS_TIP_WORDS);
+  assert.equal(mapsTipWords(undefined), MAPS_TIP_WORDS);
+  assert.equal(MAPS_TIP_WORDS, "Maps: see, download and remove maps (Settings, Data, Map library)");
+  assert.equal(mapsTipWords(job()),
+    "A map is downloading: Very detailed. Downloading: 1.21 GB of 16.6 GB · 11.2 MB/s · about 23 min left. Click to see it.");
+  assert.equal(mapsTipWords(job({ step: "", total: 0, done: 0, speed: null, left_s: null })),
+    "A map is downloading: Very detailed. Starting. Click to see it.");
+  // Ended, any way: the plain words again (the row in the library says how it ended).
+  for (const state of ["done", "failed", "cancelled"] as const) assert.equal(mapsTipWords(job({ state })), MAPS_TIP_WORDS);
 });
 
 test("a pack that is not the library's says so, and a picture map that it is never drawn", () => {

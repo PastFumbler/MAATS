@@ -341,6 +341,11 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
     if (end.words) say(job.id, end.words, end.refused);
   }
 
+  /** Tells the toolbar's Maps button what the engine said of the download (ui/mapsbutton.ts). */
+  function heard(): void {
+    bus.emit("maps:job", job);
+  }
+
   async function loadMaps(): Promise<void> {
     const mine = ++asked;
     try {
@@ -355,6 +360,7 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
       const known = job;
       // The newer of the two: a job just started may not be in an answer asked before it.
       if (!known || fresh.job === null || fresh.job.started >= known.started) job = fresh.job ?? known;
+      heard();
     } catch (error) {
       if (mine === asked) setText(problem, `The maps could not be read. ${refusalWords(error)}`);
       return;
@@ -370,6 +376,7 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
     try {
       const fresh = cleanMapJobAnswer(await api.getMapJob());
       if (fresh) job = fresh;
+      heard();
     } catch {
       // An engine that cannot say: the row stays as it was, and is asked again.
     }
@@ -398,6 +405,7 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
       busy.delete(id);
       const started = cleanMapJobAnswer(answered);
       if (started) job = started;
+      heard();
       void loadMaps();
     }, (error) => {
       busy.delete(id);
@@ -417,6 +425,7 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
         confirming = null;
         const ended = cleanMapJobAnswer(answered);
         if (ended) job = ended;
+        heard();
         void loadMaps();
       }, (error) => {
         busy.delete(id);

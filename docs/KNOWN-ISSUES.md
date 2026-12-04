@@ -3836,7 +3836,8 @@ made-up fields and, once, with NOAA's real forecast.
   drift east; they look nothing like weather, on purpose.
 - **The right toolbar is full at 1000 x 560** with all five looks and the two
   switches; a note under the looks ("The Terrain map is not installed") then
-  makes it scroll a little.
+  makes it scroll a little. (Since 4 December 2026 the Maps button stands
+  there too, and the toolbar still fits: see "The Maps button" below.)
 - **Not built (round W2):** wind particles, rain radar (RainViewer). The
   plan's "Now / +3 h / +24 h" buttons became one slider from now to +48 h in
   3-hour steps, which holds all three.
@@ -3844,6 +3845,36 @@ made-up fields and, once, with NOAA's real forecast.
   moving on), and NOAA answering 429 or 503 for real (only the stand-in's
   were tried). The live check made eight requests to NOAA in all (three
   `.idx` files and five byte ranges).
+
+## The Maps button, and the race calendar's log (4 December 2026)
+
+The owner asked for "a button to view and download maps on the right
+toolbar, under map styles" (see docs/ARCHITECTURE.md, "The Maps button").
+
+- **To fit at 1000 x 560**, below 640 px high the Maps button and the "No
+  map installed" note put their sign beside their words, and the looks'
+  swatches are a little lower (1.35rem). Measured: 17 px to spare with five
+  looks, 20 px with no map. The 8-second fallback line under the looks
+  still makes the toolbar scroll there, as before. A terrain map installed
+  without any street map (only possible by hand) shows five looks AND the
+  note: about 25 px too many at 1000 x 560, so the toolbar scrolls then.
+- **The dot is learnt by asking**, not told: the engine sends no message
+  when a download starts or moves on, so the page asks every 2 seconds while
+  one runs (every second while the Map library is open). A download started
+  by `tools\get_pack.py` by hand is not a job of the engine and is not
+  marked.
+- **The Maps button never closes Settings**; Esc, the gear, `,` and ✕ do.
+- **The race calendar's log** now says the rounds without a place in one
+  line per calendar file ("race calendar f1calendar indycar 2026: 14 rounds
+  without a place are listed but not on the map") instead of one line per
+  round. The line comes again each time the files are read afresh (the
+  start, once the circuits are known, and a fetch that changed a file).
+- **`weathermaps.test.mjs` j is flaky** (seen on 4 December 2026 around
+  20:00 UTC, with and without this change: 3 of 4 runs of the code before
+  it failed): test c switches the temperature map on with H and at once off,
+  and pictures still on their way get a 404 once the engine has switched
+  the layer off; j then finds those 404s among the page's errors. Not
+  touched here.
 
 ## Behaviour
 

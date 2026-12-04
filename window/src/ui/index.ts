@@ -13,6 +13,7 @@ import { initFilters } from "./filters";
 import { initHoverCard } from "./hovercard";
 import { initLayers } from "./layers";
 import { initMapBar } from "./mapbar";
+import { initMapsButton } from "./mapsbutton";
 import { initMarketChart } from "./marketchart";
 import { initNewsPanel } from "./newspanel";
 import { initNewsTabs } from "./newstabs";
@@ -58,5 +59,7 @@ export function initUi(): void {
   initAlerts();
   // After the ship filter and the credits panel: Settings closes them when it opens.
   initSettings();
+  // After Settings: it opens the panel at the Map library.
+  initMapsButton();
   initShortcuts();
 }

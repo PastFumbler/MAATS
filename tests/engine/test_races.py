@@ -805,16 +805,37 @@ def test_no_circuit_line_is_logged_before_the_circuits_are_known(caplog):
     body = calendar(made_round(1, name="Grand Prix of Testbeach", lat=0, lon=0))
     with caplog.at_level(logging.INFO, logger="engine.races.sportstimes"):
         events, _ = read_file(body, "indycar", 2026, NOW, {}, ())
-    assert events[0].lat is None and "no circuit of that name" not in caplog.text
+    assert events[0].lat is None and "without a place" not in caplog.text
     # Read again once they are known (refix): placed, and still no line.
     circuits = made_circuits({"id": "testbeach", "name": "Testbeach Street Circuit", "lat": 33.76, "lon": -118.19})
     with caplog.at_level(logging.INFO, logger="engine.races.sportstimes"):
         events, _ = read_file(body, "indycar", 2026, NOW, {}, circuits)
-    assert events[0].lat == 33.76 and "no circuit of that name" not in caplog.text
+    assert events[0].lat == 33.76 and "without a place" not in caplog.text
     # Known, and none of that name: said once.
     with caplog.at_level(logging.INFO, logger="engine.races.sportstimes"):
         read_file(calendar(made_round(2, name="Nowhere Mile 250", lat=0, lon=0)), "indycar", 2026, NOW, {}, circuits)
-    assert caplog.text.count("no circuit of that name") == 1
+    assert caplog.text.count("without a place") == 1
+    assert "race calendar f1calendar indycar 2026: 1 round without a place is listed but not on the map" in caplog.text
+
+
+def test_rounds_without_a_place_are_one_log_line_per_calendar_file(caplog):
+    # The owner's log of 4 December 2026 had one line per round (18 of them): now one per file.
+    import logging
+    circuits = made_circuits({"id": "testbeach", "name": "Testbeach Street Circuit", "lat": 33.76, "lon": -118.19})
+    nowhere = [made_round(number, name=f"Nowhere Mile {number}", lat=0, lon=0, location=None) for number in range(1, 15)]
+    placed = made_round(15, name="Grand Prix of Testbeach", lat=0, lon=0)
+    own_point = made_round(16, name="Somewhere 200", lat=10.5, lon=20.25)
+    with caplog.at_level(logging.INFO, logger="engine.races.sportstimes"):
+        events, _ = read_file(calendar(*nowhere, placed, own_point), "indycar", 2026, NOW, {}, circuits)
+    assert len(events) == 16
+    assert sum(event.lat is None for event in events) == 14
+    lines = [record.getMessage() for record in caplog.records if record.name == "engine.races.sportstimes"]
+    assert lines == ["race calendar f1calendar indycar 2026: 14 rounds without a place are listed but not on the map"]
+    # A file whose rounds all have a place says nothing.
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="engine.races.sportstimes"):
+        read_file(calendar(placed, own_point), "f2", 2026, NOW, {}, circuits)
+    assert [record for record in caplog.records if record.name == "engine.races.sportstimes"] == []
 
 
 def test_the_real_circuits_place_the_real_zero_point_rounds_named_after_them():
