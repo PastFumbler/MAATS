@@ -428,6 +428,8 @@ be now:
 | `camera:group` | cameras or ui | `GROUP` with `via: "hover" | "click" | "key"`: open the ring menu of that group; `null`: close it now (the map moved, the group is gone, the layer is off) |
 | `weather` | net | the latest weather reading, or null |
 | `style:set` | ui | the user chose a map style id; map applies it, net saves the setting |
+| `map:look` | map | `{ style, wanted, fellBack }`: the look the map draws now, each time it builds its style; `fellBack` when the chosen look's map is missing and Operations is drawn (see "Terrain"); the toolbar, Settings and the credits follow it |
+| `map:note` | map, contours | `{ words }`: a short line about the map for the toolbar's `#style-said`, said once by its sender: the terrain map looks damaged, or contour lines cannot be drawn (see "Terrain") |
 | `fleet:counts` | fleet | `{ships, planes, shipsInView, planesInView}` about once a second |
 | `fleet:hover` | fleet | `{id, x, y, item} | null` (pointer over an object) |
 | `fleet:select` | fleet or ui | `{id} | null` (clicked: follow it and open details) |
@@ -5726,6 +5728,8 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
   and tips as the toolbar. A choice is the toolbar's own (`chooseStyle`,
   bus `style:set`), and both follow `style:set`. With no map installed the
   four are disabled and the line reads "No map installed: see Data".
+  (AMENDED 4 December 2026: a fifth choice, Terrain, and the Terrain
+  switches; see "Terrain".)
 - **Units**: three choices in `#settings-units` (`data-units`): "Metric
   (km/h, °C)", "Nautical (knots, °C)", "Imperial (mph, °F)", saved as
   `units`. Under them, `#settings-units-note`: "For now this changes only
@@ -6716,6 +6720,309 @@ more than the text above said:
 - **Measured**: `pmtiles verify` on the installed 8 GB map took 0.3 s, so
   the Checking step is short.
 
+## Terrain (Map library, round 2)
+
+Added 4 December 2026, round 2 of the Map library. The owner can download a
+terrain map in the Map library and switch to a new look, **Terrain**:
+shaded mountains, gentle height colours and contour lines, with the street
+map's names and borders on top. Where this section and "Map library" or
+"Map styles" disagree, this section is right: the catalogue has a second
+group, a pack can be `kind: "terrain"`, `map_style` may be `terrain`, the
+toolbar's looks are no longer a fixed four, and `#maps-later` names three
+looks to come (Atlas, Explorer, Satellite: later rounds, no code for them).
+
+The same rules as round 1: nothing downloads unless the user presses
+Download, one map at a time, nothing streams from the internet while the map
+is used, and no map data ever goes into the repository.
+
+### The catalogue: the Landscape group
+
+`GROUPS` gains `"landscape": "Landscape"`. Three entries, each cut from
+Mapterhorn's world file `https://download.mapterhorn.com/planet.pmtiles`
+(355.6 GB, zoom 0 to 12, 512-pixel terrarium tiles in WebP) with `pmtiles
+extract --maxzoom N`, exactly like the street map:
+
+| id | name | sharp to | bytes (measured 1 to 3 Dec 2026, decimal) |
+|---|---|---|---|
+| `terrain-z7` | Terrain, small | zoom 7 (continents and countries) | 948,000,000 |
+| `terrain-z8` | Terrain | zoom 8 (country and region views), **recommended** | 3,200,000,000 |
+| `terrain-z9` | Terrain, sharp | zoom 9 (a region at a glance) | 10,520,000,000 |
+
+```
+ENTRY (terrain) = {"id": "terrain-z8", "group": "landscape", "name": "Terrain",
+    "about": "Shaded mountains, contour lines and height colours. Land only: the sea floor is flat.",
+    "sharp_to": 8, "sharp_words": "country and region views", "kind": "terrain", "tiles": "webp",
+    "tiles_also": ["png"], "method": "extract", "address": {"mapterhorn": "planet.pmtiles"},
+    "maxzoom": 8, "bytes": 3200000000, "measured_on": "2026-12-03", "check": "header",
+    "licence": "Open data, credit required", "credit": "© Mapterhorn, Copernicus",
+    "publisher": "Mapterhorn", "link": "https://mapterhorn.com/attribution",
+    "adds": ["terrain"], "needs": ["street"], "recommended": true, "ready": true}
+```
+
+- `HOSTS` gains `download.mapterhorn.com` and `mapterhorn.com`;
+  `MAPTERHORN_FILE` is the address above.
+- `tiles_also`: a terrain pack may also hold PNG terrarium tiles (one cut by
+  hand, or the tests' made-up pack); the page draws both the same way. A
+  download from the button is always checked for WebP.
+- `recommended` (every entry; true only for `terrain-z8`) goes into MAPROW.
+- The credits, word for word (Mapterhorn names no single licence: every one
+  of its 151 sources is open, attribution or public domain, none
+  non-commercial or share-alike): "© Mapterhorn" linked to
+  `https://mapterhorn.com/attribution`, "Terrain data: various open-data
+  sources, see mapterhorn.com/attribution", and the Copernicus sentence
+  "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus
+  Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European
+  Union and ESA; all rights reserved." `TERRAIN_CREDIT_DETAIL` in
+  `mapcatalog.py` holds the last two; the page holds the same words.
+
+### The packs: `kind: "terrain"`
+
+`list_packs` calls a pack `kind: "terrain"` when it is a terrain entry of
+the catalogue (its file name) and its header's tile type is the entry's
+`tiles` or one of its `tiles_also`; its `catalog` is then the entry's id. A
+picture pack that is not one stays `kind: "other"`, never drawn. A vector
+pack is still the only `basemap`, but a vector pack whose file name is a
+catalogue entry that is not a street map (a street map copied by hand as
+`terrain-z9.pmtiles`) is `kind: "other"` too: never the street map, however
+deep. `terrain_pack(packs)` (engine) and
+`chooseTerrainPack(packs)` (page) take the deepest terrain pack (ties: the
+first by file name).
+
+### The tool
+
+`get_pack.py fetch --pack terrain-z8 --progress` (and `--pack` with any
+ready id). For an entry whose address is `{"mapterhorn": ...}`:
+
+1. "Finding the map": ONE small request, `Range: bytes=0-126`, for the
+   remote file's PMTiles header. It must be a PMTiles v3 file of WebP tiles
+   reaching at least the entry's zoom ("the map's server sent something that
+   could not be read; press Download to try again later" otherwise). The
+   build is the `Last-Modified` date of that answer as `YYYYMMDD` (else
+   today's date in UTC).
+2. to 6. as for the street map: "Measuring" (`--dry-run`), "Checking the
+   disk", fonts and symbols when missing, "Downloading", "Checking"
+   (`pmtiles verify`, then the header must be WebP with the asked zoom),
+   "Installing" (sidecar `{"catalog", "build", "source": "mapterhorn",
+   "bytes", "fetched"}`, then the rename).
+
+A terrain cut, like a street map, cannot pause or resume: Cancel only. The
+test option `--base-url` also moves Mapterhorn's file to
+`<base>mapterhorn/planet.pmtiles` on the stand-in.
+
+### Routes and rows
+
+- `GET /api/maps`: rows for every ready entry, the street rows first, then
+  the landscape rows. MAPROW gains `"recommended": bool`.
+- `in_use` of a landscape row: it is the terrain pack the Terrain look draws
+  (the deepest terrain pack).
+- `blocked` gains "Needs a street map first" (a row whose entry `needs`
+  `street` while no vector pack is installed), and `POST
+  /api/maps/download` answers it with 409. A terrain pack already installed
+  stays usable once a street map arrives.
+- `DELETE /api/maps/<id>`, the `packs` message, remove-at-start: unchanged,
+  now for the terrain files too.
+
+### Settings
+
+- `MAP_STYLES` gains `terrain` (accepted whatever is installed: the page
+  falls back, below).
+- Two new keys, both booleans, both true by default: `terrain_contours`
+  (Contour lines) and `terrain_tints` (Height colours).
+
+### The window: the Terrain look
+
+The street styles move from `map.ts` into `src/styles/street.ts`, unchanged;
+the new look is `src/styles/terrain.ts`. Both are pure functions of the
+packs, the options and the page's address, unit-tested in
+`src/styles/terrain.test.ts`. `assertLocal` stays on every style.
+
+`terrainStyle(street, terrain, {contours, tints}, origin)`:
+
+- **Sources**: `basemap` (the street pack, as before); `terrain-dem`
+  (`raster-dem`, `pmtiles://<origin>/packs/<file>?v=<bytes>`, `encoding:
+  "terrarium"`, `tileSize: 512`); with contours on, `terrain-contours`
+  (vector, `tiles: ["contour://<file>@<bytes>/{z}/{x}/{y}"]`, `tileSize:
+  512`, `minzoom` 5, `maxzoom` the terrain pack's own). With contours off
+  there is no contour source at all, so nothing is worked out.
+- **Base**: the light flavour of `@protomaps/basemaps`, cream land
+  (`#f4f1e8`), with fewer roads: no minor roads, service roads, piers,
+  buildings, one-way arrows, minor road names, addresses or points of
+  interest. Motorways, main roads, links and railways stay.
+- **Order, bottom to top**: background, earth, landcover and land use;
+  `terrain-tints` (`color-relief`, only with tints on); `terrain-hillshade`
+  (`hillshade`, `hillshade-method: "igor"`, shadow `#5b4a3a`, highlight
+  white, exaggeration 0.35); the contour lines; water, rivers; roads and
+  railways; borders; the contour labels; then every label of the street map
+  (places, waters, islands, main roads). So the street map's names and
+  borders always sit on top.
+- **Height colours**: soft greens at sea level to light browns and white on
+  the high peaks, opacity 0.3 (under 0.35): -50 m and below transparent;
+  0 m `#cfe3c0`; 300 m `#e2e6bd`; 800 m `#ead9b0`; 1,500 m `#ddc19a`;
+  2,500 m `#c9a98a`; 3,500 m `#e8e1da`; 5,000 m `#ffffff`.
+- **Contour lines** (`#8a6a4a`, opacity 0.55): three line layers by zoom,
+  each with its index lines a little thicker (0.9 px) than the others
+  (0.45 px): zoom 5 to 7 every 500 m (index every 1,000 m); zoom 7 to 9
+  every 200 m (index 1,000 m); zoom 9 and closer every 100 m (index
+  500 m). The index lines are labelled ("1500 m", `Noto Sans Regular`,
+  10 px, brown on a cream halo) from zoom 8. Sea level (0 m) has no line.
+- **Tone**: `light` (whatever is drawn over the map picks dark ink).
+
+### The contour lines, inside the page policy
+
+maplibre-contour is NOT in the project (not in `node_modules`), so no copy
+of it is added. The contour lines are drawn by the project's own small code,
+on the same plan as maplibre-contour: marching squares over the terrain
+pack's own heights, in the page, no download:
+
+- `src/contourlogic.ts` (pure, tested in `contourlogic.test.ts`): the
+  terrarium decoding (`R*256 + G + B/256 - 32768` metres), the interval for
+  a tile's zoom (500 m to zoom 6, 200 m at 7 and 8, 100 m from 9, and
+  100 m in the terrain pack's deepest tiles, which the map enlarges beyond
+  their zoom), marching squares on a 257 x 257 grid of heights (every
+  second pixel of the 512-pixel tile, and the first column and row of the
+  tiles to the right and below; a missing neighbour, the sea, repeats the
+  tile's own edge), the pieces joined into lines, and the lines written as
+  a Mapbox Vector Tile (layer `contours`, extent 4096, each line with `ele`
+  in metres).
+- `src/contourworker.ts`, built by `build.mjs` into
+  `dist/contour-worker.js` and served by the engine at
+  `/assets/contour-worker.js`, as MapLibre's own `map-worker.js` is. The
+  page's `worker-src 'self'` already covers it: **the policy is not
+  changed, and no `blob:` is ever used.** The worker reads the terrain
+  pack's tiles itself (the `pmtiles` library, byte ranges from `/packs/`,
+  `connect-src 'self'`), only addresses under this page's own
+  `/packs/`, and decodes them with `createImageBitmap` and an
+  `OffscreenCanvas`. The engine sends this one file with a policy of its
+  own, `default-src 'none'; connect-src 'self'` (`WORKER_POLICY` in
+  `policy.py`), so the worker can reach nothing but the engine.
+- `src/contours.ts`: `addProtocol("contour", ...)`; MapLibre asks it for a
+  tile, it asks the worker and hands back the vector tile. A tile MapLibre
+  gives up (its abort signal, while the map pans) is given up in the worker
+  too (`{cancel: id}`): the worker makes at most `CONTOURS_AT_ONCE` (6)
+  tiles at once, in order (`TileQueue` in `contourlogic.ts`), and a tile
+  given up before its turn is never read, decoded or drawn.
+- If the worker cannot be started (or fails), there are **no contour lines**
+  (empty tiles; the hillshade and the colours are still drawn) and the
+  toolbar line says once "Contour lines cannot be drawn on this PC: Terrain
+  is shown without them." They are never made on the page's own thread: at
+  80 ms to 1 s a tile, that would stall the map while it pans.
+
+### The window: the chooser, the switches, the fallback
+
+- `availableStyles(packs)` (`maplibrarylogic.ts`): the four street looks
+  with a street map, plus `terrain` when a terrain pack is installed too.
+- **Toolbar**: a fifth button, `button[data-style="terrain"]` "Terrain"
+  (swatch `swatch-terrain`, key `5`, tip "Terrain: shaded mountains,
+  contour lines and height colours"), hidden while Terrain is not
+  available. Key 5 does nothing then.
+- **Settings, Display**: the five looks are always listed; Terrain is
+  disabled while not available, with `#settings-style-terrain-note` "Download
+  Terrain in Data → Map library" and the button `#settings-style-get`
+  "Open the Map library" (opens the Data tab). Under the looks, the group
+  `#settings-terrain` "Terrain" with two switches: `#settings-contours`
+  "Contour lines" and `#settings-tints` "Height colours" (saved at once as
+  `terrain_contours` and `terrain_tints`, with "Saved" beside them; usable
+  whatever look is shown; the map follows at once when Terrain is shown).
+- **Fallback**: the map draws Terrain only when the look chosen is
+  `terrain` and a street map and a terrain pack are both installed. When
+  the chosen look is `terrain` but no terrain pack is (it was removed, or
+  settings.json says so by hand), the map draws Operations, the toolbar
+  marks Operations, and the line `#style-said` (`role="status"`) in the
+  toolbar says once per page life "The Terrain map is not installed:
+  showing Operations." (also in `#settings-style-said`). The saved setting
+  is not changed: when a terrain pack comes back, Terrain is drawn again.
+  The map tells the rest of the page which look it draws with the bus event
+  `map:look` (`{ style, wanted, fellBack }`). "Once per page life" means
+  the line comes back at each start while Terrain stays chosen and no
+  terrain map is installed: the plan keeps only `terrain_contours` and
+  `terrain_tints` as new settings, so nothing remembers it across starts.
+- **A damaged terrain map**: when `DAMAGED_AFTER` (4) tiles of the terrain
+  map in use fail (its height tiles or its contour tiles; not a tile the map
+  gave up itself: `terrainTileFailed` in `styles/terrain.ts`), the same
+  toolbar line says once per terrain map and page life "The Terrain map looks
+  damaged: remove it in Data → Map library and download it again." The
+  toolbar line takes such notes from the bus event `map:note` (`{ words }`).
+- **Credits**: with Terrain drawn, the bottom strip adds the group
+  `[data-credit="terrain"]` "Terrain: © Mapterhorn, Copernicus" (linked to
+  mapterhorn.com/attribution), and the credits panel's Map group adds three
+  lines: "© Mapterhorn" (link mapterhorn.com/attribution), "Terrain data:
+  various open-data sources, see mapterhorn.com/attribution" and the
+  Copernicus sentence.
+- **Map library**: a second group `section[data-group="landscape"]`
+  "Landscape" with its own list `#maps-landscape-list` (the line "Adds the
+  Terrain look to the map toolbar. Names and borders come from the street
+  map, so it needs one."). A row marked recommended says so (`.map-tag`
+  "Recommended"). Installed: "In use" or "Not used: a sharper terrain map
+  is installed". After a download: "Installed. The Terrain look is now in
+  the map toolbar." `#maps-later`: "Coming later: Atlas, Explorer and
+  Satellite." Removing the terrain map in use asks the plain question, and
+  adds "The Terrain look goes with it." when it is the only one.
+
+### Tests
+
+- Engine (`tests/engine/test_terrain.py`): the entries' shape, hosts and
+  credits; `kind: "terrain"` by name and tile type (webp and png yes,
+  jpeg no, a name outside the catalogue no); the rows (group order,
+  `recommended`, `in_use`, "Needs a street map first" and its 409); the
+  settings `terrain`, `terrain_contours`, `terrain_tints`; the tool against
+  a stand-in Mapterhorn on 127.0.0.1 (the one header request, the build
+  from `Last-Modified`, a wrong tile type refused, the cut and its sidecar
+  through the stand-in pmtiles, which now copies the source's tile type);
+  the job through the engine, installed and announced by `packs`; the
+  worker's own policy header. `tests/helpers/tinypacks.py` gains a made-up
+  terrain pack: real 512-pixel terrarium PNG tiles of two made-up cone
+  mountains, only where there is land.
+- Window logic (`npm test`): `styles/terrain.test.ts` (sources, the layer
+  order, labels on top, the two switches, the four street looks
+  unchanged, which map errors count towards "looks damaged"),
+  `contourlogic.test.ts` (decoding, intervals, a cone gives closed rings at
+  the right heights, the vector tile reads back, the worker's queue drops a
+  tile given up, and a hill on the 180° line: the last tile of a row takes
+  its neighbour from x = 0 and the lines meet there), and
+  `maplibrarylogic.test.ts` (`chooseTerrainPack`, `availableStyles`, the
+  landscape words).
+- Window (`tests/window/terrain.test.mjs`, `--source fake`, a scratch data
+  folder with copies of the test pack's fonts, symbols and `world-z5`, and
+  the made-up terrain pack): Terrain appears only when the pack is
+  installed; the look draws hillshade, tints and contours; the two switches;
+  labels on top; the four other looks unchanged; the fallback after Remove,
+  said once; a damaged terrain map said once; the contour worker refused
+  (its file answered 404): Terrain without contour lines, said once, no
+  errors; the credits; no page-policy violation (`securitypolicyviolation`
+  events and the console); no request leaves the PC; the frame times with
+  hillshade and contours on, panning. Screenshots to
+  `tests/artifacts/terrain/`.
+
+### Built and tried (4 December 2026)
+
+Built to this section, engine and window together. Where building showed
+more than the text above said:
+
+- **maplibre-contour is not used**: it is not in `node_modules`, so no copy
+  of it was added (the plan's rule). The contour lines are the project's
+  own code (`contourlogic.ts`, `contourread.ts`, `contourworker.ts`,
+  `contours.ts`), on the plan's first way: a worker file of the engine.
+- **The four street looks are byte for byte what they were**: their styles
+  were built by the old `map.ts` code and the new `styles/street.ts` and
+  compared as JSON, all four the same; the window test compares each
+  look's sources and layers before and after a terrain map arrives.
+- **`tests/helpers/standin_pmtiles.py`** now writes its made-up pack with
+  the source's own tile type (vector for a street map, webp for a terrain
+  map), so the tool's check of the tile type is tested for both.
+- **`build.mjs`** runs the tests in folders too (`src/styles/`).
+- **`window.__maats.contours()`** gives the tests and the console how many
+  contour tiles were made, how long they took, how many were given up, and
+  where (`worker`, `off` when the worker could not run, `none` before the
+  first tile).
+- **Measured** (headless Edge, and the real WebView2 window, on the made-up
+  terrain map at zoom 7.2 to 7.4, panning): the median frame 10 ms with
+  hillshade, colours and contours on, the same as the Light look; a contour
+  tile 80 to 170 ms on average in the worker (the slowest about 280 ms).
+  No page-policy violation in either.
+- **Live**: Mapterhorn's world file was asked once for its 127-byte header:
+  WebP, zoom 0 to 12, Last-Modified 11 September 2026, as the research
+  found. Nothing else was fetched from Mapterhorn.
+
 ## Tracking and looking around
 
 Added 3 December 2026. The owner asked: "when the user is tracking something
@@ -7623,7 +7930,9 @@ Values that cannot be true are treated as "not known" by every ship feed
 
 (AMENDED 4 December 2026: only a vector pack is ever the street map, and a
 pack installed or removed from the Map library is taken without a restart;
-see "Map library".)
+see "Map library". AMENDED again the same day: a fifth look, `terrain`,
+drawn from the street map and a terrain pack, and the styles now live in
+`src/styles/`; see "Terrain".)
 
 One vector basemap pack (Protomaps schema), every style drawn from it:
 `ops` (the default: near-black land, deep blue sea, thin borders, few labels),

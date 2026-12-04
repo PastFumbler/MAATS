@@ -122,6 +122,7 @@ export function initCreditsPanel(): void {
       state,
       camerasInView: state.layers.cameras ? bus.latest("cameras:shown")?.sources ?? [] : [],
       photo: bus.latest("photo:shown") ?? null,
+      look: bus.latest("map:look")?.style,
     });
     const key = `${unfolded}${creditsKey(groups)}`;
     if (key === shown) return;
@@ -231,6 +232,7 @@ export function initCreditsPanel(): void {
   bus.on("news", build);
   bus.on("markets", build);
   bus.on("photo:shown", build);
+  bus.on("map:look", build);
   window.addEventListener("resize", place);
   new ResizeObserver(place).observe(map);
 }

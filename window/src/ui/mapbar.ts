@@ -1,25 +1,45 @@
 // Right toolbar, "the map": the map style chooser and the "no map installed" note.
+// A look's button shows only while the map it needs is installed (Terrain:
+// a terrain map; docs/ARCHITECTURE.md, "Terrain"). When the chosen look cannot
+// be drawn, the map draws Operations and #style-said says so, once. The same
+// line carries the map's own notes ("map:note": a damaged terrain map, no contour lines).
 
 import { bus } from "../bus";
-import { chooseStreetPack } from "../maplibrarylogic";
+import { ALL_STYLES, availableStyles, chooseStreetPack, FALLBACK_WORDS } from "../maplibrarylogic";
 import type { Settings } from "../protocol";
 import { byId, watch } from "./kit";
 
 type StyleId = Settings["map_style"];
-export const STYLE_IDS: readonly StyleId[] = ["ops", "dark", "light", "neon"];
+/** Every look, in the order of the toolbar and of the keys 1 to 5. */
+export const STYLE_IDS: readonly StyleId[] = ALL_STYLES;
+/** How long the fallback line stays in the toolbar. */
+const SAID_FOR_MS = 8000;
 
 function mapInstalled(): boolean {
   return chooseStreetPack(bus.latest("state")?.packs) !== undefined;
 }
 
+/** Whether a look can be drawn now (its maps are installed). */
+export function styleAvailable(id: StyleId): boolean {
+  return availableStyles(bus.latest("state")?.packs).includes(id);
+}
+
 export function chooseStyle(id: StyleId): void {
-  // With no map there is nothing a style could change.
-  if (mapInstalled()) bus.emit("style:set", id);
+  // With no map there is nothing a style could change; a look whose map is missing is not offered.
+  if (mapInstalled() && styleAvailable(id)) bus.emit("style:set", id);
+}
+
+/** The look the toolbar marks: the one the map draws (Operations while Terrain falls back). */
+export function styleShown(): StyleId | undefined {
+  return bus.latest("map:look")?.style ?? bus.latest("style:set") ?? bus.latest("state")?.settings.map_style;
 }
 
 export function initMapBar(): void {
   const toolbar = byId("toolbar-right");
   const noMap = byId("no-map");
+  const said = byId("style-said");
+  let fallbackSaid = false;
+  let saidTimer = 0;
 
   const buttons = STYLE_IDS.map((id) => {
     const button = toolbar.querySelector<HTMLButtonElement>(`button[data-style="${id}"]`);
@@ -28,16 +48,41 @@ export function initMapBar(): void {
     return { id, button };
   });
 
-  function show(current: StyleId): void {
-    for (const { id, button } of buttons) button.setAttribute("aria-pressed", String(id === current));
+  function show(): void {
+    const current = styleShown();
+    const available = availableStyles(bus.latest("state")?.packs);
+    for (const { id, button } of buttons) {
+      button.setAttribute("aria-pressed", String(id === current));
+      // The four street looks are always there (disabled without a map); the others only with their map.
+      const always = id !== "terrain";
+      button.hidden = !always && !available.includes(id);
+    }
   }
 
   // The state's settings are the truth at start. A later choice is not echoed
   // back as a "state" event (only status messages are merged into it), so the
-  // chooser also follows "style:set" itself.
+  // chooser also follows "style:set" itself, and the look the map draws.
+  const say = (words: string): void => {
+    said.textContent = words;
+    said.hidden = false;
+    clearTimeout(saidTimer);
+    saidTimer = window.setTimeout(() => {
+      said.hidden = true;
+      said.textContent = "";
+    }, SAID_FOR_MS);
+  };
   bus.on("style:set", show);
-  watch("state", (state) => {
-    show(bus.latest("style:set") ?? state.settings.map_style);
+  bus.on("map:look", (look) => {
+    show();
+    // Once per page life: the chosen look's map is not installed, Operations is shown.
+    if (!look.fellBack || fallbackSaid) return;
+    fallbackSaid = true;
+    say(FALLBACK_WORDS);
+  });
+  // The terrain map looks damaged, or contour lines cannot be drawn: the sender says each once.
+  bus.on("map:note", (note) => say(note.words));
+  watch("state", () => {
+    show();
     noMap.hidden = mapInstalled();
     for (const { button } of buttons) button.setAttribute("aria-disabled", String(!mapInstalled()));
   });

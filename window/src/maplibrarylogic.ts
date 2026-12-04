@@ -3,17 +3,31 @@
 // engine answers (untrusted: anything else is dropped), and the words of the
 // rows: sizes, speed, time left, the buttons and the in-row questions.
 
-import type { MapJob, MapRow, MapsAnswer, Pack } from "./protocol";
+import type { MapJob, MapRow, MapsAnswer, Pack, Settings } from "./protocol";
 import { windowsSize } from "./settingslogic";
 
 /** How often the Data tab asks how a map download is getting on. */
 export const MAP_JOB_ASK_MS = 1000;
-export const LATER_WORDS = "Coming later: Terrain, Atlas, Explorer and Satellite.";
+export const LATER_WORDS = "Coming later: Atlas, Explorer and Satellite.";
 export const RULE_WORDS_AFTER = "One map downloads at a time. It carries on while Settings is closed and stops "
   + "when Planitir - MAATS closes.";
 export const STREET_GROUP_WORDS = "Every look in the toolbar is drawn from it; the sharpest one installed is used.";
+export const LANDSCAPE_GROUP_WORDS = "Adds the Terrain look to the map toolbar. Names and borders come from the street "
+  + "map, so it needs one.";
 export const IN_USE_WORDS = "In use";
 export const NOT_USED_WORDS = "Not used: a sharper street map is installed";
+export const NOT_USED_TERRAIN_WORDS = "Not used: a sharper terrain map is installed";
+export const RECOMMENDED_WORDS = "Recommended";
+export const TERRAIN_INSTALLED_WORDS = "Installed. The Terrain look is now in the map toolbar.";
+export const ONLY_TERRAIN_WORDS = "The Terrain look goes with it.";
+export const FALLBACK_WORDS = "The Terrain map is not installed: showing Operations.";
+export const GET_TERRAIN_WORDS = "Download Terrain in Data → Map library";
+/** Said once when several tiles of the terrain map in use cannot be read or drawn. */
+export const DAMAGED_WORDS = "The Terrain map looks damaged: remove it in Data → Map library and download it again.";
+/** Said once when the contour worker cannot run: Terrain is drawn without contour lines. */
+export const CONTOURS_OFF_WORDS = "Contour lines cannot be drawn on this PC: Terrain is shown without them.";
+/** The groups of the Map library, in the panel's order. */
+export const GROUP_ORDER = ["street", "landscape"] as const;
 export const LATER_REMOVE_WORDS = "Removed when Planitir - MAATS next starts.";
 export const CANCELLED_WORDS = "Cancelled. Nothing was kept.";
 export const CANCELLED_KEPT_WORDS = "Cancelled too late: the map was already installed, so it is kept.";
@@ -43,6 +57,41 @@ export function chooseStreetPack(packs: readonly Pack[] | undefined): Pack | und
     if (best === undefined || pack.maxzoom > best.maxzoom) best = pack;
   }
   return best;
+}
+
+/** The tile types a terrain pack may hold: terrarium WebP (Mapterhorn) or PNG. */
+const TERRAIN_TILES = ["webp", "png"];
+
+/**
+ * The pack the Terrain look draws: the deepest TERRAIN pack (the engine says
+ * which: a terrain entry of the catalogue, of a tile type it allows). Ties:
+ * the first in the list.
+ */
+export function chooseTerrainPack(packs: readonly Pack[] | undefined): Pack | undefined {
+  let best: Pack | undefined;
+  for (const pack of packs ?? []) {
+    if (pack.kind !== "terrain" || (pack.tiles !== undefined && !TERRAIN_TILES.includes(pack.tiles))) continue;
+    if (best === undefined || pack.maxzoom > best.maxzoom) best = pack;
+  }
+  return best;
+}
+
+type StyleId = Settings["map_style"];
+/** Every look, in the toolbar's order (keys 1 to 5). */
+export const ALL_STYLES: readonly StyleId[] = ["ops", "dark", "light", "neon", "terrain"];
+
+/** The looks that can be drawn now: the four street looks with a street map, and Terrain with a terrain map too. */
+export function availableStyles(packs: readonly Pack[] | undefined): StyleId[] {
+  if (!chooseStreetPack(packs)) return [];
+  const looks: StyleId[] = ["ops", "dark", "light", "neon"];
+  if (chooseTerrainPack(packs)) looks.push("terrain");
+  return looks;
+}
+
+/** The look the map draws for the one chosen: Terrain falls back to Operations without its maps. */
+export function lookToDraw(wanted: StyleId, street: Pack | undefined, terrain: Pack | undefined): StyleId {
+  if (wanted === "terrain" && (!street || !terrain)) return "ops";
+  return ALL_STYLES.includes(wanted) ? wanted : "ops";
 }
 
 /** The `packs` of a websocket message or of the state, checked; null when it is not a list. */
@@ -82,6 +131,7 @@ function cleanRow(raw: unknown): MapRow | null {
     sharp_to: whole(raw.sharp_to), sharp_words: plain(raw.sharp_words, 80) ?? "", bytes: whole(raw.bytes),
     licence: plain(raw.licence, 80) ?? "", credit: plain(raw.credit, 160) ?? "", publisher: plain(raw.publisher, 60) ?? "",
     adds: words(raw.adds), needs: words(raw.needs), state: raw.state as MapRow["state"], in_use: raw.in_use === true,
+    recommended: raw.recommended === true,
     blocked: raw.blocked === null || raw.blocked === undefined ? null : plain(raw.blocked, 160),
     installed_bytes: finite(raw.installed_bytes) && raw.installed_bytes >= 0 ? Math.floor(raw.installed_bytes) : null,
   };
@@ -214,10 +264,11 @@ export function buttonWords(row: MapRow): ButtonWords {
   return { words: `Download · ${windowsSize(row.bytes)}`, disabled: false, remove: false };
 }
 
-/** "In use" or "Not used: a sharper street map is installed"; empty for a row not installed. */
-export function useWords(row: Pick<MapRow, "state" | "in_use">): string {
+/** "In use" or "Not used: a sharper street (or terrain) map is installed"; empty for a row not installed. */
+export function useWords(row: Pick<MapRow, "state" | "in_use"> & { group?: string }): string {
   if (row.state !== "installed") return "";
-  return row.in_use ? IN_USE_WORDS : NOT_USED_WORDS;
+  if (row.in_use) return IN_USE_WORDS;
+  return row.group === "landscape" ? NOT_USED_TERRAIN_WORDS : NOT_USED_WORDS;
 }
 
 /** The in-row question before a download is cancelled. */
@@ -233,17 +284,26 @@ export const ONLY_STREET_WORDS = "It is the only street map: the map will be bla
  * Whether removing this row leaves no street map at all: it is the one drawn,
  * and no other street map is installed (from the library or not).
  */
-export function isOnlyStreetMap(answer: Pick<MapsAnswer, "maps" | "others">, row: Pick<MapRow, "id" | "in_use">): boolean {
-  if (!row.in_use) return false;
+export function isOnlyStreetMap(answer: Pick<MapsAnswer, "maps" | "others">,
+  row: Pick<MapRow, "id" | "in_use"> & { group?: string }): boolean {
+  if (!row.in_use || (row.group !== undefined && row.group !== "street")) return false;
   const others = answer.maps.filter((one) => one.id !== row.id && one.group === "street" && one.state === "installed").length
     + answer.others.filter((pack) => pack.kind === "basemap" && (pack.tiles === undefined || pack.tiles === "vector")).length;
   return others === 0;
 }
 
-/** The in-row question before a map is removed; it warns when the map would go blank. */
-export function removeQuestion(row: Pick<MapRow, "name" | "bytes" | "installed_bytes">, onlyStreet = false): string {
+/** Whether removing this row takes the Terrain look away: it is the terrain map in use, and the only one. */
+export function isOnlyTerrainMap(answer: Pick<MapsAnswer, "maps">, row: Pick<MapRow, "id" | "in_use" | "group">): boolean {
+  if (!row.in_use || row.group !== "landscape") return false;
+  return !answer.maps.some((one) => one.id !== row.id && one.group === "landscape" && one.state === "installed");
+}
+
+/** The in-row question before a map is removed; it warns when the map would go blank, or Terrain would go. */
+export function removeQuestion(row: Pick<MapRow, "name" | "bytes" | "installed_bytes">, onlyStreet = false,
+  onlyTerrain = false): string {
   const question = `Remove ${row.name} (${rowSize(row)})? You can download it again later.`;
-  return onlyStreet ? `${question} ${ONLY_STREET_WORDS}` : question;
+  if (onlyStreet) return `${question} ${ONLY_STREET_WORDS}`;
+  return onlyTerrain ? `${question} ${ONLY_TERRAIN_WORDS}` : question;
 }
 
 /**
@@ -275,6 +335,9 @@ export function endWords(job: MapJob, row: MapRow | undefined): { words: string;
   }
   if (job.state !== "done") return { words: "", refused: false };
   if (row?.state !== "installed") return { words: job.line || "Done.", refused: false };
+  if (row.group === "landscape") {
+    return { words: row.in_use ? TERRAIN_INSTALLED_WORDS : `Installed. ${NOT_USED_TERRAIN_WORDS}.`, refused: false };
+  }
   return {
     words: row.in_use ? "Installed. The map uses it now: no restart needed."
       : `Installed. ${NOT_USED_WORDS}.`,

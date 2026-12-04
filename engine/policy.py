@@ -32,7 +32,8 @@ OWN: dict[str, list[tuple[str, str]]] = {
         # Neither MapLibre nor deck.gl needs 'unsafe-eval' or 'wasm-unsafe-eval'.
     ],
     "worker-src": [
-        ("'self'", "/assets/map-worker.js, MapLibre's tile worker"),
+        ("'self'", "/assets/map-worker.js, MapLibre's tile worker; /assets/contour-worker.js, the "
+                   "Terrain look's contour lines (no blob: worker, ever)"),
     ],
     "style-src": [
         ("'self'", "/assets/styles.css"),
@@ -85,6 +86,12 @@ PHOTO_HOSTS: list[tuple[str, str]] = [
 # owners' players. The store also names the hosts of live video ("media-src",
 # "connect-src"); they are left out until the window can play it.
 FROM_CAMERAS = ("img-src", "frame-src")
+
+# The contour worker's own policy (docs/ARCHITECTURE.md, "Terrain"). A worker
+# started from a file of the engine follows the policy sent with that file,
+# not the page's: this one may only read the terrain map from the engine.
+WORKER_POLICY = "default-src 'none'; connect-src 'self'"
+WORKER_FILES = ("contour-worker.js",)
 
 # The order the directives are written in (the browser does not care; people do).
 ORDER = ("default-src", "script-src", "worker-src", "style-src", "img-src", "font-src",

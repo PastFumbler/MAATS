@@ -3482,6 +3482,100 @@ library". What was and was not tried:
   is kept." The window of time is the rename itself; it is tested with a
   stand-in tool, never seen with a real one.
 
+## Map library, round 2: Terrain (4 December 2026)
+
+The Landscape group (three terrain maps from Mapterhorn) and the Terrain
+look, built to docs/ARCHITECTURE.md, "Terrain". What was and was not tried:
+
+- **CONTOUR LINES ARE NOT DRAWN BY maplibre-contour.** The plan named that
+  library, but it is not in the project, and this round added no copy of
+  it. The contour lines are the project's own small code on the same plan
+  (marching squares over the terrain map's heights, written as vector tiles
+  for MapLibre: `src/contourlogic.ts`, about 400 lines with its tests). It
+  draws 500, 200 and 100 m lines with labelled index lines, and it is
+  tested on made-up hills, but it has never seen a real mountain. Adding
+  maplibre-contour later, pinned, would be a choice for the owner.
+- **No real terrain map was downloaded.** The real path was tried this far:
+  Mapterhorn's world file was asked once for its first 127 bytes (a PMTiles
+  file of WebP tiles, zoom 0 to 12, dated 11 September 2026: the tool's
+  first step accepts it for all three sizes). Every cut in the tests comes
+  from a stand-in on this PC through the stand-in pmtiles. The first real
+  download (try the 904 MB "Terrain, small" first) is still to be watched by
+  hand, and with it the real look: hillshade, colours and contours on real
+  WebP tiles, which no test has drawn. The made-up terrain map is PNG.
+- **The contour lines cost time in the worker, not on the screen.** In
+  headless Edge and in the real window, a contour tile took 80 to 170 ms on
+  average to make (the slowest about 280 ms, the first ones slower: they
+  also read the map's header), in the contour worker. The frames while
+  panning with hillshade, colours and contours on stayed at a median of
+  10 ms (the same as the Light look), 99 % under 11 ms. On a real map with
+  many more lines per tile, the lines may arrive a moment after the shading;
+  measured on made-up cones only.
+- **The contour worker has its own policy**: the engine sends
+  `contour-worker.js` with `default-src 'none'; connect-src 'self'`. The
+  page's policy is unchanged (no `blob:`). MapLibre's own worker has no
+  policy of its own, as before.
+- **If the worker cannot start**, the lines are made on the page's own
+  thread (the console says so once). That way was written, but never
+  needed in a test: the worker always started, in headless Edge and in the
+  real window.
+- **Terrain needs a street map**: the terrain rows say "Needs a street map
+  first" until one is installed (the names and borders on top come from
+  it). A terrain map installed without one is kept and used later.
+- **The seams of the made-up map**: the made-up land ends in a straight
+  cliff from 180 m to the sea, which shows as a thin shaded line in the
+  pictures. It is the test map's, not the look's.
+- **The height colours start at sea level and stop at 5,000 m**; anything
+  below -50 m is not coloured. Mapterhorn has no sea floor, so the sea is
+  the street map's flat blue.
+- **The fallback is said once per page life, so again at each start**:
+  with Terrain chosen and no terrain map, the map shows Operations and the
+  toolbar says "The Terrain map is not installed: showing Operations." for
+  8 seconds (and the Display tab says it too). The saved choice stays
+  Terrain, so a terrain map that comes back is drawn again without asking;
+  the price is that the line comes back at every start until another look
+  is picked or a terrain map is installed. The plan allows only the two
+  switches as new settings, so nothing remembers that it was said. Saying
+  it only once in all would need a third setting: the owner's choice.
+- **Review fixes (same day)**:
+  - A terrain map with a good header but tiles that cannot be read used to
+    draw a plain light map and say nothing. Now, after 4 failed tiles of the
+    terrain map in use, the toolbar says once "The Terrain map looks
+    damaged: remove it in Data → Map library and download it again."
+    Tried with a made-up map whose tiles are garbage.
+  - A street map copied by hand under a terrain name (say
+    `terrain-z9.pmtiles`, vector tiles) used to become the street map when
+    it was the deepest. A vector file named after a catalogue entry that is
+    not a street map is now "other", never drawn.
+  - A contour tile the map gives up (while panning) is now given up in the
+    worker too, and the worker makes at most 6 tiles at once: a tile given
+    up before its turn is never read or drawn.
+  - If the contour worker cannot start, Terrain is now drawn without
+    contour lines and the toolbar says once "Contour lines cannot be drawn
+    on this PC: Terrain is shown without them." They used to be made on the
+    page's own thread instead, which at these speeds would have stalled the
+    map while panning. Tried by answering the worker's file with 404.
+  - A unit test now covers a hill on the 180° line: the last tile of a row
+    takes its neighbour from x = 0, and the lines meet.
+- **A contour tile can take up to about 1 s** while the map pans fast with
+  everything on (the review measured 415 to 544 ms on average, the slowest
+  1,004 ms, on a made-up map with 512-pixel tiles; after the fixes above, 380
+  to 500 ms on average and the slowest about 900 ms in the same trial). Most
+  of it is reading the height tiles from the engine and decoding them, not
+  drawing the lines (7 to 51 ms). The frames stay at 10 ms: only the lines
+  arrive late.
+- **A test was changed for a race it lost**: `maplib.test.mjs` checked the
+  "Opened in your browser." line at the very moment the test saw the
+  request, before the page had the answer; it now waits for the line. The
+  Map library draws twice as many rows now, which made the race show.
+  `markets.test.mjs` checked that every toolbar button is in sight, and
+  counted the hidden Terrain button as covered; it now leaves hidden
+  buttons out. `settings.test.mjs` also lists the fifth look.
+- **Pictures**: `tests/artifacts/terrain/` (the library's Landscape group,
+  Display with and without a terrain map, the look at two zooms, the
+  switches, the credits, the fallback; `live-*` from the live check and
+  `real-window-terrain` from the real window, all on the made-up map).
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

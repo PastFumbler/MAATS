@@ -749,7 +749,8 @@ test("h: readable at 1600, 1366 and 1000 px wide; the map and its controls are n
         mapClear: Math.abs(map.bottom - band.top) < 0.6,
         barsEnd: bars.map((bar) => Math.abs(bar.getBoundingClientRect().bottom - band.top) < 0.6),
         barsFit: bars.map((bar) => bar.scrollHeight <= bar.clientHeight),
-        tools: [...document.querySelectorAll(".toolbar .tool")].every((tool) => top(tool)),
+        // (A look whose map is not installed, such as Terrain, has a hidden button: not covered, just not there.)
+        tools: [...document.querySelectorAll(".toolbar .tool:not([hidden])")].every((tool) => top(tool)),
         sizes: [size(".market-name"), size(".market-value"), size(".market-change"), size(".market-date"), size(".market-unit")],
         oneLine: figures.every((one) => one.getBoundingClientRect().height <= band.height + 0.5),
         whole: figures.length,

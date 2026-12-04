@@ -36,6 +36,18 @@ async function buildPage(release) {
   // JavaScript whatever the server makes of .mjs.
   await copyFile(join(here, "node_modules", "maplibre-gl", "dist", "maplibre-gl-worker.mjs"),
     join(dist, "map-worker.js"));
+  // The Terrain look's contour worker: a file of its own next to app.js, so
+  // that the page policy's worker-src 'self' covers it (never a blob: worker).
+  await build({
+    entryPoints: [join(src, "contourworker.ts")],
+    outfile: join(dist, "contour-worker.js"),
+    bundle: true,
+    format: "iife",
+    target: "es2022",
+    sourcemap: true,
+    minify: release,
+    logLevel: "warning",
+  });
   await copyFile(join(here, "index.html"), join(dist, "index.html"));
   await copyFile(join(here, "styles.css"), join(dist, "styles.css"));
 }
@@ -53,7 +65,9 @@ async function runTests() {
     target: "node24",
     logLevel: "warning",
   });
-  const built = (await readdir(testsOut)).map((name) => join(testsOut, name));
+  // (Tests in folders, such as src/styles/, land in folders of their own.)
+  const built = (await readdir(testsOut, { recursive: true })).filter((name) => name.endsWith(".test.mjs"))
+    .map((name) => join(testsOut, name));
   const run = spawnSync(process.execPath, ["--test", ...built], { stdio: "inherit" });
   process.exitCode = run.status ?? 1;
 }

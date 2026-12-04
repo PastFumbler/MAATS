@@ -281,8 +281,21 @@ kbd {
 .swatch-dark { background: linear-gradient(140deg, #34383f 0 46%, #1b1e23 47%); color: var(--accent); }
 .swatch-light { background: linear-gradient(140deg, #f1f0e8 0 46%, #a5c6e6 47%); color: #1c2a3a; }
 .swatch-neon { background: linear-gradient(140deg, #f1dfbf 0 46%, #0b5d78 47%); color: #ff1482; }
+/* Terrain: cream land with a brown-shaded ridge, a soft blue sea. */
+.swatch-terrain {
+  background: linear-gradient(140deg, #d9c3a0 0 22%, #f4f1e8 23% 46%, #aac9de 47%); color: #5b4a3a;
+}
 .tool[aria-pressed="true"] .swatch { border-color: var(--accent); }
 .tool[aria-pressed="true"] .swatch .icon { visibility: visible; }
+.tool[hidden] { display: none; }
+
+/* Said once when the chosen look's map is missing (ui/mapbar.ts). */
+#style-said {
+  margin: 0.4rem 0.4rem 0; padding: 0.4rem 0.3rem;
+  border: 1px solid var(--line-lit); border-radius: 2px;
+  font-size: 0.82rem; line-height: 1.25; text-align: center; color: var(--text);
+}
+#style-said[hidden] { display: none; }
 
 #no-map {
   display: grid; justify-items: center; gap: 0.2rem;
@@ -1937,10 +1950,14 @@ kbd {
 #maps-problem:empty { display: none; }
 .maps-group h4 { margin-top: 0.7rem; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim); font-weight: 400; }
 .maps-group > p { margin-top: 0.3rem; }
-#maps-list { list-style: none; margin-top: 0.2rem; }
+#maps-list, #maps-landscape-list { list-style: none; margin-top: 0.2rem; }
 .map-row { display: grid; gap: 0.3rem; padding: 0.6rem 0 0.7rem; border-bottom: 1px solid var(--line); }
 .map-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.7rem; }
 .map-name { color: var(--text); font-weight: 500; }
+.map-tag { padding: 0 0.35rem; border: 1px solid var(--accent); border-radius: 2px; font-size: 0.76rem; color: var(--accent); }
+.map-tag[hidden] { display: none; }
+#settings-style-terrain { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.7rem; }
+#settings-style-terrain[hidden] { display: none; }
 .map-size { color: var(--dim); white-space: nowrap; font-size: 0.88rem; }
 .map-about { color: var(--text); }
 .map-sharp, .map-credit-line { font-size: 0.85rem; color: var(--dim); }

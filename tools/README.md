@@ -18,7 +18,7 @@ are in `engine/mapcatalog.py`, which the tool reads too.
 
 | Argument | Meaning |
 |---|---|
-| `--pack ID` | A map of the Map library: `world-z8`, `world-z10`, `world-z11`, `world-z12`, `world-z13`. |
+| `--pack ID` | A map of the Map library: `world-z8`, `world-z10`, `world-z11`, `world-z12`, `world-z13` (street maps, from Protomaps); `terrain-z7`, `terrain-z8`, `terrain-z9` (terrain maps for the Terrain look, cut from Mapterhorn's world file; its first step reads only that file's 127-byte header). |
 | `--maxzoom N` | Deepest zoom to store, 0 to 15; the same as `--pack world-zN`. One of the two is needed unless `--assets-only`. |
 | `--dry-run` | Print the pack's size and free disk space, download no map data. |
 | `--assets-only` | Fetch only the fonts and map symbols. |

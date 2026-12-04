@@ -1,6 +1,7 @@
 """Download a Planitir - MAATS map pack, and the fonts and symbols the map needs.
 
     python tools/get_pack.py --pack world-z10   a map of the Map library
+    python tools/get_pack.py --pack terrain-z8  the terrain map (Mapterhorn) to zoom 8
     python tools/get_pack.py --maxzoom 10       the same: whole world to zoom 10
     python tools/get_pack.py --maxzoom 10 --dry-run   only say how big it is
     python tools/get_pack.py --assets-only      fonts and symbols only
@@ -18,6 +19,7 @@ the build of the pmtiles tool it fetches.
 import argparse
 import ctypes
 import datetime
+import email.utils
 import errno
 import hashlib
 import http.client
@@ -60,6 +62,8 @@ PMTILES_SHA256 = "a658baa4d7e55020aef6ca17bd9ff9faa1582671266b36f58c52db0ac8e785
 # Protomaps publishes one dated world file a day; the list names them.
 BUILDS_URL = mapcatalog.PROTOMAPS_BUILDS
 BUILD_HOST = mapcatalog.PROTOMAPS_HOST
+# Mapterhorn's one world file of heights; a terrain map is cut from it.
+MAPTERHORN_URL = mapcatalog.MAPTERHORN_FILE
 
 # Fonts and symbols, pinned to one commit of protomaps/basemaps-assets and
 # fetched as a single zip (one request instead of a thousand).
@@ -108,10 +112,11 @@ def progress(done, total, step):
 
 
 def use_base_url(base):
-    """Tests only: the build list, the build and the fonts zip come from a stand-in on this PC."""
-    global BUILDS_URL, BUILD_HOST, ASSETS_URL
+    """Tests only: the build list, the build, Mapterhorn's file and the fonts zip come from a stand-in on this PC."""
+    global BUILDS_URL, BUILD_HOST, ASSETS_URL, MAPTERHORN_URL
     BUILDS_URL = base + "builds.json"
     BUILD_HOST = base
+    MAPTERHORN_URL = base + "mapterhorn/planet.pmtiles"
     ASSETS_URL = f"{base}basemaps-assets/{ASSETS_COMMIT}.zip"
 
 
@@ -269,6 +274,44 @@ def newest_build():
         raise Failure("the map's server lists no map to download; try again later"
                       "\nthe Protomaps build list names no dated world file")
     return max(dated)
+
+
+def remote_header(url):
+    """The PMTiles header of a remote file, with ONE small request (its first
+    127 bytes), and the file's date as YYYYMMDD (its Last-Modified, else today)."""
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": "bytes=0-126"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        first = response.read(127)
+        modified = response.headers.get("Last-Modified")
+    header = header_of(first)
+    if header is None:
+        raise Failure("the map's server sent something that could not be read; press Download to try again later"
+                      "\nthe remote file does not start with a PMTiles version 3 header")
+    build = None
+    if modified:
+        try:
+            build = email.utils.parsedate_to_datetime(modified).strftime("%Y%m%d")
+        except (TypeError, ValueError):
+            build = None
+    return header, build or datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d")
+
+
+def find_source(entry):
+    """Where the map is cut from: (address, build, source name). One small request."""
+    address = entry["address"]
+    if "mapterhorn" in address:
+        progress(0, 0, "Finding the map")
+        header, build = remote_header(MAPTERHORN_URL)
+        if header["type"] != entry["tiles"] or header["maxzoom"] < entry["maxzoom"]:
+            raise Failure("the map's server sent something that could not be read; press Download to try again later"
+                          f"\nthe terrain file holds {header['type']} tiles to zoom {header['maxzoom']},"
+                          f" not {entry['tiles']} tiles to zoom {entry['maxzoom']}")
+        say(f"Mapterhorn terrain file of {build}, whole world, zoom 0 to {entry['maxzoom']}")
+        return MAPTERHORN_URL, build, "mapterhorn"
+    progress(0, 0, "Finding the newest map")
+    build = newest_build()
+    say(f"Protomaps build {build[:8]}, whole world, zoom 0 to {entry['maxzoom']}")
+    return BUILD_HOST + build, build[:8], "protomaps"
 
 
 def run_tied(command):
@@ -488,10 +531,7 @@ def fetch_pack(home, exe, pack_id, dry_run):
             ensure_assets(home)
         return
 
-    progress(0, 0, "Finding the newest map")
-    build = newest_build()
-    url = BUILD_HOST + build
-    say(f"Protomaps build {build[:8]}, whole world, zoom 0 to {maxzoom}")
+    url, build, source = find_source(entry)
     packs.mkdir(parents=True, exist_ok=True)
     part = final.with_name(final.name + ".part")
     progress(0, 0, "Measuring")
@@ -532,7 +572,7 @@ def fetch_pack(home, exe, pack_id, dry_run):
             raise Failure("the downloaded map was not complete and was thrown away; press Download to try again")
         progress(size, size, "Installing")
         # The note beside the map first, then the map: putting it in place is the very last step.
-        write_sidecar(final, entry, build, part.stat().st_size)
+        write_sidecar(final, entry, build, part.stat().st_size, source)
         os.replace(part, final)
     finally:
         part.unlink(missing_ok=True)
@@ -544,10 +584,10 @@ def fetch_pack(home, exe, pack_id, dry_run):
     )
 
 
-def write_sidecar(final, entry, build, size):
+def write_sidecar(final, entry, build, size, source="protomaps"):
     """<id>.json beside the pack: where it came from. No path of this PC."""
     record = {"catalog": entry["id"] if mapcatalog.entry(entry["id"]) else None,
-              "build": build[:8], "source": "protomaps", "bytes": size,
+              "build": build[:8], "source": source, "bytes": size,
               "fetched": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     sidecar = final.with_suffix(".json")
     staging = sidecar.with_name(sidecar.name + ".tmp")
@@ -563,7 +603,11 @@ TILE_TYPES = {1: "vector", 2: "png", 3: "jpeg", 4: "webp", 5: "avif"}
 def read_header(path):
     """The few PMTiles (version 3) header fields MAATS cares about, or None."""
     with open(path, "rb") as source:
-        header = source.read(127)
+        return header_of(source.read(127))
+
+
+def header_of(header):
+    """The same fields from the first 127 bytes of a PMTiles file, or None."""
     if len(header) < 127 or header[:7] != b"PMTiles" or header[7] != 3:
         return None
     west, south, east, north = (value / 1e7 for value in struct.unpack_from("<4i", header, 102))

@@ -18,8 +18,9 @@ import { api, EngineSaid } from "../api";
 import { bus } from "../bus";
 import {
   barLabel, barValueWords, buttonWords, cancelLabel, cancelQuestion, cleanMapJobAnswer, cleanMaps, creditWords,
-  endWords, isOnlyStreetMap, LATER_REMOVE_WORDS, LATER_WORDS, linkLabel, MAP_JOB_ASK_MS, otherWords, progressWords,
-  publisherWords, removeQuestion, rowSize, ruleWords, sharpWords, STREET_GROUP_WORDS, topWords, useWords,
+  endWords, GROUP_ORDER, isOnlyStreetMap, isOnlyTerrainMap, LANDSCAPE_GROUP_WORDS, LATER_REMOVE_WORDS, LATER_WORDS,
+  linkLabel, MAP_JOB_ASK_MS, otherWords, progressWords, publisherWords, RECOMMENDED_WORDS, removeQuestion, rowSize,
+  ruleWords, sharpWords, STREET_GROUP_WORDS, topWords, useWords,
 } from "../maplibrarylogic";
 import type { MapJob, MapRow, MapsAnswer, Pack } from "../protocol";
 import { SAID_FOR_MS } from "../settingslogic";
@@ -40,6 +41,7 @@ export interface MapLibrary {
 interface RowUi {
   li: HTMLLIElement;
   name: HTMLElement;
+  tag: HTMLElement;
   size: HTMLElement;
   about: HTMLElement;
   sharp: HTMLElement;
@@ -93,10 +95,14 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
   const top = byId("maps-top");
   const rule = byId("maps-rule");
   const problem = byId("maps-problem");
-  const list = byId("maps-list");
+  // One list per group: the street maps, then the landscape (terrain) maps.
+  const lists: Record<(typeof GROUP_ORDER)[number], HTMLElement> = {
+    street: byId("maps-list"), landscape: byId("maps-landscape-list"),
+  };
   const others = byId("maps-others");
   byId("maps-later").textContent = LATER_WORDS;
   byId("maps-street-note").textContent = STREET_GROUP_WORDS;
+  byId("maps-landscape-note").textContent = LANDSCAPE_GROUP_WORDS;
 
   let answer: MapsAnswer | null = null;
   let job: MapJob | null = null;
@@ -129,8 +135,10 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
     li.dataset.map = row.id;
     const head = el("div", "map-head");
     const name = el("span", "map-name");
+    const tag = el("span", "map-tag");
+    tag.hidden = true;
     const size = el("span", "map-size");
-    head.append(name, size);
+    head.append(name, tag, size);
     const about = el("p", "map-about");
     const sharp = el("p", "map-sharp");
     const creditLine = el("div", "map-credit-line");
@@ -167,7 +175,7 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
     const saidLine = el("p", "map-said");
     saidLine.setAttribute("role", "status");
     li.append(head, about, sharp, creditLine, actions, progress, confirm, saidLine);
-    const ui: RowUi = { li, name, size, about, sharp, credit, link, linkWords, get, use, progress, bar, words, step, cancel,
+    const ui: RowUi = { li, name, tag, size, about, sharp, credit, link, linkWords, get, use, progress, bar, words, step, cancel,
       confirm, ask, yes, no, said: saidLine };
     link.addEventListener("click", () => openPublisher(row.id));
     get.addEventListener("click", () => pressed(row.id));
@@ -226,22 +234,25 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
     setText(top, topWords(answer));
     setText(rule, ruleWords(answer.spare));
     const running = job?.state === "running" ? job : null;
-    const wanted = answer.maps.filter((row) => row.group === "street");
+    const wanted = answer.maps.filter((row) => (GROUP_ORDER as readonly string[]).includes(row.group));
     for (const [id, ui] of rows) {
       if (!wanted.some((row) => row.id === id)) {
         ui.li.remove();
         rows.delete(id);
       }
     }
-    wanted.forEach((row, at) => {
-      let ui = rows.get(row.id);
-      if (!ui) {
-        ui = makeRow(row);
-        rows.set(row.id, ui);
-      }
-      if (list.children[at] !== ui.li) list.insertBefore(ui.li, list.children[at] ?? null);
-      fillRow(ui, row, running?.id === row.id ? running : null);
-    });
+    for (const group of GROUP_ORDER) {
+      const list = lists[group];
+      wanted.filter((row) => row.group === group).forEach((row, at) => {
+        let ui = rows.get(row.id);
+        if (!ui) {
+          ui = makeRow(row);
+          rows.set(row.id, ui);
+        }
+        if (list.children[at] !== ui.li) list.insertBefore(ui.li, list.children[at] ?? null);
+        fillRow(ui, row, running?.id === row.id ? running : null);
+      });
+    }
     const lines = answer.others.map(otherWords);
     others.replaceChildren(...lines.map((line) => el("li", "", line)));
     others.hidden = lines.length === 0;
@@ -250,6 +261,8 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
 
   function fillRow(ui: RowUi, row: MapRow, running: MapJob | null): void {
     setText(ui.name, row.name);
+    setText(ui.tag, row.recommended ? RECOMMENDED_WORDS : "");
+    ui.tag.hidden = !row.recommended;
     setText(ui.size, rowSize(row));
     setText(ui.about, row.about);
     setText(ui.sharp, sharpWords(row));
@@ -290,7 +303,8 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
       setText(ui.yes, "Cancel download");
       setText(ui.no, "Keep going");
     } else if (askingNow && asking === "remove") {
-      setText(ui.ask, removeQuestion(row, answer !== null && isOnlyStreetMap(answer, row)));
+      setText(ui.ask, removeQuestion(row, answer !== null && isOnlyStreetMap(answer, row),
+        answer !== null && isOnlyTerrainMap(answer, row)));
       setText(ui.yes, "Remove");
       setText(ui.no, "Keep");
     }

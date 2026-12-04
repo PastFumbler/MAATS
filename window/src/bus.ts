@@ -19,6 +19,18 @@ export interface Events {
   /** The user chose a map style. */
   "style:set": Settings["map_style"];
   /**
+   * The look the map draws now (map.ts), every time it builds its style: `wanted` is
+   * the look chosen; `fellBack` is true when the chosen look needs a map that is not
+   * installed (Terrain without a terrain pack) and Operations is drawn instead.
+   */
+  "map:look": { style: Settings["map_style"]; wanted: Settings["map_style"]; fellBack: boolean };
+  /**
+   * A short line about the map for the toolbar (#style-said), said once by whoever
+   * sends it: the terrain map looks damaged (map.ts), or contour lines cannot be
+   * drawn (contours.ts).
+   */
+  "map:note": { words: string };
+  /**
    * About once a second, and at once after a change of the ship filter or of
    * what is tracked. `ships` and `shipsInView` count only the ships that pass
    * the filter; `shipsHeld` every ship held. `hiddenTracked`: the tracked

@@ -6,8 +6,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  barLabel, barValueWords, buttonWords, cancelLabel, CANCELLED_KEPT_WORDS, cancelQuestion, chooseStreetPack, cleanMapJob,
-  cleanMapJobAnswer, cleanMaps, cleanPacks, creditWords, endWords, failedWords, isOnlyStreetMap, leftWords, linkLabel,
+  ALL_STYLES, availableStyles, barLabel, barValueWords, buttonWords, cancelLabel, CANCELLED_KEPT_WORDS, cancelQuestion,
+  chooseStreetPack, chooseTerrainPack, cleanMapJob, cleanMapJobAnswer, cleanMaps, cleanPacks, creditWords, endWords,
+  failedWords, FALLBACK_WORDS, isOnlyStreetMap, isOnlyTerrainMap, LATER_WORDS, leftWords, linkLabel, lookToDraw,
   otherWords, progressWords, publisherWords, removeQuestion, rowSize, ruleWords, sharpWords, speedWords, topWords,
   useWords,
 } from "./maplibrarylogic";
@@ -173,4 +174,57 @@ test("a pack that is not the library's says so, and a picture map that it is nev
     "world-z5 · zoom 0 to 5 · 14.3 MB · not from the library");
   assert.equal(otherWords(pack("satellite-z14", 14, "webp", "other")),
     "satellite-z14 · zoom 0 to 14 · 1000 bytes · not from the library · not a street map: never drawn yet");
+});
+
+// ------------------------------------------------- Terrain (round 2 of the library)
+
+test("the Terrain look draws the deepest TERRAIN pack, and appears only with a street map and a terrain map", () => {
+  const street = pack("world-z5", 5, "vector");
+  const terrain8 = pack("terrain-z8", 8, "webp", "terrain");
+  const terrain7 = pack("terrain-z7", 7, "png", "terrain");
+  assert.equal(chooseTerrainPack([street, terrain7, terrain8])?.id, "terrain-z8");
+  assert.equal(chooseTerrainPack([street, pack("satellite-z9", 9, "webp", "other")]), undefined);
+  // A pack called terrain of a kind no terrain map has is never drawn as one.
+  assert.equal(chooseTerrainPack([pack("terrain-z9", 9, "jpeg", "terrain")]), undefined);
+  // A terrain pack is never the street map.
+  assert.equal(chooseStreetPack([street, terrain8])?.id, "world-z5");
+  assert.deepEqual(availableStyles([street]), ["ops", "dark", "light", "neon"]);
+  assert.deepEqual(availableStyles([street, terrain8]), ["ops", "dark", "light", "neon", "terrain"]);
+  assert.deepEqual(availableStyles([terrain8]), [], "no street map: no look at all");
+  assert.deepEqual(availableStyles(undefined), []);
+  assert.deepEqual(ALL_STYLES, ["ops", "dark", "light", "neon", "terrain"]);
+  // The fallback: Terrain without its maps draws Operations; the four others are drawn as chosen.
+  assert.equal(lookToDraw("terrain", street, terrain8), "terrain");
+  assert.equal(lookToDraw("terrain", street, undefined), "ops");
+  assert.equal(lookToDraw("terrain", undefined, terrain8), "ops");
+  for (const look of ["ops", "dark", "light", "neon"] as const) assert.equal(lookToDraw(look, street, undefined), look);
+  assert.equal(FALLBACK_WORDS, "The Terrain map is not installed: showing Operations.");
+});
+
+test("the landscape rows: recommended, in use, the words after a download and before a removal", () => {
+  const terrain = (more: Partial<MapRow> = {}): MapRow => row({
+    id: "terrain-z8", group: "landscape", name: "Terrain", adds: ["terrain"], needs: ["street"],
+    credit: "© Mapterhorn, Copernicus", publisher: "Mapterhorn", recommended: true, ...more,
+  });
+  const answer = cleanMaps({ maps: [terrain(), { ...terrain(), id: "terrain-z7", recommended: "yes" }], others: [],
+    job: null, used: 0, free: null, spare: 5e9, folder: "%LOCALAPPDATA%\MAATS" });
+  assert.deepEqual(answer?.maps.map((one) => one.recommended), [true, false]);
+  assert.equal(LATER_WORDS, "Coming later: Atlas, Explorer and Satellite.");
+  assert.equal(useWords(terrain({ state: "installed", in_use: true })), "In use");
+  assert.equal(useWords(terrain({ state: "installed" })), "Not used: a sharper terrain map is installed");
+  assert.equal(useWords(row({ state: "installed" })), "Not used: a sharper street map is installed");
+  const installed = terrain({ state: "installed", in_use: true });
+  assert.equal(endWords(job({ id: "terrain-z8", state: "done" }), installed).words,
+    "Installed. The Terrain look is now in the map toolbar.");
+  assert.equal(endWords(job({ id: "terrain-z8", state: "done" }), terrain({ state: "installed" })).words,
+    "Installed. Not used: a sharper terrain map is installed.");
+  // Removing the only terrain map takes the look away; it is never "the only street map".
+  const maps = { maps: [installed, terrain({ id: "terrain-z7" })], others: [] };
+  assert.equal(isOnlyTerrainMap(maps, installed), true);
+  assert.equal(isOnlyStreetMap(maps, installed), false);
+  assert.equal(isOnlyTerrainMap({ maps: [installed, terrain({ id: "terrain-z9", state: "installed" })] }, installed), false);
+  assert.equal(removeQuestion({ name: "Terrain", bytes: 3_200_000_000, installed_bytes: null }, false, true),
+    "Remove Terrain (2.98 GB)? You can download it again later. The Terrain look goes with it.");
+  assert.equal(creditWords(installed), "Open data, credit required · © Mapterhorn, Copernicus");
+  assert.equal(publisherWords(installed), "Mapterhorn's page");
 });

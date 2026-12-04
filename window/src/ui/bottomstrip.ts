@@ -24,6 +24,7 @@
 
 import { bus } from "../bus";
 import { summariseCameras, switchCameraSource } from "../camlogic";
+import { COPERNICUS_WORDS, MAPTERHORN_LINK, TERRAIN_SOURCES_WORDS, TERRAIN_STRIP_WORDS } from "../creditlogic";
 import { summariseMarkets } from "../marketlogic";
 import { summariseNews } from "../newslogic";
 import { RACES_ANSWERING, RACES_TIP } from "../raceslogic";
@@ -301,6 +302,13 @@ function keptCredits(state: State): HTMLElement[] {
   const map = el("span", "credit-group", "Map: © OpenStreetMap contributors, Protomaps");
   map.dataset.credit = "map";
   const lines: HTMLElement[] = [map];
+  // The Terrain look's heights: Mapterhorn and Copernicus, while it is drawn (docs/ARCHITECTURE.md, "Terrain").
+  if (bus.latest("map:look")?.style === "terrain") {
+    const terrain = el("span", "credit-group");
+    terrain.dataset.credit = "terrain";
+    terrain.append(creditLink(TERRAIN_STRIP_WORDS, MAPTERHORN_LINK, `${TERRAIN_SOURCES_WORDS}. ${COPERNICUS_WORDS}`));
+    lines.push(terrain);
+  }
   // The weather's credit says what it is by itself ("Weather data by Open-Meteo.com").
   for (const source of state.sources) {
     if (source.kind !== "weather" || !source.credit || source.state === "off") continue;
@@ -463,6 +471,7 @@ export function initBottomStrip(): void {
   watch("state", render);
   bus.on("view", render);
   bus.on("cameras:shown", render);
+  bus.on("map:look", render);
   bus.on("news", render);
   bus.on("markets", render);
   bus.on("races", render);

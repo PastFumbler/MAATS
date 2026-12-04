@@ -489,7 +489,15 @@
         <span class="swatch swatch-neon"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
         <span class="tool-label">Neon</span>
       </button>
+      <!-- Only while a terrain map is installed (docs/ARCHITECTURE.md, "Terrain"). -->
+      <button type="button" class="tool" data-style="terrain" aria-pressed="false" hidden
+              aria-keyshortcuts="5" data-tip="Terrain: shaded mountains, contour lines and height colours" data-keys="5">
+        <span class="swatch swatch-terrain"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+        <span class="tool-label">Terrain</span>
+      </button>
     </div>
+    <!-- Said once when the chosen look needs a map that is not installed (ui/mapbar.ts). -->
+    <p id="style-said" role="status" hidden></p>
     <p id="no-map" role="status" tabindex="0" hidden
        data-tip="Open Settings, Data, Map library to download a map: it is used at once, no restart. Or run tools\get_pack.py (see the README).">
       <svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg>
@@ -610,9 +618,37 @@
           <span class="swatch swatch-neon"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
           <span>Neon</span>
         </button>
+        <button type="button" role="radio" data-style="terrain" aria-checked="false"
+                data-tip="Terrain: shaded mountains, contour lines and height colours" data-keys="5">
+          <span class="swatch swatch-terrain"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+          <span>Terrain</span>
+        </button>
       </div>
       <p id="settings-style-none" class="settings-note" hidden>No map installed: see Data, Map library</p>
+      <p id="settings-style-terrain" class="settings-note" hidden>
+        <span id="settings-style-terrain-note"></span>
+        <button type="button" id="settings-style-get" class="link-button">Open the Map library</button>
+      </p>
       <p id="settings-style-said" class="setting-said" role="status"></p>
+
+      <h3 class="settings-head" id="settings-terrain-label">Terrain</h3>
+      <ul id="settings-terrain" class="settings-rows" aria-labelledby="settings-terrain-label">
+        <li class="setting-row">
+          <span class="setting-name" id="settings-contours-label">Contour lines</span>
+          <button type="button" role="switch" id="settings-contours" class="setting-switch" aria-checked="true"
+                  aria-labelledby="settings-contours-label"><span class="switch-track" aria-hidden="true"></span><span
+                  class="switch-word">On</span></button>
+          <p class="setting-said" role="status"></p>
+        </li>
+        <li class="setting-row">
+          <span class="setting-name" id="settings-tints-label">Height colours</span>
+          <button type="button" role="switch" id="settings-tints" class="setting-switch" aria-checked="true"
+                  aria-labelledby="settings-tints-label"><span class="switch-track" aria-hidden="true"></span><span
+                  class="switch-word">On</span></button>
+          <p class="setting-said" role="status"></p>
+        </li>
+      </ul>
+      <p id="settings-terrain-note" class="settings-note">For the Terrain look. Each switch takes effect at once.</p>
 
       <h3 class="settings-head" id="settings-units-label">Units</h3>
       <div id="settings-units" role="radiogroup" aria-labelledby="settings-units-label">
@@ -683,6 +719,11 @@
           <h4 id="maps-street-head">Street map</h4>
           <p id="maps-street-note" class="settings-note"></p>
           <ul id="maps-list"></ul>
+        </section>
+        <section class="maps-group" data-group="landscape" aria-labelledby="maps-landscape-head">
+          <h4 id="maps-landscape-head">Landscape</h4>
+          <p id="maps-landscape-note" class="settings-note"></p>
+          <ul id="maps-landscape-list"></ul>
         </section>
         <ul id="maps-others" class="settings-lines" hidden></ul>
         <p id="maps-later" class="settings-note"></p>

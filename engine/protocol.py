@@ -45,10 +45,15 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # what shows when, topics, read pins"). The window filters with it; the engine only keeps it.
 # chart: reserved for sea charts later; nothing reads it today and the panel
 # does not show it. ("sound" was removed on 3 December 2026: nothing read it.)
+# terrain_contours, terrain_tints: the Terrain look's two switches, Contour
+# lines and Height colours (docs/ARCHITECTURE.md, "Terrain").
 DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_on": [],
-                    "news_alerts": True, "ship_filter": {}, "news_topics_off": []}
-MAP_STYLES = ("ops", "dark", "light", "neon")
+                    "news_alerts": True, "ship_filter": {}, "news_topics_off": [],
+                    "terrain_contours": True, "terrain_tints": True}
+# "terrain" is accepted whatever is installed: the page falls back to "ops"
+# while no terrain map is there.
+MAP_STYLES = ("ops", "dark", "light", "neon", "terrain")
 
 # ------------------------------------------------------------- ship filter
 # docs/ARCHITECTURE.md, "Ship filters". The ten type groups in the panel's

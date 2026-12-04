@@ -61,8 +61,8 @@ def _problem(key: str, value) -> str | None:
         return None if ok else "chart must be a short lower-case id"
     if key == "units":
         return None if value in UNITS else f"units must be one of {', '.join(UNITS)}"
-    if key == "news_alerts":
-        return None if isinstance(value, bool) else "news_alerts must be true or false"
+    if key in ("news_alerts", "terrain_contours", "terrain_tints"):
+        return None if isinstance(value, bool) else f"{key} must be true or false"
     if key in ("cameras_on", "cameras_off"):
         if not isinstance(value, list) or not all(isinstance(name, str) for name in value):
             return f"{key} must be a list of camera source ids"

@@ -47,11 +47,11 @@ from .news.model import ID_PATTERN as NEWS_ID, TAG_IDS as NEWS_TAGS
 from .news.readmarks import ReadMarks
 from . import mapcatalog
 from .mapjob import MapJobs
-from .packs import file_response, is_reparse, list_packs, street_pack
+from .packs import file_response, is_reparse, list_packs, street_pack, terrain_pack
 from .photos import NOT_FOUND, make_photos
 from .placedb import none_state as no_places, open_places
 from .placejob import PlaceJobs
-from .policy import page_policy
+from .policy import WORKER_FILES, WORKER_POLICY, page_policy
 from .races import make_races
 from .races.base import ID_PATTERN as RACE_ID
 from .races.tracks import TRACK_WAIT_SECONDS, answer as track_answer
@@ -116,6 +116,7 @@ SAID_NO_DOWNLOADS = "Nothing is downloaded with --source none"
 SAID_LATER = "Removed when Planitir - MAATS next starts."
 SAID_THROUGH_LINK = "This map is reached through a link: remove it by hand."
 SAID_BEING_REMOVED = "This map is being removed."
+SAID_NEEDS_STREET = "Needs a street map first"
 
 
 def _free_space(path: Path) -> int:
@@ -404,7 +405,11 @@ class Engine:
 
     async def _asset(self, request: web.Request) -> web.StreamResponse:
         # no-cache: the page is rebuilt often and the files are local anyway.
-        return file_response(self.dist, request.match_info["path"], cache_control="no-cache")
+        reply = file_response(self.dist, request.match_info["path"], cache_control="no-cache")
+        if request.match_info["path"] in WORKER_FILES:
+            # The contour worker follows the policy sent with its own file: the engine only.
+            reply.headers["Content-Security-Policy"] = WORKER_POLICY
+        return reply
 
     async def _pack_file(self, request: web.Request) -> web.StreamResponse:
         path = request.match_info["path"]
@@ -1272,7 +1277,8 @@ class Engine:
     def _map_rows(self, packs: list[dict], free: int | None) -> list[dict]:
         """MAPROW of the contract, one per entry offered."""
         by_file = {pack["file"]: pack for pack in packs}
-        drawn = street_pack(packs)
+        # What each look draws: the deepest street map, and the deepest terrain map for Terrain.
+        drawn = {"street": street_pack(packs), "landscape": terrain_pack(packs)}
         job = self.map_jobs.job if self.map_jobs.running else None
         rows = []
         for entry in mapcatalog.ready():
@@ -1295,6 +1301,8 @@ class Engine:
                     blocked = SAID_ANOTHER_MAP
                 elif pack is not None:
                     blocked = f"Another file called {name} is in the packs folder"
+                elif "street" in entry["needs"] and drawn["street"] is None:
+                    blocked = SAID_NEEDS_STREET
                 elif free is not None and free < entry["bytes"] + mapcatalog.SPARE_BYTES:
                     blocked = self._needs_words(entry["bytes"], free)
             rows.append({
@@ -1302,7 +1310,9 @@ class Engine:
                 "sharp_to": entry["sharp_to"], "sharp_words": entry["sharp_words"], "bytes": entry["bytes"],
                 "licence": entry["licence"], "credit": entry["credit"], "publisher": entry["publisher"],
                 "adds": list(entry["adds"]), "needs": list(entry["needs"]), "state": state,
-                "in_use": installed and drawn is not None and drawn["file"] == name and state == "installed",
+                "recommended": entry["recommended"] is True,
+                "in_use": (installed and drawn.get(entry["group"]) is not None
+                           and drawn[entry["group"]]["file"] == name and state == "installed"),
                 "blocked": blocked, "installed_bytes": pack["bytes"] if installed else None,
             })
         return rows
@@ -1361,6 +1371,8 @@ class Engine:
             return self._reply({"error": f"{SAID_LATER[:-1]}: download it again after that."}, 409)
         if (self.packs_dir / name).exists():
             return self._reply({"error": "Already installed"}, 409)
+        if "street" in entry["needs"] and street_pack(self._packs()) is None:
+            return self._reply({"error": SAID_NEEDS_STREET}, 409)
         return None
 
     async def _get_map_job(self, request: web.Request) -> web.Response:

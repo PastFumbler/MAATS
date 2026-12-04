@@ -8,8 +8,9 @@ which in the tests is a stand-in build host on 127.0.0.1.
 
 `extract` reads the first bytes of <url> (so the build really came from the
 stand-in host), says a made-up size like pmtiles' dry run, holds <out> open
-while it prints pmtiles' progress bar, and writes a tiny made-up vector pack
-of zoom 0 to N. How it behaves is set by environment variables:
+while it prints pmtiles' progress bar, and writes a tiny made-up pack of zoom
+0 to N with the source's own tile type (a street map is vector, a terrain
+map webp). How it behaves is set by environment variables:
 
     MAATS_STANDIN_PMTILES   fast (default) | slow (about 15 s) | fail | badzoom
                             | diskfull (stops as on a full disk) | damaged (writes
@@ -27,7 +28,9 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from tinypacks import tiny_pack_bytes  # noqa: E402
+from tinypacks import TILE_TYPES, tiny_pack_bytes  # noqa: E402
+
+TILE_NAMES = {number: name for name, number in TILE_TYPES.items()}
 
 
 def _bar(done: int, total: int) -> str:
@@ -48,9 +51,11 @@ def extract(arguments: list[str]) -> int:
         Path(pidfile).write_text(str(os.getpid()), encoding="ascii")
     request = urllib.request.Request(url, headers={"Range": "bytes=0-126"})
     with urllib.request.urlopen(request, timeout=10) as response:
-        if not response.read(127).startswith(b"PMTiles\x03"):
+        first = response.read(127)
+        if not first.startswith(b"PMTiles\x03"):
             print("the remote file is not a PMTiles archive", flush=True)
             return 1
+    tiles = TILE_NAMES.get(first[99], "unknown")
     if dry_run:
         if mode == "slowmeasure":
             time.sleep(60)
@@ -74,7 +79,7 @@ def extract(arguments: list[str]) -> int:
         out.write_bytes(b"\x00not a map at all\x00" * 64)
         print("\nCompleted.", flush=True)
         return 0
-    out.write_bytes(tiny_pack_bytes(maxzoom - 1 if mode == "badzoom" else maxzoom))
+    out.write_bytes(tiny_pack_bytes(maxzoom - 1 if mode == "badzoom" else maxzoom, tiles))
     print("\nCompleted.", flush=True)
     return 0
 

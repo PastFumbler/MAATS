@@ -65,7 +65,11 @@ def list_packs(packs_dir: Path, leave_out: frozenset[str] | set[str] = frozenset
 
     Only a vector pack is a street map ("basemap"): a picture map (terrain,
     satellite...) deeper than the street map must never be drawn as one, which
-    is what broke the map before every pack was called a basemap."""
+    is what broke the map before every pack was called a basemap. A terrain
+    entry of the catalogue, with a tile type that entry allows, is "terrain"
+    (the Terrain look draws it); any other picture map, and a vector file
+    named after a catalogue entry that is not a street map, is "other", never
+    drawn."""
     packs = []
     for path in sorted(packs_dir.glob("*.pmtiles")):
         if path.name in leave_out:
@@ -82,10 +86,17 @@ def list_packs(packs_dir: Path, leave_out: frozenset[str] | set[str] = frozenset
             continue
         tiles = TILE_TYPES.get(header[99], "unknown")
         entry = mapcatalog.entry(path.stem)
-        catalog = path.stem if entry is not None and entry["tiles"] == tiles else None
+        catalog = path.stem if entry is not None and mapcatalog.tiles_fit(entry, tiles) else None
+        if tiles == "vector" and (entry is None or entry["kind"] == "basemap"):
+            # A vector file named after a terrain entry is not a street map, however deep.
+            kind = "basemap"
+        elif catalog is not None and entry["kind"] == "terrain":
+            kind = "terrain"
+        else:
+            kind = "other"
         packs.append({
             "id": path.stem, "file": path.name,
-            "kind": "basemap" if tiles == "vector" else "other",
+            "kind": kind,
             "tiles": tiles,
             "minzoom": header[100], "maxzoom": header[101], "bytes": size,
             "catalog": catalog, "build": _sidecar_build(path),
@@ -97,6 +108,12 @@ def street_pack(packs: list[dict]) -> dict | None:
     """The pack the map draws: the deepest vector pack (ties: the first by file name)."""
     streets = [pack for pack in packs if pack["kind"] == "basemap" and pack.get("tiles", "vector") == "vector"]
     return min(streets, key=lambda pack: (-pack["maxzoom"], pack["file"]), default=None)
+
+
+def terrain_pack(packs: list[dict]) -> dict | None:
+    """The pack the Terrain look draws: the deepest terrain pack (ties: the first by file name)."""
+    terrains = [pack for pack in packs if pack["kind"] == "terrain"]
+    return min(terrains, key=lambda pack: (-pack["maxzoom"], pack["file"]), default=None)
 
 
 def is_reparse(path: Path) -> bool:

@@ -25,7 +25,7 @@
 import { api, EngineSaid } from "../api";
 import { bus } from "../bus";
 import { switchCameraSource } from "../camlogic";
-import { chooseStreetPack } from "../maplibrarylogic";
+import { chooseStreetPack, FALLBACK_WORDS, GET_TERRAIN_WORDS } from "../maplibrarylogic";
 import { saveSettingsNow } from "../net";
 import type { KeyName, KeyRow, PlacesJob, Settings, SourceStatus, Storage } from "../protocol";
 import {
@@ -40,7 +40,7 @@ import { closeShipFilter, openShipFilter } from "./filters";
 import { ago, count } from "./format";
 import { byId, el, icon, watch } from "./kit";
 import { initMapLibrary } from "./maplibrary";
-import { chooseStyle, STYLE_IDS } from "./mapbar";
+import { chooseStyle, STYLE_IDS, styleAvailable, styleShown } from "./mapbar";
 import { closeMarketChart } from "./marketchart";
 import { showTopicBoxes } from "./newstopics";
 import { setTip } from "./tooltip";
@@ -190,6 +190,11 @@ export function initSettings(): void {
   const styleButtons = [...styleGroup.querySelectorAll<HTMLButtonElement>("button[data-style]")];
   const styleNone = byId("settings-style-none");
   const styleSaid = byId("settings-style-said");
+  const terrainMissing = byId("settings-style-terrain");
+  const terrainGet = byId<HTMLButtonElement>("settings-style-get");
+  const contoursSwitch = byId<HTMLButtonElement>("settings-contours");
+  const tintsSwitch = byId<HTMLButtonElement>("settings-tints");
+  byId("settings-style-terrain-note").textContent = GET_TERRAIN_WORDS;
   const unitsGroup = byId("settings-units");
   const unitButtons = [...unitsGroup.querySelectorAll<HTMLButtonElement>("button[data-units]")];
   const unitsSaid = byId("settings-units-said");
@@ -285,13 +290,18 @@ export function initSettings(): void {
 
   function renderDisplay(): void {
     const state = bus.latest("state");
-    const style = bus.latest("style:set") ?? state?.settings.map_style;
+    // The look the map draws (Operations while Terrain falls back for want of its map).
+    const style = styleShown();
     const installed = mapInstalled();
     for (const button of styleButtons) {
       button.setAttribute("aria-checked", String(button.dataset.style === style));
-      button.disabled = !installed;
+      button.disabled = !installed || !styleAvailable(button.dataset.style as Settings["map_style"]);
     }
     styleNone.hidden = installed;
+    // Every look is listed; one whose map is missing says where to get it.
+    terrainMissing.hidden = !installed || styleAvailable("terrain");
+    setSwitch(contoursSwitch, state?.settings.terrain_contours !== false);
+    setSwitch(tintsSwitch, state?.settings.terrain_tints !== false);
     const units = state?.settings.units ?? "metric";
     for (const button of unitButtons) button.setAttribute("aria-checked", String(button.dataset.units === units));
     if (styleWished !== null && state?.settings.map_style === styleWished) {
@@ -302,7 +312,7 @@ export function initSettings(): void {
 
   function pickStyle(button: HTMLButtonElement): void {
     const id = button.dataset.style as Settings["map_style"];
-    if (!STYLE_IDS.includes(id) || !mapInstalled()) return;
+    if (!STYLE_IDS.includes(id) || !mapInstalled() || !styleAvailable(id)) return;
     // The toolbar's own choice: the map, the toolbar and this list all follow "style:set".
     styleWished = id;
     chooseStyle(id);
@@ -337,6 +347,24 @@ export function initSettings(): void {
   }
   for (const button of styleButtons) button.addEventListener("click", () => pickStyle(button));
   for (const button of unitButtons) button.addEventListener("click", () => pickUnits(button));
+  // The Terrain look's two switches: saved at once, the map follows the state (map.ts).
+  for (const [flip, key] of [[contoursSwitch, "terrain_contours"], [tintsSwitch, "terrain_tints"]] as const) {
+    const said = flip.parentElement!.querySelector<HTMLElement>(".setting-said")!;
+    flip.addEventListener("click", () => {
+      const on = bus.latest("state")?.settings[key] !== false;
+      setSwitch(flip, !on);
+      void saveNow({ [key]: !on } as Partial<Settings>, said).then(renderDisplay);
+    });
+  }
+  terrainGet.addEventListener("click", (event) => openImpl("data", event.detail === 0));
+  // Said once, beside the looks too, when the chosen look's map is missing (ui/mapbar.ts says it in the toolbar).
+  let fallbackSaid = false;
+  bus.on("map:look", (look) => {
+    if (open && section === "display") renderDisplay();
+    if (!look.fellBack || fallbackSaid) return;
+    fallbackSaid = true;
+    say(styleSaid, FALLBACK_WORDS, false, SAID_FOR_MS * 4);
+  });
   radioKeys(styleGroup, styleButtons, pickStyle);
   radioKeys(unitsGroup, unitButtons, pickUnits);
 

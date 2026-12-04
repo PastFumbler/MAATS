@@ -143,6 +143,8 @@ export interface MapRow {
   bytes: number; licence: string; credit: string; publisher: string; adds: string[]; needs: string[];
   state: "available" | "installed" | "downloading" | "removing";
   in_use: boolean;
+  /** The one to choose when unsure (Terrain: the 3.2 GB one). An older engine does not say: false. */
+  recommended?: boolean;
   /** Why its Download button cannot be pressed, in the engine's words; null when it can. */
   blocked: string | null;
   installed_bytes: number | null;
@@ -164,7 +166,9 @@ export interface MapsAnswer {
 
 export interface Settings {
   /** `chart` is kept for sea charts later; nothing reads it and the Settings panel does not show it. */
-  map_style: "ops" | "dark" | "light" | "neon"; chart: string; units: "metric" | "nautical" | "imperial";
+  map_style: "ops" | "dark" | "light" | "neon" | "terrain"; chart: string; units: "metric" | "nautical" | "imperial";
+  /** The Terrain look's two switches (docs/ARCHITECTURE.md, "Terrain"). Default true: an older engine means "on". */
+  terrain_contours?: boolean; terrain_tints?: boolean;
   /** Camera source ids: opt-in sources switched on, and default sources switched off. */
   cameras_on?: string[]; cameras_off?: string[];
   /** News source ids switched off (docs/ARCHITECTURE.md, "News"; the Settings panel's News tab). */

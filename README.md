@@ -20,7 +20,9 @@ What works today:
 - The window opens in about two seconds, empty, with both toolbars. Nothing
   is fetched from anywhere until you switch a layer on.
 - The map is drawn from a map file on your own disk, in four styles
-  (Operations, Dark, Light, Neon).
+  (Operations, Dark, Light, Neon), and a fifth, **Terrain** (shaded
+  mountains, contour lines and height colours), once a terrain map is
+  downloaded too.
 - **Ships** and **Planes** show the real world, from free public feeds that
   need no key and no account (see "Where the data comes from").
 - Objects glide smoothly between their sparse reports. Hover shows a card;
@@ -110,7 +112,7 @@ What works today:
   button that downloads the place lists (see "Settings").
 
 What does not exist yet: charts other than the market figures', kinds of map other than the street
-map (terrain, atlas, explorer and satellite come later), and what the foot of each toolbar lists as "later". `docs/ARCHITECTURE.md` is
+map and the terrain map (atlas, explorer and satellite come later), and what the foot of each toolbar lists as "later". `docs/ARCHITECTURE.md` is
 the contract the code is built
 against; `docs/KNOWN-ISSUES.md` lists what is known to be unfinished.
 
@@ -150,7 +152,8 @@ a photo service for one photo of it (Planespotters.net, Wikimedia Commons or
 Airport-Data.com): that service then sees your internet address and which
 ship or plane you looked at, and it is told the app's name and the project's
 public address, nothing about you. **C** shows cameras (zoom in to
-see them) and **W** the weather readout. **1 2 3 4** choose the map style,
+see them) and **W** the weather readout. **1 2 3 4** choose the map style
+(**5** is Terrain, once a terrain map is installed),
 **/** (or Ctrl+F) opens the search: a ship by its name, IMO or MMSI number
 or call sign ("IMO 1111117" works as well as the bare number), a plane by
 its callsign, registration or ICAO address. Only what is sending its
@@ -205,7 +208,35 @@ publisher's page, and one button:
   says "Not used") until you remove it.
 - **Installed · Remove** asks first, inside the row. If Windows still holds
   the file, it is removed at the next start.
-- Terrain, Atlas, Explorer and Satellite maps come later.
+
+**Terrain** (the Landscape group) adds a fifth look to the map toolbar:
+shaded mountains, contour lines every 500, 200 or 100 m depending on the
+zoom, and gentle height colours, with the street map's names and borders on
+top. It needs a street map for those names, so its button waits for one.
+The heights come from Mapterhorn (open data from many national surveys and
+the Copernicus world model; the credit is shown while Terrain is on). It is
+land only: the sea floor is flat.
+
+| Terrain map | Size | Sharp to |
+|---|---|---|
+| Terrain, small | 904 MB | zoom 7: continents and countries |
+| **Terrain** (recommended) | 2.98 GB | zoom 8: country and region views |
+| Terrain, sharp | 9.79 GB | zoom 9: a region at a glance |
+
+- Like a street map, it is cut from one big file on the publisher's server:
+  Cancel only, no pause.
+- Two switches in **Settings → Display → Terrain**: **Contour lines** and
+  **Height colours** (both on). They change the map at once.
+- The contour lines are worked out on this PC from the terrain map itself,
+  in a background worker of the page: nothing more is downloaded. They can
+  arrive a moment after the shading. If that worker cannot run, Terrain is
+  shown without them, and the toolbar says so once.
+- If the terrain map's tiles cannot be read (a damaged file), the toolbar
+  says once that it looks damaged: remove it and download it again.
+- If the terrain map is removed while Terrain is chosen, the map shows
+  Operations and says so once; Terrain comes back by itself when a terrain
+  map is installed again.
+- Atlas, Explorer and Satellite maps come later.
 
 **By hand, instead of the button** (the same tool the button runs, with the
 same catalogue):
@@ -213,6 +244,7 @@ same catalogue):
 ```powershell
 .venv\Scripts\python.exe tools\get_pack.py --pack world-z11 --dry-run   # only the size
 .venv\Scripts\python.exe tools\get_pack.py --pack world-z11
+.venv\Scripts\python.exe tools\get_pack.py --pack terrain-z8         # the terrain map
 .venv\Scripts\python.exe tools\get_pack.py list
 ```
 
@@ -229,7 +261,9 @@ cross or **Esc** close it. Opening it contacts nothing: a service is asked
 only when you press **Test**, **Test and save**, **Download place
 lists** or a map's **Download**. It has seven tabs:
 
-- **Display**: the map style (the same four as the toolbar) and the units:
+- **Display**: the map style (the toolbar's looks; Terrain is listed always,
+  and says where to get it until a terrain map is installed), the Terrain
+  look's two switches (**Contour lines**, **Height colours**), and the units:
   metric, nautical or imperial. For now the units change only the weather
   readout in the top strip; speeds of ships and planes are always in knots.
 - **Ships**: whether a ship filter is on, and a button that opens the ship
@@ -1005,7 +1039,8 @@ the repository: the tests' publishers live on example hosts. The tests never
 need the place lists: `--source fake` brings a tiny made-up list of its own.
 No test downloads a real map: the Map library's tests use tiny made-up map
 files, a stand-in for the publisher's server on this PC and a stand-in for
-the pmtiles tool.
+the pmtiles tool. The Terrain tests use a small made-up terrain map of two
+cone-shaped mountains (`tests/helpers/tinypacks.py`), made on the spot.
 
 `npm run test:window` needs Microsoft Edge and a small test map, fetched once
 (15 MB plus fonts) with:
@@ -1152,6 +1187,13 @@ each user's own key and come under Windy's terms.
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright)
   contributors, as packaged by [Protomaps](https://protomaps.com) (basemap
   tiles, styles, fonts and symbols). Fonts: Noto Sans, SIL Open Font License.
+- Terrain heights (the Terrain look, when its map is downloaded): ©
+  [Mapterhorn](https://mapterhorn.com/attribution). Terrain data: various
+  open-data sources, see mapterhorn.com/attribution. Produced using
+  Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space
+  GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all
+  rights reserved. The contour lines are the project's own code, worked out
+  from those heights on the PC.
 - Drawn with [MapLibre GL JS](https://maplibre.org), [deck.gl](https://deck.gl)
   and [PMTiles](https://github.com/protomaps/PMTiles); shown in a window by
   [pywebview](https://pywebview.flowrl.com); served by

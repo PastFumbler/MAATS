@@ -5,6 +5,8 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 
 import { bus } from "./bus";
 import { Cameras } from "./cameras";
+import { contourStats } from "./contours";
+import type { ContourStats } from "./contours";
 import { Fleet } from "./fleet";
 import { startMap } from "./map";
 import { startNet } from "./net";
@@ -38,6 +40,8 @@ declare global {
       races: Pick<RacesProbe, "races" | "spots" | "moving" | "stillGreen"> & { note: () => string | null };
       /** The outline of the chosen race's track ("Races", "Track outlines"): what was asked and found, or null. */
       tracks: TracksProbe;
+      /** The Terrain look's contour lines ("Terrain"): how many tiles were made, how long they took, and where. */
+      contours: () => ContourStats;
     };
   }
 }
@@ -67,6 +71,7 @@ void startNet(fleet).then(stateTried);
 window.__maats = {
   map, fleet, cameras, news, places, bus, ready, markets: { ...marketsProbe, chart: chartProbe },
   tracks: { shown: () => tracks.shown() },
+  contours: contourStats,
   races: {
     races: () => races.races(), spots: () => races.spots(), moving: () => races.moving(),
     stillGreen: () => races.stillGreen(), note: racesNote,

@@ -105,16 +105,34 @@ function rowsOf(sources: readonly SourceStatus[], line: (source: SourceStatus) =
 const full = (source: SourceStatus): CreditLine | null =>
   (source.credit ? lineOf(source, source.credit_detail || source.credit) : null);
 
+/** The Terrain look's credits (docs/ARCHITECTURE.md, "Terrain"), word for word; the engine's catalogue holds the same. */
+export const TERRAIN_STRIP_WORDS = "Terrain: © Mapterhorn, Copernicus";
+export const MAPTERHORN_LINK = "https://mapterhorn.com/attribution";
+export const TERRAIN_SOURCES_WORDS = "Terrain data: various open-data sources, see mapterhorn.com/attribution";
+export const COPERNICUS_WORDS = "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and "
+  + "Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.";
+
+/** The lines the Map group adds while the Terrain look is drawn. */
+export function terrainCreditLines(): CreditLine[] {
+  return [
+    { source: "mapterhorn", words: "© Mapterhorn", link: MAPTERHORN_LINK, linkWords: "mapterhorn.com/attribution" },
+    { source: "mapterhorn-sources", words: TERRAIN_SOURCES_WORDS, link: null, linkWords: "" },
+    { source: "copernicus", words: COPERNICUS_WORDS, link: null, linkWords: "" },
+  ];
+}
+
 export interface CreditsInput {
   /** `places` (the place lists that read the ships' destinations) is optional: an older engine does not send it. */
   state: Pick<State, "layers" | "sources"> & { places?: Places | null };
+  /** The look the map draws now ("map:look"); Terrain adds its own credits. Optional: before the map says. */
+  look?: State["settings"]["map_style"];
   /** The ids of the camera sources whose cameras are on the map now. */
   camerasInView: readonly string[];
   photo: PhotoShown | null;
 }
 
 /** The groups that have something to say, in the fixed order. */
-export function creditGroups({ state, camerasInView, photo }: CreditsInput): CreditGroup[] {
+export function creditGroups({ state, camerasInView, photo, look }: CreditsInput): CreditGroup[] {
   const { layers, sources } = state;
   const groups: CreditGroup[] = [];
   const add = (name: CreditGroupName, rows: (CreditLine | CreditHead)[]): void => {
@@ -128,6 +146,7 @@ export function creditGroups({ state, camerasInView, photo }: CreditsInput): Cre
     { source: "openstreetmap", words: "© OpenStreetMap contributors",
       link: "https://www.openstreetmap.org/copyright", linkWords: "openstreetmap.org/copyright" },
     { source: "protomaps", words: "Protomaps", link: "https://protomaps.com/", linkWords: "protomaps.com" },
+    ...(look === "terrain" ? terrainCreditLines() : []),
   ]);
   add("ships", rowsOf(used("ships"), full));
   add("planes", rowsOf(used("planes"), full));
