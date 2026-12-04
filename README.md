@@ -57,6 +57,10 @@ What works today:
   and AIS class. A line over the map then says "Filtered: 1,204 of 18,900
   ships" with a Clear button, and the filter is remembered between starts
   (see "Ship filter").
+- A **plane filter** (the Filter button under the Planes switch; the same
+  panel, on its Planes side) shows only the planes you choose by airline,
+  type, the country of its radio address, kind (airliner, cargo, business jet, light
+  aircraft, helicopter, military, ...) and altitude band (see "Plane filter").
 - At the top of the details panel stands one **photo** of the ship or plane
   you clicked, when a free photo service has one: most planes, a minority of
   ships (big sea-going ones mostly; in one small trial 6 of 7 planes and 5
@@ -175,7 +179,8 @@ camera on show; while the "Center on" button shows, the first Esc (or
 go. While the ring of a camera group is open, Esc closes it first. A ship's
 destination, when it can be read, is a link in
 its details: a click flies the map to that place (see "Ship destinations").
-**F** (while Ships is on) opens and closes the ship filter. **,** (or
+**F** (while Ships or Planes is on) opens and closes the filter panel, on
+the side you used last (Ships or Planes). **,** (or
 **Ctrl+,**) opens and closes Settings.
 
 `run.py --source fake` runs the same window with a made-up fleet (3,000 ships,
@@ -568,6 +573,45 @@ shows up later is shown, and its box comes ticked; if you pressed **None**
 and ticked some, a newcomer stays hidden, its box unticked. So unticking
 "Not known" under Registered in means "only ships whose registry is known":
 a ship joins as soon as you open its details and its registry arrives.
+
+## Plane filter
+
+The **Filter** button straight under the Planes switch opens the same panel
+on its **Planes** side (the switch at the top of the panel turns it between
+Ships and Planes). It works like the ship filter: tick boxes with the number
+of planes held, "All" and "None", a tick changes the map at once, and a line
+over the map says "Filtered: 97 of 783 planes" with **Clear** (under the
+ships' line when both are set). Five tabs:
+
+- **Airline**: from the first three letters of the callsign ("BAW123" is
+  British Airways). Names come from a small list taken from Wikidata (public
+  domain); an airline code missing from it is shown as itself, "NAX (name
+  not in the list)". Planes flying under their registration or a crew's
+  word ("GABCD", "SAVAGE92") are **Private or unknown**, at once when a
+  plane changes to such a callsign; a plane that stops sending a callsign
+  keeps its airline. A find box finds an airline by name or code. In a
+  minute around London, 84 in 100 airline flights had a name. With the
+  made-up test fleet the names are made up and the panel says so.
+- **Type**: families (narrow-body and wide-body airliners, regional
+  airliners, business jets, light aircraft, helicopters, military, gliders
+  and balloons, other types, not reported); the "+" shows the type codes
+  ("A320", "B38M") inside a family, each with its own box ("Not reported"
+  has no "+": there is nothing inside it).
+- **Country**: the country that gave the plane its radio address (each
+  country hands out its own block of addresses), the same names as the
+  ships' flags. Nothing is looked up anywhere else; an address that is not a
+  real one is "Not known".
+- **Kind**: airliner, cargo airline (only airlines known to fly cargo only),
+  business jet, light aircraft, helicopter, military, glider/balloon/drone,
+  other, from what the plane says about its size and the military marks.
+- **Altitude**: on the ground, below 10,000 ft, 10,000 to 30,000 ft, above
+  30,000 ft. A plane climbing into another band is judged again with its
+  next report.
+
+A plane you track is always shown, and its details say so when the filter
+would hide it; the search still finds every plane and marks a hidden one.
+Planes hidden at their owner's request stay exactly as the feed shows them.
+Saved as `plane_filter` in `settings.json`.
 
 ## Cameras
 

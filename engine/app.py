@@ -58,9 +58,10 @@ from .races.base import ID_PATTERN as RACE_ID
 from .races.tracks import TRACK_WAIT_SECONDS, answer as track_answer
 from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_KIND, I_LAT, I_LON, I_NAME, I_SPEED,
                        I_TS, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
-                       NEWS_READ_MOST, PROTOCOL_VERSION, RACES_PUSH_SECONDS, ship_types)
+                       NEWS_READ_MOST, PROTOCOL_VERSION, RACES_PUSH_SECONDS, plane_types, ship_types)
 from .search import LIMIT_DEFAULT, LIMIT_MAX, Q_MAX, Search
-from .sources import make_sources
+from .sources import make_sources, planefacts
+from .sources.fake import fake_airline_names
 from .sources.openwaters import OpenWaters
 from .storage import CLEARABLE, clear_camera_lists, folder_words, storage as storage_of, windows_size
 from .weather import make_weather
@@ -72,6 +73,8 @@ COOKIE = "maats"
 BROADCAST_SECONDS = 0.25
 # The type tree of the ship filter, the same for every answer of GET /api/state.
 SHIP_TYPES = ship_types()
+# The plane filter's type families, the same for every answer (docs/ARCHITECTURE.md, "Plane filters").
+PLANE_TYPES = plane_types()
 # The most camera markers one answer carries; "more" says when there were more.
 CAMERA_LIMIT = 500
 # "Cameras near" in a ship's or plane's details: how far, and how many.
@@ -173,6 +176,10 @@ class Engine:
         self.keys = load_keys(home)
         self._move_openwaters_token()
         self.sources = make_sources(source, self.world, seed, self.keys)
+        # The airlines' names for the plane filter: the made-up airlines of the made-up planes
+        # with --source fake (no made-up flight is shown under a real airline's name).
+        self._airline_names = fake_airline_names() if source == "fake" else planefacts.airline_names()
+        self._airline_names_from = "made-up" if source == "fake" else "wikidata"
         # The Settings panel: the last test of each key (memory only), when
         # each was last tested, and the place-list download.
         self._tests: dict[str, dict] = {}
@@ -443,6 +450,11 @@ class Engine:
             "places": self.places.state() if self.places is not None else no_places(),
             # The ship filter's type groups and detailed types (docs/ARCHITECTURE.md, "Ship filters").
             "ship_types": SHIP_TYPES,
+            # The plane filter's type families and the airlines' names by designator
+            # (docs/ARCHITECTURE.md, "Plane filters"): the made-up airlines with --source fake.
+            "plane_types": PLANE_TYPES,
+            "plane_airlines": self._airline_names,
+            "plane_airlines_from": self._airline_names_from,
         })
 
     async def _json_object(self, request: web.Request) -> dict:

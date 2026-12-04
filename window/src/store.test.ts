@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { lonDelta, offsetBetween, travelled } from "./motion";
-import { KIND_PLANE, KIND_SHIP } from "./protocol";
+import { I, KIND_PLANE, KIND_SHIP } from "./protocol";
 import type { Item } from "./protocol";
 import { FleetStore } from "./store";
 
@@ -14,6 +14,9 @@ function plane(id: string, lat: number, lon: number, ts: number, speed = 450,
   course: number | null = 90): Item {
   return [id, KIND_PLANE, lat, lon, speed, course, ts, course, 1, `FLT${id}`, 36, 35000];
 }
+
+/** A plane's report with its four facts for the plane filter. */
+const withFacts = (item: Item, ...facts: (string | null)[]): Item => [...item.slice(0, 12), ...facts] as unknown as Item;
 
 function shown(store: FleetStore, id: string, now: number): Point {
   const slot = store.slotOf(id)!;
@@ -53,7 +56,8 @@ test("removing keeps the arrays dense and every other object intact", () => {
     const slot = store.slotOf(`p:${i}`)!;
     assert.ok(slot < store.count);
     assert.equal(store.idAt(slot), `p:${i}`);
-    assert.deepEqual(store.itemAt(slot), plane(`p:${i}`, i, 10 * i, T0, 0));
+    // (A plane sent without its four facts is given back with them, each null.)
+    assert.deepEqual(store.itemAt(slot), [...plane(`p:${i}`, i, 10 * i, T0, 0), null, null, null, null]);
     assert.deepEqual(shown(store, `p:${i}`, T0 + 20), { lat: i, lon: 10 * i });
   }
   store.apply(plane("p:new", 1, 1, T0), T0);
@@ -209,10 +213,40 @@ test("a ship's facts are kept, given back, and changes to them are noticed", () 
   // A type out of 0 to 99, or not a whole number, is "not reported"; an unknown class is null.
   store.apply(ship("s:2", 0, 0, ["Greece", 140, "C" as "A", null]), T0);
   assert.deepEqual(store.itemAt(store.slotOf("s:2")!).slice(12), ["Greece", 0, null, null]);
-  // A plane's item keeps its 12 positions.
+  // A plane sent without its four facts ("Plane filters") is given back with them, each null.
   const planes = new FleetStore(KIND_PLANE);
   planes.apply(plane("p:a", 48, 11, T0), T0);
-  assert.equal(planes.itemAt(0).length, 12);
+  assert.deepEqual(planes.itemAt(0).slice(12), [null, null, null, null]);
+});
+
+test("a plane's facts and altitude band are kept, given back, and changes to them are noticed", () => {
+  const store = new FleetStore(KIND_PLANE);
+  const first = withFacts(plane("p:a", 48, 11, T0), "BAW", "A320", "United Kingdom", "airliner");
+  store.apply(first, T0);
+  assert.deepEqual(store.itemAt(0), first);
+  assert.equal(store.airlineAt(0), "BAW");
+  assert.equal(store.typeCodeAt(0), "A320");
+  assert.equal(store.countryAt(0), "United Kingdom");
+  assert.equal(store.planeKindAt(0), "airliner");
+  assert.equal(store.bandAt(0), "high", "35,000 ft");
+  const version = store.factsVersion;
+  store.apply(withFacts(plane("p:a", 48.1, 11, T0 + 5), "BAW", "A320", "United Kingdom", "airliner"), T0 + 5);
+  assert.equal(store.factsVersion, version, "a new position at the same height is no change of the facts");
+  const lower = plane("p:a", 48.2, 11, T0 + 6);
+  lower[I.alt] = 9000;
+  store.apply(withFacts(lower, "BAW", "A320", "United Kingdom", "airliner"), T0 + 6);
+  assert.ok(store.factsVersion > version, "a new altitude band is a change");
+  assert.equal(store.bandAt(0), "low");
+  // A kind that is not one of PLANE_KINDS is "not known"; empty text is null.
+  store.apply(withFacts(plane("p:b", 1, 1, T0), "", "ZZZZ", null, "spaceship"), T0);
+  const slot = store.slotOf("p:b")!;
+  assert.deepEqual(store.itemAt(slot).slice(12), [null, "ZZZZ", null, null]);
+  // The facts move with their plane when slots change places.
+  store.setShown(store.slotOf("p:a")!, false);
+  assert.equal(store.airlineAt(store.slotOf("p:a")!), "BAW");
+  assert.equal(store.typeCodeAt(store.slotOf("p:b")!), "ZZZZ");
+  store.remove("p:a");
+  assert.equal(store.typeCodeAt(store.slotOf("p:b")!), "ZZZZ");
 });
 
 test("hidden ships leave the shown slots, which stay together; nothing is lost on the way", () => {

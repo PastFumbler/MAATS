@@ -19,6 +19,7 @@
 import { api } from "../api";
 import { bus } from "../bus";
 import { compileFilter } from "../filterlogic";
+import { compilePlaneFilter } from "../planefilterlogic";
 import { classColour } from "../palette";
 import type { SearchAnswer, SearchPlace, SearchPosition, SearchResult } from "../protocol";
 import {
@@ -79,6 +80,8 @@ export function initSearch(): void {
   let cameFrom: HTMLElement | null = null;
   /** The ship filter in force: a ship it hides is marked in the list. */
   let judge = compileFilter(bus.latest("ship-filter:set") ?? {});
+  /** The plane filter in force: a plane it hides is marked the same way. */
+  let planeJudge = compilePlaneFilter(bus.latest("plane-filter:set") ?? {});
 
   const isOpen = (): boolean => root.dataset.open === "true";
   /** The list as shown: ships and planes, places, a typed position, headings and notes ("Place search"). */
@@ -119,7 +122,7 @@ export function initSearch(): void {
     age.dataset.ts = String(result.ts);
     row.append(sign, name, facts);
     // Still found, but not on the map: choosing it shows it while it is tracked.
-    if (hiddenByFilter(result, judge)) {
+    if (hiddenByFilter(result, judge, planeJudge)) {
       row.dataset.hidden = "true";
       row.append(el("span", "search-hidden", HIDDEN_WORDS));
     }
@@ -439,6 +442,10 @@ export function initSearch(): void {
   // A new ship filter changes which rows say "hidden by your filter".
   bus.on("ship-filter:set", (filter) => {
     judge = compileFilter(filter);
+    if (isOpen()) showList();
+  });
+  bus.on("plane-filter:set", (filter) => {
+    planeJudge = compilePlaneFilter(filter);
     if (isOpen()) showList();
   });
   // A layer switched on or off changes what can be found: the list on show is asked again.

@@ -3669,6 +3669,74 @@ online for it.
   1366 by 768 and at 1000 by 560 with the real lists ("san jose", "lon"):
   every row inside the box, nothing cut, no sideways scroll.
 
+## Plane filters (4 December 2026)
+
+The contract and the measurements are in docs/ARCHITECTURE.md, "Plane
+filters". Limits that are not faults:
+
+- **Airline names cover most flights, not all.** In about 30 s of the live
+  feed round London, 530 of the 630 flights with an airline code (84 in 100)
+  had a name. The list comes from Wikidata (public domain) and Wikidata does
+  not know every code: "NAX" (Norwegian), "SHT" (British Airways' shuttle
+  flights) and a few small operators show as "NAX (name not in the list)".
+  A code that several living airlines carry in Wikidata goes to the oldest
+  entry (Lufthansa, not Lufthansa Regional). A name may be out of date after
+  an airline renames itself. `tools/make_airlines.py` builds the list again;
+  the app itself never asks Wikidata.
+- **"Private or unknown" is more than private planes.** Every callsign that
+  is not three letters and a flight number lands there: registrations
+  ("GABCD", "N964NK"), and military and police crews' words ("SAVAGE92",
+  "BTNIA12"). A plane that changes to such a callsign moves there at once;
+  one that stops sending a callsign keeps the airline its last one named
+  (fixed after review, 4 Dec: before, a plane that went from "BAW123" to
+  "GEUPA" stayed under British Airways).
+- **Cargo is known only for some airlines.** "Cargo airline" means the
+  airline is filed as a cargo airline in Wikidata (48 of them: FedEx and UPS
+  yes, Cargolux and Atlas Air not). Freight flown by a passenger airline, or
+  by an all-cargo airline Wikidata does not file so, is "Airliner". 4 of 779
+  live planes were "cargo".
+- **Country is the radio address's country, not the registration.** Each
+  country hands out its own block of addresses; a plane keeps its address
+  when it is leased abroad but usually not when it is re-registered.
+  Territories that their state serves from its own block read as that state:
+  Bermuda, the Cayman Islands, the Isle of Man and Guernsey as the United
+  Kingdom, Hong Kong and Macao as China. The table is hand-written from ICAO
+  Annex 10; a newer allocation not in it reads "Not known".
+- **The type families know about 380 type codes.** A code not in
+  `plane_types.txt` is under "Other types" (24 of 779 live planes). Military
+  helicopters are under "Military", not "Helicopters", in the Type tab; the
+  Kind tab calls them "Military" too.
+- **A type code never seen before passes an "except" rule**, as a new flag
+  does for ships: unticking "Other types" hides the codes held at that
+  moment, not one that arrives later.
+- **Kind "Military" is large in a live view**, because the world-wide
+  military list is held as well as the planes round the view (129 of 779).
+- **Altitude is the pressure altitude the plane sends.** A plane in the air
+  that reports exactly 0 ft counts as "On the ground" (2 of 677 in the
+  measured minute); one that sends no altitude is "Altitude not known".
+- **The message grew.** The four facts add about 31 bytes a plane with the
+  made-up fleet (+36%), about 35 live: the whole picture of 10,000 planes is
+  about 1.2 MB instead of 0.86 MB.
+- **The ships' line over the map now also shows while the panel is open on
+  its Planes side** (and the planes' line while it is open on Ships): each
+  line hides only while its own side is in front.
+- **Settings** still has a line and a button for the ship filter only.
+- **Fixed after review (4 Dec):** in the Type tab, a code of "Other types"
+  that took another's place (one plane changing ZZZ1 to ZZZ2, or one code
+  leaving as another arrives) could keep the old code's words and value
+  with the new one's count, and a tick then changed the wrong code. The
+  list is now built again whenever its codes change. "Not reported" lost
+  its "+" (it opened one row saying the same thing). With the made-up fleet
+  the Airline line no longer says "Names from Wikidata".
+- **The window tests share a data folder.** `planefilters.test.mjs` now
+  runs in a scratch data folder of its own, but a dozen older window test
+  files still delete or rewrite the shared `tests\data\settings.json`, so
+  two suites run at the same moment can still upset each other's saved
+  filter. Not changed in this round.
+- **Not verified:** a real screen reader on the side switch (a tab list
+  above the choice tabs); the live feed in the real window (it was opened
+  once with the made-up fleet); live areas other than London.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

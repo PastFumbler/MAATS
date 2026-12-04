@@ -10,16 +10,20 @@ export const KIND_PLANE = 1;
 export const I = {
   id: 0, kind: 1, lat: 2, lon: 3, speed: 4, course: 5, ts: 6,
   heading: 7, cls: 8, name: 9, size: 10, alt: 11,
-  // A ship's ITEM only (docs/ARCHITECTURE.md, "Ship filters"): a plane's ends at 11.
+  // A ship's ITEM (docs/ARCHITECTURE.md, "Ship filters").
   flag: 12, type: 13, aisClass: 14, registry: 15,
+  // A plane's ITEM, the same positions (docs/ARCHITECTURE.md, "Plane filters").
+  airline: 12, typeCode: 13, country: 14, planeKind: 15,
 } as const;
 
 export type Item = [
   id: string, kind: 0 | 1, lat: number, lon: number, speed_kn: number,
   course: number | null, ts: number, heading: number | null, cls: number,
   name: string | null, size_m: number | null, alt_ft: number | null,
-  // A ship only. An engine older than the ship filters does not send them.
-  flag?: string | null, type?: number, ais_class?: "A" | "B" | null, registry?: string | null,
+  // A ship: flag, AIS type number, AIS class, registry. A plane: airline designator,
+  // ICAO type code, country of its radio address, kind (PLANE_KINDS). An engine
+  // older than the filters does not send them.
+  fact12?: string | null, fact13?: number | string | null, fact14?: string | null, fact15?: string | null,
 ];
 
 // ---------------------------------------------------------------- ship filters
@@ -43,6 +47,32 @@ export interface ShipTypeGroup { id: string; label: string; kinds: ShipTypeKind[
 
 /** Positions 12 to 15 of a ship's ITEM: what the filter judges. */
 export type ShipFacts = [flag: string | null, type: number, ais_class: "A" | "B" | null, registry: string | null];
+
+// ---------------------------------------------------------------- plane filters
+// See docs/ARCHITECTURE.md, "Plane filters".
+
+/** What kind of plane it is (ITEM position 15), in the panel's order; null: not known. */
+export const PLANE_KINDS = ["airliner", "cargo", "business", "light", "helicopter", "military", "glider", "other"] as const;
+export type PlaneKind = typeof PLANE_KINDS[number];
+/** The altitude bands, worked out in the window from position 11; null: the plane does not say. */
+export const ALTITUDE_BANDS = ["ground", "low", "mid", "high"] as const;
+export type AltitudeBand = typeof ALTITUDE_BANDS[number];
+
+/** The setting `plane_filter`: a key left out lets every plane through that choice. */
+export interface PlaneFilter {
+  airline?: FilterRule<string | null>;
+  type?: FilterRule<string | null>;
+  country?: FilterRule<string | null>;
+  kind?: FilterRule<PlaneKind | null>;
+  altitude?: FilterRule<AltitudeBand | null>;
+}
+
+/** One type family of `GET /api/state` (`plane_types`): its ICAO type codes ("none" holds null). */
+export interface PlaneFamily { id: string; label: string; codes: (string | null)[]; }
+
+/** Positions 12 to 15 of a plane's ITEM and its altitude (position 11): what the plane filter judges. */
+export type PlaneFacts = [airline: string | null, type: string | null, country: string | null,
+  kind: PlaneKind | null, alt_ft: number | null];
 
 export const SHIP_CLASSES = ["Other", "Cargo", "Tanker", "Passenger", "Fishing",
   "Tug or service", "Pleasure", "High-speed"] as const;
@@ -182,6 +212,8 @@ export interface Settings {
   news_alerts?: boolean;
   /** Which ships the map shows (docs/ARCHITECTURE.md, "Ship filters"). Default {}: every ship. Untrusted: cleanFilter. */
   ship_filter?: ShipFilter;
+  /** Which planes the map shows (docs/ARCHITECTURE.md, "Plane filters"). Default {}. Untrusted: cleanPlaneFilter. */
+  plane_filter?: PlaneFilter;
   /**
    * The news topics the user unticked (docs/ARCHITECTURE.md, "News on the map"). Default []:
    * every topic ticked. The window filters the list and the map with it. Untrusted: cleanTopicsOff.
@@ -213,6 +245,11 @@ export interface State {
   places?: Places;
   /** The ship type groups of the filter. Optional: an engine older than the filters does not send it. */
   ship_types?: ShipTypeGroup[];
+  /** The plane filter's type families, and the airlines' names by designator. Optional: an older engine. */
+  plane_types?: PlaneFamily[];
+  plane_airlines?: Record<string, string>;
+  /** Where those names come from: Wikidata's list, or made up (--source fake). Optional: an older engine. */
+  plane_airlines_from?: "wikidata" | "made-up";
 }
 
 /**
@@ -416,6 +453,8 @@ export interface SearchResult {
    * older than the filters.
    */
   ship_facts?: ShipFacts | null;
+  /** A plane's positions 12 to 15 and 11 at the moment of the answer, for the plane filter; null for a ship. */
+  plane_facts?: PlaneFacts | null;
 }
 
 export interface SearchRemote {

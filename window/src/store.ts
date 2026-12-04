@@ -8,8 +8,9 @@ import {
 } from "./motion";
 import type { LatLon, Offset, Rates } from "./motion";
 import { classColour } from "./palette";
+import { altitudeBand, bandAt, bandIndex, cleanKind, kindAt, kindIndex } from "./planefilterlogic";
 import { I, KIND_SHIP } from "./protocol";
-import type { Item } from "./protocol";
+import type { AltitudeBand, Item, PlaneKind } from "./protocol";
 
 /** [west, south, east, north]; west greater than east means it spans the 180 degree line. */
 export type Bbox = readonly [number, number, number, number];
@@ -31,6 +32,8 @@ function allocate(capacity: number) {
     cls: new Uint8Array(capacity),
     // A ship's facts for the filter (ITEM positions 13 and 14): the AIS type
     // number (0: not reported) and the AIS class (0 not known, 1 A, 2 B).
+    // A plane's (planefilterlogic.ts): its kind (position 15) and its
+    // altitude band (from position 11), each 0 when not known.
     type: new Uint8Array(capacity),
     aisClass: new Uint8Array(capacity),
     // Derived from the report: the curve it travels along, or the polar flag
@@ -83,10 +86,10 @@ export class FleetStore {
   /** Number of objects; they occupy slots 0 to count - 1 with no gaps. */
   count = 0;
   /**
-   * Objects drawn: they occupy slots 0 to shown - 1. Those after (ships the
-   * filter holds back) still move in the store, but are not drawn, pointed
-   * at, labelled or counted in view. Everything is shown until setShown or
-   * partition says otherwise; planes always are.
+   * Objects drawn: they occupy slots 0 to shown - 1. Those after (ships or
+   * planes their filter holds back) still move in the store, but are not
+   * drawn, pointed at, labelled or counted in view. Everything is shown until
+   * setShown or partition says otherwise.
    */
   shown = 0;
   /** Goes up whenever an object is added, removed or moved to another slot. */
@@ -102,9 +105,13 @@ export class FleetStore {
   private readonly cap: number;
   private readonly ids: string[] = [];
   private readonly names: (string | null)[] = [];
-  /** A ship's flag and registry (ITEM positions 12 and 15); null when not known. */
+  /**
+   * A ship's flag and registry (ITEM positions 12 and 15); a plane's airline
+   * (12) and country (14), with its type code (13) in `codes`. Null when not known.
+   */
   private readonly flags: (string | null)[] = [];
   private readonly registries: (string | null)[] = [];
+  private readonly codes: (string | null)[] = [];
   private readonly slots = new Map<string, number>();
   // Scratch values, so that the per-frame step allocates nothing.
   private readonly point: LatLon = { lat: 0, lon: 0 };
@@ -143,7 +150,28 @@ export class FleetStore {
     return AIS_CLASSES[this.cols.aisClass[slot]!] ?? null;
   }
 
-  /** The last report of a slot, in wire form (a ship's with its four facts). */
+  /** A plane's facts for the plane filter (docs/ARCHITECTURE.md, "Plane filters"). */
+  airlineAt(slot: number): string | null {
+    return this.flags[slot] ?? null;
+  }
+
+  typeCodeAt(slot: number): string | null {
+    return this.codes[slot] ?? null;
+  }
+
+  countryAt(slot: number): string | null {
+    return this.registries[slot] ?? null;
+  }
+
+  planeKindAt(slot: number): PlaneKind | null {
+    return kindAt(this.cols.type[slot]!);
+  }
+
+  bandAt(slot: number): AltitudeBand | null {
+    return bandAt(this.cols.aisClass[slot]!);
+  }
+
+  /** The last report of a slot, in wire form (with the four facts of a ship or a plane). */
   itemAt(slot: number): Item {
     const c = this.cols;
     const item: Item = [this.ids[slot]!, this.kind, c.lat[slot]!, c.lon[slot]!, c.speed[slot]!,
@@ -151,6 +179,8 @@ export class FleetStore {
       this.names[slot] ?? null, orNull(c.size[slot]!), orNull(c.alt[slot]!)];
     if (this.kind === KIND_SHIP) {
       item.push(this.flagAt(slot), c.type[slot]!, this.aisClassAt(slot), this.registryAt(slot));
+    } else {
+      item.push(this.airlineAt(slot), this.typeCodeAt(slot), this.countryAt(slot), this.planeKindAt(slot));
     }
     return item;
   }
@@ -185,6 +215,7 @@ export class FleetStore {
     cols.cls[slot] = cls;
     this.names[slot] = name;
     if (this.kind === KIND_SHIP) this.takeFacts(slot, item, known);
+    else this.takePlaneFacts(slot, item, known);
 
     const rates = ratesFor(lat, lon, speed, course, this.cap, this.rates);
     cols.vLat[slot] = rates.vLat;
@@ -237,6 +268,28 @@ export class FleetStore {
     cols.type[slot] = type;
     cols.aisClass[slot] = aisClass;
     this.registries[slot] = registry;
+  }
+
+  /**
+   * A plane's four facts from its report (airline, type code, country, kind;
+   * null when not sent or not text) and its altitude band. The band changes
+   * as the plane climbs: that too is a change of its facts.
+   */
+  private takePlaneFacts(slot: number, item: Item, known: boolean): void {
+    const text = (value: unknown): string | null => (typeof value === "string" && value.length > 0 ? value : null);
+    const airline = text(item[I.airline]);
+    const code = text(item[I.typeCode]);
+    const country = text(item[I.country]);
+    const kind = kindIndex(cleanKind(item[I.planeKind]));
+    const band = bandIndex(altitudeBand(item[I.alt]));
+    const cols = this.cols;
+    if (!known || this.flags[slot] !== airline || this.codes[slot] !== code || this.registries[slot] !== country
+      || cols.type[slot] !== kind || cols.aisClass[slot] !== band) this.factsVersion++;
+    this.flags[slot] = airline;
+    this.codes[slot] = code;
+    this.registries[slot] = country;
+    cols.type[slot] = kind;
+    cols.aisClass[slot] = band;
   }
 
   /**
@@ -304,12 +357,14 @@ export class FleetStore {
       this.names[slot] = this.names[last]!;
       this.flags[slot] = this.flags[last] ?? null;
       this.registries[slot] = this.registries[last] ?? null;
+      this.codes[slot] = this.codes[last] ?? null;
       this.slots.set(moved, slot);
     }
     this.ids.length = last;
     this.names.length = last;
     this.flags.length = last;
     this.registries.length = last;
+    this.codes.length = last;
     this.slots.delete(id);
     this.count = last;
     this.slotsVersion++;
@@ -324,6 +379,7 @@ export class FleetStore {
     this.names.length = 0;
     this.flags.length = 0;
     this.registries.length = 0;
+    this.codes.length = 0;
     this.slots.clear();
     this.count = 0;
     this.shown = 0;
@@ -402,6 +458,7 @@ export class FleetStore {
     this.names[slot] = null;
     this.flags[slot] = null;
     this.registries[slot] = null;
+    this.codes[slot] = null;
     this.slots.set(id, slot);
     this.slotsVersion++;
     this.factsVersion++;
@@ -430,7 +487,7 @@ export class FleetStore {
         column[b * width + k] = x;
       }
     }
-    const { ids, names, flags, registries } = this;
+    const { ids, names, flags, registries, codes } = this;
     const id = ids[a]!;
     ids[a] = ids[b]!;
     ids[b] = id;
@@ -443,6 +500,9 @@ export class FleetStore {
     const registry = registries[a]!;
     registries[a] = registries[b]!;
     registries[b] = registry;
+    const code = codes[a] ?? null;
+    codes[a] = codes[b] ?? null;
+    codes[b] = code;
     this.slots.set(ids[a], a);
     this.slots.set(ids[b], b);
   }

@@ -37,7 +37,8 @@ const NAMES_KEPT = 2000;
 const LIST_NAME_LETTERS = 32;
 /** Whatever stands over (or beside) the map, which the ring must not lie on or under. */
 const OVER_THE_MAP = [
-  "#alerts", "#dock-handle", "#map-center", "#source-notes", "#ship-filter-note", "#ship-filter", "#market-card",
+  "#alerts", "#dock-handle", "#map-center", "#source-notes", "#ship-filter-note", "#plane-filter-note", "#ship-filter",
+  "#market-card",
   "#market-chart", "#settings-panel", "#credits-panel", "#camera-sources", "#details",
 ];
 

@@ -154,7 +154,8 @@ async def test_the_answer_of_a_ship_and_of_a_plane():
         "imo": "1111117", "mmsi": "200000001", "callsign": "QX7TW", "flag": "Malta", "registration": None,
         "hex": None, "type": "General cargo ship", "operator": None, "lat": 51.9, "lon": 4.2,
         "ts": pytest.approx(now - 40), "near": result["near"], "near_km": result["near_km"], "from": "held",
-        "ship_facts": [None, 0, None, None]}      # a 12-position ITEM, filled out by the world
+        "ship_facts": [None, 0, None, None],      # a 12-position ITEM, filled out by the world
+        "plane_facts": None}                      # a ship's ("Plane filters")
     assert result["near"] == "Port of Rotterdam" and 0 < result["near_km"] < 100
     jet = (await search.answer("QX-TBA"))["results"][0]
     assert {key: jet[key] for key in ("id", "kind", "name", "match", "group", "imo", "mmsi", "flag",
@@ -163,6 +164,8 @@ async def test_the_answer_of_a_ship_and_of_a_plane():
         "mmsi": None, "flag": None, "callsign": "BRL204", "registration": "QX-TBA", "hex": "000b01",
         "type": "Airbus A320neo (A20N)", "operator": "Borealis Air", "from": "held"}
     assert jet["ship_facts"] is None
+    # A plane's four facts as the world holds them (a 12-position ITEM filled out: each null), and its altitude.
+    assert jet["plane_facts"] == [None, None, None, None, 30000]
     far = await search.answer("BRL204")
     assert far["results"][0]["near"] is not None              # Helsinki Vantaa is a cargo airport nearby
 

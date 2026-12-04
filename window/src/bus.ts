@@ -6,8 +6,8 @@ import type { CameraGroupView } from "./camgrouplogic";
 import type { CreditGroupName, PhotoShown } from "./creditlogic";
 import type { PlaceShow } from "./placelogic";
 import type {
-  CameraKind, CameraMode, Item, Layers, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag, RacesBrief, RaceTrack,
-  Settings, ShipFilter, State, StormName, Weather,
+  AltitudeBand, CameraKind, CameraMode, Item, Layers, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag, PlaneFilter,
+  PlaneKind, RacesBrief, RaceTrack, Settings, ShipFilter, State, StormName, Weather,
 } from "./protocol";
 import type { TrackLineState } from "./tracklogic";
 
@@ -31,14 +31,17 @@ export interface Events {
    */
   "map:note": { words: string };
   /**
-   * About once a second, and at once after a change of the ship filter or of
-   * what is tracked. `ships` and `shipsInView` count only the ships that pass
-   * the filter; `shipsHeld` every ship held. `hiddenTracked`: the tracked
-   * ship, while the filter would hide it (it is shown while tracked), else null.
+   * About once a second, and at once after a change of the ship or plane
+   * filter or of what is tracked. `ships`, `shipsInView`, `planes` and
+   * `planesInView` count only what passes its filter; `shipsHeld` and
+   * `planesHeld` everything held. `hiddenTracked`: the tracked ship or plane,
+   * while its filter would hide it (it is shown while tracked), else null.
    */
   "fleet:counts": {
     ships: number; planes: number; shipsInView: number; planesInView: number;
     shipsHeld: number; hiddenTracked: string | null;
+    /** Optional only for older senders: read as `planes`. */
+    planesHeld?: number;
   };
   /**
    * The ship filter in force from now on, already checked (docs/ARCHITECTURE.md,
@@ -46,8 +49,28 @@ export interface Events {
    * change in the panel. The map side judges the whole fleet once.
    */
   "ship-filter:set": ShipFilter;
-  /** The ship filter panel opened or closed: the map side counts the values only while it is open. */
-  "ship-filter:panel": { open: boolean };
+  /**
+   * The filter panel opened or closed (either side: ships or planes), or
+   * changed side: the map side counts the values of ships and planes only
+   * while it is open. `side` is the side in front (left out: ships).
+   */
+  "ship-filter:panel": { open: boolean; side?: "ships" | "planes" };
+  /**
+   * The plane filter in force from now on, already checked (docs/ARCHITECTURE.md,
+   * "Plane filters"). Sent once at the start from the settings, then on every
+   * change in the panel. The map side judges every plane once.
+   */
+  "plane-filter:set": PlaneFilter;
+  /**
+   * Planes held per value of each choice (null: not known), every plane held
+   * counted, whatever the filter says; sent as "ship-filter:counts" is.
+   */
+  "plane-filter:counts": {
+    held: number; shown: number;
+    airline: [string | null, number][]; type: [string | null, number][];
+    country: [string | null, number][]; kind: [PlaneKind | null, number][];
+    altitude: [AltitudeBand | null, number][];
+  };
   /**
    * Ships held per value of each choice (null: not known), every ship held
    * counted, whatever the filter says. While the panel is open: when it opens,

@@ -7,6 +7,8 @@
 
 import { cleanShipFacts, passesFacts } from "./filterlogic";
 import type { Judge } from "./filterlogic";
+import { cleanPlaneFacts, passesPlaneFacts } from "./planefilterlogic";
+import type { PlaneJudge } from "./planefilterlogic";
 import type { PlaceShow } from "./placelogic";
 import type {
   SearchAnswer, SearchMatch, SearchPlace, SearchPlaceKind, SearchPosition, SearchRemote, SearchResult,
@@ -91,15 +93,20 @@ export function cleanResult(raw: unknown): SearchResult | null {
     from: one.from === "remote" ? "remote" : "held",
     // Judged with the ship filter: only a ship's, and only when the engine sends them.
     ship_facts: one.kind === 0 ? cleanShipFacts(one.ship_facts) : null,
+    // Judged with the plane filter: only a plane's ("Plane filters").
+    plane_facts: one.kind === 1 ? cleanPlaneFacts(one.plane_facts) : null,
   };
 }
 
 /**
- * Whether a result is a ship that the ship filter in force hides on the map
- * ("hidden by your filter"). A result without facts is never marked.
+ * Whether a result is a ship (plane) that the ship (plane) filter in force
+ * hides on the map ("hidden by your filter"). A result without facts is never marked.
  */
-export function hiddenByFilter(result: SearchResult, judge: Judge): boolean {
-  return result.kind === 0 && judge.active && !!result.ship_facts && !passesFacts(judge, result.ship_facts);
+export function hiddenByFilter(result: SearchResult, judge: Judge, planeJudge?: PlaneJudge): boolean {
+  if (result.kind === 1) {
+    return !!planeJudge?.active && !!result.plane_facts && !passesPlaneFacts(planeJudge, result.plane_facts);
+  }
+  return judge.active && !!result.ship_facts && !passesFacts(judge, result.ship_facts);
 }
 
 /** The words after the facts line of a ship the filter hides. */

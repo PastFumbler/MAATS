@@ -9,6 +9,8 @@ import { bus } from "./bus";
 import { engineNow } from "./clock";
 import { compileFilter, passes } from "./filterlogic";
 import type { Judge } from "./filterlogic";
+import { compilePlaneFilter, passesPlane } from "./planefilterlogic";
+import type { PlaneJudge } from "./planefilterlogic";
 import { centerShows, dblclickZoom, isHandKey, stoppedOnTheWay } from "./followlogic";
 import { labelLayer, LABELS_FROM_ZOOM, selectionWarmUpLayers, StoreLayers, uncrowded, warmUpLayers } from "./layers";
 import type { LabelRow } from "./layers";
@@ -17,8 +19,8 @@ import type { Tone } from "./map";
 import type { FleetSink } from "./net";
 import { INK_ON_DARK, INK_ON_LIGHT, INK_ON_NEON } from "./palette";
 import type { Ink } from "./palette";
-import { I, KIND_PLANE, KIND_SHIP } from "./protocol";
-import type { Item, Layers, ShipFilter } from "./protocol";
+import { ALTITUDE_BANDS, I, KIND_PLANE, KIND_SHIP, PLANE_KINDS } from "./protocol";
+import type { AltitudeBand, Item, Layers, PlaneFilter, PlaneKind, ShipFilter } from "./protocol";
 import { mapScale } from "./scale";
 import { ringLayer, Selection } from "./selection";
 import { drawShapes } from "./shapes";
@@ -146,13 +148,18 @@ export class Fleet implements FleetSink {
    * whole fleet once when the filter changes; a frame never judges anything.
    */
   private judge: Judge = compileFilter({});
-  /** The filter panel is open: the values of the ships held are counted for it. */
+  /** The plane filter in force, made ready for judging ("Plane filters"): judged the same way. */
+  private planeJudge: PlaneJudge = compilePlaneFilter({});
+  /** The filter panel is open: the values of the ships and planes held are counted for it. */
   private filterPanelOpen = false;
   /** What the panel was last told about: the store's facts version and the number shown. */
   private filterCountsVersion = -1;
   private filterCountsShown = -1;
-  /** How long the last change of the filter took on this side, in milliseconds (for tests). */
+  private planeCountsVersion = -1;
+  private planeCountsShown = -1;
+  /** How long the last change of the ship (plane) filter took on this side, in milliseconds (for tests). */
   private filterChangeMs = 0;
+  private planeFilterChangeMs = 0;
 
   constructor(private readonly map: MapLibreMap) {
     const shapes = drawShapes();
@@ -190,12 +197,15 @@ export class Fleet implements FleetSink {
     bus.on("search:go", (go) => void this.goTo(go));
     bus.on("state", (state) => this.setEnabled(state.layers));
     bus.on("ship-filter:set", (filter) => this.setFilter(filter));
+    bus.on("plane-filter:set", (filter) => this.setPlaneFilter(filter));
     bus.on("ship-filter:panel", ({ open }) => {
       this.filterPanelOpen = open;
       if (open) this.announceFilterCounts(true);
     });
     const filter = bus.latest("ship-filter:set");
     if (filter) this.judge = compileFilter(filter);
+    const planeFilter = bus.latest("plane-filter:set");
+    if (planeFilter) this.planeJudge = compilePlaneFilter(planeFilter);
     // A hand move that slides or turns the map lets go of the followed object; it
     // stays selected. A zoom does not. (docs/ARCHITECTURE.md, "Tracking and looking around".)
     const byHand = (event: { originalEvent?: unknown }): void => { if (event.originalEvent) this.handMoved(); };
@@ -253,8 +263,10 @@ export class Fleet implements FleetSink {
       const id = item[I.id];
       if (store.slotOf(id) === undefined) arrived.push(item);
       let slot = store.apply(item, now);
-      // The one judging a report gets: a ship the filter holds back leaves the shown slots.
-      if (!plane && this.judge.active) slot = store.setShown(slot, this.keepsShip(slot));
+      // The one judging a report gets: a ship or plane its filter holds back leaves the shown slots.
+      if (plane ? this.planeJudge.active : this.judge.active) {
+        slot = store.setShown(slot, plane ? this.keepsPlane(slot) : this.keepsShip(slot));
+      }
       if (id === this.selection.id) this.selection.addReport(item);
       // The pointer may rest on one object for a long time: its card shows the new report.
       if (id === this.hovered) {
@@ -263,7 +275,7 @@ export class Fleet implements FleetSink {
       }
     }
     if (arrived.length <= NEWS_BATCH_AT_MOST) {
-      // A ship the filter holds back is never news.
+      // A ship or plane its filter holds back is never news.
       for (const item of arrived) if (this.isDrawn(item[I.id])) this.announceNews(item, "appeared");
     } else {
       this.newsQuietUntil = performance.now() + NEWS_QUIET_AFTER_FILL_MS;
@@ -308,6 +320,14 @@ export class Fleet implements FleetSink {
     return {
       held: this.ships.count, shown: this.passingShips(), isShown: (id) => this.isDrawn(id),
       changeMs: this.filterChangeMs,
+    };
+  }
+
+  /** The same for the plane filter (docs/ARCHITECTURE.md, "Plane filters"). */
+  planesFiltered(): { held: number; shown: number; isShown: (id: string) => boolean; changeMs: number } {
+    return {
+      held: this.planes.count, shown: this.passingPlanes(), isShown: (id) => this.isDrawn(id),
+      changeMs: this.planeFilterChangeMs,
     };
   }
 
@@ -387,18 +407,45 @@ export class Fleet implements FleetSink {
   private readonly keepsShip = (slot: number): boolean =>
     this.passesShip(slot) || this.ships.idAt(slot) === this.selection.id;
 
-  /** The tracked ship while only its tracking shows it (the filter would hide it), else null. */
-  private hiddenTracked(): { id: string; slot: number } | null {
+  /** Whether the plane in a slot passes the plane filter. */
+  private passesPlane(slot: number): boolean {
+    const planes = this.planes;
+    return passesPlane(this.planeJudge, planes.airlineAt(slot), planes.typeCodeAt(slot), planes.countryAt(slot),
+      planes.planeKindAt(slot), planes.bandAt(slot));
+  }
+
+  /** Whether the plane in a slot is drawn: it passes, or it is the one tracked. */
+  private readonly keepsPlane = (slot: number): boolean =>
+    this.passesPlane(slot) || this.planes.idAt(slot) === this.selection.id;
+
+  /** The tracked ship or plane while only its tracking shows it (its filter would hide it), else null. */
+  private hiddenTracked(): { id: string; slot: number; store: FleetStore } | null {
     const id = this.selection.id;
-    if (id === null || !this.judge.active) return null;
-    const slot = this.ships.slotOf(id);
-    return slot === undefined || this.passesShip(slot) ? null : { id, slot };
+    if (id === null) return null;
+    if (this.judge.active) {
+      const slot = this.ships.slotOf(id);
+      if (slot !== undefined) return this.passesShip(slot) ? null : { id, slot, store: this.ships };
+    }
+    if (this.planeJudge.active) {
+      const slot = this.planes.slotOf(id);
+      if (slot !== undefined) return this.passesPlane(slot) ? null : { id, slot, store: this.planes };
+    }
+    return null;
   }
 
   /** The ships that pass the filter: the shown ones, less a tracked one the filter would hide. */
   private passingShips(): number {
+    return this.passing(this.ships);
+  }
+
+  /** The planes that pass the plane filter, the same way. */
+  private passingPlanes(): number {
+    return this.passing(this.planes);
+  }
+
+  private passing(store: FleetStore): number {
     const hidden = this.hiddenTracked();
-    return this.ships.shown - (hidden !== null && hidden.slot < this.ships.shown ? 1 : 0);
+    return store.shown - (hidden !== null && hidden.store === store && hidden.slot < store.shown ? 1 : 0);
   }
 
   /**
@@ -417,11 +464,31 @@ export class Fleet implements FleetSink {
     if (this.filterPanelOpen) this.announceFilterCounts(true);
   }
 
-  /** One ship judged again (it is tracked, or no longer). */
+  /**
+   * A new plane filter: every plane is judged once, as setFilter does for ships
+   * (docs/ARCHITECTURE.md, "Plane filters").
+   */
+  private setPlaneFilter(filter: PlaneFilter): void {
+    const started = performance.now();
+    this.planeJudge = compilePlaneFilter(filter);
+    this.planes.partition(this.keepsPlane);
+    this.planes.advance(engineNow(), 0, this.planes.shown);
+    if (this.hovered !== null && !this.isDrawn(this.hovered)) this.clearHover();
+    this.planeFilterChangeMs = performance.now() - started;
+    this.announceCounts(performance.now());
+    if (this.filterPanelOpen) this.announceFilterCounts(true);
+  }
+
+  /** One ship or plane judged again (it is tracked, or no longer). */
   private rejudge(id: string | null): void {
-    const slot = id === null ? undefined : this.ships.slotOf(id);
-    if (slot === undefined) return;
-    if (this.ships.setShown(slot, this.keepsShip(slot)) >= this.ships.shown && id === this.hovered) this.clearHover();
+    if (id === null) return;
+    const shipSlot = this.judge.active ? this.ships.slotOf(id) : undefined;
+    const planeSlot = this.planeJudge.active ? this.planes.slotOf(id) : undefined;
+    let hidden = false;
+    if (shipSlot !== undefined) hidden = this.ships.setShown(shipSlot, this.keepsShip(shipSlot)) >= this.ships.shown;
+    else if (planeSlot !== undefined) hidden = this.planes.setShown(planeSlot, this.keepsPlane(planeSlot)) >= this.planes.shown;
+    else return;
+    if (hidden && id === this.hovered) this.clearHover();
   }
 
   private setEnabled(layers: Layers): void {
@@ -459,8 +526,8 @@ export class Fleet implements FleetSink {
     if (id === null) this.selection.clear();
     else this.selection.select(id, this.itemOf(id) ?? undefined);
     if (before === this.selection.id) return;
-    // A tracked ship is always shown; let go, the filter decides again.
-    if (this.judge.active) {
+    // A tracked ship or plane is always shown; let go, its filter decides again.
+    if (this.judge.active || this.planeJudge.active) {
       this.rejudge(before);
       this.rejudge(this.selection.id);
     }
@@ -751,14 +818,16 @@ export class Fleet implements FleetSink {
     this.countsAt = time;
     const box = viewBox(this.map);
     const hidden = this.hiddenTracked();
-    // The tracked ship the filter would hide is drawn, but not counted.
-    const hiddenInView = hidden !== null && hidden.slot < this.ships.shown && this.ships.inBox(hidden.slot, box) ? 1 : 0;
+    // The tracked ship or plane its filter would hide is drawn, but not counted.
+    const hiddenIn = (store: FleetStore): number =>
+      hidden !== null && hidden.store === store && hidden.slot < store.shown && store.inBox(hidden.slot, box) ? 1 : 0;
     bus.emit("fleet:counts", {
       ships: this.passingShips(),
-      planes: this.planes.count,
-      shipsInView: this.ships.countInView(box) - hiddenInView,
-      planesInView: this.planes.countInView(box),
+      planes: this.passingPlanes(),
+      shipsInView: this.ships.countInView(box) - hiddenIn(this.ships),
+      planesInView: this.planes.countInView(box) - hiddenIn(this.planes),
       shipsHeld: this.ships.count,
+      planesHeld: this.planes.count,
       hiddenTracked: hidden?.id ?? null,
     });
     if (this.filterPanelOpen) this.announceFilterCounts(false);
@@ -770,6 +839,11 @@ export class Fleet implements FleetSink {
    * open and only when something changed (at most once a second, with the counts).
    */
   private announceFilterCounts(always: boolean): void {
+    this.announceShipCounts(always);
+    this.announcePlaneCounts(always);
+  }
+
+  private announceShipCounts(always: boolean): void {
     const ships = this.ships;
     const shown = this.passingShips();
     if (!always && ships.factsVersion === this.filterCountsVersion && shown === this.filterCountsShown) return;
@@ -795,6 +869,37 @@ export class Fleet implements FleetSink {
       flag: [...flags], type: typeCounts,
       ais_class: [["A", classes[1]!], ["B", classes[2]!], [null, classes[0]!]],
       registry: [...registries],
+    });
+  }
+
+  /** The same for the plane filter: one pass over the planes, only when something changed. */
+  private announcePlaneCounts(always: boolean): void {
+    const planes = this.planes;
+    const shown = this.passingPlanes();
+    if (!always && planes.factsVersion === this.planeCountsVersion && shown === this.planeCountsShown) return;
+    this.planeCountsVersion = planes.factsVersion;
+    this.planeCountsShown = shown;
+    const airlines = new Map<string | null, number>();
+    const codes = new Map<string | null, number>();
+    const countries = new Map<string | null, number>();
+    const kinds = new Uint32Array(PLANE_KINDS.length + 1);
+    const bands = new Uint32Array(ALTITUDE_BANDS.length + 1);
+    const { type: kind, aisClass: band } = planes.cols;
+    for (let slot = 0; slot < planes.count; slot++) {
+      const airline = planes.airlineAt(slot);
+      airlines.set(airline, (airlines.get(airline) ?? 0) + 1);
+      const code = planes.typeCodeAt(slot);
+      codes.set(code, (codes.get(code) ?? 0) + 1);
+      const country = planes.countryAt(slot);
+      countries.set(country, (countries.get(country) ?? 0) + 1);
+      kinds[kind[slot]!]!++;
+      bands[band[slot]!]!++;
+    }
+    bus.emit("plane-filter:counts", {
+      held: planes.count, shown,
+      airline: [...airlines], type: [...codes], country: [...countries],
+      kind: [...PLANE_KINDS.map((one, i) => [one, kinds[i + 1]!] as [PlaneKind, number]), [null, kinds[0]!]],
+      altitude: [...ALTITUDE_BANDS.map((one, i) => [one, bands[i + 1]!] as [AltitudeBand, number]), [null, bands[0]!]],
     });
   }
 }

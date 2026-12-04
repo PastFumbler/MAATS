@@ -1615,20 +1615,20 @@ kbd {
 
 /* The Filter button: one compact row straight under the Ships switch, so that
    no switch is pushed out of sight in a low window. Amber while a filter is set. */
-#ship-filter-open {
+#ship-filter-open, #plane-filter-open {
   display: flex; align-items: center; justify-content: center; gap: 0.3rem;
   width: calc(100% - 0.8rem); margin: 0 0.4rem 0.3rem; padding: 0.16rem 0.2rem;
   border: 1px solid var(--line); border-radius: 2px; background: none; color: var(--dim);
   font-size: 0.8rem; line-height: 1.2; white-space: nowrap; cursor: pointer;
   transition: background-color 120ms, border-color 120ms, color 120ms;
 }
-#ship-filter-open .icon { width: 0.95rem; height: 0.95rem; }
-#ship-filter-open:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
-#ship-filter-open[aria-expanded="true"] { background: var(--panel-raised); border-color: var(--line-lit); color: var(--text); }
-#ship-filter-open[data-active="true"] { border-color: rgba(255, 184, 77, 0.6); color: var(--accent); }
-#ship-filter-open:disabled { border-color: transparent; color: var(--faint); cursor: default; }
+#ship-filter-open .icon, #plane-filter-open .icon { width: 0.95rem; height: 0.95rem; }
+#ship-filter-open:hover:not(:disabled), #plane-filter-open:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
+#ship-filter-open[aria-expanded="true"], #plane-filter-open[aria-expanded="true"] { background: var(--panel-raised); border-color: var(--line-lit); color: var(--text); }
+#ship-filter-open[data-active="true"], #plane-filter-open[data-active="true"] { border-color: rgba(255, 184, 77, 0.6); color: var(--accent); }
+#ship-filter-open:disabled, #plane-filter-open:disabled { border-color: transparent; color: var(--faint); cursor: default; }
 @media (max-height: 640px) {
-  #ship-filter-open { padding: 0.08rem 0.2rem; margin-bottom: 0.2rem; }
+  #ship-filter-open, #plane-filter-open { padding: 0.08rem 0.2rem; margin-bottom: 0.2rem; }
 }
 
 /* The panel: over the map beside the left toolbar, at its top; never wider
@@ -1658,17 +1658,33 @@ kbd {
 #ship-filter-close:hover { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
 #ship-filter-close .icon { width: 1.15rem; height: 1.15rem; }
 
-#ship-filter-tabs { flex: none; display: flex; border-bottom: 1px solid var(--line); }
-#ship-filter-tabs [role="tab"] {
+#ship-filter-tabs, #plane-filter-tabs { flex: none; display: flex; border-bottom: 1px solid var(--line); }
+#ship-filter-tabs[hidden], #plane-filter-tabs[hidden] { display: none; }
+#ship-filter-tabs [role="tab"], #plane-filter-tabs [role="tab"] {
   flex: 1 1 auto; position: relative; padding: 0.45rem 0.3rem 0.4rem;
   border: 0; border-bottom: 2px solid transparent; background: none; color: var(--dim);
   font-size: 0.85rem; white-space: nowrap; cursor: pointer;
 }
-#ship-filter-tabs [role="tab"]:hover { background: var(--panel-hover); color: var(--text); }
-#ship-filter-tabs [role="tab"][aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); }
-/* A small dot while that choice holds ships back. */
+#plane-filter-tabs [role="tab"] { padding-left: 0.2rem; padding-right: 0.2rem; }
+#ship-filter-tabs [role="tab"]:hover, #plane-filter-tabs [role="tab"]:hover { background: var(--panel-hover); color: var(--text); }
+#ship-filter-tabs [role="tab"][aria-selected="true"], #plane-filter-tabs [role="tab"][aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); }
+/* A small dot while that choice (or that side) holds ships or planes back. */
 .filter-dot { display: none; width: 0.4rem; height: 0.4rem; margin-left: 0.3rem; border-radius: 50%; background: var(--accent); vertical-align: 0.15em; }
-#ship-filter-tabs [data-active="true"] .filter-dot { display: inline-block; }
+#ship-filter-tabs [data-active="true"] .filter-dot, #plane-filter-tabs [data-active="true"] .filter-dot,
+#filter-sides [data-active="true"] .filter-dot { display: inline-block; }
+
+/* Ships or Planes: the two sides of the panel, a switch of two halves under its head. */
+#filter-sides { flex: none; display: flex; gap: 0; padding: 0.45rem 0.6rem 0.4rem; border-bottom: 1px solid var(--line); }
+#filter-sides [role="tab"] {
+  flex: 1 1 0; padding: 0.22rem 0.5rem; border: 1px solid var(--line); background: none; color: var(--dim);
+  font-size: 0.85rem; white-space: nowrap; cursor: pointer;
+}
+#filter-sides [role="tab"] + [role="tab"] { border-left: 0; }
+#filter-sides [role="tab"]:first-child { border-radius: 2px 0 0 2px; }
+#filter-sides [role="tab"]:last-child { border-radius: 0 2px 2px 0; }
+#filter-sides [role="tab"]:hover:not(:disabled) { background: var(--panel-hover); color: var(--text); }
+#filter-sides [role="tab"][aria-selected="true"] { background: var(--panel-raised); border-color: var(--accent); color: var(--text); }
+#filter-sides [role="tab"]:disabled { color: var(--faint); cursor: default; }
 
 #ship-filter-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .filter-tools { flex: none; display: flex; justify-content: flex-end; gap: 0.35rem; padding: 0.5rem 0.6rem 0.35rem; }
@@ -1710,6 +1726,7 @@ kbd {
 .filter-expand::before { content: "+"; }
 .filter-expand[aria-expanded="true"]::before { content: "\2212"; }
 .filter-expand:hover { background: var(--panel-hover); }
+.filter-expand-gap { flex: none; width: 1.9rem; align-self: stretch; border-left: 1px solid var(--line); }
 
 #ship-filter footer {
   flex: none; display: flex; align-items: center; gap: 0.6rem;
@@ -1727,20 +1744,26 @@ kbd {
    map while the panel is closed. What the sources say stands under it. While a
    news alert banner would lie over it (a narrow map), filters.ts sets
    --filter-note-shift and both stand below the banner. */
-#ship-filter-note {
+#ship-filter-note, #plane-filter-note {
   grid-area: 2 / 2; z-index: 3; align-self: start; justify-self: start;
   display: flex; align-items: stretch; max-width: calc(100% - 2.4rem);
   margin: calc(0.9rem + var(--filter-note-shift, 0px)) 1.2rem 0.9rem;
   border-left: 2px solid var(--accent); background: rgba(9, 14, 22, 0.92);
   font-size: 0.92rem;
 }
-#ship-filter-note button { border: 0; background: none; color: var(--text); cursor: pointer; white-space: nowrap; }
-#ship-filter-note-open { display: flex; align-items: center; gap: 0.45rem; min-width: 0; padding: 0.3rem 0.7rem; }
-#ship-filter-note-open .icon { width: 1rem; height: 1rem; color: var(--accent); }
-#ship-filter-note-text { overflow: hidden; text-overflow: ellipsis; }
-#ship-filter-note-clear { padding: 0.3rem 0.75rem; border-left: 1px solid var(--line) !important; color: var(--dim) !important; }
-#ship-filter-note button:hover { background: var(--panel-hover); color: var(--text) !important; }
+#ship-filter-note button, #plane-filter-note button { border: 0; background: none; color: var(--text); cursor: pointer; white-space: nowrap; }
+#ship-filter-note-open, #plane-filter-note-open { display: flex; align-items: center; gap: 0.45rem; min-width: 0; padding: 0.3rem 0.7rem; }
+#ship-filter-note-open .icon, #plane-filter-note-open .icon { width: 1rem; height: 1rem; color: var(--accent); }
+#ship-filter-note-text, #plane-filter-note-text { overflow: hidden; text-overflow: ellipsis; }
+#ship-filter-note-clear, #plane-filter-note-clear { padding: 0.3rem 0.75rem; border-left: 1px solid var(--line) !important; color: var(--dim) !important; }
+#ship-filter-note button:hover, #plane-filter-note button:hover { background: var(--panel-hover); color: var(--text) !important; }
 :root:has(#ship-filter-note:not([hidden])) #source-notes { margin-top: calc(3.3rem + var(--filter-note-shift, 0px)); }
+/* The planes' line stands under the ships' when both show; the sources' notes under both. */
+:root:has(#ship-filter-note:not([hidden])) #plane-filter-note { margin-top: calc(3.3rem + var(--filter-note-shift, 0px)); }
+:root:has(#plane-filter-note:not([hidden])) #source-notes { margin-top: calc(3.3rem + var(--filter-note-shift, 0px)); }
+:root:has(#ship-filter-note:not([hidden])):has(#plane-filter-note:not([hidden])) #source-notes {
+  margin-top: calc(5.7rem + var(--filter-note-shift, 0px));
+}
 
 /* The search still finds a ship the filter hides, and says so. */
 .search-hidden { grid-column: 3; grid-row: 3; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); white-space: nowrap; }

@@ -34,15 +34,16 @@ import re
 import time
 from collections import deque
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Awaitable, Callable
 
 import aiohttp
 
 from .. import PLAIN_USER_AGENT
-from ..protocol import I_ALT, I_CLS, I_COURSE, I_NAME, I_SPEED, I_TS, KIND_PLANE, PLANE_CLASSES
+from ..protocol import (I_AIRLINE, I_ALT, I_CLS, I_COUNTRY, I_COURSE, I_NAME, I_PLANE_KIND, I_SPEED,
+                        I_TS, I_TYPE_CODE, KIND_PLANE, PLANE_CLASSES)
 from ..search import normalise
 from ..world import World
+from . import planefacts
 from .base import Source
 
 # ---------------------------------------------------------------- settings
@@ -287,22 +288,10 @@ def _in_view(bbox, point: Point) -> bool:
 
 # ------------------------------------------- one aircraft of the feed -> ITEM
 
-def _load_types() -> dict[str, tuple[int, float]]:
-    """The small table of aircraft types: code -> (class code, wingspan in metres)."""
-    types = {}
-    path = Path(__file__).resolve().parent.parent / "data" / "plane_types.txt"
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return types  # the table is a nicety: without it classes come from the feed alone
-    for line in lines:
-        parts = line.split("#")[0].split()
-        if len(parts) == 3:
-            types[parts[0]] = (int(parts[1]), float(parts[2]))
-    return types
-
-
-PLANE_TYPES = _load_types()
+# The small table of aircraft types: code -> (class code, wingspan in metres or
+# None), read by planefacts.py. The table is a nicety: without it classes come
+# from the feed alone.
+PLANE_TYPES = planefacts.TYPES
 
 # The feed's size category, for planes whose type is not in the table.
 _CLASS_BY_CATEGORY = {"A1": 2, "A3": 1, "A4": 1, "A5": 1, "A7": 3, "B1": 2, "B4": 2}
@@ -414,7 +403,8 @@ def to_item(raw: dict, now: float, military: bool = False) -> list | None:
             altitude = _number(raw, "alt_geom")
 
     cls, span = classify(raw, military)
-    name = callsign(raw) or _text(raw, "r") or None
+    flight = callsign(raw)
+    name = flight or _text(raw, "r") or None
     return [
         object_id, KIND_PLANE, round(float(lat), 5), round(float(lon), 5),
         round(max(0.0, speed), 1) if speed is not None else 0.0,
@@ -422,7 +412,20 @@ def to_item(raw: dict, now: float, military: bool = False) -> list | None:
         round(now - position_age(raw), 2),
         None if heading is None else round(heading % 360.0, 1),
         cls, name, span, altitude,
+        *plane_facts(raw, cls, flight),
     ]
+
+
+def plane_facts(raw: dict, cls: int, flight: str) -> tuple:
+    """Positions 12 to 15 of a plane's ITEM (docs/ARCHITECTURE.md, "Plane
+    filters", "The facts"): the airline its callsign names, its type code, the
+    country of its radio address and its kind; each None when not known. Only
+    what the feed shows: an address that is not a real ICAO one ("~") gives no
+    country, and nothing about a plane is looked up anywhere."""
+    airline = planefacts.airline_of(flight)
+    code = planefacts.type_code_of(_text(raw, "t"))
+    return (airline, code, planefacts.country_of(_text(raw, "hex")),
+            planefacts.kind_of(cls, _text(raw, "category").upper(), airline, code))
 
 
 # --------------------------------------------------------- the details rows
@@ -942,10 +945,19 @@ class AdsbFi(Source):
             plane.keep_until = max(plane.keep_until, now + keep)
             if ts < plane.ts - 1.0:
                 continue  # an answer that is behind the one we already have
+            held_airline = plane.sent[I_AIRLINE] if plane.sent is not None else None
+            if item[I_AIRLINE] is None and held_airline is not None and not callsign(raw):
+                # No callsign in this report: the airline its last one named is kept (the world
+                # does not keep a plane's airline). A callsign that names no airline, such as a
+                # registration, gives "Private or unknown" at once.
+                item[I_AIRLINE] = held_airline
+                item[I_PLANE_KIND] = planefacts.kind_of(item[I_CLS], _text(raw, "category").upper(),
+                                                        held_airline, item[I_TYPE_CODE])
             if military and not plane.military:
                 plane.military = True
             elif plane.military and not military:
                 item[8] = 4  # once on the military list, it stays military
+                item[I_PLANE_KIND] = "military"
             same_report = (lat, lon) == (plane.lat, plane.lon) and abs(ts - plane.ts) < 3.0
             plane.raw = raw
             if same_report:
@@ -954,7 +966,8 @@ class AdsbFi(Source):
                 # name may have arrived since (they are sent separately), and
                 # those must not be held back until the position changes.
                 item[I_TS] = plane.ts
-                shown = (I_SPEED, I_COURSE, I_ALT, I_NAME, I_CLS)
+                shown = (I_SPEED, I_COURSE, I_ALT, I_NAME, I_CLS,
+                         I_AIRLINE, I_TYPE_CODE, I_COUNTRY, I_PLANE_KIND)
                 if plane.sent is not None and all(item[i] == plane.sent[i] for i in shown):
                     continue
             plane.lat, plane.lon, plane.ts, plane.sent = lat, lon, item[I_TS], item

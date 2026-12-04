@@ -37,8 +37,8 @@ from dataclasses import dataclass
 
 from .news.places import nearest_place
 from .placesearch import PlaceSearch, read_position
-from .protocol import (I_CLS, I_FLAG, I_KIND, I_LAT, I_LON, I_NAME, I_REGISTRY, I_TS, KIND_PLANE,
-                       KIND_SHIP, SHIP_ITEM_LENGTH)
+from .protocol import (I_AIRLINE, I_ALT, I_CLS, I_FLAG, I_KIND, I_LAT, I_LON, I_NAME, I_PLANE_KIND,
+                       I_REGISTRY, I_TS, KIND_PLANE, KIND_SHIP, PLANE_ITEM_LENGTH, SHIP_ITEM_LENGTH)
 
 log = logging.getLogger(__name__)
 
@@ -477,6 +477,10 @@ class Search:
             # AIS class, registry), for the window's ship filter; null for a plane.
             "ship_facts": list(item[I_FLAG:I_REGISTRY + 1])
             if ship and len(item) == SHIP_ITEM_LENGTH else None,
+            # Positions 12 to 15 of the plane's ITEM (airline, type code, country, kind) and
+            # its altitude (position 11), for the plane filter ("Plane filters"); null for a ship.
+            "plane_facts": [*item[I_AIRLINE:I_PLANE_KIND + 1], item[I_ALT]]
+            if not ship and len(item) == PLANE_ITEM_LENGTH else None,
         }
 
     # ---- the remote lookup

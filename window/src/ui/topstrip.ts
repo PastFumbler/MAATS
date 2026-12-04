@@ -2,6 +2,7 @@
 
 import { bus, type Events } from "../bus";
 import { isFiltering, readoutTip } from "../filterlogic";
+import { isPlaneFiltering, planeReadoutTip } from "../planefilterlogic";
 import type { Layers } from "../protocol";
 import { count, kindName, NO_VALUE } from "./format";
 import { byId, watch } from "./kit";
@@ -24,6 +25,10 @@ function initCounters(): void {
   const shipsOutput = outputs.get("ships");
   const shipsWord = shipsOutput?.nextElementSibling as HTMLElement | null | undefined;
   const shipsTip = shipsOutput?.dataset.tip ?? "";
+  // The same for the Planes readout and the plane filter.
+  const planesOutput = outputs.get("planes");
+  const planesWord = planesOutput?.nextElementSibling as HTMLElement | null | undefined;
+  const planesTip = planesOutput?.dataset.tip ?? "";
 
   function render(): void {
     const layers = bus.latest("state")?.layers;
@@ -46,11 +51,21 @@ function initCounters(): void {
       const tip = filtering && counts ? readoutTip(counts.ships, counts.shipsHeld ?? counts.ships) : shipsTip;
       if (shipsOutput.dataset.tip !== tip) setTip(shipsOutput, tip);
     }
+    const planesFiltering = (layers?.planes ?? false) && isPlaneFiltering(bus.latest("plane-filter:set") ?? {});
+    if (planesWord) {
+      const word = planesFiltering ? "filtered" : "known";
+      if (planesWord.textContent !== word) planesWord.textContent = word;
+    }
+    if (planesOutput) {
+      const tip = planesFiltering && counts ? planeReadoutTip(counts.planes, counts.planesHeld ?? counts.planes) : planesTip;
+      if (planesOutput.dataset.tip !== tip) setTip(planesOutput, tip);
+    }
   }
 
   watch("state", render);
   watch("fleet:counts", render);
   watch("ship-filter:set", render);
+  watch("plane-filter:set", render);
   render();
 }
 

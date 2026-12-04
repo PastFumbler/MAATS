@@ -174,15 +174,15 @@ export function cleanShipFacts(raw: unknown): ShipFacts | null {
  * 250 countries).
  */
 export function writeRule(listed: readonly FactValue[], ticked: (value: FactValue) => boolean,
-  before?: FilterRule<FactValue>): FilterRule<FactValue> | undefined {
+  before?: FilterRule<FactValue>, most: number = LIST_AT_MOST): FilterRule<FactValue> | undefined {
   const on: FactValue[] = [], off: FactValue[] = [];
   for (const value of listed) (ticked(value) ? on : off).push(value);
   if (off.length === 0) return undefined;
   const fromOnly = before !== undefined && "only" in before;
-  const only = (): FilterRule<FactValue> => ({ only: on.slice(0, LIST_AT_MOST) });
-  const except = (): FilterRule<FactValue> => ({ except: off.slice(0, LIST_AT_MOST) });
-  if (fromOnly) return on.length <= LIST_AT_MOST || off.length > LIST_AT_MOST ? only() : except();
-  return off.length <= LIST_AT_MOST || on.length > LIST_AT_MOST ? except() : only();
+  const only = (): FilterRule<FactValue> => ({ only: on.slice(0, most) });
+  const except = (): FilterRule<FactValue> => ({ except: off.slice(0, most) });
+  if (fromOnly) return on.length <= most || off.length > most ? only() : except();
+  return off.length <= most || on.length > most ? except() : only();
 }
 
 /** The filter with one choice's rule put in (or taken out, with undefined). */
@@ -359,6 +359,79 @@ export function typeRows(tree: readonly ShipTypeGroup[], counted: Counted,
     if (row.count > 0 || row.named) rows.push(row);
   }
   return rows;
+}
+
+// ---------------------------------------------------------------- a tree of either side
+
+/** The Type tab of either side as one shape: groups of detailed rows, each standing for some values. */
+export interface TreeKind { readonly label: string; readonly values: readonly FactValue[]; }
+export interface TreeGroup { readonly id: string; readonly label: string; readonly kinds: readonly TreeKind[]; }
+export interface TreeKindRow { label: string; values: readonly FactValue[]; count: number; tick: Tick; }
+export interface TreeGroupRow {
+  id: string; label: string; count: number; tick: Tick;
+  /** The group stays listed though nothing held has it: the setting names one of its values. */
+  named: boolean;
+  kinds: TreeKindRow[];
+}
+
+/** The ships' type tree in that shape (each detailed type stands for its numbers). */
+export function shipTree(tree: readonly ShipTypeGroup[]): TreeGroup[] {
+  return tree.map((group) => ({
+    id: group.id, label: group.label, kinds: group.kinds.map((kind) => ({ label: kind.label, values: kind.numbers })),
+  }));
+}
+
+function tickOfValues(values: readonly FactValue[], rule: FilterRule<FactValue> | undefined): Tick {
+  let on = 0;
+  for (const value of values) if (allows(rule, value)) on++;
+  return on === values.length ? "on" : on === 0 ? "off" : "mixed";
+}
+
+/**
+ * The rows of a tree, as typeRows for either side: one per group in its
+ * order, each with its detailed rows; groups and detailed rows that nothing
+ * held has and the setting does not name are left out.
+ */
+export function treeRows(tree: readonly TreeGroup[], counted: Counted,
+  rule: FilterRule<FactValue> | undefined, quietExcept = false): TreeGroupRow[] {
+  const counts = countsOf(counted);
+  const named = new Set(ruleValues(rule));
+  // `quietExcept` (the planes' families of many codes): a detailed row nothing has is not listed
+  // just because an "except" names it (unticking a family names all its codes); "only" still lists it.
+  const namedKind = quietExcept && rule !== undefined && "except" in rule ? new Set<FactValue>() : named;
+  const sum = (values: readonly FactValue[]): number => values.reduce<number>((total, v) => total + (counts.get(v) ?? 0), 0);
+  const rows: TreeGroupRow[] = [];
+  for (const group of tree) {
+    const kinds: TreeKindRow[] = [];
+    for (const kind of group.kinds) {
+      const count = sum(kind.values);
+      if (count > 0 || kind.values.some((v) => namedKind.has(v))) {
+        kinds.push({ label: kind.label, values: kind.values, count, tick: tickOfValues(kind.values, rule) });
+      }
+    }
+    const values = group.kinds.flatMap((kind) => kind.values);
+    const row = {
+      id: group.id, label: group.label, count: sum(values), tick: tickOfValues(values, rule),
+      named: values.some((v) => named.has(v)), kinds,
+    };
+    if (row.count > 0 || row.named) rows.push(row);
+  }
+  return rows;
+}
+
+/**
+ * What the rows of a tree stand for, group by group and row by row: the list
+ * is built again whenever it changes, so a row never keeps the words and value
+ * of a code that has left (one code of "Other types" swapped for another).
+ */
+export function treeShapeKey(tree: readonly TreeGroup[]): string {
+  return JSON.stringify(tree.map((group) => [group.id, group.kinds.map((kind) => kind.values)]));
+}
+
+/** Whether a group has detailed rows worth unfolding: not none, nor a lone row of "not reported" (null). */
+export function canUnfold(group: TreeGroup): boolean {
+  const [first] = group.kinds;
+  return group.kinds.length > 1 || (first !== undefined && first.values.some((value) => value !== null));
 }
 
 /** How many ships held have a value for this choice (type: one that is reported). */

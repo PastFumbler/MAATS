@@ -61,8 +61,11 @@ engine/                 Python package
   sources/openwaters.py real ships, world-wide: Open Waters AIS
   sources/digitraffic.py real ships around Finland: Fintraffic's Digitraffic
   sources/ais.py        what every ship feed needs: types, flags, "not available" values
+  sources/planefacts.py the plane filter's facts: airline, type family, country, kind
   data/                 small reference tables: mid.json (MMSI country numbers),
-                        plane_types.txt (aircraft type -> class and wingspan),
+                        plane_types.txt (aircraft type -> class, wingspan, family),
+                        airlines.tsv (airline designators and names, from Wikidata, CC0),
+                        icao_addresses.txt (radio address blocks per country, ICAO Annex 10),
                         places.json (ports, straits, canals, seas and cargo airports
                         for placing news headlines; written by hand, ours),
                         shorthand.json (crews' shorthands for port codes, ours),
@@ -347,7 +350,8 @@ Engine to window:
 | 9 | name | or null |
 | 10 | size_m | length for ships, wingspan for planes, or null |
 | 11 | alt_ft | planes only (0 on the ground, null when the plane does not say), else null |
-| 12 to 15 | flag, type, ais_class, registry | ships only: a ship's ITEM has 16 positions, a plane's 12 (see "Ship filters", "The facts") |
+| 12 to 15 | flag, type, ais_class, registry | a ship's four facts (see "Ship filters", "The facts"); a ship's ITEM has 16 positions |
+| 12 to 15 | airline, type_code, country, kind | a plane's four facts (see "Plane filters", "The facts"); a plane's ITEM has 16 positions too (it had 12 before 4 December 2026) |
 
 Class codes. Ships: 0 other, 1 cargo, 2 tanker, 3 passenger, 4 fishing, 5 tug or
 service, 6 pleasure, 7 high-speed. Planes: 0 other, 1 airliner, 2 light, 3
@@ -392,7 +396,8 @@ Finland). The rules, all in `world.py`:
   hearing an object another source has leaves it on the map;
 - a ship's four facts (positions 12 to 15) have rules of their own, among
   them that a dropped report still fills in a fact the held ship lacks
-  (see "Ship filters", "The facts").
+  (see "Ship filters", "The facts"); a plane's four facts follow the same
+  rules (see "Plane filters", "The facts").
 
 ## Smooth motion (the rule that makes it feel alive)
 
@@ -5527,8 +5532,9 @@ ships' own records (`GET /v1/vessels/<mmsi>`), 2 s apart.
 
 ### The facts
 
-A ship's ITEM gains four positions; a plane's ITEM keeps its 12. The
-protocol version stays 1.
+A ship's ITEM gains four positions; a plane's ITEM keeps its 12 (CHANGED on
+4 December 2026: a plane's ITEM has four facts of its own at the same
+positions, see "Plane filters"). The protocol version stays 1.
 
 | # | Name | Meaning |
 |---|---|---|
@@ -5915,6 +5921,347 @@ number only.
 | Engine | `engine/protocol.py` (`I_FLAG` to `I_REGISTRY`, `SHIP_ITEM_LENGTH`, `SHIP_TYPE_GROUPS`, `ship_types()`, `ship_filter` in `DEFAULT_SETTINGS`, `ship_filter_problem`), `engine/config.py` (the check), `engine/sources/ais.py` (`type_group`, the type number as 0 to 99), `engine/sources/openwaters.py` (the four facts, `class` of a tile, the registry from the record and sending the ship again), `engine/sources/digitraffic.py` (the four facts), `engine/sources/fake.py` (the made-up facts and the fixed ships'), `engine/world.py` (filling out, keeping, and the facts of a dropped report), `engine/search.py` (`ship_facts`), `engine/app.py` (`ship_types` in `GET /api/state`); tests `tests/engine/test_ship_filter.py` (new: the setting's checks, good and bad, through `PUT /api/settings` and a broken `settings.json`; every number 0 to 99 in exactly one group and `ship_types`; each source's ITEM from its samples; the world rules; the fake fleet's promises; the size of the whole-picture `upd` with 20,000 made-up ships with 12 and with 16 fields, printed) and the tests that today expect a ship ITEM of 12 (`test_world.py`, `test_api.py`, `test_fake.py`, `test_search_api.py`, the Open Waters and Digitraffic tests) |
 | Window | `window/index.html` (`#ship-filter-open`, `#i-filter`, `#ship-filter` and its parts, `#ship-filter-note`, `#details-filtered`), `window/styles.css`, `src/ui/filters.ts` (new: the button, the panel, the note), `src/filterlogic.ts` and its test (new), `src/store.ts` (the facts per slot, shown first), `src/fleet.ts` (judging per report and per change, the tracked ship, the counts, `filtered()`), `src/layers.ts` (drawing only the shown), `src/ui/layers.ts` (the button's state), `src/ui/topstrip.ts` (the readout), `src/ui/details.ts` (`#details-filtered`), `src/ui/search.ts` and `src/searchlogic.ts` (the hidden mark), `src/ui/shortcuts.ts` (F, Esc), `src/ui/index.ts`, `src/bus.ts`, `src/protocol.ts` (`Item`, `I`, `ShipFilter`, `ShipTypeGroup`, `State.ship_types`, `Settings.ship_filter`, `SearchResult.ship_facts`), `src/main.ts`; tests `tests/window/filters.test.mjs` (new, added to `test:window`, against `--source fake`: the button, the panel and its counts against the page's fleet, ticks and their combinations, the unknown rows, All and None, the find box, the note and Clear, the counters, no hover or click on a hidden ship, the search's mark and choosing a hidden ship, the details line, remembered after a reload, a broken `ship_filter` in the test's `settings.json` giving no filter, F and Esc, at 1920 by 1080, 1366 by 768 and 1000 px wide; and the frame times and the time of a change with 20,000 made-up ships, sent to the page as one message by the test itself, printed; after the reviews also i, j and the save on leaving, see "After the two reviews"; screenshots to `tests/artifacts/filters/`), and `tests/window/harness.mjs` where it needs to know the new file |
 | Joining the halves | `README.md` (the filters; "filters" taken off what is missing), `docs/KNOWN-ISSUES.md` (Registered in known only after details are opened; Digitraffic sends no class; the measured sizes and times) |
+
+## Plane filters
+
+The owner asked (3 December 2026): "add plane filters too later", after the
+ship filters. Decided by the lead (the owner's standing "go with your
+recommendations"): the same Filter panel gains a Planes side with five
+choices: Airline, Type, Country, Kind and Altitude. Everything "Ship filters"
+says holds for planes too unless this section says otherwise; where the two
+disagree, this section is right about planes.
+
+### Where the filtering happens
+
+Exactly as for ships ("Ship filters", "Where the filtering happens, and
+why"): in the window, once per report (inside the one pass over each `upd`)
+and once over every plane when the filter changes, never per frame. The plane
+store keeps the planes that pass in its first slots; a hidden plane still
+moves in the store, is not drawn, cannot be pointed at or clicked, carries no
+label, is not counted in view and is never announced in `fleet:news`. A
+tracked plane is always shown. The altitude band is worked out when a report
+arrives, so a plane that climbs from one band into another is judged again
+with that report, not by the frame.
+
+### What was measured (4 December 2026)
+
+- **One minute of adsb.fi, in memory only** (a scratch script with a scratch
+  `MAATS_HOME`, nothing saved; 22 answers of the 250 nm circle round London
+  Heathrow, 2.5 s apart): 677 aircraft. Type code (`t`) 673 (99.4%); size
+  category 636 (93.9%); callsign 652 (96.3%), of them 553 airline-style
+  (three letters and the flight number) with 153 different designators
+  (Ryanair 68, easyJet 51, British Airways 41, KLM 30, Air France 17);
+  registration 674 (99.6%); `ownOp` (the registered owner) only 49 (7.2%),
+  so it is not used: the airline comes from the callsign. `dbFlags` on 39: 21
+  military, 18 "blocked on request" (none "privacy address"). No address with
+  "~". 156 on the ground, 2 in the air at exactly 0 ft, 2 with no altitude.
+  31 records were ground vehicles and towers (category C, type `GND`/`TWR`),
+  which the source already leaves out. Callsigns that are not airline-style:
+  registrations ("GPFLY", "N964NK") and crews' words ("SAVAGE92", "BTNIA12").
+- **The live check** (headless Edge against the build copy's engine with the
+  real feed, Planes only, about 30 s, London at zoom 6.3): 779 planes held;
+  161 designators, 630 planes with one, 530 of them (84%) with a name in the
+  list (the ones without: "SHT" British Airways' shuttle, "NAX" and a few
+  small operators), 149 "Private or unknown"; 150 type codes, 8 planes with
+  none; 51 countries (United Kingdom 248, Ireland 80, United States 66,
+  France 64); kinds: airliner 510, cargo 4, business 43, light 62, helicopter
+  23, military 129 (the world-wide military list is held too), glider 2,
+  other 6; bands: ground 109, below 10,000 ft 220, 10,000 to 30,000 ft 201,
+  above 30,000 ft 249. "Only British Airways and easyJet" kept 97 of 783 in
+  0.10 ms on the map side.
+- **MEASURED by the engine test** (`tests/engine/test_plane_filter.py`, the
+  last test; `-s` prints it), the whole-picture `upd` with 10,000 made-up
+  planes: 864,109 bytes with 12 fields (86.4 a plane), 1,174,566 with 16
+  (117.5): 31.0 bytes a plane more, +35.9%. A live message grows a little
+  more (live planes nearly always have a country, the made-up ones often
+  not): about 35 bytes a plane. The test fails should the growth pass 50
+  bytes a plane or the message 1.6 MB.
+- **MEASURED by the window test** (`tests/window/planefilters.test.mjs`, h;
+  printed), 10,000 made-up planes sent to the page as one message: one change
+  of the plane filter takes 0.9 ms on the map side (median of 10; worst 2.2
+  ms), 1.0 ms with every listener, 2.2 ms with the panel open; the fleet takes
+  the 1.64 MB message in in 11.3 ms, and the same planes again (a third of
+  them climbing into another band) in 8.4 ms; the work of a frame is 1.4 ms
+  (median) with no filter and 1.2 ms with a filter keeping 5,150. Required: a
+  change under 10 ms, a frame no slower by more than 0.5 ms.
+
+### The facts
+
+A plane's ITEM gains four positions, the same 12 to 15 as a ship's, with
+meanings of their own. The protocol version stays 1.
+
+| # | Name | Meaning |
+|---|---|---|
+| 12 | airline | the ICAO airline designator the callsign starts with ("BAW" for "BAW123"), only for an airline-style callsign (three letters, a digit, up to four more letters or digits: `planefacts.AIRLINE_CALLSIGN`); null for a registration as callsign, a crew's word, or no callsign ("Private or unknown") |
+| 13 | type_code | the feed's ICAO type code (`t`), upper case, 2 to 4 letters or digits ("A20N"); null when the feed sends none |
+| 14 | country | the country whose block of radio addresses holds the plane's address (`engine/data/icao_addresses.txt`), in the words of the ships' flags; null for an address in no block, and for one the feed marks as not a real ICAO address ("~") |
+| 15 | kind | one of `airliner`, `cargo`, `business`, `light`, `helicopter`, `military`, `glider`, `other` (`PLANE_KINDS`), or null when nothing is known (below) |
+
+`engine/protocol.py`: `I_AIRLINE, I_TYPE_CODE, I_COUNTRY, I_PLANE_KIND = 12,
+13, 14, 15`, `PLANE_ITEM_LENGTH = 16`, `PLANE_FACTS_EMPTY = (None, None, None,
+None)`. `window/src/protocol.ts`: `I.airline`, `I.typeCode`, `I.country`,
+`I.planeKind`; the four last positions of `Item` are named `fact12` to
+`fact15` and serve both kinds.
+
+World rules (`world.py`): the same as a ship's facts ("Ship filters", "The
+facts"): a plane's ITEM of 12 positions is filled out with four nulls; a
+later report that gives null keeps the fact held; a dropped report still
+gives the held plane each fact it lacks (sent again, unmoved, no trail
+point). EXCEPT the airline (AMENDED 4 Dec 2026, review fix): the world
+never keeps or lends a plane's airline, because null there means two
+things, "no callsign sent" and "a callsign that names no airline". The
+adsb.fi source tells them apart: a report with no callsign (or rubbish
+in its place) keeps the airline it last sent, with the kind worked out
+again with it (so a cargo airline stays `cargo`); a callsign that is not
+airline-style (a registration such as GEUPA) gives null at once, so a
+plane that was BAW123 and now flies as GEUPA moves to "Private or
+unknown". The adsb.fi source sends a plane again when only one of its facts
+changed in the same position report, and a plane once on the world-wide
+military list stays of kind `military`, as it stays of class 4.
+
+**Hidden at the owner's request.** Nothing about a plane is looked up
+anywhere for these facts: they come from the feed's own record. A plane
+"blocked on request" (`dbFlags` 8) or with a privacy address (4) gets exactly
+the facts its record shows, as any other; an address the feed marks with
+"~" gets no country.
+
+### The three tables
+
+All in `engine/data/`, read once when `engine/sources/planefacts.py` is first
+imported; a table that cannot be read is empty and its facts are then null.
+
+| File | What | Size | Licence |
+|---|---|---|---|
+| `airlines.tsv` | 1,633 airline designators with their English names, and "cargo" for the 48 that Wikidata files as cargo airlines; built by `tools/make_airlines.py` from Wikidata (one question; living airlines only, a designator several carry goes to the oldest item) | 36 KB | Wikidata's data is public domain (CC0 1.0); said in the file's head |
+| `icao_addresses.txt` | 188 blocks of radio addresses, first and last address and country, hand-written from ICAO Annex 10, Volume III (the allocation of aircraft addresses to states). Territories that a state hands addresses out from its own block (Bermuda, Hong Kong) read as that state | 5 KB | part of Planitir - MAATS (MIT); the blocks are facts of a public standard |
+| `plane_types.txt` | gains a fourth column, the type's family (below), and the two ICAO codes for a balloon (`BALL`) and an airship (`SHIP`), with "-" for no wingspan | 9 KB | part of Planitir - MAATS (MIT), as before |
+
+Looked at and not used: OpenFlights' airline list (its own page says its
+airline data, taken from Wikipedia, "may be subject to" the GNU FDL: not a
+clean licence); ICAO Doc 8585 (not free). Without a name, a designator is
+shown as itself and says so: "NAX (name not in the list)".
+
+### The type families
+
+The "Type" choice groups the type codes into ten families, in this order
+(`PLANE_FAMILIES` in `engine/protocol.py`; each code of `plane_types.txt` in
+exactly one, named in its fourth column):
+
+| id | Words | Codes (examples) |
+|---|---|---|
+| `narrow` | Airliners, narrow-body | A320 family, 737s, 757s, 717, MD-80s, C919, Tu-154 |
+| `wide` | Airliners, wide-body | A300 to A380, 747 to 787, MD-11, DC-10, Il-96, Il-76, An-124, An-225 |
+| `regional` | Regional airliners | CRJs, E-jets, Fokkers, BAe 146, Superjet, ATRs, Dash 8s, Saab, Dornier, Beech 1900 |
+| `business` | Business jets | Citations, Challengers, Globals, Gulfstreams, Falcons, Learjets, Phenoms |
+| `light` | Light aircraft | Cessnas, Pipers, Cirrus, Diamonds, King Airs, PC-12, TBMs, ultralights (ULAC) |
+| `helicopter` | Helicopters | every civil helicopter of the table |
+| `military` | Military | the table's military types, their helicopters included |
+| `gliders` | Gliders and balloons | GLID, BALL, SHIP |
+| `other` | Other types | every code met that is in no family (the engine lists none; the window adds each code it meets) |
+| `none` | Not reported | null: no type code |
+
+`GET /api/state` gains `plane_types = [{"id": "narrow", "label":
+"Airliners, narrow-body", "codes": ["A19N", ...]}, ..., {"id": "other",
+"label": "Other types", "codes": []}, {"id": "none", "label": "Not
+reported", "codes": [null]}]` (`plane_types()`, made once at start), and
+`plane_airlines = {"AAE": "Air Atlanta Europe", ...}` (about 42 KB of JSON):
+the names of `airlines.tsv`; with `--source fake` the names of the made-up
+airlines instead, so that no made-up flight shows under a real airline's
+name; and `plane_airlines_from`, `"wikidata"` or (with `--source fake`)
+`"made-up"`, so the panel says truthfully where the names come from (the
+window says nothing about it for any other value, or none). The second
+level of "Type" is the code itself, one row per code.
+
+### The kind
+
+Worked out by `planefacts.kind_of(cls, category, airline, type_code)` from
+the class code (which already weighs the type table, the size category and
+the military marks), the ADS-B size category and the airline, first rule
+that fits:
+
+| Kind | Words | When |
+|---|---|---|
+| `military` | Military | class 4 (the military flag, the military list, or a military type) |
+| `glider` | Glider, balloon or drone | category B1, B2 or B6, or a type of the family `gliders` |
+| `helicopter` | Helicopter | class 3, or category A7 |
+| `cargo` | Cargo airline | class 1 and the airline is a cargo airline of `airlines.tsv` ("if knowable": only the 48 that Wikidata files so; FedEx and UPS yes, Cargolux not) |
+| `airliner` | Airliner | class 1 |
+| `business` | Business jet | class 5 |
+| `light` | Light aircraft | class 2 (category A1, B4, or a light type) |
+| `other` | Other | anything else with a category (other than A0 and B0, "no information") or a type code |
+| null | Not known | nothing to go by |
+
+### The altitude bands
+
+The window works the band out from position 11, when a report arrives:
+`ground` (0, which the wire uses for "on the ground"; a plane in the air at
+exactly 0 ft counts as on the ground: 2 of 677 in the measurement), `low`
+(below 10,000 ft, below sea level included), `mid` (10,000 to 30,000 ft, both
+ends in), `high` (above 30,000 ft), null (the plane does not say).
+
+### The setting `plane_filter`
+
+One more key of `settings`, default `{}`, saved and remembered as
+`ship_filter` is, with the same shape and the same "only or except" rule
+(the window writes the kind that follows what the user did):
+
+```
+plane_filter = {"airline":  {"only": ["BAW", "EZY", null]},
+                "type":     {"except": ["A320", "B38M", null]},
+                "country":  {"only": ["Ireland"]},
+                "kind":     {"except": ["military"]},
+                "altitude": {"except": ["ground"]}}
+```
+
+Checked in the engine (`plane_filter_problem(value)` in `engine/protocol.py`,
+called from `config.py`): no keys but the five; each an object with exactly
+one key, `only` or `except`, holding a list of at most 1,000 entries
+(`PLANE_FILTER_MOST`: the type table alone has about 400 codes, and unticking
+a family lists all its codes) with no entry twice; `airline` entries null or
+three capital letters; `type` null or 2 to 4 capital letters or digits;
+`country` null or 1 to 80 characters; `kind` null or one of the kinds;
+`altitude` null or one of the bands. The reasons start with `plane_filter`
+and name the choice. A broken `plane_filter` in `settings.json` is ignored at
+start (no filter). Every value is compared exactly as the engine sends it.
+A type code never met that is in no family passes an `except` rule (like a
+flag never seen before); unticking "Other types" lists the codes held then.
+
+### The window
+
+- **The second Filter button.** `button#plane-filter-open` in
+  `#toolbar-left`, straight under the Planes switch, the same compact row as
+  the ships' (`#ship-filter-open` stays straight under the Ships switch);
+  `aria-controls="ship-filter"`; tip "Choose which planes to show: airline,
+  type, country, kind, altitude"; `data-active` and "Filter on" while a plane
+  filter is set; `disabled` while Planes is off (tip "Switch on Planes to
+  filter them"). A press opens the panel on its Planes side, brings the
+  Planes side to the front when the panel is open on Ships, and closes it
+  when it is open on Planes. The ships' button does the same for Ships.
+- **One panel, two sides.** `#ship-filter` keeps its id and every part of
+  it. Under its head, `#filter-sides` (`role="tablist"`): two
+  `button[role="tab"]`, `#filter-side-ships` "Ships" and
+  `#filter-side-planes` "Planes", each with the small dot while its filter is
+  set, `disabled` while its layer is off; Left and Right switch side.
+  `#ship-filter` carries `data-side="ships|planes"`, and its `aria-label`,
+  its head ("Plane filter", "Shows only the planes you tick. The search still
+  finds every plane."), the cross's words ("Close the plane filter") and the
+  list's `aria-label` follow the side in front. The ships' tabs
+  (`#ship-filter-tabs`) show on the Ships side only; the planes' are
+  `#plane-filter-tabs`: five `button[role="tab"][data-choice="airline|type|
+  country|kind|altitude"]`, ids `plane-filter-tab-<choice>`, "Airline",
+  "Type", "Country", "Kind", "Altitude". The find box, All, None, the
+  coverage line, the list, the summary and Clear filter serve the side in
+  front. The panel closes when the layer of the side in front is switched
+  off. Each side remembers its tab while the window is open.
+- **The rows.** Airline: by count, most first, "Private or unknown" (null)
+  last; words "British Airways (BAW)", or "NAX (name not in the list)"; the
+  find box ("Find an airline") finds by those words, so by name or by
+  designator. Country: by count, "Not known" last; find box "Find a
+  country". Kind: every kind always listed, in the order of the table above,
+  then "Not known". Altitude: "On the ground", "Below 10,000 ft", "10,000 to
+  30,000 ft", "Above 30,000 ft", "Altitude not known", always all five. Type:
+  one `li.filter-group` per family that a plane held has (or the setting
+  names), its box mixed when only some of its codes are ticked, and
+  `button.filter-expand` showing one `li.filter-row.filter-sub` per code
+  (`data-value` the JSON of `[code]`) that a plane held has, or that an
+  `only` rule names (a code that only an `except` names is not listed: one
+  untick of a family names every code of it); a code that joins or leaves
+  "Other types" while the list is open (or one that takes another's place,
+  the number of rows staying the same) builds the list again where it stood
+  (AMENDED 4 Dec 2026, review fix: the list is rebuilt whenever the codes of
+  any row change, `treeShapeKey`, not only when a family's number of rows
+  does, so a row never keeps the words and value of a code that has left).
+  A family with nothing to unfold ("Not reported", whose one row would say
+  the same) has no `button.filter-expand`, but a `span.filter-expand-gap`
+  of the same width, so its count stays in line (`canUnfold`).
+- **The coverage line.** On Airline always: "Known for 630 of 779 planes.
+  From the first three letters of the callsign. Names from Wikidata." (with
+  `--source fake`: "Names made up, like the planes."; from
+  `plane_airlines_from`). On
+  Country always: "Known for ... planes. The country that gave the plane its
+  radio address. Never looked up anywhere else." On Type, Kind and Altitude
+  only when some plane has no value.
+- **The line on the map.** `#plane-filter-note` (`role="status"`), with
+  `#plane-filter-note-open` ("Filtered: 97 of 783 planes"; opens the panel on
+  Planes) and `#plane-filter-note-clear` "Clear" (tip "Show every plane
+  again"), shown while Planes is on, a plane filter is set, and the panel is
+  not open on its Planes side. It stands under the ships' line when both
+  show, and `#source-notes` under both; a news alert banner moves both down
+  (`--filter-note-shift`). The ships' line now also shows while the panel is
+  open on its Planes side.
+- **The counters.** `fleet:counts` gains `planesHeld`; `planes` and
+  `planesInView` count only the planes that pass (the Planes switch and the
+  Planes readout show those); while a plane filter is set the Planes
+  readout's word "known" becomes "filtered" and its tip says "97 of 783
+  planes held pass your filter". `hiddenTracked` is the tracked ship or
+  plane while its filter would hide it, and `#details-filtered` then says
+  "Hidden by your plane filter: shown while you track it." for a plane.
+- **The search.** A RESULT gains `plane_facts`: positions 12 to 15 and the
+  altitude (position 11) of a plane's ITEM at the moment of the answer (null
+  for a ship); a plane the plane filter hides gets `data-hidden="true"` and
+  "hidden by your filter", as a ship does.
+- **Keys.** F opens and closes the panel, on the side last shown while its
+  layer is on, else on the other side (Ships off and Planes on: Planes); Esc
+  closes it on either side. The Settings panel's "Open the ship filter" still
+  opens the Ships side.
+- **Bus events** (added to `bus.ts`):
+
+  | Event | Sent by | Meaning |
+  |---|---|---|
+  | `plane-filter:set` | ui (filters) | `PlaneFilter`, already checked (`cleanPlaneFilter`): the plane filter in force; once at the start from `settings.plane_filter`, then on every change. The map side judges every plane once |
+  | `plane-filter:counts` | fleet | `{held, shown, airline, type, country, kind, altitude}`, each a list of `[value, planes]` (null: not known), every plane held counted; sent like `ship-filter:counts` (the map side counts ships and planes while the panel is open) |
+  | `ship-filter:panel` | ui (filters) | gains `side: "ships" | "planes"`: the side in front; sent again when the open panel changes side |
+
+- **The rules without a page** (`src/planefilterlogic.ts`, tested by
+  `src/planefilterlogic.test.ts`): `cleanPlaneFilter`, `compilePlaneFilter`
+  and `passesPlane` (made once per change, `Set`s), `altitudeBand`, the
+  families' tree (`cleanFamilies`, `familyTree`), the airlines' names, the
+  rows and every word above. `writeRule` and the new `treeRows` of
+  `filterlogic.ts` serve both sides. The panel's code (`src/ui/filters.ts`)
+  is one controller with two "sides".
+- **For tests** `window.__maats.fleet` gains `planesFiltered()`: `{held,
+  shown, isShown(id), changeMs}`.
+
+### `--source fake`
+
+The made-up planes carry made-up facts, drawn without disturbing the
+fleet's own draws (`plane_filter_facts`, a generator seeded by the address):
+the airline from the callsign (the airliners' made-up airlines; business
+jets and light aircraft fly under their registration: "Private or
+unknown"); the type code of the plane, none for 3 in 100 (the fixed planes
+always send theirs); the country of the made-up address from the real table
+(many made-up addresses lie in no block: "Not known"); the kind from the
+class, with "Pelican Global" (PLC) the made-up cargo airline. The fixed
+planes: BRL204 (`p:000b01`) BRL, A20N, no country, airliner; QXTBB
+(`p:000b02`) no airline, GLF6, no country, business; the hidden BRL9001 BRL,
+B789, no country, airliner. No made-up plane is military, a helicopter or a
+glider, and none is on the ground at the start.
+
+### Built and tried (4 December 2026)
+
+- Engine and window built in one round, against this contract;
+  `tests/engine/test_plane_filter.py` (new) and
+  `tests/window/planefilters.test.mjs` (new, in `test:window`) check it; the
+  tests that expected a plane ITEM of 12 now expect 16.
+- Tried in headless Edge against the build copy's engine with the real
+  feed (see "What was measured"), and the real window opened once from the
+  build copy in a scratch data folder with the made-up fleet: the Planes
+  side, a tick, the line on the map. Screenshots in the git-ignored
+  `tests/artifacts/planefilters/`.
+- Review fixes (4 December 2026): the Type list rebuilt when its codes
+  change (window test i, unit test of `treeShapeKey`); "Not reported"
+  without "+"; the airline of a plane follows its callsign (world and
+  adsb.fi, above); `plane_airlines_from`; `planefilters.test.mjs` runs in a
+  scratch data folder of its own (`maats-planefilters-*` in the system's
+  temporary folder, the map pack copied in) and never touches
+  `tests/data/settings.json`.
+
+### Who builds what
+
+| Side | Files |
+|---|---|
+| Engine | `engine/protocol.py` (`I_AIRLINE` to `I_PLANE_KIND`, `PLANE_ITEM_LENGTH`, `PLANE_KINDS`, `PLANE_FAMILIES`, `ALTITUDE_BANDS`, `plane_types()`, `plane_filter` in `DEFAULT_SETTINGS`, `plane_filter_problem`), `engine/config.py`, `engine/sources/planefacts.py` (new), `engine/sources/adsbfi.py` (the four facts), `engine/sources/fake.py` (the made-up facts, `fake_airline_names`), `engine/world.py` (both kinds' facts), `engine/search.py` (`plane_facts`), `engine/app.py` (`plane_types`, `plane_airlines`), `engine/data/` (`airlines.tsv` and `icao_addresses.txt` new, `plane_types.txt` a column more), `tools/make_airlines.py` (new); tests `tests/engine/test_plane_filter.py` (new) and the tests that expected a plane ITEM of 12 or the settings without `plane_filter` |
+| Window | `window/index.html` (`#plane-filter-open`, `#filter-sides`, `#plane-filter-tabs`, `#plane-filter-note`), `window/styles.css`, `src/planefilterlogic.ts` and its test (new), `src/filterlogic.ts` (`treeRows`, `writeRule`'s limit), `src/ui/filters.ts` (two sides), `src/store.ts` (a plane's facts and band per slot), `src/fleet.ts`, `src/ui/topstrip.ts`, `src/ui/details.ts`, `src/ui/search.ts` and `src/searchlogic.ts`, `src/ui/camgroups.ts`, `src/bus.ts`, `src/protocol.ts`; tests `tests/window/planefilters.test.mjs` (new), `src/store.test.ts` |
 
 ## Settings panel
 

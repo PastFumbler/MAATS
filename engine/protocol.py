@@ -1,6 +1,8 @@
 """Wire constants shared with the window. Mirror of window/src/protocol.ts:
 change both together. See docs/ARCHITECTURE.md, "Websocket messages"."""
 
+import re
+
 PROTOCOL_VERSION = 1
 
 KIND_SHIP = 0
@@ -9,13 +11,19 @@ KIND_PLANE = 1
 # Positions of the fields inside an ITEM array.
 I_ID, I_KIND, I_LAT, I_LON, I_SPEED, I_COURSE, I_TS = 0, 1, 2, 3, 4, 5, 6
 I_HEADING, I_CLS, I_NAME, I_SIZE, I_ALT = 7, 8, 9, 10, 11   # (alt: planes only, and null if not sent)
-ITEM_LENGTH = 12                # a plane's ITEM
+ITEM_LENGTH = 12                # the twelve fields every ITEM starts with (the four facts follow)
 # A ship's ITEM carries four facts more, for the ship filter (docs/ARCHITECTURE.md,
 # "Ship filters", "The facts"): flag (country name or null), AIS type number
 # (0 = not reported), AIS class ("A", "B" or null), registry (text or null).
 I_FLAG, I_TYPE, I_AIS_CLASS, I_REGISTRY = 12, 13, 14, 15
 SHIP_ITEM_LENGTH = 16
 SHIP_FACTS_EMPTY = (None, 0, None, None)     # positions 12 to 15 when nothing is known
+# A plane's ITEM carries four facts more too, for the plane filter (docs/ARCHITECTURE.md,
+# "Plane filters", "The facts"): airline designator (from the callsign), ICAO type code,
+# country of the radio address, kind (one of PLANE_KINDS); null when not known.
+I_AIRLINE, I_TYPE_CODE, I_COUNTRY, I_PLANE_KIND = 12, 13, 14, 15
+PLANE_ITEM_LENGTH = 16
+PLANE_FACTS_EMPTY = (None, None, None, None)
 
 SHIP_CLASSES = ("Other", "Cargo", "Tanker", "Passenger", "Fishing", "Tug or service",
                 "Pleasure", "High-speed")
@@ -41,6 +49,7 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # news_on: opt-in news sources the user switched on (docs/ARCHITECTURE.md, "News").
 # news_alerts: flash a banner when serious news arrives (docs/ARCHITECTURE.md, "Alerts").
 # ship_filter: which ships the map shows ({} = every ship; see "The setting ship_filter").
+# plane_filter: which planes the map shows ({} = every plane; see "Plane filters").
 # news_topics_off: the news topics the user unticked ([] = all ticked; see "News on the map:
 # what shows when, topics, read pins"). The window filters with it; the engine only keeps it.
 # chart: reserved for sea charts later; nothing reads it today and the panel
@@ -49,7 +58,7 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # lines and Height colours (docs/ARCHITECTURE.md, "Terrain").
 DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_on": [],
-                    "news_alerts": True, "ship_filter": {}, "news_topics_off": [],
+                    "news_alerts": True, "ship_filter": {}, "plane_filter": {}, "news_topics_off": [],
                     "terrain_contours": True, "terrain_tints": True}
 # "terrain" is accepted whatever is installed: the page falls back to "ops"
 # while no terrain map is there.
@@ -132,6 +141,91 @@ def ship_filter_problem(value) -> str | None:
         if len(set(entries)) != len(entries):
             return f"ship_filter.{key} lists an entry twice"
     return None
+
+
+# ------------------------------------------------------------- plane filter
+# docs/ARCHITECTURE.md, "Plane filters". The kinds a plane can be (ITEM position
+# 15) and the type families (the "Type" choice's groups), in the panel's order.
+PLANE_KINDS = ("airliner", "cargo", "business", "light", "helicopter", "military", "glider", "other")
+PLANE_FAMILIES = (
+    ("narrow", "Airliners, narrow-body"),
+    ("wide", "Airliners, wide-body"),
+    ("regional", "Regional airliners"),
+    ("business", "Business jets"),
+    ("light", "Light aircraft"),
+    ("helicopter", "Helicopters"),
+    ("military", "Military"),
+    ("gliders", "Gliders and balloons"),
+    ("other", "Other types"),           # a type code that is not in engine/data/plane_types.txt
+    ("none", "Not reported"),           # no type code at all
+)
+# The altitude bands of the "Altitude" choice: the window works them out from
+# position 11 (0 on the ground; null not known).
+ALTITUDE_BANDS = ("ground", "low", "mid", "high")
+PLANE_FILTER_KEYS = ("airline", "type", "country", "kind", "altitude")
+PLANE_FILTER_MOST = 1000        # entries in one list, at most (the type table alone has about 400 codes)
+_AIRLINE_CODE = re.compile(r"[A-Z]{3}")
+_TYPE_CODE = re.compile(r"[A-Z0-9]{2,4}")
+
+
+def plane_types() -> list[dict]:
+    """The family tree of GET /api/state (`plane_types`): each family with the
+    ICAO type codes of engine/data/plane_types.txt in it, in the table's order.
+    "other" holds no code (the window puts there every code it meets that is in
+    no family); "none" holds null, "type not reported"."""
+    from .sources import planefacts   # here, not above: the sources import this module
+    codes: dict[str, list] = {family: [] for family, _ in PLANE_FAMILIES}
+    for code, family in planefacts.TYPE_FAMILIES.items():
+        codes[family].append(code)
+    codes["none"] = [None]
+    return [{"id": family, "label": words, "codes": codes[family]} for family, words in PLANE_FAMILIES]
+
+
+def _plane_entry_problem(key: str, entry) -> str | None:
+    if key == "airline":
+        if entry is None or (isinstance(entry, str) and _AIRLINE_CODE.fullmatch(entry)):
+            return None
+        return "plane_filter.airline: each entry must be null or three capital letters"
+    if key == "type":
+        if entry is None or (isinstance(entry, str) and _TYPE_CODE.fullmatch(entry)):
+            return None
+        return "plane_filter.type: each entry must be null or a type code of 2 to 4 capital letters or digits"
+    if key == "country":
+        if entry is None or (isinstance(entry, str) and 1 <= len(entry) <= SHIP_FILTER_TEXT_MOST):
+            return None
+        return f"plane_filter.country: each entry must be null or a text of 1 to {SHIP_FILTER_TEXT_MOST} characters"
+    if key == "kind":
+        if entry is None or entry in PLANE_KINDS:
+            return None
+        return f"plane_filter.kind: each entry must be null or one of {', '.join(PLANE_KINDS)}"
+    if entry is None or entry in ALTITUDE_BANDS:
+        return None
+    return f"plane_filter.altitude: each entry must be null or one of {', '.join(ALTITUDE_BANDS)}"
+
+
+def plane_filter_problem(value) -> str | None:
+    """Why a `plane_filter` setting cannot be accepted, or None if it can. Shape:
+    {"airline"|"type"|"country"|"kind"|"altitude": {"only": [...]} or {"except": [...]}}."""
+    if not isinstance(value, dict):
+        return "plane_filter must be an object"
+    for key, choice in value.items():
+        if key not in PLANE_FILTER_KEYS:
+            return f"plane_filter: unknown choice {str(key)[:40]!r} (airline, type, country, kind or altitude)"
+        if not isinstance(choice, dict) or len(choice) != 1 or next(iter(choice)) not in ("only", "except"):
+            return f'plane_filter.{key} must be {{"only": [...]}} or {{"except": [...]}}'
+        entries = next(iter(choice.values()))
+        if not isinstance(entries, list):
+            return f"plane_filter.{key} must hold a list"
+        if len(entries) > PLANE_FILTER_MOST:
+            return f"plane_filter.{key} lists more than {PLANE_FILTER_MOST} entries"
+        for entry in entries:
+            problem = _plane_entry_problem(key, entry)
+            if problem:
+                return problem
+        if len(set(entries)) != len(entries):
+            return f"plane_filter.{key} lists an entry twice"
+    return None
+
 
 def news_topics_problem(value) -> str | None:
     """Why a `news_topics_off` setting cannot be accepted, or None if it can:

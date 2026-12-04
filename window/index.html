@@ -149,6 +149,13 @@
       <span class="tool-label">Planes</span>
       <span class="tool-value">off</span>
     </button>
+    <!-- Which planes to show (ui/filters.ts): opens #ship-filter on its Planes side. Disabled while Planes is off. -->
+    <button type="button" id="plane-filter-open" class="filter-open" data-active="false" aria-expanded="false"
+            aria-controls="ship-filter" data-tip="Choose which planes to show: airline, type, country, kind, altitude"
+            disabled>
+      <svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg>
+      <span id="plane-filter-open-text">Filter</span>
+    </button>
     <button type="button" class="tool" data-layer="cameras" aria-pressed="false"
             aria-keyshortcuts="C" data-tip="Show or hide cameras (they appear when you zoom in)" data-keys="C">
       <svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>
@@ -230,14 +237,29 @@
             id="ship-filter-note-text"></span></button>
     <button type="button" id="ship-filter-note-clear" data-tip="Show every ship again">Clear</button>
   </div>
+  <!-- The same for planes, under the ships' line when both show (ui/filters.ts). -->
+  <div id="plane-filter-note" class="filter-note" role="status" hidden>
+    <button type="button" id="plane-filter-note-open" aria-controls="ship-filter"
+            data-tip="Open the plane filter"><svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg><span
+            id="plane-filter-note-text"></span></button>
+    <button type="button" id="plane-filter-note-clear" data-tip="Show every plane again">Clear</button>
+  </div>
 
-  <!-- Which ships to show (ui/filters.ts): over the map beside the left toolbar. A click on the map
-       does not close it. The rows of the list are built while it is open; every word is plain text. -->
-  <section id="ship-filter" role="dialog" aria-label="Ship filter" data-open="false" data-tip-side="right" hidden>
+  <!-- Which ships or planes to show (ui/filters.ts): over the map beside the left toolbar. Two sides,
+       Ships and Planes (#filter-sides); the parts under the tabs serve the side in front. A click on the
+       map does not close it. The rows of the list are built while it is open; every word is plain text. -->
+  <section id="ship-filter" role="dialog" aria-label="Ship filter" data-open="false" data-side="ships"
+           data-tip-side="right" hidden>
     <header>
       <h2 class="section-label">Ship filter</h2>
       <p>Shows only the ships you tick. The search still finds every ship.</p>
     </header>
+    <div id="filter-sides" role="tablist" aria-label="Filter ships or planes">
+      <button type="button" role="tab" id="filter-side-ships" data-side="ships" data-active="false"
+              aria-selected="true" aria-controls="ship-filter-body">Ships<span class="filter-dot" aria-hidden="true"></span></button>
+      <button type="button" role="tab" id="filter-side-planes" data-side="planes" data-active="false"
+              aria-selected="false" aria-controls="ship-filter-body" tabindex="-1">Planes<span class="filter-dot" aria-hidden="true"></span></button>
+    </div>
     <div id="ship-filter-tabs" role="tablist" aria-label="Filter ships by">
       <button type="button" role="tab" id="ship-filter-tab-flag" data-choice="flag" data-active="false"
               aria-selected="true" aria-controls="ship-filter-body">Flag<span class="filter-dot" aria-hidden="true"></span></button>
@@ -247,6 +269,18 @@
               aria-selected="false" aria-controls="ship-filter-body">Registered in<span class="filter-dot" aria-hidden="true"></span></button>
       <button type="button" role="tab" id="ship-filter-tab-class" data-choice="class" data-active="false"
               aria-selected="false" aria-controls="ship-filter-body">AIS class<span class="filter-dot" aria-hidden="true"></span></button>
+    </div>
+    <div id="plane-filter-tabs" class="filter-tabs" role="tablist" aria-label="Filter planes by" hidden>
+      <button type="button" role="tab" id="plane-filter-tab-airline" data-choice="airline" data-active="false"
+              aria-selected="true" aria-controls="ship-filter-body">Airline<span class="filter-dot" aria-hidden="true"></span></button>
+      <button type="button" role="tab" id="plane-filter-tab-type" data-choice="type" data-active="false"
+              aria-selected="false" aria-controls="ship-filter-body">Type<span class="filter-dot" aria-hidden="true"></span></button>
+      <button type="button" role="tab" id="plane-filter-tab-country" data-choice="country" data-active="false"
+              aria-selected="false" aria-controls="ship-filter-body">Country<span class="filter-dot" aria-hidden="true"></span></button>
+      <button type="button" role="tab" id="plane-filter-tab-kind" data-choice="kind" data-active="false"
+              aria-selected="false" aria-controls="ship-filter-body">Kind<span class="filter-dot" aria-hidden="true"></span></button>
+      <button type="button" role="tab" id="plane-filter-tab-altitude" data-choice="altitude" data-active="false"
+              aria-selected="false" aria-controls="ship-filter-body">Altitude<span class="filter-dot" aria-hidden="true"></span></button>
     </div>
     <div id="ship-filter-body" role="tabpanel" aria-labelledby="ship-filter-tab-flag">
       <div class="filter-tools">

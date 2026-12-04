@@ -1,395 +1,404 @@
-# Aircraft types: ICAO type code, class code, wingspan in metres.
-# (For helicopters the last number is the rotor diameter.)
+# Aircraft types: ICAO type code, class code, wingspan in metres, family.
+# (For helicopters the wingspan is the rotor diameter; "-" when there is none.)
 # Class codes as in engine/protocol.py: 0 other, 1 airliner, 2 light aircraft,
 # 3 helicopter, 4 military, 5 business jet.
+# Families, for the plane filter's "Type" (docs/ARCHITECTURE.md, "Plane
+# filters"; their words in PLANE_FAMILIES of engine/protocol.py): narrow,
+# wide, regional (regional jets and turboprop airliners), business, light,
+# helicopter, military, gliders (gliders, balloons, airships). A type that is
+# missing here is in the filter's "Other types".
 # Hand-written from published manufacturer figures; a type that is missing
 # simply gets its class from the feed's size category and no wingspan.
+# This table is part of Planitir - MAATS and under its licence (MIT).
 
 # --- airliners: Airbus
-A19N 1 35.8
-A20N 1 35.8
-A21N 1 35.8
-A318 1 34.1
-A319 1 35.8
-A320 1 35.8
-A321 1 35.8
-A306 1 44.8
-A30B 1 44.8
-A310 1 43.9
-A332 1 60.3
-A333 1 60.3
-A338 1 64.0
-A339 1 64.0
-A342 1 60.3
-A343 1 60.3
-A345 1 63.5
-A346 1 63.5
-A359 1 64.8
-A35K 1 64.8
-A388 1 79.8
-BCS1 1 35.1
-BCS3 1 35.1
+A19N 1 35.8 narrow
+A20N 1 35.8 narrow
+A21N 1 35.8 narrow
+A318 1 34.1 narrow
+A319 1 35.8 narrow
+A320 1 35.8 narrow
+A321 1 35.8 narrow
+A306 1 44.8 wide
+A30B 1 44.8 wide
+A310 1 43.9 wide
+A332 1 60.3 wide
+A333 1 60.3 wide
+A338 1 64.0 wide
+A339 1 64.0 wide
+A342 1 60.3 wide
+A343 1 60.3 wide
+A345 1 63.5 wide
+A346 1 63.5 wide
+A359 1 64.8 wide
+A35K 1 64.8 wide
+A388 1 79.8 wide
+BCS1 1 35.1 narrow
+BCS3 1 35.1 narrow
 # --- airliners: Boeing and McDonnell Douglas
-B37M 1 35.9
-B38M 1 35.9
-B39M 1 35.9
-B3XM 1 35.9
-B712 1 28.4
-B722 1 32.9
-B732 1 28.4
-B733 1 28.9
-B734 1 28.9
-B735 1 28.9
-B736 1 34.3
-B737 1 35.8
-B738 1 35.8
-B739 1 35.8
-B741 1 59.6
-B742 1 59.6
-B744 1 64.4
-B748 1 68.4
-B74S 1 59.6
-B752 1 38.1
-B753 1 38.1
-B762 1 47.6
-B763 1 47.6
-B764 1 51.9
-B772 1 60.9
-B77L 1 64.8
-B773 1 60.9
-B77W 1 64.8
-B778 1 71.8
-B779 1 71.8
-B788 1 60.1
-B789 1 60.1
-B78X 1 60.1
-MD11 1 51.7
-MD82 1 32.9
-MD83 1 32.9
-MD88 1 32.9
-MD90 1 32.9
-DC10 1 50.4
+B37M 1 35.9 narrow
+B38M 1 35.9 narrow
+B39M 1 35.9 narrow
+B3XM 1 35.9 narrow
+B712 1 28.4 narrow
+B722 1 32.9 narrow
+B732 1 28.4 narrow
+B733 1 28.9 narrow
+B734 1 28.9 narrow
+B735 1 28.9 narrow
+B736 1 34.3 narrow
+B737 1 35.8 narrow
+B738 1 35.8 narrow
+B739 1 35.8 narrow
+B741 1 59.6 wide
+B742 1 59.6 wide
+B744 1 64.4 wide
+B748 1 68.4 wide
+B74S 1 59.6 wide
+B752 1 38.1 narrow
+B753 1 38.1 narrow
+B762 1 47.6 wide
+B763 1 47.6 wide
+B764 1 51.9 wide
+B772 1 60.9 wide
+B77L 1 64.8 wide
+B773 1 60.9 wide
+B77W 1 64.8 wide
+B778 1 71.8 wide
+B779 1 71.8 wide
+B788 1 60.1 wide
+B789 1 60.1 wide
+B78X 1 60.1 wide
+MD11 1 51.7 wide
+MD82 1 32.9 narrow
+MD83 1 32.9 narrow
+MD88 1 32.9 narrow
+MD90 1 32.9 narrow
+DC10 1 50.4 wide
 # --- airliners: regional jets
-CRJ1 1 21.2
-CRJ2 1 21.2
-CRJ7 1 23.2
-CRJ9 1 24.9
-CRJX 1 26.2
-E135 1 20.0
-E145 1 20.0
-E45X 1 21.0
-E170 1 26.0
-E75L 1 28.7
-E75S 1 26.0
-E190 1 28.7
-E195 1 28.7
-E290 1 33.7
-E295 1 35.1
-F70 1 28.1
-F100 1 28.1
-B461 1 26.3
-B462 1 26.3
-B463 1 26.3
-RJ85 1 26.3
-RJ1H 1 26.3
-SU95 1 27.8
-C919 1 35.8
-AJ27 1 27.3
+CRJ1 1 21.2 regional
+CRJ2 1 21.2 regional
+CRJ7 1 23.2 regional
+CRJ9 1 24.9 regional
+CRJX 1 26.2 regional
+E135 1 20.0 regional
+E145 1 20.0 regional
+E45X 1 21.0 regional
+E170 1 26.0 regional
+E75L 1 28.7 regional
+E75S 1 26.0 regional
+E190 1 28.7 regional
+E195 1 28.7 regional
+E290 1 33.7 regional
+E295 1 35.1 regional
+F70 1 28.1 regional
+F100 1 28.1 regional
+B461 1 26.3 regional
+B462 1 26.3 regional
+B463 1 26.3 regional
+RJ85 1 26.3 regional
+RJ1H 1 26.3 regional
+SU95 1 27.8 regional
+C919 1 35.8 narrow
+AJ27 1 27.3 regional
 # --- airliners: turboprops
-AT43 1 24.6
-AT45 1 24.6
-AT46 1 24.6
-AT72 1 27.1
-AT73 1 27.1
-AT75 1 27.1
-AT76 1 27.1
-DH8A 1 25.9
-DH8B 1 25.9
-DH8C 1 27.4
-DH8D 1 28.4
-SF34 1 21.4
-SB20 1 24.8
-F50 1 29.0
-F27 1 29.0
-E120 1 19.8
-JS41 1 18.3
-JS32 1 15.9
-D328 1 21.0
-J328 1 21.0
-B190 1 17.6
-SW4 1 17.4
-DHC6 1 19.8
-DHC7 1 28.4
-L410 1 20.0
-AN24 1 29.2
-AN26 1 29.2
-A140 1 24.5
-IL18 1 37.4
-IL62 1 43.2
-IL76 1 50.5
-IL96 1 60.1
-T154 1 37.6
-T204 1 41.8
-A124 1 73.3
-A225 1 88.4
-D228 1 17.0
-A148 1 28.9
-C208 2 15.9
+AT43 1 24.6 regional
+AT45 1 24.6 regional
+AT46 1 24.6 regional
+AT72 1 27.1 regional
+AT73 1 27.1 regional
+AT75 1 27.1 regional
+AT76 1 27.1 regional
+DH8A 1 25.9 regional
+DH8B 1 25.9 regional
+DH8C 1 27.4 regional
+DH8D 1 28.4 regional
+SF34 1 21.4 regional
+SB20 1 24.8 regional
+F50 1 29.0 regional
+F27 1 29.0 regional
+E120 1 19.8 regional
+JS41 1 18.3 regional
+JS32 1 15.9 regional
+D328 1 21.0 regional
+J328 1 21.0 regional
+B190 1 17.6 regional
+SW4 1 17.4 regional
+DHC6 1 19.8 regional
+DHC7 1 28.4 regional
+L410 1 20.0 regional
+AN24 1 29.2 regional
+AN26 1 29.2 regional
+A140 1 24.5 regional
+IL18 1 37.4 regional
+IL62 1 43.2 narrow
+IL76 1 50.5 wide
+IL96 1 60.1 wide
+T154 1 37.6 narrow
+T204 1 41.8 narrow
+A124 1 73.3 wide
+A225 1 88.4 wide
+D228 1 17.0 regional
+A148 1 28.9 regional
+C208 2 15.9 light
 
 # --- business jets
-C25A 5 15.1
-C25B 5 16.3
-C25C 5 15.5
-C25M 5 14.4
-C500 5 14.3
-C501 5 14.3
-C510 5 13.2
-C525 5 14.3
-C550 5 15.8
-C55B 5 15.8
-C560 5 16.0
-C56X 5 17.2
-C650 5 16.3
-C680 5 19.2
-C68A 5 22.1
-C700 5 21.0
-C750 5 19.4
-CL30 5 19.5
-CL35 5 21.0
-CL60 5 19.6
-GL5T 5 28.7
-GL7T 5 31.7
-GLEX 5 28.7
-GA5C 5 26.3
-GA6C 5 28.5
-GA7C 5 31.4
-GA8C 5 31.4
-GLF2 5 21.0
-GLF3 5 23.7
-GLF4 5 23.7
-GLF5 5 28.5
-GLF6 5 30.4
-G150 5 16.9
-G280 5 19.2
-ASTR 5 16.6
-GALX 5 17.7
-E35L 5 21.2
-E50P 5 12.3
-E545 5 20.3
-E550 5 20.3
-E55P 5 15.9
-F2TH 5 19.3
-F900 5 19.3
-FA10 5 13.1
-FA20 5 16.3
-FA50 5 18.9
-FA6X 5 26.2
-FA7X 5 26.2
-FA8X 5 26.3
-H25A 5 14.3
-H25B 5 15.7
-H25C 5 15.7
-HA4T 5 18.8
-HDJT 5 12.1
-LJ31 5 13.4
-LJ35 5 12.0
-LJ40 5 14.6
-LJ45 5 14.6
-LJ55 5 13.3
-LJ60 5 13.3
-LJ75 5 15.5
-BE40 5 13.3
-PRM1 5 13.6
-PC24 5 17.0
-SF50 5 11.8
-EA50 5 11.4
-MU30 5 13.3
-WW24 5 13.7
+C25A 5 15.1 business
+C25B 5 16.3 business
+C25C 5 15.5 business
+C25M 5 14.4 business
+C500 5 14.3 business
+C501 5 14.3 business
+C510 5 13.2 business
+C525 5 14.3 business
+C550 5 15.8 business
+C55B 5 15.8 business
+C560 5 16.0 business
+C56X 5 17.2 business
+C650 5 16.3 business
+C680 5 19.2 business
+C68A 5 22.1 business
+C700 5 21.0 business
+C750 5 19.4 business
+CL30 5 19.5 business
+CL35 5 21.0 business
+CL60 5 19.6 business
+GL5T 5 28.7 business
+GL7T 5 31.7 business
+GLEX 5 28.7 business
+GA5C 5 26.3 business
+GA6C 5 28.5 business
+GA7C 5 31.4 business
+GA8C 5 31.4 business
+GLF2 5 21.0 business
+GLF3 5 23.7 business
+GLF4 5 23.7 business
+GLF5 5 28.5 business
+GLF6 5 30.4 business
+G150 5 16.9 business
+G280 5 19.2 business
+ASTR 5 16.6 business
+GALX 5 17.7 business
+E35L 5 21.2 business
+E50P 5 12.3 business
+E545 5 20.3 business
+E550 5 20.3 business
+E55P 5 15.9 business
+F2TH 5 19.3 business
+F900 5 19.3 business
+FA10 5 13.1 business
+FA20 5 16.3 business
+FA50 5 18.9 business
+FA6X 5 26.2 business
+FA7X 5 26.2 business
+FA8X 5 26.3 business
+H25A 5 14.3 business
+H25B 5 15.7 business
+H25C 5 15.7 business
+HA4T 5 18.8 business
+HDJT 5 12.1 business
+LJ31 5 13.4 business
+LJ35 5 12.0 business
+LJ40 5 14.6 business
+LJ45 5 14.6 business
+LJ55 5 13.3 business
+LJ60 5 13.3 business
+LJ75 5 15.5 business
+BE40 5 13.3 business
+PRM1 5 13.6 business
+PC24 5 17.0 business
+SF50 5 11.8 business
+EA50 5 11.4 business
+MU30 5 13.3 business
+WW24 5 13.7 business
 
 # --- light aircraft
-AA5 2 9.6
-AC11 2 10.0
-BE20 2 16.6
-B350 2 17.7
-BE9L 2 15.3
-BE23 2 10.0
-BE33 2 10.2
-BE35 2 10.2
-BE36 2 10.2
-BE55 2 11.5
-BE58 2 11.5
-BE76 2 11.6
-C150 2 10.2
-C152 2 10.2
-C170 2 11.0
-C172 2 11.0
-C177 2 10.8
-C180 2 10.9
-C182 2 11.0
-C185 2 10.9
-C206 2 11.0
-C210 2 11.2
-C310 2 11.3
-C337 2 11.6
-C340 2 11.6
-C402 2 13.5
-C414 2 13.5
-C421 2 12.5
-C425 2 13.5
-C441 2 15.0
-C82R 2 11.0
-COL3 2 11.0
-COL4 2 11.0
-DA40 2 11.9
-DA42 2 13.4
-DA62 2 14.6
-DR40 2 8.7
-DV20 2 10.9
-EV97 2 8.1
-G115 2 10.0
-M20P 2 11.0
-M20T 2 11.0
-P06T 2 11.4
-P28A 2 9.1
-P28B 2 10.0
-P28R 2 10.8
-P28T 2 10.8
-P32R 2 11.0
-P46T 2 13.1
-PA18 2 10.7
-PA24 2 11.0
-PA27 2 11.3
-PA28 2 9.1
-PA31 2 12.4
-PA32 2 11.0
-PA34 2 11.9
-PA44 2 11.8
-PA46 2 13.1
-PAY2 2 13.0
-PC6T 2 15.9
-PC12 2 16.3
-PC21 2 9.1
-RV7 2 7.6
-RV8 2 7.3
-RV10 2 9.7
-S22T 2 11.7
-SR20 2 11.7
-SR22 2 11.7
-SIRA 2 8.7
-TBM7 2 12.7
-TBM8 2 12.7
-TBM9 2 12.8
-TB20 2 9.9
-TOBA 2 9.9
-KODI 2 13.7
-P180 2 14.0
-GLID 2 15.0
-ULAC 2 9.0
+AA5 2 9.6 light
+AC11 2 10.0 light
+BE20 2 16.6 light
+B350 2 17.7 light
+BE9L 2 15.3 light
+BE23 2 10.0 light
+BE33 2 10.2 light
+BE35 2 10.2 light
+BE36 2 10.2 light
+BE55 2 11.5 light
+BE58 2 11.5 light
+BE76 2 11.6 light
+C150 2 10.2 light
+C152 2 10.2 light
+C170 2 11.0 light
+C172 2 11.0 light
+C177 2 10.8 light
+C180 2 10.9 light
+C182 2 11.0 light
+C185 2 10.9 light
+C206 2 11.0 light
+C210 2 11.2 light
+C310 2 11.3 light
+C337 2 11.6 light
+C340 2 11.6 light
+C402 2 13.5 light
+C414 2 13.5 light
+C421 2 12.5 light
+C425 2 13.5 light
+C441 2 15.0 light
+C82R 2 11.0 light
+COL3 2 11.0 light
+COL4 2 11.0 light
+DA40 2 11.9 light
+DA42 2 13.4 light
+DA62 2 14.6 light
+DR40 2 8.7 light
+DV20 2 10.9 light
+EV97 2 8.1 light
+G115 2 10.0 light
+M20P 2 11.0 light
+M20T 2 11.0 light
+P06T 2 11.4 light
+P28A 2 9.1 light
+P28B 2 10.0 light
+P28R 2 10.8 light
+P28T 2 10.8 light
+P32R 2 11.0 light
+P46T 2 13.1 light
+PA18 2 10.7 light
+PA24 2 11.0 light
+PA27 2 11.3 light
+PA28 2 9.1 light
+PA31 2 12.4 light
+PA32 2 11.0 light
+PA34 2 11.9 light
+PA44 2 11.8 light
+PA46 2 13.1 light
+PAY2 2 13.0 light
+PC6T 2 15.9 light
+PC12 2 16.3 light
+PC21 2 9.1 light
+RV7 2 7.6 light
+RV8 2 7.3 light
+RV10 2 9.7 light
+S22T 2 11.7 light
+SR20 2 11.7 light
+SR22 2 11.7 light
+SIRA 2 8.7 light
+TBM7 2 12.7 light
+TBM8 2 12.7 light
+TBM9 2 12.8 light
+TB20 2 9.9 light
+TOBA 2 9.9 light
+KODI 2 13.7 light
+P180 2 14.0 light
+GLID 2 15.0 gliders
+ULAC 2 9.0 light
+# ICAO's codes for a balloon and an airship: no class of their own, no wingspan.
+BALL 0 - gliders
+SHIP 0 - gliders
 
 # --- helicopters (rotor diameter)
-A109 3 11.0
-A119 3 10.8
-A139 3 13.8
-A169 3 12.1
-A189 3 14.6
-AS32 3 15.6
-AS50 3 10.7
-AS55 3 10.7
-AS65 3 11.9
-B06 3 10.2
-B212 3 14.6
-B407 3 10.7
-B412 3 14.0
-B429 3 11.0
-B505 3 11.3
-EC20 3 10.2
-EC25 3 16.2
-EC30 3 10.7
-EC35 3 10.2
-EC45 3 11.0
-EC55 3 12.6
-EC75 3 14.8
-G2CA 3 7.2
-H500 3 8.1
-MD52 3 8.3
-MD60 3 8.4
-R22 3 7.7
-R44 3 10.1
-R66 3 10.1
-S61 3 18.9
-S76 3 13.4
-S92 3 17.2
-BK17 3 11.0
-EXPL 3 10.3
-MI8 3 21.3
-KA32 3 15.9
+A109 3 11.0 helicopter
+A119 3 10.8 helicopter
+A139 3 13.8 helicopter
+A169 3 12.1 helicopter
+A189 3 14.6 helicopter
+AS32 3 15.6 helicopter
+AS50 3 10.7 helicopter
+AS55 3 10.7 helicopter
+AS65 3 11.9 helicopter
+B06 3 10.2 helicopter
+B212 3 14.6 helicopter
+B407 3 10.7 helicopter
+B412 3 14.0 helicopter
+B429 3 11.0 helicopter
+B505 3 11.3 helicopter
+EC20 3 10.2 helicopter
+EC25 3 16.2 helicopter
+EC30 3 10.7 helicopter
+EC35 3 10.2 helicopter
+EC45 3 11.0 helicopter
+EC55 3 12.6 helicopter
+EC75 3 14.8 helicopter
+G2CA 3 7.2 helicopter
+H500 3 8.1 helicopter
+MD52 3 8.3 helicopter
+MD60 3 8.4 helicopter
+R22 3 7.7 helicopter
+R44 3 10.1 helicopter
+R66 3 10.1 helicopter
+S61 3 18.9 helicopter
+S76 3 13.4 helicopter
+S92 3 17.2 helicopter
+BK17 3 11.0 helicopter
+EXPL 3 10.3 helicopter
+MI8 3 21.3 helicopter
+KA32 3 15.9 helicopter
 # military helicopters
-H47 4 18.3
-H53 4 22.0
-H53S 4 24.1
-H60 4 16.4
-H64 4 14.6
-UH1 4 14.6
-UH1Y 4 14.9
-LYNX 4 12.8
-NH90 4 16.3
-EH10 4 18.6
-TIGR 4 13.0
-V22 4 14.0
+H47 4 18.3 military
+H53 4 22.0 military
+H53S 4 24.1 military
+H60 4 16.4 military
+H64 4 14.6 military
+UH1 4 14.6 military
+UH1Y 4 14.9 military
+LYNX 4 12.8 military
+NH90 4 16.3 military
+EH10 4 18.6 military
+TIGR 4 13.0 military
+V22 4 14.0 military
 
 # --- military aeroplanes
-A400 4 42.4
-C130 4 40.4
-C30J 4 40.4
-C17 4 51.8
-C5M 4 67.9
-C2 4 24.6
-C27J 4 28.7
-C295 4 25.8
-CN35 4 25.8
-C160 4 40.0
-K35R 4 39.9
-K35E 4 39.9
-KC10 4 50.4
-KC46 4 47.6
-KC2 4 60.3
-E3TF 4 44.4
-E3CF 4 44.4
-E6 4 45.2
-E737 4 35.8
-E2 4 24.6
-P3 4 30.4
-P8 4 37.6
-R135 4 39.9
-B52 4 56.4
-B1 4 41.7
-B2 4 52.4
-U2 4 31.4
-Q4 4 39.9
-Q9 4 20.0
-F5 4 8.1
-F15 4 13.1
-F16 4 9.9
-F18 4 12.3
-F18H 4 12.3
-F18S 4 13.6
-F22 4 13.6
-F35 4 10.7
-A10 4 17.5
-EUFI 4 11.0
-RFAL 4 10.9
-TOR 4 13.9
-GRIF 4 8.4
-SB39 4 8.4
-M2KC 4 9.1
-HAWK 4 9.4
-T38 4 7.7
-T6 4 10.2
-TEX2 4 10.2
-PC9 4 10.1
-PC7 4 10.4
-L39 4 9.5
-M346 4 9.7
-AN12 4 38.0
-AN72 4 31.9
-C135 4 39.9
+A400 4 42.4 military
+C130 4 40.4 military
+C30J 4 40.4 military
+C17 4 51.8 military
+C5M 4 67.9 military
+C2 4 24.6 military
+C27J 4 28.7 military
+C295 4 25.8 military
+CN35 4 25.8 military
+C160 4 40.0 military
+K35R 4 39.9 military
+K35E 4 39.9 military
+KC10 4 50.4 military
+KC46 4 47.6 military
+KC2 4 60.3 military
+E3TF 4 44.4 military
+E3CF 4 44.4 military
+E6 4 45.2 military
+E737 4 35.8 military
+E2 4 24.6 military
+P3 4 30.4 military
+P8 4 37.6 military
+R135 4 39.9 military
+B52 4 56.4 military
+B1 4 41.7 military
+B2 4 52.4 military
+U2 4 31.4 military
+Q4 4 39.9 military
+Q9 4 20.0 military
+F5 4 8.1 military
+F15 4 13.1 military
+F16 4 9.9 military
+F18 4 12.3 military
+F18H 4 12.3 military
+F18S 4 13.6 military
+F22 4 13.6 military
+F35 4 10.7 military
+A10 4 17.5 military
+EUFI 4 11.0 military
+RFAL 4 10.9 military
+TOR 4 13.9 military
+GRIF 4 8.4 military
+SB39 4 8.4 military
+M2KC 4 9.1 military
+HAWK 4 9.4 military
+T38 4 7.7 military
+T6 4 10.2 military
+TEX2 4 10.2 military
+PC9 4 10.1 military
+PC7 4 10.4 military
+L39 4 9.5 military
+M346 4 9.7 military
+AN12 4 38.0 military
+AN72 4 31.9 military
+C135 4 39.9 military

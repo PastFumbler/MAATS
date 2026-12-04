@@ -190,11 +190,13 @@ async def test_the_setting_is_remembered_and_a_broken_one_means_no_filter(start,
 
 # ------------------------------------------------------------ the world's rules
 
-def test_a_ship_item_of_12_is_filled_out_and_a_planes_is_not():
+def test_a_ship_item_of_12_is_filled_out_and_a_planes_with_its_own_facts():
     world = World()
     world.update("a", [ship(facts=None), ["p:000b01", 1, 1.0, 2.0, 400.0, 90.0, 100.0, 90.0, 1, "P", 30, 9000]])
     assert world.items["s:230000001"][ITEM_LENGTH:] == [None, 0, None, None]
-    assert len(world.items["s:230000001"]) == SHIP_ITEM_LENGTH and len(world.items["p:000b01"]) == ITEM_LENGTH
+    # (Since "Plane filters" a plane's ITEM has four facts of its own, each null when not known.)
+    assert world.items["p:000b01"][ITEM_LENGTH:] == [None, None, None, None]
+    assert len(world.items["s:230000001"]) == SHIP_ITEM_LENGTH == len(world.items["p:000b01"])
 
 
 def test_a_fact_known_is_kept_when_a_later_report_lacks_it():
@@ -228,10 +230,11 @@ def test_a_dropped_report_still_gives_the_facts_the_held_ship_lacks():
     # Nothing new in a dropped report: nothing sent; a fact known is never replaced by one.
     world.update("openwaters", [ship(ts=106.0, lat=1.6, facts=("Norway", 80, "B", "Malta"))])
     assert world.drain() == ([], []) and world.items["s:230000001"][12:] == ["Finland", 70, "A", "Finland"]
-    # An older report of a plane changes nothing.
+    # An older report of a plane that knows nothing more changes nothing.
     world.update("x", [["p:1", 1, 1.0, 2.0, 400.0, 90.0, 100.0, 90.0, 1, "P", 30, 9000]])
+    world.drain()
     world.update("x", [["p:1", 1, 1.0, 2.0, 400.0, 90.0, 90.0, 90.0, 1, "P", 30, 9000]])
-    assert len(world.items["p:1"]) == 12
+    assert world.items["p:1"][12:] == [None, None, None, None] and world.drain() == ([], [])
 
 
 # --------------------------------------------------------------- the sources

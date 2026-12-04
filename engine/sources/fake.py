@@ -30,6 +30,7 @@ from dataclasses import dataclass
 
 from ..protocol import KIND_PLANE, KIND_SHIP, PLANE_CLASSES
 from ..world import World
+from . import planefacts
 from .base import Source
 
 SHIP_COUNT = 3000       # in all, the fixed ships included
@@ -711,6 +712,29 @@ _AIRLINES = [("BRL", "Borealis Air"), ("MDN", "Meridian Airways"), ("AUP", "Auro
              ("ZPH", "Zephyr Air"), ("NVA", "Nova Atlantic"), ("PLC", "Pelican Global")]
 _REGISTRATIONS = ["G-XXXX", "D-AXXX", "N###XX", "F-GXXX", "PH-XXX", "VH-XXX", "C-GXXX",
                   "JA###X", "B-####", "A6-XXX", "9V-XXX", "OH-XXX"]
+# The plane filter (docs/ARCHITECTURE.md, "Plane filters", "--source fake"): the
+# made-up airline that flies cargo, and how many made-up planes send no type code.
+_CARGO_AIRLINES = frozenset(("PLC",))
+NO_TYPE_CODE_SHARE = 0.03
+
+
+def fake_airline_names() -> dict[str, str]:
+    """The airlines' names GET /api/state gives with --source fake: the made-up ones."""
+    return dict(_AIRLINES)
+
+
+def plane_filter_facts(address: str, cls: int, callsign: str, code: str, fixed: bool = False) -> tuple:
+    """A made-up plane's facts for the plane filter: airline (from its callsign),
+    type code (none for 3 in 100, drawn from a generator of its own seeded by
+    the address, so the fleet's own draws stay as they were; the fixed planes
+    always send theirs), the country of its made-up address (the real table:
+    many made-up addresses lie in no country's block) and its kind."""
+    airline = planefacts.airline_of(callsign)
+    if not fixed and random.Random(f"plane-filter:{address}").random() < NO_TYPE_CODE_SHARE:
+        code = None
+    category = {1: "A3", 2: "A1", 5: "A2"}.get(cls, "")
+    return (airline, code, planefacts.country_of(address),
+            planefacts.kind_of(cls, category, airline, code, _CARGO_AIRLINES))
 
 # The fixed planes, and the one that is there only once the search has looked
 # it up: address, callsign, registration, class, type code, type, wingspan,
@@ -791,10 +815,12 @@ class PlaneFleet(Fleet):
             "wind": rng.uniform(-45, 45),   # along-track wind, knots
             "drift": rng.uniform(-4, 4),    # degrees the nose points off the track
         }
-        return Craft(id=self.new_id(lambda: f"{rng.randrange(16 ** 6):06x}"), cls=cls,
-                     name=callsign, size=span, role=role, interval=(5, 15), facts=facts,
-                     track=track, cruise=cruise,
-                     dist=0.0 if fresh else rng.uniform(0, track.length))
+        craft = Craft(id=self.new_id(lambda: f"{rng.randrange(16 ** 6):06x}"), cls=cls,
+                      name=callsign, size=span, role=role, interval=(5, 15), facts=facts,
+                      track=track, cruise=cruise,
+                      dist=0.0 if fresh else rng.uniform(0, track.length))
+        facts["filter"] = plane_filter_facts(craft.id[len(self.prefix):], cls, callsign, code)
+        return craft
 
     def reserved(self, candidate: str) -> bool:
         return candidate.startswith("p:000b")       # 000b00 to 000bff: the fixed planes'
@@ -810,6 +836,7 @@ class PlaneFleet(Fleet):
             "callsign": callsign, "registration": registration, "type": f"{model} ({code})",
             "operator": operator, "origin": "Test flight (made-up)", "destination": "Holding over the test area",
             "squawk": "1200" if cls == 5 else "2000", "wind": 0.0, "drift": 0.0,
+            "filter": plane_filter_facts(address, cls, callsign, code, fixed=True),
         }
         return Craft(id=f"{self.prefix}{address}", cls=cls, name=callsign, size=span, role=role,
                      interval=(5, 15), facts=facts, track=Track(ring + ring[:1]), loops=True,
@@ -840,6 +867,10 @@ class PlaneFleet(Fleet):
         craft.speed = slowest + (cruise_kn - slowest) * level
         steep = 700 if craft.cls == 2 else 1800
         craft.vertical_rate = 0 if level == 1 else steep if craft.dist < remaining else -steep
+
+    def _item(self, craft: Craft) -> list:
+        """The 16-field plane ITEM: the made-up facts of the plane filter at the end."""
+        return super()._item(craft) + list(craft.facts["filter"])
 
     def fields(self, craft: Craft) -> list[tuple[str, str]]:
         facts = craft.facts

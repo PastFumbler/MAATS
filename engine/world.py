@@ -8,13 +8,21 @@ are no locks.
 import time
 from array import array
 
-from .protocol import (I_CLS, I_FLAG, I_ID, I_KIND, I_LAT, I_LON, I_NAME, I_REGISTRY, I_SIZE,
-                       I_TS, ITEM_LENGTH, KIND_SHIP, SHIP_FACTS_EMPTY, SHIP_ITEM_LENGTH)
+from .protocol import (I_AIRLINE, I_CLS, I_FLAG, I_ID, I_KIND, I_LAT, I_LON, I_NAME, I_REGISTRY, I_SIZE,
+                       I_TS, ITEM_LENGTH, KIND_PLANE, KIND_SHIP, PLANE_FACTS_EMPTY, SHIP_FACTS_EMPTY,
+                       SHIP_ITEM_LENGTH)
 
-# The positions of a ship's four facts for the ship filter (docs/ARCHITECTURE.md,
-# "Ship filters", "The facts"), and the value of each that means "not known".
+# The positions of the four facts of a ship (for the ship filter; docs/ARCHITECTURE.md,
+# "Ship filters", "The facts") and of a plane (the plane filter; "Plane filters"):
+# the same positions 12 to 15, and for each kind the value of each that means "not known".
 _FACTS = tuple(range(I_FLAG, I_REGISTRY + 1))
-_UNKNOWN = dict(zip(_FACTS, SHIP_FACTS_EMPTY))
+_FACTS_EMPTY = {KIND_SHIP: SHIP_FACTS_EMPTY, KIND_PLANE: PLANE_FACTS_EMPTY}
+_UNKNOWN = {kind: dict(zip(_FACTS, empty)) for kind, empty in _FACTS_EMPTY.items()}
+# The facts kept from the held ITEM when a report lacks them. Not a plane's airline: an
+# empty one may mean a callsign that names no airline ("Private or unknown"), and only
+# the source can tell that from a report with no callsign at all (adsbfi keeps it then).
+_KEPT = {KIND_SHIP: _FACTS, KIND_PLANE: tuple(position for position in _FACTS if position != I_AIRLINE)}
+FACTS_ITEM_LENGTH = SHIP_ITEM_LENGTH     # a ship's or a plane's ITEM with its four facts
 
 # A trail is what is drawn behind a followed object, nothing more: it is thinned
 # and capped so thousands of objects cost a few megabytes, not hundreds.
@@ -51,17 +59,20 @@ class World:
         a later report does not give one.
 
         A ship's ITEM has four facts more (flag, type number, AIS class,
-        registry; "Ship filters"): one of 12 positions is filled out with
-        "not known"; a fact already known is kept when a later report does
-        not give it; and a dropped report still gives the held ship each fact
-        it lacks, which sends the held ship again, unmoved and with no new
-        trail point (so a ship Digitraffic has gets its class from Open Waters).
+        registry; "Ship filters"), and so has a plane's (airline, type code,
+        country, kind; "Plane filters"): one of 12 positions is filled out
+        with "not known"; a fact already known is kept when a later report
+        does not give it (but not a plane's airline, which follows its
+        callsign: the source keeps it while no callsign is sent); and a dropped report still gives the held object
+        each fact it lacks, which sends the held object again, unmoved and
+        with no new trail point (so a ship Digitraffic has gets its class
+        from Open Waters).
         """
         now = time.time()
         for item in items:
             object_id = item[I_ID]
-            if item[I_KIND] == KIND_SHIP and len(item) == ITEM_LENGTH:
-                item.extend(SHIP_FACTS_EMPTY)
+            if len(item) == ITEM_LENGTH and item[I_KIND] in _FACTS_EMPTY:
+                item.extend(_FACTS_EMPTY[item[I_KIND]])
             # The window carries a position forward by the engine's clock: a
             # report stamped ahead of it would stand still until the clock caught up.
             if item[I_TS] > now:
@@ -80,9 +91,11 @@ class World:
                     item[I_SIZE] = held[I_SIZE]
                 if item[I_CLS] == 0:
                     item[I_CLS] = held[I_CLS]
-                if len(item) == SHIP_ITEM_LENGTH and len(held) == SHIP_ITEM_LENGTH:
-                    for position in _FACTS:
-                        if item[position] == _UNKNOWN[position]:
+                if (len(item) == FACTS_ITEM_LENGTH and len(held) == FACTS_ITEM_LENGTH
+                        and held[I_KIND] == item[I_KIND]):
+                    unknown = _UNKNOWN[item[I_KIND]]
+                    for position in _KEPT[item[I_KIND]]:
+                        if item[position] == unknown[position]:
                             item[position] = held[position]
             if previous != source_id:
                 if previous is not None:
@@ -98,12 +111,14 @@ class World:
             self.version += 1
 
     def _lend_facts(self, object_id: str, held: list, dropped: list) -> None:
-        """A report too old to move the ship may still know a fact the held
-        ITEM lacks: give it, and send the held ITEM again."""
-        if len(held) != SHIP_ITEM_LENGTH or len(dropped) != SHIP_ITEM_LENGTH:
+        """A report too old to move the ship (or plane) may still know a fact
+        the held ITEM lacks: give it, and send the held ITEM again."""
+        if (len(held) != FACTS_ITEM_LENGTH or len(dropped) != FACTS_ITEM_LENGTH
+                or held[I_KIND] != dropped[I_KIND] or held[I_KIND] not in _UNKNOWN):
             return
-        lent = [position for position in _FACTS
-                if held[position] == _UNKNOWN[position] and dropped[position] != _UNKNOWN[position]]
+        unknown = _UNKNOWN[held[I_KIND]]
+        lent = [position for position in _KEPT[held[I_KIND]]
+                if held[position] == unknown[position] and dropped[position] != unknown[position]]
         if not lent:
             return
         # A new list: one already handed out (drained, or kept by a source) never changes under it.
