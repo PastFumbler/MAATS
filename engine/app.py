@@ -66,6 +66,8 @@ from .sources import make_sources, planefacts
 from .sources.fake import fake_airline_names
 from .sources.openwaters import OpenWaters
 from .storage import CLEARABLE, clear_camera_lists, folder_words, storage as storage_of, windows_size
+from .install import icon_path
+from .updates import SAID_NOT_WITH_NONE, SAID_NOTHING_NEWER, SAID_TOO_SOON, UpdateCheck
 from .weather import make_weather
 from .wxmaps import AHEAD_MOST, STEP_HOURS, make_wxmaps
 from .wxtiles import LAYERS as WX_LAYERS
@@ -106,9 +108,12 @@ CREDIT_ROW = "Data credit"
 PAGE_HEADER = "X-MAATS-Page"
 OPENWATERS_TOKEN, WINDY_WEBCAMS = "openwaters_token", windy.KEY_NAME
 TEST_GAP_SECONDS = 30.0         # one test per key name per 30 s, whoever asked
-# The fixed addresses POST /api/open {"link": ...} may open; nothing else.
+# The fixed addresses POST /api/open {"link": ...} may open; nothing else. (And
+# "release": the page of the newest release the update check holds, only
+# under the project's releases; see "Installing", "Knowing about updates".)
 LINKS = {"windy-keys": "https://api.windy.com/keys", "openwaters-token": "https://openwaters.io/ais/",
          "project": PROJECT_URL}
+RELEASE_LINK = "release"
 SAID_SHAPE = "A key is 8 to 1,024 letters, digits or signs, with no spaces."
 SAID_UNREADABLE = "keys.json could not be read, so nothing was changed. Fix or delete it by hand."
 SAID_UNWRITABLE = "keys.json could not be written, so nothing was changed."
@@ -276,6 +281,10 @@ class Engine:
         # Remembered so a feed started later knows what the user is looking at.
         self._view: tuple | None = None
         self._followed: str | None = None
+        # Knowing about updates: one question to GitHub about once a day while
+        # the setting is on (docs/ARCHITECTURE.md, "Starting", AMENDED a third time).
+        self.updates = UpdateCheck(home, source, on=self.settings.values["check_updates"])
+        self.updates.on_change = self._update_changed
 
     def build_app(self) -> web.Application:
         app = web.Application(middlewares=[self._guard])
@@ -293,6 +302,10 @@ class Engine:
             web.get("/api/maps/download", self._get_map_job),
             web.post("/api/maps/download/cancel", self._cancel_map),
             web.delete("/api/maps/{id}", self._delete_map),
+            web.get("/api/update", self._get_update),
+            web.post("/api/update/check", self._check_update),
+            web.post("/api/update/dismiss", self._dismiss_update),
+            web.get("/favicon.ico", self._favicon),
             web.get("/", self._page),
             web.get("/assets/{path:.*}", self._asset),
             web.get("/api/state", self._get_state),
@@ -331,6 +344,7 @@ class Engine:
 
     async def _lifetime(self, app: web.Application):
         broadcaster = asyncio.create_task(self._broadcast_forever())
+        self.updates.start()
         yield
         broadcaster.cancel()
         await asyncio.gather(broadcaster, return_exceptions=True)
@@ -353,6 +367,7 @@ class Engine:
         await self.search.close()
         await self.place_jobs.stop()
         await self.map_jobs.stop()
+        await self.updates.stop()
         if self.places is not None:
             self.places.close()
             self.places = None
@@ -409,7 +424,9 @@ class Engine:
             return web.json_response({"error": "wrong origin"}, status=403)
         signed_in = self._token_matches(request.cookies.get(COOKIE))
         opening = request.path == "/" and self._token_matches(request.query.get("token"))
-        if not (signed_in or opening):
+        # The app's icon is the one thing anyone on this PC may have: it says nothing.
+        icon = request.path == "/favicon.ico" and request.method in ("GET", "HEAD")
+        if not (signed_in or opening or icon):
             return web.json_response({"error": "not signed in"}, status=401)
         return await handler(request)
 
@@ -437,6 +454,14 @@ class Engine:
             # The contour worker follows the policy sent with its own file: the engine only.
             reply.headers["Content-Security-Policy"] = WORKER_POLICY
         return reply
+
+    async def _favicon(self, request: web.Request) -> web.StreamResponse:
+        """The app's icon (planitir.ico, made by tools/make_icon.py from the logo)
+        as the page's icon; 204, nothing, when this copy has none."""
+        icon = icon_path()
+        if icon is None:
+            return web.Response(status=204, headers={"Cache-Control": "no-cache"})
+        return web.FileResponse(icon, headers={"Content-Type": "image/x-icon", "Cache-Control": "no-cache"})
 
     async def _pack_file(self, request: web.Request) -> web.StreamResponse:
         path = request.match_info["path"]
@@ -471,6 +496,8 @@ class Engine:
             "plane_types": PLANE_TYPES,
             "plane_airlines": self._airline_names,
             "plane_airlines_from": self._airline_names_from,
+            # Whether a newer version is published (docs/ARCHITECTURE.md, "Knowing about updates").
+            "update": self.updates.answer(),
         })
 
     async def _json_object(self, request: web.Request) -> dict:
@@ -580,6 +607,8 @@ class Engine:
             self.news.set_switches(values["news_off"], values["news_on"])
             self.markets.poke()         # "oil" switched off or on there: who asks the Brent page changes
             self._status_changed()
+        if "check_updates" in patch:
+            self.updates.set_on(values["check_updates"])
         return self._reply(values)
 
     async def _get_object(self, request: web.Request) -> web.Response:
@@ -786,11 +815,12 @@ class Engine:
         named = [value for value in (camera_id, photo_of, news_id, folder, link, race_id) if value is not None]
         if (len(named) != 1 or not isinstance(named[0], str)
                 or (folder is not None and folder != "data")
-                or (link is not None and link not in LINKS and self._map_link(link) is None)):
+                or (link is not None and link not in LINKS and link != RELEASE_LINK
+                    and self._map_link(link) is None)):
             return web.json_response(
                 {"error": 'wanted exactly one of: {"camera": "<id>"}, {"photo": "<object id>"}, '
                           '{"news": "<id>"}, {"folder": "data"}, '
-                          '{"link": "windy-keys" | "openwaters-token" | "project" | "map:<id>"}, '
+                          '{"link": "windy-keys" | "openwaters-token" | "project" | "release" | "map:<id>"}, '
                           '{"race": "<id>"}'}, status=400)
         if race_id is not None:
             return await self._open_race_stream(race_id)
@@ -801,8 +831,14 @@ class Engine:
         if folder is not None:
             return await self._open_data_folder()
         if link is not None:
+            address = LINKS.get(link) or self._map_link(link)
+            if link == RELEASE_LINK:
+                # The newest release's page, only under the project's releases (updates.py checks it).
+                address = self.updates.release_page()
+                if address is None:
+                    return web.json_response({"error": "there is no release page to open"}, status=404)
             try:
-                await asyncio.to_thread(self.open_in_browser, LINKS.get(link) or self._map_link(link))
+                await asyncio.to_thread(self.open_in_browser, address)
             except Exception:
                 log.exception("could not open the browser for the link %s", link)
                 return web.json_response({"error": "the browser could not be opened"}, status=500)
@@ -1798,6 +1834,49 @@ class Engine:
         self._races_sent = time.monotonic()
         await self._send(self.races.message())
 
+    # ------------------------------------------------------- knowing about updates
+    # docs/ARCHITECTURE.md, "Installing", "Knowing about updates". Behind the
+    # panel's rules, like the routes of the Settings panel.
+
+    def _update_changed(self) -> None:
+        """The update check's on_change: every window gets the new UPDATE at once."""
+        self._soon(self._send({"t": "update", **self.updates.answer()}))
+
+    async def _get_update(self, request: web.Request) -> web.Response:
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        return self._reply(self.updates.answer())
+
+    async def _check_update(self, request: web.Request) -> web.Response:
+        """Settings > About's "Check now": asks GitHub now (at most once a minute,
+        whoever asked) and answers when GitHub has; also while the setting is off."""
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        _body, refused = await self._page_body(request)
+        if refused:
+            return refused
+        if self.source_choice not in ("live", "fake"):
+            return self._reply({"error": SAID_NOT_WITH_NONE}, 409)
+        wait = self.updates.too_soon()
+        if wait is not None:
+            return self._reply({"error": SAID_TOO_SOON.format(seconds=max(1, math.ceil(wait)))}, 429)
+        await self.updates.check_now()
+        return self._reply(self.updates.answer())
+
+    async def _dismiss_update(self, request: web.Request) -> web.Response:
+        """"Later": the line is hidden until a newer version than this one appears."""
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        body, refused = await self._page_body(request)
+        if refused:
+            return refused
+        if set(body) != {"version"} or not self.updates.dismiss(body["version"]):
+            return self._reply({"error": SAID_NOTHING_NEWER}, 400)
+        return self._reply(self.updates.answer())
+
     def _status_changed(self) -> None:
         """The camera store's on_change: tell the windows now rather than at the next round."""
         self._soon(self._send_status_if_new())
@@ -1833,6 +1912,7 @@ class Engine:
                 await ws.send_str(self._text(self.races.message()))
             if self.wxmaps.on:
                 await ws.send_str(self._text({"t": "wxmaps", **self.wxmaps.answer()}))
+            await ws.send_str(self._text({"t": "update", **self.updates.answer()}))
             # A page opened or reloaded while layers are on gets the whole
             # picture. It joins the others in the same breath as the picture is
             # taken: were it to join after the (slow) send, the changes

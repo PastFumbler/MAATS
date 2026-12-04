@@ -1,0 +1,88 @@
+# Builds and publishes a release of Planitir - MAATS when a version tag is pushed
+# (docs/ARCHITECTURE.md, "Installing", "Building and publishing a release").
+#
+#   git tag v0.2.0
+#   git push origin v0.2.0
+#
+# The tag must be vX.Y.Z and equal __version__ in engine/__init__.py, or nothing
+# is built. On a clean Windows machine of GitHub's: the tests, then
+# tools/make_release.py (the same steps as on a PC), then a DRAFT release with
+# MAATS-windows-x64.zip and SHA256SUMS.txt, then the draft is published as the
+# latest release. Draft first: with release immutability on, a published
+# release can take no more files.
+#
+# Only GitHub's own token is used, with "contents: write" on this one job and
+# nothing at the top. Every action is pinned by its commit (the version is the
+# comment beside it). Nothing here is run by hand from a PC.
+
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish ${{ github.ref_name }}
+    runs-on: windows-2025
+    timeout-minutes: 45
+    permissions:
+      contents: write          # create the release and add its two files; nothing else
+    env:
+      TAG: ${{ github.ref_name }}
+      PYTHONUTF8: "1"
+      # Playwright is used with the Edge already on the machine (the icon, as the window tests do).
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Python 3.14 (the one the zip ships)
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: The tag must name this version
+        run: python tools/make_release.py --check-tag "$env:TAG"
+
+      - name: Engine packages and test tools
+        run: python -m pip install -r requirements.txt
+
+      - name: Engine tests
+        run: python -m pytest -q
+
+      - name: Window packages
+        working-directory: window
+        run: npm ci
+
+      - name: Window type check and unit tests
+        working-directory: window
+        run: |
+          npm run typecheck
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm test
+
+      - name: Build the zip (deny list, smoke test, checksums)
+        run: python tools/make_release.py --tag "$env:TAG"
+
+      - name: Draft the release with its two files, then publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$env:TAG" --draft --verify-tag --title "Planitir - MAATS $env:TAG" --generate-notes `
+            dist-release/MAATS-windows-x64.zip dist-release/SHA256SUMS.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          gh release edit "$env:TAG" --draft=false --latest

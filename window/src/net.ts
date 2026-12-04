@@ -9,6 +9,7 @@ import { cleanFigures } from "./marketlogic";
 import { cleanAlerts, cleanSinkings } from "./newslogic";
 import { cleanNext, cleanRaces } from "./raceslogic";
 import { cleanWx, wxShown } from "./wxlogic";
+import { cleanUpdate } from "./updatelogic";
 import { PROTOCOL_VERSION } from "./protocol";
 import type { FromEngine, Item, Layers, NewsBrief, Settings, State, ToEngine } from "./protocol";
 
@@ -229,6 +230,9 @@ async function refreshState(): Promise<void> {
     // (Read through a cast: the compiler cannot see that a message may have set it meanwhile.)
     const latest = { ...fresh, ...(statusDuringRequest as Status | undefined) };
     publish({ ...latest, layers: { ...latest.layers, ...layersWished } });
+    // The "update" message that comes with every connection is the newer word; this is the first.
+    const update = cleanUpdate(fresh.update);
+    if (update && !bus.latest("update")) bus.emit("update", update);
   } catch (error) {
     console.error("could not read the engine's state", error);
   }
@@ -351,6 +355,12 @@ function receive(message: FromEngine, fleet: FleetSink): void {
     case "wxmaps":
       publishWx(message);
       break;
+    case "update": {
+      const { t: _t, ...rest } = message;
+      const update = cleanUpdate(rest);
+      if (update) bus.emit("update", update);
+      break;
+    }
     case "packs": {
       // A map was installed or removed: the map, the toolbar and Settings follow the state, no restart.
       const packs = cleanPacks(message.packs);

@@ -20,7 +20,9 @@ The data folder (`%LOCALAPPDATA%\MAATS`) and the technical names (the name the a
 What works today:
 
 - The window opens in about two seconds, empty, with both toolbars. Nothing
-  is fetched from anywhere until you switch a layer on.
+  is fetched from anywhere until you switch a layer on, with one exception
+  you can switch off: once a day the app asks GitHub whether a newer version
+  exists (see "Updates" below).
 - The map is drawn from a map file on your own disk, in four styles
   (Operations, Dark, Light, Neon), and a fifth, **Terrain** (shaded
   mountains, contour lines and height colours), once a terrain map is
@@ -161,24 +163,45 @@ library**, and press **Download** on a street map ("Detailed", 7.56 GB, is
 the one we recommend). For ships' destinations, also press **Download
 place lists** on the same tab (about 38 MB).
 
+**Updates.** Once a day the app asks GitHub whether there is a newer
+version. If there is, a quiet line at the top says so ("Version 0.2.1 is
+available · What's new · Later"); **What's new** opens that version's page
+in your browser, **Later** hides the line until an even newer one comes out.
+To update for now, download the zip again with the link above and run
+Install: it replaces the program and keeps your maps, settings and keys. (A
+one-press **Update** button comes in a later version.) GitHub sees only
+your internet address and the app's version. You can switch the check off,
+or ask at once, in **Settings, About**.
+
 **Uninstall** in Windows **Settings, Apps, Installed apps, Planitir -
 MAATS, Uninstall**. Your maps, settings and keys (in `%LOCALAPPDATA%\MAATS`)
 are kept unless you type YES when asked. Installing a newer zip the same way
 replaces the program and keeps them too.
 
-**If it does not start.** Windows 11's *Smart App Control*, when it is on,
-blocks apps that are not signed with a paid certificate, and this one is
-not: the app then shows a message naming it. On some older Windows 10 PCs
-Microsoft's free *WebView2* is missing: the installer says so and opens
-Microsoft's download page. A log of each run is in
-`%LOCALAPPDATA%\MAATS\logs`.
+**Windows' warnings.** The app is not signed with a paid certificate, so
+two parts of Windows may hold it up:
+
+- *SmartScreen* ("Windows protected your PC") may show once, when you start
+  Install from a zip downloaded with a browser: click **More info**, then
+  **Run anyway**. Ticking **Unblock** in the zip's Properties before
+  extracting (step 2) usually avoids it.
+- *Smart App Control* (Windows 11, in Windows Security, App & browser
+  control), when it is on, blocks programs that are not signed, and some of
+  the app's parts are not: the window then cannot open, and the app shows a
+  message naming Smart App Control. It cannot be told to allow just one
+  app.
+
+**If it does not start.** Smart App Control (above) is the likely cause on
+Windows 11. On some older Windows 10 PCs Microsoft's free *WebView2* is
+missing: the installer says so and opens Microsoft's download page. A log
+of each run is in `%LOCALAPPDATA%\MAATS\logs`.
 
 ## Set up from a clone
 
 You need Windows 10 or 11 (with the WebView2 runtime, which Windows 11 has),
 Python 3.12 (3.14 works too: it is the one the installed app runs on) and
-Node 24. A copy set up this way never updates itself: use `git pull` and
-rebuild.
+Node 24. A copy set up this way never updates itself: the app only tells
+you that a new version is on GitHub. Use `git pull` and rebuild.
 
 ```powershell
 # 1. Python: the engine
@@ -352,7 +375,13 @@ lists** or a map's **Download**. It has seven tabs:
   `tools\get_places.py`: about 38 MB, a few minutes, with a progress bar;
   it carries on if you close the panel, and the new lists are used from the
   next start of Planitir - MAATS.
-- **About**: the version, the licence, the credits and the project page.
+- **About**: the version, where the program is installed (or that it was
+  set up from the source), the licence, the credits and the project page;
+  and **Updates**: the **Check for updates** switch (on at first: once a
+  day the app asks GitHub whether there is a newer version, and GitHub sees
+  your internet address and the app's version, nothing else), **Check now**
+  (at most once a minute; it asks even when the switch is off) and what the
+  last check found.
 
 A switch takes effect at once and says "Saved" beside it for two seconds;
 if the engine refuses a change, its reason shows in red instead. The data
@@ -1267,8 +1296,18 @@ small Python 3.14 and the packages of `requirements-runtime.txt`, each
 checked against the SHA-256 written down for it (once: they are kept in
 `dist-release\cache`), builds the page without source maps, refuses the zip
 if anything private got in, and ends by starting the zip's own engine once
-with made-up data. Needs git and `window\node_modules`. See
+with made-up data. Needs git, `window\node_modules` and Microsoft Edge (the
+app's icon is made from the logo, `docs/logo/planitir-maats-logo.svg`, by
+`tools\make_icon.py`, which draws it with Edge; run that tool once in a copy
+set up from a clone to see the icon on the window too). See
 `docs/ARCHITECTURE.md`, "Installing". Nothing is published by it.
+
+On GitHub, `.github/workflows/tests.yml` runs the engine's tests (Python
+3.12 and 3.14) and the window's own tests on every push, and
+`.github/workflows/release.yml` builds and publishes a release when a tag
+`vX.Y.Z` that matches the version in `engine/__init__.py` is pushed: the
+tests, the same build, then the release with `MAATS-windows-x64.zip` and
+`SHA256SUMS.txt`. A tag is pushed only when the owner says so.
 
 ## Licence
 

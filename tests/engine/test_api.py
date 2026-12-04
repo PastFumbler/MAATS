@@ -62,6 +62,10 @@ async def test_state_shape_with_no_source(start):
         "plane_types": plane_types(),                   # the plane filter's families ("Plane filters")
         "plane_airlines": airline_names(),              # the real airlines' names (no fake source)
         "plane_airlines_from": "wikidata",
+        # Never asked with --source none ("Knowing about updates").
+        "update": {"current": __version__, "installed": False, "folder": None, "on": True, "check": "never",
+                   "checked_at": None, "next_at": None, "latest": None, "dismissed": None,
+                   "failed": None, "job": None, "after_update": None},
     }
 
 

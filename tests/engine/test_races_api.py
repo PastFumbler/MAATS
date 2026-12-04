@@ -39,7 +39,7 @@ TABLE = {
     "upcoming-cancel": ("wec", "Test 6 Hours", 46.5, 7.5, "upcoming", "cancelled", None),
 }
 SIX_FORMS = ('{"camera": "<id>"}', '{"photo": "<object id>"}', '{"news": "<id>"}', '{"folder": "data"}',
-             '{"link": "windy-keys" | "openwaters-token" | "project" | "map:<id>"}', '{"race": "<id>"}')
+             '{"link": "windy-keys" | "openwaters-token" | "project" | "release" | "map:<id>"}', '{"race": "<id>"}')
 
 
 async def races_on(client, **more):

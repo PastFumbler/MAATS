@@ -41,6 +41,8 @@ engine/                 Python package
   __init__.py           the version (__version__, the one true one), the app's name, user_agent()
   install.py            where this copy lives (installed or developer copy, release.json),
                         the icon's place, the WebView2 check (see "Installing")
+  updates.py            knowing about updates: one question to GitHub about once a day,
+                        "Check now", "Later" (see "Installing", "Knowing about updates")
   app.py                aiohttp application: pages, API, websocket, map packs
   config.py             folders and settings.json
   keys.py               the user's own keys (keys.json): read once, never let out
@@ -120,6 +122,10 @@ window/                 the page shown in the window
   src/wxmaps.ts         the weather maps' colour layer in the map's style (see "Weather maps");
                         src/wxlogic.ts its plain rules (checking, place in the style, legend, words),
                         tested without a browser; src/ui/wxcard.ts the two switches and the card
+
+  src/updatelogic.ts    the plain rules of knowing about updates (checking the engine's
+                        UPDATE, when the top strip's line shows, every sentence of it and of
+                        Settings > About), tested without a browser; ui/update.ts shows them
   src/ui/*.ts           toolbars, strips, hover card, details panel (ui/camerapanel.ts is
                         its camera form), the ring menu of a camera group (ui/camgroups.ts),
                         the weather readout (ui/weather.ts), the ribbon
@@ -128,10 +134,14 @@ window/                 the page shown in the window
 tools/get_pack.py       downloads a map pack and the fonts/symbols into the data folder
 tools/get_places.py     downloads the free place lists once and builds places/places.sqlite
 tools/make_release.py   builds the release zip MAATS-windows-x64.zip and SHA256SUMS.txt (see "Installing")
-tools/make_icon.py      draws planitir.ico, the app's icon (git-ignored: built, like the zip)
+tools/make_icon.py      makes planitir.ico, the app's icon, from the logo (docs/logo/planitir-maats-logo.svg)
+                        with headless Edge (git-ignored: built, like the zip)
 tools/licences/         the licence text of a runtime package that carries none (proxy_tools)
 installer/              what goes into the zip's top folder: Install.cmd, install.ps1,
                         uninstall.ps1, README-FIRST.txt
+.github/workflows/      release.yml (a pushed vX.Y.Z tag: tests, the zip, the release) and
+                        tests.yml (every push: the engine's and the window's own tests);
+                        see "Installing", "Building and publishing a release"
 tests/engine/           pytest
 tests/window/           Playwright (Node) against a headless Edge and the fake source:
                         e2e.test.mjs (the normal use), edge.test.mjs (what goes wrong or
@@ -148,6 +158,8 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         facts; also measures 20,000 ships),
                         races.test.mjs (the race markers and the race form, in Tokyo time),
                         weathermaps.test.mjs (the weather maps, see "Weather maps"),
+                        update.test.mjs (the update line and Settings > About's Updates,
+                        against the engine's made-up 9.9.9),
                         showcase.mjs and real-window.mjs
                         (pictures, not verdicts),
                         live-window.mjs (pictures of the real window with the REAL feeds;
@@ -173,6 +185,9 @@ markets/history/        the market charts' past prices (see "History and the cha
 weather/gfs/<run>/      the weather maps' forecast fields, the newest two runs (see "Weather maps")
 logs/maats.log          the log of a start without a console (the installed app): 1 MB,
                         then maats.log.1 to .3; keys blanked out (see "Starting")
+update-check.json       when GitHub was last asked about a newer version, its ETag, the newest
+                        release seen and the version "Later" was said to (see "Installing",
+                        "Knowing about updates"); never with --source fake or none
 ```
 
 ## Starting
@@ -221,6 +236,24 @@ The weather maps (4 December 2026, "Weather maps") follow the rule as it
 stands: NOAA is asked only while Temperature or Rain is on, and only for
 the field of the switch that is on.
 
+AMENDED a third time, on purpose (December 2026, "Installing", "Knowing
+about updates"): while the setting `check_updates` is on (the default), the
+engine asks GitHub ONE question about once a day, whatever layer is on or
+off: "what is the newest published release of PastFumbler/MAATS?"
+(`GET https://api.github.com/repos/PastFumbler/MAATS/releases/latest`, no
+key, no cookies; GitHub sees the internet address and
+`MAATS/<version> (https://github.com/PastFumbler/MAATS)`). The first
+question comes a minute after the start, and only when the last one is
+over a day old. **It is the only contact made without the user pressing
+anything**, and Settings > About says so beside its switch. Settings >
+About's "Check now" asks too (at most once a minute), also while the switch
+is off: pressing it is the user asking. Nothing is downloaded: the app only
+says that a newer version exists (the one-button update, which downloads
+only when the user presses Update, comes later). With `--source fake` the
+answer is made up and asked for only by Check now; with `--source none`
+nothing is asked. The page itself never talks to GitHub (its policy is
+unchanged).
+
 **Without a console** (December 2026, "Installing"). The installed app
 starts as `runtime\Planitir-MAATS.exe app\run.py`: a renamed `pythonw.exe`,
 which has no console (`sys.stderr` is None). `run.py` then:
@@ -254,16 +287,20 @@ which has no console (`sys.stderr` is None). `run.py` then:
 With a console (`python run.py`, the developer copy and every test) nothing
 changes: log lines and these sentences go to the console, and no box ever
 opens (a box would stop a test). A missing WebView2 is then only a warning.
-The window and the taskbar show the app's icon (`app\planitir.ico`, drawn by
-`tools/make_icon.py`) instead of Python's, when the file is there.
+The window and the taskbar show the app's icon (`app\planitir.ico`, made from
+the logo by `tools/make_icon.py`) instead of Python's, when the file is there;
+so does the page (`GET /favicon.ico`).
 
 ## Installing
 
 How a person gets the app without Python or Node (December 2026). Built:
 the program folder, the version in one place, the release build, the
-installer and uninstaller. Not built yet: asking GitHub about a newer
-version and the one-button update; until then nothing in this section
-contacts anything when the app runs, and "Starting" is unchanged.
+installer and uninstaller (round 1); knowing about updates (asking GitHub
+once a day, the line in the top strip, Settings > About), the icon made from
+the logo, and the GitHub workflows that test and publish a release (round 2).
+Not built yet: the one-button update (round 3). The update check is the one
+thing here that contacts anything when the app runs: see "Starting",
+AMENDED a third time, and "Knowing about updates" below.
 
 **The release zip** is `MAATS-windows-x64.zip`, always this name, so that
 `https://github.com/PastFumbler/MAATS/releases/latest/download/MAATS-windows-x64.zip`
@@ -358,8 +395,24 @@ on GitHub):
    --no-window --source fake` with `MAATS_HOME` in scratch, and the page must
    answer 200 with its title within a minute.
 
-The output folder `dist-release\` and the drawn `planitir.ico` are
-git-ignored: the zip is built, never stored in the repository.
+The output folder `dist-release\` and `planitir.ico` are git-ignored: the
+zip and the icon are built, never stored in the repository.
+
+**The icon** (`tools/make_icon.py`) is the logo, `docs/logo/planitir-maats-logo.svg`,
+drawn at 16, 24, 32, 48, 64, 128 and 256 pixels by headless Microsoft Edge
+through the Playwright of `window\node_modules` (the window tests' own; no
+new package): each size drawn from the SVG itself onto a canvas, its pixels
+packed by the tool as PNGs into one `.ico` (about 22 KB; the tool refuses
+one over 64 KB). Edge is told it can look up no host and is given nothing
+but the SVG. The window and the taskbar (pywebview's `icon`), the Start menu
+and desktop shortcuts and the entry in Settings > Apps (`app\planitir.ico`,
+`install.ps1`), and the page's own icon (`<link rel="icon" href="/favicon.ico">`,
+answered by the engine) all use this one file. A copy without it (a
+developer copy where the tool was never run) shows Python's icon, and
+`/favicon.ico` answers 204. Making it needs Node, `window\node_modules`
+and Edge, as the page build and the window tests do; the release build
+stops with a plain sentence when they are missing (`--icon <file.ico>`
+gives another picture).
 
 **Install** (`install.ps1`, per Windows user, no administrator, Windows
 PowerShell 5.1, plain ASCII so that it reads the same in every code page):
@@ -424,6 +477,162 @@ what the user would type, `-Quiet` to never wait for a key), so that
 `tests/engine/test_install_script.py` runs them for real in pytest's scratch
 folder with a throwaway registry key it deletes.
 
+### Knowing about updates (`engine/updates.py`, round 2)
+
+**The question.** `GET https://api.github.com/repos/PastFumbler/MAATS/releases/latest`
+with `Accept: application/vnd.github+json`, `X-GitHub-Api-Version:
+2022-11-28`, `User-Agent: MAATS/<version> (https://github.com/PastFumbler/MAATS)`
+and, once an answer was kept, `If-None-Match: <its ETag>` (with the same
+Accept, or GitHub answers in full). No key, no cookies, nothing about the
+user. GitHub's answer never includes drafts or pre-releases. 15 seconds at
+most; redirects followed only to `https://api.github.com` (a renamed
+repository answers 301), at most three; a body over 2 MB is not read.
+
+**When.** A minute after the start if the last question is over a day old,
+then once a day while the app is open (the timer looks at the clock at least
+once an hour, so a PC that slept asks soon after it wakes); never while the
+setting `check_updates` is off. Settings > About's Check now: at once, at
+most once a minute counting every question (429 otherwise), also with the
+setting off. Without a key GitHub allows 60 questions an hour per internet
+address, and GitHub's documentation says a 304 still counts (not measured
+here: the only live question so far got a 404): once a day is far below.
+
+**The answers.**
+
+| GitHub answers | The check says | Next question |
+|---|---|---|
+| 200, a release `vX.Y.Z` strictly newer than this version, with `MAATS-windows-x64.zip` at exactly `https://github.com/PastFumbler/MAATS/releases/download/<tag>/MAATS-windows-x64.zip` | `available` | in a day |
+| 200, the same or an older version | `newest` | in a day |
+| 200, a tag not of the form vX.Y.Z, or no such zip (a release made by hand, an upload that failed) | nothing newer from this answer, never a downgrade: a release found before stays as it was (`available` if it is newer than this version, else `newest`) | in a day |
+| 304 to the saved ETag | what was kept stands (`available` or `newest`, judged against this version) | in a day |
+| 404 | `none` (no version published yet) | in a day |
+| 403 or 429 | `wait` until `Retry-After` seconds, or `X-RateLimit-Reset` when `X-RateLimit-Remaining` is 0; else an hour (at least a minute, at most a day) | then |
+| anything else, or no answer | `offline` | in 6 hours |
+
+`wait` and `offline` say only what happened to the last question: a newer
+version found before stays on offer (`latest`, the line, What's new), also
+across starts, until GitHub's next real answer replaces it.
+
+The release kept is checked: its tag, its zip's address and size (at most
+200 MB), and GitHub's own `digest` when it is `sha256:<64 hex>` (kept for the
+one-button update; a release without one still counts). The page "What's
+new" opens is built from the tag (`https://github.com/PastFumbler/MAATS/releases/tag/<tag>`),
+never taken from the answer. No text of GitHub's (release notes, names) is
+ever shown in the window.
+
+**Kept** in `<data folder>\update-check.json` (`--source live` only; written
+beside and swapped in, like settings.json): `checked_at`, `next_at`,
+`result`, `etag`, `latest` (`{tag, version, page, zip, size, digest}`) and
+`dismissed`. A damaged or hand-edited file is read as far as it is valid and
+never stops the app. At the next start a kept "available" is judged again
+against the version that runs (after an update it reads "newest").
+
+**`--source fake`**: a made-up GitHub that has 9.9.9 (16.2 MB), asked ONLY by
+Check now (never by itself, so that no window test sees a line it did not
+ask for), after 0.3 s; nothing is contacted, nothing written. **`--source
+none`**: nothing is asked; Check now answers 409 "Nothing is asked with
+--source none."
+
+**UPDATE** (the answer of `GET /api/update`, `update` in `GET /api/state`,
+and the `update` websocket message):
+
+```
+UPDATE = {"current": "0.2.0", "installed": true | false,
+          "folder": "%LOCALAPPDATA%\\Programs\\Planitir-MAATS" | null,
+          "on": true, "check": "off" | "never" | "checking" | "newest" | "available" | "none" | "wait" | "offline",
+          "checked_at": 1764600000.0 | null, "next_at": 1764686400.0 | null,
+          "latest": {"version": "0.2.1", "size": 16200000} | null,
+          "dismissed": "0.2.1" | null, "failed": null, "job": null, "after_update": null}
+```
+
+- `installed`: a copy unpacked from the release zip (`engine.install.is_installed()`).
+  `folder` names the program folder only in an installed copy, and by
+  `%LOCALAPPDATA%`, `%APPDATA%` or `%USERPROFILE%` when it is under one, so
+  the user's name is not in it.
+- `on` is the setting `check_updates`. `check` is `off` while it is off and
+  Check now was not pressed since; `checking` while a question is on its way.
+- `latest` only when the release kept is newer than this version and
+  `check` is `available`, `checking` (the line does not blink while Check
+  now asks again), `wait` or `offline` (a failed question does not hide a
+  version already found). `next_at` only while the timer runs (on, and
+  `--source live`).
+- `failed`, `job` and `after_update` belong to the one-button update (round
+  3) and are always null today.
+
+**Routes**, behind the Settings panel's rules (`X-MAATS-Page: 1`, on a POST an
+`Origin` that is present and is the engine's own, JSON bodies, answers
+through `_reply`):
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /api/update` | none | UPDATE |
+| `POST /api/update/check` | `{}` | 200 UPDATE once GitHub has answered (or not). 429 `{"error": "Checked a moment ago. Try again in 42 s."}` within a minute of the last question; 409 with `--source none` |
+| `POST /api/update/dismiss` | `{"version": "0.2.1"}` | "Later": 200 UPDATE with `dismissed` set (saved); 400 `{"error": "There is no newer version to put off."}` unless it names the version on offer |
+| `POST /api/open` | `{"link": "release"}` | the engine opens the kept release's page in the PC's browser, only under `https://github.com/PastFumbler/MAATS/releases/`; 204; 404 when it holds none |
+
+The setting `check_updates` (true or false, default true) is changed with
+`PUT /api/settings` like any other; switched on, the timer wakes and asks
+when due.
+
+**The window** (`src/updatelogic.ts`, `src/ui/update.ts`):
+
+- `#update-line` in the top strip, between the line of news and the
+  weather (the line of news shortens to make room): "Version 0.2.1 is
+  available · What's new · Later" in an installed copy, "Version 0.2.1 is on
+  GitHub · What's new · Later" in a developer copy. Quiet: no flash, no
+  sound, never takes the keyboard, not over the map, not the news alert
+  banner. Shown while `latest` is newer than this version (`check`
+  `available`, `checking`, `wait` or `offline`) and "Later" was not said to
+  that version or a newer one. **No Update button yet** (decided: hidden rather
+  than a disabled button saying "coming"): the one-button update brings it.
+  What's new: `POST /api/open {"link": "release"}`. Later: `POST
+  /api/update/dismiss`; the line goes at once. **Room**: the line takes
+  room only from the line of news. ui/update.ts measures the strip (when
+  the line's sentence changes, and through a ResizeObserver whenever the
+  window or a readout changes size) and shows the widest of three forms
+  (`data-form`, `lineForm` in updatelogic.ts) with which the strip does not
+  overflow and no other part of it (the name, the counters, the search
+  button, the weather, the clock) is narrower than without the line:
+  `full` "Version 0.2.1 is available · What's new · Later"; `short` "0.2.1
+  is out · Later" (What's new says the version itself); `icon`, an arrow
+  (What's new) and a cross (Later), their words kept for screen readers and
+  in the tooltips. Only when not even `icon` fits so may the weather's
+  words ("Overcast") shorten for it (`#strip-top.is-update-tight`). When
+  nothing fits (a 1,000 px window with Ships, Planes and Weather all on),
+  the line waits for room; About still says it. While the keyboard is on
+  one of the line's buttons, the fit waits until it leaves. Measured with
+  Ships, Planes and Weather on at 1,000 to 1,920 px (tests/window/update.test.mjs).
+  The sentence is also in `#update-said` (outside the strip, role
+  `status`, seen by screen readers only), whatever the form.
+- Settings > About (see "Settings panel", About).
+- bus event `update` (sent by net): UPDATE, already checked (`cleanUpdate`),
+  from the state and from every `update` message.
+
+### Building and publishing a release (`.github/workflows/`, round 2)
+
+Written, not yet run (they run only on GitHub).
+
+**`release.yml`**, on a pushed tag `v[0-9]+.[0-9]+.[0-9]+`, on `windows-2025`:
+`permissions: {}` at the top and `contents: write` only on its one job;
+every action pinned by its commit (actions/checkout v7.0.1,
+actions/setup-python v7.1.0, actions/setup-node v7.2.0; `persist-credentials:
+false`); no secret but GitHub's own token. Steps: Python 3.14 (what the zip
+ships) and Node 24; `make_release.py --check-tag <tag>`; `pip install -r
+requirements.txt`; the engine tests; `npm ci`, the type check and the
+window's unit tests; `make_release.py --tag <tag>` (the build, the deny
+list, the smoke test, the checksums; the icon with the runner's Edge); then
+`gh release create <tag> --draft --verify-tag --title "Planitir - MAATS <tag>"
+--generate-notes MAATS-windows-x64.zip SHA256SUMS.txt` and `gh release edit
+<tag> --draft=false --latest`. Draft first: with release immutability on, a
+published release takes no more files.
+
+**`tests.yml`**, on every push to a branch and every pull request,
+read-only: the engine tests on Python 3.12 and 3.14, and in `window\` `npm
+ci`, the type check and the unit tests. Not `npm run test:window` (half an
+hour with a real Edge: it stays on the PC).
+
+Publishing needs the owner's "go": a tag is pushed only then.
+
 ## Safety of the local server
 
 - Binds 127.0.0.1 only.
@@ -440,11 +649,15 @@ folder with a throwaway registry key it deletes.
 - A `POST` or `PUT` body is read only when it is sent as `application/json`
   (415 otherwise): a form on some other web page cannot send that without
   asking first.
-- No route reads or writes outside the data folder and `window/dist`.
+- No route reads or writes outside the data folder and `window/dist` (and
+  `GET /favicon.ico`, which reads the one icon file beside `run.py`).
 - The page is served with a Content-Security-Policy (see "The page's policy"):
   the browser itself refuses anything the page asks for outside this PC,
   the named camera services and the named photo hosts.
 - The user's keys never leave the engine (see "Keys").
+- One exception to the cookie: `GET /favicon.ico`, the app's icon (it says
+  nothing about anything), is answered without it; the Host and Origin
+  checks still apply.
 
 ## HTTP routes
 
@@ -454,6 +667,10 @@ folder with a throwaway registry key it deletes.
 | `GET /assets/<file>` | `window/dist/<file>` (app.js, styles.css, images) |
 | `GET /api/state` | `{version, layers, sources, packs, settings}` (shapes below) |
 | `POST /api/layers` | body: any subset of `{"ships": bool, "planes": bool, "cameras": bool, "weather": bool, "news": bool, "markets": bool, "races": bool, "temperature": bool, "rain": bool}`; starts or stops feeds; answers the new `layers` (all nine keys; the last two since 4 December 2026, see "Weather maps") |
+| `GET /api/state` | `{version, layers, sources, packs, settings}` (shapes below), and later rounds' parts: `places`, `ship_types`, `update` (UPDATE, see "Installing", "Knowing about updates") |
+| `GET /favicon.ico` | the app's icon (`planitir.ico`), or 204 when this copy has none; no cookie needed |
+| `GET /api/update`, `POST /api/update/check`, `POST /api/update/dismiss` | knowing about updates (see "Installing", "Knowing about updates") |
+| `POST /api/layers` | body: any subset of `{"ships": bool, "planes": bool, "cameras": bool, "weather": bool, "news": bool, "markets": bool, "races": bool}`; starts or stops feeds; answers the new `layers` (all seven keys) |
 | `PUT /api/settings` | body: partial settings object, merged and saved; answers all settings |
 | `GET /api/object/<id>` | the full detail record of one ship or plane, 404 if unknown |
 | `GET /api/cameras?bbox=w,s,e,n&zoom=z` | `{"cameras": [MARKER, ...], "more": bool, "min_zoom": 9}`; `cameras` is empty while the layer is off or `zoom` is under 9; at most 500 markers, `more` says there were more; 400 for a malformed `bbox` or `zoom` |
@@ -569,6 +786,11 @@ Engine to window:
                                                        switched, and after "status" (and "news")
                                                        to a window that connects while it is on
                                                        (see "Markets")
+{"t": "update", ...UPDATE}                             to every window that connects (after the
+                                                       layers' messages), and whenever the update
+                                                       check changes: a question starts or ends,
+                                                       Later, the setting (see "Installing",
+                                                       "Knowing about updates")
 ```
 
 `ITEM` is an array, positions fixed (see `protocol.py` / `protocol.ts`):
@@ -695,6 +917,8 @@ be now:
 | `wxmaps` | net | the latest WXMAPS of the weather maps, checked by `cleanWx`; the empty one while both switches are off (see "Weather maps") |
 | `wxmaps:time` | ui (wxcard) | `{ahead}`: the step the weather maps should show, in hours after "now"; net posts it |
 | `maps:job` | ui (maplibrary, mapsbutton) | `MAPJOB | null`: the engine's map download as the page last heard of it, checked by `cleanMapJob`; the toolbar's Maps button marks a running one (see "The Maps button") |
+
+| `update` | net, ui (update) | UPDATE, already checked (`cleanUpdate`): from the state at the start, then every `update` message, and the answers of Check now and Later (see "Installing", "Knowing about updates") |
 
 Ownership: `map.ts`, `fleet.ts`, `net.ts`, `main.ts` are the map side.
 `index.html`, `styles.css`, `ui/*.ts` are the interface side. The interface
@@ -7256,6 +7480,26 @@ MB, GB, TB, three significant figures, cut rather than rounded ("7.56 GB",
   credits panel (bus `credits:open`).
 - `#settings-project` "Project page": `POST /api/open {"link": "project"}`
   (the engine opens `PROJECT_URL`).
+- ADDED December 2026 ("Installing", "Knowing about updates"; filled by
+  `ui/update.ts`): `#settings-copy` under the version, "Installed in
+  %LOCALAPPDATA%\Programs\Planitir-MAATS" or "Developer copy, set up from the
+  source: update it with git pull and a rebuild."; the head "Updates" with
+  the switch `#settings-check-updates` "Check for updates" (the setting
+  `check_updates`, saved at once, "Saved" beside it) and under it the
+  sentence "Once a day the app asks GitHub whether there is a newer version.
+  GitHub sees your internet address and the app's version, nothing else.";
+  `#settings-update-check` "Check now"; `#settings-update-whatsnew` "What's
+  new" (only while a newer version is on offer, also after Later); and the
+  line `#settings-update-result`: "Not checked yet.", "Asking GitHub…", "You
+  have the newest version (checked today at 16:40).", "Version 0.2.1 is
+  available (15.4 MB). Download it from the project's page and run Install:
+  your maps, settings and keys stay." (a developer copy: "Version 0.2.1 is
+  on GitHub.", the way to update it being in the line above), "No version
+  has been published yet (checked …).", "GitHub asks us to wait; next try
+  today at 17:05.", "Could not reach GitHub; next try today at 22:40." (both
+  after the sentence of a newer version found before, when there is one),
+  "Checking is off.", or the engine's refusal ("Checked a moment ago. Try
+  again in 42 s.").
 
 ### Routes
 

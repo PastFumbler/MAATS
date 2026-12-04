@@ -3886,11 +3886,11 @@ boxes. What was and was not tried:
   "Download and install" section says "Coming with the first release": its
   link answers "not found" until the first release exists, so that section
   should go public together with (or after) the first release.
-- **Not built yet**: asking GitHub about a newer version, the line saying a
-  new version is available, the one-button update, and the GitHub workflows
-  that build and test a release. Until they exist, a new version means
-  downloading the new zip and running Install again (it replaces the
-  program and keeps maps, settings and keys; tested).
+- **Not built yet**: the one-button update (round 3). Asking GitHub about a
+  newer version, the line saying one is available and the GitHub workflows
+  came in round 2 (below). Until round 3, a new version means downloading
+  the new zip and running Install again (it replaces the program and keeps
+  maps, settings and keys; tested).
 - **Python 3.14 was tried first, and chosen.** The whole engine test suite
   (1,927 tests) passed on python.org's own Python 3.14.10 (the very
   "embeddable" package the zip carries, with the same packages), run from a
@@ -3986,11 +3986,10 @@ boxes. What was and was not tried:
   `MAATS/0.2.0` (and `Digitraffic-User` with it). Every service accepted the
   old one; the new one was not tried live. It is the same kind of name, so no
   service is expected to mind.
-- **The icon is a simple drawn mark** (a globe ring with an amber dot, in the
-  app's colours), drawn by `tools/make_icon.py` and git-ignored like the zip.
-  A developer copy shows Python's icon unless `python tools/make_icon.py` is
-  run once. Another picture can replace it any time
-  (`make_release.py --icon <file.ico>`).
+- **The icon is the logo** since round 2 (it was a drawn mark in round 1):
+  see round 2 below. A developer copy shows Python's icon unless
+  `python tools/make_icon.py` is run once. Another picture can replace it any
+  time (`make_release.py --icon <file.ico>`).
 - **The release build reads the page's sources from the working folder**
   (with its `window\node_modules`), which is why it refuses uncommitted
   changes. `requirements-runtime.txt` pins the Windows x64 / Python 3.14
@@ -4000,6 +3999,100 @@ boxes. What was and was not tried:
 - **The "No map installed" tip** still names `tools\get_pack.py`, which an
   installed copy's user cannot run. Left for the change that adds the map
   button to the right toolbar.
+
+## Installing, round 2: knowing about updates (4 December 2026)
+
+Built to docs/ARCHITECTURE.md, "Installing", "Knowing about updates" and
+"Building and publishing a release", and the third amendment to
+"Starting". Nothing is published: no tag, no release, nothing pushed, no
+workflow run.
+
+- **The update check is the one thing the app contacts without being
+  asked.** Once a day (a minute after the start when the last question is
+  over a day old), while Settings > About's "Check for updates" is on (the
+  default), the engine asks GitHub's API for the newest published release.
+  GitHub sees the internet address and `MAATS/<version>
+  (https://github.com/PastFumbler/MAATS)`. "Starting" says so as its third
+  amendment, and About says so beside the switch.
+- **No Update button yet** (decided: hidden, rather than shown greyed out
+  with "coming in the next step", which would only puzzle a user if this
+  version were ever published). Until the one-button update (round 3), the
+  line offers What's new (the release's page on GitHub) and Later. An
+  installed copy's About says to download the zip again and run Install.
+- **Tried against a stand-in GitHub on this PC only** (aiohttp, 127.0.0.1):
+  newer, same, older, odd tags, a release without the zip or with it
+  elsewhere, 304 with the ETag, 404, 403 and 429 with their waiting times,
+  a 502, a closed port, redirects inside and outside GitHub and round and
+  round. The real address was asked once, by hand, from a scratch data
+  folder on 4 December 2026: GitHub answered 404 (no release yet), read as
+  "No version has been published yet". The real "available" answer can
+  only be seen once a release exists. That a 304 still counts against
+  GitHub's 60 questions an hour is GitHub's documentation, not measured.
+- **The check never sees drafts or pre-releases** (GitHub leaves them out of
+  "latest"). A pre-release to try an update with would not be offered.
+- **A shared internet address** (an office, a phone network) shares GitHub's
+  60 questions an hour; once a day per copy is far below it, and the worst
+  case is "GitHub asks us to wait".
+- **GitHub's text is never shown**: no release notes, no names; only the
+  version number, read from a tag of the form vX.Y.Z, and the size. What's
+  new opens the release's page in the browser.
+- **"Later" is kept in update-check.json** in the data folder, so it holds
+  across starts, and is forgotten only by a newer version. A developer copy
+  and an installed copy share the data folder, and so share "Later".
+- **With `--source fake`** the made-up "9.9.9" is asked for only by Check
+  now, never by itself, so that the 33 minutes of window tests (all on the
+  fake source) never meet a line they did not ask for.
+- **The line takes room only from the line of news** in the top strip. A
+  first version shrank it by the window's width alone and, with Ships,
+  Planes and Weather on (real numbers, not dashes), pushed the app's name
+  and the clock out of the strip from 1,251 to 1,600 px and squeezed the
+  name at 1,000 px. Now the window measures the room actually left and
+  shows the widest of three forms that fits: the whole sentence, "0.2.1 is
+  out · Later", or just an arrow (What's new) and a cross (Later). Only for
+  the arrow and the cross may the weather's words ("Partly cloudy") shorten
+  to "Par…". In a 1,000 px window with Ships, Planes and Weather all on
+  there is no room left at all, and the line waits (About still says it).
+  Measured with those layers on at 1,000, 1,100, 1,280, 1,366, 1,600 and
+  1,920 px, and with them off at 1,000 and 1,366 px (tests/window/update.test.mjs).
+  The arrow and the cross sit near the search button and could be taken
+  for part of it; their tooltips say what they do.
+- **A newer version found stays on offer when a later question fails.** If
+  the PC is offline, or GitHub has trouble or asks us to wait, the line and
+  What's new stay, also after a restart, and About adds what happened to
+  the last question. (A first version hid them until the next good answer,
+  up to 6 hours, or a day for "wait".)
+- **A release published without the zip** (made by hand, or an upload that
+  failed) offers nothing: a version found before stays as it was, and with
+  none About says "You have the newest version", which is not quite
+  true in that case. The release workflow cannot cause it (it publishes the
+  draft only once the zip is attached).
+- **Versions are read with plain digits only** (0 to 9): a tag written with
+  other scripts' digits is not a version. A tag like v00.3.0 still reads as
+  0.3.0 (harmless: only the owner makes tags, and the zip's address must
+  match the tag exactly).
+- **The workflows are written, not run.** They run only on GitHub. Their
+  actions are pinned by commit: actions/checkout v7.0.1, actions/setup-python
+  v7.1.0, actions/setup-node v7.2.0 (the newest tags on 4 December 2026, read
+  with `git ls-remote`; their age was not checked). The release job uses the
+  runner's own Edge for the icon. That the engine tests pass on a clean
+  GitHub machine was tried in round 1 from a fresh copy on this PC, not on
+  GitHub; `tests.yml` will show it at the first push.
+- **The icon is made from the logo** by headless Edge at seven sizes (16 to
+  256 px; about 22 KB). The small sizes (16, 24 px) of so detailed a logo
+  are soft: the plane is a few pixels. A simpler picture for the small sizes
+  could be drawn later if the owner wants. Making the icon now needs Node,
+  `window\node_modules` and Edge (the release build has them; a PC without
+  them gets a plain "No icon made" and the build stops).
+- **How the icon was checked**: every size of the zip's `planitir.ico` was
+  loaded by Windows' own icon loader and drawn back (see-through corners,
+  the dark tile, the amber ring), and through the icon handle .NET makes,
+  which is what the window and the taskbar use. Not seen by eye on the real
+  window, the taskbar or the Start menu (no window was opened on this PC's
+  desktop). .NET's own `Icon.ToBitmap` cannot read icons stored as PNG and
+  draws noise; nothing in the app uses it.
+- **The page's icon** (`/favicon.ico`) is the one route answered without the
+  sign-in cookie: it is only the icon. Not visible in the app window itself
+  (WebView2 shows no tab); it shows when the page is opened in a browser.
 
 ## Behaviour
 

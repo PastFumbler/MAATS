@@ -191,6 +191,42 @@ kbd {
 #news-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; transition: color 1.5s; }
 #news.is-fresh #news-text { color: var(--accent); }
 
+/* A newer version is published (ui/update.ts): quiet, the accent only on its small arrow.
+   It takes its room only from the line of news beside it, which shortens: ui/update.ts picks
+   the widest form that fits in what is left (data-form), measured, never by the window's width
+   alone, so that the name, the counters, the weather and the clock keep their room. */
+#update-line {
+  flex: none; display: flex; align-items: center; gap: 0.55rem;
+  color: var(--text);
+}
+#update-line[hidden] { display: none; }
+#update-line .icon { width: 1.05rem; height: 1.05rem; color: var(--accent); }
+#update-words { white-space: nowrap; }
+.update-button {
+  position: relative; display: flex; align-items: center;
+  padding: 0.1rem 0.5rem; border: 1px solid var(--line-lit); border-radius: 2px; background: none;
+  color: var(--dim); cursor: pointer; white-space: nowrap;
+}
+.update-button:hover { background: var(--panel-hover); border-color: var(--accent); color: var(--text); }
+.update-short, #update-line .update-tiny { display: none; }
+/* "0.2.1 is out · Later": the arrow and the words go, and What's new says the version itself. */
+#update-line[data-form="short"] .update-sign, #update-line[data-form="short"] #update-words,
+#update-line[data-form="short"] #update-whatsnew .update-long { display: none; }
+#update-line[data-form="short"] .update-short { display: inline; }
+/* Only an arrow (What's new) and a cross (Later); their words stay for screen readers and in the tooltips. */
+#update-line[data-form="icon"] { gap: 0.3rem; }
+#update-line[data-form="icon"] .update-sign, #update-line[data-form="icon"] #update-words { display: none; }
+#update-line[data-form="icon"] .update-button { padding: 0.15rem 0.25rem; }
+#update-line[data-form="icon"] .update-tiny { display: block; }
+#update-line[data-form="icon"] #update-later .update-tiny { color: var(--dim); }
+/* Only when not even the arrow and the cross fit otherwise (ui/update.ts): the weather's words
+   ("Overcast", also in its tooltip) shorten for them, and nothing else does. */
+#strip-top.is-update-tight #weather { min-width: 0; flex-shrink: 1000; }
+#strip-top.is-update-tight #weather > :not(#weather-text) { flex-shrink: 0; }
+#update-line[data-form="icon"] .update-long, #update-said {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+
 .clock { margin-left: auto; display: flex; align-items: baseline; gap: 0.45rem; }
 .clock time { font-size: 1.15rem; font-weight: 500; }
 .clock time + .unit { margin-left: 0.9rem; }
@@ -2091,6 +2127,9 @@ kbd {
 
 /* About. */
 #settings-version { margin-top: 0.85rem; font-size: 1.05rem; color: var(--text); }
+#settings-copy { margin-top: 0.2rem; overflow-wrap: anywhere; }
+#settings-copy:empty, #settings-update-result:empty { display: none; }
+#settings-update-result { color: var(--text); }
 
 /* While the sheet is open, a news alert banner stands in the part of the map the sheet leaves free
    (settings.ts sets --settings-cover, how much of the map the sheet covers), so that its words and

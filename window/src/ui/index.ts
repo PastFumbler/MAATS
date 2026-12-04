@@ -25,6 +25,7 @@ import { initSettings } from "./settings";
 import { initShortcuts } from "./shortcuts";
 import { initTooltips } from "./tooltip";
 import { initTopStrip } from "./topstrip";
+import { initUpdate } from "./update";
 import { initWeather } from "./weather";
 import { initWxCard } from "./wxcard";
 
@@ -61,5 +62,7 @@ export function initUi(): void {
   initSettings();
   // After Settings: it opens the panel at the Map library.
   initMapsButton();
+  // The update line of the top strip and the Updates part of Settings > About.
+  initUpdate();
   initShortcuts();
 }

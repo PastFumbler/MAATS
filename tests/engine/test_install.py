@@ -5,6 +5,7 @@ import importlib.util
 import json
 import logging
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -349,18 +350,19 @@ def test_the_window_is_given_the_apps_icon(monkeypatch, tmp_path):
     assert started["icon"] is None                      # Python's own icon then
 
 
-def test_the_icon_is_drawn_small_and_whole(tmp_path):
+def load_make_icon():
     sys.path.insert(0, str(engine.install.APP_FOLDER / "tools"))
     try:
         import make_icon
     finally:
         sys.path.pop(0)
-    out = tmp_path / "planitir.ico"
-    assert make_icon.main(["--out", str(out)]) == 0
-    data = out.read_bytes()
-    assert len(data) < 16_000
+    return make_icon
+
+
+def ico_sizes(data: bytes) -> list[int]:
+    """The sizes in an .ico of PNGs, checked whole: every directory entry and every PNG chunk."""
     reserved, kind, count = struct.unpack("<HHH", data[:6])
-    assert (reserved, kind, count) == (0, 1, 4)
+    assert (reserved, kind) == (0, 1)
     sizes = []
     for index in range(count):
         width, height, _, _, planes, bits, length, offset = struct.unpack("<BBBBHHII", data[6 + 16 * index:22 + 16 * index])
@@ -368,12 +370,56 @@ def test_the_icon_is_drawn_small_and_whole(tmp_path):
         assert png.startswith(b"\x89PNG\r\n\x1a\n") and planes == 1 and bits == 32
         side = struct.unpack(">I", png[16:20])[0]
         assert side == (width or 256) == (height or 256)
-        # Every chunk is whole (its checksum agrees).
         at = 8
         while at < len(png):
             size = struct.unpack(">I", png[at:at + 4])[0]
             assert struct.unpack(">I", png[at + 8 + size:at + 12 + size])[0] == zlib.crc32(png[at + 4:at + 8 + size])
             at += 12 + size
         sizes.append(side)
-    assert sizes == [16, 32, 48, 256]
-    assert make_icon.make_icon() == data                 # the same input always gives the same bytes
+    return sizes
+
+
+def test_the_icon_packs_every_size_of_the_logo_small_and_whole(tmp_path):
+    make_icon = load_make_icon()
+    asked = []
+
+    def stand_in(svg, sizes):
+        # A plain square of the logo's dark colour at each size (no browser here).
+        asked.append((svg, tuple(sizes)))
+        return {size: bytes((15, 26, 36, 255)) * size * size for size in sizes}
+    data = make_icon.make_icon(draw=stand_in)
+    assert ico_sizes(data) == [16, 24, 32, 48, 64, 128, 256]
+    assert len(data) < 64 * 1024
+    # Drawn from the logo itself.
+    logo = engine.install.APP_FOLDER / "docs" / "logo" / "planitir-maats-logo.svg"
+    assert asked[0][0] == logo.read_text(encoding="utf-8")
+    assert make_icon.make_icon(draw=stand_in) == data                 # the same pictures give the same bytes
+    # A missing size, or a logo that cannot be read, is said plainly.
+    with pytest.raises(make_icon.IconError):
+        make_icon.make_icon(draw=lambda svg, sizes: {16: bytes(16 * 16 * 4)})
+    with pytest.raises(make_icon.IconError):
+        make_icon.make_icon(tmp_path / "no-logo.svg", draw=stand_in)
+
+
+def test_the_icon_is_the_logo_drawn_by_edge(tmp_path):
+    """The real drawing, as the release build does it (needs Node, window/node_modules and Edge)."""
+    make_icon = load_make_icon()
+    if shutil.which("node") is None or not (make_icon.WINDOW / "node_modules" / "playwright").is_dir():
+        pytest.skip("Node and window/node_modules are needed to draw the icon")
+    try:
+        pictures = make_icon.render(make_icon.LOGO.read_text(encoding="utf-8"), (16, 256))
+    except make_icon.IconError as error:
+        pytest.skip(f"Edge could not draw here: {error}")
+    big = pictures[256]
+
+    def pixel(x, y):
+        at = (y * 256 + x) * 4
+        return tuple(big[at:at + 4])
+    assert pixel(0, 0)[3] == 0                                         # the rounded corner is see-through
+    assert pixel(20, 128) == (15, 26, 36, 255)                         # the dark tile, #0f1a24
+    red, green, blue, alpha = pixel(128, 46)                           # on the amber ring, #ffb84d
+    assert alpha == 255 and abs(red - 255) < 8 and abs(green - 184) < 8 and abs(blue - 77) < 8
+    assert len(pictures[16]) == 16 * 16 * 4
+    out = tmp_path / "planitir.ico"
+    assert make_icon.main(["--out", str(out)]) == 0
+    assert ico_sizes(out.read_bytes()) == [16, 24, 32, 48, 64, 128, 256] and out.stat().st_size < 64 * 1024

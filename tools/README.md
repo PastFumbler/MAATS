@@ -164,7 +164,12 @@ docs/ARCHITECTURE.md, "Installing".
 
 ## make_icon.py
 
-Draws `planitir.ico` (16, 32, 48 and 256 pixels) next to `run.py`, with the
-standard library only: a globe ring with an amber dot in the app's colours.
-The release build draws it itself; run it once in a developer copy to see
-the icon on the window too. Any other `.ico` can take its place.
+Makes `planitir.ico` next to `run.py` from the logo,
+`docs/logo/planitir-maats-logo.svg`: headless Microsoft Edge (through the
+Playwright of `window\node_modules`, as the window tests use it) draws the
+logo at 16, 24, 32, 48, 64, 128 and 256 pixels, and the tool packs them as
+PNGs into one `.ico` (about 22 KB). Needs Node, `window\node_modules` and
+Edge; nothing is downloaded. The window, the taskbar, the Start menu entry
+and the page's icon all use the file. The release build makes it itself;
+run it once in a developer copy to see the icon on the window too. Any
+other `.ico` can take its place (`make_release.py --icon <file.ico>`).

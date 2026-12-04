@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+import engine.updates
 from engine.app import Engine
 
 TOKEN = "test-token"
@@ -17,6 +18,13 @@ def home(tmp_path, monkeypatch):
     (folder / "packs").mkdir(parents=True)
     monkeypatch.setenv("MAATS_HOME", str(folder))
     return folder
+
+
+@pytest.fixture(autouse=True)
+def no_github(monkeypatch):
+    """No test ever asks GitHub, even by mistake: the update check's address
+    is a closed port on this PC (the tests of updates.py use their own stand-in)."""
+    monkeypatch.setattr(engine.updates, "API_URL", "http://127.0.0.1:9/repos/PastFumbler/MAATS/releases/latest")
 
 
 @pytest.fixture
@@ -51,7 +59,7 @@ def layers(**on):
 ALL_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                 "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_on": [],
                 "news_alerts": True, "ship_filter": {}, "plane_filter": {}, "news_topics_off": [],
-                "terrain_contours": True, "terrain_tints": True, "wxmap_opacity": 60}
+                "terrain_contours": True, "terrain_tints": True, "wxmap_opacity": 60, "check_updates": True}
 
 
 async def open_ws(client):

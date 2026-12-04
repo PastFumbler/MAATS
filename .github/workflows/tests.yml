@@ -1,0 +1,65 @@
+# The tests on every push and pull request (docs/ARCHITECTURE.md, "Installing",
+# "Building and publishing a release"): the engine's on Python 3.12 (what a
+# developer copy may run) and 3.14 (what the zip ships), and the window's own
+# arithmetic and type check. The real-window tests (npm run test:window) drive
+# a real Edge for half an hour and stay on the PC. Read-only: no secrets.
+
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine:
+    name: Engine tests (Python ${{ matrix.python }})
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Engine packages and test tools
+        run: python -m pip install -r requirements.txt
+      - name: Engine tests
+        run: python -m pytest -q
+
+  window:
+    name: Window unit tests and type check
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
+        with:
+          node-version: "24"
+      - name: Window packages
+        working-directory: window
+        run: npm ci
+      - name: Type check
+        working-directory: window
+        run: npm run typecheck
+      - name: Unit tests
+        working-directory: window
+        run: npm test

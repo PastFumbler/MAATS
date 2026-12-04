@@ -203,6 +203,8 @@ export interface Settings {
   terrain_contours?: boolean; terrain_tints?: boolean;
   /** The weather maps' opacity in percent, 20 to 100 (docs/ARCHITECTURE.md, "Weather maps"). Default 60. */
   wxmap_opacity?: number;
+  /** Ask GitHub once a day whether a newer version is published. Default true. */
+  check_updates?: boolean;
   /** Camera source ids: opt-in sources switched on, and default sources switched off. */
   cameras_on?: string[]; cameras_off?: string[];
   /** News source ids switched off (docs/ARCHITECTURE.md, "News"; the Settings panel's News tab). */
@@ -254,6 +256,33 @@ export interface State {
   plane_airlines?: Record<string, string>;
   /** Where those names come from: Wikidata's list, or made up (--source fake). Optional: an older engine. */
   plane_airlines_from?: "wikidata" | "made-up";
+  /** Whether a newer version is published. Untrusted: check with cleanUpdate (updatelogic.ts). Optional: older engines. */
+  update?: unknown;
+}
+
+/**
+ * Whether a newer version of the app is published on GitHub (GET /api/update, the
+ * "update" message; docs/ARCHITECTURE.md, "Installing", "Knowing about updates").
+ * `check`: "off" (the setting is off and Check now was not pressed), "never"
+ * (not asked yet), "checking", "newest", "available", "none" (nothing published
+ * yet), "wait" (GitHub asked to wait), "offline" (no answer). Times are Unix seconds.
+ */
+export interface UpdateState {
+  current: string;
+  /** An installed copy (unpacked from the release zip); false: set up from the source. */
+  installed: boolean;
+  /** Where the installed program is ("%LOCALAPPDATA%\Programs\Planitir-MAATS"); null in a developer copy. */
+  folder: string | null;
+  /** The setting check_updates. */
+  on: boolean;
+  check: "off" | "never" | "checking" | "newest" | "available" | "none" | "wait" | "offline";
+  checked_at: number | null;
+  /** When the once-a-day timer asks next; null when it does not run. */
+  next_at: number | null;
+  /** Only while `check` is "available". */
+  latest: { version: string; size: number } | null;
+  /** The version "Later" was said to. */
+  dismissed: string | null;
 }
 
 /**
@@ -692,7 +721,7 @@ export interface PlacesJob {
 }
 
 /** The fixed addresses the engine opens in the PC's browser (POST /api/open {"link": id}). */
-export type LinkId = "windy-keys" | "openwaters-token" | "project" | `map:${string}`;
+export type LinkId = "windy-keys" | "openwaters-token" | "project" | "release" | `map:${string}`;
 
 export type FromEngine =
   | { t: "hello"; v: number; now: number }
@@ -706,7 +735,9 @@ export type FromEngine =
   // The weather maps (docs/ARCHITECTURE.md, "Weather maps"): checked by cleanWx before anything uses it.
   | ({ t: "wxmaps" } & Record<string, unknown>)
   // After a map was installed or removed: what is in the packs folder now (docs/ARCHITECTURE.md, "Map library").
-  | { t: "packs"; packs: Pack[] };
+  | { t: "packs"; packs: Pack[] }
+  // Whether a newer version is published: at connection, and whenever it changes. Untrusted: cleanUpdate.
+  | ({ t: "update" } & Record<string, unknown>);
 
 export type ToEngine =
   // center: the middle of the screen as [lon, lat]; a box as wide as the world cannot tell.

@@ -41,8 +41,8 @@ OWN: dict[str, list[tuple[str, str]]] = {
                             "and the map sets style attributes on its own elements"),
     ],
     "img-src": [
-        ("'self'", "sprites and icons from /packs and /assets"),
-        ("data:", "the empty page icon in index.html, the camera glyphs, small images the map builds"),
+        ("'self'", "sprites and icons from /packs and /assets, and the page's icon /favicon.ico"),
+        ("data:", "the camera glyphs, small images the map builds"),
     ],
     "font-src": [
         ("'self'", "none are loaded today (map letters arrive as data); kept to the engine"),

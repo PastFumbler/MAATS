@@ -7,7 +7,7 @@ import type { CreditGroupName, PhotoShown } from "./creditlogic";
 import type { PlaceShow } from "./placelogic";
 import type {
   AltitudeBand, CameraKind, CameraMode, Item, Layers, MapJob, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag,
-  PlaneFilter, PlaneKind, RacesBrief, RaceTrack, Settings, ShipFilter, State, StormName, Weather,
+  PlaneFilter, PlaneKind, RacesBrief, RaceTrack, Settings, ShipFilter, State, StormName, UpdateState, Weather,
 } from "./protocol";
 import type { TrackLineState } from "./tracklogic";
 import type { WxMaps } from "./wxlogic";
@@ -15,6 +15,11 @@ import type { WxMaps } from "./wxlogic";
 export interface Events {
   /** Answer of /api/state, and every later status message merged into it. */
   "state": State;
+  /**
+   * Whether a newer version is published, already checked (cleanUpdate): from the
+   * state, then from every "update" message (docs/ARCHITECTURE.md, "Knowing about updates").
+   */
+  "update": UpdateState;
   /** The user toggled a layer. */
   "layers:set": Partial<Layers>;
   /** The user chose a map style. */

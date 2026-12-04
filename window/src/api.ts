@@ -170,6 +170,14 @@ export const api = {
   cancelMap: () => ask<unknown>("POST", "/api/maps/download/cancel", {}),
   /** Removes one installed map of the catalogue. Answers `{maps, later, said}`. */
   removeMap: (id: string) => ask<unknown>("DELETE", `/api/maps/${encodeURIComponent(id)}`),
+
+  // ------------------------------------------------------------ knowing about updates
+  // docs/ARCHITECTURE.md, "Installing", "Knowing about updates". Untrusted answers: updatelogic.ts checks them.
+
+  /** Asks GitHub now, through the engine (at most once a minute). Answers UPDATE once GitHub has answered. */
+  checkUpdate: () => ask<unknown>("POST", "/api/update/check", {}),
+  /** "Later": the line is hidden until a version newer than this one appears. Answers UPDATE. */
+  dismissUpdate: (version: string) => ask<unknown>("POST", "/api/update/dismiss", { version }),
 };
 
 /** The engine's plain sentence in a refusal, or null when it gave none. */

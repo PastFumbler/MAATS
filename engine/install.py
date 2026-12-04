@@ -27,7 +27,7 @@ APP_FOLDER = Path(__file__).resolve().parent.parent
 
 RELEASE_FILE = "release.json"
 ICON_FILE = "planitir.ico"
-_VERSION = re.compile(r"\d{1,4}\.\d{1,4}\.\d{1,4}")
+_VERSION = re.compile(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}")   # plain digits only (\d takes any script's)
 
 # Microsoft's WebView2 runtime, which shows the page inside the window. Its
 # installers write the version they installed as the value "pv" under one of

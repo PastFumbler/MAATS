@@ -29,7 +29,8 @@ and its own Python starts the engine (--no-window --source fake) until the
 page answers 200.
 
 Needs git, and Node with window\\node_modules installed (npm ci); --npm-ci
-runs that first.
+runs that first. The icon is made from the logo by tools/make_icon.py, which
+also needs Microsoft Edge (as the window tests do).
 """
 
 import argparse
@@ -106,7 +107,7 @@ class Pin:
 def read_version(repo: Path = REPO) -> str:
     """engine.__version__, read from the file (the engine is not imported)."""
     text = (repo / "engine" / "__init__.py").read_text(encoding="utf-8")
-    found = re.search(r'^__version__ = "(\d{1,4}\.\d{1,4}\.\d{1,4})"$', text, re.M)
+    found = re.search(r'^__version__ = "([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})"$', text, re.M)
     if not found:
         raise BuildError("engine/__init__.py has no __version__ of the form X.Y.Z")
     return found.group(1)
@@ -114,7 +115,8 @@ def read_version(repo: Path = REPO) -> str:
 
 def tag_problem(tag: str, version: str) -> str | None:
     """Why a release tag cannot be used for this version, or None."""
-    if not re.fullmatch(r"v\d{1,4}\.\d{1,4}\.\d{1,4}", tag or ""):
+    # Plain digits only: \d would take any script's digits.
+    if not re.fullmatch(r"v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}", tag or ""):
         return f"the tag {tag!r} is not of the form vX.Y.Z"
     if tag != f"v{version}":
         return f"the tag {tag} does not match the app's version {version} (engine/__init__.py)"
@@ -510,7 +512,10 @@ def build(args) -> int:
         print("Building the page (no source maps)")
         page = scratch / "page"
         build_page(repo, page, args.npm_ci)
-        icon = args.icon.read_bytes() if args.icon else make_icon.make_icon()
+        try:
+            icon = args.icon.read_bytes() if args.icon else make_icon.make_icon()
+        except make_icon.IconError as error:
+            raise BuildError(f"the icon: {error}") from error
         top = scratch / TOP
         print("Putting the program folder together")
         assemble(top, repo=repo, files=files, commit=commit, version=version, python_zip=python_zip,
@@ -544,7 +549,7 @@ def main(argv=None) -> int:
     parser.add_argument("--check-tag", metavar="TAG", help="only check the tag against the version, then stop")
     parser.add_argument("--allow-dirty", action="store_true", help="a trial build from uncommitted files")
     parser.add_argument("--npm-ci", action="store_true", help="run npm ci in window\\ first")
-    parser.add_argument("--icon", type=Path, help="an .ico to use instead of the drawn one")
+    parser.add_argument("--icon", type=Path, help="an .ico to use instead of the one made from the logo")
     parser.add_argument("--no-smoke", action="store_true", help="skip the smoke test")
     parser.add_argument("--repo", type=Path, default=REPO, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
