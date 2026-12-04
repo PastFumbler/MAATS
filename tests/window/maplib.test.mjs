@@ -144,7 +144,9 @@ test("a: a deeper picture map is never drawn; the library lists the street maps 
   await page.click(`${basic} .map-link`);
   await until(async () => opened.some((one) => one.body.link === "map:world-z8" && one.page === "1"),
     "the page did not ask the engine to open the publisher's page");
-  assert.equal(await text(`${basic} .map-said`), "Opened in your browser.");
+  // (the answer comes after the request is seen: wait for the words, do not read them at once)
+  await until(async () => (await text(`${basic} .map-said`)) === "Opened in your browser.",
+    "the row did not say the page was opened");
   await shot(page, FOLDER, "library", page.locator("#settings-panel"));
 });
 
