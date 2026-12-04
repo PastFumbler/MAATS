@@ -83,7 +83,7 @@ def made_up_files() -> dict[str, bytes]:
         "ourairports/airports.csv": (
             'id,ident,type,name,latitude_deg,longitude_deg,elevation_ft,continent,iso_country,iso_region,'
             'municipality,scheduled_service,gps_code,iata_code,local_code,home_link,wikipedia_link,keywords\n'
-            '1,QQTA,medium_airport,Testhaven Airfield,51.90,4.40,0,EU,NL,NL-ZH,Testhaven,no,,,,,,\n'
+            '1,QQTA,medium_airport,Testhaven Airfield,51.90,4.40,0,EU,NL,NL-ZH,Testhaven,no,,qta,,,,\n'
             '2,QQTB,closed,Old Field,51.0,4.0,0,EU,NL,NL-ZH,,no,,,,,,\n').encode(),
         "ourairports/regions.csv": ('id,code,local_code,name,continent,iso_country,wikipedia_link,keywords\n'
                                     '1,NL-ZH,ZH,Test South Holland,EU,NL,,\n').encode(),
@@ -250,6 +250,10 @@ def test_a_whole_run_downloads_politely_and_builds(tool, stand_in, home, capsys)
     assert places["n:9300004"][2] == "DE"         # its own town's country, not the nearer town's (DK)
     assert places["n:9300003"][:2] == ("sea", "Test Sea")
     assert places["a:QQTA"][:2] == ("airport", "Testhaven Airfield") and "a:QQTB" not in places
+    # For the place search: an airport's codes (its four-letter ident as ICAO), a sea's box.
+    assert sorted(db.execute("SELECT code, kind, place_id FROM airport_code")) == [
+        ("QQTA", "icao", "a:QQTA"), ("QTA", "iata", "a:QQTA")]
+    assert list(db.execute("SELECT * FROM place_box")) == [("n:9300003", 1.0, 53.0, 5.0, 57.0)]
     keys = {row[0] for row in db.execute("SELECT key FROM name WHERE place_id = 'g:9100001'")}
     assert keys == {"TESTHAVEN", "TESTHAVN"}                     # other scripts are left out
     assert {row[0] for row in db.execute("SELECT key FROM name WHERE place_id = 'q:9200001'")} == \

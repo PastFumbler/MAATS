@@ -3576,6 +3576,98 @@ look, built to docs/ARCHITECTURE.md, "Terrain". What was and was not tried:
   switches, the credits, the fallback; `live-*` from the live check and
   `real-window-terrain` from the real window, all on the made-up map).
 
+## Place search (4 December 2026)
+
+The search box also finds places from the place lists on this PC, and reads
+typed positions (`docs/ARCHITECTURE.md`, "Place search"). Nothing is asked
+online for it.
+
+- **Your place file needs one rebuild for two things.** The file on this PC
+  was built on 2 December, before the build wrote airports' codes and seas'
+  outlines. It works as it is, but until it is rebuilt an airport is found
+  by its four-letter ICAO code and its name, not by its three-letter IATA
+  code ("LHR" finds nothing, "EGLL" finds Heathrow), and a sea is shown at
+  its middle at a fixed zoom instead of fitted to its outline. Worse than
+  "nothing": a code like "LAX" then lists towns whose names start with LAX
+  (Laxmangarh, Laxou ...; before the fixer's change Lahti, Finland, by one
+  of its other names), and Enter flies to the first. Since the fixer's
+  change the line under the box says so for any three-letter text: "Airport
+  codes such as LAX need newer place lists: Settings > Data, Update place
+  lists". The fix needs
+  no internet: Settings, Data, **Update place lists**, or
+  `.venv\Scripts\python.exe tools\get_places.py --build-only` (16 s on a
+  scratch copy, 72.3 MB). It was NOT run on your PC by this round.
+- **Speed, measured.** Engine alone, on scratch copies of your file (71 MB,
+  690,000 names; read-only): 51 typical searches took 1.7 ms in the middle
+  and 4 ms at most (two letters: at most 3.9 ms); on the rebuilt copy 2.7
+  ms and 6.6 ms (two letters 5.7 ms). Through the engine from the page
+  (headless Edge, `--source none`): 7 to 7.5 ms in the middle, 13 to 18 ms
+  at most. With a made-up list of 356,000 names (the engine test): 2.8 ms
+  in the middle, 12 ms at most. The index of notable places that keeps
+  short searches fast is made in a thread at start (0.5 to 1.1 s); during
+  that first second one or two letters find only exact names and codes.
+  The ship-and-plane part of a search can take about 40 ms in its worst
+  case (see "Search, alerts and sinking ships: the engine side"), so a
+  two-letter search with 17,000 craft held stays under 50 ms, with little
+  room.
+- **Gaps in the lists.** Natural Earth's 294 sea areas lack some straits
+  ships pass every day (Hormuz, Dover Strait): the 45 straits, canals and
+  capes the news already knows (`engine/data/places.json`) fill in, with
+  the downloaded lists only, and are flown to at a fixed zoom (no outline).
+  The sea, strait and bay names of the map pack (the research's idea) are
+  not read yet. Regions ("Texas", "Uusimaa") are not searched; after a
+  comma a region narrows the list ("Portland, ME", "Paris, Texas"), but a
+  Canadian province only by its name ("Victoria, British Columbia", not
+  "Victoria, BC": GeoNames gives Canada's regions digits). Countries
+  are found only when Natural Earth has their outline (237 of 250).
+  French and other own names of straits are missing too: "la manche" and
+  "pas de calais" find nothing, "Aalesund" misses Ålesund (written with Å).
+- **Towns are found by the start of a name, not by a later word.**
+  "janeiro" does not find Rio de Janeiro (its other spellings often help).
+  Seas, ports, airports with scheduled-size runways and countries are found
+  by a later word too ("heathrow" finds London Heathrow Airport).
+- **Other spellings.** GeoNames gives many places other names, some odd
+  ("Victoria" is one of Hong Kong's, "Moscow" one of Dalton, Ohio's). Since
+  the fixer's change a place found only by another name comes after every
+  place of that name, its row says which ("City · Hong Kong · also called
+  Victoria") and its name is not in the accent colour; for one to three
+  letters the start of another name is not offered ("xx" listed Oslo and
+  Ottawa). Such rows still fill the list when few places have the name
+  ("Peking" gives Beijing, then Kosciusko, Mississippi, both "also called
+  Peking"). Places are never more than 8.
+- **Codes that are words.** "sea" lists Seattle-Tacoma airport first (its
+  code is SEA); a smaller airport's code ranks as a plain name, so "usa"
+  gives the United States first. Four digits are never an airport code (it
+  is how an MMSI starts).
+- **A country's view is where its towns are.** France without its overseas
+  departments, the United States without Alaska and Hawaii, Portugal
+  without the Azores; also, as a price, Malaysia without Borneo and Russia
+  without Kaliningrad (far parts with fewer than 15 % of the towns). A
+  country with fewer than 20 towns keeps Natural Earth's outline box.
+- **A typed position is one row and nothing else is searched with it.** Two
+  whole numbers ("12 34", "1-2") are never a position, nor a call sign's
+  shape with no space ("N1E2"); a ship called "N 1 E 2" would be read as
+  one. A position is said to be near the biggest city within 15 km (London,
+  not the borough of Lambeth), else the nearest town.
+- **Ports of one name.** A port's region is that of the nearest town
+  within 30 km ("Portland · Port · Maine, United States"); a port with no
+  town that near shows its country only. Two names of one harbour where one
+  is the other with more letters ("Antwerp", "Antwerpen") are one row; other
+  pairs may still show twice.
+- **A found place with nothing tracked** is put away with Esc (the map
+  stays); a click on the empty map does not put it away.
+- **Text in other letters** ("東京", "Москва") finds nothing: the line under
+  the box says that names are searched in Latin letters.
+- **At 1366 by 768 and at 1920 by 1080** the eighth row of a long list is
+  cut by the list's height; the list scrolls.
+- **Not verified:** a real screen reader. The headings are words with
+  `role="presentation"` and each option is described by its heading
+  (`aria-describedby`); the note about missing place lists is in the
+  status line (`role="status"`). Checked only in the browser's
+  accessibility tree. Checked by eye: the list at
+  1366 by 768 and at 1000 by 560 with the real lists ("san jose", "lon"):
+  every row inside the box, nothing cut, no sideways scroll.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

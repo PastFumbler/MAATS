@@ -3455,6 +3455,11 @@ order of Esc), these three sections are right.
 - **Nothing is contacted for a search** except that one lookup, and only
   while the Planes layer is on: with it off, planes are not searched and
   nobody is asked.
+- AMENDED (4 December 2026, "Place search" below): the same box also finds
+  **places** (countries, towns, ports, airports, seas) from the place lists
+  on this PC, and reads a **typed position**. "Only what transmits now can
+  be found" stays true of ships and planes; places come from the file on
+  this PC only, whatever layer is on, and asking for them contacts nothing.
 
 ### Route
 
@@ -3832,6 +3837,346 @@ BRL204 by address in group 0. TESTWAVE PILOT stands about 15 km from the
 |---|---|
 | Engine | `engine/search.py` (new: normalising, shapes, index, ranking, the remote rules and cache), `engine/app.py` (the route), `engine/sources/base.py` (`facts`, `lookup`), `engine/sources/openwaters.py`, `digitraffic.py`, `adsbfi.py` (`facts`; adsb.fi also `lookup` and `FOUND_KEEP_SECONDS`), `engine/sources/fake.py` (the fixed craft, the hidden plane, its `lookup`, IMO numbers starting with 1); tests `tests/engine/test_search.py` (normalising, shapes, ranking, the index and its timing), `tests/engine/test_search_api.py` (the route with the fake fleet, and the remote rules against a stand-in for adsb.fi on 127.0.0.1, every aircraft made up) |
 | Window | `window/index.html` (`#search` and its parts, `#i-search`), `window/styles.css`, `src/ui/search.ts` (new), `src/searchlogic.ts` and its test (new), `src/bus.ts`, `src/protocol.ts` (the answer's types), `src/api.ts` or `src/net.ts` (the request), `src/fleet.ts` (`search:go`), `src/ui/shortcuts.ts` ("/" and Ctrl+F), `src/ui/index.ts`; tests `tests/window/search.test.mjs` (new, against `--source fake`; screenshots to `tests/artifacts/search/`) and `tests/window/harness.mjs` where it needs to know the new file |
+
+## Place search
+
+Added 4 December 2026. The owner asked: "let the search bar also search
+locations in the world". The search box of "Search" also finds places
+(countries, towns and cities, ports, airports, seas, straits and gulfs) and
+reads a typed position ("51.5, -0.1", "51°30'N 0°7'W"). Choosing one flies
+the map there and pings it with the shared action `place:show`. This
+section is the contract; where it and "Search" or "Places and ship
+destinations" disagree, this section is right. Every name, code and
+position in its examples is made up unless it is a country.
+
+- **Offline only.** Places are read from `places.sqlite` (the made-up list
+  with `--source fake`), opened once, read-only, as for destinations. No
+  place service is ever asked, nothing is downloaded, and no request leaves
+  the PC while typing. Places are searched whatever layers are on.
+- **Without the place lists** (`places.lists` `none`) no place is found, and
+  the list says so plainly, pointing to Settings > Data (below). A typed
+  position still works: it needs no list.
+- **Fast.** A place search must take under 50 ms on the real file (71 MB,
+  690,000 names), the two-letter case included; measured by the engine
+  tests on a made-up list and by hand on a scratch copy of the real file
+  (figures in KNOWN-ISSUES).
+
+### What can be found (`engine/placesearch.py`, new)
+
+| `kind` | From | `what` (the row's word) |
+|---|---|---|
+| `country` | the 250 country names of `engine/data/mid.json` (as destinations write them) and the same few other spellings (USA, UK, UAE, Holland ...), each only when the `country` table has its box | "Country" |
+| `town` | GeoNames towns (`g:`); and Wikidata's coded items that are no port (`q:`, kind `town`) | "City" from 100,000 people, else "Town"; a `q:` item "Place" (it may be a town, a terminal or an airfield that carries a port code) |
+| `port` | Wikidata's ports and Natural Earth's ports | "Port" |
+| `airport` | OurAirports (large, medium and small airports, seaplane bases) | "Airport" |
+| `sea` | Natural Earth's marine areas; and, with the downloaded lists only (`full`), the 45 straits, canals and capes of `engine/data/places.json` (the "chokepoints" of the news, ids `b:<name>`, "b:strait-of-hormuz"), because Natural Earth lacks some that ships pass every day (the Strait of Hormuz, the Dover Strait) | the word in its name: "Strait", "Channel", "Sound", "Passage", "Canal", "Cape", "Gulf", "Bay", "Ocean", else "Sea" ("Strait" for a built-in one: "Bosporus") |
+
+Regions are not searched in this round, nor the sea, strait and bay names
+of the map pack (the research's idea of reading them when the lists are
+built is left for later).
+
+**Two new tables, no new schema.** `tools/get_places.py` now also writes,
+from the files it already has:
+
+| Table | Columns | Meaning |
+|---|---|---|
+| `place_box` | `place_id TEXT PRIMARY KEY, west, south, east, north REAL` | the box of each Natural Earth sea area (west greater than east across the 180 degree line) |
+| `airport_code` | `code TEXT, kind TEXT, place_id TEXT` (index on `code`) | `kind` `icao` (OurAirports' `icao_code`, else its `gps_code` or `ident` when four letters) or `iata` (`iata_code`, three letters) |
+
+"Later rounds ... may add tables" (schema 1 above): a file built before has
+neither, and is still used. Then an airport is found by its ICAO code only
+when its OurAirports `ident` is that code (`a:EGLL` style ids, most of the
+airports with an ICAO code), never by an IATA code, and a sea is flown to
+at its middle at the zoom of the table below. Running `tools\get_places.py
+--build-only` (no internet: it builds from the files already downloaded),
+or Update place lists in Settings, adds both.
+
+### Matching
+
+The query is normalised as place names are (`placedb.normalise`: accents
+off, upper case, every other character a space, spaces squeezed); `compact`
+is the same without spaces. Fewer than 2 characters of `compact`: nothing.
+
+- **A country after a comma** narrows to that country: "Brindlemouth, US",
+  "Brindlemouth, United Kingdom" (its two letters, its name or one of the
+  other spellings). Only after a comma: "Testhaven NL" is a name.
+  (REVIEWED, added by the fixer) **Or a region**: when the country finds
+  nothing, or the text after the comma is no country, it is tried as a
+  region of the `region` table, by its name ("Paris, Texas") or by the
+  letters after the dot of its code ("Portland, ME" is US.ME, Maine, although
+  ME is also Montenegro; "Portland, OR"); at most 3 countries' regions of
+  that name, the United States first; the first that finds anything wins.
+  Only GeoNames towns and airports have a region (Canada's codes are
+  digits: "Victoria, BC" finds nothing, "Victoria, British Columbia" does).
+  A text after the comma that is neither stays part of the name.
+- **"St" and "Saint"** (and Ste/Sainte, Mt/Mount, Ft/Fort) are one word
+  (REVIEWED, added by the fixer: "St John" did not find Saint John, New
+  Brunswick): a key of two words or more is also asked with them swapped.
+- **Rank groups**, the best one a place reaches (the same idea as ships'):
+
+  | `group` | `match` | The place |
+  |---|---|---|
+  | 0 | `code` | `compact` is a port code of the code table (`NLQTH`, typed also `NL QTH` or `NL-QTH`): ONE row for the code, as the destination reader reads it (`DestinationReader.read_code`: the port item's point when there is one, the code's town as `town`); or three letters that are a LARGE airport's IATA code, or four letters (never digits: four digits are the start of an MMSI) that are a large airport's ICAO code. (BUILT SO: a medium or small airport's code ranks in group 1, as an exact name: "usa" is an airfield's IATA code, and the United States must come first) |
+  | 1 | `name` or `other` | one of its names is the key (other names count: GeoNames' other spellings, a port's name without "Port of"), or a country's name or other spelling is. `other` (REVIEWED, added by the fixer): the key is only ANOTHER name of the place, not its own name nor the first words of it ("Victoria" is one of Hong Kong's other names; "New York" is the first words of New York City, its own); the answer then gives that name as typed in `also` |
+  | 2 | `name` or `other` | one of its names starts with the key |
+  | 3 | `name` | a later word of its name starts with the key ("heathrow" finds "London Heathrow Airport", "testland" the "Gulf of Testland"): only for seas, ports, airports with scheduled-size runways (large and medium), countries and the built-in straits. Towns are not matched so: their other spellings cover most needs, and 217,000 towns would cost too much |
+
+- **Where a place is ranked** (`regroup`, BUILT SO after trying the real
+  lists): for a key of 1 to 3 characters, an exact name of a place of
+  `weight` under 15,000 ranks in group 2 (typing "lo" put the village of Lo,
+  Belgium, before London, and would have put the places before the ships);
+  for a key of 4 characters or more, a later word of a place of `weight`
+  800,000 or more (large airports, seas, countries, the built-in straits)
+  ranks in group 2, and in group 1 when the key is that WHOLE word and not
+  a common one (`GENERIC_WORDS`: gulf, sea, strait, bay, airport, port,
+  north, new, saint ...): "heathrow" gives London Heathrow Airport before
+  the town of Heathrow, Florida, while "gulf" gives the gulfs by their names.
+  A country is found by its start or a later word only from 3 characters,
+  and at most 3 such countries are listed (else "sai" lists only the Saints).
+  "US" is a spelling of the United States here, as "UK" and "USA" are.
+  (REVIEWED, added by the fixer) For a key of 1 to 3 characters ANOTHER
+  name (`other`) typed out ranks in group 2, and the start of another name
+  is not offered at all ("xx" listed Oslo and Ottawa by junk spellings).
+- **Within a group** (REVIEWED, added by the fixer: `tier_of`): first a
+  code, or the place's own name of a place of `weight` 15,000 or more; then
+  a later word moved up by `regroup`, and the own name of a smaller place,
+  the two by weight; last another name (`other`). "indian ocean" gave
+  British Indian Ocean Territory (a later word, moved up) before the ocean
+  (its own name), "the hague" the airport before the city, and Enter flew
+  there; "Victoria" put Hong Kong first. "heathrow" still gives London
+  Heathrow Airport before the village of Heathrow, Florida. Then the more
+  important first (`weight`), then how it was found (exact, start, later
+  word), then the name A to Z, then the id.
+  `weight`: a country 50,000,000; a sea 3,000,000; a built-in strait
+  2,900,000; a town its population (a coded place without one 800); a
+  Natural Earth port 20,000 times its size (1 to 10), a Wikidata port
+  40,000; a large airport 800,000, a medium one 60,000, a small one 500.
+- **One place, one row.** Two rows of the same family (towns and coded
+  places together; ports together) with the same name (a port's without
+  "Port of") within 30 km of each other are one row: the better ranked one,
+  carrying the other's codes (Testhaven and its own coded item `NLQTH`; the
+  Wikidata and the Natural Earth point of one port; two ports also when one
+  name is the other with more letters on its last word, "Antwerp" and
+  "Antwerpen", added by the fixer). Seas and built-in
+  straits of one name are one row wherever their points lie (the Natural
+  Earth one, which has a box, wins). A town and its port stay two rows:
+  they are shown at different zooms.
+- **At most 8 rows** (`PLACES_AT_MOST`).
+- **Short keys stay fast.** At start the engine makes, in a thread of its
+  own with its own read-only connection, a small index in memory of the
+  notable places (towns of 15,000 people or more by their main name, every
+  sea and port, large and medium airports; about 56,000 entries, 0.2 s, and
+  0.5 s with the countries' views of the fly-to rule below): it
+  answers group 2 for keys of up to 4 characters (the SQL prefix search
+  takes up to 0.5 s for one letter and 0.18 s for two), and group 3 always.
+  When it gives fewer than 8 places, the file is asked too. Until it is
+  made (the first second after start), short keys find only exact names,
+  codes, countries and built-in straits. Exact names, codes and longer
+  prefixes are asked of the file (indexed: under 1 ms to 26 ms measured).
+  With `--source fake` the index of the made-up list is made at once.
+
+### Typed positions
+
+Read FIRST, from the query as typed (`read_position` in
+`engine/placesearch.py`). The forms:
+
+1. **Two decimal numbers**, each perhaps signed and followed by a degree
+   sign, separated by a comma, a semicolon, a slash or spaces, at least ONE
+   of them with a decimal point: "51.5, -0.1", "51.5 -0.1", "-33.86;151.21",
+   "51.5°, -0.1°". The first is the latitude, unless it cannot be one (more
+   than 90 either way) while the second can: then they are swapped
+   ("151.21, -33.86"). When both orders are valid, latitude first wins.
+2. **With hemisphere letters**, each number group followed (or each
+   preceded) by its letter, one of N and S and one of E and W, in either
+   order: "51.5N 0.1W", "N51.5 W0.1", "51°30'N 0°7'W", "51 30 N 0 7 W",
+   "51°30'15"N 0°7'30"W", "0 7 W, 51 30 N", and the form ships' warnings
+   use, "53-36.00S 036-23.00W". Degrees, then minutes, then seconds;
+   minutes and seconds under 60; minutes only after whole degrees and
+   seconds only after whole minutes.
+
+Never a position: two whole numbers with no letters ("12 34", "51, 0",
+"1-2", "1 2"), one number alone (an MMSI "200000001", an IMO "1111117"),
+anything with other letters or words ("GENOA", "IMO 1111117", "N 1 X"),
+anything out of range (a latitude over 90, a longitude over 180), and
+(REVIEWED, added by the fixer) a text with no decimal point and no space
+or symbol at all, the shape of a call sign ("N1E2", "S6W3"; "N1 E2" and
+"N1.5E2.5" are positions).
+Upper or lower case is the same; the symbols ′ ″ º ’ ” are read as ' " °.
+
+When a position is read, nothing else is searched: `results` and `places`
+are empty and `remote` is null (a position is never a ship, a plane or a
+place). `position.near` is the biggest town of 100,000 people or more
+within 15 km (REVIEWED, added by the fixer: "51°30'N 0°7'W" was "near
+Lambeth", a borough, not London), else the nearest town of the lists within
+50 km, "Testhaven, Netherlands", with `near_km`; both null without lists or
+with no town that near.
+
+### The answer
+
+`GET /api/search` gains four keys (an older window ignores them):
+
+```
+"places": [PLACE, ...],              at most 8, best first; [] when short, when a position was read, or without lists
+"position": null | {"lat": 51.92, "lon": 4.3, "near": "Testhaven, Netherlands" | null, "near_km": 0.4 | null},
+"place_lists": "full" | "fake" | "none"     as places.lists of GET /api/state
+"places_old": false | true           the real lists lack place_box or airport_code (built before them)
+PLACE = {"id": "g:9000001", "kind": "country|town|port|airport|sea", "what": "City",
+         "name": "Testhaven", "town": null | "Testhaven", "region": "Test Holland" | null,
+         "country": "Netherlands" | null, "cc": "NL" | null, "codes": ["NLQTH"],
+         "match": "code|name|other", "group": 0, "also": null | "Victoria",
+         "lat": 51.92, "lon": 4.3, "bbox": null | [west, south, east, north], "zoom": 10}
+```
+
+| Key | Meaning |
+|---|---|
+| `id` | the place's id of the place lists (`g:`, `q:`, `n:`, `a:`), `c:<cc>` for a country, `b:<name>` for a built-in strait |
+| `name` | what the row and the ping say: a town's, airport's or sea's name (Natural Earth's names in capitals, "INDIAN OCEAN", as "Indian Ocean"); a port's own name ("Port of Testhaven"); a country's English name |
+| `town` | only for a row found by its port code whose point is a port: the code's town ("Testhaven"); else null |
+| `region` | a GeoNames town's region, an airport's region (OurAirports' name for it); a port's is that of the nearest GeoNames town of its country within 30 km (REVIEWED, added by the fixer: two rows read "Portland · Port · United States" alike); else null |
+| `also` | with `match` `other` and the key typed out in full: the other name, as typed, each word with a capital ("Victoria"); else null |
+| `country`, `cc` | the country's name as destinations write it, and its two letters; null for a sea, and for a port Natural Earth gives no country |
+| `codes` | at most 3: a port code (UN/LOCODE) of the place or of the row folded into it; for an airport its IATA code then its ICAO code |
+| `match`, `group` | as above |
+| `lat`, `lon` | the point to ping: a country's is the middle of its box (below) |
+| `bbox` | to fit instead of `zoom`: a country's box, a sea's (from `place_box`) |
+| `zoom` | the zoom to fly to without a box (below) |
+
+**The fly-to rule per kind:**
+
+| Kind | Flown to |
+|---|---|
+| country | its box (fit, 60 px of room, at most zoom 11); a country without a Natural Earth box is not found. BUILT SO after trying the real lists: the box is where the country's GeoNames towns are, less its far-off parts, with 5 % of room (at least 0.3 degrees); Natural Earth's box only for a country of fewer than 20 towns (`country_views`). Natural Earth's box of France reaches from the Caribbean to Reunion, the Netherlands' from Aruba, the United States' from the Aleutians, Portugal's from the Azores: a fit showed half the world and the ping fell in the sea. A far-off part is cut at a gap of more than 5 degrees between neighbouring towns (north to south or east to west) when fewer than 15 % of the towns lie beyond it (the Azores and Madeira, Alaska and Hawaii, the Canaries, Easter Island; also, a price, East Malaysia and Kaliningrad). Made with the notable index, in its thread (0.5 s with the real lists); until then Natural Earth's box |
+| sea | its box when the file has one; else its middle at zoom 7 for a strait, channel, sound or passage (and a built-in strait whose name says nothing, "Bosporus"; and, added by the fixer, Natural Earth's Bosporus, Dardanelles, Bab el Mandeb, Kattegat, Skagerrak and Øresund, and names with Selat or Estrecho, all "Strait"), 9 for a canal or a cape, 6 for a gulf or bay (also Golfo, Golfe, Bahía, Baía), 3 for an ocean, else 5 |
+| town | zoom 9 from 1,000,000 people, 10 from 50,000, else 11 (a coded place 11) |
+| port | zoom 12 |
+| airport | zoom 12 |
+| position | zoom 10 |
+
+### The window
+
+- **Words.** `#search-open`'s tip: "Find a ship or plane by name, call
+  sign, IMO, MMSI, registration or ICAO address, or a place or a position".
+  `#search-input`: placeholder "Ship, plane, place or position",
+  `aria-label` "Find a ship, plane, place or position". `#search-results`:
+  `aria-label` "Search results".
+- **Rows.** Ships and planes as before (`li.search-result`). A place is an
+  `li.search-place` (`role="option"`, `id="search-r-<n>"` in the SAME
+  numbering as the other rows, `data-id`, `data-kind` its kind,
+  `data-group`, `aria-selected`) holding `.search-icon` (`#i-locate`, the
+  pin), `.search-name` (`name`; in the accent colour when it matched by
+  its own name, `match` `name`, in group 0 or 1), `.search-facts` (one line: `what`, then the town
+  for a code row, the region and the country, then the codes, then for
+  `also` "also called Victoria", joined with
+  " · ": "Port · Testhaven, Netherlands · NLQTH", "City · Test Holland,
+  Netherlands", "Airport · Finland · QHX · QQHV"; the code that matched,
+  and "also called ...", in bold) and `.search-where` ("Shows the whole country", "Shows the whole
+  sea area" for a box, else nothing). A typed position is ONE row,
+  `li.search-position` (`role="option"`, `id="search-r-0"`): `.search-icon`
+  (`#i-center`), `.search-name` "51.50 N, 0.10 W", `.search-facts` "Typed
+  position · near Testhaven, Netherlands" (or "Typed position" alone).
+- **Sections** (`li.search-head`, `role="presentation"`, words only, `id`
+  `search-h-<n>`; every option under one has `aria-describedby` that id, so
+  a screen reader says "Places" with it, REVIEWED):
+  "Ships and planes", "Places", "More ships and planes", "More places".
+  The order (`layoutRows` in `src/searchlogic.ts`):
+  1. A position: its row alone.
+  2. Places come FIRST when the best place is in group 0 or 1 (a code or
+     an exact name) and no ship or plane is in group 0 or 1. Otherwise
+     ships and planes come first. So "Testhaven" shows the town first and a
+     ship TESTHAVEN EXPRESS under it, while a ship named TESTHAVEN (exact)
+     comes before the town, and "9234567" or "BRL204" show the craft first.
+  3. When both kinds are there, the first section shows at most 5 rows
+     (`FIRST_AT_MOST`), then the other section, then the rest of the first
+     under "More ships and planes" or "More places". Nothing is buried
+     more than 5 rows deep.
+  4. With one kind only: ships and planes have no heading (as before);
+     places have "Places".
+  The keys (Down, Up, Enter, a click) walk the options in this order and
+  skip the headings.
+- **No lists.** When `place_lists` is `none` and the text is not a
+  position, the STATUS LINE (`#search-status`, `role="status"`) ends with:
+  "Places are not searched: the place lists are not downloaded. Get them in
+  Settings > Data, Download place lists. Typed positions such as 51.5, -0.1
+  work without them." (REVIEWED: it was a line of the list,
+  `role="presentation"`, which a screen reader walking the options never
+  read, and the box said "expanded" with no option.) The list is open, and
+  `aria-expanded` "true", only while it holds an option.
+- **Old lists.** When `places_old` is true and the key is three letters,
+  the status line ends with "Airport codes such as LAX need newer place
+  lists: Settings > Data, Update place lists" (REVIEWED: on such a file
+  "LAX" listed towns starting with LAX, and Enter flew to one).
+- **The status line.** Said only when no place and no position is shown
+  either; the layers-off words stay (not with a position); with both
+  layers off they are the whole story, as before. With place lists
+  (REVIEWED: it said only ships and planes can be found): 'No ship, plane
+  or place matches "xyz". Ships and planes are found only while they send
+  their position.' Without them, as before: 'Nothing transmitting now
+  matches "xyz". Only ships and planes sending their position now can be
+  found.' Then, for a text with a digit and a comma or a degree sign: "A
+  position reads like 51.5, -0.1 (latitude up to 90, longitude up to
+  180)". A text of letters with no Latin one ("東京") says "Ships, planes
+  and places are found by their names in Latin letters" instead of "Type at
+  least 2 letters or digits".
+- **Choosing a place** (Enter, a click) closes the box exactly as choosing
+  a ship does (the keyboard goes to the page) and sends `place:show`
+  `{lat, lon, label, sure: true, zoom, bbox}` with no `from`. `label` is
+  `name, country` ("Testhaven, Netherlands"; a country or a sea alone;
+  "Port of Testhaven, Netherlands"). A typed position sends its point,
+  label "51.50 N, 0.10 W", zoom 10.
+- **The map side** (`src/places.ts`) with a `place:show` without `from`,
+  like "Show on map" of the news: the camera lets go of what it follows
+  (it stays selected: ring, trail, details) and the zoom it had is kept for
+  the way back (`letGo(true)`); the "Center on <name>" button shows and
+  brings it back. The map flies to `bbox` (fit) or to the point at `zoom`,
+  then pings and labels the place as for a destination. The dot and the
+  label stay until something else puts them away: another place, a change
+  of selection, a `search:go`, or the Center button (`fleet:center`, new
+  here: a place without `from` is put away quietly, nothing flies back
+  because the button's own flight goes back). With nothing tracked there is
+  no Center button: Esc then puts the place away (REVIEWED, added by the
+  fixer: nothing could), the map staying where it is. In the Esc order
+  (`ui/shortcuts.ts`) this step comes right after the Center button and
+  before stopping the tracking (`putAwayFoundPlace`: the latest `place:show`
+  has no `from`).
+- **For tests** `window.__maats.places.shown()` also gives `bbox` and
+  `zoom` of the `place:show` on show.
+- **The rules without a page** (`src/searchlogic.ts`, tested by
+  `src/searchlogic.test.ts`): `cleanPlace` (an id of the shapes above, a
+  `kind` of the five, a finite point in range, a `bbox` of four finite
+  numbers in range or null, a `zoom` from 1 to 16 else the kind's, strings
+  or null, at most 8 places, at most 3 codes), `cleanPosition`,
+  `layoutRows`, the place's facts line and ping label, and the status line.
+
+### `--source fake`
+
+`engine/data/fake_places.json` gains made-up rows (nothing real but the
+countries' names and rough boxes):
+
+| id | kind | name | where | codes |
+|---|---|---|---|---|
+| `c:FI`, `c:NL`, `c:GR` | country | Finland, Netherlands, Greece | a box each (`box`) | |
+| `a:QQHV` | airport, large | Harjuvik Testfield Airport, FI | 60.32, 24.96 | IATA QHX, ICAO QQHV |
+| `a:QQTH` | airport, medium | Testhaven Airport, NL | 51.96, 4.44 | IATA QTX, ICAO QQTH |
+| `a:QQ12` | airport, small | Koskela Field, FI | 60.50, 26.80 | none |
+| `n:9000301` | sea | Gulf of Testland | 59.9, 26.0, box 22.5, 59.2 to 30.3, 60.8 | |
+| `n:9000302` | sea | Strait of Quellsund (no box) | 36.0, -5.6 | |
+
+So "Testhaven" finds the Port of Testhaven and the town (group 1, the port
+weightier), then Testhaven Airport (group 2); "NLQTH" the port (group 0);
+"QHX" and "qqhv" the large airport (group 0), "QTX" the medium one (group
+1); "Finland" the country, flown to as a box; "gulf" the Gulf of Testland
+(group 2) and "testland" too (group 1, a whole later word of a big
+place); "quellsund" the strait without a box (zoom 7); "Brindlemouth, US"
+the American port and town only. A country row of the file goes only into
+the `country` table. The built-in straits are never added to the made-up
+list.
+
+### Who builds what
+
+| Side | Files |
+|---|---|
+| Engine | `engine/placesearch.py` (new: the position reader, the matching, the notable index), `engine/placedb.py` (the two tables, the queries, `path`), `engine/destination.py` (`read_code`, the countries' names), `engine/search.py` (`places`, `position`, `place_lists`), `engine/app.py` (hands the place list to the search, makes the notable index at start), `engine/data/fake_places.json`, `tools/get_places.py` (the two tables), `tools/README.md`; tests `tests/engine/test_placesearch.py` (new: positions and their traps, matching, ranking, folding, the 8-row limit, no lists, a file built before the two tables, the built-in straits, the index made in a thread, the speed on a made-up list of about 356,000 names, the two-letter case), the new keys in `tests/engine/test_search.py`, `test_search_api.py` and `test_placedb.py`, the tables in `tests/engine/test_get_places.py` |
+| Window | `window/index.html` (words), `window/styles.css` (`.search-place`, `.search-position`, `.search-head`), `src/protocol.ts` (`SearchPlace`, `SearchPosition`), `src/searchlogic.ts` and its test, `src/ui/search.ts` (the rows, the choice), `src/ui/shortcuts.ts` (Esc puts a found place away), `src/places.ts` (`letGo(true)`, `fleet:center`, `shown().bbox`; `fleet.ts` already lent `letGo(keepZoom)`); tests `tests/window/placesearch.test.mjs` (new, against `--source fake`: the rows and their order, the keys, the flight and the ping for a town, a country's box, a port code, an airport code, a typed position, a tracked ship let go and brought back by the Center button, the no-lists words with a staged answer, nothing leaving the PC; screenshots to `tests/artifacts/placesearch/`) |
 
 ## Alerts
 
@@ -4844,7 +5189,7 @@ nothing in it is about ships except the optional `from`.
 
 | Event | Sent by | Meaning |
 |---|---|---|
-| `place:show` | ui (details, shortcuts), map (places) | `{lat, lon, label, sure, zoom?, bbox?, from?: {id, km, hours, speed_kn}} \| null`. Non-null: show that place. `label` is the ping's words ("Koskela, Finland": `name, country`); `sure` false puts "probably" before them; `zoom` the zoom to fly to when the place is shown alone (default 10); `bbox` `[west, south, east, north]` to fit instead (later rounds: a country, a sea); `from` the ship the place belongs to: the dashed line is drawn from it, and `km`, `hours` and `speed_kn` (as in its record when it was clicked) label the line. Null: put the place away and, when it had a `from` that is still the selected object, go back to it |
+| `place:show` | ui (details, shortcuts, search: see "Place search"), map (places) | `{lat, lon, label, sure, zoom?, bbox?, from?: {id, km, hours, speed_kn}} \| null`. Non-null: show that place. `label` is the ping's words ("Koskela, Finland": `name, country`); `sure` false puts "probably" before them; `zoom` the zoom to fly to when the place is shown alone (default 10); `bbox` `[west, south, east, north]` to fit instead (later rounds: a country, a sea); `from` the ship the place belongs to: the dashed line is drawn from it, and `km`, `hours` and `speed_kn` (as in its record when it was clicked) label the line. Null: put the place away and, when it had a `from` that is still the selected object, go back to it |
 
 What the map side (`src/places.ts`, new) does with a non-null `place:show`:
 

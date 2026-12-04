@@ -82,12 +82,13 @@
       <output data-count="planes" data-tip="Planes loaded: those in and around the view, and military planes world-wide">&ndash;</output><span class="unit">known</span>
       <output data-count="planesInView">&ndash;</output><span class="unit">in view</span>
     </div>
-    <!-- Find a ship or plane transmitting now (ui/search.ts). Closed it is one button; open, the box
-         stands over the strip from here on and the list hangs under it, so nothing in the strip moves. -->
+    <!-- Find a ship or plane transmitting now, a place of the place lists, or a typed position
+         (ui/search.ts). Closed it is one button; open, the box stands over the strip from here on and
+         the list hangs under it, so nothing in the strip moves. -->
     <div id="search" data-open="false">
       <button type="button" id="search-open" aria-expanded="false" aria-controls="search-box"
               aria-keyshortcuts="/ Control+F" data-keys="/"
-              data-tip="Find a ship or plane by name, call sign, IMO, MMSI, registration or ICAO address">
+              data-tip="Find a ship or plane by name, call sign, IMO, MMSI, registration or ICAO address, or a place or a position">
         <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
         <span class="search-word">Search</span>
       </button>
@@ -95,14 +96,14 @@
         <div class="search-field">
           <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
           <input id="search-input" type="search" role="combobox" aria-expanded="false" aria-controls="search-results"
-                 aria-autocomplete="list" aria-label="Find a ship or plane" autocomplete="off" spellcheck="false"
-                 maxlength="64" placeholder="Ship or plane: name, call sign, IMO, MMSI, registration">
+                 aria-autocomplete="list" aria-label="Find a ship, plane, place or position" autocomplete="off"
+                 spellcheck="false" maxlength="64" placeholder="Ship, plane, place or position">
           <button type="button" id="search-close" aria-label="Close the search" title="Close the search (Esc)">
             <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
           </button>
         </div>
         <p id="search-status" role="status" hidden></p>
-        <ul id="search-results" role="listbox" aria-label="Ships and planes transmitting now" hidden></ul>
+        <ul id="search-results" role="listbox" aria-label="Search results" hidden></ul>
       </div>
     </div>
     <!-- The latest arrival or departure; topstrip.ts fills it in. -->

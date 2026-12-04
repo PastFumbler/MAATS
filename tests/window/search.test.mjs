@@ -339,7 +339,7 @@ test("e: a callsign no plane held has is looked up at adsb.fi ONCE, after the ty
   await page.waitForSelector('.search-result[data-from="remote"]', { timeout: 10000 });
   const lines = await page.evaluate(() => window.__statusSeen);
   assert.ok(lines.includes("Looking up BRL9001 at adsb.fi"), `never said it was looking: ${JSON.stringify(lines)}`);
-  assert.ok(!lines.some((line) => line.startsWith("Nothing transmitting")),
+  assert.ok(!lines.some((line) => line.startsWith("Nothing transmitting") || line.startsWith("No ship, plane or place")),
     `said nothing matches before adsb.fi was asked: ${JSON.stringify(lines)}`);
   const found = await rows();
   assert.equal(found[0].id, "p:000b09");
@@ -380,8 +380,9 @@ test("e: a callsign no plane held has is looked up at adsb.fi ONCE, after the ty
 
 test("f: nothing transmitting matches: it says so, and why; layers off are said too", async () => {
   await search("zqxzqxzq");
+  // (The made-up place lists are searched too: places are named. REVIEWED: it said only ships and planes can be found.)
   assert.equal(await text("#search-status"),
-    'Nothing transmitting now matches "zqxzqxzq". Only ships and planes sending their position now can be found.');
+    'No ship, plane or place matches "zqxzqxzq". Ships and planes are found only while they send their position.');
   assert.ok(!(await visible("#search-results")));
   await save("f-nothing");
   await closeBox();

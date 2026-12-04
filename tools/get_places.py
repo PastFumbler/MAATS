@@ -512,8 +512,11 @@ class Builder:
                     west, south, east, north = box
                     lat, lon = (south + north) / 2, ((west + (east if east >= west else east + 360)) / 2 + 180) % 360 - 180
                 place_id = f"n:{_ne_id(props, f'sea{index}')}"
-                self.db.execute("INSERT OR IGNORE INTO place VALUES (?, 'sea', ?, NULL, NULL, ?, ?, 0, NULL, 'naturalearth')",
-                                (place_id, name, lat, lon))
+                added = self.db.execute("INSERT OR IGNORE INTO place VALUES (?, 'sea', ?, NULL, NULL, ?, ?, 0, NULL, 'naturalearth')",
+                                        (place_id, name, lat, lon)).rowcount
+                if added:
+                    # Its box, for the place search to fit it on the screen.
+                    self.db.execute("INSERT OR IGNORE INTO place_box VALUES (?, ?, ?, ?, ?)", (place_id, *box))
                 self._names(place_id, [name])
                 self._count("sea")
 
@@ -533,11 +536,29 @@ class Builder:
                 if size is None or lat is None or lon is None or not row.get("ident") or not row.get("name"):
                     continue
                 place_id = f"a:{row['ident']}"
-                self.db.execute("INSERT OR IGNORE INTO place VALUES (?, 'airport', ?, ?, ?, ?, ?, 0, ?, 'ourairports')",
-                                (place_id, row["name"], row.get("iso_country") or None,
-                                 row.get("iso_region") or None, lat, lon, size))
+                added = self.db.execute("INSERT OR IGNORE INTO place VALUES (?, 'airport', ?, ?, ?, ?, ?, 0, ?, 'ourairports')",
+                                        (place_id, row["name"], row.get("iso_country") or None,
+                                         row.get("iso_region") or None, lat, lon, size)).rowcount
+                if added:
+                    self.db.executemany("INSERT INTO airport_code VALUES (?, ?, ?)",
+                                        [(code, kind, place_id) for kind, code in _airport_codes(row)])
                 self._names(place_id, [row["name"]])
                 self._count("airport")
+
+
+def _airport_codes(row):
+    """(kind, code) of an OurAirports row, for the place search: its ICAO code
+    (`icao_code`, else `gps_code` or `ident` when four letters) and its IATA
+    code (`iata_code`, three letters)."""
+    codes = []
+    icao = next((value for value in ((row.get(key) or "").strip().upper() for key in ("icao_code", "gps_code", "ident"))
+                 if re.fullmatch(r"[A-Z]{4}", value)), None)
+    if icao:
+        codes.append(("icao", icao))
+    iata = (row.get("iata_code") or "").strip().upper()
+    if re.fullmatch(r"[A-Z]{3}", iata):
+        codes.append(("iata", iata))
+    return codes
 
 
 def _features(path):

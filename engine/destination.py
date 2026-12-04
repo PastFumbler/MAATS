@@ -165,6 +165,17 @@ def country_name(cc: str | None) -> str | None:
     return _countries().get(cc) if cc else None
 
 
+def country_names() -> dict[str, str]:
+    """Every country's two letters -> its English name (the place search's countries)."""
+    return dict(_countries())
+
+
+def country_spellings() -> dict[str, str]:
+    """Every way a country's name is written, normalised, -> its two letters:
+    its name, mid.json's other names and the few other spellings (USA, UK, HOLLAND ...)."""
+    return dict(_country_by_name())
+
+
 def is_country(cc: str) -> bool:
     """A real two-letter country (one of the 250 of mid.json, AC included)."""
     return cc in _countries()
@@ -342,6 +353,16 @@ class DestinationReader:
                 hours = round(km / (speed_kn * 1.852), 1)
         return {"raw": raw, "to": to, "from": origin, "km": km, "hours": hours, "lists": self.lists,
                 "partial": self.partial, "two_way": two_way}
+
+    def read_code(self, code: str) -> dict | None:
+        """A port code typed in the search box ("Place search"): the reading of
+        a code of the code table, exactly as a destination of that code reads
+        ("sure", its point and its town), or None when the table does not hold it."""
+        if self.db is None or not _CODE.match(code):
+            return None
+        code = code.replace(" ", "").replace("-", "")
+        items = self.db.by_code(code)
+        return self._found_code(_part(code, False), code, items) if items else None
 
     @staticmethod
     def _which_end(last: dict, first: dict, near, speed_kn, course) -> tuple[dict, dict, str]:

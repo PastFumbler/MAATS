@@ -144,7 +144,8 @@ async def test_the_answer_of_a_ship_and_of_a_plane():
         plane_facts={"p:000b01": {"callsign": "BRL204", "registration": "QX-TBA",
                                   "type": "Airbus A320neo (A20N)", "operator": "Borealis Air", "imo": "x"}})
     answer = await search.answer("silver")
-    assert set(answer) == {"q", "key", "now", "short", "ships", "planes", "results", "more", "remote"}
+    assert set(answer) == {"q", "key", "now", "short", "ships", "planes", "results", "more", "remote",
+                           "places", "position", "place_lists", "places_old"}   # the last four: "Place search"
     assert (answer["q"], answer["key"], answer["short"], answer["more"], answer["remote"]) == (
         "silver", "SILVER", False, False, None)
     result = answer["results"][0]

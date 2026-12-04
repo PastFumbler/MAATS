@@ -75,7 +75,8 @@ const TEXT_LOOK = {
 export interface PlaceFleet {
   positionOf(id: string): LonLat | null;
   readonly selectedId: string | null;
-  letGo(): void;
+  /** `keepZoom`: the zoom the map has now is the one "Center on" goes back to (fleet.ts). */
+  letGo(keepZoom?: boolean): void;
   followAgain(): void;
   /** Flies back to the selected object at that zoom and follows it again: the one way back (fleet.ts). */
   flyBack(id: string, zoom: number | null): void;
@@ -112,6 +113,10 @@ export class Places implements Underlay {
     // (fleet.ts has already acted on the selection: this layer was created after it.)
     bus.on("fleet:select", () => this.dropQuietly());
     bus.on("search:go", () => this.dropQuietly());
+    // A place from the search box (no ship of its own): the "Center on" button takes
+    // the map back to what is tracked, and the place goes with nothing flying back
+    // (docs/ARCHITECTURE.md, "Place search"). A destination is put away by the button itself.
+    bus.on("fleet:center", () => { if (this.onShow && !this.onShow.show.from) this.dropQuietly(); });
   }
 
   // What fleet.ts asks for (see Underlay). Nothing here can be pointed at.
@@ -218,6 +223,7 @@ export class Places implements Underlay {
   shown(): {
     lat: number; lon: number; label: string; sure: boolean; line: boolean; pinging: boolean; alone: boolean;
     km: number | null; hours: number | null; landed: boolean; words: string | null; from: string | null;
+    bbox: [number, number, number, number] | null; zoom: number | null;
   } | null {
     const on = this.onShow;
     if (!on) return null;
@@ -227,6 +233,7 @@ export class Places implements Underlay {
       lat: on.show.lat, lon: on.show.lon, label: on.show.label, sure: on.show.sure,
       line: landed && ship !== null, pinging: landed && performance.now() - on.landedAt! < PLACE_PING_MS,
       alone: on.alone, km: on.km, hours: on.hours, landed, words: this.lineText(on), from: on.show.from?.id ?? null,
+      bbox: on.show.bbox ?? null, zoom: on.show.zoom ?? null,
     };
   }
 
@@ -235,7 +242,9 @@ export class Places implements Underlay {
   private show(show: PlaceShow): void {
     if (!isPlaceShow(show)) return;
     // The camera lets go, or it would pull the flight back each frame. The ship stays selected.
-    this.fleet.letGo();
+    // A place of its own (from the search box) lets go as "Show on map" does: the zoom the
+    // map has is the one "Center on" goes back to. A destination keeps its own way back.
+    this.fleet.letGo(!show.from);
     this.before ??= { zoom: this.map.getZoom() };
     const place: LonLat = [show.lon, show.lat];
     const ship = show.from ? this.fleet.positionOf(show.from.id) : null;

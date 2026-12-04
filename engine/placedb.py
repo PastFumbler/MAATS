@@ -44,12 +44,43 @@ CREATE TABLE place (id TEXT PRIMARY KEY, kind TEXT, name TEXT, cc TEXT, region T
                     lat REAL, lon REAL, port INTEGER, size INTEGER, src TEXT);
 CREATE TABLE name (key TEXT, place_id TEXT);
 CREATE TABLE locode (code TEXT, place_id TEXT, PRIMARY KEY (code, place_id));
+CREATE TABLE place_box (place_id TEXT PRIMARY KEY, west REAL, south REAL, east REAL, north REAL);
+CREATE TABLE airport_code (code TEXT, kind TEXT, place_id TEXT);
 """
 INDEXES = """
 CREATE INDEX name_key ON name (key);
 CREATE INDEX place_spot ON place (kind, lat, lon);
 CREATE INDEX locode_place ON locode (place_id);
+CREATE INDEX airport_code_code ON airport_code (code);
 """
+# The last two tables were added for the place search ("Place search"): a
+# file built before has neither, and is still used (adding a table is no new schema).
+
+# How much a place counts in the place search, the same in SQL and in Python
+# (docs/ARCHITECTURE.md, "Place search", `weight`).
+COUNTRY_WEIGHT = 50_000_000
+SEA_WEIGHT = 3_000_000
+AIRPORT_WEIGHTS = {3: 800_000, 2: 60_000}
+SMALL_AIRPORT_WEIGHT = 500
+PORT_RANK_WEIGHT = 20_000
+CODED_PORT_WEIGHT = 40_000
+CODED_PLACE_WEIGHT = 800
+WEIGHT_SQL = (f"CASE p.kind WHEN 'sea' THEN {SEA_WEIGHT} "
+              f"WHEN 'airport' THEN (CASE p.size WHEN 3 THEN {AIRPORT_WEIGHTS[3]} WHEN 2 THEN {AIRPORT_WEIGHTS[2]} "
+              f"ELSE {SMALL_AIRPORT_WEIGHT} END) "
+              f"WHEN 'port' THEN (CASE WHEN p.size IS NULL THEN {CODED_PORT_WEIGHT} ELSE {PORT_RANK_WEIGHT} * p.size END) "
+              f"ELSE COALESCE(p.size, {CODED_PLACE_WEIGHT}) END")
+
+
+def weight(kind: str, size: int | None) -> int:
+    """WEIGHT_SQL in Python."""
+    if kind == "sea":
+        return SEA_WEIGHT
+    if kind == "airport":
+        return AIRPORT_WEIGHTS.get(size, SMALL_AIRPORT_WEIGHT)
+    if kind == "port":
+        return CODED_PORT_WEIGHT if size is None else PORT_RANK_WEIGHT * size
+    return CODED_PLACE_WEIGHT if size is None else size
 
 # The credits of GET /api/state, "places", in their order. GeoNames' is the
 # one its licence asks for; the others are good manners.
@@ -143,18 +174,35 @@ class Place:
 
 
 _COLUMNS = "id, kind, name, cc, region, lat, lon, port, size"
+_P_COLUMNS = ", ".join(f"p.{column}" for column in _COLUMNS.split(", "))
 
 
 def _place(row) -> Place:
     return Place(row[0], row[1], row[2], row[3], row[4], row[5], row[6], bool(row[7]), row[8])
 
 
+def notable_rows(connection: sqlite3.Connection) -> list[tuple[str, str, str, str | None, int]]:
+    """The notable places of the place search's index in memory
+    (docs/ARCHITECTURE.md, "Place search"): towns of 15,000 people or more,
+    every sea and port, large and medium airports, as (id, kind, name, cc, weight)."""
+    rows = connection.execute(
+        f"SELECT p.id, p.kind, p.name, p.cc, {WEIGHT_SQL} FROM place p WHERE p.name IS NOT NULL AND "
+        "((p.kind = 'town' AND p.size >= 15000) OR p.kind IN ('sea', 'port') "
+        "OR (p.kind = 'airport' AND p.size >= 2))")
+    return rows.fetchall()
+
+
 class PlaceDB:
     """One open place file (or the made-up list in memory), read-only."""
 
-    def __init__(self, connection: sqlite3.Connection, lists: str):
+    def __init__(self, connection: sqlite3.Connection, lists: str, path: Path | None = None):
         self._db = connection
         self.lists = lists                       # "full" or "fake"
+        self.path = path                         # the file (None: the made-up list in memory)
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        # Added for the place search; a file built before has neither ("Place search").
+        self.has_boxes = "place_box" in tables
+        self.has_airport_codes = "airport_code" in tables
         self.meta = dict(connection.execute("SELECT key, value FROM meta"))
         self.built = self.meta.get("built") or None
         # Part of the lists did not arrive: a part of Wikidata's code list, or
@@ -236,6 +284,92 @@ class PlaceDB:
         row = self._db.execute("SELECT name FROM region WHERE code = ?", (code,)).fetchone()
         return row[0] if row else None
 
+    # ------------------------------------------------- the place search
+
+    def named(self, key: str, prefix: bool = False, cc: str | None = None,
+              limit: int = 60) -> list[tuple[Place, int]]:
+        """Places one of whose names is `key` (or, with `prefix`, starts with
+        it and is longer), the weightiest first, as (place, weight)."""
+        where, args = ("n.key > ? AND n.key < ?", [key, key + "~"]) if prefix else ("n.key = ?", [key])
+        if cc is not None:
+            where += " AND p.cc = ?"
+            args.append(cc)
+        rows = self._db.execute(
+            f"SELECT {_P_COLUMNS}, {WEIGHT_SQL} AS w FROM name n JOIN place p ON p.id = n.place_id "
+            f"WHERE {where} GROUP BY p.id ORDER BY w DESC, p.id LIMIT ?", (*args, limit))
+        return [(_place(row), row[9]) for row in rows]
+
+    def by_ids(self, ids) -> dict[str, Place]:
+        ids = list(ids)
+        found: dict[str, Place] = {}
+        for start in range(0, len(ids), 500):
+            chunk = ids[start:start + 500]
+            marks = ", ".join("?" * len(chunk))
+            for row in self._db.execute(f"SELECT {_COLUMNS} FROM place WHERE id IN ({marks})", chunk):
+                found[row[0]] = _place(row)
+        return found
+
+    def airports_by_code(self, code: str, kind: str) -> list[Place]:
+        """Airports whose IATA (`kind` "iata") or ICAO ("icao") code is `code`.
+        A file without the table: only the ICAO code that is an airport's own id."""
+        if self.has_airport_codes:
+            rows = self._db.execute(f"SELECT {_P_COLUMNS} FROM airport_code c JOIN place p ON p.id = c.place_id "
+                                    "WHERE c.code = ? AND c.kind = ? AND p.kind = 'airport'", (code, kind))
+            return [_place(row) for row in rows]
+        if kind != "icao":
+            return []
+        row = self._db.execute(f"SELECT {_COLUMNS} FROM place WHERE id = ? AND kind = 'airport'",
+                               (f"a:{code}",)).fetchone()
+        return [_place(row)] if row else []
+
+    def airport_codes(self, place_id: str) -> list[str]:
+        """An airport's IATA code, then its ICAO code (those known)."""
+        if self.has_airport_codes:
+            found = dict(self._db.execute("SELECT kind, code FROM airport_code WHERE place_id = ?", (place_id,)))
+            return [found[kind] for kind in ("iata", "icao") if found.get(kind)]
+        own = place_id[2:] if place_id.startswith("a:") else ""
+        return [own] if re.fullmatch(r"[A-Z]{4}", own) else []
+
+    def box_of(self, place_id: str) -> tuple[float, float, float, float] | None:
+        if not self.has_boxes:
+            return None
+        row = self._db.execute("SELECT west, south, east, north FROM place_box WHERE place_id = ?",
+                               (place_id,)).fetchone()
+        return tuple(row) if row and all(isinstance(v, (int, float)) for v in row) else None
+
+    def regions(self) -> list[tuple[str, str, str]]:
+        """Every region as (code, cc, name): "Portland, ME" in the place search (see _apart)."""
+        return self._apart(lambda connection: connection.execute(
+            "SELECT code, cc, name FROM region WHERE code IS NOT NULL AND cc IS NOT NULL AND name IS NOT NULL").fetchall())
+
+    def country_boxes(self) -> dict[str, tuple[float, float, float, float]]:
+        rows = self._db.execute("SELECT cc, west, south, east, north FROM country "
+                                "WHERE west IS NOT NULL AND south IS NOT NULL AND east IS NOT NULL AND north IS NOT NULL")
+        return {row[0]: tuple(row[1:]) for row in rows}
+
+    def notable(self) -> list[tuple[str, str, str, str | None, int]]:
+        """notable_rows() of this file (see _apart)."""
+        return self._apart(notable_rows)
+
+    def town_points(self) -> list[tuple[str, float, float]]:
+        """(cc, lat, lon) of every GeoNames town (see _apart): where a country's
+        people live, for the view of a country in the place search."""
+        return self._apart(lambda connection: connection.execute(
+            "SELECT cc, lat, lon FROM place WHERE kind = 'town' AND id >= 'g:' AND id < 'g;' "
+            "AND cc IS NOT NULL AND lat IS NOT NULL AND lon IS NOT NULL").fetchall())
+
+    def _apart(self, read):
+        """`read(connection)` with a connection of its own to this file, so that
+        it can run in a thread while the engine's connection is in use. The
+        made-up list in memory is read with the one connection."""
+        if self.path is None:
+            return read(self._db)
+        connection = sqlite3.connect(f"{self.path.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            return read(connection)
+        finally:
+            connection.close()
+
 
 # ------------------------------------------------------------- the files
 
@@ -296,7 +430,7 @@ def open_real(folder: Path) -> PlaceDB | None:
             raise ValueError(f"schema {meta.get('schema')!r}, complete {meta.get('complete')!r}")
         for table in ("country", "region", "place", "name", "locode"):
             connection.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchall()
-        return PlaceDB(connection, "full")
+        return PlaceDB(connection, "full", path)
     except (sqlite3.Error, ValueError) as error:
         connection.close()
         log.warning("places: %s is not a usable place file (%s); destinations are read without it",
@@ -311,17 +445,27 @@ def open_fake() -> PlaceDB:
     create_tables(connection)
     connection.executemany("INSERT INTO meta VALUES (?, ?)",
                            [("schema", str(SCHEMA)), ("complete", "1"), ("built", "")])
+    boxes = {}
     for row in rows:
+        if row["kind"] == "country":
+            # Only a country's box ("Place search"): it is no place of the place table.
+            boxes[row["cc"]] = tuple(row["box"])
+            continue
         port = bool(row.get("port"))
         connection.execute("INSERT INTO place VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, 'fake')",
-                           (row["id"], row["kind"], row["name"], row["cc"], row["lat"], row["lon"],
+                           (row["id"], row["kind"], row["name"], row.get("cc"), row["lat"], row["lon"],
                             int(port), row.get("size")))
         connection.executemany("INSERT INTO name VALUES (?, ?)",
                                [(key, row["id"]) for key in name_keys(row["name"], port)])
         if row.get("code"):
             connection.execute("INSERT INTO locode VALUES (?, ?)", (row["code"], row["id"]))
-    for cc in sorted({row["cc"] for row in rows}):
-        connection.execute("INSERT INTO country VALUES (?, NULL, NULL, NULL, NULL)", (cc,))
+        if row.get("box"):
+            connection.execute("INSERT INTO place_box VALUES (?, ?, ?, ?, ?)", (row["id"], *row["box"]))
+        for kind in ("icao", "iata"):
+            if row.get(kind):
+                connection.execute("INSERT INTO airport_code VALUES (?, ?, ?)", (row[kind], kind, row["id"]))
+    for cc in sorted({row["cc"] for row in rows if row.get("cc")} | set(boxes)):
+        connection.execute("INSERT INTO country VALUES (?, ?, ?, ?, ?)", (cc, *boxes.get(cc, (None,) * 4)))
     create_indexes(connection)
     connection.commit()
     return PlaceDB(connection, "fake")

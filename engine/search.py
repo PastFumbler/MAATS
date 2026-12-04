@@ -1,6 +1,7 @@
 """The search of the top strip: find a ship or a plane held now by its name,
 call sign, IMO or MMSI number, registration or ICAO address
-(docs/ARCHITECTURE.md, "Search").
+(docs/ARCHITECTURE.md, "Search"); and, by engine/placesearch.py, places of
+the place lists on this PC and typed positions ("Place search").
 
     search = Search(world, sources, layers)
     await search.answer("silver test", limit=20, remote=False)   # GET /api/search
@@ -35,6 +36,7 @@ import unicodedata
 from dataclasses import dataclass
 
 from .news.places import nearest_place
+from .placesearch import PlaceSearch, read_position
 from .protocol import (I_CLS, I_FLAG, I_KIND, I_LAT, I_LON, I_NAME, I_REGISTRY, I_TS, KIND_PLANE,
                        KIND_SHIP, SHIP_ITEM_LENGTH)
 
@@ -280,11 +282,13 @@ def _empty_index() -> Index:
 # ------------------------------------------------------------------ the search
 
 class Search:
-    def __init__(self, world, sources, layers: dict, clock=time.monotonic):
+    def __init__(self, world, sources, layers: dict, clock=time.monotonic, places: PlaceSearch | None = None):
         self.world = world
         self.sources = list(sources)
         self.layers = layers                    # the engine's own switches, read live
         self._clock = clock
+        # Places of the place lists on this PC, and typed positions ("Place search").
+        self.places = places if places is not None else PlaceSearch(None)
         self._index = _empty_index()
         self._built_at = float("-inf")
         self._built_version = -1
@@ -407,9 +411,19 @@ class Search:
         ships_on, planes_on = bool(self.layers.get("ships")), bool(self.layers.get("planes"))
         reply = {"q": q, "key": key, "now": time.time(), "short": len(key) < SHORTEST_KEY,
                  "ships": "on" if ships_on else "off", "planes": "on" if planes_on else "off",
-                 "results": [], "more": False, "remote": None}
+                 "results": [], "more": False, "remote": None,
+                 "places": [], "position": None, "place_lists": self.places.lists,
+                 "places_old": self.places.old_file}
         if reply["short"]:
             return reply
+        # A typed position is read first, and then nothing else is searched: it is
+        # never a ship, a plane or a place ("Place search", "Typed positions").
+        position = read_position(q)
+        if position is not None:
+            reply["position"] = self.places.near(*position)
+            return reply
+        if not ship_number:
+            reply["places"] = self.places.find(q)
         kinds = ({KIND_SHIP} if ships_on else set()) | ({KIND_PLANE} if planes_on else set())
         if ship_number:
             kinds &= {KIND_SHIP}            # "IMO 1111117": only ships

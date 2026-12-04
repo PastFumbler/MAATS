@@ -7,7 +7,10 @@
 
 import { cleanShipFacts, passesFacts } from "./filterlogic";
 import type { Judge } from "./filterlogic";
-import type { SearchAnswer, SearchMatch, SearchRemote, SearchResult } from "./protocol";
+import type { PlaceShow } from "./placelogic";
+import type {
+  SearchAnswer, SearchMatch, SearchPlace, SearchPlaceKind, SearchPosition, SearchRemote, SearchResult,
+} from "./protocol";
 
 // ---------------------------------------------------------------- the text
 
@@ -111,11 +114,66 @@ function cleanRemote(raw: unknown): SearchRemote | null {
   return { by: remote.by as SearchRemote["by"], value, state: remote.state as SearchRemote["state"] };
 }
 
+// ---------------------------------------------------------------- places (docs/ARCHITECTURE.md, "Place search")
+
+/** At most this many places in one answer. */
+export const PLACES_AT_MOST = 8;
+const CODES_AT_MOST = 3;
+/** The ids of the place lists: GeoNames, Wikidata, Natural Earth, OurAirports, a country, a built-in strait. */
+const PLACE_ID = /^(?:g:\d{1,12}|q:\d{1,12}|n:[0-9A-Za-z_-]{1,40}|a:[0-9A-Za-z_-]{1,20}|c:[A-Z]{2}|b:[a-z0-9-]{1,60})$/;
+const PLACE_KINDS: readonly SearchPlaceKind[] = ["country", "town", "port", "airport", "sea"];
+/** The zoom a place of each kind is flown to when the engine gives none that can be used. */
+const KIND_ZOOM: Record<SearchPlaceKind, number> = { country: 4, town: 10, port: 12, airport: 12, sea: 5 };
+const KIND_WHAT: Record<SearchPlaceKind, string> = { country: "Country", town: "Town", port: "Port", airport: "Airport", sea: "Sea" };
+const CODE = /^[A-Z0-9]{2,6}$/;
+
+const isLat = (value: unknown): value is number => finite(value) && Math.abs(value) <= 90;
+const isLon = (value: unknown): value is number => finite(value) && Math.abs(value) <= 180;
+
+/** A place of an answer, checked; null when it cannot be shown and flown to. */
+export function cleanPlace(raw: unknown): SearchPlace | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const one = raw as Record<string, unknown>;
+  if (typeof one.id !== "string" || !PLACE_ID.test(one.id)) return null;
+  if (!PLACE_KINDS.includes(one.kind as SearchPlaceKind)) return null;
+  if (!isLat(one.lat) || !isLon(one.lon)) return null;
+  const kind = one.kind as SearchPlaceKind;
+  const name = fact(one.name);
+  if (!name) return null;
+  const box = one.bbox;
+  const bbox = Array.isArray(box) && box.length === 4 && isLon(box[0]) && isLat(box[1]) && isLon(box[2]) && isLat(box[3])
+    && box[1] <= box[3] ? [box[0], box[1], box[2], box[3]] as [number, number, number, number] : null;
+  const group = finite(one.group) ? Math.min(3, Math.max(0, Math.round(one.group))) : 3;
+  const codes = (Array.isArray(one.codes) ? one.codes : [])
+    .filter((code): code is string => typeof code === "string" && CODE.test(code)).slice(0, CODES_AT_MOST);
+  return {
+    id: one.id, kind, what: fact(one.what) ?? KIND_WHAT[kind], name,
+    town: fact(one.town), region: fact(one.region), country: fact(one.country),
+    cc: typeof one.cc === "string" && /^[A-Z]{2}$/.test(one.cc) ? one.cc : null,
+    codes, match: one.match === "code" || one.match === "other" ? one.match : "name", group: group as SearchPlace["group"],
+    also: fact(one.also),
+    lat: one.lat, lon: one.lon, bbox,
+    zoom: finite(one.zoom) && one.zoom >= 1 && one.zoom <= 16 ? one.zoom : KIND_ZOOM[kind],
+  };
+}
+
+/** A typed position of an answer, checked; null when there is none or it is not a point. */
+export function cleanPosition(raw: unknown): SearchPosition | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const one = raw as Record<string, unknown>;
+  if (!isLat(one.lat) || !isLon(one.lon)) return null;
+  return {
+    lat: one.lat, lon: one.lon, near: fact(one.near),
+    near_km: finite(one.near_km) && one.near_km >= 0 ? one.near_km : null,
+  };
+}
+
 /**
  * An answer of GET /api/search, checked: results that are not usable are left
  * out (a wrong id, a kind other than 0 or 1, a position that is not two finite
  * numbers), facts that are not strings are null, at most 50 results. Null
- * when it is not an answer at all.
+ * when it is not an answer at all. The same for its places (at most 8) and
+ * its typed position.
  */
 export function cleanAnswer(raw: unknown): SearchAnswer | null {
   if (typeof raw !== "object" || raw === null) return null;
@@ -130,6 +188,15 @@ export function cleanAnswer(raw: unknown): SearchAnswer | null {
     seen.add(result.id);
     results.push(result);
   }
+  const places: SearchPlace[] = [];
+  for (const one of Array.isArray(answer.places) ? answer.places : []) {
+    if (places.length === PLACES_AT_MOST) break;
+    const place = cleanPlace(one);
+    if (!place || seen.has(place.id)) continue;
+    seen.add(place.id);
+    places.push(place);
+  }
+  const lists = answer.place_lists;
   return {
     q: answer.q, key: typeof answer.key === "string" ? answer.key : normalise(answer.q),
     now: finite(answer.now) ? answer.now : Date.now() / 1000,
@@ -137,7 +204,144 @@ export function cleanAnswer(raw: unknown): SearchAnswer | null {
     ships: answer.ships === "off" ? "off" : "on", planes: answer.planes === "off" ? "off" : "on",
     results, more: answer.more === true,
     remote: cleanRemote(answer.remote),
+    places, position: cleanPosition(answer.position),
+    place_lists: lists === "full" || lists === "fake" || lists === "none" ? lists : null,
+    places_old: answer.places_old === true,
   };
+}
+
+// ---------------------------------------------------------------- the order of the rows
+
+/** One line of the list: a choice (a ship or plane, a place, a typed position) or a heading. */
+export type ListRow =
+  | { type: "craft"; result: SearchResult }
+  | { type: "place"; place: SearchPlace }
+  | { type: "position"; position: SearchPosition }
+  | { type: "head"; words: string };
+
+/** The rows that can be chosen; headings are skipped by the keys. */
+export type ChoiceRow = Extract<ListRow, { type: "craft" | "place" | "position" }>;
+
+/** When both kinds are found, the section in front shows at most this many rows before the other. */
+export const FIRST_AT_MOST = 5;
+
+export const HEADS = {
+  craft: "Ships and planes", places: "Places", moreCraft: "More ships and planes", morePlaces: "More places",
+} as const;
+
+/**
+ * Said by the status line (role="status", so a screen reader hears it too)
+ * when the engine has no place lists. REVIEWED: it was a line at the end of
+ * the list, which a screen reader walking the options never read.
+ */
+export const NO_LISTS = "Places are not searched: the place lists are not downloaded. Get them in Settings > Data, "
+  + "Download place lists. Typed positions such as 51.5, -0.1 work without them.";
+
+/** Said by the status line for a text like an airport's code when the place lists are older than airport codes. */
+export const OLD_LISTS = "Airport codes such as LAX need newer place lists: Settings > Data, Update place lists";
+
+/** Said when nothing matches a text that has a number and a comma or a degree sign, but is no position. */
+export const POSITION_HINT = "A position reads like 51.5, -0.1 (latitude up to 90, longitude up to 180)";
+
+/** Said for a text written in other letters than Latin ones: nothing is left of it to search by. */
+export const LATIN_HINT = "Ships, planes and places are found by their names in Latin letters";
+
+/** A text with letters, none of them Latin. */
+function otherLetters(text: string): boolean {
+  return /\p{L}/u.test(text) && !/\p{Script=Latin}/u.test(text);
+}
+
+/** Whether the places go in front: the best place is a code or an exact name, and no ship or plane is. */
+export function placesFirst(answer: SearchAnswer): boolean {
+  const best = answer.places[0];
+  return best !== undefined && best.group <= 1 && !answer.results.some((result) => result.group <= 1);
+}
+
+/**
+ * The list as it is shown (docs/ARCHITECTURE.md, "Place search", "Sections"):
+ * a typed position alone; else ships and planes and places in two sections,
+ * the places in front when placesFirst(), the front one cut after
+ * FIRST_AT_MOST rows when the other has rows, its rest after the other under
+ * "More ...". Ships and planes alone have no heading, as before. (Missing
+ * place lists are said by the status line: statusWords.)
+ */
+export function layoutRows(answer: SearchAnswer | null): ListRow[] {
+  if (!answer) return [];
+  if (answer.position) return [{ type: "position", position: answer.position }];
+  const craft: ListRow[] = answer.results.map((result) => ({ type: "craft", result }));
+  const places: ListRow[] = answer.places.map((place) => ({ type: "place", place }));
+  const rows: ListRow[] = [];
+  if (places.length === 0) rows.push(...craft);
+  else if (craft.length === 0) rows.push({ type: "head", words: HEADS.places }, ...places);
+  else {
+    const front = placesFirst(answer);
+    const [first, other] = front ? [places, craft] : [craft, places];
+    const [firstHead, otherHead, moreHead] = front
+      ? [HEADS.places, HEADS.craft, HEADS.morePlaces] : [HEADS.craft, HEADS.places, HEADS.moreCraft];
+    rows.push({ type: "head", words: firstHead }, ...first.slice(0, FIRST_AT_MOST), { type: "head", words: otherHead }, ...other);
+    if (first.length > FIRST_AT_MOST) rows.push({ type: "head", words: moreHead }, ...first.slice(FIRST_AT_MOST));
+  }
+  return rows;
+}
+
+/** The rows the keys walk, in the order shown. */
+export function choiceRows(rows: readonly ListRow[]): ChoiceRow[] {
+  return rows.filter((row): row is ChoiceRow => row.type !== "head");
+}
+
+// ---------------------------------------------------------------- a place's words
+
+/**
+ * The facts line of a place: its word, then the code's town or its region and
+ * country, then its codes. "Port · Testhaven, Netherlands · NLQTH". The code
+ * that found it is the bold one. Found by another name of the place, that
+ * name ends the line, bold: "City · Hong Kong · also called Victoria".
+ */
+export function placeFacts(place: SearchPlace, key: string): FactPart[] {
+  const parts: FactPart[] = [{ text: place.what, matched: false }];
+  const where = [place.town, place.kind === "country" ? null : place.region, place.kind === "country" ? null : place.country]
+    .filter((part): part is string => !!part && part !== place.name);
+  if (where.length) parts.push({ text: where.join(", "), matched: false });
+  for (const code of place.codes) parts.push({ text: code, matched: place.match === "code" && code === key });
+  if (place.match === "other" && place.also) parts.push({ text: `also called ${place.also}`, matched: true });
+  return parts;
+}
+
+/** The place's own name is what was typed: it is written in the accent colour, as a ship's name that matched. */
+export function placeNameMatched(place: SearchPlace): boolean {
+  return place.match === "name" && place.group <= 1;
+}
+
+/** The words under a place that is flown to as a box. */
+export function placeWhere(place: SearchPlace): string {
+  if (!place.bbox) return "";
+  return place.kind === "country" ? "Shows the whole country" : "Shows the whole sea area";
+}
+
+/** The ping's words: "Testhaven, Netherlands"; a country or a sea alone. */
+export function placeLabel(place: SearchPlace): string {
+  if (place.kind === "country" || !place.country || place.country === place.name) return place.name;
+  return `${place.name}, ${place.country}`;
+}
+
+/** The zoom a typed position is flown to. */
+export const POSITION_ZOOM = 10;
+
+/** The "place:show" of a place chosen in the list: no `from`, so the map side lets go of what it follows. */
+export function placeShowOf(place: SearchPlace): PlaceShow {
+  const show: PlaceShow = { lat: place.lat, lon: place.lon, label: placeLabel(place), sure: true, zoom: place.zoom };
+  if (place.bbox) show.bbox = place.bbox;
+  return show;
+}
+
+/** The "place:show" of a typed position. */
+export function positionShowOf(position: SearchPosition): PlaceShow {
+  return { lat: position.lat, lon: position.lon, label: positionWords(position.lat, position.lon), sure: true, zoom: POSITION_ZOOM };
+}
+
+/** The facts line of a typed position: "Typed position · near Testhaven, Netherlands". */
+export function positionFacts(position: SearchPosition): string {
+  return position.near ? `Typed position · near ${position.near}` : "Typed position";
 }
 
 // ---------------------------------------------------------------- words
@@ -246,28 +450,44 @@ function layersOff(answer: SearchAnswer): string {
 /** The one line under the box. Empty when the list says it all. */
 export function statusWords(input: StatusInput): string {
   if (input.missed) return STATUS.missed;
-  if (!longEnough(input.text)) return STATUS.short;
+  // Letters, but no Latin one ("東京", "Москва"): nothing is left of them to search by.
+  if (!longEnough(input.text)) return otherLetters(input.text) ? LATIN_HINT : STATUS.short;
   if (input.failed) return STATUS.noEngine;
   const answer = input.answer;
   if (!answer) return STATUS.searching;
+  // A typed position is all the answer: nothing else was searched.
+  if (answer.position) return "";
   const remote = answer.remote;
   if ((input.looking || input.willLook) && remote) return `Looking up ${remote.value} at adsb.fi`;
   const off = layersOff(answer);
   const lines: string[] = [];
   if (remote?.state === "none") lines.push(`adsb.fi knows no plane transmitting as ${remote.value} now`);
   if (remote?.state === "failed") lines.push(STATUS.remoteFailed);
+  const placesSearched = answer.place_lists === "full" || answer.place_lists === "fake";
+  const nothing = answer.results.length === 0 && answer.places.length === 0;
   if (answer.results.length === 0) {
-    // With both layers off nothing was searched: that is the whole story.
-    if (answer.ships === "off" && answer.planes === "off") return off;
-    if (lines.length === 0) {
-      lines.push(`Nothing transmitting now matches "${queryOf(input.text)}". `
-        + "Only ships and planes sending their position now can be found.");
+    const bothOff = answer.ships === "off" && answer.planes === "off";
+    // Places were found: the list says it all (no "nothing matches"). With both layers
+    // off, that they are off is the story (a ship's number searches no place either).
+    if (lines.length === 0 && nothing && !bothOff) {
+      if (placesSearched) {
+        lines.push(`No ship, plane or place matches "${queryOf(input.text)}". `
+          + "Ships and planes are found only while they send their position.");
+      } else {
+        lines.push(`Nothing transmitting now matches "${queryOf(input.text)}". `
+          + "Only ships and planes sending their position now can be found.");
+      }
     }
   }
+  // Why a text found nothing that may have been meant as a position (with the layers off too).
+  if (nothing && /\d/.test(input.text) && /[,°º]/.test(input.text)) lines.push(POSITION_HINT);
   // The engine gives the best 20: say that there are more, and how to reach them.
   if (answer.results.length > 0 && answer.more) lines.push(STATUS.more);
   if (off) lines.push(off);
-  return lines.join(". ").replace(/\.\. /g, ". ");
+  // Why places are missing (a status line is read by a screen reader; a line in the list was not).
+  if (answer.place_lists === "none") lines.push(NO_LISTS);
+  else if (answer.places_old && /^[A-Z]{3}$/.test(answer.key.replace(/ /g, ""))) lines.push(OLD_LISTS);
+  return lines.join(". ").replace(/\.\. /g, ". ").replace(/\.\.$/, ".");
 }
 
 // ---------------------------------------------------------------- the keyboard in the list

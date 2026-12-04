@@ -1,7 +1,10 @@
 // The search box in the top strip: finds a ship or a plane transmitting now by
 // its name, call sign, IMO or MMSI number, registration or ICAO address, and
-// takes the map to it. The rules are in docs/ARCHITECTURE.md, "Search"; the
-// reckoning (normalising, checking answers, words) is in searchlogic.ts.
+// takes the map to it. It also finds places of the place lists on this PC and
+// reads a typed position; choosing one shows it on the map with "place:show".
+// The rules are in docs/ARCHITECTURE.md, "Search" and "Place search"; the
+// reckoning (normalising, checking answers, the order of the rows, words) is in
+// searchlogic.ts.
 //
 // Closed, it is one button in the strip. Open, the box stands OVER the strip
 // from that button on, and the list hangs under it over the map: nothing in
@@ -17,12 +20,14 @@ import { api } from "../api";
 import { bus } from "../bus";
 import { compileFilter } from "../filterlogic";
 import { classColour } from "../palette";
-import type { SearchAnswer, SearchResult } from "../protocol";
+import type { SearchAnswer, SearchPlace, SearchPosition, SearchResult } from "../protocol";
 import {
-  ageWords, ASK_AFTER_MS, BUSY_AGAIN_MS, cleanAnswer, factParts, HIDDEN_WORDS, hiddenByFilter, longEnough, moveChoice,
-  nameMatched, newRemoteBook, normalise, noteAsked, noteRemoteAnswer, noteRetried, queryOf, REMOTE_AFTER_MS,
-  statusWords, titleOf, wantsBusyRetry, wantsRemote, whereWords,
+  ageWords, ASK_AFTER_MS, BUSY_AGAIN_MS, choiceRows, cleanAnswer, factParts, HIDDEN_WORDS, hiddenByFilter, layoutRows,
+  longEnough, moveChoice, nameMatched, newRemoteBook, normalise, noteAsked, noteRemoteAnswer, noteRetried, placeFacts,
+  placeNameMatched, placeShowOf, placeWhere, positionFacts, positionShowOf, positionWords, queryOf, REMOTE_AFTER_MS, statusWords, titleOf,
+  wantsBusyRetry, wantsRemote, whereWords,
 } from "../searchlogic";
+import type { ChoiceRow, ListRow } from "../searchlogic";
 import { byId, el, icon } from "./kit";
 
 /** The ages in the list are written again this often while it is open. */
@@ -76,7 +81,10 @@ export function initSearch(): void {
   let judge = compileFilter(bus.latest("ship-filter:set") ?? {});
 
   const isOpen = (): boolean => root.dataset.open === "true";
-  const results = (): SearchResult[] => (answer && answerKey === normalise(input.value) ? answer.results : []);
+  /** The list as shown: ships and planes, places, a typed position, headings and notes ("Place search"). */
+  const listRows = (): ListRow[] => (answer && answerKey === normalise(input.value) ? layoutRows(answer) : []);
+  /** The rows the keys walk, numbered as their ids ("search-r-<n>"). */
+  const choices = (): ChoiceRow[] => choiceRows(listRows());
 
   function showStatus(): void {
     const text = input.value;
@@ -120,6 +128,51 @@ export function initSearch(): void {
     return row;
   }
 
+  /** A row that can be chosen and is no ship or plane: a place or a typed position. */
+  function optionOf(className: string, index: number): HTMLLIElement {
+    const row = el("li", className);
+    row.id = `search-r-${index}`;
+    row.setAttribute("role", "option");
+    row.setAttribute("aria-selected", String(index === chosen));
+    return row;
+  }
+
+  function placeRowOf(place: SearchPlace, index: number): HTMLLIElement {
+    const row = optionOf("search-place", index);
+    row.dataset.id = place.id;
+    row.dataset.kind = place.kind;
+    row.dataset.group = String(place.group);
+    const sign = icon("locate");
+    sign.classList.add("search-icon");
+    const name = el("span", "search-name", place.name);
+    if (placeNameMatched(place)) name.classList.add("is-match");
+    const facts = el("span", "search-facts");
+    placeFacts(place, answer?.key ?? "").forEach((part, n) => {
+      if (n > 0) facts.append(" · ");
+      facts.append(part.matched ? el("b", "", part.text) : part.text);
+    });
+    row.append(sign, name, facts);
+    const where = placeWhere(place);
+    if (where) row.append(el("span", "search-where", where));
+    return row;
+  }
+
+  function positionRowOf(position: SearchPosition, index: number): HTMLLIElement {
+    const row = optionOf("search-position", index);
+    const sign = icon("center");
+    sign.classList.add("search-icon");
+    row.append(sign, el("span", "search-name", positionWords(position.lat, position.lon)),
+      el("span", "search-facts", positionFacts(position)));
+    return row;
+  }
+
+  /** A section's heading: words only, never chosen; the options under it are described by it. */
+  function wordsRowOf(className: string, words: string): HTMLLIElement {
+    const row = el("li", className, words);
+    row.setAttribute("role", "presentation");
+    return row;
+  }
+
   /** How old a position is, on the engine's clock (the answer's `now`, carried on). */
   function ageOf(result: Pick<SearchResult, "ts">): string {
     if (!answer || !result.ts) return "";
@@ -127,10 +180,25 @@ export function initSearch(): void {
   }
 
   function showList(): void {
-    const shown = results();
-    if (chosen >= shown.length) chosen = -1;
-    list.replaceChildren(...shown.map(rowOf));
-    list.hidden = !isOpen() || shown.length === 0;
+    const shown = listRows();
+    if (chosen >= choiceRows(shown).length) chosen = -1;
+    let n = 0;
+    let heads = 0;
+    /** The heading over the options that follow: each option is described by it ("Places"). */
+    let section: string | null = null;
+    list.replaceChildren(...shown.map((row) => {
+      if (row.type === "head") {
+        const head = wordsRowOf("search-head", row.words);
+        head.id = section = `search-h-${heads++}`;
+        return head;
+      }
+      const option = row.type === "craft" ? rowOf(row.result, n++)
+        : row.type === "place" ? placeRowOf(row.place, n++) : positionRowOf(row.position, n++);
+      if (section) option.setAttribute("aria-describedby", section);
+      return option;
+    }));
+    // Open only with something to choose (a screen reader is told "expanded" with no option else).
+    list.hidden = !isOpen() || n === 0;
     input.setAttribute("aria-expanded", String(!list.hidden));
     markChosen();
     showStatus();
@@ -138,6 +206,7 @@ export function initSearch(): void {
 
   function markChosen(): void {
     for (const row of list.children) {
+      if (row.getAttribute("role") !== "option") continue;
       const selected = row.id === `search-r-${chosen}`;
       row.setAttribute("aria-selected", String(selected));
       if (selected) (row as HTMLElement).scrollIntoView({ block: "nearest" });
@@ -252,15 +321,22 @@ export function initSearch(): void {
   }
 
   function choose(index: number): void {
-    const result = results()[index];
-    if (!result) return;
+    const row = choices()[index];
+    if (!row) return;
     // The keyboard goes to the page, not back to the Search button: given back to
     // the button after a key press, its tooltip opened and stayed over the alert
     // banner (REVIEWED). The map now follows what was chosen; Esc lets it go.
     const hadKeyboard = root.contains(document.activeElement);
     closeBox(false);
     if (hadKeyboard) (document.activeElement as HTMLElement | null)?.blur();
-    bus.emit("search:go", { id: result.id, kind: result.kind, lat: result.lat, lon: result.lon });
+    if (row.type === "craft") {
+      const { result } = row;
+      bus.emit("search:go", { id: result.id, kind: result.kind, lat: result.lat, lon: result.lon });
+    } else {
+      // A place or a typed position: shown on the map with the shared action, like a
+      // ship's destination but with no ship (docs/ARCHITECTURE.md, "Place search").
+      bus.emit("place:show", row.type === "place" ? placeShowOf(row.place) : positionShowOf(row.position));
+    }
   }
 
   openBox = () => {
@@ -304,7 +380,7 @@ export function initSearch(): void {
 
   input.addEventListener("input", changed);
   input.addEventListener("keydown", (event) => {
-    const count = results().length;
+    const count = choices().length;
     switch (event.key) {
       case "ArrowDown":
       case "ArrowUp":
@@ -328,12 +404,12 @@ export function initSearch(): void {
   // The box keeps the keyboard while a row is clicked.
   list.addEventListener("mousedown", (event) => event.preventDefault());
   list.addEventListener("click", (event) => {
-    const row = event.target instanceof Element ? event.target.closest<HTMLElement>(".search-result") : null;
+    const row = event.target instanceof Element ? event.target.closest<HTMLElement>('[role="option"]') : null;
     if (!row) return;
     choose(Number(row.id.replace("search-r-", "")));
   });
   list.addEventListener("mousemove", (event) => {
-    const row = event.target instanceof Element ? event.target.closest<HTMLElement>(".search-result") : null;
+    const row = event.target instanceof Element ? event.target.closest<HTMLElement>('[role="option"]') : null;
     const index = row ? Number(row.id.replace("search-r-", "")) : -1;
     if (row && index !== chosen) {
       chosen = index;

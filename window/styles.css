@@ -1468,15 +1468,25 @@ kbd {
   border-top: 1px solid var(--line);
   scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin;
 }
-.search-result {
+/* A place and a typed position ("Place search") are rows of the same shape as a ship's. */
+.search-result, .search-place, .search-position {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 0.6rem; row-gap: 0.05rem;
   align-items: baseline;
   padding: 0.42rem 0.75rem 0.42rem 0.6rem;
   border-left: 3px solid transparent; border-bottom: 1px solid var(--line);
   cursor: pointer;
 }
-.search-result:last-child { border-bottom: 0; }
-.search-result[aria-selected="true"] { background: var(--panel-hover); border-left-color: var(--accent); }
+#search-results > li:last-child { border-bottom: 0; }
+:is(.search-result, .search-place, .search-position)[aria-selected="true"] {
+  background: var(--panel-hover); border-left-color: var(--accent);
+}
+.search-place .search-icon, .search-position .search-icon { color: var(--text); }
+/* The sections' headings: words only, never chosen. */
+.search-head {
+  padding: 0.38rem 0.75rem 0.22rem 0.85rem; border-bottom: 1px solid var(--line);
+  background: var(--panel-raised);
+  font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim);
+}
 .search-icon { grid-row: 1 / span 3; align-self: start; width: 1.25rem; height: 1.25rem; margin-top: 0.1rem; }
 .search-name { grid-column: 2; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-name.is-match { color: var(--accent); }

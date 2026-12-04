@@ -8,9 +8,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  ageWords, cleanAnswer, cleanResult, factParts, isObjectId, longEnough, moveChoice, nameMatched, newRemoteBook,
-  normalise, noteAsked, noteRemoteAnswer, noteRetried, positionWords, queryOf, REMOTE_KEEP_MS, STATUS, statusWords,
-  titleOf, wantsBusyRetry, wantsRemote, whereWords,
+  ageWords, choiceRows, cleanAnswer, cleanPlace, cleanPosition, cleanResult, factParts, FIRST_AT_MOST, isObjectId, LATIN_HINT,
+  layoutRows, longEnough, moveChoice, nameMatched, newRemoteBook, NO_LISTS, normalise, noteAsked, noteRemoteAnswer,
+  noteRetried, OLD_LISTS, placeFacts, placeLabel, placeNameMatched, placesFirst, placeShowOf, PLACES_AT_MOST, placeWhere, positionFacts,
+  positionShowOf, POSITION_ZOOM, positionWords, queryOf, REMOTE_KEEP_MS, STATUS, statusWords, titleOf,
+  wantsBusyRetry, wantsRemote, whereWords,
 } from "./searchlogic";
 import type { SearchAnswer, SearchResult } from "./protocol";
 
@@ -212,4 +214,221 @@ test("every result kind is typed as the protocol says", () => {
   const typed: SearchResult = cleanResult(plane())!;
   assert.equal(typed.kind, 1);
   assert.equal(typed.hex, "000b01");
+});
+
+// ---------------------------------------------------------------- places (docs/ARCHITECTURE.md, "Place search")
+
+function place(more: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: "g:9000001", kind: "town", what: "Town", name: "Testhaven", town: null, region: "Test Holland",
+    country: "Netherlands", cc: "NL", codes: ["NLQTH"], match: "name", group: 1, also: null, lat: 51.92, lon: 4.3,
+    bbox: null, zoom: 11, ...more,
+  };
+}
+
+const port = (more: Record<string, unknown> = {}): Record<string, unknown> => place({
+  id: "q:9000101", kind: "port", what: "Port", name: "Port of Testhaven", town: "Testhaven", region: null,
+  match: "code", group: 0, lat: 51.95, lon: 4.05, zoom: 12, ...more,
+});
+
+test("a place is checked on arrival", () => {
+  const good = cleanPlace(place())!;
+  assert.deepEqual(good, place(), "a good place comes through as it is");
+  for (const id of ["g:1", "q:42", "n:1159115615", "n:sea12", "a:EGLL", "a:US-1234", "c:FI", "b:strait-of-hormuz"]) {
+    assert.ok(cleanPlace(place({ id })), id);
+  }
+  for (const bad of [{ id: "s:200000001" }, { id: "x:1" }, { id: "c:fi" }, { id: "b:<b>" }, { kind: "planet" },
+    { lat: 91 }, { lon: "4.3" }, { lat: Number.NaN }, { name: "" }, { name: 7 }]) {
+    assert.equal(cleanPlace(place(bad)), null, JSON.stringify(bad));
+  }
+  const odd = cleanPlace(place({ what: null, region: 3, cc: "nl", codes: ["NLQTH", "<x>", 5, "A", "QTX", "QQTH", "XTRA"],
+    match: "anything", group: 7, zoom: 40, bbox: [1, 2, 3] }))!;
+  assert.equal(odd.what, "Town", "the kind's own word");
+  assert.equal(odd.region, null);
+  assert.equal(odd.cc, null);
+  assert.deepEqual(odd.codes, ["NLQTH", "QTX", "QQTH"], "codes of letters and digits, three at most");
+  assert.equal(odd.match, "name");
+  assert.equal(odd.group, 3);
+  assert.equal(odd.zoom, 10, "a zoom out of range: the kind's own");
+  assert.equal(odd.bbox, null);
+  assert.deepEqual(cleanPlace(place({ kind: "country", bbox: [20.6, 59.8, 31.6, 70.1] }))!.bbox, [20.6, 59.8, 31.6, 70.1]);
+  assert.deepEqual(cleanPlace(place({ bbox: [170, -20, -170, -10] }))!.bbox, [170, -20, -170, -10], "across the 180 degree line");
+  assert.equal(cleanPlace(place({ bbox: [0, 10, 5, 2] }))!.bbox, null, "south above north");
+  assert.equal(cleanPlace(place({ name: "<img src=x>" }))!.name, "<img src=x>", "kept as words");
+});
+
+test("an answer's places and position are checked too: at most 8, no twins, a position in range", () => {
+  const many = clean({ places: Array.from({ length: 12 }, (_, n) => place({ id: `g:${n + 1}` })) });
+  assert.equal(many.places.length, PLACES_AT_MOST);
+  assert.deepEqual(clean({ places: [place(), place(), "x", port()] }).places.map((one) => one.id), ["g:9000001", "q:9000101"]);
+  assert.deepEqual(clean({}).places, [], "an older engine sends none");
+  assert.equal(clean({}).place_lists, null);
+  assert.equal(clean({ place_lists: "none" }).place_lists, "none");
+  assert.equal(clean({ place_lists: "maybe" }).place_lists, null);
+  assert.deepEqual(clean({ position: { lat: 51.5, lon: -0.1, near: "Testhaven, Netherlands", near_km: 3 } }).position,
+    { lat: 51.5, lon: -0.1, near: "Testhaven, Netherlands", near_km: 3 });
+  assert.equal(cleanPosition({ lat: 95, lon: 0 }), null);
+  assert.deepEqual(cleanPosition({ lat: 0, lon: 0, near: 5, near_km: -1 }), { lat: 0, lon: 0, near: null, near_km: null });
+});
+
+const kinds = (rows: ReturnType<typeof layoutRows>): string[] => rows.map((row) =>
+  row.type === "craft" ? `craft:${row.result.id}` : row.type === "place" ? `place:${row.place.id}`
+    : row.type === "head" ? `head:${row.words}` : row.type);
+
+test("the order: a position alone; exact places before partly matching craft; an exact ship before a town", () => {
+  // A position: nothing else.
+  assert.deepEqual(kinds(layoutRows(clean({ results: [], position: { lat: 1, lon: 2 }, places: [place()] }))), ["position"]);
+  // Places only: under their heading.
+  assert.deepEqual(kinds(layoutRows(clean({ results: [], places: [place()] }))), ["head:Places", "place:g:9000001"]);
+  // Craft only: as before, no heading.
+  assert.deepEqual(kinds(layoutRows(clean())), ["craft:s:200000001"]);
+  // The town's exact name, ships only starting with it: the places come first.
+  const partShip = ship({ name: "TESTHAVEN EXPRESS", match: "name", group: 2 });
+  assert.deepEqual(kinds(layoutRows(clean({ results: [partShip], places: [place()] }))),
+    ["head:Places", "place:g:9000001", "head:Ships and planes", "craft:s:200000001"]);
+  // A ship named exactly so: it comes first.
+  const exactShip = ship({ name: "TESTHAVEN", match: "name", group: 1 });
+  assert.ok(!placesFirst(clean({ results: [exactShip], places: [place()] })));
+  assert.deepEqual(kinds(layoutRows(clean({ results: [exactShip], places: [place()] }))),
+    ["head:Ships and planes", "craft:s:200000001", "head:Places", "place:g:9000001"]);
+  // A port code beats ships that only start with it; a place found by its start does not.
+  assert.ok(placesFirst(clean({ results: [partShip], places: [port()] })));
+  assert.ok(!placesFirst(clean({ results: [partShip], places: [place({ group: 2 })] })));
+  assert.ok(placesFirst(clean({ results: [], places: [place({ group: 1 })] })));
+});
+
+test("nothing is buried: the front section shows 5 rows, then the other, then the rest of the front", () => {
+  const ships = Array.from({ length: 9 }, (_, n) => ship({ id: `s:2000000${String(n).padStart(2, "0")}`, group: 2 }));
+  const rows = layoutRows(clean({ results: ships, places: [place({ group: 2 }), port({ group: 2 })] }));
+  assert.deepEqual(kinds(rows), [
+    "head:Ships and planes", ...ships.slice(0, FIRST_AT_MOST).map((one) => `craft:${one.id}`),
+    "head:Places", "place:g:9000001", "place:q:9000101",
+    "head:More ships and planes", ...ships.slice(FIRST_AT_MOST).map((one) => `craft:${one.id}`)]);
+  // The keys walk the choices only, in the order shown.
+  const choices = choiceRows(rows);
+  assert.equal(choices.length, 11);
+  assert.equal(choices[5]!.type, "place");
+  // Places in front, more than five of them.
+  const towns = Array.from({ length: 7 }, (_, n) => place({ id: `g:${n + 1}` }));
+  assert.deepEqual(kinds(layoutRows(clean({ results: [ship({ group: 3 })], places: towns }))), [
+    "head:Places", ...towns.slice(0, 5).map((one) => `place:${one.id}`), "head:Ships and planes", "craft:s:200000001",
+    "head:More places", ...towns.slice(5).map((one) => `place:${one.id}`)]);
+});
+
+test("without the place lists the status line says so plainly, and how to get them", () => {
+  // REVIEWED: it was a line at the end of the list, never read by a screen reader walking the options,
+  // and the list stood "expanded" with nothing to choose. The status line is role="status".
+  const none = clean({ q: "testhaven", results: [], places: [], place_lists: "none" });
+  assert.deepEqual(layoutRows(none), [], "no line in the list");
+  const base = { text: "testhaven", failed: false, looking: false, missed: false };
+  assert.equal(statusWords({ ...base, answer: none }),
+    `Nothing transmitting now matches "testhaven". Only ships and planes sending their position now can be found. ${NO_LISTS}`);
+  assert.equal(statusWords({ ...base, text: "silver test", answer: clean({ place_lists: "none" }) }), NO_LISTS,
+    "said with ships found too");
+  assert.match(NO_LISTS, /place lists are not downloaded/);
+  assert.match(NO_LISTS, /Settings > Data/);
+  assert.match(NO_LISTS, /Typed positions/);
+  assert.equal(statusWords({ ...base, text: "51.5, -0.1",
+    answer: clean({ results: [], position: { lat: 1, lon: 2 }, place_lists: "none" }) }), "", "a position needs no list");
+  assert.equal(layoutRows(clean({ place_lists: "fake" })).at(-1)!.type, "craft");
+  assert.equal(statusWords({ ...base, text: "silver test", answer: clean({ place_lists: "fake" }) }), "");
+  assert.deepEqual(layoutRows(null), []);
+});
+
+test("nothing found: the line names places too, and says why a position or other letters found nothing", () => {
+  const base = { failed: false, looking: false, missed: false };
+  const nothing = (text: string, more: Record<string, unknown> = {}): string =>
+    statusWords({ ...base, text, answer: clean({ q: text, results: [], places: [], place_lists: "fake", ...more }) });
+  // REVIEWED: with the place lists it still said "Only ships and planes ... can be found".
+  assert.equal(nothing("zzqqx"), 'No ship, plane or place matches "zzqqx". Ships and planes are found only while they send their position.');
+  assert.equal(nothing("zzqqx", { ships: "off", planes: "off" }), "Ships and planes are switched off: switch them on to search them");
+  assert.equal(nothing("zzqqx", { ships: "off" }), 'No ship, plane or place matches "zzqqx". Ships and planes are found '
+    + "only while they send their position. Ships are switched off: switch on Ships to search them");
+  assert.equal(nothing("91.5, 181.5"), 'No ship, plane or place matches "91.5, 181.5". Ships and planes are found only '
+    + "while they send their position. A position reads like 51.5, -0.1 (latitude up to 90, longitude up to 180)");
+  assert.match(nothing("51,5 -0,1"), /A position reads like 51\.5, -0\.1/);
+  assert.equal(nothing("91.5, 181.5", { ships: "off", planes: "off" }), "A position reads like 51.5, -0.1 (latitude up "
+    + "to 90, longitude up to 180). Ships and planes are switched off: switch them on to search them", "with the layers off too");
+  assert.match(nothing("51°99'N"), /A position reads like/);
+  assert.doesNotMatch(nothing("QX 1234"), /A position reads like/, "a number without a comma or degree sign: no hint");
+  // Other letters than Latin ones: nothing is left of them to search by, and the line says so (not "type more").
+  assert.equal(statusWords({ ...base, text: "東京", answer: null }), "Ships, planes and places are found by their names in Latin letters");
+  assert.equal(statusWords({ ...base, text: "Москва", answer: null }), LATIN_HINT);
+  assert.equal(statusWords({ ...base, text: "é", answer: null }), STATUS.short, "a Latin letter: type more");
+  assert.equal(statusWords({ ...base, text: "·", answer: null }), STATUS.short);
+  assert.doesNotMatch(nothing("zzqqx"), /Latin/);
+  // Places found: the list says it all.
+  assert.equal(statusWords({ ...base, text: "testhaven", answer: clean({ results: [], places: [place()], place_lists: "fake" }) }), "");
+});
+
+test("lists older than airport codes: a three-letter text says how to get them", () => {
+  // REVIEWED: on such lists "LAX" found towns starting with LAX, and nothing said why.
+  const base = { failed: false, looking: false, missed: false };
+  const old = (key: string, more: Record<string, unknown> = {}): string => statusWords({ ...base, text: key.toLowerCase(),
+    answer: clean({ q: key.toLowerCase(), key, results: [], places: [place({ group: 2 })], place_lists: "full", ...more }) });
+  assert.equal(old("LAX", { places_old: true }), OLD_LISTS);
+  assert.match(OLD_LISTS, /Settings > Data, Update place lists/);
+  assert.equal(old("LAX"), "", "newer lists: nothing to say");
+  assert.equal(old("LAXOU", { places_old: true }), "", "not a code's length");
+  assert.equal(old("LA1", { places_old: true }), "");
+  assert.equal(clean({ places_old: "yes" }).places_old, false);
+});
+
+test("a place found by another name says which, and is not painted as its own name", () => {
+  const words = (parts: { text: string; matched: boolean }[]): string => parts.map((part) => part.text).join(" · ");
+  const other = cleanPlace(place({ id: "g:1819729", name: "Hong Kong", what: "City", region: null, country: "Hong Kong",
+    codes: [], match: "other", also: "Victoria" }))!;
+  assert.equal(other.match, "other");
+  assert.equal(words(placeFacts(other, "VICTORIA")), "City · also called Victoria");
+  assert.deepEqual(placeFacts(other, "VICTORIA").filter((part) => part.matched).map((part) => part.text), ["also called Victoria"]);
+  assert.ok(!placeNameMatched(other), "another name is no exact match of the row's name");
+  assert.ok(placeNameMatched(cleanPlace(place())!));
+  assert.ok(!placeNameMatched(cleanPlace(place({ group: 2 }))!));
+  assert.ok(!placeNameMatched(cleanPlace(port())!), "a code is bold in the facts, not the name");
+  // Found by the start of another name: no "also called" (the engine gives none), and never painted.
+  assert.equal(words(placeFacts(cleanPlace(place({ match: "other", group: 2 }))!, "TESTH")), "Town · Test Holland, Netherlands · NLQTH");
+  assert.equal(cleanPlace(place({ also: 5 }))!.also, null);
+});
+
+test("a place's words, its ping label and the action that shows it", () => {
+  const words = (parts: { text: string; matched: boolean }[]): string => parts.map((part) => part.text).join(" · ");
+  const town = cleanPlace(place())!;
+  assert.equal(words(placeFacts(town, "TESTHAVEN")), "Town · Test Holland, Netherlands · NLQTH");
+  assert.deepEqual(placeFacts(town, "TESTHAVEN").filter((part) => part.matched), [], "found by name: no code in bold");
+  const coded = cleanPlace(port())!;
+  assert.equal(words(placeFacts(coded, "NLQTH")), "Port · Testhaven, Netherlands · NLQTH");
+  assert.deepEqual(placeFacts(coded, "NLQTH").filter((part) => part.matched).map((part) => part.text), ["NLQTH"]);
+  const country = cleanPlace(place({ id: "c:FI", kind: "country", what: "Country", name: "Finland", country: "Finland",
+    region: null, codes: [], bbox: [20.6, 59.8, 31.6, 70.1] }))!;
+  assert.equal(words(placeFacts(country, "FINLAND")), "Country");
+  assert.equal(placeWhere(country), "Shows the whole country");
+  assert.equal(placeWhere(town), "");
+  const sea = cleanPlace(place({ id: "n:9000301", kind: "sea", what: "Gulf", name: "Gulf of Testland", country: null,
+    region: null, cc: null, codes: [], bbox: [22.5, 59.2, 30.3, 60.8], zoom: 6 }))!;
+  assert.equal(placeWhere(sea), "Shows the whole sea area");
+  assert.equal(placeLabel(town), "Testhaven, Netherlands");
+  assert.equal(placeLabel(coded), "Port of Testhaven, Netherlands");
+  assert.equal(placeLabel(country), "Finland");
+  assert.equal(placeLabel(sea), "Gulf of Testland");
+  assert.deepEqual(placeShowOf(town), { lat: 51.92, lon: 4.3, label: "Testhaven, Netherlands", sure: true, zoom: 11 });
+  assert.deepEqual(placeShowOf(sea), { lat: 51.92, lon: 4.3, label: "Gulf of Testland", sure: true, zoom: 6,
+    bbox: [22.5, 59.2, 30.3, 60.8] });
+  assert.ok(!("from" in placeShowOf(town)), "no ship: the map side lets go as Show on map does");
+  const position = { lat: 51.5, lon: -0.1, near: "Testhaven, Netherlands", near_km: 3 };
+  assert.deepEqual(positionShowOf(position), { lat: 51.5, lon: -0.1, label: "51.50 N, 0.10 W", sure: true, zoom: POSITION_ZOOM });
+  assert.equal(positionFacts(position), "Typed position · near Testhaven, Netherlands");
+  assert.equal(positionFacts({ ...position, near: null }), "Typed position");
+});
+
+test("the status line with places and positions", () => {
+  const base = { text: "testhaven", failed: false, looking: false, missed: false };
+  assert.equal(statusWords({ ...base, answer: clean({ q: "testhaven", results: [], places: [place()] }) }), "",
+    "places found: nothing to add");
+  assert.equal(statusWords({ ...base, answer: clean({ q: "testhaven", results: [], places: [place()], ships: "off" }) }),
+    "Ships are switched off: switch on Ships to search them");
+  assert.equal(statusWords({ ...base, text: "51.5, -0.1",
+    answer: clean({ q: "51.5, -0.1", results: [], ships: "off", planes: "off", position: { lat: 51.5, lon: -0.1 } }) }), "",
+  "a position: nothing about ships and planes");
+  assert.match(statusWords({ ...base, answer: clean({ q: "testhaven", results: [], place_lists: "none" }) }),
+    /^Nothing transmitting now matches/);
 });

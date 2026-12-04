@@ -24,5 +24,13 @@
  {"id": "g:9000012", "kind": "town", "name": "Kleinmünde", "cc": "DE", "lat": 53.62, "lon": 8.52, "size": 3000},
  {"id": "q:9000108", "kind": "port", "name": "Port of Kleinmünde", "cc": "DE", "lat": 53.61, "lon": 8.53, "port": 1, "code": "DEQKM"},
  {"id": "g:9000013", "kind": "town", "name": "Dorfheim", "cc": "DE", "lat": 53.50, "lon": 8.62, "size": 2000},
- {"id": "q:9000109", "kind": "town", "name": "Testfeld Airfield", "cc": "DE", "lat": 53.49, "lon": 8.63, "code": "DEQTF"}
+ {"id": "q:9000109", "kind": "town", "name": "Testfeld Airfield", "cc": "DE", "lat": 53.49, "lon": 8.63, "code": "DEQTF"},
+ {"id": "a:QQHV", "kind": "airport", "name": "Harjuvik Testfield Airport", "cc": "FI", "lat": 60.32, "lon": 24.96, "size": 3, "icao": "QQHV", "iata": "QHX"},
+ {"id": "a:QQTH", "kind": "airport", "name": "Testhaven Airport", "cc": "NL", "lat": 51.96, "lon": 4.44, "size": 2, "icao": "QQTH", "iata": "QTX"},
+ {"id": "a:QQ12", "kind": "airport", "name": "Koskela Field", "cc": "FI", "lat": 60.50, "lon": 26.80, "size": 1},
+ {"id": "n:9000301", "kind": "sea", "name": "Gulf of Testland", "lat": 59.9, "lon": 26.0, "box": [22.5, 59.2, 30.3, 60.8]},
+ {"id": "n:9000302", "kind": "sea", "name": "Strait of Quellsund", "lat": 36.0, "lon": -5.6},
+ {"id": "c:FI", "kind": "country", "name": "Finland", "cc": "FI", "box": [20.6, 59.8, 31.6, 70.1]},
+ {"id": "c:NL", "kind": "country", "name": "Netherlands", "cc": "NL", "box": [3.3, 50.8, 7.2, 53.5]},
+ {"id": "c:GR", "kind": "country", "name": "Greece", "cc": "GR", "box": [19.4, 34.8, 28.2, 41.7]}
 ]

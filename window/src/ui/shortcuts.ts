@@ -1,5 +1,6 @@
 // Keyboard shortcuts. The same keys are shown in the tooltips (data-keys in index.html).
 
+import { bus } from "../bus";
 import { dismissAlerts } from "./alerts";
 import { closeCameraSources } from "./bottomstrip";
 import { closeCamera, shrinkCamera } from "./camerapanel";
@@ -44,7 +45,8 @@ const ACTIONS: Record<string, () => void> = {
   // with the News tab in front, the news item and then the news itself (never
   // the tracking); else a picture shown large, then the camera, then the map's
   // "Center on <name>" button while it shows (the map goes back to what is
-  // tracked, also from a ship's destination shown on the map), then the tracking.
+  // tracked, also from a ship's destination shown on the map), then a place
+  // from the search box with nothing tracked (it goes), then the tracking.
   escape: () => {
     // The ring menu of a camera group first: it is what the user is choosing in right now.
     if (closeCameraRing()) return;
@@ -57,11 +59,24 @@ const ACTIONS: Record<string, () => void> = {
     if (settingsEscape()) return;
     if (closeShipFilter() || closeSettings() || closeMarketChart() || closeCredits() || closeMarketCard()) return;
     // (The race form closes at the camera's step: the two never share the panel.)
-    if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera() && !closeRace() && !centerAgain()) {
+    if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera() && !closeRace() && !centerAgain()
+      && !putAwayFoundPlace()) {
       stopFollowing();
     }
   },
 };
+
+/**
+ * A place from the search box on show while nothing is tracked (so there is
+ * no "Center on" button to put it away): Esc puts it away, the map stays where
+ * it is. REVIEWED: nothing else could take its dot and label off the map.
+ */
+function putAwayFoundPlace(): boolean {
+  const shown = bus.latest("place:show");
+  if (!shown || shown.from) return false;
+  bus.emit("place:show", null);
+  return true;
+}
 STYLE_IDS.forEach((id, index) => {
   ACTIONS[String(index + 1)] = () => chooseStyle(id);
 });

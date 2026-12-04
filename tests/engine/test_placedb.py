@@ -160,7 +160,8 @@ def test_the_fake_source_never_opens_the_real_file(home):
         assert db.by_code("FIQLB") == []                       # the real file's code is not there
         assert {p.name for p in db.by_code("NLQTH")} == {"Port of Testhaven", "Testhaven"}
         rows = db._db.execute("SELECT COUNT(*) FROM place").fetchone()[0]
-        assert rows == 26
+        assert rows == 31          # 26, and the place search's 3 airports and 2 seas (its countries are boxes only)
+        assert db.has_boxes and db.has_airport_codes and set(db.country_boxes()) == {"FI", "NL", "GR"}
         assert {p.cc for p in db.by_name("BRINDLEMOUTH")} == {"GB", "US"}
         assert {p.id for p in db.by_name("HARJUVIK")} == {"g:9000002", "q:9000103"}   # "Harbour" off
         assert db._db.execute("SELECT COUNT(*) FROM region").fetchone()[0] == 0

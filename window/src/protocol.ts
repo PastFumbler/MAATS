@@ -423,12 +423,48 @@ export interface SearchRemote {
   state: "offered" | "found" | "none" | "failed" | "busy";
 }
 
+/** A place found by the search box (docs/ARCHITECTURE.md, "Place search"). Plain text only. */
+export type SearchPlaceKind = "country" | "town" | "port" | "airport" | "sea";
+export interface SearchPlace {
+  id: string; kind: SearchPlaceKind;
+  /** The row's word: "City", "Port", "Gulf" ... */
+  what: string;
+  name: string;
+  /** A row found by its port code whose point is a port: the code's town. */
+  town: string | null;
+  region: string | null; country: string | null; cc: string | null;
+  /** A port code; an airport's IATA then ICAO code. At most 3. */
+  codes: string[];
+  /** "other": found by another name of the place, not its own (`also` says which, when typed out in full). */
+  match: "code" | "name" | "other"; group: 0 | 1 | 2 | 3;
+  /** The other name typed, when the row's own name does not hold it: "Victoria" for Hong Kong. */
+  also: string | null;
+  lat: number; lon: number;
+  /** [west, south, east, north] to fit instead of flying to `zoom`. */
+  bbox: [number, number, number, number] | null;
+  zoom: number;
+}
+
+/** A typed position the engine read ("51.5, -0.1"). */
+export interface SearchPosition {
+  lat: number; lon: number;
+  /** The nearest town of the place lists within 50 km, "Testhaven, Netherlands". */
+  near: string | null; near_km: number | null;
+}
+
 /** Answer of GET /api/search. */
 export interface SearchAnswer {
   q: string; key: string; now: number; short: boolean;
   ships: "on" | "off"; planes: "on" | "off";
   results: SearchResult[]; more: boolean;
   remote: SearchRemote | null;
+  /** Places of the place lists on this PC; empty from an engine older than the place search. */
+  places: SearchPlace[];
+  position: SearchPosition | null;
+  /** Which place lists the engine has ("none": places are not searched; null: an older engine did not say). */
+  place_lists: "full" | "fake" | "none" | null;
+  /** The place lists were built before airport codes and sea outlines were kept: "LAX" finds no airport. */
+  places_old: boolean;
 }
 
 // ---------------------------------------------------------------- markets

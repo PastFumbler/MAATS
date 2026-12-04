@@ -252,6 +252,33 @@ async def test_a_plane_found_remotely_is_kept_two_minutes_then_dropped(start, qu
     await until(lambda: "p:000c01" not in client.engine.world.items, timeout=4)
 
 
+async def test_places_and_positions_through_the_route(start):
+    """docs/ARCHITECTURE.md, "Place search": the made-up place list, whatever
+    layer is on, and nothing asked anywhere."""
+    client = await start(source="fake")
+    answer = await search(client, "Testhaven")                    # every layer off: places all the same
+    assert answer["place_lists"] == "fake" and answer["results"] == [] and answer["position"] is None
+    assert [(p["id"], p["kind"], p["group"]) for p in answer["places"]] == [
+        ("q:9000101", "port", 1), ("g:9000001", "town", 1), ("a:QQTH", "airport", 2)]
+    port = answer["places"][0]
+    assert set(port) == {"id", "kind", "what", "name", "town", "region", "country", "cc", "codes", "match", "group",
+                         "also", "lat", "lon", "bbox", "zoom"}
+    finland = (await search(client, "Finland"))["places"][0]
+    assert (finland["id"], finland["bbox"], finland["what"]) == ("c:FI", [20.6, 59.8, 31.6, 70.1], "Country")
+    assert (await search(client, "QHX"))["places"][0]["id"] == "a:QQHV"
+    await client.post("/api/layers", json={"ships": True, "planes": True})
+    await until(lambda: "s:200000003" in client.engine.world.items)
+    answer = await search(client, "60°10'N 24°56'E")
+    assert answer["position"]["near"] == "Harjuvik, Finland" and answer["results"] == [] and answer["places"] == []
+    assert answer["remote"] is None
+    answer = await search(client, "testwave")                    # ships as before; no place of that name
+    assert answer["results"][0]["name"] == "TESTWAVE PILOT" and answer["places"] == []
+    none = await start(source="none")
+    answer = await search(none, "Testhaven")
+    assert (answer["place_lists"], answer["places"]) == ("none", [])
+    assert (await search(none, "51.5, -0.1"))["position"] == {"lat": 51.5, "lon": -0.1, "near": None, "near_km": None}
+
+
 def test_found_planes_are_kept_two_minutes():
     assert adsbfi.FOUND_KEEP_SECONDS == 120.0 and fake_fleet.FOUND_KEEP_SECONDS == 120.0
     assert search_module.REMOTE_SPACING_SECONDS == 2.0 and search_module.REMOTE_KEEP_SECONDS == 60.0

@@ -51,6 +51,7 @@ from .packs import file_response, is_reparse, list_packs, street_pack, terrain_p
 from .photos import NOT_FOUND, make_photos
 from .placedb import none_state as no_places, open_places
 from .placejob import PlaceJobs
+from .placesearch import PlaceSearch
 from .policy import WORKER_FILES, WORKER_POLICY, page_policy
 from .races import make_races
 from .races.base import ID_PATTERN as RACE_ID
@@ -242,7 +243,11 @@ class Engine:
         self.open_in_browser = webbrowser.open
         self.layers = {layer: False for layer in LAYERS}
         # The search of the top strip: what the world holds, and one plane looked up remotely.
-        self.search = Search(self.world, self.sources, self.layers)
+        # Places too, from the place lists on this PC; its index of notable places is
+        # made in a thread at start ("Place search").
+        self.search = Search(self.world, self.sources, self.layers,
+                             places=PlaceSearch(self.places, self.destinations))
+        self.search.places.start()
         self._tasks: set[asyncio.Task] = set()       # small jobs started from callbacks
         # Each connected window, with its connection so that a hung one can be cut.
         self._clients: dict[web.WebSocketResponse, asyncio.BaseTransport | None] = {}

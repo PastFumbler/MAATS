@@ -43,6 +43,13 @@ What works today:
   and the map shows that place with a white ping, a dashed straight line
   from the ship and the distance; "Center on <ship>" (or Esc) returns. This
   needs the free place lists, downloaded once (see "Ship destinations").
+- The **search box** (**/** or **Ctrl+F**) finds a ship or plane
+  transmitting now, and also **places**: countries, towns and cities,
+  ports (by name or port code such as "NLRTM"), airports (by name, or codes
+  such as "LHR" and "EGLL"), seas, straits and gulfs, and a **typed
+  position** ("51.5, -0.1", "51°30'N 0°7'W"). Choose a place and the map
+  flies there and pings it; whatever you were tracking stays selected and
+  "Center on <name>" brings it back (see "Search").
 - A **ship filter** (the Filter button under the Ships switch, or **F**)
   shows only the ships you choose by flag, type, where they are registered
   and AIS class. A line over the map then says "Filtered: 1,204 of 18,900
@@ -343,7 +350,7 @@ full path holds your Windows user name.
 | Weather | [Open-Meteo](https://open-meteo.com/) | The area in view |
 | News | 12 trade publishers' feeds (and the Panama Canal Authority's, off until you switch it on), GDACS, USGS, NOAA, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
 | Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
-| Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes and ports for reading ships' destinations; nothing is asked online while the app runs |
+| Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes, ports, airports, seas and country outlines, for reading ships' destinations and for the place search; nothing is asked online while the app runs |
 
 All of them are free, and all but Windy need no key and no sign-up. They are
 used politely: Planitir - MAATS stays well under each service's published limits and
@@ -433,8 +440,8 @@ back and follows the ship again.
 |---|---|---|
 | [GeoNames](https://www.geonames.org/) cities1000 | about 172,000 towns and cities with their country and region | CC BY 4.0: the credit "GeoNames" is shown in the Credits panel |
 | [Wikidata](https://www.wikidata.org/) | about 46,000 port codes (UN/LOCODE) with a point | CC0 |
-| [Natural Earth](https://www.naturalearthdata.com/) | about 1,000 ports, country outlines, seas | public domain |
-| [OurAirports](https://ourairports.com/data/) | airports (kept for later; never matched to a ship) | public domain |
+| [Natural Earth](https://www.naturalearthdata.com/) | about 1,000 ports, country outlines, about 300 seas, straits and gulfs with their outlines | public domain |
+| [OurAirports](https://ourairports.com/data/) | about 49,000 airports with their codes, for the place search (never matched to a ship) | public domain |
 
 `get_places.py --dry-run` says what it would download, `list` what is
 installed, `--build-only` rebuilds from what is already here, `--refresh`
@@ -468,6 +475,55 @@ The honest limits:
 - **The line is not the route.** It is a straight line over the globe,
   across land if need be; the time is that line at today's speed.
 - Nothing is asked online to read a destination: only the file on this PC.
+
+## Search
+
+Press **/** (or **Ctrl+F**, or click the magnifier in the top strip) and
+type. The list shows, as you type:
+
+- **ships and planes transmitting now**, by name, call sign, IMO or MMSI
+  number, registration or ICAO address (only those of a layer that is on);
+- **places**, from the place lists on this PC, under the heading "Places":
+  countries, towns and cities, ports (by name, or by port code: "NLRTM",
+  "NL RTM"), airports (by name, or by their codes: "LHR", "EGLL"), seas,
+  straits and gulfs (and, with the downloaded lists, the well-known straits
+  and canals the news follows, such as Hormuz and Suez). Each row says what
+  the place is and where: "City · South Holland, Netherlands · NLRTM".
+  Several places share a name: the region and the country tell them apart,
+  and "Portland, US" narrows to one country, "Portland, ME" or "Paris,
+  Texas" to one region. "St" and "Saint" are the same word. A place found
+  only by another of its names comes after the places of that name and
+  says so ("City · Hong Kong · also called Victoria");
+- a **typed position**, read before anything else: "51.5, -0.1",
+  "51.5N 0.1W", "51°30'N 0°7'W", "51 30 N 0 7 W", "53-36.00S 036-23.00W".
+  Two whole numbers ("12 34") and a single number (an MMSI) are not
+  positions.
+
+**The order.** Codes and exact names come first: "Rotterdam" lists the
+city and the port before a ship called ROTTERDAM EXPRESS, but a ship called
+exactly ROTTERDAM comes before the city, and "9234567" or a callsign lists
+the craft first. Whichever section is in front shows at most five rows
+before the other, so nothing is buried. Down, Up and Enter choose, as for
+ships.
+
+**Choosing a place** closes the box and flies the map there: a country or a
+sea to fit the screen, a city or town close in, a port or an airport closer
+still, a typed position at zoom 10. A white ring pings it with its name. If
+you were tracking a ship or plane, it stays selected and **Center on
+<name>** (or **T** or **Esc**) takes you back to it. With nothing tracked,
+**Esc** takes the place's ring and name off the map.
+
+**Without the place lists** the line under the box says so ("Places are
+not searched: the place lists are not downloaded...") and points to
+Settings, Data, **Download place lists**; typed positions work all the
+same. Nothing is asked online while you type: places come only from the
+file on this PC.
+A place file built before 4 December 2026 finds an airport by its
+four-letter code but not by its three-letter one (the line under the box
+says so when you type three letters), and shows a sea at its
+middle instead of its whole outline: press **Update place lists** in Settings, Data (or
+run `tools\get_places.py --build-only`, which needs no internet) to add
+both.
 
 ## Ship filter
 

@@ -75,8 +75,8 @@ Things worth knowing:
 ## get_places.py
 
 Downloads the free place lists once and builds the one search file the app
-reads to turn a ship's destination text into a town and a country, and to
-show that place on the map. Everything goes into `<data>\places\`, never
+reads to turn a ship's destination text into a town and a country, to
+show that place on the map, and to find places in the search box. Everything goes into `<data>\places\`, never
 into the repository. The contract: docs/ARCHITECTURE.md, "Places and ship
 destinations".
 
@@ -138,3 +138,8 @@ Things worth knowing:
   next start.
 - `--base-url` exists only for the tests (a stand-in server on 127.0.0.1)
   and refuses any other host.
+- Since 4 December 2026 the build also writes each airport's IATA and ICAO
+  codes and each sea's outline box, for the search box's places
+  (docs/ARCHITECTURE.md, "Place search"). A file built before still works,
+  without them: `--build-only` (no internet) adds them in about 20 seconds
+  (measured: 16 s, 72.3 MB).
