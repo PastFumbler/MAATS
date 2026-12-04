@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from aiohttp import web
 
+from engine import PLAIN_USER_AGENT, PRODUCT
 from engine.sources import digitraffic
 from engine.sources.digitraffic import Digitraffic
 from engine.world import World
@@ -278,8 +279,8 @@ async def test_it_says_who_is_asking_and_nothing_personal(feed, service):
     await started(feed, service)
     assert [path for path, _ in service.requests] == ["/api/ais/v1/vessels", "/api/ais/v1/locations"]
     for headers in [h for _, h in service.requests] + [service.links[0].headers]:
-        assert headers["User-Agent"] == "MAATS/0.1 (desktop tracker)"
-        assert headers["Digitraffic-User"] == "MAATS/0.1"
+        assert headers["User-Agent"] == PLAIN_USER_AGENT
+        assert headers["Digitraffic-User"] == PRODUCT
     assert service.requests[0][1]["Accept-Encoding"] == "gzip"
     link = service.links[0]
     assert link.headers["Sec-WebSocket-Protocol"] == "mqtt"

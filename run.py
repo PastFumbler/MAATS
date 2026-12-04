@@ -4,20 +4,51 @@
     python run.py --source fake            the same with a made-up fleet, no internet
     python run.py --no-window --source fake --port 8765 --token test    for tests
 
-See docs/ARCHITECTURE.md, "Starting".
+An installed copy starts it as runtime\\Planitir-MAATS.exe app\\run.py: a renamed
+pythonw.exe, with no console. Its log lines then go to a file in the data
+folder, and what the user must know goes into a message box.
+
+See docs/ARCHITECTURE.md, "Starting" and "Installing".
 """
 
 import argparse
 import asyncio
 import logging
+import logging.handlers
 import secrets
 import socket
 import sys
 import threading
+import webbrowser
+from pathlib import Path
 
+import engine.install
+import engine.shell
+from engine import APP_NAME, __version__
 from engine.app import Engine, serve
+from engine.config import data_home
 from engine.keys import guard_logs
 from engine.sources import SOURCE_CHOICES
+
+LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+LOG_FILE = "maats.log"
+LOG_BYTES = 1_000_000        # then maats.log.1, .2 and .3 are kept, the oldest dropped
+LOG_COPIES = 3
+
+NO_ENGINE = f"{APP_NAME} could not start: the part of it that works in the background did not come up."
+NO_WEBVIEW2 = (f"{APP_NAME} needs Microsoft's WebView2, a free part of Windows that shows web pages "
+               "inside apps. It is missing on this PC.\n\n"
+               "Press OK to open Microsoft's download page; install it, then start "
+               f"{APP_NAME} again.\nPress Cancel to try starting anyway.")
+NO_WINDOW_PARTS = (f"{APP_NAME} could not open its window: a part it needs could not be loaded.\n\n"
+                   "On Windows 11 a likely cause is Smart App Control, which blocks apps that are not "
+                   "signed with a paid certificate (this one is not). It is shown in Windows Security, "
+                   "App & browser control, Smart App Control.")
+# After Cancel ("try anyway") on the WebView2 box, WebView2 is the likely cause.
+NO_WINDOW_WEBVIEW2 = (f"{APP_NAME} could not open its window. Microsoft's WebView2 seems to be missing "
+                      f"on this PC: install it from {engine.install.WEBVIEW2_PAGE}, then start "
+                      f"{APP_NAME} again.")
+UNEXPECTED = f"{APP_NAME} stopped because of an error it did not expect."
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -32,6 +63,57 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--debug-port", type=int,
                         help="WebView2 remote debugging port; tests only, never in normal use")
     return parser.parse_args()
+
+
+def has_console() -> bool:
+    """False under pythonw.exe (and so the installed Planitir-MAATS.exe): there
+    is no console, and sys.stderr is None."""
+    return sys.stderr is not None
+
+
+def log_path() -> Path:
+    return data_home() / "logs" / LOG_FILE
+
+
+def set_up_logging(console: bool) -> Path | None:
+    """Log lines go to the console; without one, to <data folder>\\logs\\maats.log
+    (1 MB, three older copies kept). Called BEFORE guard_logs, so the guard
+    that blanks the user's keys out of log lines covers the file too. Answers
+    the log file's path, or None when there is no file."""
+    if console:
+        logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
+        return None
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    path = log_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handler = logging.handlers.RotatingFileHandler(path, maxBytes=LOG_BYTES, backupCount=LOG_COPIES,
+                                                       encoding="utf-8")
+    except OSError:
+        return None
+    handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    root.addHandler(handler)
+    # With no console, an error nobody catches would vanish: write it down.
+    sys.excepthook = lambda kind, error, trace: logging.critical(
+        "Stopped by an error", exc_info=(kind, error, trace))
+    threading.excepthook = lambda hook: logging.error(
+        "Error in %s", hook.thread.name if hook.thread else "a thread",
+        exc_info=(hook.exc_type, hook.exc_value, hook.exc_traceback))
+    return path
+
+
+def tell(message: str, console: bool, log_file: Path | None = None, ask: bool = False) -> bool:
+    """Tell the user something they must know: on the console when there is
+    one, else in a message box naming the log file. Written to the log as well.
+    With `ask`, the box has OK and Cancel; answers True for OK."""
+    logging.error(message.replace("\n\n", " ").replace("\n", " "))
+    if console:
+        print(message, file=sys.stderr)
+        return False
+    if log_file is not None:
+        message += f"\n\nWhat happened is written in:\n{log_file}"
+    return engine.shell.message_box(message, ask=ask)
 
 
 class EngineThread(threading.Thread):
@@ -57,7 +139,23 @@ class EngineThread(threading.Thread):
 
 def main() -> int:
     args = parse_arguments()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    console = has_console()
+    log_file = set_up_logging(console)
+    copy = engine.install.describe()
+    logging.info("%s %s starting (%s copy, Python %s)", APP_NAME, __version__,
+                 "installed" if copy["installed"] else "developer", sys.version.split()[0])
+
+    webview2_missing = (not args.no_window and sys.platform == "win32"
+                        and engine.install.webview2_version() is None)
+    if webview2_missing:
+        # Checked before anything starts: without it the window cannot open.
+        # (This box offers a choice, so it does not point at the log file.)
+        if console:
+            print(f"{APP_NAME}: Microsoft's WebView2 seems to be missing ({engine.install.WEBVIEW2_PAGE}); "
+                  "trying anyway.", file=sys.stderr)
+        elif tell(NO_WEBVIEW2, console, ask=True):
+            webbrowser.open(engine.install.WEBVIEW2_PAGE)
+            return 1
 
     # Bound here and handed to the engine, so the port is known and ours
     # before the window is pointed at it. 127.0.0.1 only: never the network.
@@ -65,33 +163,50 @@ def main() -> int:
     try:
         sock.bind(("127.0.0.1", args.port))
     except OSError as error:
-        print(f"Cannot use port {args.port} on 127.0.0.1: {error}", file=sys.stderr)
+        tell(f"Cannot use port {args.port} on 127.0.0.1: {error}", console, log_file)
         return 1
     port = sock.getsockname()[1]
     token = args.token or secrets.token_urlsafe(24)
     url = f"http://127.0.0.1:{port}/?token={token}"
-    engine = Engine(token=token, source=args.source, seed=args.seed)
+    maats = Engine(token=token, source=args.source, seed=args.seed)
     # A second net: whatever writes a log line, the user's keys are blanked out of it.
-    guard_logs(engine.keys)
+    guard_logs(maats.keys)
 
     if args.no_window:
         print(f"Planitir - MAATS engine running. Open {url}", flush=True)
         try:
-            asyncio.run(serve(engine, sock))
+            asyncio.run(serve(maats, sock))
         except KeyboardInterrupt:
             pass
         return 0
 
-    thread = EngineThread(engine, sock)
+    thread = EngineThread(maats, sock)
     thread.start()
     if not thread.ready.wait(timeout=10):
-        print("The engine did not start.", file=sys.stderr)
+        tell(NO_ENGINE, console, log_file)
         return 1
-    from engine.shell import open_window
-    open_window(url, args.debug_port)
+    try:
+        engine.shell.open_window(url, args.debug_port)
+    except Exception:
+        logging.exception("The window could not open")
+        tell(NO_WINDOW_WEBVIEW2 if webview2_missing else NO_WINDOW_PARTS, console, log_file)
+        thread.shut_down()
+        return 1
     thread.shut_down()
+    logging.info("%s closed", APP_NAME)
     return 0
 
 
+def start() -> int:
+    """main(), with anything unexpected written down and told rather than lost
+    (an installed copy has no console to show a traceback on)."""
+    try:
+        return main()
+    except Exception:
+        logging.exception("Stopped by an error")
+        tell(UNEXPECTED, has_console(), log_path() if not has_console() else None)
+        return 1
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(start())

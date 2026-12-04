@@ -12,6 +12,7 @@ import aiohttp
 import pytest
 from aiohttp import web
 
+from engine import PLAIN_USER_AGENT
 from engine.cameras import generic
 from engine.cameras.base import Busy, SourceError
 from engine.cameras.generic import GenericSource, parse_xml
@@ -464,7 +465,7 @@ async def test_fetch_is_polite_and_gives_cameras(service):
         cameras = await local(service, "/cameras").fetch(session)
     assert [camera.id for camera in cameras] == ["c:xx:A1"]
     (request,) = service.asked
-    assert request.headers["User-Agent"] == "MAATS/0.1 (desktop tracker)"
+    assert request.headers["User-Agent"] == PLAIN_USER_AGENT
     assert request.headers["X-Asked-For"] == "MAATS test"          # the header the service asks for
     assert "gzip" in request.headers["Accept-Encoding"]
     assert "Cookie" not in request.headers and "Referer" not in request.headers

@@ -9,7 +9,10 @@ product token cannot hold spaces), package, file and folder names. Comments in
 the code still say "MAATS" for short.
 """
 
-__version__ = "0.1.0"
+# The one true version of the app: the release zip, its release.json, the
+# name given to the services and Settings > About all take it from here.
+# X.Y.Z, only ever going up (docs/ARCHITECTURE.md, "Installing").
+__version__ = "0.2.0"
 
 APP_NAME = "Planitir - MAATS"
 
@@ -19,7 +22,10 @@ APP_NAME = "Planitir - MAATS"
 # says it will refuse apps that do not from 2027 (see docs/KNOWN-ISSUES.md).
 PROJECT_URL = "https://github.com/PastFumbler/MAATS"
 
-PLAIN_USER_AGENT = "MAATS/0.1 (desktop tracker)"
+# The app's name and version as services see them: "MAATS/0.2.0".
+PRODUCT = f"MAATS/{__version__}"
+
+PLAIN_USER_AGENT = f"{PRODUCT} (desktop tracker)"
 
 
 def user_agent(with_address: bool = False) -> str:
@@ -27,5 +33,5 @@ def user_agent(with_address: bool = False) -> str:
     about the user. `with_address` adds the project's home for the services
     that ask for one, when there is one."""
     if with_address and PROJECT_URL:
-        return f"MAATS/0.1 ({PROJECT_URL})"
+        return f"{PRODUCT} ({PROJECT_URL})"
     return PLAIN_USER_AGENT

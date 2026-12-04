@@ -18,6 +18,7 @@ import aiohttp
 import pytest
 from aiohttp import web
 
+from engine import PLAIN_USER_AGENT
 from engine.cameras import CameraStore, GenericSource, SourceError, all_sources
 from engine.cameras import links as _links
 from engine.cameras.sources import osm_webcam_links, wikidata_links, youtube_streams
@@ -533,7 +534,7 @@ async def test_osm_tries_the_second_server_when_the_first_is_full(overpass):
     assert [path for path, _query, _agent in overpass.asked] == ["/full/api/interpreter", "/good/api/interpreter"]
     assert [query for _path, query, _agent in overpass.asked] == [
         {"data": "question for full"}, {"data": "question for good"}]       # each service its own question
-    assert all(agent == "MAATS/0.1 (desktop tracker)" for _path, _query, agent in overpass.asked)
+    assert all(agent == PLAIN_USER_AGENT for _path, _query, agent in overpass.asked)
 
 
 async def test_osm_asks_only_one_server_when_it_answers(overpass):
@@ -771,7 +772,7 @@ def test_the_checker_records_what_it_found():
 
 def test_the_checker_contacts_only_youtube_and_names_itself():
     assert check_streams.HOST == "https://www.youtube.com"
-    assert check_streams.HEADERS["User-Agent"] == "MAATS/0.1 (desktop tracker)"
+    assert check_streams.HEADERS["User-Agent"] == PLAIN_USER_AGENT
     assert check_streams.LIST_FILE == youtube_streams.LIST_FILE
 
 

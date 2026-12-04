@@ -14,12 +14,12 @@ when it is dealt with.
   Its rules (openwaters.io/api/user-agent/, read 1 December 2026) ask every
   app for a User-Agent with the app's name, version and "a URL or email
   address where its author can be reached", and say requests without one get
-  a 403 "in 2027". Planitir - MAATS sends `MAATS/0.1 (desktop tracker)`, which their page
+  a 403 "in 2027". Planitir - MAATS sends `MAATS/<version> (desktop tracker)`, which their page
   lists as not valid; it is still answered today. The project rule is "no
   contact details", so this is the owner's decision. What is prepared: put
   the public address of the repository (not a personal one) into
   `PROJECT_URL` in `engine/__init__.py`, and Open Waters is sent
-  `MAATS/0.1 (<address>)` (so are the photo services that ask for the same:
+  `MAATS/<version> (<address>)` (so are the photo services that ask for the same:
   see "Photos" below). Until then the world-wide ship feed is on borrowed
   time; when it is refused the strip says "Open Waters refused this app" and
   Planitir - MAATS asks again only every 5 to 30 minutes. Digitraffic keeps working.
@@ -248,7 +248,7 @@ Decided (change them if you disagree; each is one line of code):
 
 - **The project's public address is now sent to three more services.**
   Planespotters, Wikimedia Commons and Wikidata are told
-  `MAATS/0.1 (https://github.com/PastFumbler)` with every photo look-up.
+  `MAATS/<version> (<the project's address>)` with every photo look-up.
   Planespotters answers nobody without such an address; Wikimedia's rules ask
   for one. Every copy of Planitir - MAATS sends the same name, so complaints about any
   copy arrive at that address, and one badly behaved copy could get all of
@@ -3875,6 +3875,131 @@ toolbar, under map styles" (see docs/ARCHITECTURE.md, "The Maps button").
   and pictures still on their way get a 404 once the engine has switched
   the layer off; j then finds those 404s among the page's errors. Not
   touched here.
+
+## Installing, round 1: a zip that installs (4 December 2026)
+
+Built to docs/ARCHITECTURE.md, "Installing": the release zip, the installer
+and the uninstaller, the version in one place, the log file and the message
+boxes. What was and was not tried:
+
+- **Nothing is published.** No tag, no release, nothing pushed. The README's
+  "Download and install" section says "Coming with the first release": its
+  link answers "not found" until the first release exists, so that section
+  should go public together with (or after) the first release.
+- **Not built yet**: asking GitHub about a newer version, the line saying a
+  new version is available, the one-button update, and the GitHub workflows
+  that build and test a release. Until they exist, a new version means
+  downloading the new zip and running Install again (it replaces the
+  program and keeps maps, settings and keys; tested).
+- **Python 3.14 was tried first, and chosen.** The whole engine test suite
+  (1,927 tests) passed on python.org's own Python 3.14.10 (the very
+  "embeddable" package the zip carries, with the same packages), run from a
+  fresh copy of the code with no built page and no test map: so the suite
+  needs nothing that only this PC has. 3.12 gets no more Windows builds from
+  python.org (its last, 3.12.10, carries an OpenSSL of February 2025); 3.14
+  gets fixes until about October 2027. The developer copy keeps working on
+  3.12.
+- **Tried in a scratch folder only**: the zip was built on this PC (16.0 MB;
+  534 files, 36.3 MB unpacked), unpacked, installed with Install.cmd into a
+  scratch "Programs" folder with a scratch Start menu, desktop and a
+  throwaway registry key (2 seconds), started once from the installed
+  `Planitir-MAATS.exe` with its window hidden and the data folder in scratch
+  (the page was up in 1.5 s; 10 s in all for a first start, which also
+  writes Python's compiled files: 39.4 MB installed afterwards), and
+  uninstalled (program, shortcuts gone; data kept). The real
+  `%LOCALAPPDATA%\Programs`, Start menu, desktop, Settings > Apps and
+  `%LOCALAPPDATA%\MAATS` were never touched.
+- **Not tried by hand**: double-clicking Install in Explorer (it was started
+  through cmd, the same line), the visible window with its icon in the
+  title bar and taskbar, starting from the Start menu entry, the entry in
+  Windows' Settings > Apps and its Uninstall button (the entry was written
+  to a throwaway key and checked there), and what Windows says about a zip
+  downloaded with a browser (SmartScreen's "Windows protected your PC").
+  These are the owner's first checks of the first release.
+- **Smart App Control and code signing.** Nothing in the zip is signed by
+  us; Python's own files are signed by the Python Software Foundation, the
+  packages' compiled parts (aiohttp, cffi, pythonnet and others) are not
+  signed at all. On a Windows 11 PC with Smart App Control on, the window
+  can then not open, and the app says so in a box naming Smart App Control.
+  Not tried: it is off on this PC. Only code signing would fix it (a paid
+  certificate, or a free programme for open-source projects): the owner's
+  decision, not taken now. The map tool `pmtiles.exe` that the app
+  downloads for a map is not signed either, so Smart App Control may also
+  stop map downloads; the download then fails with the tool's error.
+- **The message boxes were tried with stand-ins**, not by breaking a real
+  install: no WebView2, a window whose parts do not load (also after "try
+  anyway" on the WebView2 box, when the box names WebView2 rather than
+  Smart App Control), a background part that does not come up, an error at
+  start. All but the WebView2 box name the log file (that one offers OK or
+  Cancel instead). The installer's "WebView2 is missing" path was run for
+  real with a registry key that does not exist.
+- **Fixed after the review of this round**: (1) the installed app opened a
+  black console window for each start of the map tool `pmtiles.exe`, one
+  of them open for the whole map download (closing it stopped the
+  download); it now starts with no window, tested for real with a
+  windowless Python. (2) Uninstall removed the shortcuts and the Settings >
+  Apps entry before the folder, so a folder still in use left nothing to
+  uninstall with and blocked the next Install; it now moves the folder
+  aside first and changes nothing when that fails, and Install takes over
+  an empty leftover folder. Uninstall also failed every time when started
+  from inside the program folder (its own current folder held it); fixed.
+  (3) Install over a folder in use ended in a red PowerShell error and a
+  window that closed at once; it now says what to do in plain words. (4)
+  Install and uninstall replaced or removed any shortcut named "Planitir -
+  MAATS", also one set up by hand for a developer copy (the owner's
+  desktop has one); now they touch only shortcuts that open the installed
+  copy. (5) Twelve page packages and proxy_tools shipped without their
+  licence texts; the texts are now kept in `window/licences/` and
+  `tools/licences/` (copied from each project's repository) and a missing
+  one stops the build. (6) The zip's dates were the commit time in this
+  PC's time zone; they are now in UTC.
+- **proxy_tools' licence**: its PyPI page names MIT, but the licence file in
+  its repository is a BSD text (it builds on code by Armin Ronacher); the
+  repository's file is what ships. That file ends with a stray line copied
+  from the MIT text; it is kept word for word.
+- **The zip is the same bytes when built again with the same Python** (on
+  this PC: checked). A zip built on GitHub's machines (round 3) may differ
+  byte for byte even from the same files, because another Python's zlib
+  can pack differently; the dates and the "made on Windows" mark no longer
+  differ.
+- **Pinning the running window to the taskbar** was not tried. The window
+  belongs to `Planitir-MAATS.exe`, which Windows should match to the Start
+  menu entry (same program); if a pin ever starts Python without the app,
+  pin the Start menu entry instead.
+- **The installer copies, then swaps the folder** (copy beside, rename the
+  old one away, rename the new one in, remove the old one). It is not yet
+  the tested swap code planned for the one-button update, which will take
+  over. Its "the app is open" check looks for any program running from the
+  folder; it never closes anything by force. Anything else holding the
+  folder (a window open in it, an antivirus scan) is waited for 5 seconds,
+  then Install or Uninstall stops with "Something is still using ...
+  Nothing was changed" (tested with a program sitting in the folder).
+- **A shortcut of the same name that opens something else is left alone**:
+  Install then makes no Start menu entry or desktop shortcut of its own and
+  says so. Renaming the other shortcut and running Install again gives one.
+- **The log file is written only when there is no console**, i.e. by the
+  installed app (`%LOCALAPPDATA%\MAATS\logs\maats.log`); a developer copy
+  started from a console logs there as before. Two installed copies open at
+  once would share the file, and turning it over at 1 MB may then fail
+  silently for one of them.
+- **The name sent to the services changed** from `MAATS/0.1` to
+  `MAATS/0.2.0` (and `Digitraffic-User` with it). Every service accepted the
+  old one; the new one was not tried live. It is the same kind of name, so no
+  service is expected to mind.
+- **The icon is a simple drawn mark** (a globe ring with an amber dot, in the
+  app's colours), drawn by `tools/make_icon.py` and git-ignored like the zip.
+  A developer copy shows Python's icon unless `python tools/make_icon.py` is
+  run once. Another picture can replace it any time
+  (`make_release.py --icon <file.ico>`).
+- **The release build reads the page's sources from the working folder**
+  (with its `window\node_modules`), which is why it refuses uncommitted
+  changes. `requirements-runtime.txt` pins the Windows x64 / Python 3.14
+  files only: `pip install -r` on it works only there (developers use
+  requirements.txt). It pins idna 3.20, the developer copy's version (3.21
+  exists).
+- **The "No map installed" tip** still names `tools\get_pack.py`, which an
+  installed copy's user cannot run. Left for the change that adds the map
+  button to the right toolbar.
 
 ## Behaviour
 

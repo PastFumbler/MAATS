@@ -106,7 +106,7 @@ While it runs it holds `places\get_places.lock`, so that two runs never
 write the same files.
 
 What it fetches, one request at a time, at least 1 second apart, each naming
-the app (`MAATS/0.1 (desktop tracker)`; Wikidata's also the project's public
+the app (`MAATS/<version> (desktop tracker)`; Wikidata's also the project's public
 address, as Wikimedia asks):
 
 | List | Files | Size (2 Dec 2026) | Terms |
@@ -143,3 +143,28 @@ Things worth knowing:
   (docs/ARCHITECTURE.md, "Place search"). A file built before still works,
   without them: `--build-only` (no internet) adds them in about 20 seconds
   (measured: 16 s, 72.3 MB).
+
+## make_release.py
+
+Builds the release zip, `dist-release\MAATS-windows-x64.zip`, and
+`SHA256SUMS.txt` beside it (both git-ignored). The zip holds python.org's
+small Python 3.14, the packages of `requirements-runtime.txt`, the app's
+files known to git, the page built without source maps, and the installer
+of `installer\`. Every download is checked against the SHA-256 written down
+for it and kept in `dist-release\cache`. It refuses uncommitted changes
+(`--allow-dirty` makes a trial), refuses the zip if anything private or for
+developers got in, and ends by starting the zip's own engine once with
+made-up data. Every package's licence text goes into the zip: one whose
+package carries no licence file needs its project's licence in
+`tools/licences/<name>.txt` (Python packages) or `window/licences/` (the
+page's packages, named in `build.mjs`), or the build stops.
+`--check-tag vX.Y.Z` only checks a release tag against the
+version in `engine/__init__.py`. It publishes nothing. See
+docs/ARCHITECTURE.md, "Installing".
+
+## make_icon.py
+
+Draws `planitir.ico` (16, 32, 48 and 256 pixels) next to `run.py`, with the
+standard library only: a globe ring with an amber dot in the app's colours.
+The release build draws it itself; run it once in a developer copy to see
+the icon on the window too. Any other `.ico` can take its place.

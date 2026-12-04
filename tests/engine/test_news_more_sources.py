@@ -14,6 +14,7 @@ from email.utils import format_datetime
 import pytest
 from aiohttp import web
 
+from engine import PLAIN_USER_AGENT
 from engine.cameras.base import Busy, SourceError
 from engine.news.fetch import Fetcher
 from engine.news.sources import LIVE_IDS, OPT_IN_IDS, live_sources
@@ -183,7 +184,7 @@ async def test_ukmto_asks_politely_with_if_modified_since(service, fetcher):
     assert "If-Modified-Since" not in first_request.headers
     assert second_request.headers["If-Modified-Since"] == stamp
     for request in service.seen:
-        assert request.headers["User-Agent"] == "MAATS/0.1 (desktop tracker)"
+        assert request.headers["User-Agent"] == PLAIN_USER_AGENT
         assert request.headers["Accept"] == "application/json"
         assert "Cookie" not in request.headers and "Referer" not in request.headers
         assert "Origin" not in request.headers and "Authorization" not in request.headers

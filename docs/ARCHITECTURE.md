@@ -18,7 +18,8 @@ technical names stay `MAATS`, because other things depend on them: the data
 folder `%LOCALAPPDATA%\MAATS` (the user's keys and maps live there) and
 `MAATS_HOME`; the name given to the services, `MAATS/<version>`
 (`engine.user_agent()`: they already know it, and a product token cannot
-hold spaces) and the header `Digitraffic-User: MAATS/0.1`; the Python
+hold spaces) and the header `Digitraffic-User: MAATS/<version>` (both from
+`engine.PRODUCT`, built from `engine.__version__`); the Python
 package `engine` and the npm package `maats-window`; file and folder names,
 element ids, CSS classes, settings keys, the cookie `maats` and
 `window.__maats`; and the project's GitHub address. Comments in the code
@@ -26,13 +27,20 @@ also still say "MAATS".
 
 ## Shape
 
-One Python 3.12 process ("the engine") and one native window showing a local
-web page ("the window").
+One Python process ("the engine") and one native window showing a local
+web page ("the window"). A copy set up from the source runs on the
+developer's Python (3.12 on the owner's PC); the installed app runs on
+python.org's Python 3.14 (see "Installing"). The code runs on both, and the
+whole test suite passes on both.
 
 ```
 run.py                  start everything
-requirements.txt        pinned Python packages
+requirements.txt        pinned Python packages (developers: the engine and the tests)
+requirements-runtime.txt  the release's packages only, each pinned by address and SHA-256
 engine/                 Python package
+  __init__.py           the version (__version__, the one true one), the app's name, user_agent()
+  install.py            where this copy lives (installed or developer copy, release.json),
+                        the icon's place, the WebView2 check (see "Installing")
   app.py                aiohttp application: pages, API, websocket, map packs
   config.py             folders and settings.json
   keys.py               the user's own keys (keys.json): read once, never let out
@@ -56,7 +64,8 @@ engine/                 Python package
   protocol.py           wire constants shared with the window (see below)
   world.py              the live picture: every ship and plane currently known
   packs.py              installed map packs: listing and byte-range serving
-  shell.py              the native window (pywebview / WebView2)
+  shell.py              the native window (pywebview / WebView2), with the app's icon;
+                        the Windows message box run.py uses when there is no console
   sources/base.py       the Source interface every feed implements
   sources/fake.py       a made-up fleet for development and tests
   sources/adsbfi.py     real planes: adsb.fi (and routes by callsign from adsbdb.com)
@@ -80,7 +89,9 @@ engine/                 Python package
 window/                 the page shown in the window
   package.json          pinned: maplibre-gl 6.20.0, @deck.gl/* 9.4.2, pmtiles 4.5.0,
                         @protomaps/basemaps 5.7.2, esbuild, typescript
-  build.mjs             esbuild bundle: src/main.ts -> dist/app.js, copies index.html, styles.css
+  build.mjs             esbuild bundle: src/main.ts -> dist/app.js, copies index.html, styles.css;
+                        --release: minified, no source maps, THIRD-PARTY-LICENSES.txt beside it
+  licences/             the licence texts of the page's packages that carry none of their own
   index.html            page skeleton (toolbars, strips, map container, card, details panel)
   styles.css            the operations-room look
   src/main.ts           wires the modules together, exposes window.__maats for tests
@@ -116,6 +127,11 @@ window/                 the page shown in the window
                         the ship filter's button, panel and map note (ui/filters.ts)
 tools/get_pack.py       downloads a map pack and the fonts/symbols into the data folder
 tools/get_places.py     downloads the free place lists once and builds places/places.sqlite
+tools/make_release.py   builds the release zip MAATS-windows-x64.zip and SHA256SUMS.txt (see "Installing")
+tools/make_icon.py      draws planitir.ico, the app's icon (git-ignored: built, like the zip)
+tools/licences/         the licence text of a runtime package that carries none (proxy_tools)
+installer/              what goes into the zip's top folder: Install.cmd, install.ps1,
+                        uninstall.ps1, README-FIRST.txt
 tests/engine/           pytest
 tests/window/           Playwright (Node) against a headless Edge and the fake source:
                         e2e.test.mjs (the normal use), edge.test.mjs (what goes wrong or
@@ -155,6 +171,8 @@ places/raw/<source>/<file>  the place lists as downloaded by tools/get_places.py
 places/places.sqlite    the one place file the engine reads (see "Places and ship destinations")
 markets/history/        the market charts' past prices (see "History and the chart")
 weather/gfs/<run>/      the weather maps' forecast fields, the newest two runs (see "Weather maps")
+logs/maats.log          the log of a start without a console (the installed app): 1 MB,
+                        then maats.log.1 to .3; keys blanked out (see "Starting")
 ```
 
 ## Starting
@@ -202,6 +220,209 @@ no download runs. Everything else in this rule stands.
 The weather maps (4 December 2026, "Weather maps") follow the rule as it
 stands: NOAA is asked only while Temperature or Rain is on, and only for
 the field of the switch that is on.
+
+**Without a console** (December 2026, "Installing"). The installed app
+starts as `runtime\Planitir-MAATS.exe app\run.py`: a renamed `pythonw.exe`,
+which has no console (`sys.stderr` is None). `run.py` then:
+
+- writes its log lines to `<data folder>\logs\maats.log` (1 MB, then
+  `maats.log.1` to `.3`, the oldest dropped), set up BEFORE `guard_logs`, so
+  the guard that blanks the user's keys out of every line covers the file
+  too; an error nobody catches (`sys.excepthook`, `threading.excepthook`)
+  goes into the file instead of nowhere. The first line names the version,
+  "installed" or "developer" copy and the Python version; nothing about the
+  user;
+- says what the user must know in a Windows message box (`engine.shell.
+  message_box`, over everything): "Planitir - MAATS could not start: the
+  part of it that works in the background did not come up."; Microsoft's
+  WebView2 missing (checked in the registry BEFORE the window opens: OK
+  opens Microsoft's download page and stops, Cancel tries anyway, in case
+  the check is wrong; this box offers a choice and does not name the log
+  file); the window's parts could not be loaded (any error from
+  `open_window`: the box names Smart App Control as a likely cause, without
+  claiming it, and the details stay in the log; after Cancel on the
+  WebView2 box it names WebView2 instead); "Planitir - MAATS stopped because
+  of an error it did not expect." (`run.start()`). All but the WebView2 box
+  name the log file;
+- the map tool (`tools/get_pack.py`, started by `engine/mapjob.py` with the
+  same windowless Python) starts the console program `pmtiles.exe` with
+  `CREATE_NO_WINDOW` (`get_pack.NO_WINDOW`). Without it Windows would give
+  each start its own black window, open for the whole download, and closing
+  it would stop the download. A developer copy never showed this: there the
+  map tool runs under `python.exe` with a hidden console its children share.
+
+With a console (`python run.py`, the developer copy and every test) nothing
+changes: log lines and these sentences go to the console, and no box ever
+opens (a box would stop a test). A missing WebView2 is then only a warning.
+The window and the taskbar show the app's icon (`app\planitir.ico`, drawn by
+`tools/make_icon.py`) instead of Python's, when the file is there.
+
+## Installing
+
+How a person gets the app without Python or Node (December 2026). Built:
+the program folder, the version in one place, the release build, the
+installer and uninstaller. Not built yet: asking GitHub about a newer
+version and the one-button update; until then nothing in this section
+contacts anything when the app runs, and "Starting" is unchanged.
+
+**The release zip** is `MAATS-windows-x64.zip`, always this name, so that
+`https://github.com/PastFumbler/MAATS/releases/latest/download/MAATS-windows-x64.zip`
+always gives the newest one (never rename it). About 16 MB; 36 MB, 534
+files, unpacked. Beside it, `SHA256SUMS.txt` (`<hash>  MAATS-windows-x64.zip`).
+Inside, one top folder, which is also the installed folder:
+
+```
+Planitir-MAATS\
+  Install.cmd              one line: starts install.ps1 with Windows PowerShell
+  install.ps1, uninstall.ps1, README-FIRST.txt     (from installer\)
+  release.json             {"version": "0.2.0", "commit": "<sha>", "python": "3.14.10"}
+  LICENSE                  the app's MIT licence
+  THIRD-PARTY-NOTICES.txt  Python's licence, each package's licence and notice files,
+                           the WebView2 SDK note, the page's packages (THIRD-PARTY-LICENSES.txt)
+  runtime\                 python.org's embeddable Python 3.14.10 + Lib\site-packages
+    Planitir-MAATS.exe     a renamed copy of pythonw.exe (keeps the Python Software
+                           Foundation's signature; Task Manager shows the app's name)
+    python314._pth         python314.zip / . / Lib\site-packages / ..\app / import site
+  app\
+    run.py, LICENSE, engine\, tools\get_pack.py, tools\get_places.py
+    window\dist\           the release page build: no source maps
+    planitir.ico
+```
+
+The `._pth` file makes that Python isolated: the PC's `PYTHON*` settings and
+the user's own packages are never used, the script's folder is not added,
+and `..\app` is what lets `from engine ...` work (also in the map and
+place-list tools, which the engine starts with the same `sys.executable`).
+`MAATS_HOME` still works (it is not a `PYTHON*` setting).
+
+**Installed or developer copy** (`engine/install.py`). `release.json` beside
+`app\`, and no `.git` in it: an installed copy (`is_installed()`,
+`program_folder()` is the folder above `app\`). Anything else is a developer
+copy set up from the source, which will never update itself. Nothing in
+`engine/install.py` writes anywhere.
+
+**The version** lives in one place, `__version__` in `engine/__init__.py`
+(X.Y.Z, only ever going up: a fix adds 1 to Z, something new adds 1 to Y).
+Everything else takes it from there: `release.json`, the name given to the
+services (`engine.PRODUCT` = `MAATS/<version>`, in `PLAIN_USER_AGENT`,
+`user_agent()` and the `Digitraffic-User` header), Settings > About (as
+before, from `GET /api/status`). `window/package.json` stays `0.0.0`: it is
+never published, and a second number to keep in step would only drift. A
+release tag must be `v<version>`; the build refuses any other.
+
+**The build** (`tools/make_release.py`, the same steps on this PC and, later,
+on GitHub):
+
+1. The tag, if given, must be `v<version>`. `--check-tag vX.Y.Z` only checks.
+2. The app's files are the files git knows (`git ls-files`: committed, or new
+   and not ignored), and of those only `run.py`, `LICENSE`, `engine/`,
+   `tools/get_pack.py` and `tools/get_places.py`. Uncommitted changes are
+   refused unless `--allow-dirty` (a trial; `release.json` then says
+   `<sha>-dirty`). So private notes, keys, settings, packs, tests and docs
+   can never get in.
+3. The page: `node build.mjs --release --out <scratch>` (minified, no
+   source maps; the licence comments in `app.js.LEGAL.txt` and every bundled
+   package's licence text in `THIRD-PARTY-LICENSES.txt`). Needs
+   `window\node_modules` (`--npm-ci` runs `npm ci` first). Twelve packages
+   carry no licence file of their own (@loaders.gl/*, @math.gl/*,
+   @protomaps/basemaps, pmtiles): their project's licence, copied from the
+   project's repository, is kept in `window/licences/` and named in
+   `LICENCE_TEXTS` (`build.mjs`). A package with no licence text from
+   either place stops the release build.
+4. Downloads, each pinned and checked by its SHA-256, kept in `<out>\cache`
+   so a second build asks nobody: the embeddable Python (address and hash in
+   `make_release.py`; the hash is the one on python.org's release page) and
+   the 17 packages of `requirements-runtime.txt` (pywebview, aiohttp and
+   what they need at run time; `name @ <files.pythonhosted.org address>
+   --hash=sha256:...`, the cp314 win_amd64 wheels). Only those two hosts.
+   proxy_tools has no wheel on PyPI: its source is checked the same way and
+   its one folder of plain Python copied in. Its licence text, which the
+   package does not carry, is `tools/licences/proxy_tools.txt`; a package
+   with no licence file and no such text stops the build.
+5. Unpacking refuses any path that could land outside its folder (absolute,
+   `..`, a drive letter) and any link; a wheel's `*.data` folder (console
+   scripts) is left out.
+6. The deny list: nothing named `keys.json`, `settings.json`, `.git`,
+   `tests`, `docs`, `node_modules`, `__pycache__`, `.env`, nothing ending
+   `.map`, `.pmtiles`, `.mbtiles`, `.part`, `.token`, `.pyc`, `.tmp`,
+   anywhere in the folder, and no Markdown file outside `app\engine\` (notes);
+   otherwise no zip.
+7. The zip (files in name order, each dated with the commit's time in UTC
+   and marked as made on Windows, whatever the PC's time zone and system),
+   `SHA256SUMS.txt`. The same folder gives the same bytes with the same
+   Python; another Python's zlib may pack the same files differently, so a
+   zip built here and one built on GitHub are not promised to match byte for
+   byte.
+8. The smoke test: the zip is unpacked into a scratch folder; its own Python
+   loads the packages and .NET (pythonnet), then starts `app\run.py
+   --no-window --source fake` with `MAATS_HOME` in scratch, and the page must
+   answer 200 with its title within a minute.
+
+The output folder `dist-release\` and the drawn `planitir.ico` are
+git-ignored: the zip is built, never stored in the repository.
+
+**Install** (`install.ps1`, per Windows user, no administrator, Windows
+PowerShell 5.1, plain ASCII so that it reads the same in every code page):
+
+1. Refuses to run without `runtime\` and `release.json` beside it ("Please
+   extract the zip first": Windows' zip view unpacks only the one file).
+2. Needs 64-bit Windows and WebView2 (registry value `pv` above 0.0.0.0
+   under `EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}`, machine
+   or user); if missing, says so, opens Microsoft's page, stops (exit 2).
+3. Refuses a target that overlaps the data folder or its own folder, and a
+   target that exists but holds no `release.json` (someone else's folder),
+   saying to move or delete it. A target with no files in it at all (left by
+   an interrupted uninstall) is removed and the install goes on.
+4. Installed already: the app must be closed first (any process running
+   from the folder); a zip older than the installed version asks first.
+5. Copies its own folder to `<target>.new`, renames the old one to
+   `<target>.old`, the new one into place, removes `.old`: a failed copy
+   changes nothing. Each rename is tried for 5 seconds (a window or helper
+   that is just closing); if something still uses the folder (a window open
+   in it, say), `.new` is removed and it says so in plain words: "Something
+   is still using <folder> (a window open in it?). Close it, then run
+   Install again. Nothing was changed." Leftover `.new`, `.old` and
+   `.removing` folders are removed first. (The tested swap of the one-button
+   update will take this over.) `Unblock-File` on the copy. Any other error
+   ends in a plain sentence and "Press Enter to close this window" (a
+   `trap`), never a window that closes at once.
+6. Start menu entry `Planitir - MAATS.lnk` (target `runtime\Planitir-MAATS.exe`,
+   argument `"<program>\app\run.py"`, working folder the program folder,
+   icon `app\planitir.ico`), a desktop shortcut if the user says yes, and
+   the entry in Settings > Apps under
+   `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Planitir-MAATS`
+   (DisplayName, DisplayVersion, Publisher, InstallLocation, DisplayIcon,
+   EstimatedSize, NoModify, NoRepair, URLInfoAbout, UninstallString running
+   `uninstall.ps1`). A shortcut of the same name that opens something
+   outside the program folder (one set up by hand for a developer copy) is
+   never replaced: it is left as it is, and Install says so.
+7. Offers to start the app.
+
+The program goes to `%LOCALAPPDATA%\Programs\Planitir-MAATS`, whose name
+differs from the data folder `%LOCALAPPDATA%\MAATS` on purpose. The data
+folder is never part of the program and never touched by installing.
+
+**Uninstall** (`uninstall.ps1`, from Settings > Apps): runs from a copy in
+`%TEMP%` (a folder cannot be removed while the script inside it runs, nor
+while it is a program's current folder: both the PowerShell location and
+the process's own current folder move to `%TEMP%`), asks the user to close
+the app (closes nothing by force), and acts only on a folder holding
+`release.json`, `runtime\` and `app\`. It first renames that folder to
+`<target>.removing` (tried for 5 seconds). If something still uses it, that
+fails at once and nothing is removed: the Start menu entry, the entry in
+Settings > Apps and the uninstaller all stay, so uninstalling again works.
+Only then go the shortcuts (only those that open something inside the
+program folder; one of the same name that opens something else is left and
+named), the entry, and the renamed folder with any leftover `.new` or
+`.old`; files still in use there are named for deleting later. Then it
+names the data folder and its size and asks; only an exact `YES` deletes
+it, anything else keeps it.
+
+Every place either script touches can be passed in (`-Target`,
+`-StartMenu`, `-Desktop`, `-RegistryKey`, `-DataFolder`, and `-*Answer` for
+what the user would type, `-Quiet` to never wait for a key), so that
+`tests/engine/test_install_script.py` runs them for real in pytest's scratch
+folder with a throwaway registry key it deletes.
 
 ## Safety of the local server
 
@@ -8952,11 +9173,13 @@ window with every layer on: no violation.
 ## The real feeds
 
 All three are free and need no key, no account and no sign-up. Each sends the
-plain User-Agent `MAATS/0.1 (desktop tracker)` and nothing that identifies the
+plain User-Agent `MAATS/<version> (desktop tracker)` (today `MAATS/0.2.0`;
+until December 2026 it was `MAATS/0.1`, the name the dated checks in
+this file were made with) and nothing that identifies the
 user. One exception is prepared: Open Waters asks every app to name a web
 address or an email in its User-Agent, and says it will answer 403 to those
 that do not from 2027. The project's public address is in `PROJECT_URL` in
-`engine/__init__.py`, and `MAATS/0.1 (<that address>)` is sent to Open Waters
+`engine/__init__.py`, and `MAATS/<version> (<that address>)` is sent to Open Waters
 and to the photo services that ask for the same (Planespotters, Wikimedia
 Commons and Wikidata, see "Photos"), to nobody else. Never a personal
 address, never an email address.
@@ -9146,7 +9369,23 @@ interface says that no map is installed.
   shared with the news; `test_markets_api.py`: the route, the sixth layer
   and the websocket with the made-up figures; every number in them is made
   up), the page's policy, and that a made-up key shows up in
-  no answer, message, log line or file. The real feeds are tested
+  no answer, message, log line or file. Installing (see "Installing"):
+  `test_install.py` (the version in one place, `engine/install.py` against
+  stand-in program folders and a stand-in registry, `run.py` without a
+  console: the log file with a made-up key blanked out, each message box
+  played by a stand-in, the icon, and the map tool starting a console
+  program from a windowless Python for real: it gets no window),
+  `test_make_release.py` (a tiny stand-in repository, Python and package
+  set: only the app's files known to git go in, the deny list, the pins,
+  unsafe archives, the zip, its UTC dates and its checksum, a package with
+  no licence text stops the build; no download; and the real release page
+  build, every package's section a whole licence text),
+  `test_install_script.py` (`install.ps1` and `uninstall.ps1` run by
+  Windows PowerShell with every place in pytest's scratch folder and a
+  throwaway registry key under `HKCU\Software\MAATS-tests`, deleted
+  afterwards; also a folder held by another program, an empty leftover
+  folder, uninstall started from inside the program folder, and a shortcut
+  of the same name that opens something else). The real feeds are tested
   against stand-ins for their services and hand-made samples in the exact
   shape of the real answers (`tests/engine/fixtures/`); a saved real answer
   never goes into the repository.

@@ -12,6 +12,7 @@ import aiohttp
 import pytest
 from aiohttp import web
 
+from engine import PLAIN_USER_AGENT
 from engine.cameras import CameraStore, all_sources
 from engine.cameras.base import ViewSource
 from engine.cameras.model import make_camera
@@ -206,7 +207,7 @@ async def test_a_view_is_fetched_square_by_square_with_the_key_in_the_header_onl
         assert FAKE_KEY not in path and FAKE_KEY not in json.dumps(query)
         assert query["limit"] == "50" and query["offset"] == "0"
         assert query["include"] == "categories,images,location,player,urls"
-        assert headers["User-Agent"] == "MAATS/0.1 (desktop tracker)"
+        assert headers["User-Agent"] == PLAIN_USER_AGENT
     # Windy's order: north, east, south, west.
     assert sorted(query["bbox"] for _, query, _ in service.requests) == ["61,25,60,24", "61,26,60,25"]
 

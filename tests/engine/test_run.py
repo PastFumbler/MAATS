@@ -61,10 +61,10 @@ def test_the_app_is_called_planitir_maats_where_people_see_it_and_maats_where_pr
     page = (Path(run.__file__).parent / "window" / "index.html").read_text(encoding="utf-8")
     assert "<title>Planitir - MAATS</title>" in page
     assert 'aria-label="Planitir - MAATS"' in page
-    # What programs see stays: the services know the app as MAATS/0.1, and the
-    # user's keys and maps stay in the MAATS data folder.
-    assert engine.user_agent() == "MAATS/0.1 (desktop tracker)"
-    assert engine.user_agent(with_address=True) == f"MAATS/0.1 ({engine.PROJECT_URL})"
+    # What programs see stays: the services know the app as MAATS/<version>,
+    # and the user's keys and maps stay in the MAATS data folder.
+    assert engine.user_agent() == f"MAATS/{engine.__version__} (desktop tracker)"
+    assert engine.user_agent(with_address=True) == f"MAATS/{engine.__version__} ({engine.PROJECT_URL})"
     monkeypatch.delenv("MAATS_HOME", raising=False)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     assert engine.config.data_home() == tmp_path / "MAATS"

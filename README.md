@@ -13,7 +13,7 @@ or missing. Never use it to steer a ship, fly a plane or make a safety decision.
 
 It is an independent hobby project with no connection to any company.
 
-The data folder (`%LOCALAPPDATA%\MAATS`) and the technical names (the name the app gives to online services, `MAATS/0.1`, the code's packages, files and folders) stay "MAATS".
+The data folder (`%LOCALAPPDATA%\MAATS`) and the technical names (the name the app gives to online services, `MAATS/<version>`, the code's packages, files and folders) stay "MAATS".
 
 ## State: real ships and planes, cameras, a weather readout, news, market figures
 
@@ -132,10 +132,53 @@ map and the terrain map (atlas, explorer and satellite come later), and what the
 the contract the code is built
 against; `docs/KNOWN-ISSUES.md` lists what is known to be unfinished.
 
+## Download and install
+
+**Coming with the first release.** No version has been published yet, so
+the download link below does not work yet. Until then, use "Set up from a
+clone".
+
+For Windows 10 or 11, 64-bit. No administrator rights needed, and no Python
+or Node: the zip brings its own.
+
+1. Download **[MAATS-windows-x64.zip](https://github.com/PastFumbler/MAATS/releases/latest/download/MAATS-windows-x64.zip)**
+   (about 16 MB). This link always gives the newest version.
+2. Optional, saves a warning later: right-click the zip, **Properties**,
+   tick **Unblock**, **OK**.
+3. Right-click the zip, **Extract All**, **Extract**.
+4. In the extracted folder, double-click **Install**. Windows may say
+   "Windows protected your PC", because the app is new and not signed with
+   a paid certificate: click **More info**, then **Run anyway**.
+5. A small black window installs the app (a few seconds), asks whether you
+   want a desktop shortcut, and offers to start it. You can delete the zip
+   and the extracted folder afterwards.
+
+Start it from the Start menu: **Planitir - MAATS**.
+
+**The first time** the map is empty, because maps are big and you choose
+which one to download: open **Settings** (the gear), **Data**, **Map
+library**, and press **Download** on a street map ("Detailed", 7.56 GB, is
+the one we recommend). For ships' destinations, also press **Download
+place lists** on the same tab (about 38 MB).
+
+**Uninstall** in Windows **Settings, Apps, Installed apps, Planitir -
+MAATS, Uninstall**. Your maps, settings and keys (in `%LOCALAPPDATA%\MAATS`)
+are kept unless you type YES when asked. Installing a newer zip the same way
+replaces the program and keeps them too.
+
+**If it does not start.** Windows 11's *Smart App Control*, when it is on,
+blocks apps that are not signed with a paid certificate, and this one is
+not: the app then shows a message naming it. On some older Windows 10 PCs
+Microsoft's free *WebView2* is missing: the installer says so and opens
+Microsoft's download page. A log of each run is in
+`%LOCALAPPDATA%\MAATS\logs`.
+
 ## Set up from a clone
 
 You need Windows 10 or 11 (with the WebView2 runtime, which Windows 11 has),
-Python 3.12 and Node 24.
+Python 3.12 (3.14 works too: it is the one the installed app runs on) and
+Node 24. A copy set up this way never updates itself: use `git pull` and
+rebuild.
 
 ```powershell
 # 1. Python: the engine
@@ -1210,6 +1253,22 @@ fast it opened) and `npm run live-window` (opens the real window with the
 **real feeds** for about twenty seconds and saves pictures to
 `tests\artifacts\live\`). Pictures of real positions stay on your PC:
 `tests\artifacts\` is never committed.
+
+## Building the release zip
+
+```powershell
+.venv\Scripts\python.exe tools\make_release.py
+```
+
+builds `dist-release\MAATS-windows-x64.zip` and `SHA256SUMS.txt` (both
+git-ignored: the zip is built, never stored in the repository). It refuses
+uncommitted changes (`--allow-dirty` makes a trial), downloads python.org's
+small Python 3.14 and the packages of `requirements-runtime.txt`, each
+checked against the SHA-256 written down for it (once: they are kept in
+`dist-release\cache`), builds the page without source maps, refuses the zip
+if anything private got in, and ends by starting the zip's own engine once
+with made-up data. Needs git and `window\node_modules`. See
+`docs/ARCHITECTURE.md`, "Installing". Nothing is published by it.
 
 ## Licence
 

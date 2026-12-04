@@ -7,6 +7,7 @@ Nothing here touches the network.
 
 import json
 
+from engine import PRODUCT
 from engine.cameras import CameraStore, all_sources
 
 SAMPLE = json.dumps({
@@ -53,7 +54,7 @@ def test_finland_says_who_it_is():
     assert source.hosts == ("tie.digitraffic.fi", "weathercam.digitraffic.fi")
     assert source.page_hosts() == ("weathercam.digitraffic.fi",)
     assert source.urls == ["https://tie.digitraffic.fi/api/weathercam/v1/stations"]
-    assert source.headers == {"Digitraffic-User": "MAATS/0.1"}
+    assert source.headers == {"Digitraffic-User": PRODUCT}
     assert source.list_max_age >= 12 * 3600                 # a list is fetched once a day, not more
 
 

@@ -8,6 +8,11 @@ __pycache__/
 node_modules/
 window/dist/
 
+# The release build (tools/make_release.py: the zip is built, never stored)
+# and the icon tools/make_icon.py draws (it goes into the zip, not into git)
+dist-release/
+/planitir.ico
+
 # Test output
 tests/artifacts/
 tests/data/

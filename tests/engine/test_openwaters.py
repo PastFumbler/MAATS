@@ -764,7 +764,7 @@ async def test_the_project_address_is_named_once_there_is_one(service, feed, mon
     feed.set_view(HELSINKI, 9)
     await feed.start()
     await until(lambda: feed.state == "live" and service.frames)
-    assert service.agents == {"MAATS/0.1 (https://example.org/maats)"}
+    assert service.agents == {f"{engine.PRODUCT} (https://example.org/maats)"}
 
 
 def _feature(mmsi: int, lat: float, lon: float, seconds_ago: float, kind: str, sog: float) -> dict:

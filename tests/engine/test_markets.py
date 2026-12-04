@@ -14,6 +14,7 @@ from datetime import date, datetime, timezone
 import pytest
 from aiohttp import web
 
+from engine import PLAIN_USER_AGENT
 from engine.cameras.base import Busy, SourceError
 from engine.markets import LIVE_IDS, SPECS, EcbRates, EiaPrices, FedDollar, MarketsStore, make_markets
 from engine.markets.base import BY_ID, Reading, age_class, figure, pick
@@ -522,7 +523,7 @@ async def test_the_exchange_rates_come_from_the_ecb_per_dollar(service, fetcher)
         "usd-jpy": Reading(150.0, "2026-12-01", 155.0, "2026-11-30"),
         "usd-cny": Reading(7.0, "2026-12-01", 7.0, "2026-11-30")}
     (request,) = service.seen
-    assert request.headers["User-Agent"] == "MAATS/0.1 (desktop tracker)"
+    assert request.headers["User-Agent"] == PLAIN_USER_AGENT
     assert request.query_string == "" and "Cookie" not in request.headers
     assert source.through_standby is False and source.remark == ""
     # Asked again: "only if changed", and "not changed" changes nothing.
@@ -576,7 +577,7 @@ async def test_the_stand_by_is_asked_only_when_the_ecb_cannot_be_reached_at_all(
     assert source.remark == "The ECB could not be reached; the same rates were fetched through Frankfurter"
     assert source.credit_words().endswith("for information only. Fetched through Frankfurter (frankfurter.dev).")
     request = service.seen[-1]
-    assert request.headers["User-Agent"] == "MAATS/0.1 (desktop tracker)"
+    assert request.headers["User-Agent"] == PLAIN_USER_AGENT
 
     # Next time the ECB is tried FIRST again, and its own answer takes the note away.
     service.answers[ECB_PATH] = ECB_FILE
@@ -612,7 +613,7 @@ async def test_the_dollar_index_comes_from_the_fed(service, fetcher):
         "usd-index": Reading(109.99, "2026-11-27", 110.1, "2026-11-25")}
     await source.fetch(fetcher, NOW + 12 * 3600)
     assert service.seen[1].headers["If-Modified-Since"] == "Mon, 30 Nov 2026 21:15:05 GMT"
-    assert service.seen[0].headers["User-Agent"] == "MAATS/0.1 (desktop tracker)"
+    assert service.seen[0].headers["User-Agent"] == PLAIN_USER_AGENT
     # A new layout: said so, the figure goes missing, and the whole page is asked for next time.
     service.answers[FED_PATH] = b"<html>new layout</html>"
     source._modified = None
@@ -674,7 +675,7 @@ async def test_nothing_is_asked_until_the_layer_is_on_and_all_ten_figures_come(s
 
     # Seven requests for ten figures, one at a time, each page once.
     assert sorted(service.paths()) == sorted([*EIA_PATHS.values(), ECB_PATH, FED_PATH])
-    assert all(request.headers["User-Agent"] == "MAATS/0.1 (desktop tracker)" for request in service.seen)
+    assert all(request.headers["User-Agent"] == PLAIN_USER_AGENT for request in service.seen)
     assert markets.rev > 1 and changes and changes[-1] == markets.rev
     assert markets.listing() == {"on": True, "rev": markets.rev, "figures": figures}
     assert markets.message() == {"t": "markets", "rev": markets.rev, "figures": figures}

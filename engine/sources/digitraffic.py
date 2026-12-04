@@ -46,7 +46,7 @@ from email.utils import parsedate_to_datetime
 
 import aiohttp
 
-from .. import PLAIN_USER_AGENT
+from .. import PLAIN_USER_AGENT, PRODUCT
 from ..protocol import KIND_SHIP
 from ..world import World
 from . import ais
@@ -65,7 +65,7 @@ CREDIT = "Source: Fintraffic / digitraffic.fi, license CC 4.0 BY"
 # Who is asking. Digitraffic wants the application named, and no personal data.
 HEADERS = {
     "User-Agent": PLAIN_USER_AGENT,
-    "Digitraffic-User": "MAATS/0.1",
+    "Digitraffic-User": PRODUCT,
     "Accept-Encoding": "gzip",   # compression is mandatory there (406 without it)
 }
 

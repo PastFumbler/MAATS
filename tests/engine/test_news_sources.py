@@ -14,6 +14,7 @@ from email.utils import format_datetime
 import pytest
 from aiohttp import web
 
+from engine import PLAIN_USER_AGENT
 from engine.cameras.base import Busy, SourceError
 from engine.news.fetch import Fetcher
 from engine.news.sources import LIVE_IDS, OPT_IN_IDS, live_sources
@@ -84,7 +85,7 @@ async def test_a_request_names_maats_and_nothing_about_the_user(service, fetcher
     assert answer.modified == "Tue, 01 Dec 2026 10:00:00 GMT"
     await fetcher.get(service.base + "/feed", LOCAL)
     for request in service.seen:
-        assert request.headers["User-Agent"] == "MAATS/0.1 (desktop tracker)"
+        assert request.headers["User-Agent"] == PLAIN_USER_AGENT
         assert "Cookie" not in request.headers            # no cookies are kept
         assert "Referer" not in request.headers and "From" not in request.headers
         assert "@" not in " ".join(request.headers.values())
@@ -832,7 +833,7 @@ async def test_the_oil_price_is_the_newest_figure_with_its_date(service, fetcher
                           "link": "https://www.eia.gov/dnav/pet/hist/RBRTED.htm"}
     assert source.oil_changed is True
     (request,) = service.seen
-    assert request.headers["User-Agent"] == "MAATS/0.1 (desktop tracker)"
+    assert request.headers["User-Agent"] == PLAIN_USER_AGENT
     assert request.query_string == ""                       # no key, no question at all
     source.oil_changed = False
     # Asked again: "only if changed", and the answer "not changed" changes nothing.

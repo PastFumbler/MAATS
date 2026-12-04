@@ -23,6 +23,8 @@ header, more with it. This source makes one request a day.
 
 from dataclasses import replace
 
+from ... import PRODUCT
+
 
 def tidy(camera, record, sub):
     """ "vt2_Karkkila_Korpi" reads better as "vt2 Karkkila Korpi"; the last two
@@ -45,7 +47,7 @@ FINLAND = {
 
     "urls": ["https://tie.digitraffic.fi/api/weathercam/v1/stations"],
     # Digitraffic wants the application named, and no personal data.
-    "headers": {"Digitraffic-User": "MAATS/0.1"},
+    "headers": {"Digitraffic-User": PRODUCT},
     "max_bytes": 8 * 1024 * 1024,         # the real list is about half a megabyte
     "max_cameras": 6000,
 

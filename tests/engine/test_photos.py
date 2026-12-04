@@ -15,7 +15,7 @@ import pytest
 from aiohttp import web
 
 from conftest import TOKEN
-from engine import PROJECT_URL
+from engine import PLAIN_USER_AGENT, PRODUCT, PROJECT_URL
 from engine import photos as photos_module
 from engine.photos import (CEILINGS, KEEP_SECONDS, KEEP_UNSURE_SECONDS, NOT_FOUND, PAGE_HOSTS, SHIP_REQUESTS,
                            PICTURE_HOSTS, FakePhotos, NoPhotos, Photos, address_on, airportdata_photo,
@@ -558,8 +558,8 @@ async def test_the_services_are_told_the_app_and_its_public_address_and_nothing_
     by_service = {name: headers for name, _, _, headers in services.asked}
     assert set(by_service) == {"planespotters", "commons", "wikidata", "airportdata"}
     for name in ("planespotters", "commons", "wikidata"):
-        assert by_service[name]["User-Agent"] == f"MAATS/0.1 ({PROJECT_URL})"
-    assert by_service["airportdata"]["User-Agent"] == "MAATS/0.1 (desktop tracker)"
+        assert by_service[name]["User-Agent"] == f"{PRODUCT} ({PROJECT_URL})"
+    assert by_service["airportdata"]["User-Agent"] == PLAIN_USER_AGENT
     user = os.environ.get("USERNAME", "") or "no-user-name"
     for _, path, query, headers in services.asked:
         sent = json.dumps([path, query, headers])

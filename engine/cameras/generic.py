@@ -15,7 +15,7 @@ A source is described by a short dict (its "description") and needs no code:
 
         # where the list is
         "urls": ["https://tie.digitraffic.fi/api/weathercam/v1/stations"],
-        "headers": {"Digitraffic-User": "MAATS/0.1"},     # optional: what the service asks for
+        "headers": {"Digitraffic-User": PRODUCT},          # optional: what the service asks for
         "paging": {"param": "resultOffset", "start": 0, "step": 1000,
                    "max_pages": 10},                      # optional, see _addresses
         "max_bytes": 4_000_000, "max_cameras": 5000,      # optional, lower than the defaults

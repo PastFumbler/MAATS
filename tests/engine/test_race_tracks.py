@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from aiohttp import web
 
+from engine import PRODUCT
 from engine.cameras.base import SourceError
 from engine.news.fetch import Fetcher
 from engine.races.fake import FakeTracks
@@ -540,7 +541,7 @@ async def test_a_track_f1_circuits_lacks_is_asked_of_overpass_once_and_kept(home
     assert question == overpass_query(40.0001, -80.0002)
     asked = next(request for request in service.seen if request.path == "/api/interpreter")
     # The project's address in the User-Agent, as the Overpass policy asks; nothing about the user.
-    assert asked.headers["User-Agent"].startswith("MAATS/0.1 (https://")
+    assert asked.headers["User-Agent"].startswith(f"{PRODUCT} (https://")
     kept = folder / "osm" / "40.000_-80.000.json"
     assert json.loads(kept.read_text())["found"] is True
     assert tracks.status(True)["count"] == 3

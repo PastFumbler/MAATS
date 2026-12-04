@@ -120,6 +120,14 @@ def use_base_url(base):
     ASSETS_URL = f"{base}basemaps-assets/{ASSETS_COMMIT}.zip"
 
 
+# pmtiles is a console program. When this script itself has no console (the
+# installed app starts it with a pythonw-style Python), Windows would give
+# every pmtiles start its own visible black window, and closing that window
+# would stop the download. This flag starts it with no window at all; its
+# output always goes to a pipe or a log file.
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
+
+
 def command_of(exe):
     """How to start the pmtiles tool (a stand-in .py file runs with this Python)."""
     exe = Path(exe)
@@ -164,7 +172,8 @@ def download(url, target):
 
 def tool_version(exe):
     try:
-        result = subprocess.run([str(exe), "version"], capture_output=True, text=True, timeout=30)
+        result = subprocess.run([str(exe), "version"], capture_output=True, text=True, timeout=30,
+                                creationflags=NO_WINDOW)
     except (OSError, subprocess.SubprocessError):
         return None
     found = re.search(r"\d+\.\d+\.\d+", result.stdout + result.stderr)
@@ -319,7 +328,7 @@ def run_tied(command):
     download (end_with_this_script), so that it never outlives a Cancel.
     Answers its exit code and its output."""
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               text=True, errors="replace")
+                               text=True, errors="replace", creationflags=NO_WINDOW)
     try:
         end_with_this_script(process)
         output, _ = process.communicate()
@@ -462,7 +471,7 @@ def extract(exe, url, part, maxzoom, size=0):
         with open(log_path, "wb") as log:
             process = subprocess.Popen(
                 [*command_of(exe), "extract", url, str(part), f"--maxzoom={maxzoom}"],
-                stdout=log, stderr=subprocess.STDOUT,
+                stdout=log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW,
             )
             try:
                 end_with_this_script(process)
