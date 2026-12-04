@@ -6,8 +6,8 @@ import type { CameraGroupView } from "./camgrouplogic";
 import type { CreditGroupName, PhotoShown } from "./creditlogic";
 import type { PlaceShow } from "./placelogic";
 import type {
-  CameraKind, CameraMode, Item, Layers, MarketsBrief, NewsBrief, NewsKind, NewsTag, RacesBrief, Settings, ShipFilter, State,
-  Weather,
+  CameraKind, CameraMode, Item, Layers, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag, RacesBrief, Settings,
+  ShipFilter, State, StormName, Weather,
 } from "./protocol";
 
 export interface Events {
@@ -96,6 +96,8 @@ export interface Events {
     id: string; x: number; y: number; title: string; severity: number; kind: NewsKind; count: number;
     /** A sinking marker, not a news circle; `place` then says how its position was found. */
     sinking: boolean; place?: string;
+    /** What it is about, and a storm's name ("News symbols"); "sinking" for a sinking marker. */
+    symbol: NewsSymbol; storm: StormName | null;
   } | null;
   /**
    * Show that item in the News tab (chosen on the map, in the list, or on the

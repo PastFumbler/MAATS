@@ -25,6 +25,13 @@ repairs, contracts and gifts; those words no longer count by themselves.
 "drifts" and the "aircraft" of an aircraft carrier were dropped the same
 way, and the phrases in _NOT_WHAT_IT_SEEMS ("trade war", "collision
 avoidance", "fire safety") are taken out before the words are looked for.
+So are the traps of the news symbols (symbols.FIGURATIVE: "tsunami of
+orders", "flood of imports", "earthquake drill", "fire sale", "software
+piracy"; 4 December 2026), and a headline in which symbols.py finds a
+hazard is `weather` too. With them: "Typhoon-hit" and "quake-damaged" are
+read as two words, a hazard of the past ("ten years after the tsunami",
+"the 2011 earthquake") is no weather, piracy ("armed robbers board a
+tanker") is `security`, and water in a ship's hold is an `accident`.
 Keyword rules stay keyword rules: some tags will still be wrong.
 """
 
@@ -32,6 +39,7 @@ import re
 
 from .model import DISRUPTION_TAGS, ordered_tags
 from .sinking import is_sinking
+from .symbols import FIGURATIVE, ON_BOARD_FLOODING, hazard_of, is_piracy, unhyphened, without_past
 
 # tag -> words and phrases, lower case; a trailing "*" lets the word go on
 # ("flood*" matches floods, flooding, flooded).
@@ -115,6 +123,7 @@ _NOT_WHAT_IT_SEEMS = re.compile(
     r"|\b(under|came\s+under|comes\s+under|draws|drew)\s+fire\b|\bfires?\s+up\b"
     r"|\baircraft\s+carriers?\b",
     re.IGNORECASE)
+_BOMB_CYCLONE = re.compile(r"\bbomb\s+(cyclones?)\b", re.IGNORECASE)
 # A threat to attack or to close something is a security story although no
 # word of the list stands in it.
 _THREAT = re.compile(
@@ -196,8 +205,20 @@ def tags_of(title: str) -> list[str]:
     """The tags of a headline, in the fixed order; ["other"] when nothing fits."""
     if not isinstance(title, str):
         return ["other"]
-    seen = _NOT_WHAT_IT_SEEMS.sub(" ", title)
+    # The traps of the symbols too ("tsunami of orders", "fire sale", "software piracy"; symbols.py), with
+    # "Typhoon-hit" read as two words and the hazards of the past ("ten years after the tsunami") left out.
+    seen = without_past(FIGURATIVE.sub(" ", _NOT_WHAT_IT_SEEMS.sub(" ", unhyphened(title))))
+    # A "bomb cyclone" is a winter storm, not a bomb.
+    seen = _BOMB_CYCLONE.sub(r"\1", seen)
     found = {tag for tag, pattern in _PATTERNS.items() if pattern.search(seen)}
+    # A hazard the symbols find is weather and hazards too ("Etna erupts": "erupts" is no weather word here).
+    if hazard_of(title) is not None:
+        found.add("weather")
+    # Piracy is a security story ("armed robbers board tanker"), and water in a ship's hold an accident.
+    if is_piracy(title):
+        found.add("security")
+    if ON_BOARD_FLOODING.search(title):
+        found.add("accident")
     # (A storm or a walkout that "threatens ports" is a weather or a strike story.)
     if _BETWEEN_TWO.search(title) or (_THREAT.search(title) and not {"weather", "strike"} & found
                                       and not _LABOUR.search(title)):

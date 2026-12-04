@@ -964,6 +964,8 @@ ROW       = the same object without "text", "credit" and "credit_link"
 PIN       = [id, lat, lon, severity, kind, title]
             (AMENDED: [id, lat, lon, severity, kind, title, tags, read]; ROW gains "read";
              see "News on the map: what shows when, topics, read pins")
+            (AMENDED, 4 December 2026: [..., read, symbol, storm_name]; ROW gains
+             "symbol" and "storm_name"; see "News symbols: what happened, on every pin")
 OIL       = {"brent": 80.25, "previous": 79.9 | null, "date": "2026-11-24",
              "credit": "U.S. Energy Information Administration",
              "link": "https://www.eia.gov/dnav/pet/hist/RBRTED.htm"}
@@ -1005,7 +1007,9 @@ The fixed order is: `strike`, `closure`, `port`, `chokepoint`, `weather`,
 `security`, `accident`, `oil`, `trade`, `air`, `other`.
 
 A press headline's tags are given by keyword rules on the title alone
-(`engine/news/topics.py`, whole words; the lists are constants there). The
+(`engine/news/topics.py`, whole words; the lists are constants there;
+AMENDED, 4 December 2026: with the traps of "News symbols: what happened,
+on every pin" taken out first, and `weather` added for a hazard). The
 word "strike" gives `strike` only when the words beside it speak of work
 ("dockers' strike", "on strike"), `security` when they speak of weapons
 ("drone strike"), `accident` when a ship strikes or hits something solid
@@ -1353,7 +1357,10 @@ null only here).
   disc of 12 px round it (layer `news-halo`), so that a circle can be
   pointed at where its dot is half covered. A ship, plane or camera
   directly under the pointer still wins. Hover sends `news:hover` and
-  `#hover-card` shows the title, the kind in words and "and N more here";
+  `#hover-card` shows the title, the kind in words and "and N more here"
+  (AMENDED, 4 December 2026: the dot is 16 px with the item's symbol on it,
+  and the card names the symbol first; see "News symbols: what happened, on
+  every pin");
   click sends `news:select` with `from: "map"` and, as `mates`, the other
   items of that circle. When an item is chosen from
   the list (`from: "list"`) and it has a pin that lies outside the view, the
@@ -6247,6 +6254,314 @@ ships, planes and the crowd on.
 | Engine | `engine/news/readmarks.py` (new), `engine/news/store.py` (marks, `read` in rows, pins and sinks, pruning), `engine/news/model.py`, `engine/news/fake.py` (the crowd), `engine/app.py` (`POST /api/news/read`, the crowd), `engine/protocol.py` and `engine/config.py` (`news_topics_off`); tests `tests/engine/test_news_read.py` (new) and the news tests that compare pins |
 | Window | `src/newslogic.ts` (ranking, budget, choosing, topics, read) and its test, `src/news.ts`, `src/ui/newstopics.ts` (new), `src/ui/newspanel.ts`, `src/ui/settings.ts`, `src/fleet.ts` (`letGo` keeping the zoom), `src/main.ts`, `src/net.ts`, `src/api.ts`, `src/bus.ts`, `src/protocol.ts`, `index.html`, `styles.css`; tests `tests/window/newsmap.test.mjs` (new; screenshots to `tests/artifacts/newsmap/`, in a scratch data folder of its own) |
 
+## News symbols: what happened, on every pin
+
+Added 4 December 2026. The owner asked (3 December 2026): "Make a set of
+news pings for main categories: tsunami, earthquake, typhoon, cyclone,
+strike, closures, collisions, etc." Decided on his standing "go with your
+recommendations":
+
+- Every news pin on the map (the circles and the sinking marker) carries a
+  small symbol for WHAT happened. Its colour still says HOW SERIOUS it is
+  (yellow notice, orange warning, red severe; the sinking marker keeps its
+  magenta). The colours do not change.
+- The symbols are simple shapes drawn for Planitir - MAATS (no icon library,
+  no artwork of anyone else's), in ONE window module, `src/newsglyphs.ts`,
+  so that the natural-hazards layer planned later uses the same set.
+- The engine works out the symbol from the headline's words, with the same
+  careful word rules as the topics. The twelve topic tick boxes stay as they
+  are: the symbol is extra information, never a filter.
+
+This section is the contract. Where it and "News", "Sinking ships" or "News
+on the map" disagree (a ROW's keys, the shape of a PIN, the size of a
+circle's dot, the hover card's second line, `#newsitem-kind`), this section
+is right; those places carry an AMENDED note.
+
+### The set
+
+One symbol per item, by its id on the wire, in this order (the legend's
+order):
+
+| id | Name shown | What it stands for | The shape |
+|---|---|---|---|
+| `earthquake` | Earthquake | an earthquake | a seismograph's jagged line |
+| `tsunami` | Tsunami | a tsunami | a breaking wave |
+| `storm` | Tropical storm (Hurricane, Typhoon or Cyclone, see below) | a tropical cyclone of any strength | the storm sign: a middle and two curved arms |
+| `flood` | Flood | flooding on land or in a port | a roof over two wave lines |
+| `wildfire` | Wildfire | a forest, bush or grass fire | a flame over a line of ground |
+| `volcano` | Volcano | an eruption, ash | a mountain with three puffs over its top |
+| `weather` | Weather | fog, gales, ice, heat, drought, low water and every other weather story | a cloud |
+| `strike` | Strike | a labour strike, a walkout | a picket sign |
+| `closure` | Closure | a port, a canal, an airport closed, halted, suspended | a no-entry sign |
+| `collision` | Collision or accident | a collision, a grounding, a fire on board, anything of the `accident` topic | a burst |
+| `sinking` | Sinking ship | the sinking marker's own sign (unchanged) | a hull heeled over on a wave line |
+| `security` | Conflict and security | attacks, seizures, mines, sanctions, jamming | a shield |
+| `piracy` | Piracy | piracy and armed robbery at sea, hijackings | a skull over crossed bones |
+| `port` | Port | port news | an anchor |
+| `chokepoint` | Canal or strait | canal and strait news, the traffic counts | two banks with a narrow passage |
+| `oil` | Oil and fuel | oil, fuel, gas | a drop |
+| `trade` | Rates and trade | rates, tariffs, trade | a line rising to an arrow |
+| `air` | Air cargo | air cargo, airports, flights | an aeroplane |
+| `other` | Other | anything else | a folded newspaper |
+
+`weather` ("Weather") is one more than the owner's list: without it a fog
+or a gale story would have had to borrow the sign of a port or of nothing.
+The shapes as built (4 December 2026): the collision's burst has sharp,
+narrow points and the wildfire's flame an open inner tongue, so that on the
+map neither is taken for the drop of oil (the window test measures how far
+apart every two glyphs are in pixels on the map).
+
+### Which symbol an item gets (`engine/news/symbols.py`)
+
+The first that fits, in this order:
+
+1. `sinking`: the item is tagged `sinking`.
+2. A symbol its official source gives (below), if any.
+3. A hazard named in the headline (the title alone, whole words, the traps
+   below taken out first), in this order: `tsunami`, `earthquake`,
+   `volcano`, `storm`, `flood`, `wildfire`.
+4. `piracy`: tagged `security` AND the headline holds a piracy word.
+5. By the item's topics, in this order: `security` gives `security`,
+   `accident` gives `collision`, `strike`, `closure`, `weather` gives
+   `weather`, `chokepoint`, `port`, `oil`, `air`, `trade`.
+6. `other`.
+
+So a typhoon that closes ports is a `storm` (the cause), a dock strike that
+shuts a terminal is a `strike`, a collision in a canal is a `collision`, a
+ground stop at an airport is a `closure`, and fog at a port with nothing
+closed is `weather`.
+
+**Given by the source.** GDACS by its event type (tropical cyclone `storm`,
+earthquake `earthquake`, flood `flood`, volcano `volcano`: a volcano
+alert's title may hold only the volcano's name); USGS `earthquake`; NOAA's
+hurricane centre `storm`. Every other source (NGA, the FAA, EIA,
+PortWatch, the press) goes by the words and the topics.
+
+**The hazard words** (whole words only; a word joined to another by a
+hyphen is another word, so "earthquake-proof" and "hurricane-force" are
+not hazards; AMENDED after the review of 4 December 2026: except the way
+the news joins a hazard to what it did, "-hit", "-struck", "-stricken",
+"-battered", "-ravaged", "-damaged", "-affected", "-lashed", "-triggered",
+"-induced", "-related", "-warning(s)", "-alert(s)": "Typhoon-hit ports",
+"quake-damaged berths" and "flood-hit barges" are read as two words, by
+the symbols and by the topics):
+
+| Symbol | Words |
+|---|---|
+| `tsunami` | tsunami, tsunamis |
+| `earthquake` | earthquake, earthquakes, quake, quakes, temblor, temblors |
+| `volcano` | volcano, volcanoes, volcanos, lava, eruption, eruptions, ash cloud(s), ash plume(s), volcanic followed by ash, eruption(s), activity, cloud, plume, alert or unrest; and erupt, erupts, erupted, erupting only when the headline also says volcano, volcanic, lava, ash cloud, plume, column or fall, ashfall, or names a volcano of a short list (Etna, Stromboli, Kilauea, Sakurajima, Merapi and about thirty more), or says "Mount X erupts" (Mount or Mt with its capital, a name right after it that is not a short word such as "As", "On", "Over", nor Maunganui (a port town), and erupts right after the name or after a phrase between commas: "Mount Testa, the island's peak, erupts"). AMENDED after the review: before, any "Mount" followed by a capital and bare "ash" counted, so "TENSIONS MOUNT AS PROTESTS ERUPT" and "Ash Wednesday ... row erupts" were volcanoes |
+| `storm` | hurricane(s), typhoon(s), super typhoon, cyclone(s), tropical cyclone(s), tropical storm(s), tropical depression(s), subtropical storm(s) |
+| `flood` | flood, floods, flooding, flooded, floodwater(s), flash flood(s), flash flooding |
+| `wildfire` | wildfire(s), bushfire(s), bush fire(s), forest fire(s), brush fire(s), grass fire(s), wild fire(s) |
+
+**The piracy words**: piracy, pirate, pirates, hijack, hijacks, hijacked,
+hijacking, hijackers, armed robbery, armed robbers, sea robbers, suspicious
+approach(es), and NGA's own words "attack or piracy". A headline with a
+piracy word (the traps below taken out) is tagged `security` by the topics
+too (AMENDED after the review: "Armed robbers board tanker" had no
+security word of the topics, so it never got the piracy symbol).
+
+**The traps** (taken out before the words are looked for; each one is in
+the tests with a made-up headline):
+
+- a hazard word followed by "of" and anything but a figure, "category",
+  "force", "magnitude" or "the": "tsunami of orders", "flood of imports",
+  "storm of criticism", "hurricane of complaints" (but "Earthquake of
+  magnitude 6.4" and "storm of the century" stay);
+- a word of money, trade or politics just before: "political earthquake",
+  "market earthquake", "silver tsunami", "data tsunami", "order tsunami",
+  "regulatory tsunami";
+- a word of practice, insurance or building just after: "earthquake drill",
+  "tsunami exercise", "earthquake insurance", "quake bonds", "flood
+  defences", "flood barrier", "flood insurance", "flood plain";
+- "perfect storm", "storm clouds", "weather the storm", "brainstorm" (a
+  longer word); "bomb cyclone" (a winter storm, not a tropical one: it is
+  `weather`);
+- figures of speech of flooding: "flooded with" (orders, bookings ...),
+  "flood(s, ed, ing) the market", and imports, exports, orders, goods,
+  cargo, containers, capacity, tonnage, cash, money, buyers or bookings
+  "flood(ing)" somewhere, and "flooded by" cheap goods, imports, steel ...
+  ("Market flooded by cheap steel" is trade); and flooding ON BOARD
+  ("engine room flooding", "flooding in the hold", "flooded compartment")
+  is an accident, not a flood (the topics tag it `accident`);
+- "spread(s) like wildfire";
+- volcanic as a figure ("volcanic growth", "volcanic temper"); "eruption of"
+  violence, anger, protests, unrest, fighting, demand, orders or cases;
+  "erupts" without a volcano ("Row erupts over port fees", "Protests erupt
+  at the terminal");
+- "no tsunami" and a tsunami warning that is "lifted", "cancelled",
+  "canceled", "withdrawn" or "over": the headline is about the earthquake
+  ("Earthquake off Testland, no tsunami threat" is an `earthquake`);
+- history: a year before the hazard word ("the 2011 tsunami", "1995 Testport
+  earthquake"), or "anniversary", "years after", "years since",
+  "remembering" or "memorial" in the headline (the topics leave such a
+  hazard out too, so it is no `weather` either); and a season ("typhoon
+  season", "hurricane season", "monsoon season"): weather by the topics,
+  but no storm on its way;
+- "Eurofighter", and "Typhoon" or "Hurricane" followed by jet(s),
+  fighter(s), aircraft, squadron(s), the aircraft, not the storm;
+- piracy of another kind: software, music, film, movie, video, digital,
+  online, content, media, streaming, TV or book piracy; "pirated"; "Pirate
+  Party", "Pirate Bay", "Pirates of the Caribbean", "Pittsburgh Pirates";
+  and a hijack that is not of a ship: hijack(s, ed, ing) the debate, talks,
+  agenda, narrative, meeting, account(s), website, email(s), domain or
+  data; "cyber hijack", "account hijacking";
+- for the topics, too: "fire sale" is not an `accident` (the old word
+  "fire" made it one), and "fires" its chief executive, its staff or its
+  crew is not either.
+
+**The topics take the same traps.** `topics.py` takes the trap phrases out
+before it looks for its words, so "Tsunami of orders hits yards" is no
+longer tagged `weather`, "Shipowner holds fire sale" no longer `accident`,
+"Software piracy fines" no longer `security`. And a headline in which the
+words above find a hazard is tagged `weather` too when it was not ("Etna
+erupts; Catania airport closed": "erupts" is not one of the old weather
+words). After the review of the same day, also: hyphened hazards
+("Storm-hit Testport") are `weather`, a hazard of the past is not, a
+piracy word gives `security`, and water on board gives `accident`.
+Nothing else about the topics changes: twelve tags, the same tick boxes,
+the same severity rules.
+
+### The storm's name by its sea
+
+A tropical storm is called by the word of its sea. With a position (an
+official alert always has one; a press item when its headline names a
+place):
+
+| Where | Word |
+|---|---|
+| north of the equator, 100 E to 180 (the North West Pacific, the South China Sea) | `typhoon` |
+| north of the equator, 30 E to 100 E (the Arabian Sea, the Bay of Bengal) | `cyclone` |
+| north of the equator, anywhere else (the Atlantic, the Caribbean, the Gulf of Mexico, the North East and central Pacific) | `hurricane` |
+| south of the equator, 20 E eastwards to 120 W (the Indian Ocean, Australia, the South Pacific) | `cyclone` |
+| south of the equator, anywhere else (the South Atlantic, the South East Pacific) | none: "Tropical storm" |
+| the Mediterranean (30 to 46 N, 6 W to 36.5 E, not the Bay of Biscay), the Black Sea, the Caspian | none: "Tropical storm" (a "medicane") |
+
+Longitude 180 W is 180 E (the same line, the same word).
+
+Without a position, the headline's own word (the first of "hurricane",
+"typhoon", "cyclone" it holds). A weaker storm keeps its own words: when
+the headline says "tropical storm", "tropical depression", "subtropical
+storm", "subtropical depression", "potential tropical cyclone" or
+"post-tropical cyclone" and none of hurricane, typhoon or (another)
+cyclone, there is no word and the window says "Tropical storm"; a
+"hurricane watch", "typhoon warning" or "cyclone alert" in the same
+headline does not count ("Tropical Storm Testa: hurricane watch issued"
+stays a tropical storm). GDACS's "tropical cyclone", said of every sea, is
+not such a word: its position decides.
+
+**Whose position.** Only an item whose position comes from its source
+(`located` = `source`: GDACS, NOAA) is named by the sea first. A press
+headline is placed at a port or place it names, which may lie far from the
+storm ("Typhoon in Testland delays cargo to Testport" placed at a European
+port), so there the headline's own word comes first, and the sea only when
+it names none ("tropical cyclone" names none). AMENDED after the review of
+4 December 2026: before, every position decided, so that typhoon was
+called a hurricane.
+
+### On the wire
+
+- **ROW** (and the full item) gains `"symbol": "<id of the set>"` (always
+  one of the nineteen) and `"storm_name": "hurricane" | "typhoon" |
+  "cyclone" | null` (null unless `symbol` is `storm`).
+- **PIN** becomes `[id, lat, lon, severity, kind, title, tags, read, symbol,
+  storm_name]`. A window that reads only the first eight places is not
+  disturbed; the protocol version stays 1.
+- **SINK** and **ALERT** do not change (a sinking marker's symbol is always
+  `sinking`).
+- `--source fake`: the seventeen made-up items get their symbols by the
+  rules (a1 `strike`, a2 `trade`, a3 `collision`, a4 `air`, a5 `oil`, a6
+  `port`, b1 `storm` with `typhoon` (the South China Sea), b2 `earthquake`,
+  b3 `collision`, c1 to c3 `chokepoint`, d1 to d5 `sinking`); the test
+  route's `notice` is `weather`, `serious` `strike`, `severe` `storm` with
+  `cyclone` (the Bay of Bengal). The crowd (`{"crowd": n}`) gives crowd item
+  N the symbol number N of the set in turn, `sinking` left out (eighteen in
+  turn, so a crowd of 18 or more shows every symbol a circle can carry),
+  whatever its tags say: it is made up for measuring and for the tests.
+  Each round of eighteen starts one symbol later (AMENDED after the review:
+  with the six-step severity pattern, each symbol used to come in one
+  colour only), so a crowd of 36 still holds two of each and a crowd of 108
+  holds every symbol in yellow, orange and red.
+
+### The window
+
+- **`src/newsglyphs.ts`**, the one place the symbols are drawn: the set
+  (`NEWS_SYMBOLS` and their names), every glyph as a few path outlines in a
+  box of 24 by 24 units (the same outline language as the icons of
+  `index.html`), `glyphSvg()` (an SVG element for the page), `pinSign()`
+  (the glyph on a disc of its colour, with a ring, for the list, the card,
+  the item view and the legend), and the atlas: every glyph painted ONCE
+  into one picture of 64 by 64 pixels a glyph (`glyphAtlas()`), which the map
+  draws from. The natural-hazards layer, when it comes, takes its glyphs
+  from here.
+- **On the map** (`src/news.ts`): a circle's dot grows from 12 to 16 pixels
+  across (`DOT_RADIUS` 8) to make room for its glyph, 12 pixels, drawn in
+  the dark of the old dark middle (`NEWS_GLYPH_INK`, `[16, 20, 28]`) on the
+  severity's colour, in place of that middle (it still tells a news circle
+  from a plane's dot). A read circle's glyph is drawn at 80 % (its dot at
+  75 %, as before). The ring grows from the dot's edge to the same 21
+  pixels as before; the still ring of reduced motion stands at 11.5. The
+  chosen rim is 10.5. The circles still share one when closer than 12
+  pixels; a shared circle shows the symbol of the item a click chooses (the
+  most severe, then the newest). The sinking marker draws its glyph from
+  the same atlas. With reduced motion nothing of the symbols moves: they
+  never move at all; the rings behave as before.
+- **What it costs.** The atlas is painted once per page (`glyphAtlasDraws()`
+  says how often: 1). The glyphs are one more layer of the same circles,
+  handed to the graphics card when the circles change and never per frame.
+  Measured with the made-up crowd (see KNOWN-ISSUES, "News symbols").
+- **Legible on every map style.** The dot keeps its dark rim, so the dot
+  stands out from Operations, Dark, Light and Neon as before; the glyph is
+  the dark ink on the severity's colour, whatever the map. The contrast of
+  ink and colour is at least 4.5 to 1 for all three colours (worked out in
+  the unit tests from the colours themselves, and measured on screenshots
+  of all four map styles in `tests/window/newsicons.test.mjs`).
+- **The hover card** shows the pin's sign (the glyph on its colour) and its
+  second line names the symbol first: "Strike. Press headline, notice",
+  "Typhoon. Official alert, severe", "Canal or strait. Ship traffic count,
+  warning". For `other` nothing is put in front ("Press headline, notice").
+  A sinking marker's card is as before. `news:hover` gains `symbol` and
+  `storm`.
+- **The item view.** `#newsitem-kind` reads the same way ("Typhoon.
+  Official alert, severe"; "Rates and trade. Press headline" for an item
+  not on the map), after the pin's sign for an item on the map, or the
+  plain glyph for one that is not; `#newsitem-kind` carries
+  `data-symbol`. A sinking item reads as before ("Sinking ship. Press
+  headline").
+- **The list.** The sign beside a row on the map (`.news-pin`), in the
+  block "Most serious on the map" and under "Also at this spot" is the
+  pin's own: the glyph on the severity's colour, with the ring (no ring
+  when read, as before). It carries `data-symbol`. The sinking sign is as
+  before. The row itself says nothing more.
+- **The legend.** In `.news-controls`, after the Alerts switch: a button
+  `#newspanel-symbols-open` "Symbols" (`aria-expanded`,
+  `aria-controls="newspanel-symbols"`, the icon `#i-legend`, a key of three
+  dots and lines: not a symbol of the set, whose storm sign beside the word
+  read like a dollar sign), and
+  under it, folded away until pressed, `#newspanel-symbols`
+  (`role="group"`, `aria-label="What the symbols on the map mean"`): one
+  line saying that the colour says how serious ("Yellow notice, orange
+  warning, red severe"), with the three dots; then one `li[data-symbol]`
+  per symbol, in the order of the set, the sign on a neutral grey disc
+  (the sinking one on its magenta) and its name. It opens and closes like
+  the topics; it changes nothing on the map.
+- **The window checks what arrives**: a `symbol` not of the set becomes the
+  one its tags give (as the engine's step 5) or `other`; a `storm_name`
+  not one of the three becomes null, and is null unless the symbol is
+  `storm`. A pin of an older engine (eight places) gets its symbol from its
+  tags the same way.
+- **For tests**: `window.__maats.news.spots()` gives `symbol` and `storm`
+  per circle; `window.__maats.news.atlasDraws()` how often the atlas was
+  painted.
+
+### Who builds what
+
+| Side | Files |
+|---|---|
+| Engine | `engine/news/symbols.py` (new: the set, the words and traps, the order, the storm's name), `engine/news/model.py` (`symbol`, `storm_name`, ROW and PIN), `engine/news/topics.py` (the traps, `weather` for a hazard, `security` for piracy, `accident` for water on board, hyphened hazards, hazards of the past), `engine/news/sources/gdacs.py`, `usgs.py`, `nhc.py` (their symbols), `engine/news/fake.py` (the crowd); tests `tests/engine/test_news_symbols.py` (new: true cases and traps, made up) and the news tests that compare rows and pins |
+| Window | `src/newsglyphs.ts` (new) and its test, `src/newslogic.ts` (checking, the spot's symbol, the words), `src/news.ts`, `src/protocol.ts`, `src/bus.ts`, `src/palette.ts`, `src/ui/newspanel.ts`, `src/ui/hovercard.ts`, `index.html` (the Symbols button and its icon `#i-legend`), `styles.css`; tests `tests/window/newsicons.test.mjs` (new; screenshots to `tests/artifacts/newsicons/`, in a scratch data folder of its own) |
+
 ## Keys
 
 `<data folder>/keys.json` is written by the user, by hand, and only read:
@@ -6505,6 +6820,16 @@ interface says that no map is installed.
   the level of detail, the topics, "Show on map" while tracking, read pins
   on all four map styles and with reduced motion, and the frame times.
   Nothing is staged in it. Its screenshots go to `tests/artifacts/newsmap/`.
+  `newsicons.test.mjs` runs against the engine's own made-up news and a
+  made-up crowd whose pins carry every symbol in turn, in a scratch data
+  folder of its own (a copy of the test map pack, deleted afterwards): each
+  kind's glyph on its circle (its dark pixels, and how far apart every two
+  glyphs are), every glyph on every severity's colour (a crowd of 108), the
+  severity colours unchanged, the contrast of glyph to dot
+  and of dot to map measured on all four map styles, reduced motion, the
+  hover card, the item view and the list's signs, the legend, the sinking
+  marker, the atlas painted once, and the frame times with a crowd of 200.
+  Nothing is staged in it. Its screenshots go to `tests/artifacts/newsicons/`.
   `races.test.mjs` runs in the `Asia/Tokyo` time zone, in a scratch data
   folder of its own (a copy of the test map pack, deleted afterwards): the
   seventh switch, the eight markers of the nine made-up races and their

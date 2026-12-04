@@ -21,8 +21,9 @@ import {
   cleanItem, cleanOil, cleanPins, cleanRows, countTags, dayWords, filterRows, isNewsId, kindWords, matesOf, newsAge,
   oilWords, placeWords, SEVERITY_WORDS, TAG_LABELS, dockView, topicsWords, topRows,
 } from "../newslogic";
+import { glyphSvg, LEGEND_NOTES, NEWS_SYMBOLS, pinSignSvg, SYMBOL_NAMES, symbolPrefix, symbolWords } from "../newsglyphs";
 import { NEWS_TAGS } from "../protocol";
-import type { NewsItem, NewsList, NewsRow, NewsTag, Oil } from "../protocol";
+import type { NewsItem, NewsList, NewsRow, NewsSymbol, NewsTag, Oil, StormName } from "../protocol";
 import { latitude, longitude } from "./format";
 import { byId, el, icon } from "./kit";
 import { dockDo, dockNow, newsInFront, onDock } from "./newstabs";
@@ -54,11 +55,14 @@ function outsideLink(words: string, address: string): HTMLAnchorElement {
 }
 
 /**
- * The sign of a circle on the map, in the colour of its severity; for an item
- * about a ship sinking, the sinking marker's glyph in its own colour (see styles.css).
+ * The sign of a circle on the map, as it looks there: the glyph of what
+ * happened on a disc in the colour of its severity, with its ring ("News
+ * symbols"); for an item about a ship sinking, the sinking marker's glyph in
+ * its own colour (see styles.css).
  */
-function pinSign(severity: number, sinking = false, read = false): SVGSVGElement {
-  const sign = icon(sinking ? "sinking" : "ping");
+function pinSign(severity: number, sinking = false, read = false, symbol: NewsSymbol = "other",
+  storm: StormName | null = null): SVGSVGElement {
+  const sign = sinking ? icon("sinking") : pinSignSvg(symbol);
   sign.classList.add("news-pin");
   if (sinking) sign.classList.add("is-sinking");
   // Read: the dot without its ring, as on the map ("News on the map", 4).
@@ -66,8 +70,39 @@ function pinSign(severity: number, sinking = false, read = false): SVGSVGElement
   sign.removeAttribute("aria-hidden");
   sign.setAttribute("role", "img");
   sign.setAttribute("aria-label", sinking ? "On the map: a sinking ship"
-    : `On the map: ${(SEVERITY_WORDS[severity] ?? SEVERITY_WORDS[1]).toLowerCase()}`);
+    : `On the map: ${symbol === "other" ? "" : `${symbolWords(symbol, storm).toLowerCase()}, `}`
+      + (SEVERITY_WORDS[severity] ?? SEVERITY_WORDS[1]).toLowerCase());
   return sign;
+}
+
+/**
+ * The legend under "Symbols" ("News symbols"): what the colour says, and
+ * every symbol with its name, in the order of the set. Made once: it never
+ * changes.
+ */
+function legendOf(): HTMLElement[] {
+  const colours = el("p", "news-legend-colours");
+  colours.append("The colour says how serious:");
+  for (const [severity, words] of [[1, "notice"], [2, "warning"], [3, "severe"]] as const) {
+    const dot = el("span", "news-legend-colour");
+    dot.dataset.severity = String(severity);
+    dot.append(el("span", "news-legend-dot"), words);
+    colours.append(dot);
+  }
+  const list = el("ul", "news-legend-list");
+  for (const symbol of NEWS_SYMBOLS) {
+    const line = el("li", "news-legend-row");
+    line.dataset.symbol = symbol;
+    const sign = pinSignSvg(symbol);
+    sign.classList.add("news-legend-sign");
+    const words = el("span", "news-legend-words");
+    words.append(el("span", "news-legend-name", SYMBOL_NAMES[symbol]));
+    const note = LEGEND_NOTES[symbol];
+    if (note) words.append(el("span", "news-legend-note", note));
+    line.append(sign, words);
+    list.append(line);
+  }
+  return [colours, list];
 }
 
 function sourceWords(row: Pick<NewsRow, "source" | "also">): string {
@@ -115,6 +150,15 @@ export function initNewsPanel(): void {
   const shipText = byId("newsitem-ship-text");
   const shipGone = byId("newsitem-ship-gone");
   const alertsSwitch = byId<HTMLButtonElement>("newspanel-alerts");
+  const symbolsOpen = byId<HTMLButtonElement>("newspanel-symbols-open");
+  const legend = byId("newspanel-symbols");
+
+  // The legend ("News symbols"): made once, folded away under its button (index.html's key icon).
+  legend.replaceChildren(...legendOf());
+  symbolsOpen.addEventListener("click", () => {
+    legend.hidden = !legend.hidden;
+    symbolsOpen.setAttribute("aria-expanded", String(!legend.hidden));
+  });
 
   // ---------------------------------------------------------------- the list
 
@@ -219,7 +263,8 @@ export function initNewsPanel(): void {
     choose.dataset.sinking = String(row.sinking);
     choose.dataset.read = String(read);
     choose.append(el("span", "news-title", row.title));
-    if (row.ping) choose.append(pinSign(row.severity, row.sinking, read));
+    choose.dataset.symbol = row.symbol;
+    if (row.ping) choose.append(pinSign(row.severity, row.sinking, read, row.symbol, row.storm_name));
     const facts = el("span", "news-facts");
     // The topics follow the publisher and the age on the same line where there is room.
     facts.append(el("span", "news-source", sourceWords(row)), ageSpan(row.published), tagChips(row));
@@ -254,7 +299,8 @@ export function initNewsPanel(): void {
       choose.dataset.top = row.id;
       choose.dataset.severity = String(row.severity);
       choose.dataset.sinking = String(row.sinking);
-      choose.append(pinSign(row.severity, row.sinking, isRead(row)), el("span", "news-top-title", row.title), ageSpan(row.published));
+      choose.append(pinSign(row.severity, row.sinking, isRead(row), row.symbol, row.storm_name),
+        el("span", "news-top-title", row.title), ageSpan(row.published));
       if (row.lat === null || row.lon === null) {
         block.append(choose);
         continue;
@@ -280,7 +326,8 @@ export function initNewsPanel(): void {
     // Over the list whenever "On the map only" is off, from what the topics let through.
     const top = !onMapOnly ? topRows(filterRows(rows, off, false)) : [];
     // Rebuilt only when what it says has changed: the keyboard's place in it survives a new list.
-    const key = JSON.stringify([top.map((row) => [row.id, row.title, row.severity, row.published, row.sinking, isRead(row)]),
+    const key = JSON.stringify([top.map((row) => [row.id, row.title, row.severity, row.published, row.sinking, isRead(row),
+      row.symbol, row.storm_name]),
       shown, shown.map(isRead)]);
     if (listKey !== key) {
       listKey = key;
@@ -373,14 +420,18 @@ export function initNewsPanel(): void {
     itemView.dataset.sinking = String(item.sinking);
 
     const kindParts: (Node | string)[] = [];
+    kindLine.dataset.symbol = item.symbol;
     if (item.sinking) {
       // A sinking ship says so first, with the glyph of its marker, whether or not it has a position.
       kindParts.push(pinSign(item.severity, true), `Sinking ship. ${kindWords(item)}`);
     } else {
-      if (item.ping) kindParts.push(pinSign(item.severity));
+      // What happened first ("News symbols"): the pin's own sign for an item on the map, the glyph alone otherwise.
+      if (item.ping) kindParts.push(pinSign(item.severity, false, false, item.symbol, item.storm_name));
+      else if (item.symbol !== "other") kindParts.push(glyphSvg(item.symbol));
+      const what = symbolPrefix(item.symbol, item.storm_name);
       kindParts.push(item.ping
-        ? `${kindWords(item)}, ${(SEVERITY_WORDS[item.severity] ?? "").toLowerCase()}`
-        : kindWords(item));
+        ? `${what}${kindWords(item)}, ${(SEVERITY_WORDS[item.severity] ?? "").toLowerCase()}`
+        : `${what}${kindWords(item)}`);
     }
     kindLine.replaceChildren(...kindParts);
     title.textContent = item.title;
@@ -428,6 +479,7 @@ export function initNewsPanel(): void {
     delete itemView.dataset.kind;
     delete itemView.dataset.severity;
     delete itemView.dataset.sinking;
+    delete kindLine.dataset.symbol;
     kindLine.replaceChildren("News");
     title.textContent = "";
     meta.replaceChildren();
@@ -499,7 +551,7 @@ export function initNewsPanel(): void {
       choose.type = "button";
       choose.dataset.mate = pin[0];
       choose.dataset.severity = String(pin[3]);
-      choose.append(pinSign(pin[3]), el("span", "", pin[5]));
+      choose.append(pinSign(pin[3], false, false, pin[8], pin[9] ?? null), el("span", "", pin[5]));
       line.append(choose);
       return line;
     }));
@@ -606,6 +658,8 @@ export function initNewsPanel(): void {
       onMapOnly = false;
       filters.hidden = true;
       topicsOpen.setAttribute("aria-expanded", "false");
+      legend.hidden = true;
+      symbolsOpen.setAttribute("aria-expanded", "false");
       shownId = null;
       spotGroup = [];
       also.hidden = true;

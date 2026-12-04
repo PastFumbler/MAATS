@@ -1,8 +1,9 @@
 // News on the map: one circle for every news item that has a position and is
 // a disruption (the engine decides which: its "pins"). A steady dot in the
-// colour of its severity with a dark middle (so that it is never taken for a
-// plane's dot), and a ring that grows out of it and fades, calmly, once every
-// 2.4 seconds. Drawn in the fleet's overlay underneath the cameras, ships and
+// colour of its severity with, in its middle, the dark glyph of what happened
+// (an earthquake, a strike, a closure ...: "News symbols", src/newsglyphs.ts;
+// the dark middle also keeps it from being taken for a plane's dot), and a
+// ring that grows out of it and fades, calmly, once every 2.4 seconds. Drawn in the fleet's overlay underneath the cameras, ships and
 // planes, at every zoom while the News layer is on.
 //
 // The pointer finds a circle anywhere within the ring's resting width (an
@@ -43,27 +44,31 @@ import {
   SINK_PLACE_WORDS, SINK_RINGS_AT_MOST, sinkKey, sinkPingAt, sinkSpotsOf, SPOT_RADIUS_PIXELS, spotsKey, spotsOfPins,
 } from "./newslogic";
 import type { NewsSpot, SinkSpot } from "./newslogic";
-import { INK_ON_NEON, NEWS_CHOSEN_RIM, NEWS_COLOURS, RIM_COLOUR, SINKING } from "./palette";
+import { ATLAS_MAPPING, glyphAtlas, glyphAtlasDraws } from "./newsglyphs";
+import { INK_ON_NEON, NEWS_CHOSEN_RIM, NEWS_COLOURS, NEWS_GLYPH_INK, RIM_COLOUR, SINKING } from "./palette";
 import type { Ink } from "./palette";
 import { PLACE_PING_MS, placePingAt } from "./placelogic";
-import type { NewsPin, NewsSink, NewsTag } from "./protocol";
+import type { NewsPin, NewsSink, NewsSymbol, NewsTag, StormName } from "./protocol";
 import { mapScale } from "./scale";
 import { ringLayer } from "./selection";
 
 /** The dot is about 12 pixels across: a little larger than a plane's. */
-const DOT_RADIUS = 6;
-/** Its dark middle. */
-const CENTRE_RADIUS = 2.2;
-const CENTRE_COLOUR: [number, number, number, number] = [16, 20, 28, 255];
+/** (16 pixels across since "News symbols": room for the glyph of what happened.) */
+const DOT_RADIUS = 8;
+/** The glyph on the dot, in the dark of the old dark middle (it still tells a circle from a plane's dot). */
+const GLYPH_SIZE = 12;
+const GLYPH_INK: [number, number, number, number] = [...NEWS_GLYPH_INK, 255];
+/** A read circle's glyph: a little see-through, as its dot. */
+const GLYPH_INK_READ: [number, number, number, number] = [...NEWS_GLYPH_INK, 204];
 /** The unseen disc round a dot that the pointer finds. */
 const HALO_RADIUS = 12;
 /** The ring starts at the dot's edge and ends this far out. */
 const RING_RADIUS_FULL = 21;
 /** With reduced motion: one ring, standing still, this far out. */
-const RING_RADIUS_STILL = 10;
+const RING_RADIUS_STILL = 11.5;
 const RING_OPACITY_AT_MOST = 0.85;
 const RING_OPACITY_STILL = 0.55;
-const CHOSEN_RADIUS = 8.5;
+const CHOSEN_RADIUS = 10.5;
 const HOVER_RING_PIXELS = 12;
 /** The circles are gathered into spots again when the zoom has changed by this much. */
 const ZOOM_STEP = 0.05;
@@ -100,32 +105,10 @@ const SINK_FILL: [number, number, number, number] = [...SINKING, 255];
 const SINK_RING_ON_LIGHT: [number, number, number, number] = [SINKING[0] * 0.75, SINKING[1] * 0.75, SINKING[2] * 0.75, 255];
 const WHITE: [number, number, number, number] = [255, 255, 255, 255];
 
-/**
- * The sign of a ship in distress, the same shape as #i-sinking in index.html
- * (a 24-unit box): a hull heeled over, its mast, and the wave line it sinks
- * into. Painted white into a small picture that deck.gl draws on the disc.
- */
-const SINKING_HULL = "M6.1 8.7L19.3 13.5L16 16.6L6.6 13.2z";
-const SINKING_MAST = "M12.7 11.1L14.7 5.5";
-const SINKING_WAVE = "M2.5 18.6q2.4-1.7 4.8 0t4.8 0t4.8 0t4.8 0";
-const GLYPH_CELL = 64;
-const GLYPH_MAPPING = { sinking: { x: 0, y: 0, width: GLYPH_CELL, height: GLYPH_CELL, mask: true } };
-
-function drawSinkingGlyph(): string {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = GLYPH_CELL;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("no 2D canvas to draw the sinking glyph on");
-  context.scale(GLYPH_CELL / 24, GLYPH_CELL / 24);
-  context.fillStyle = context.strokeStyle = "#fff";
-  context.lineJoin = context.lineCap = "round";
-  context.fill(new Path2D(SINKING_HULL));
-  context.lineWidth = 1.9;
-  context.stroke(new Path2D(SINKING_MAST));
-  context.lineWidth = 2;
-  context.stroke(new Path2D(SINKING_WAVE));
-  return canvas.toDataURL();
-}
+// The glyphs, the sinking marker's ship in distress among them, come from
+// one atlas painted once (src/newsglyphs.ts, "News symbols").
+const glyphOf = (spot: NewsSpot): NewsSymbol => spot.symbol;
+const glyphInk = (spot: NewsSpot): Rgba => (spot.read ? GLYPH_INK_READ : GLYPH_INK);
 
 const sinkPosition = (spot: SinkSpot): [number, number] => [spot.lon, spot.lat];
 
@@ -199,7 +182,6 @@ export class News implements Underlay {
   private sinkZoom = NaN;
   private sinkScale = NaN;
   private sinkKeyNow = "";
-  private glyph: string | null = null;
 
   /** `fleet` says whether the map is keeping something in its middle right now, and lets go of it. */
   constructor(private readonly map: MapLibreMap, private readonly fleet: NewsFleet) {
@@ -318,14 +300,17 @@ export class News implements Underlay {
         getLineColor: RIM_COLOUR,
         pickable: true,
       }),
-      new ScatterplotLayer<NewsSpot>({
-        id: "news-centres",
+      // What happened, on the dot: drawn from the atlas, handed to the graphics card when the circles change.
+      new IconLayer<NewsSpot>({
+        id: "news-glyphs",
         data: this.drawn,
+        iconAtlas: glyphAtlas(),
+        iconMapping: ATLAS_MAPPING,
+        getIcon: glyphOf,
+        sizeUnits: "pixels",
+        getSize: GLYPH_SIZE * scale,
         getPosition: position,
-        radiusUnits: "pixels",
-        getRadius: CENTRE_RADIUS * scale,
-        getFillColor: CENTRE_COLOUR,
-        stroked: false,
+        getColor: glyphInk,
       }),
     ];
     return layers;
@@ -334,7 +319,6 @@ export class News implements Underlay {
   /** The sinking markers: above the circles, under the ships, planes and cameras. */
   private sinkLayers(zoom: number, scale: number, ink: Ink): Layer[] {
     this.gatherSinkings(zoom, scale);
-    this.glyph ??= drawSinkingGlyph();
     const still = this.calm.matches;
     const ping = still ? null : sinkPingAt(performance.now());
     const disc = SINK_DISC_RADIUS * scale;
@@ -381,8 +365,8 @@ export class News implements Underlay {
       new IconLayer<SinkSpot>({
         id: "news-sink-glyphs",
         data: this.sinkDrawn,
-        iconAtlas: this.glyph,
-        iconMapping: GLYPH_MAPPING,
+        iconAtlas: glyphAtlas(),
+        iconMapping: ATLAS_MAPPING,
         getIcon: () => "sinking",
         sizeUnits: "pixels",
         getSize: SINK_GLYPH_SIZE * scale,
@@ -470,6 +454,8 @@ export class News implements Underlay {
       id: spot.id, x: pageX, y: pageY, title: spot.title, severity: spot.severity, kind: spot.kind,
       count: spot.ids.length, sinking: placement !== null,
       ...(placement !== null ? { place: SINK_PLACE_WORDS[placement] } : {}),
+      symbol: placement !== null ? "sinking" : (spot as NewsSpot).symbol,
+      storm: placement !== null ? null : (spot as NewsSpot).storm,
     });
   }
 
@@ -487,7 +473,10 @@ export class News implements Underlay {
   }
 
   /** The circles really drawn right now, with where each is on the page. */
-  spots(): { id: string; ids: string[]; lat: number; lon: number; severity: number; read: boolean; x: number; y: number }[] {
+  spots(): {
+    id: string; ids: string[]; lat: number; lon: number; severity: number; read: boolean; symbol: NewsSymbol;
+    storm: StormName | null; x: number; y: number;
+  }[] {
     if (!this.on) return [];
     this.chooseIfDue(this.map.getZoom(), mapScale());
     this.gather(this.map.getZoom(), mapScale());
@@ -496,9 +485,15 @@ export class News implements Underlay {
       const at = this.map.project([spot.lon, spot.lat]);
       return {
         id: spot.id, ids: spot.ids, lat: spot.lat, lon: spot.lon, severity: spot.severity, read: spot.read,
+        symbol: spot.symbol, storm: spot.storm,
         x: corner.left + window.scrollX + at.x, y: corner.top + window.scrollY + at.y,
       };
     });
+  }
+
+  /** How often the glyphs' atlas has been painted in this page: once ("News symbols"). */
+  atlasDraws(): number {
+    return glyphAtlasDraws();
   }
 
   /** How many rings are being animated: none with reduced motion, and none round a read circle. */

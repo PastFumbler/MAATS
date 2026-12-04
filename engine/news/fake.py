@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 from .base import NewsSource
 from .model import NewsItem
 from .store import NewsStore
+from .symbols import SYMBOLS
 
 MINUTE, HOUR, DAY = 60.0, 3600.0, 86400.0
 PRESS_HOSTS = ("news.example.com", "freight.example.org", "aircargo.example.net")
@@ -103,6 +104,17 @@ CROWD_MOST = 200
 CROWD_PREFIX = "n:fake-press:0000000c"   # then four hex digits of the crowd number
 CROWD_SEVERITIES = (1, 2, 1, 3, 1, 2)
 CROWD_TAGS = ("strike", "closure", "security", "weather", "accident")
+# ... and their symbols in turn ("News symbols"), whatever the tags say: every
+# symbol a circle can carry (the sinking marker's is its own). Each round of
+# the set starts one later, so that over six rounds (108 pins) every symbol
+# comes in every severity's colour (crowd_symbol).
+CROWD_SYMBOLS = tuple(symbol for symbol in SYMBOLS if symbol != "sinking")
+
+
+def crowd_symbol(number: int) -> str:
+    """The symbol of crowd pin `number` (from 1): the set in turn, each round one on."""
+    index = number - 1
+    return CROWD_SYMBOLS[(index + index // len(CROWD_SYMBOLS)) % len(CROWD_SYMBOLS)]
 
 # (id ending, name, ships a day, share of a year ago or None for "about the same", severity, lat, lon, a year ago)
 CHOKEPOINTS = (
@@ -226,7 +238,8 @@ class FakeNews(NewsStore):
                 title=f"Test crowd {number}: made-up disruption number {number}", published=now - number * MINUTE,
                 tags=tags, severity=CROWD_SEVERITIES[(number - 1) % len(CROWD_SEVERITIES)], lat=lat, lon=lon,
                 place=f"Test place {number}", located="headline", link=link, credit="Example Shipping Daily",
-                credit_link="https://news.example.com/", leaves=now + 7 * DAY)
+                credit_link="https://news.example.com/", leaves=now + 7 * DAY,
+                symbol=crowd_symbol(number))
             item.arrival, item.seen = "fill", now
             self._items[item.id] = item
             ids.append(item.id)

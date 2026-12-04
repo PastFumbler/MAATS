@@ -127,4 +127,4 @@ class Nhc(NewsSource):
             title=title, published=min(published, now), tags=["weather"], severity=severity,
             lat=lat, lon=lon, place=None, located="source", link=page or self.link,
             text="\n".join(lines), credit=CREDIT, credit_link=self.link,
-            leaves=now + STORM_DAYS * 86400.0)
+            leaves=now + STORM_DAYS * 86400.0, symbol="storm")

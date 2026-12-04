@@ -33,6 +33,8 @@
     <symbol id="i-news" viewBox="0 0 24 24"><path d="M4.5 5h12v14h-10a2 2 0 0 1-2-2zM16.5 9.5h3V17a2 2 0 0 1-2 2h-1M7.5 9h6M7.5 12.5h6M7.5 16h3.5"/></symbol>
     <!-- The same sign as a news circle on the map: a dot with its ring. -->
     <symbol id="i-ping" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="8.5"/></symbol>
+    <!-- A key to the map: three signs, each with its line of words ("Symbols" in the News tab). -->
+    <symbol id="i-legend" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="5.5" cy="6.5" r="2.2"/><circle cx="5.5" cy="12" r="2.2"/><circle cx="5.5" cy="17.5" r="2.2"/></g><path d="M10.5 6.5h9M10.5 12h9M10.5 17.5h6"/></symbol>
     <!-- A map pin with its middle: "Show on map" for a news item. -->
     <symbol id="i-locate" viewBox="0 0 24 24"><path d="M12 21.5s-6.6-6.3-6.6-11.2a6.6 6.6 0 0 1 13.2 0c0 4.9-6.6 11.2-6.6 11.2z"/><circle cx="12" cy="10.3" r="2.3"/></symbol>
     <!-- A sight: "Center on <name>" brings what is tracked back to the middle of the map. -->
@@ -414,7 +416,14 @@
             <svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>
             <span>Alerts</span>
           </button>
+          <!-- The legend of the symbols on the pins ("News symbols"); its icon is a key, no symbol's own. -->
+          <button type="button" id="newspanel-symbols-open" aria-expanded="false" aria-controls="newspanel-symbols"
+                  data-tip="What the symbols and colours on the map mean">
+            <svg class="icon" aria-hidden="true"><use href="#i-legend"/></svg>
+            <span>Symbols</span>
+          </button>
           <div id="newspanel-filters" role="group" aria-label="Topics shown in the list and on the map" hidden></div>
+          <div id="newspanel-symbols" role="group" aria-label="What the symbols on the map mean" hidden></div>
         </div>
         <p id="newspanel-empty" role="status">Fetching the news</p>
         <ul id="newspanel-list" aria-label="News, newest first"></ul>

@@ -256,6 +256,21 @@ export type NewsTag = typeof NEWS_TAGS[number];
 export const NEWS_PLACEMENTS = ["source", "ship", "headline", "area", "list"] as const;
 export type NewsPlacement = typeof NEWS_PLACEMENTS[number];
 
+/**
+ * What happened: the symbol an item carries on the map, in the legend's order
+ * (docs/ARCHITECTURE.md, "News symbols: what happened, on every pin"). The
+ * engine has the same list in engine/news/symbols.py; the glyphs are drawn in
+ * src/newsglyphs.ts.
+ */
+export const NEWS_SYMBOLS = ["earthquake", "tsunami", "storm", "flood", "wildfire", "volcano", "weather",
+  "strike", "closure", "collision", "sinking", "security", "piracy",
+  "port", "chokepoint", "oil", "trade", "air", "other"] as const;
+export type NewsSymbol = typeof NEWS_SYMBOLS[number];
+
+/** What a tropical storm is called in its sea; null: "Tropical storm". */
+export const STORM_NAMES = ["hurricane", "typhoon", "cyclone"] as const;
+export type StormName = typeof STORM_NAMES[number];
+
 /** One line of GET /api/news: an item without its text and credit. */
 export interface NewsRow {
   /** `n:<source id>:<12 hex digits>`. */
@@ -287,6 +302,10 @@ export interface NewsRow {
   ship_id: string | null; ship_name: string | null; ship_ts: number | null;
   /** The user has read it: its item view was opened and closed ("News on the map"). False when the engine does not say. */
   read: boolean;
+  /** What happened ("News symbols"); from the tags when the engine does not say. */
+  symbol: NewsSymbol;
+  /** Only with symbol "storm": its name in its sea, or null for "Tropical storm". */
+  storm_name: StormName | null;
 }
 
 /** Answer of GET /api/news/<id>. `text` is always null for a press story. */
@@ -297,10 +316,12 @@ export interface NewsItem extends NewsRow {
 /**
  * One circle on the map. `tags` and `read` ("News on the map") are always
  * there once cleanPins has checked a pin; an older engine leaves them out.
- * Empty `tags`: not known, and the pin passes every topic.
+ * Empty `tags`: not known, and the pin passes every topic. `symbol` and
+ * `storm` ("News symbols") are always there once checked: from the tags when
+ * the engine did not say.
  */
 export type NewsPin = [id: string, lat: number, lon: number, severity: 1 | 2 | 3, kind: NewsKind, title: string,
-  tags?: NewsTag[], read?: boolean];
+  tags?: NewsTag[], read?: boolean, symbol?: NewsSymbol, storm?: StormName | null];
 
 /** The daily Brent price. `link` may be null only for the engine's made-up price. */
 export interface Oil { brent: number; previous: number | null; date: string; credit: string; link: string | null; }

@@ -2564,6 +2564,195 @@ scratch data folder (7 s to ready): News on, a crowd of 100, "Show on map"
 for the made-up earthquake east of Honshu, opened and closed: read; no
 page error.
 
+## News symbols (4 December 2026)
+
+What the owner asked: "Make a set of news pings for main categories:
+tsunami, earthquake, typhoon, cyclone, strike, closures, collisions, etc."
+Every news circle now carries a small dark symbol for what happened; its
+colour still says how serious. The rules are in ARCHITECTURE, "News
+symbols: what happened, on every pin".
+
+**Decided while building (on the owner's "go with your recommendations"):**
+
+- **Nineteen symbols, one more than the list**: "Weather" (a cloud) for
+  fog, gales, ice, heat and low water, which would otherwise have borrowed
+  another sign. One symbol per item: the first rule that fits (a sinking;
+  what an official source says; a hazard named in the headline; piracy;
+  then the topics). So a typhoon that closes ports shows the storm, a
+  strike that shuts a terminal shows the strike.
+- **The dot grew from 12 to 16 pixels** to make room for a 12 pixel glyph,
+  drawn in the dark of the old dark middle. The rings, the spacing, the
+  12 pixel sharing of circles and the zoom budget are as before.
+- **A storm by its sea, decided by the position** when the source gave it
+  (GDACS says "tropical cyclone" everywhere); a press headline's own word
+  comes first, because its position is a port it names (changed after the
+  review, below). A storm the headline calls a tropical storm or a
+  depression stays "Tropical storm" (it is not yet a hurricane or a
+  typhoon).
+- **The topics take the symbols' traps too.** "Tsunami of orders", "flood
+  of imports", "storm of criticism", "earthquake drill", "political
+  earthquake", "volcanic growth", "fire sale", "fires its chief", "software
+  piracy" and "hijack the debate" used to give `weather`, `accident` or
+  `security`, and could make a circle; now they do not. "Bomb cyclone" was
+  tagged `security` by the old word "bomb"; it is weather now. And a
+  headline in which a hazard is found is `weather` too ("Etna erupts").
+- **The list's signs show the symbol as well**, the same sign as on the
+  map (a disc in the severity's colour, the glyph, the ring); a sinking row
+  keeps its own.
+
+**What was measured** (headless Edge, the made-up news and a made-up crowd
+in which every symbol takes its turn, `tests/window/newsicons.test.mjs`):
+
+- **Each glyph on the map**, 12 pixels on its 16 pixel dot: between 10
+  (the anchor) and 47 (the shield, the picket sign) dark pixels, and every
+  two glyphs at least 12 pixels apart (the closest pair: the storm sign and
+  the burst). Earlier drawings of the burst and the flame were too close to
+  the drop of oil (6 and 9 pixels apart) and were redrawn.
+- **Contrast of the glyph on its dot**, measured on the screenshots (the
+  darker half of the glyph's pixels against the dot): yellow 10.0 to 11.3,
+  orange 7.9, red 4.9 to 1, the same on all four map styles (the dot is the
+  same whatever the map); worked out from the colours themselves: 13.8, 7.9
+  and 5.5 to 1. Per glyph on the map, the lowest are the thin-lined ones on
+  red and orange: trade 4.8, flood 5.0, collision 5.4 to 1.
+- **Contrast of the dot (or its dark rim) against the map round it**:
+  Operations 13.6, 7.8 and 5.8 (yellow, orange, red); Dark 11.8, 6.8, 3.7;
+  Light 10.0, 10.0, 9.0; Neon 8.0, 8.0, 3.5. The weakest is a red dot on the
+  Neon and Dark maps, where its dark rim is what shows it.
+- **Frames** with 3,000 fake ships, 1,500 planes and a crowd of 200 pins
+  at 1366 by 768: world view median 10.0 ms with the news and its glyphs
+  and 10.0 ms without; zoom 4 over Europe the same; 99th percentile 10.7 to
+  11.2 ms either way. The atlas of glyphs is painted once per page, however
+  often the news is switched off and on.
+
+**Limits:**
+
+- **Word rules, not understanding.** A headline will now and then get the
+  wrong symbol, as it gets the wrong topic. The tests hold 30 made-up hazard
+  headlines and 39 traps, 6 piracy headlines and 7 traps; all pass. A known
+  oddity left as it is: "Fog delays pilot boarding at the port" is tagged
+  `security` by the old word "boarding", so it shows the shield.
+- **"Erupts" needs a volcano beside it**: "Etna erupts" and "Mount Testmore
+  erupts" are volcanoes, but an eruption named only by a volcano missing
+  from the short list of names ("Testpeak erupts") is not. GDACS's volcano
+  alerts are not affected: GDACS says what they are.
+- **Only English words are read.** "Taifun", "Tifón", "Huelga" or
+  "Tsunami-Warnung" are not recognised: a headline in another language
+  mostly gets "Other". The feeds are English.
+- **The place of a press headline is a place it names**, not always where
+  the story happens: "Hurricane Testa: Gulf ports shut, carriers reroute via
+  Rotterdam" is pinned at Rotterdam (an older limit of the places; the
+  storm's name now follows the headline's word, so it is at least called a
+  hurricane there).
+- **Plain "storm" as a figure of speech** ("a shipping storm brewing over
+  emissions rules") is still `weather` and shows the cloud; and "close"
+  (not "closes" or "closed") is not a closure word ("Hurricane-force winds
+  close Rotterdam port" is a port story). Older word-rule limits, left.
+- **History is left out roughly**: a year before the hazard word, or
+  "anniversary", "years after", "years since", "remembering", "memorial"
+  anywhere in the headline. A headline that names a current storm and an
+  old one, or uses one of those words for another reason, gets no hazard
+  symbol (it falls back to its topics).
+- **12 pixels is small.** The thin-lined glyphs (the seismograph, the
+  anchor, the trade arrow) read less well than the filled ones, most of all
+  on red. Hover or the legend say what each is. Measured since the review
+  on every colour (below): on red the anchor, the aeroplane and the
+  newspaper measure 4.4 to 1, just under the 4.5 asked of text (the red dot
+  itself allows at most 5.5 with the darkest ink) and well over the 3 asked
+  of a symbol; on yellow the burst's thin points show as 9 dark pixels
+  round a dark middle. Two shapes are like shapes known for other things:
+  the storm sign like an S, the canal like a pause sign; the hover card
+  says which it is.
+- **Two circles 12 to 16 pixels apart now touch** (the dots are 16 pixels
+  across); the one drawn later, the more severe, lies on top.
+- **A circle shared by several items shows the symbol of the one a click
+  chooses** (the most severe, then the newest), not one per item.
+- **The alert banner keeps its plain ping sign**: the alerts of the `news`
+  message carry no symbol (ALERT did not change). Opening the alert shows
+  the symbol in the item view.
+
+**After the review (4 December 2026).** A reviewer ran 80 made-up
+headlines and 27 sea positions through the rules and looked at every glyph
+on every colour. What was found and what was done (each with made-up test
+headlines in `tests/engine/test_news_symbols.py`):
+
+- **A false volcano from a capital "Mount"**: "TENSIONS MOUNT AS PROTESTS
+  ERUPT", "Tensions Mount As Protests Erupt" (headlines with every word
+  capitalised), "Protests erupt at Mount Maunganui wharf" (a real port
+  town) and "Ash Wednesday sailings cancelled as row erupts" were
+  volcanoes, and so `weather` too. Fixed: "Mount" counts only as "Mount
+  Testa erupts" (the name right after Mount, erupts right after the name),
+  never with a short word such as "As" or "Over" after Mount, never for
+  Maunganui; and "ash" only as an ash cloud, plume, column or fall.
+- **"Typhoon-hit", "quake-damaged", "flood-hit"** had no hazard (a word
+  joined by a hyphen was another word); "Flood-hit Rhine barges stranded"
+  was even on the map with the burst. Fixed: a hazard joined to -hit,
+  -struck, -stricken, -battered, -ravaged, -damaged, -affected, -lashed,
+  -triggered, -induced, -related, -warning or -alert is read as two words,
+  by the symbols and the topics; "hurricane-force", "quake-proof" and
+  "flood-resistant" stay traps.
+- **A typhoon pinned at a far port was called a hurricane** ("Typhoon in
+  Taiwan delays cargo to Rotterdam"). Fixed: the sea decides only for a
+  position the source gave; a press headline's own word comes first.
+- **"Armed robbers" and "sea robbers" never gave the piracy sign**: the
+  topics had no such security word. Fixed: a piracy word is `security` too.
+- **"Market flooded by cheap steel" was a flood.** Fixed: "flooded by"
+  cheap goods, imports, steel and the like is a trap (it stays a trade
+  story).
+- **The storm's name at the edges**: the Mediterranean, the Black Sea and
+  the Caspian were "hurricane" (now "Tropical storm"); 180 W and 180 E gave
+  two names (now one); "Tropical Storm Testa: hurricane watch issued" was a
+  hurricane (now it stays a tropical storm).
+- **Stories of the past still got the cloud**: "Ten years after the
+  tsunami, ..." and "2011 earthquake lessons ..." were `weather` by the
+  topics. Fixed: the topics leave such a hazard out too. "Rates cool as
+  typhoon season ends" was a storm; a season is now weather but no storm.
+  "Engine room flooding forces crew to abandon bulker" was "Other"; water
+  on board is now an accident.
+- **The Symbols button wore the storm sign**, which beside the word looked
+  like a dollar sign. It now has its own small key icon (three dots and
+  lines). The storm and canal glyphs themselves are left as they are.
+- **The test crowd tied each symbol to one colour.** Each round of the
+  crowd now starts one symbol later, so a crowd of 108 shows every symbol on
+  yellow, orange and red, and a new window test (b2) measures all 54. On
+  yellow, orange and red (contrast of glyph to dot): the weakest are the
+  anchor, the aeroplane and the newspaper on red, 4.4 to 1; on yellow
+  everything is 8.8 to 13.8, on orange 5.9 to 7.9. A broader burst was
+  tried (so that its points show better on yellow) and dropped: on the map
+  it was only 6 pixels from the drop of oil.
+- **The README said the topics were unchanged**: it now says the 12 tick
+  boxes are, and that a few headlines get a better topic.
+- **Other languages**: noted above (only English words are read).
+
+**Changed in other tests, on purpose:** `news.test.mjs` e, f and g (the
+card and the item view now name the symbol first, "Canal or strait. Ship
+traffic count, warning", "Strike. Press headline, notice", "Typhoon.
+Official alert, severe"); the engine's tests that compare a whole row or
+pin (`test_news_api.py`, `test_news_read.py`, `test_news_sources.py`);
+`newslogic.test.ts` (a pin's places 6 and 7).
+
+**Checked:** `tests/engine/test_news_symbols.py` (122 tests),
+`src/newsglyphs.test.ts` (7), `tests/window/newsicons.test.mjs` (10), and
+every other test. Live in headless Edge at 1920 by 1080 against the fake
+engine with a scratch data folder and a crowd of 54: the four map styles,
+the typhoon's card, the legend; no request left the PC, no page error, no
+breach of the page's policy, the atlas painted once. The real window,
+opened once from the build copy with a scratch data folder (3.4 s to
+ready): News on, a crowd of 36, the card "Typhoon. Official alert, severe"
+over the made-up cyclone in the South China Sea, the legend with 19
+symbols; no page error and no breach of the page's policy; closed after
+14 s.
+
+**Checked again after the review fixes:** the engine's tests (1,712, of
+which `test_news_symbols.py` 165), the window's type check, unit tests
+(273) and build, and the window tests (227: 225 passed on the full run;
+two of `charts.test.mjs`, a frame-time measure and the test right after
+it, failed under load and passed when that file was run alone, 16 of 16).
+Live in headless Edge at 1920 by 1080 (scratch data folder, crowd of 54):
+the typhoon's card, the Symbols button with its key icon, the legend of 19;
+no request left the PC, no page error, the atlas painted once. The real
+window from the build copy (scratch data folder, 3.3 s to ready): the same
+card, icon and legend; no page error; closed after 16.5 s.
+
 ## Cameras close together (3 December 2026)
 
 What the owner asked: where cameras stand so close that one of them cannot

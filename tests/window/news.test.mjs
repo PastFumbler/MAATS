@@ -107,7 +107,7 @@ function fakeItems(start) {
     alert(A(1), "Red alert: tropical cyclone TESTONE in the South China Sea", 20 * MIN, ["weather"], 3, 18.5, 116.0,
       "South China Sea", "alerts.example.org",
       "This is made-up test data.\n\nTropical cyclone TESTONE is moving west across the South China Sea.\n\n"
-      + "Ships in the area are advised to keep clear."),
+      + "Ships in the area are advised to keep clear.", { symbol: "storm", storm_name: "typhoon" }),
     alert(A(2), "Earthquake of magnitude 6.4 east of Honshu", 90 * MIN, ["weather"], 2, 38.3, 142.4, null, null,
       "This is made-up test data: an earthquake of magnitude 6.4, 60 km east of Honshu."),
     alert(A(3), "Navigation warning: drifting containers west of Gibraltar", 4 * HOUR, ["accident"], 1, 36.0, -6.5, null,
@@ -634,7 +634,8 @@ test("e: every disruption with a position is a circle on the map; hover names it
   await page.waitForSelector("#hover-card", { state: "visible" });
   assert.match(await attr("#hover-card", "class"), /is-news/);
   assert.equal(await text("#hover-card .card-name"), "Suez Canal: 31 ships a day last week, 45 % below the same week a year ago");
-  assert.equal(await text("#hover-card .card-kind"), "Ship traffic count, warning");
+  // ("News symbols": what happened comes first.)
+  assert.equal(await text("#hover-card .card-kind"), "Canal or strait. Ship traffic count, warning");
   assert.equal(await text("#hover-card .card-foot"), "Click to read");
   const cursor = await page.evaluate(() => window.__maats.map.getCanvas().style.cursor);
   assert.equal(cursor, "pointer");
@@ -702,7 +703,7 @@ test("f: a press item shows the headline, the publisher, the age and one button;
   assert.match(await credit.getAttribute("rel"), /noopener/);
   // Everything written in the item view is one of: kind, headline, publisher, age, topics, place, button, note, credit.
   const all = await text("#newsitem-body");
-  const rest = ["Press headline, notice", "Dock workers walk out at the Port of Rotterdam", "Example Shipping Daily",
+  const rest = ["Strike. Press headline, notice", "Dock workers walk out at the Port of Rotterdam", "Example Shipping Daily",
     "Strike", "Port", "Place named in the headline: Port of Rotterdam", "Show on map", "Open at news.example.com",
     "The article opens in your browser. Planitir - MAATS shows only the headline.", "Example Shipping Daily"]
     .reduce((left, part) => left.replace(part, ""), all).replace(/\d+ min|\d+\.\d+° [NSEW],?/g, "").trim();
@@ -751,7 +752,7 @@ test("f: a press item shows the headline, the publisher, the age and one button;
 test("g: an official alert is shown in full, with its credit; one without a page has no button", async () => {
   await choose(A(1));
   assert.equal(await attr("#newspanel-item", "data-kind"), "alert");
-  assert.equal(await text("#newsitem-kind"), "Official alert, severe");
+  assert.equal(await text("#newsitem-kind"), "Typhoon. Official alert, severe");
   assert.equal(await text("#newsitem-title"), "Red alert: tropical cyclone TESTONE in the South China Sea");
   assert.match(await text("#newsitem-place"), /^Position given by Test alerts: South China Sea/);
   const words = await page.textContent("#newsitem-text");

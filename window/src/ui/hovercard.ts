@@ -3,8 +3,9 @@
 import { bus, type Events } from "../bus";
 import { KIND_WORDS, MODE_WORDS, sourceOfCamera } from "../camlogic";
 import { NEWS_KIND_WORDS, SEVERITY_WORDS } from "../newslogic";
+import { pinSignSvg, symbolPrefix } from "../newsglyphs";
 import { engineNow } from "../clock";
-import { I, KIND_PLANE, type Item, type Race } from "../protocol";
+import { I, KIND_PLANE, type Item, type NewsSymbol, type Race } from "../protocol";
 import { tagOf, whenWords, whereWords } from "../raceslogic";
 import { ago, className, count, course, kindIcon, kindName, NO_VALUE, secondsSince, speed } from "./format";
 import { byId, el, fillPairs, icon } from "./kit";
@@ -39,14 +40,18 @@ export function initHoverCard(): void {
   const foot = el("p", "card-foot", "Click to track");
   card.append(head, table, foot);
 
+  /** `iconName`: one of index.html's icons, or "sign:<symbol>" for a news circle's own sign ("News symbols"). */
   function setIcon(iconName: string): void {
     // A headline needs its lines; everything else on the card is one line each.
-    const news = iconName === "ping" || iconName === "sinking";
+    const news = iconName.startsWith("sign:") || iconName === "sinking";
     card.classList.toggle("is-news", news);
     card.classList.toggle("is-sinking", iconName === "sinking");
-    if (!news) delete card.dataset.severity;
+    if (!news) {
+      delete card.dataset.severity;
+      delete card.dataset.symbol;
+    }
     if (iconName === shownIcon) return;
-    head.replaceChildren(icon(iconName), text);
+    head.replaceChildren(iconName.startsWith("sign:") ? pinSignSvg(iconName.slice(5) as NewsSymbol) : icon(iconName), text);
     shownIcon = iconName;
   }
 
@@ -112,13 +117,15 @@ export function initHoverCard(): void {
       if (!bus.latest("fleet:hover") && !bus.latest("camera:hover") && !bus.latest("race:hover")) card.hidden = true;
       return;
     }
-    setIcon(hover.sinking ? "sinking" : "ping");
+    setIcon(hover.sinking ? "sinking" : `sign:${hover.symbol}`);
     card.dataset.severity = String(hover.severity);
+    card.dataset.symbol = hover.symbol;
     name.textContent = hover.title;
-    // A sinking marker says so, and how its position was found.
+    // A sinking marker says so, and how its position was found. A circle names what happened first ("News symbols").
     kind.textContent = hover.sinking
       ? `Sinking ship${hover.place ? `. ${hover.place}` : ""}`
-      : `${NEWS_KIND_WORDS[hover.kind] ?? "News"}, ${(SEVERITY_WORDS[hover.severity] ?? "").toLowerCase()}`;
+      : `${symbolPrefix(hover.symbol, hover.storm)}${NEWS_KIND_WORDS[hover.kind] ?? "News"}, `
+        + (SEVERITY_WORDS[hover.severity] ?? "").toLowerCase();
     fillPairs(table, []);
     foot.textContent = hover.count > 1 ? `and ${hover.count - 1} more here. Click to read` : "Click to read";
     card.hidden = false;

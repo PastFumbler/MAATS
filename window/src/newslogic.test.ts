@@ -546,8 +546,10 @@ test("pins carry their tags and whether they are read; an older engine's pins pa
     [id(1), 10, 20, 2, "press", "Dock strike at a made-up port", ["port", "strike", "wars"], true],
     [id(2), 11, 21, 1, "alert", "Made-up notice"],
   ]);
-  assert.deepEqual(full!.slice(6), [["strike", "port"], true]);
-  assert.deepEqual(old!.slice(6), [[], false]);
+  assert.deepEqual(full!.slice(6, 8), [["strike", "port"], true]);
+  assert.deepEqual(old!.slice(6, 8), [[], false]);
+  // ("News symbols": with no symbol sent, the tags give it; newsglyphs.test.ts says more.)
+  assert.deepEqual([full!.slice(8), old!.slice(8)], [["strike", null], ["other", null]]);
   const [sink] = cleanSinkings([[id(3), 1, 2, 2, "press", "Made-up sinking", "headline", null, ["sinking", "accident"], true]]);
   assert.deepEqual(sink!.slice(8), [["sinking", "accident"], true]);
   assert.equal(cleanRow(row({ read: true }))!.read, true);

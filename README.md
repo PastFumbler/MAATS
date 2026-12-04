@@ -586,6 +586,29 @@ items share the spot the item lists the others under "Also at this spot on
 the map". A small "News"
 button at the edge of the map brings the panel back after you close it.
 
+**Symbols: what happened.** Every circle carries a small dark symbol for
+WHAT happened; its colour still says HOW SERIOUS it is. The set: earthquake,
+tsunami, tropical storm, flood, wildfire, volcano, weather (fog, gales, ice,
+heat), strike, closure, collision or accident, sinking ship, conflict and
+security, piracy, port, canal or strait, oil and fuel, rates and trade, air
+cargo, and other. A tropical storm is called by the name of its sea:
+hurricane in the Atlantic and the north-east Pacific, typhoon in the
+north-west Pacific, cyclone in the Indian Ocean and the South Pacific (a
+storm its own service calls a tropical storm or depression stays "Tropical
+storm"). The hover card and the opened item say it first ("Typhoon.
+Official alert, severe"), the list shows the same sign as the map, and the
+**Symbols** button in the News panel opens a legend of them all. The
+symbol is worked out from the headline's words, with the same care as the
+topics: "tsunami of orders", "flood of imports", "storm of criticism",
+"earthquake drill", "political earthquake", "fire sale" and "software
+piracy" are not hazards, and the tests make sure of it. The 12 topic tick
+boxes are unchanged and the symbol is extra information, not a filter;
+a few headlines now get a better topic than before (`docs/KNOWN-ISSUES.md`,
+"News symbols", says which). Only English words are read: a headline in
+another language mostly gets the symbol "Other".
+The symbols were drawn for Planitir - MAATS (no icon library); they cost
+no frames.
+
 **What shows at which zoom.** Zoomed out, only the most breaking news is
 on the map: at most 10 circles over the whole world, the most severe first
 and then the newest, and never two so close that their rings touch. Each
@@ -673,6 +696,8 @@ The honest limits:
   topic and are filed under "Other". Some tags will simply be wrong; the
   lists were corrected once after a reviewer read a whole day's headlines
   tag by tag (`docs/KNOWN-ISSUES.md` says what was found and what is left).
+  The symbols are word rules too: a headline will now and then get the
+  wrong one.
 - **Two sources start switched off because of their robots files.** The
   EIA's asks robots to stay out of `/rss`, where its article feed lives;
   GDACS's (the disaster alerts) asks for visits only between 04:00 and

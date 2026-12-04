@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from .sinking import is_sinking
+from .symbols import storm_name_of, symbol_of
 
 # The fixed tags, in the fixed order: (id on the wire, label the window shows).
 TAGS = (
@@ -161,6 +162,10 @@ class NewsItem:
     # of the name named is pinned only if it is near it (store._ship_named).
     spot_lat: float | None = None
     spot_lon: float | None = None
+    # What happened ("News symbols"): one of symbols.SYMBOLS. A source may
+    # give it (GDACS by its event type); otherwise the headline's words and
+    # the tags decide, when the item is made.
+    symbol: str | None = None
 
     def __post_init__(self):
         self.title = clean_line(self.title, TITLE_MAX)
@@ -195,10 +200,22 @@ class NewsItem:
             self.spot = self.place
         if self.spot_lat is None and self.located == "headline":
             self.spot_lat, self.spot_lon = self.lat, self.lon
+        self.symbol = symbol_of(self.title, self.tags, self.symbol)
 
     @property
     def sinking(self) -> bool:
         return "sinking" in self.tags
+
+    @property
+    def storm_name(self) -> str | None:
+        """A tropical storm's name in its sea ("hurricane", "typhoon",
+        "cyclone"), or None ("Tropical storm", and for every other symbol).
+        The position is the storm's own only when the source gave it; a
+        headline's place is a port it names, maybe far away, so there the
+        headline's own word comes first."""
+        if self.symbol != "storm":
+            return None
+        return storm_name_of(self.title, self.lat, self.lon, word_first=self.located != "source")
 
     @property
     def ping(self) -> bool:
@@ -235,6 +252,7 @@ class NewsItem:
             "ping": self.ping, "link_site": self.link_site,
             "sinking": self.sinking, "placement": self.placement, "ship_id": self.ship_id,
             "ship_name": self.ship_name, "ship_ts": self.ship_ts, "read": bool(read),
+            "symbol": self.symbol, "storm_name": self.storm_name,
         }
 
     def full(self, read: bool = False) -> dict:
@@ -242,9 +260,9 @@ class NewsItem:
                 "credit_link": self.credit_link}
 
     def pin(self, read: bool = False) -> list:
-        """One PIN: [id, lat, lon, severity, kind, title, tags, read]."""
+        """One PIN: [id, lat, lon, severity, kind, title, tags, read, symbol, storm_name]."""
         return [self.id, self.lat, self.lon, self.severity, self.kind,
-                _cut(self.title, PIN_TITLE_MAX), list(self.tags), bool(read)]
+                _cut(self.title, PIN_TITLE_MAX), list(self.tags), bool(read), self.symbol, self.storm_name]
 
     def sink(self, read: bool = False) -> list:
         """One SINK of the "news" message: a sinking-ship marker,

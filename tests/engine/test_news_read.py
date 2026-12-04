@@ -147,8 +147,8 @@ async def test_rows_pins_and_sinking_markers_carry_tags_and_read(start):
     await client.post("/api/layers", json={"news": True})
     message = await next_message(ws, "news")
     pins = {pin[0]: pin for pin in message["pins"]}
-    assert pins[P1][6:] == [["strike", "port"], False]
-    assert pins[B1][6:] == [["weather"], False]
+    assert pins[P1][6:8] == [["strike", "port"], False]
+    assert pins[B1][6:8] == [["weather"], False]
     sinks = {sink[0]: sink for sink in message["sinkings"]}
     assert sinks[D5][8:] == [["sinking", "accident"], False]
     listing = await (await client.get("/api/news")).json()

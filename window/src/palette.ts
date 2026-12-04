@@ -76,6 +76,12 @@ export const NEWS_NOTICE: Rgb = [255, 221, 87];
 export const NEWS_WARNING: Rgb = [255, 140, 46];
 export const NEWS_SEVERE: Rgb = [255, 72, 72];
 export const NEWS_COLOURS: readonly Rgb[] = [NEWS_NOTICE, NEWS_NOTICE, NEWS_WARNING, NEWS_SEVERE];
+/**
+ * The glyph on a news circle ("News symbols"): the dark of the old dark
+ * middle, on the severity's colour. At least 4.5 to 1 against all three
+ * (newsglyphs.test.ts works it out); the same as --news-glyph-ink in styles.css.
+ */
+export const NEWS_GLYPH_INK: Rgb = [16, 20, 28];
 /** The rim round the news circle whose item is open in the panel. */
 export const NEWS_CHOSEN_RIM: Rgba = [255, 255, 255, 255];
 

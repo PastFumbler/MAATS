@@ -5,9 +5,10 @@
 // writes. The engine cleans it; this file checks it once more on arrival, so
 // that the page can rely on the shapes and never on the sender.
 
-import { NEWS_PLACEMENTS, NEWS_TAGS } from "./protocol";
+import { NEWS_PLACEMENTS, NEWS_SYMBOLS, NEWS_TAGS, STORM_NAMES } from "./protocol";
 import type {
-  NewsAlert, NewsItem, NewsKind, NewsList, NewsPin, NewsPlacement, NewsRow, NewsSink, NewsTag, Oil, SourceStatus,
+  NewsAlert, NewsItem, NewsKind, NewsList, NewsPin, NewsPlacement, NewsRow, NewsSink, NewsSymbol, NewsTag, Oil,
+  SourceStatus, StormName,
 } from "./protocol";
 
 // ---------------------------------------------------------------- words
@@ -131,6 +132,31 @@ function positionOf(lat: unknown, lon: unknown): [number, number] | null {
   return a === null || o === null || Math.abs(a) > 90 || Math.abs(o) > 180 ? null : [a, o];
 }
 
+/**
+ * The symbol an item's topics give ("News symbols", the engine's step 5):
+ * for an item whose symbol did not come or is not of the set. A sinking
+ * first, as the engine does.
+ */
+const SYMBOL_BY_TAG: [NewsTag, NewsSymbol][] = [
+  ["sinking", "sinking"], ["security", "security"], ["accident", "collision"], ["strike", "strike"],
+  ["closure", "closure"], ["weather", "weather"], ["chokepoint", "chokepoint"], ["port", "port"], ["oil", "oil"],
+  ["air", "air"], ["trade", "trade"],
+];
+export function symbolFromTags(tags: readonly NewsTag[]): NewsSymbol {
+  return SYMBOL_BY_TAG.find(([tag]) => tags.includes(tag))?.[1] ?? "other";
+}
+
+/** The symbol sent, checked: one of the set, else the one the tags give. An item tagged "sinking" is always that. */
+export function symbolOf(raw: unknown, tags: readonly NewsTag[]): NewsSymbol {
+  if (tags.includes("sinking")) return "sinking";
+  return (NEWS_SYMBOLS as readonly string[]).includes(raw as string) ? raw as NewsSymbol : symbolFromTags(tags);
+}
+
+/** A storm's name sent, checked: one of the three, and only for the symbol "storm"; else null. */
+export function stormOf(raw: unknown, symbol: NewsSymbol): StormName | null {
+  return symbol === "storm" && (STORM_NAMES as readonly string[]).includes(raw as string) ? raw as StormName : null;
+}
+
 /** One row as the page uses it, or null for something that is not a news row at all. */
 export function cleanRow(raw: unknown): NewsRow | null {
   if (typeof raw !== "object" || raw === null) return null;
@@ -146,6 +172,7 @@ export function cleanRow(raw: unknown): NewsRow | null {
   const placement = sinking && (NEWS_PLACEMENTS as readonly string[]).includes(row.placement as string)
     ? row.placement as NewsPlacement : null;
   const onShip = placement === "ship";
+  const symbol = symbolOf(row.symbol, tags.length ? tags : ["other"]);
   return {
     id: row.id, kind: row.kind as NewsKind, title,
     source: line(row.source, 120) || "Unnamed source", source_id: line(row.source_id, 80),
@@ -165,6 +192,7 @@ export function cleanRow(raw: unknown): NewsRow | null {
     ship_name: onShip ? line(row.ship_name, 120) || null : null,
     ship_ts: onShip ? numberOrNull(row.ship_ts) : null,
     read: row.read === true,
+    symbol, storm_name: stormOf(row.storm_name, symbol),
   };
 }
 
@@ -218,8 +246,11 @@ export function cleanPins(raw: unknown): NewsPin[] {
     const severity = severityOf(one[3]);
     if (!at || !KINDS.includes(one[4] as string)) continue;
     seen.add(one[0]);
+    const tags = tagsOf(one[6]);
+    // An older engine sends eight places: the symbol then comes from the tags.
+    const symbol = symbolOf(one[8], tags);
     pins.push([one[0], at[0], at[1], (severity || 1) as 1 | 2 | 3, one[4] as NewsKind,
-      line(one[5], PIN_TITLE_AT_MOST) || "News", tagsOf(one[6]), one[7] === true]);
+      line(one[5], PIN_TITLE_AT_MOST) || "News", tags, one[7] === true, symbol, stormOf(one[9], symbol)]);
   }
   return pins;
 }
@@ -391,6 +422,9 @@ export interface NewsSpot {
   title: string;
   /** Every item of the spot has been read: the circle stops pulsing ("News on the map"). */
   read: boolean;
+  /** What the chosen item is about, and a storm's name: the glyph on the circle ("News symbols"). */
+  symbol: NewsSymbol;
+  storm: StormName | null;
 }
 
 /** The map's own measure: the world is 512 pixels wide at zoom 0 and doubles with every level. */
@@ -428,7 +462,11 @@ export function spotsOfPins(pins: readonly NewsPin[], zoom: number, radius = SPO
       near.ids.push(pin[0]);
       near.read &&= read;
     } else {
-      spots.push({ id: pin[0], ids: [pin[0]], lat: pin[1], lon: pin[2], severity: pin[3], kind: pin[4], title: pin[5], read, x, y });
+      const symbol = pin[8] ?? symbolFromTags(pin[6] ?? []);
+      spots.push({
+        id: pin[0], ids: [pin[0]], lat: pin[1], lon: pin[2], severity: pin[3], kind: pin[4], title: pin[5], read,
+        symbol, storm: symbol === "storm" ? pin[9] ?? null : null, x, y,
+      });
     }
   }
   return spots.map(({ x: _x, y: _y, ...spot }) => spot);
@@ -436,7 +474,8 @@ export function spotsOfPins(pins: readonly NewsPin[], zoom: number, radius = SPO
 
 /** What says two lists of spots are the same circles (so that nothing need be drawn anew). */
 export function spotsKey(spots: readonly NewsSpot[]): string {
-  return spots.map((spot) => `${spot.ids.join("+")}@${spot.lat},${spot.lon}/${spot.severity}${spot.read ? "r" : ""}`).join("|");
+  return spots.map((spot) => `${spot.ids.join("+")}@${spot.lat},${spot.lon}/${spot.severity}${spot.read ? "r" : ""}`
+    + `:${spot.symbol}`).join("|");
 }
 
 // ---------------------------------------------------------------- what shows at which zoom ("News on the map")

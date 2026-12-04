@@ -21,6 +21,8 @@
   --news-3: #ff4848;
   /* A sinking ship: its own deep magenta, used for nothing else. The same as SINKING in src/palette.ts. */
   --sinking: #d62496;
+  /* The glyph of what happened on a news pin ("News symbols"): the same as NEWS_GLYPH_INK in src/palette.ts. */
+  --news-glyph-ink: #10141c;
   /* A race session scheduled now: the green of the flag that means racing. The same as GREEN in src/races.ts. */
   --racing: #2ed660;
 
@@ -1215,6 +1217,45 @@ kbd {
 .news-filter[aria-pressed="true"] .news-filter-count { color: var(--dim); }
 #newspanel-onmap .icon { width: 0.95rem; height: 0.95rem; }
 #newspanel-onmap[aria-pressed="true"] .icon { color: var(--accent); }
+
+/* ---------- the news symbols (src/newsglyphs.ts, "News symbols") ---------- */
+/* A pin's sign: the glyph in the dark ink on a disc of the element's colour, and its ring. */
+.news-sign-glyph { color: var(--news-glyph-ink); }
+.news-pin.news-sign { width: 1.4rem; height: 1.4rem; margin-top: -0.1rem; }
+.news-top-row .news-pin.news-sign, .news-mate .news-pin.news-sign { width: 1.25rem; height: 1.25rem; }
+#newsitem-kind .news-pin.news-sign { width: 1.4rem; height: 1.4rem; }
+#newsitem-kind .news-glyph { width: 1.15rem; height: 1.15rem; color: var(--dim); }
+#hover-card.is-news .card-head .news-sign { width: 1.9rem; height: 1.9rem; }
+/* The legend, folded away under "Symbols" like the topics. */
+#newspanel-symbols-open {
+  display: flex; align-items: center; gap: 0.3rem;
+  padding: 0.12rem 0.5rem; border: 1px solid var(--line-lit); border-radius: 2px;
+  background: var(--panel-raised); color: var(--dim); cursor: pointer; font-size: 0.85rem; white-space: nowrap;
+  transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+#newspanel-symbols-open:hover { background: var(--panel-hover); color: var(--text); }
+#newspanel-symbols-open[aria-expanded="true"] { border-color: var(--accent); color: var(--text); }
+#newspanel-symbols-open .icon { width: 0.95rem; height: 0.95rem; }
+#newspanel-symbols:not([hidden]) {
+  flex-basis: 100%; margin-top: 0.15rem; padding: 0.45rem 0.55rem 0.5rem;
+  border: 1px solid var(--line); border-radius: 2px; background: var(--panel-raised);
+  max-height: 46vh; overflow-y: auto; scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin;
+}
+.news-legend-colours { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.7rem; font-size: 0.84rem; color: var(--dim); }
+.news-legend-colour { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--text); }
+.news-legend-dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; border: 1px solid rgb(6 10 16 / 0.8); }
+.news-legend-colour[data-severity="1"] .news-legend-dot { background: var(--news-1); }
+.news-legend-colour[data-severity="2"] .news-legend-dot { background: var(--news-2); }
+.news-legend-colour[data-severity="3"] .news-legend-dot { background: var(--news-3); }
+.news-legend-list { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.2rem 0.6rem; margin-top: 0.45rem; }
+.news-legend-row { display: flex; align-items: center; gap: 0.45rem; min-width: 0; padding: 0.1rem 0; font-size: 0.86rem; }
+/* A neutral disc: the colour belongs to the seriousness, not to the symbol. The sinking one keeps its own. */
+.news-legend-sign { width: 1.55rem; height: 1.55rem; color: #c9d4e0; stroke: none; }
+.news-legend-row[data-symbol="sinking"] .news-legend-sign { color: var(--sinking); }
+.news-legend-row[data-symbol="sinking"] .news-sign-glyph { color: #fff; }
+.news-legend-words { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.news-legend-name { overflow-wrap: anywhere; }
+.news-legend-note { font-size: 0.76rem; color: var(--dim); overflow-wrap: anywhere; }
 #newspanel-empty { padding: 1.1rem 1rem; color: var(--dim); }
 
 #newspanel-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin; }

@@ -152,4 +152,4 @@ class Usgs(NewsSource):
             severity=severity_of(magnitude, properties.get("alert"), near is not None),
             lat=point[1], lon=point[0], place=where or None, located="source",
             link=self.usable(properties.get("url")), text="\n".join(lines), credit=CREDIT,
-            credit_link=self.link, leaves=published + ALERT_DAYS * 86400.0)
+            credit_link=self.link, leaves=published + ALERT_DAYS * 86400.0, symbol="earthquake")

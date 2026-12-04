@@ -42,6 +42,8 @@ URL = ("https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH"
        "?eventlist=TC;EQ;FL;VO&alertlevel=orange;red")
 LEVELS = {"orange": 2, "red": 3}
 KINDS = {"TC": "Tropical cyclone", "EQ": "Earthquake", "FL": "Flood", "VO": "Volcano"}
+# The symbol on the map ("News symbols"): a volcano alert's title may hold only the volcano's name.
+SYMBOLS = {"TC": "storm", "EQ": "earthquake", "FL": "flood", "VO": "volcano"}
 MAX_EVENTS = 60
 CREDIT = "GDACS. Produced automatically; not for decisions without confirmation."
 
@@ -140,7 +142,7 @@ class Gdacs(NewsSource):
             published=min(published, now), tags=["weather"], severity=severity,
             lat=point[1], lon=point[0], place=country or None, located="source",
             link=page, text="\n".join(line for line in lines if line), credit=CREDIT,
-            credit_link=self.link,
+            credit_link=self.link, symbol=SYMBOLS[kind],
             leaves=max(last, published) + (STORM_DAYS if kind == "TC" else ALERT_DAYS) * 86400.0)
 
 
