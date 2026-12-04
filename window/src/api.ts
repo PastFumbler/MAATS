@@ -89,6 +89,13 @@ export const api = {
    */
   openRace: (id: string) => call<void>("POST", "/api/open", { race: id }),
   /**
+   * The outline of a race's track, or why there is none (docs/ARCHITECTURE.md,
+   * "Races", "Track outlines"). The first time it may take a while (the engine
+   * downloads what it needs). Untrusted: check with cleanTrack. `signal` gives the question up.
+   */
+  getRaceTrack: (id: string, signal?: AbortSignal) =>
+    call<unknown>("GET", `/api/races/${encodeURIComponent(id)}/track`, undefined, signal),
+  /**
    * The past of one market figure, for its chart. The engine asks the source
    * at most once a day and only when a chart asks. Untrusted: check with
    * cleanHistory. A refusal throws an EngineSaid carrying the engine's own

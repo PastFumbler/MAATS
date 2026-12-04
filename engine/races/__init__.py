@@ -14,6 +14,7 @@ length. docs/ARCHITECTURE.md ("Races") is the contract.
     races.listing()              # GET /api/races
     races.message()              # the websocket message "races"
     races.stream_address(id)     # what POST /api/open {"race": id} opens, or None
+    await races.track(id)        # GET /api/races/<id>/track: the outline (engine/races/tracks.py)
     await races.stop()           # the layer was switched off
 
 No key, no sign-up. The engine never asks YouTube anything.
@@ -28,13 +29,14 @@ from .handlist import TypedCalendar
 from .sportstimes import SportsTimes
 from .store import OFF_MESSAGE, RacesStore, off_listing
 from .streams import read_channels
+from .tracks import TrackFinder
 
 log = logging.getLogger(__name__)
 
-LIVE_IDS = ("sportstimes", "races-typed", "youtube-races")
+LIVE_IDS = ("sportstimes", "races-typed", "youtube-races", "race-tracks")
 
 __all__ = ["LIVE_IDS", "OFF_MESSAGE", "SERIES", "STATES", "Event", "FakeRaces", "RaceSource", "RacesStore",
-           "Session", "SportsTimes", "TypedCalendar", "make_races", "off_listing"]
+           "Session", "SportsTimes", "TrackFinder", "TypedCalendar", "make_races", "off_listing"]
 
 
 def make_races(choice: str, news) -> RacesStore:
@@ -54,5 +56,6 @@ def make_races(choice: str, news) -> RacesStore:
             channels, problems, problem = {}, [], str(error)
             log.warning("the YouTube channels of the series could not be read: %s", error)
         return RacesStore([automatic, typed], channels=channels, channels_problem=problem,
-                          channels_left_out=len(problems), youtube_entry=True, fetcher=news.fetcher)
+                          channels_left_out=len(problems), youtube_entry=True, fetcher=news.fetcher,
+                          tracks=TrackFinder(data_home() / "races" / "tracks"))
     return RacesStore([], fetcher=news.fetcher)

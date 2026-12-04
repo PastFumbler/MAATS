@@ -15,6 +15,7 @@ import time
 from .base import DAY, Event, RaceSource, Session, utc_day
 from .store import RacesStore
 from .streams import read_channels
+from .tracks import answer
 
 CREDIT = "Test races (made-up data)"
 HOUR, MINUTE = 3600.0, 60.0
@@ -72,6 +73,66 @@ def made_up(started: float) -> list[Event]:
     ]
 
 
+def _loop(lat: float, lon: float, east_km: float, north_km: float, wiggle: float = 0.18,
+          points: int = 96) -> list[list[float]]:
+    """A made-up closed track round (lat, lon): a squashed ring with a few
+    bends, about 2 * pi * (east_km + north_km) / 2 long. Its first point is its "start"."""
+    line = []
+    for step in range(points):
+        turn = 2 * math.pi * step / points
+        bend = 1 + wiggle * math.sin(3 * turn) + 0.5 * wiggle * math.cos(5 * turn)
+        north = north_km * math.sin(turn) * bend
+        east = east_km * math.cos(turn) * bend
+        line.append([round(lon + east / (111.32 * math.cos(math.radians(lat))), 6),
+                     round(lat + north / 110.57, 6)])
+    line.append(list(line[0]))
+    return line
+
+
+def _shift(line: list[list[float]], east_km: float, north_km: float, lat: float) -> list[list[float]]:
+    return [[round(lon + east_km / (111.32 * math.cos(math.radians(lat))), 6), round(point_lat + north_km / 110.57, 6)]
+            for lon, point_lat in line]
+
+
+def _wrapped(line: list[list[float]]) -> list[list[float]]:
+    """Longitudes put back into -180..180, as the data would give them."""
+    return [[round(((lon + 180) % 360) - 180, 6), lat] for lon, lat in line]
+
+
+class FakeTracks:
+    """The made-up track shapes of --source fake (the table in
+    docs/ARCHITECTURE.md, "Track outlines"). Nobody is ever asked."""
+
+    def layer_on(self, fetcher) -> None:
+        return None
+
+    async def layer_off(self) -> None:
+        return None
+
+    def status(self, running: bool) -> None:
+        return None                         # the "Test races" entry covers the made-up shapes
+
+    async def track(self, race: dict, fetcher) -> dict:
+        own = race["id"].split(":")[2]
+        if race.get("kind") == "rally":
+            return answer(race["id"], "rally")
+        lat, lon = race["lat"], race["lon"]
+        if own in ("now-gp", "now-f2", "season-opener"):
+            line = _loop(lat, lon, 0.9, 0.5)
+            return answer(race["id"], "found", "test", "Testring Nord", line, (), line[0])
+        if own == "weekend-gt":
+            line = _loop(lat, lon, 0.8, 0.45, wiggle=0.25)
+            # A "pit lane" beside the start, and a short cut across the loop.
+            pit = _shift(line[:6], 0.0, -0.05, lat)
+            cut = [line[10], [round(lon, 6), round(lat, 6)], line[60]]
+            return answer(race["id"], "found", "test", None, line, (pit, cut), None)
+        if own == "dateline":
+            # Round 179.99 east, so that it crosses the 180 degree line (179.97 to -179.99).
+            line = _wrapped(_loop(lat, 179.99, 1.8, 0.8, wiggle=0.1))
+            return answer(race["id"], "found", "test", None, line, (), line[0])
+        return answer(race["id"], "none")
+
+
 class FakeRaceSource(RaceSource):
     """The status entry of the made-up races. It asks nobody, ever."""
 
@@ -99,5 +160,6 @@ class FakeRaces(RacesStore):
     def __init__(self, fetcher=None, started: float | None = None, clock=time.time):
         self.started = started if started is not None else clock()
         channels, _ = read_channels()
-        super().__init__([FakeRaceSource(self.started)], channels=channels, fetcher=fetcher, clock=clock)
+        super().__init__([FakeRaceSource(self.started)], channels=channels, fetcher=fetcher, clock=clock,
+                         tracks=FakeTracks())
         self.opened: list[str] = []         # the addresses the open route would have opened

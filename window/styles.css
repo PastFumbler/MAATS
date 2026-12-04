@@ -1052,6 +1052,13 @@ kbd {
   border-left: 3px solid var(--line-lit);
   background: var(--panel-raised);
 }
+/* Whether the track's outline is on the map (amber edge, like the line drawn), or why not. */
+.race-track {
+  margin: 0 0 0.9rem; padding: 0.45rem 0.7rem;
+  border-left: 3px solid var(--accent); background: var(--panel-raised);
+  font-size: 0.88rem; line-height: 1.45; color: var(--text); overflow-wrap: anywhere;
+}
+.race-track:not([data-state="found"]) { border-left-color: var(--line-lit); color: var(--dim); }
 #race-list { display: grid; gap: 1.1rem; }
 .race + .race { padding-top: 1.1rem; border-top: 1px solid var(--line); }
 .race-head { display: grid; gap: 0.2rem; }

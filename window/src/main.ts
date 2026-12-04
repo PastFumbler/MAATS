@@ -12,6 +12,8 @@ import { News } from "./news";
 import { Places } from "./places";
 import { Races } from "./races";
 import type { RacesProbe } from "./races";
+import { RaceTracks } from "./tracks";
+import type { TracksProbe } from "./tracks";
 import { initUi } from "./ui/index";
 import { chartProbe } from "./ui/marketchart";
 import { racesNote } from "./ui/racepanel";
@@ -34,6 +36,8 @@ declare global {
        * (with state, tag and where they are), how many green rings move, and the map's note (or null).
        */
       races: Pick<RacesProbe, "races" | "spots" | "moving" | "stillGreen"> & { note: () => string | null };
+      /** The outline of the chosen race's track ("Races", "Track outlines"): what was asked and found, or null. */
+      tracks: TracksProbe;
     };
   }
 }
@@ -46,6 +50,9 @@ const fleet = new Fleet(map);
 // overlay, underneath it: the race markers lowest, then the circles, so that a
 // news circle, a camera, a ship or a plane wins the pointer.
 // ("Show on map" lets go of what the camera follows: the news is lent the fleet.)
+// The outline of a chosen race's track lies lowest of all, under the race markers.
+const tracks = new RaceTracks(map, fleet);
+fleet.addUnderlay(tracks);
 const races = new Races(map);
 fleet.addUnderlay(races);
 const news = new News(map, fleet);
@@ -59,6 +66,7 @@ void startNet(fleet).then(stateTried);
 
 window.__maats = {
   map, fleet, cameras, news, places, bus, ready, markets: { ...marketsProbe, chart: chartProbe },
+  tracks: { shown: () => tracks.shown() },
   races: {
     races: () => races.races(), spots: () => races.spots(), moving: () => races.moving(),
     stillGreen: () => races.stillGreen(), note: racesNote,

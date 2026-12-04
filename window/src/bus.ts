@@ -6,9 +6,10 @@ import type { CameraGroupView } from "./camgrouplogic";
 import type { CreditGroupName, PhotoShown } from "./creditlogic";
 import type { PlaceShow } from "./placelogic";
 import type {
-  CameraKind, CameraMode, Item, Layers, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag, RacesBrief, Settings,
-  ShipFilter, State, StormName, Weather,
+  CameraKind, CameraMode, Item, Layers, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag, RacesBrief, RaceTrack,
+  Settings, ShipFilter, State, StormName, Weather,
 } from "./protocol";
+import type { TrackLineState } from "./tracklogic";
 
 export interface Events {
   /** Answer of /api/state, and every later status message merged into it. */
@@ -138,10 +139,17 @@ export interface Events {
   /** Pointer over a race marker (x, y in page pixels; ids: its races, the one shown first), or null. */
   "race:hover": { key: string; ids: string[]; x: number; y: number } | null;
   /**
-   * A race marker was chosen: show its races in the details panel (the map does
-   * not move and nothing is tracked or let go), or null to close the race form.
+   * A race marker was chosen: show its races in the details panel, or null to
+   * close the race form. Nothing is tracked; the map moves only to show the
+   * track's outline when one is found (tracks.ts lets the camera go for that).
    */
   "race:select": { ids: string[] } | null;
+  /**
+   * The track of the race form's races, as asked of the engine (tracks.ts):
+   * "loading" until it answers, then what it found, with the form's line
+   * (`words`); null when it is put away. See docs/ARCHITECTURE.md, "Races", "Track outlines".
+   */
+  "race:track": { id: string; state: TrackLineState; words: string; source: RaceTrack["source"] } | null;
   /** The credits panel was asked to open (scrolled to that group when one is named) or to close. */
   "credits:open": { open: boolean; group?: CreditGroupName };
   /** The photo now on show in the details panel, or null when there is none. */

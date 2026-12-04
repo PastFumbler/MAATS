@@ -348,6 +348,9 @@ test("e: a click opens the race form: sessions in Tokyo time with the zone named
     }
   });
   await openRace(R("weekend-gt"));
+  // Its made-up track has an outline: the map flies to it (tests/window/tracks.test.mjs), then stays.
+  await page.waitForFunction(() => window.__maats.tracks.shown()?.state === "found");
+  await page.waitForFunction(() => !window.__maats.map.isMoving(), null, { timeout: 8000 });
   const before = await page.evaluate(() => window.__maats.map.getCenter().toArray());
   assert.equal(await attr("#details", "data-form"), "race");
   assert.ok(await page.isVisible("#race-form"));
@@ -388,7 +391,7 @@ test("e: a click opens the race form: sessions in Tokyo time with the zone named
   assert.equal(await text("#race-notice"), "Opened in your browser.");
   // Answered in the test (see the top). Only the race's id went out, never an address.
   assert.deepEqual(heard.asked.open, [{ race: R("weekend-gt") }]);
-  // Nothing was tracked, let go or switched, and the map stayed where the click left it.
+  // Nothing was tracked, let go or switched, and the map stayed where the outline's flight left it.
   assert.deepEqual(await page.evaluate(() => window.__heard), []);
   assert.deepEqual(await page.evaluate(() => window.__maats.map.getCenter().toArray()), before);
   // Esc closes the form at the camera's step.

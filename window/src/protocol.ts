@@ -500,6 +500,28 @@ export interface RacesList { on: boolean; rev: number; races: Race[]; next: Race
 /** The body of the "races" message: the whole list, every time. */
 export interface RacesBrief { rev: number; races: Race[]; next: RaceNext | null; }
 
+/** What the engine found of a race's track ("Races", "Track outlines"). */
+export type RaceTrackState = "found" | "none" | "rally" | "failed";
+
+/**
+ * Answer of GET /api/races/<id>/track: the outline of a race's track, or why
+ * there is none. Lines are [lon, lat] pairs. Untrusted: check with cleanTrack (tracklogic.ts).
+ */
+export interface RaceTrack {
+  id: string;
+  state: RaceTrackState;
+  source: "f1-circuits" | "osm" | "test" | null;
+  /** f1-circuits' own name of the track; null otherwise. */
+  name: string | null;
+  /** The track itself: a closed loop where the data gives one. */
+  main: [number, number][] | null;
+  /** Other pieces (pit lane, other layouts), drawn thinner. */
+  extra: [number, number][][];
+  /** The start/finish line, where the data gives one. */
+  start: [number, number] | null;
+  bbox: [number, number, number, number] | null;
+}
+
 // ---------------------------------------------------------------- settings panel
 // See docs/ARCHITECTURE.md, "Settings panel". Untrusted: check with settingslogic.ts.
 // No answer ever carries a key: at most its last four characters (`ends`).

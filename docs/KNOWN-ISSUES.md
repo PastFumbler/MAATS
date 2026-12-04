@@ -3124,6 +3124,157 @@ Looked at and left as it is:
   plan's "under the news circles and over the cameras" cannot both hold,
   because the cameras were already drawn over the news circles.
 
+## Races: track outlines (4 December 2026)
+
+What was built: a click on a race flag now also asks the engine for the
+track's outline (`GET /api/races/<id>/track`). When one is found, the map
+flies to fit the whole track (zoom 11 to 15) and draws it in the map's ring
+colour on a dark edge (on the light map a white one), other pieces thinner,
+and a small chequered square on the start/finish line where it is known. A
+line at the top of the race form says where the shape comes from, or why
+there is none. Esc, another flag, a ship, a plane or a camera chosen, or the
+layer switched off take it away. While a ship or plane is tracked, the
+camera lets go for the flight and "Center on" brings it back. Shapes: the
+f1-circuits file (MIT licence, one commit pinned, downloaded once into the
+data folder with its LICENSE.md when Races is first switched on); for other
+tracks one OpenStreetMap (Overpass) question the first time a flag is
+clicked, kept in the data folder for 180 days; rallies none. A status entry
+`race-tracks` carries the credits (the MIT copyright line, with where the
+full licence is kept, and "© OpenStreetMap contributors"). A short list of
+layout rules in `circuits.json` says where a series races another layout
+(see "Fixed after the review" below). docs/ARCHITECTURE.md, "Races", "Track
+outlines", is the contract.
+
+Decided while building (on the owner's standing "go with your
+recommendations"):
+
+- **No shape, no flight.** When there is no outline (or a rally), the map
+  stays where it is and the form says so in one line; flying to a flag at
+  zoom 13 with nothing to show would only lose the user's view.
+- **The Formula 1 weekend's series are also matched by name.** The real
+  2026 calendars put four rounds on the town, not the track (Abu Dhabi 26
+  km from Yas Marina, Madrid 9 km, Las Vegas and Shanghai 5 km), so a
+  matching by position alone (3 km) missed them. For F1, F2, F3 and F1
+  Academy a track within 50 km whose name or place the race names is taken
+  too; with that every round of those four series with a real point finds
+  its track (checked against the kept 2026 files, offline). Formula E and
+  the others are matched by position only, because Formula E races in the
+  same towns on other tracks (São Paulo, Miami, Jeddah).
+- **OpenStreetMap has no common start/finish tag**, so an outline from it
+  has no start mark.
+- **A failed download is not retried by itself.** Only a later click asks
+  again, at most once every 30 minutes for the same track; the f1-circuits
+  file is also tried again when Races is switched on.
+- **The outline is drawn under the race markers**, the lowest of all, and
+  cannot be pointed at.
+
+Limits that are not faults:
+
+- **Another series at an F1 track gets the Formula 1 layout** (MotoGP at
+  Austin, GT3 at Spa, Formula E at Monaco), and the form says "the Formula 1
+  layout". Some of them race on a shorter or longer layout. The worst cases
+  have a layout rule (NASCAR at Indianapolis, COTA and Watkins Glen, the 24
+  Hours of the Nürburgring); IMSA and GT World Challenge America at
+  Indianapolis still get the Formula 1 road course of 2000 to 2007, which
+  differs from theirs in the infield.
+- **Street circuits that OpenStreetMap does not hold as a race track have
+  no outline** ("No track outline available."); Bathurst and Macau were not
+  checked. The 24 Hours of Le Mans and of the Nürburgring have none on
+  purpose (their layout rule says "none"): OpenStreetMap, asked within 3 km,
+  holds only the short Bugatti circuit at Le Mans (checked on a real answer
+  in the review) and only part of the Nordschleife.
+- **Found on the way, not changed (it is the calendar reader's):** the 2026
+  files give some rounds the point 0, 0 (all IndyCar rounds, F2 Miami and
+  Montréal), which the reader takes as a position, so such a flag would
+  stand in the sea off West Africa. None of them is on the map now (they are
+  past). For the outlines, a race at 0, 0 is answered "No track outline
+  available" without asking anybody. Recommended: the reader should leave a
+  round at 0, 0 out (or place it by `circuits.json`) before the 2027 files
+  come.
+- **The longest loop is a guess.** Where a track complex has several
+  layouts and no layout rule names one, the longest closed loop is drawn as
+  the track, and it takes every chicane and detour there is; a pit lane is
+  never part of it when its name or tags say "pit". With a road course's
+  length (a layout rule), small chicanes may be in or out: at Daytona the
+  Rolex 24's loop came out without the "Bus Stop" chicane (5.73 km, the
+  published length), and MotoGP's Bugatti loop at Le Mans includes the
+  long-lap-penalty loop (4.20 km).
+- **One NASCAR race may run on another layout than its circuit's rule**:
+  the rules are per series and circuit, so if NASCAR's autumn race at
+  Charlotte is on the "Roval" again, it is drawn as the oval like the
+  Coca-Cola 600. Only Daytona's oval was checked on real OpenStreetMap data;
+  at the other ovals, a loop that is not within 12 % of the published length
+  gives "No track outline available" rather than another layout.
+- **The flag can stand away from its outline** where the calendar puts it
+  in the town (Abu Dhabi): the map flies to the outline, and the flag is
+  then out of sight.
+
+Tried live (4 December 2026, about 04:10 to 04:30 local time), from the
+build copy with a scratch data folder:
+
+- **f1-circuits**: downloaded once (2 requests to `raw.githubusercontent.com`:
+  `LICENSE.md`, 1 kB, and `f1-circuits.geojson`, 116 kB, 40 tracks, from the
+  pinned commit). The licence reads "Copyright (c) 2019-2025 Tomislav
+  Bacinger", as the credits say. Later starts read it from the data folder
+  and asked nobody.
+- **The Abu Dhabi weekend in headless Edge** (Races only; the 14 calendar
+  files read once from `raw.githubusercontent.com` as usual, then kept):
+  the F1 · F2 flag clicked, "Track outline on the map: the Formula 1 layout
+  of Yas Marina Circuit, from f1-circuits (MIT licence).", the map at zoom
+  14.6 with the whole track in view beside the panel, the start mark on the
+  start line. The credits group showed the new MIT notice and the
+  OpenStreetMap line. The page asked nothing outside the PC.
+- **The real window**, opened once from the build copy with the same scratch
+  data folder (it asked nobody), showed the same, and was closed.
+- **OpenStreetMap was NOT verified live.** Three Overpass questions were sent
+  (one more than planned: the first test point for Abu Dhabi was the city
+  centre, which the first matching rule did not tie to Yas Marina, so it
+  asked OpenStreetMap; that led to the name rule above). All three failed on
+  the server's side: two did not answer within 40 seconds and one answered
+  "502". Each failure was left alone (no retry). How a real Overpass answer
+  is read is tested only on made-up answers in its real shape
+  (`tests/engine/test_race_tracks.py`). Recommended: one Daytona click on a
+  calmer day, before the Daytona 24 Hours (late January).
+
+Fixed after the review (4 December 2026). The review sent one Overpass
+question of its own (Daytona and Le Mans together) and kept the answer
+outside the repository; the fixes below were checked offline against it:
+
+- **Le Mans would have drawn the 4 km Bugatti circuit** for the 24 Hours,
+  as "the track outline from OpenStreetMap", while these notes said "no
+  outline". Now a layout rule says "none" for every series at Le Mans but
+  MotoGP, which races the Bugatti circuit (rule 4.185 km: a 4.20 km loop
+  is drawn). The 24 Hours of the Nürburgring likewise.
+- **NASCAR at Daytona would have got the road course with both chicanes**
+  (5.78 km). Now NASCAR's rule takes the oval: of the loops near 4.023 km,
+  the one enclosing the most. On the real answer: a 4.02 km loop of the
+  ways named "Speedway" alone. The Rolex 24 gets the road course (5.73 km).
+  Every NASCAR oval of the typed calendar has its published length.
+- **NASCAR at Indianapolis, COTA and Watkins Glen got the Formula 1
+  layout** (the Brickyard 400 on the 2000 to 2007 Grand Prix course). A
+  layout rule now sends them to OpenStreetMap for their own layout.
+- **A very branched answer could crash the loop search** (a chain of about
+  1,000 junctions) and then be asked again at every click. The search no
+  longer works by recursion (tested with 3,000 junctions), and any answer
+  that cannot be worked out counts as a failed question, held back 30
+  minutes.
+- **One long raceway passing by widened the flight** (a 40 km hill climb
+  made the box 44 km wide). The flight now fits the main line and only the
+  other pieces' points within 2 km of it; everything is still drawn.
+- **A "slow down" (429) from Overpass held back only that track.** Now it
+  holds back every Overpass question for 5 minutes, or longer when the
+  server says so.
+- **A Formula E round placed on the town cost an Overpass question that
+  could not find anything.** Such rounds now answer "No track outline
+  available" at once; one placed on its circuit by `circuits.json` is
+  asked as before.
+- **The credits were said to carry "the MIT notice word for word"**: they
+  carry the copyright line. The credit now also says that the full licence
+  is kept beside the downloaded file (`races\tracks\LICENSE.md`).
+- What is kept per OpenStreetMap track is now its ways, not the loop
+  picked, so different series at one track share the one question. A file
+  of the first kind (only ever written in test runs) is asked again once.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

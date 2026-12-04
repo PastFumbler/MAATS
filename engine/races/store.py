@@ -28,6 +28,7 @@ from ..news.fetch import Fetcher
 from ..news.store import _minutes
 from .base import LOOK_AHEAD, RACES_MOST, SERIES, Event, RaceSource, race_record
 from .streams import address_ok, address_of
+from .tracks import answer as track_answer
 
 log = logging.getLogger(__name__)
 
@@ -55,8 +56,10 @@ class RacesStore:
 
     def __init__(self, sources: list[RaceSource], channels: dict | None = None,
                  channels_problem: str = "", channels_left_out: int = 0, youtube_entry: bool = False,
-                 fetcher: Fetcher | None = None, clock=time.time):
+                 fetcher: Fetcher | None = None, clock=time.time, tracks=None):
         self.sources = list(sources)
+        # The track outlines (tracks.TrackFinder, fake.FakeTracks), or None: no outline, ever.
+        self.tracks = tracks
         self.channels = dict(channels or {})          # series id -> streams.Channel
         self.channels_problem = channels_problem       # the channel file could not be read
         self.channels_left_out = channels_left_out
@@ -88,6 +91,8 @@ class RacesStore:
                 refix()                     # the corrections of circuits.json, as read just now
             self._rest(source, now)
         self.fetcher.join(self)
+        if self.tracks is not None:
+            self.tracks.layer_on(self.fetcher)   # the f1-circuits file, once, unless it is kept
         self._shown = self._picture(now)
         self.rev += 1                       # from nothing to what is held: a change a window can see
         self._task = asyncio.create_task(self._run())
@@ -97,6 +102,8 @@ class RacesStore:
         if task is not None:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+        if self.tracks is not None:
+            await self.tracks.layer_off()
         await self.fetcher.leave(self)
 
     def poke(self) -> None:
@@ -135,6 +142,19 @@ class RacesStore:
         address = address_of(channel) if channel is not None else None
         return address if address_ok(address) else None
 
+    async def track(self, race_id: str) -> dict | None:
+        """GET /api/races/<id>/track: the outline of that race's track (TRACK),
+        or None while the layer is off or the race is not in the list. Only
+        here, on a click, is anybody asked about one track."""
+        if not self.running or not isinstance(race_id, str):
+            return None
+        record = next((race for race in self.races() if race["id"] == race_id), None)
+        if record is None:
+            return None
+        if self.tracks is None:
+            return track_answer(race_id, "rally" if record["kind"] == "rally" else "none")
+        return await self.tracks.track(record, self.fetcher)
+
     def status(self) -> list[dict]:
         now = self._clock()
         races = self._picture(now)[0] if self.running else []
@@ -162,6 +182,9 @@ class RacesStore:
             entries.append({**YOUTUBE_ENTRY, "kind": "races", "state": state, "detail": detail,
                             "count": sum(1 for race in races if race["stream"] is not None),
                             "age": None})
+        outlines = self.tracks.status(self.running) if self.tracks is not None else None
+        if outlines is not None:
+            entries.append(outlines)
         return entries
 
     # ---------------------------------------------------------------- inside

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "The circuits the typed calendar and the corrections need: id, name, country, position (from Wikidata, CC0, or the place list for a rally's service park town), Wikidata id, kind (track or rally-town). 'fix' puts an automatic series' round of that name on this circuit's point. Read by engine/races/handlist.py.",
+  "about": "The circuits the typed calendar and the corrections need: id, name, country, position (from Wikidata, CC0, or the place list for a rally's service park town), Wikidata id, kind (track or rally-town). 'fix' puts an automatic series' round of that name on this circuit's point. 'outline' (optional) is the layout a series races there, for its track outline: its length in km (a road course), {'oval': km} (an oval: the outer ring), or 'none' when it is not to be had; '*' is any other series (the lengths are the series' published ones). Read by engine/races/handlist.py; 'outline' by engine/races/tracks.py.",
   "circuits": [
     {
       "id": "lusail",
@@ -45,7 +45,8 @@
       "lat": 47.94986,
       "lon": 0.20753,
       "wikidata": "Q174090",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"motogp": 4.185, "*": "none"}
     },
     {
       "id": "interlagos",
@@ -63,7 +64,8 @@
       "lat": 30.1328,
       "lon": -97.6411,
       "wikidata": "Q59626",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": 3.862}
     },
     {
       "id": "fuji",
@@ -90,7 +92,8 @@
       "lat": 29.18556,
       "lon": -81.06944,
       "wikidata": "Q1179250",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 4.023}, "imsa": 5.729}
     },
     {
       "id": "sebring",
@@ -135,7 +138,8 @@
       "lat": 42.33694,
       "lon": -76.92722,
       "wikidata": "Q171449",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": 3.943}
     },
     {
       "id": "mosport",
@@ -171,7 +175,8 @@
       "lat": 39.79485,
       "lon": -86.23482,
       "wikidata": "Q172732",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 4.023}}
     },
     {
       "id": "road-atlanta",
@@ -225,7 +230,8 @@
       "lat": 50.33556,
       "lon": 6.9475,
       "wikidata": "Q152207",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"igtc": "none"}
     },
     {
       "id": "zandvoort",
@@ -261,7 +267,8 @@
       "lat": 38.16083,
       "lon": -122.455,
       "wikidata": "Q112563",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": 3.203, "gtwc-america": 4.056}
     },
     {
       "id": "barber",
@@ -297,7 +304,8 @@
       "lat": 33.38349,
       "lon": -84.31786,
       "wikidata": "Q374058",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 2.478}}
     },
     {
       "id": "phoenix",
@@ -306,7 +314,8 @@
       "lat": 33.3747,
       "lon": -112.311,
       "wikidata": "Q1803538",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 1.645}}
     },
     {
       "id": "las-vegas",
@@ -315,7 +324,8 @@
       "lat": 36.27222,
       "lon": -115.0101,
       "wikidata": "Q1523618",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 2.414}}
     },
     {
       "id": "darlington",
@@ -324,7 +334,8 @@
       "lat": 34.2956,
       "lon": -79.906,
       "wikidata": "Q1166378",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 2.198}}
     },
     {
       "id": "bristol",
@@ -333,7 +344,8 @@
       "lat": 36.5156,
       "lon": -82.2569,
       "wikidata": "Q383490",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 0.858}}
     },
     {
       "id": "martinsville",
@@ -342,7 +354,8 @@
       "lat": 36.63407,
       "lon": -79.85166,
       "wikidata": "Q1815381",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 0.847}}
     },
     {
       "id": "talladega",
@@ -351,7 +364,8 @@
       "lat": 33.56611,
       "lon": -86.07,
       "wikidata": "Q1547320",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 4.281}}
     },
     {
       "id": "texas",
@@ -360,7 +374,8 @@
       "lat": 33.0363,
       "lon": -97.2816,
       "wikidata": "Q1636819",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 2.414}}
     },
     {
       "id": "kansas",
@@ -369,7 +384,8 @@
       "lat": 39.11579,
       "lon": -94.83106,
       "wikidata": "Q1723946",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 2.414}}
     },
     {
       "id": "dover",
@@ -378,7 +394,8 @@
       "lat": 39.19,
       "lon": -75.53,
       "wikidata": "Q1252953",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 1.609}}
     },
     {
       "id": "north-wilkesboro",
@@ -387,7 +404,8 @@
       "lat": 36.14222,
       "lon": -81.0725,
       "wikidata": "Q2445287",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 1.006}}
     },
     {
       "id": "charlotte",
@@ -396,7 +414,8 @@
       "lat": 35.3525,
       "lon": -80.6825,
       "wikidata": "Q1067286",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 2.414}}
     },
     {
       "id": "nashville",
@@ -405,7 +424,8 @@
       "lat": 36.0444,
       "lon": -86.4126,
       "wikidata": "Q1965810",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 2.145}}
     },
     {
       "id": "pocono",
@@ -414,7 +434,8 @@
       "lat": 41.0554,
       "lon": -75.5115,
       "wikidata": "Q1813430",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 4.023}}
     },
     {
       "id": "michigan",
@@ -423,7 +444,8 @@
       "lat": 42.0663,
       "lon": -84.24144,
       "wikidata": "Q1723278",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 3.219}}
     },
     {
       "id": "chicagoland",
@@ -432,7 +454,8 @@
       "lat": 41.4748,
       "lon": -88.0571,
       "wikidata": "Q764291",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 2.414}}
     },
     {
       "id": "iowa",
@@ -441,7 +464,8 @@
       "lat": 41.6741,
       "lon": -93.01632,
       "wikidata": "Q605644",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 1.408}}
     },
     {
       "id": "coronado",
@@ -459,7 +483,8 @@
       "lat": 38.6508,
       "lon": -90.1354,
       "wikidata": "Q1362127",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 2.012}}
     },
     {
       "id": "richmond",
@@ -468,7 +493,8 @@
       "lat": 37.5917,
       "lon": -77.4209,
       "wikidata": "Q1700358",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 1.207}}
     },
     {
       "id": "new-hampshire",
@@ -477,7 +503,8 @@
       "lat": 43.3623,
       "lon": -71.4613,
       "wikidata": "Q1815356",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 1.703}}
     },
     {
       "id": "homestead",
@@ -486,7 +513,8 @@
       "lat": 25.4519,
       "lon": -80.4093,
       "wikidata": "Q1626077",
-      "kind": "track"
+      "kind": "track",
+      "outline": {"nascar": {"oval": 2.414}}
     },
     {
       "id": "gap",

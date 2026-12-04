@@ -94,9 +94,9 @@ What works today:
 - **Races** (off until you press **R**) puts a small chequered flag on each
   track with a motor race in the next 30 days (F1, F2, F3, F1 Academy,
   Formula E, IndyCar, MotoGP, GT3, GT4, IMSA, WEC, NASCAR and WRC). Click a
-  flag for the sessions in your own time, and, where the series streams for
-  free on its own YouTube channel, a button that opens it in your browser
-  (see "Races").
+  flag for the sessions in your own time, the outline of the track on the
+  map where one is known, and, where the series streams for free on its own
+  YouTube channel, a button that opens it in your browser (see "Races").
 - The bottom strip shows the state of each feed and the credits that must
   stay in sight (the map's, the weather's, Windy's). The **Credits** button
   at its right end opens a panel that lists everybody whose data is on show
@@ -263,7 +263,7 @@ full path holds your Windows user name.
 | Cameras | [Windy Webcams](https://www.windy.com/webcams), only with your own key | World-wide, the area in view |
 | Weather | [Open-Meteo](https://open-meteo.com/) | The area in view |
 | News | 12 trade publishers' feeds, GDACS, USGS, NOAA, NGA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
-| Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races") | Published race schedules world-wide |
+| Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
 | Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes and ports for reading ships' destinations; nothing is asked online while the app runs |
 
 All of them are free, and all but Windy need no key and no sign-up. They are
@@ -851,6 +851,38 @@ switch it on. No key, no sign-up, no account.
   right: every session's day and time, the track and country, where the
   dates come from, and the Watch button where there is one. Esc closes it.
   Opening a race never changes what you are tracking.
+- **The track's outline.** When you click a flag, the map flies to the
+  track, close enough to see all of it, and draws its outline as a clear
+  line, with a small chequered square on the start/finish line where it is
+  known. A line at the top of the race panel says where the shape comes
+  from. The outline stays while the race panel is open; Esc, another flag,
+  a ship, a plane or a camera chosen, or switching Races off takes it away.
+  If you were tracking a ship or plane, the map lets go of it for the
+  flight, and the "Center on" button brings you back.
+  - The shapes of the 40 Formula 1 tracks come from
+    [f1-circuits](https://github.com/bacinger/f1-circuits) (MIT licence):
+    one small file (about 116 kB), downloaded once into
+    `%LOCALAPPDATA%\MAATS\races\tracks\` with its licence, the first time
+    you switch Races on. F2, F3, F1 Academy and most other series racing at
+    one of those tracks get the Formula 1 layout, and the panel says so.
+  - Other tracks (NASCAR ovals, GT tracks and so on) are looked up on
+    OpenStreetMap, with one small question for that track only, the first
+    time you click its flag; the answer (even "nothing found") is kept in
+    the same folder, so it is asked only once. The longest closed loop
+    found is drawn as the track, other pieces (pit lane, other layouts)
+    thinner.
+  - Where a series races a different layout of a track, a short list in
+    the app says which: NASCAR gets the oval itself (at Daytona and
+    Indianapolis too, not the road course or the Formula 1 layout) and its
+    own shorter layouts at COTA, Watkins Glen and Sonoma; the Rolex 24 gets
+    Daytona's road course.
+  - Rallies have no outline: they run on many road stages around their base
+    town. Some races have no outline either, and the panel says "No track
+    outline available" and the map stays where it is: street circuits that
+    OpenStreetMap does not hold as a race track (Formula E, Macau), and
+    the 24 Hours of Le Mans and of the Nürburgring, whose long tracks
+    OpenStreetMap does not hold as one loop (rather than draw the short
+    Bugatti or Grand Prix circuit instead).
 - **Times are in your PC's own time zone**, and the panel names the zone.
   For the seven series read from f1calendar.com, the days of an event are
   the days of its sessions in your time zone too, so they agree with the
@@ -871,7 +903,8 @@ switch it on. No key, no sign-up, no account.
 - **Where a flag stands.** On the track for the typed series, and where
   the calendar data puts it for the others. That is the track for almost
   every round, but for Abu Dhabi it is the city centre, about 25 km from
-  the Yas Marina circuit (see docs/KNOWN-ISSUES.md).
+  the Yas Marina circuit (see docs/KNOWN-ISSUES.md). Its outline is still
+  drawn on the circuit itself, and the map flies there.
 - **Quiet months.** After the last race of a season the map can stay empty
   for weeks; a line over the map then names the next race Planitir - MAATS
   knows of.
@@ -973,6 +1006,14 @@ each user's own key and come under Windy's terms.
   licence, Copyright (c) 2021 Andrew Yates, Si Jobling, Andy Higgs. Race
   dates of the other series typed by Planitir - MAATS from each series' own
   published calendar. Streams open on YouTube, on each series' own channel.
+- Track outlines of the Formula 1 circuits: f1-circuits
+  ([github.com/bacinger/f1-circuits](https://github.com/bacinger/f1-circuits)),
+  MIT licence, Copyright (c) 2019-2025 Tomislav Bacinger (its full licence
+  is downloaded with it and kept beside it); unofficial, not
+  approved or endorsed by Formula One Licensing B.V. Other track outlines:
+  © OpenStreetMap contributors,
+  [ODbL](https://www.openstreetmap.org/copyright). Both are downloaded to
+  this PC only, never kept in this repository.
 - News headlines: each publisher is named beside its own headline, which
   links to its article: [gCaptain](https://gcaptain.com/),
   [Splash247](https://splash247.com/), [The Maritime

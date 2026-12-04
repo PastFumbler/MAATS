@@ -748,12 +748,15 @@ async def test_the_live_store_is_made_and_contacts_nobody(home):
     from engine.news import make_news
     news = make_news("live")
     races = make_races("live", news)
-    assert [source.id for source in races.sources] + ["youtube-races"] == list(LIVE_IDS)
+    assert [source.id for source in races.sources] + ["youtube-races", "race-tracks"] == list(LIVE_IDS)
     assert races.fetcher is news.fetcher and not races.running
     entries = races.status()
     assert [(entry["id"], entry["state"], entry["count"], entry["age"], entry["kind"]) for entry in entries] == [
         ("sportstimes", "off", 0, None, "races"), ("races-typed", "off", 0, None, "races"),
-        ("youtube-races", "off", 0, None, "races")]
+        ("youtube-races", "off", 0, None, "races"), ("race-tracks", "off", 0, None, "races")]
+    # The track outlines go to the data folder, never the repository; nothing of them is read yet.
+    assert races.tracks.folder == home / "races" / "tracks" and races.tracks.f1 is None
+    assert not (home / "races").exists()
     assert entries[0]["credit_detail"] == (
         "Race calendars: f1calendar.com data (github.com/sportstimes/f1), MIT licence, Copyright (c) 2021 "
         "Andrew Yates, Si Jobling, Andy Higgs. Published schedules, read once a day.")

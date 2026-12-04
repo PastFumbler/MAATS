@@ -8,6 +8,9 @@
 // {"race": id}): the window never holds or sends the address, and nothing is
 // played inside the app. Opening a race never changes what is tracked.
 //
+// The form's first line says whether the track's outline is on the map, or
+// why not ("race:track", from tracks.ts).
+//
 // Also here: the note over the map while the layer is on and no race falls
 // in the next 30 days ("No race in the next 30 days. Next: ...").
 
@@ -230,6 +233,16 @@ export function initRacePanel(): void {
     });
   });
   byId("race-close").addEventListener("click", closeRace);
+
+  // The line about the track's outline (tracks.ts asks the engine and draws it): its words, plain text.
+  const trackLine = byId("race-track");
+  watch("race:track", (track) => {
+    const words = track && shown && shown.includes(track.id) ? track.words : "";
+    if (trackLine.textContent !== words) trackLine.textContent = words;
+    trackLine.hidden = words === "";
+    if (track) trackLine.dataset.state = track.state;
+    else delete trackLine.dataset.state;
+  });
 
   // The note over the map: only while the layer is on, the engine has answered, and no race is within the 30 days.
   function showNote(): void {

@@ -89,7 +89,7 @@ async def test_nothing_of_the_races_is_contacted_or_read_until_the_layer_is_on(d
         assert all(source.requests == 0 for source in engine.races.sources)
         assert engine.news.fetcher.requests == 0 and engine.news.fetcher._session is None
         assert [(entry["id"], entry["state"]) for entry in engine.races.status()] == [
-            ("sportstimes", "off"), ("races-typed", "off"), ("youtube-races", "off")]
+            ("sportstimes", "off"), ("races-typed", "off"), ("youtube-races", "off"), ("race-tracks", "off")]
         assert not (home / "races").exists()
         # The page fetches nothing itself: its policy names none of the races' hosts.
         policy = app_module.page_policy(1234, engine.cameras.page_policy(), engine.photos.picture_sources())

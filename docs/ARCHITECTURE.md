@@ -229,6 +229,7 @@ no download runs. Everything else in this rule stands.
 | `GET /api/markets` | `{"on": bool, "rev": n, "figures": [FIGURE, ...]}`: the market figures in their fixed order (see "Markets"); `{"on": false, "rev": 0, "figures": []}` while the layer is off |
 | `GET /api/markets/history/<id>?range=1m\|3m\|1y\|5y` | the past of one market figure, for its chart (see "Markets", "History and the chart"); 400 for another range, 404 for an id that is not one of the ten figures, 409 while the Markets layer is off, 502 or 503 as said there |
 | `GET /api/races` | `{"on": bool, "rev": n, "races": [RACE, ...], "next": {...} \| null}`: the motor races of the next 30 days (see "Races"); `{"on": false, "rev": 0, "races": [], "next": null}` while the layer is off |
+| `GET /api/races/<id>/track` | the outline of that race's track, or why there is none (see "Races", "Track outlines"); 404 for an id not in the list or while the layer is off |
 | `GET /packs/<path>` | a file under the data folder's `packs/`, with correct `Range` support (206, `Accept-Ranges: bytes`, `Content-Range`), `Cache-Control: no-store` for `.pmtiles` |
 | `GET /ws` | the websocket |
 
@@ -440,7 +441,8 @@ be now:
 | `market:chart` | ui (ribbon, chart) | `{id} | null`: open the chart of that figure's past, or close it (see "Markets", "History and the chart"). It touches nothing else |
 | `races` | net | `{rev, races, next}`: the body of the latest `races` message (or the answer of `/api/races`), already checked (`cleanRaces`, `cleanNext`); `rev` 0, no races and `next` null while the races layer is off (net sends that itself the moment the layer goes off, and drops a message that arrives after it) (see "Races", "The window") |
 | `race:hover` | races | `{key, ids, x, y} | null`: pointer over a race marker (`ids`: its races, the one shown first) |
-| `race:select` | races or ui | `{ids} | null`: a race marker was clicked: show its races in the details panel's race form; null closes the form. It never touches `fleet:select`, and the map does not move; it closes `camera:select` (and is closed by it) |
+| `race:select` | races or ui | `{ids} | null`: a race marker was clicked: show its races in the details panel's race form; null closes the form. It never touches `fleet:select`; the map moves only to show the track's outline when one is found (tracks.ts lets the camera go, as "Show on map" does; see "Races", "Track outlines"); it closes `camera:select` (and is closed by it) |
+| `race:track` | tracks | `{id, state, words, source} | null`: the track asked for the race form (`state` "loading", "found", "none", "rally" or "failed"; `words` the form's line), or null when it is put away (see "Races", "Track outlines") |
 | `credits:open` | ui | `{open, group?}`: the credits panel was asked to open (at that group) or to close (see "The credits panel") |
 | `photo:shown` | ui (photo) | `{id, credit, licence, licence_link, source, page} | null`: the photo now on show in the details panel, or null |
 
@@ -2514,6 +2516,7 @@ Kind `races`, the same keys as every entry. With `--source live`:
 | `sportstimes` | Race calendars (f1calendar.com) | f1calendar.com | `https://github.com/sportstimes/f1` | Race calendars: f1calendar.com data (github.com/sportstimes/f1), MIT licence, Copyright (c) 2021 Andrew Yates, Si Jobling, Andy Higgs. Published schedules, read once a day. |
 | `races-typed` | Race calendar typed by Planitir - MAATS | Series calendars | (empty) | Race dates typed by Planitir - MAATS from each series' own published calendar; each event names its page and the day it was checked. |
 | `youtube-races` | YouTube channels of the series | YouTube | `https://www.youtube.com/t/terms` | Streams open on YouTube, on each series' own channel. Planitir - MAATS never asks YouTube anything. |
+| `race-tracks` | Track outlines | f1-circuits, OpenStreetMap | `https://github.com/bacinger/f1-circuits` | see "Track outlines" below |
 
 - `count`: the races from that source in the list at this moment (for
   `youtube-races`: the races whose `stream` is not null).
@@ -2543,7 +2546,9 @@ engine/races/store.py           the races in memory, rev, the states from the cl
 engine/races/sportstimes.py     the automatic calendars: the f1calendar.com data on GitHub
 engine/races/handlist.py        reads and checks calendar.json and circuits.json (never the network)
 engine/races/streams.py         reads and checks youtube_channels.json; the one address rule
-engine/races/fake.py            the made-up races of --source fake
+engine/races/fake.py            the made-up races of --source fake (and their made-up track shapes)
+engine/races/tracks.py          the track outlines: f1-circuits, OpenStreetMap, kept in the data folder
+                                (see "Track outlines" below)
 engine/races/calendar.json      the typed list
 engine/races/circuits.json      the circuits the typed list and the corrections need (positions: Wikidata, CC0)
 engine/races/youtube_channels.json  the series' own YouTube channels
@@ -2619,7 +2624,9 @@ calendar.json = {"version": 1, "events": [
 circuits.json = {"version": 1, "circuits": [
   {"id": "le-mans", "name": "Circuit de la Sarthe", "country": "France",
    "lat": 47.95, "lon": 0.224, "wikidata": "Q1036" | null, "kind": "track|rally-town",
-   "fix": [["fe", "London"], ...]}, ...]}      ("fix" optional)
+   "fix": [["fe", "London"], ...],              ("fix" optional)
+   "outline": {"wec": "none", "motogp": 4.185, "nascar": {"oval": 4.023}, "*": ...}}, ...]}
+                                                ("outline" optional: see "Track outlines", "Layout rules")
 ```
 
 A row is left out (one line in the log, never the whole file) unless: `id`
@@ -2748,7 +2755,9 @@ Files: `src/raceslogic.ts` (all the reckoning, no page; tested by
   "Cancelled. It was to start ..."); for a shared marker one more line per
   series (its tag, its event's name and its state). Never the word "live".
 - **The race form** (`race:select`, `#details[data-form="race"]`; a click
-  on a marker; the map does not move, nothing is tracked or let go; it
+  on a marker; nothing is tracked; the map moves only to show the track's
+  outline, letting the camera go as "Show on map" does: see "Track
+  outlines" below; it
   takes the panel from a camera on show and gives it up to one; Esc closes
   it at the camera's step; it closes itself when the layer goes off or every
   race of it has left the list):
@@ -2830,6 +2839,293 @@ Files: `src/raceslogic.ts` (all the reckoning, no page; tested by
   `POST /api/open` is answered inside it.
 - Tried live once (14 calendar files from `raw.githubusercontent.com`, Races
   only): see docs/KNOWN-ISSUES.md, "Races: joined".
+
+### Track outlines (4 December 2026)
+
+The owner asked: "Will it be possible to outline and show the racing track
+on the map when clicking on the checkered flag icon for a race?" Decided
+(on the owner's standing "go with your recommendations"):
+
+- **A click on a race flag** opens the race form as before AND asks the
+  engine for that race's track. When a shape is found, the map flies to the
+  track at the zoom that fits the whole outline (11 to 15; about 13 to 15
+  for a usual circuit) and draws it as a clear line, with a small chequered
+  start/finish mark where the data gives one. The outline stays while the
+  race form is open; Esc, the form's Close button, another flag, a ship, a
+  plane or a camera chosen, and the layer switched off take it away (as a
+  place on show goes). It works while something is tracked: the camera lets
+  go (keeping its zoom), and the "Center on" button brings it back, as the
+  news's "Show on map" does.
+- **No shape:** the map does not move, and the form says so in one line
+  ("No track outline available."). A rally never has one: "No track
+  outline: a rally runs on many road stages around its base town." Nothing
+  else changes.
+- **Nothing is contacted while the Races layer is off.** The only download
+  that is not asked for by a click is the one small file of Formula 1
+  track shapes, once, when the layer is first switched on. An OpenStreetMap
+  question is asked only for a track whose flag is clicked, once.
+
+**Where the shapes come from**, in this order:
+
+0. **The layout rules of `circuits.json`** (below): where a series races
+   another layout than the one the steps below would give (NASCAR on an
+   oval with a road course inside it, the 24 Hours of Le Mans), the rule
+   says which, or that there is none to be had.
+1. **f1-circuits** (github.com/bacinger/f1-circuits, MIT licence, Copyright
+   (c) Tomislav Bacinger; unofficial, not approved or endorsed by Formula
+   One Licensing B.V.): `f1-circuits.geojson` (about 116 kB, 40 tracks, each
+   one LineString with `id` such as `gb-1948`, `Name`, `Location`) and its
+   `LICENSE.md`, both from the commit
+   `fda4a2f74728fa033c81ba8d3b628966a4a095d2` (23 Nov 2026), pinned:
+   `https://raw.githubusercontent.com/bacinger/f1-circuits/<commit>/f1-circuits.geojson`
+   and `.../<commit>/LICENSE.md`. Downloaded ONCE: when the Races layer is
+   switched on and the file is not in the data folder yet (or, failing
+   that, at the next flag click, at most once every 30 minutes). A pinned
+   file never changes, so it is never asked again; a new pin in a later
+   version downloads the new one once.
+2. **OpenStreetMap**, through the public Overpass server
+   (`https://overpass-api.de/api/interpreter`), only for a track that
+   f1-circuits does not hold, only when its flag is clicked, and only once
+   per track: the answer is kept (below) and a "nothing there" is kept
+   too. ODbL: "© OpenStreetMap contributors". Never in the repository.
+   Not asked for a Formula E round (`TOWN_SERIES`) whose point came from its
+   calendar (`located` "source"): that file puts its rounds on the town, and
+   a question there finds nothing (`none` at once). A Formula E round placed
+   by `circuits.json` (`located` "circuit") is asked as any other.
+3. **A rally** (`kind` "rally"): nothing is asked.
+
+**Layout rules** (`circuits.json`, a circuit row's optional `outline`, read
+by `engine/races/tracks.py` once, when the first outline is asked for). A
+race stands under a circuit's rules when it is within 1.5 km of the
+circuit's point (`RULE_KM`); its series' own rule applies, else the rule
+`"*"` (any other series), else none:
+
+| Rule | Meaning |
+|---|---|
+| `"none"` | the layout this series races is not to be had: `none`, and nobody is asked (the 24 Hours of Le Mans: the Circuit de la Sarthe is mostly public road, 13.6 km, and OpenStreetMap only holds the Bugatti circuit inside it; the 24 Hours of the Nürburgring: the Nordschleife reaches far beyond the 3 km question) |
+| a number, 0.3 to 30 | a road course of that length in km: f1-circuits is not used; of OpenStreetMap's closed loops within 12 % of it (`LOOP_TOLERANCE`), the one nearest that length. None that near: `none` |
+| `{"oval": km}` | an oval of that length: f1-circuits is not used; of the closed loops within 12 % of it, the one that encloses the most (the outer ring, without the chicanes and the infield road course). None that near: `none` |
+
+The lengths are the series' published ones. In this version: NASCAR on
+every oval of its typed calendar (`{"oval": ...}`), on its road layouts at
+COTA (3.862), Watkins Glen (3.943) and Sonoma (3.203); IMSA on Daytona's
+road course (5.729); GT World Challenge America at Sonoma (4.056); MotoGP at
+Le Mans (the Bugatti circuit, 4.185), every other series there `"none"`;
+the Intercontinental GT Challenge (the 24 Hours) at the Nürburgring `"none"`.
+A value that cannot be read is left out with one line in the log; the
+circuit row itself is unaffected.
+
+**The data folder:**
+
+```
+<data folder>\races\tracks\f1-circuits.geojson   the f1-circuits file as downloaded, read without fault
+<data folder>\races\tracks\LICENSE.md            its MIT licence, kept beside it
+<data folder>\races\tracks\fetched.json          {"version": 1, "f1": {"commit": "fda4a2f...", "at": 1764800000.0}}
+<data folder>\races\tracks\osm\<lat>_<lon>.json   one per track asked, <lat>_<lon> the point asked
+                                                  with 3 decimals ("29.186_-81.071"):
+    {"version": 2, "at": 1764800000.0, "lat": 29.186, "lon": -81.071, "found": true,
+     "ways": [[[[lon, lat], ...], pit lane true|false], ...]}
+```
+
+What is kept of an Overpass answer is its ways, checked and cut down as
+below, not a loop: the loop is picked at each click by the race's layout
+rule (and kept in memory), so that NASCAR's oval and the Rolex 24's road
+course at Daytona come from the one question. A file of another version
+(the first kind held the loop itself) is not read: the track is asked again
+at the next click.
+
+Each is written beside the old file and swapped in (`.tmp`, then
+`os.replace`). A file that cannot be read is ignored (f1-circuits is then
+downloaded again; an OpenStreetMap file is asked again at the next click).
+An OpenStreetMap file is used for any race within 1 km of its point, and
+for 180 days; after that the next click asks once more. `fetched.json` with
+another commit than the one pinned means the file is downloaded again.
+
+**Matching a race to an f1-circuits track** (`match_f1`):
+
+1. The track whose line passes nearest the race's point (the distance to
+   its nearest point), if that is at most 3 km (`MATCH_KM`). When two
+   tracks are that close, the one whose `Name` or `Location` appears in the
+   race's place or name wins, else the nearer.
+2. Only for the series of the Formula 1 weekend (F1, F2, F3, F1 Academy:
+   `F1_WEEKEND`), failing 1: a track within 50 km (`NAME_KM`) whose `Name`
+   or `Location` appears, as whole words, in the race's place or name
+   (accents and case ignored: "Sao Paulo" is "São Paulo"). Measured on the
+   real 2026 files (4 December 2026): f1calendar.com puts four of those
+   rounds on the town rather than the track (Abu Dhabi 26 km from Yas
+   Marina, Madrid 9 km, Las Vegas and Shanghai 5 km); with the names every
+   F1, F2, F3 and F1 Academy round with a real point finds its track.
+3. Never by name for the other series: Formula E races in the same towns on
+   other tracks (São Paulo, Miami, Jeddah), so a name would give it a wrong
+   outline. A race of another series that lies within 3 km of an F1 track
+   (MotoGP at Austin, GT3 at Spa, Formula E at Monaco) gets the Formula 1
+   layout, and the form says so, unless a layout rule says otherwise
+   (NASCAR's oval at Indianapolis and its shorter layouts at COTA and
+   Watkins Glen, the 24 Hours of the Nürburgring); otherwise OpenStreetMap
+   is asked.
+
+Typed rows (`circuits.json`) carry Wikidata's point for the track (about
+300 m off at worst), so they need no name.
+
+**The Overpass question** (one GET, `?data=` the text below, through the
+news's one polite queue like every other request, with
+`engine.user_agent(with_address=True)`: the project's address, as the
+Overpass policy asks):
+
+```
+[out:json][timeout:25];
+(
+  way["highway"="raceway"](around:3000,<lat>,<lon>);
+  way["leisure"="track"]["sport"="motor"](around:3000,<lat>,<lon>);
+);
+out geom;
+```
+
+- At most ONE Overpass question at a time, never two within 10 seconds
+  (`OVERPASS_GAP`), never repeated in a loop: a failed question (no answer,
+  an HTTP error, a 429 or 504, or the server's own "runtime error" remark)
+  is not asked again for that track for 30 minutes (`RETRY_SECONDS`), and
+  is never asked again by itself: only a later click asks. Two clicks on the
+  same track while its question is under way share the one question.
+- **"Slow down" holds back every track.** After a 429 or 503 (the Overpass
+  policy's "this address asks too much"), no Overpass question at all goes
+  out for 5 minutes (`BUSY_SECONDS`) or the server's `Retry-After` when
+  longer (15 minutes when it gives none, at most 6 hours); a click meanwhile
+  is answered `failed`, and a question already waiting its turn is not sent.
+- An answer that cannot be worked out for any other reason counts as a
+  failed question (held back 30 minutes), never as a crash.
+- At most 2 MB an answer, at most 2,000 ways, 5,000 points a way, 20,000
+  points in all; a way with a point out of range is skipped.
+- **The main track: the longest closed loop.** The ways are joined where
+  they share a point; the pieces between junctions are put together into
+  every loop the junctions allow (with a limit on the search: 200,000 steps,
+  `LOOP_STEPS_MOST`; the search keeps its own list of where it is, so no
+  answer is too branched for it), and the longest loop is the main track,
+  unless a layout rule (above) asks for another. A way whose name, `raceway` or `service`
+  says "pit" is never part of the main track. Everything else found is drawn
+  thinner (`extra`: other layouts, pit lanes, run-off roads). When no loop
+  can be made (a drag strip, a hill climb), there is no main track and the
+  pieces alone are drawn. When nothing is found at all: "no outline".
+- OpenStreetMap has no common tag for the start/finish line: an outline from
+  it has no start mark.
+- A race at the point 0, 0 (some calendar files write that for a round
+  whose place they do not give) is answered `none` without asking anybody.
+
+#### The route
+
+| Route | Meaning |
+|---|---|
+| `GET /api/races/<id>/track` | the track of the race with that id (TRACK below). It may take a while the first time (the f1-circuits file, or the one Overpass question): the engine waits up to 75 seconds and then answers `failed`, but the question goes on and its answer is kept for the next click. 404 when the id is malformed or not in the list, or the layer is off. Nothing is asked of anybody for a rally, nor for a track already kept |
+
+```
+TRACK = {"id": "r:sportstimes:f1-2026-23",
+         "state": "found|none|rally|failed",
+         "source": "f1-circuits|osm|test" | null,      (null unless found)
+         "name": "Yas Marina Circuit" | null,            (f1-circuits' own name; null for OpenStreetMap)
+         "main": [[lon, lat], ...] | null,               (the track: a closed loop where the data gives one)
+         "extra": [[[lon, lat], ...], ...],               (other pieces, drawn thinner; OpenStreetMap only)
+         "start": [lon, lat] | null,                     (the start/finish: f1-circuits' first point)
+         "bbox": [west, south, east, north] | null}      (what the map flies to, below)
+```
+
+`bbox` is the main line's box, widened only by the points of the other
+pieces within 2 km of it (`EXTRA_FIT_KM`): a long raceway passing by (a hill
+climb, a tagged road) is drawn but not fitted, so the track stays large and
+in the middle. With no main line, it is every piece's box. The window works
+out the same box again from what it was sent (`fitBox`, tracklogic.ts).
+
+`found`: `main` or `extra` holds at least one line of two points or more.
+Coordinates have at most 6 decimals, longitudes -180..180 as the data gives
+them (a track across the 180 degree line is put together by the window).
+
+#### Status entry
+
+One more entry of kind `races`, with `--source live` only:
+
+| `id` | `label` | `credit` | `link` | `credit_detail` |
+|---|---|---|---|---|
+| `race-tracks` | Track outlines | f1-circuits, OpenStreetMap | `https://github.com/bacinger/f1-circuits` | Track outlines of the Formula 1 circuits: f1-circuits (github.com/bacinger/f1-circuits), MIT licence, Copyright (c) 2019-2025 Tomislav Bacinger (the full licence is kept beside the downloaded file, in the data folder's races\tracks\LICENSE.md); unofficial, not approved or endorsed by Formula One Licensing B.V. Other track outlines: © OpenStreetMap contributors, ODbL (openstreetmap.org/copyright), asked once per track when its flag is first clicked. |
+
+The credit carries the MIT copyright line; the licence's full text (the
+permission notice) is the `LICENSE.md` kept beside the copy downloaded.
+
+`state`: `off` while the layer is off; `connecting` while the f1-circuits
+file is on its way the first time; `live` when it is in hand; `error` when
+it could not be downloaded and none is kept (`detail` says why and that it
+is asked again at the next flag click). `count`: the f1-circuits tracks
+held, plus the OpenStreetMap tracks with a shape found or read since the
+engine started; `age` null. The
+credits panel shows it in the Races group like the other entries.
+
+#### `--source fake`
+
+Nobody is contacted; no status entry is added (the "Test races" entry
+covers it, so the "Test data" line shows). The made-up races have made-up
+shapes, `source` "test":
+
+| own id | TRACK |
+|---|---|
+| `now-gp`, `now-f2` | `found`: one closed loop of about 4 km round Testring Nord, with `start` (its first point), no `extra`, `name` "Testring Nord" |
+| `weekend-gt` | `found`: a closed loop round Prova Circuit and two `extra` pieces (a "pit lane" beside it and a short cut), no `start` |
+| `dateline` | `found`: a closed loop that crosses the 180 degree line (longitudes from 179.97 to -179.99) |
+| `upcoming-wrc` | `rally` |
+| the others | `none` |
+
+#### The window
+
+Files: `src/tracklogic.ts` (checking the answer, the words, putting a path
+across the 180 degree line together, the box to fit; tested by
+`src/tracklogic.test.ts`), `src/tracks.ts` (the outline on the map and the
+flight), small parts of `api.ts` (`getRaceTrack`), `bus.ts` (`race:track`),
+`ui/racepanel.ts` (the line in the form), `main.ts`, `index.html`,
+`styles.css`.
+
+- **When.** A non-null `race:select` asks `GET /api/races/<first id>/track`
+  (the races of one marker share one track). A newer `race:select`, a null
+  one, or the layer going off gives the question up (its answer, should it
+  come, is ignored) and takes the outline away. Nothing is asked while the
+  layer is off.
+- **What arrives is checked once more** (`cleanTrack`): the four states,
+  finite coordinates in range, at most 20,000 points in `main`, 300 pieces
+  and 40,000 points in `extra`, pieces of fewer than two points dropped, a
+  `found` with nothing left to draw read as `none`; `name` plain text cut to
+  80 characters.
+- **The flight** (only for `found`): the camera lets go of what it follows
+  (keeping its zoom for "Center on"), then flies (1.5 s; a jump with
+  reduced motion) to fit the outline's box, with 60 pixels round it plus
+  whatever part of the details panel lies over the map, at zoom 11 to 15
+  (`TRACK_ZOOM_LEAST`, `TRACK_ZOOM_MOST`).
+- **The drawing** (`src/tracks.ts`, an `Underlay` added before the race
+  markers, so the lowest of all; nothing in it can be pointed at): the main
+  track as a 3 px line in the map's ring colour (amber on the dark and ops
+  maps, deep amber on the light map, cyan on the neon map) on a 7 px edge in
+  the map's halo colour; the `extra` pieces as a 1.5 px line in the same
+  colour at 75 % on a 4 px edge; the start/finish as a small chequered
+  square (16 px, painted once, nothing fetched) with a white rim. A path is
+  put together across the 180 degree line (no longitude jumps more than 180
+  degrees from the one before), and moved by 360 degrees as a whole so that
+  the middle of its box lies within -180..180.
+- **The form** (`#race-track`, a line at the top of `#race-form`,
+  `role="status"`, `data-state` "loading|found|none|rally|failed"):
+
+  | `state` | Words |
+  |---|---|
+  | loading | "Looking for the track outline…" |
+  | found, f1-circuits | "Track outline on the map: the Formula 1 layout of Yas Marina Circuit, from f1-circuits (MIT licence)." |
+  | found, osm | "Track outline on the map, from OpenStreetMap (© OpenStreetMap contributors)." and, with extra pieces, " Thin lines: other parts of the track (pit lane, other layouts)." |
+  | found, test | "Track outline on the map: a made-up test shape." |
+  | none | "No track outline available." |
+  | rally | "No track outline: a rally runs on many road stages around its base town." |
+  | failed | "No track outline available just now: it could not be downloaded. Click the flag again later to try once more." |
+
+- **`window.__maats.tracks`**: `shown()`: `{id, state, source, points,
+  pieces, start, bbox}` of the outline asked for or drawn (`points` in
+  `main`, `pieces` in `extra`, `start` true when a mark is drawn), or null.
+- **Tests**: `src/tracklogic.test.ts` (hostile answers, the words, the 180
+  degree line, the box) and `tests/window/tracks.test.mjs` (Edge, the
+  engine's made-up shapes; a `failed` answer staged by the test; while a
+  ship is tracked; all four map styles; screenshots to
+  `tests/artifacts/tracks/`).
 
 ## The credits panel
 

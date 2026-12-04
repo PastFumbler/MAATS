@@ -51,6 +51,7 @@ from .placejob import PlaceJobs
 from .policy import page_policy
 from .races import make_races
 from .races.base import ID_PATTERN as RACE_ID
+from .races.tracks import TRACK_WAIT_SECONDS, answer as track_answer
 from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_KIND, I_LAT, I_LON, I_NAME, I_SPEED,
                        I_TS, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
                        NEWS_READ_MOST, PROTOCOL_VERSION, RACES_PUSH_SECONDS, ship_types)
@@ -250,6 +251,7 @@ class Engine:
             web.get("/api/markets", self._get_markets),
             web.get("/api/markets/history/{id}", self._get_market_history),
             web.get("/api/races", self._get_races),
+            web.get("/api/races/{id}/track", self._get_race_track),
             web.get("/api/search", self._get_search),
             web.get("/packs/{path:.*}", self._pack_file),
             web.get("/ws", self._websocket),
@@ -1315,6 +1317,23 @@ class Engine:
         """The motor races of the next 30 days (docs/ARCHITECTURE.md,
         "Races"). As if there were none while the layer is off."""
         return self._reply(self.races.listing())
+
+    async def _get_race_track(self, request: web.Request) -> web.Response:
+        """The outline of a race's track (docs/ARCHITECTURE.md, "Races",
+        "Track outlines"): only while the layer is on and the race is in the
+        list. The first time it may wait for the one download it needs; after
+        TRACK_WAIT_SECONDS it answers "failed" while the download goes on."""
+        race_id = request.match_info["id"]
+        if not RACE_ID.match(race_id) or not self.layers["races"]:
+            return web.json_response({"error": "no such race on the map"}, status=404)
+        try:
+            async with asyncio.timeout(TRACK_WAIT_SECONDS):
+                track = await self.races.track(race_id)
+        except TimeoutError:
+            track = track_answer(race_id, "failed")
+        if track is None:
+            return web.json_response({"error": "no such race on the map"}, status=404)
+        return self._reply(track)
 
     async def _open_race_stream(self, race_id: str) -> web.Response:
         """The YouTube channel of a race's series: only while the layer is
