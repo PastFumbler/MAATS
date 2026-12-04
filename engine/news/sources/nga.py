@@ -21,8 +21,13 @@ checked: twenty minutes later the name msi.nga.mil no longer resolved at all
 (tried twice). NGA's proper API answered 503 "under maintenance" (as in the
 research), and the files sit in a folder called `apology_objects`, which
 looks like a stand-in for the time of the outage. So this source may vanish
-without notice. A file the server says it does not have (an HTTP answer such
-as 404) is skipped and the others are still read; but when the server asks
+without notice. (On 2 and 3 December the name did not resolve; on 4 December
+2026 it resolved again, and the Pacific and NAVAREA IV lists were seen to
+answer: DailyMemPAC.txt 200, 46 kB, 161 warnings, and DailyMemIV.txt 200,
+32 kB, 101 warnings. Their header line no longer carries a year ("HYDROPAC IN
+FORCE AS OF 031535Z DEC."); each warning's own line still does ("031513Z DEC
+26"), and that is the line read here. The API still answered 503.) A file
+the server says it does not have (an HTTP answer such as 404) is skipped and the others are still read; but when the server asks
 for a pause (429 or 503) or cannot be reached at all, the round ends there
 and then: the other files are NOT asked.
 

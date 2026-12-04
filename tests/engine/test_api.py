@@ -73,7 +73,7 @@ async def test_state_lists_fake_sources_as_off(start):
     ships, planes, cameras, weather, *news, markets, races = state["sources"]
     assert set(ships) == set(planes) == set(weather) == set(markets) == set(races) == SOURCE_KEYS
     assert set(cameras) == SOURCE_KEYS | {"error", "licence", "default_on", "enabled"}
-    assert all(set(entry) == SOURCE_KEYS | {"enabled"} for entry in news)
+    assert all(set(entry) == SOURCE_KEYS | {"enabled", "opt_in"} for entry in news)
 
 
 async def test_state_lists_installed_packs(start, home):

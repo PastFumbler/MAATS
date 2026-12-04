@@ -62,7 +62,9 @@ const SINKING_ON_MAP = [D(1), D(5), D(2), D(3)];
 /** Every row "on the map". */
 const ON_MAP_ROWS = [...ON_MAP, ...SINKING_ON_MAP];
 /** Newest first, ties by id: the order of the list. */
-const ORDER = [P(1), A(1), D(1), P(2), D(5), A(2), P(3), P(4), D(2), A(3), P(5), P(6), D(3), D(4), C(1), C(2), C(3)];
+const ORDER = [P(1), A(1), D(1), P(2), D(5), A(2), P(3), P(4), D(2), A(3), P(5), P(6), D(3), D(4), C(1), C(2), C(3),
+  // 4 December 2026: one item each for Other, Conflict and security, and Closure (the oldest, in the list only).
+  P(7), A(4), A(5)];
 const TOTAL = String(ORDER.length);
 const TITLE_WITH_SIGNS = "Fuel costs: is $90 < the new normal? Owners & traders disagree";
 const TAG_LABELS = {
@@ -132,6 +134,13 @@ function fakeItems(start) {
     alert(D(5), "Navigation warning: vessel reported sinking south of Crete", HOUR, ["sinking", "accident"], 2, 34.2, 24.8,
       null, "alerts.example.org", "This is made-up test data: a vessel is reported sinking south of Crete.",
       { ...sinking, placement: "source" }),
+    // 4 December 2026: every topic has an item (these three have no position).
+    press(P(7), "Example Lines names a new chief executive", "Example Freight Wire", 3 * DAY, ["other"], "freight.example.org"),
+    alert(A(4), "Security report: suspicious approach to a cargo ship in the Gulf of Testland", 4 * DAY, ["security"], 1,
+      null, null, null, null, "This is made-up test data: a small boat approached a cargo ship.",
+      { located: null, ping: false, symbol: "piracy" }),
+    alert(A(5), "Notice: Testhaven anchorage closed to all traffic", 5 * DAY, ["closure"], 1, null, null, null, null,
+      "This is made-up test data: the anchorage of Testhaven is closed.", { located: null, ping: false, symbol: "closure" }),
   ];
 }
 
@@ -401,8 +410,9 @@ before(async () => {
 after(async () => {
   await browser?.close();
   if (engine) await stopEngine(engine);
-  // The read marks this file made stay out of the shared test data folder.
+  // The read marks this file made stay out of the shared test data folder, and so do the settings.
   rmSync(join(TEST_HOME, "news-read.json"), { force: true });
+  rmSync(join(TEST_HOME, "settings.json"), { force: true });
 });
 
 test("a: News is a fifth switch, off at the start, and nothing is asked for", async () => {
@@ -534,7 +544,7 @@ test("c: a press story is its headline, its publisher and its age; signs in a he
     tags: [...row.querySelectorAll(".news-tag")].map((tag) => tag.textContent),
     all: row.textContent,
   })));
-  assert.equal(press.length, 10);
+  assert.equal(press.length, 11);
   const expected = Object.fromEntries(fakeItems(0).filter((item) => item.kind === "press").map((item) => [item.id, item]));
   for (const row of press) {
     const item = expected[row.id];
@@ -570,8 +580,13 @@ test("d: the list can be filtered by topics (tick boxes) and by what is on the m
   assert.deepEqual((await boxes()).map(([tag]) => tag), TAG_ORDER);
   assert.ok((await boxes()).every(([, on]) => on));
   assert.equal(await text('#newspanel-filters label[data-tag="chokepoint"]'), "Canal or strait 4");
-  // A topic with nothing in it stays, greyed, so that it can be chosen before such news comes.
-  assert.equal(await attr('#newspanel-filters label[data-tag="security"]', "data-empty"), "true");
+  // Every topic has an item in the made-up news (4 December 2026: Closure, Conflict and security and Other
+  // were 0 before, which is what the owner saw in test mode). A topic with nothing in it stays, greyed, so
+  // that it can be chosen before such news comes: newslogic.test.ts checks that rule.
+  for (const [tag, words] of [["closure", "Closure 1"], ["security", "Conflict and security 1"], ["other", "Other 1"]]) {
+    assert.equal(await text(`#newspanel-filters label[data-tag="${tag}"]`), words);
+    assert.notEqual(await attr(`#newspanel-filters label[data-tag="${tag}"]`, "data-empty"), "true", tag);
+  }
 
   await page.click('#newspanel-filters [data-topics="none"]');
   await listShows([]);

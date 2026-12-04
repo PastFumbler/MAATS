@@ -199,8 +199,8 @@ class Event:
     own_id: str
     series: str
     name: str
-    lat: float
-    lon: float
+    lat: float | None               # both None: no point known (listed, no flag on the map)
+    lon: float | None
     first_day: str
     last_day: str
     sessions: tuple[Session, ...] = ()

@@ -16,7 +16,7 @@ from aiohttp import web
 
 from engine.cameras.base import Busy, SourceError
 from engine.news.fetch import Fetcher
-from engine.news.sources import LIVE_IDS, live_sources
+from engine.news.sources import LIVE_IDS, OPT_IN_IDS, live_sources
 from engine.news.sources.eia import Eia
 from engine.news.sources.faa import Faa
 from engine.news.sources.gdacs import Gdacs
@@ -192,7 +192,10 @@ def test_the_live_sources_are_the_ones_the_contract_names():
         "press-gcaptain", "press-splash247", "press-maritime-executive", "press-marinelink",
         "press-seatrade", "press-joc", "press-container-news", "press-marine-insight",
         "press-air-cargo-news", "press-stat-times", "press-oilprice", "press-loadstar",
-        "gdacs", "usgs", "nhc", "nga", "faa", "eia", "portwatch", "oil"}
+        "gdacs", "usgs", "nhc", "nga", "faa", "eia", "portwatch", "oil",
+        # 4 December 2026: two official sources and one opt-in press feed.
+        "ukmto", "easa", "press-pancanal"}
+    assert len(LIVE_IDS) == 23
     for source in sources:
         assert source.hosts and all("*" not in host for host in source.hosts)
         assert source.link == "" or source.link.startswith("https://")
@@ -203,6 +206,13 @@ def test_the_live_sources_are_the_ones_the_contract_names():
     by_id = {source.id: source for source in sources}
     assert by_id["nhc"].period == by_id["faa"].period == 1800
     assert by_id["nga"].period == by_id["eia"].period == 6 * 3600
+    assert by_id["ukmto"].period == 1800 and by_id["easa"].period == 12 * 3600
+    assert by_id["press-pancanal"].period == 3600            # Crawl-delay 10, a few items a month
+    # Only the NEW personal-use feed starts off; the five older ones stay on, as the owner chose.
+    assert [source.id for source in sources if source.opt_in] == ["ukmto", "press-pancanal"] == list(OPT_IN_IDS)
+    for kept_on in ("press-joc", "press-marinelink", "press-seatrade", "press-stat-times", "press-oilprice",
+                    "press-marine-insight"):
+        assert by_id[kept_on].opt_in is False and by_id[kept_on].period == 900
     # Left out for good.
     everything = " ".join(host for source in sources for host in (*source.hosts, *source.link_hosts))
     for banned in ("gdelt", "google", "bing", "freightwaves", "hellenic", "aircargoweek", "yahoo"):

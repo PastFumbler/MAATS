@@ -21,7 +21,7 @@ from engine.news.fetch import Fetcher
 from engine.races import LIVE_IDS, RacesStore, make_races
 from engine.races.base import (AUTO_SERIES, DAY, SERIES, TYPED_SERIES, Event, Session, on_now, plain,
                                race_record, session_words, state_of)
-from engine.races.handlist import (CALENDAR_FILE, CIRCUITS_FILE, TypedCalendar, read_calendar,
+from engine.races.handlist import (CALENDAR_FILE, CIRCUITS_FILE, Circuit, TypedCalendar, read_calendar,
                                    read_circuits)
 from engine.races.sportstimes import FOLDERS, SportsTimes, read_file
 from engine.races.streams import (CHANNELS_FILE, Channel, address_of, address_ok, read_channels)
@@ -220,12 +220,13 @@ def test_what_costs_a_session_or_a_round():
         "not a round",
     )
     events, left_out = read_file(body, "f2", 2026, NOW)
-    assert [event.own_id for event in events] == ["f2-2026-1", "f2-2026-6"]
+    # (4 December 2026: a round with no usable point is no longer left out: it is kept with no point.)
+    assert [event.own_id for event in events] == ["f2-2026-1", "f2-2026-3", "f2-2026-4", "f2-2026-5", "f2-2026-6"]
     assert [session.name for session in events[0].sessions] == ["Qualifying"]   # only the readable one
-    assert events[1].name == "Markupton"
+    assert events[4].name == "Markupton"
+    assert all((event.lat, event.lon, event.located) == (None, None, "source") for event in events[1:4])
     assert left_out == [
-        "f2 2026 round 2 (no readable session)", "f2 2026 round 3 (no position)",
-        "f2 2026 round 4 (no position)", "f2 2026 round 5 (no position)", "f2 2026 round 7 (no name)",
+        "f2 2026 round 2 (no readable session)", "f2 2026 round 7 (no name)",
         "f2 2026 round 8 (no readable session)", "f2 2026 entry 9 (no round number)",
         "f2 2026 entry 10 (no round number)", "f2 2026 entry 11 (no round number)",
         "f2 2026 round 1 (appears twice)", "f2 2026 entry 13 (no round number)"]
@@ -516,8 +517,8 @@ async def test_one_round_reads_this_year_and_next_and_keeps_them(home, service, 
     await source.fetch(fetcher, NOW)
     source.succeeded(NOW)
     assert service.paths() == ["/sportstimes/f1/main/_db/f1/2026.json", "/sportstimes/f1/main/_db/f1/2027.json"]
-    assert [event.own_id for event in source.events()] == ["f1-2026-1"]
-    assert source.remark == "Left out: f1 2026 round 2 (no position)"
+    assert [event.own_id for event in source.events()] == ["f1-2026-1", "f1-2026-2"]
+    assert source.events()[1].lat is None and source.remark == ""        # no point: kept, in the list only
     # Kept beside, swapped in: no ".tmp" is left behind.
     kept = sorted(path.name for path in (home / "races").rglob("*"))
     assert kept == ["calendars", "f1-2026.json", "fetched.json"]
@@ -740,6 +741,98 @@ async def test_a_position_correction_of_circuits_json(home, service, fetcher, tm
         51.508, 0.03, "Test Docks", "Testland", "circuit")
     assert (other.located, other.lat) == ("source", 10.5)
     await store.stop()
+
+
+def made_circuits(*rows):
+    return tuple(Circuit(row["id"], row["name"], row.get("country", "Testland"), row["lat"], row["lon"], None,
+                         row.get("kind", "track")) for row in rows)
+
+
+def test_a_round_at_zero_zero_has_no_point_and_is_placed_by_its_circuit_name():
+    circuits = made_circuits(
+        {"id": "testbeach", "name": "Testbeach Street Circuit", "lat": 33.76, "lon": -118.19},
+        {"id": "testopolis", "name": "Testopolis Motor Speedway", "lat": 39.79, "lon": -86.23},
+        {"id": "ring", "name": "Autodromo Jose Carlos Testa (Testlagos)", "lat": -23.7, "lon": -46.7,
+         "country": "Exampleland"},
+        {"id": "twin-a", "name": "Twinton Raceway", "lat": 1.0, "lon": 1.0},
+        {"id": "twin-b", "name": "Twinton International Circuit", "lat": 2.0, "lon": 2.0},
+        {"id": "toyo", "name": "Testoyo", "lat": 35.0, "lon": 137.0, "kind": "rally-town"},
+    )
+    body = calendar(
+        made_round(1, name="Acme Grand Prix of Testbeach", lat=0, lon=0),       # the circuit's name: placed
+        made_round(2, name="110th Running of the Testopolis 500", lat=0.0, lon=0.0, location=None),
+        made_round(3, name="Exampleland", lat="0", lon="0", location="Testlagos"),   # by its location
+        made_round(4, name="Grand Prix of Twinton", lat=0, lon=0),              # two circuits: none chosen
+        made_round(5, name="Testoyo Grand Prix", lat=0, lon=0),                 # a rally town's name: never
+        made_round(6, name="Nowhere Mile 250", lat=0, lon=0),                   # no circuit: no point
+        made_round(7, name="Testbeach", lat=10.5, lon=20.25),                   # its own point is kept
+        made_round(8, name="Testbeach Again", lat=None, lon=None),              # missing: like 0, 0
+        made_round(9, name="Northpole", lat=0.0, lon=20.0),                      # one zero is a real point
+    )
+    events, left_out = read_file(body, "indycar", 2026, NOW, {}, circuits)
+    assert left_out == []
+    where = {event.own_id: (event.lat, event.lon, event.located, event.place, event.country) for event in events}
+    assert where == {
+        "indycar-2026-1": (33.76, -118.19, "circuit", "Testbeach Street Circuit", "Testland"),
+        "indycar-2026-2": (39.79, -86.23, "circuit", "Testopolis Motor Speedway", "Testland"),
+        "indycar-2026-3": (-23.7, -46.7, "circuit", "Autodromo Jose Carlos Testa (Testlagos)", "Exampleland"),
+        "indycar-2026-4": (None, None, "source", "Testville Ring", None),
+        "indycar-2026-5": (None, None, "source", "Testville Ring", None),
+        "indycar-2026-6": (None, None, "source", "Testville Ring", None),
+        "indycar-2026-7": (10.5, 20.25, "source", "Testville Ring", None),
+        "indycar-2026-8": (33.76, -118.19, "circuit", "Testbeach Street Circuit", "Testland"),
+        "indycar-2026-9": (0.0, 20.0, "source", "Testville Ring", None),
+    }
+    # Never a point off West Africa.
+    assert all(not (event.lat == 0 and event.lon == 0) for event in events)
+    # The RACE of a round with no point: null position, still sent.
+    record = race_record("sportstimes", events[5], at("2026-12-05T10:00:00"), None)
+    assert (record["lat"], record["lon"], record["located"], record["name"]) == (
+        None, None, "source", "Nowhere Mile 250")
+
+
+def test_a_fix_row_still_comes_before_the_name_match():
+    circuits = made_circuits({"id": "testbeach", "name": "Testbeach Street Circuit", "lat": 33.76, "lon": -118.19})
+    fixed = made_circuits({"id": "elsewhere", "name": "Elsewhere Park", "lat": 5.0, "lon": 6.0})[0]
+    events, _ = read_file(calendar(made_round(1, name="Grand Prix of Testbeach", lat=0, lon=0)), "indycar", 2026,
+                          NOW, {("indycar", "grand prix of testbeach"): fixed}, circuits)
+    assert (events[0].lat, events[0].lon, events[0].place) == (5.0, 6.0, "Elsewhere Park")
+
+
+def test_no_circuit_line_is_logged_before_the_circuits_are_known(caplog):
+    # At start the kept files are read before circuits.json: no false "no circuit" line then.
+    import logging
+    body = calendar(made_round(1, name="Grand Prix of Testbeach", lat=0, lon=0))
+    with caplog.at_level(logging.INFO, logger="engine.races.sportstimes"):
+        events, _ = read_file(body, "indycar", 2026, NOW, {}, ())
+    assert events[0].lat is None and "no circuit of that name" not in caplog.text
+    # Read again once they are known (refix): placed, and still no line.
+    circuits = made_circuits({"id": "testbeach", "name": "Testbeach Street Circuit", "lat": 33.76, "lon": -118.19})
+    with caplog.at_level(logging.INFO, logger="engine.races.sportstimes"):
+        events, _ = read_file(body, "indycar", 2026, NOW, {}, circuits)
+    assert events[0].lat == 33.76 and "no circuit of that name" not in caplog.text
+    # Known, and none of that name: said once.
+    with caplog.at_level(logging.INFO, logger="engine.races.sportstimes"):
+        read_file(calendar(made_round(2, name="Nowhere Mile 250", lat=0, lon=0)), "indycar", 2026, NOW, {}, circuits)
+    assert caplog.text.count("no circuit of that name") == 1
+
+
+def test_the_real_circuits_place_the_real_zero_point_rounds_named_after_them():
+    # The names as the 2026 IndyCar file writes them (seen 4 December 2026), against circuits.json itself.
+    circuits = tuple(read_circuits()[0].values())
+    rounds = [made_round(number, name=name, lat=0, lon=0, location=None) for number, name in enumerate((
+        "Acura Grand Prix of Long Beach", "110th Running of the Indianapolis 500", "Chevrolet Detroit Grand Prix",
+        "XPEL Grand Prix at Road America", "Snap-on Milwaukee Mile 250", "Firestone Grand Prix of St. Petersburg"),
+        start=1)]
+    events, _ = read_file(calendar(*rounds), "indycar", 2026, NOW, {}, circuits)
+    assert [event.place if event.lat is not None else None for event in events] == [
+        "Long Beach Street Circuit", "Indianapolis Motor Speedway", "Detroit street circuit", "Road America",
+        None, None]
+    # F2's Miami and Montreal rounds (their location only): no circuit of that name, so no point.
+    f2, _ = read_file(calendar(made_round(2, name="USA", lat=0, lon=0, location="Miami"),
+                               made_round(3, name="Canada", lat=0, lon=0, location="Montréal")), "f2", 2026, NOW,
+                      {}, circuits)
+    assert [(event.lat, event.lon) for event in f2] == [(None, None), (None, None)]
 
 
 # ------------------------------------------------------------- the store

@@ -15,6 +15,7 @@ read its answer:
         hosts = ("api.alerts.example",)     # nothing else is ever asked
         link_hosts = ("alerts.example",)    # nothing else is ever opened
         period = 15 * 60.0                  # never asked more often than this
+        opt_in = False                      # True: starts off (personal-use terms, or a host that refuses us; `news_on`)
 
         async def fetch(self, fetcher, now) -> list[NewsItem] | None: ...
 
@@ -78,6 +79,9 @@ class NewsSource(ABC):
     link_hosts: tuple[str, ...] = ()
     period = 15 * 60.0
     keeps = "replace"                   # or "add" (press)
+    # Starts off because its terms allow personal use only: on only while the
+    # user has switched it on (the setting `news_on`; docs/ARCHITECTURE.md, "News").
+    opt_in = False
 
     def __init__(self):
         # Owned by the store (see the top of this file).

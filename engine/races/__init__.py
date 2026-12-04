@@ -48,7 +48,8 @@ def make_races(choice: str, news) -> RacesStore:
         return FakeRaces(fetcher=news.fetcher)
     if choice == "live":
         typed = TypedCalendar()
-        automatic = SportsTimes(data_home() / "races", fixes=typed.fixes)
+        automatic = SportsTimes(data_home() / "races", fixes=typed.fixes,
+                                circuits=lambda: tuple(getattr(typed, "circuits", {}).values()))
         try:
             channels, problems = read_channels()
             problem = ""

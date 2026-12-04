@@ -73,9 +73,10 @@ def alert(number, source: Scripted, severity=2, **more):
 class Bench:
     """A store with a clock of its own; `settle` lets its loop do what is due."""
 
-    def __init__(self, *sources, switched_off=()):
+    def __init__(self, *sources, switched_off=(), switched_on=()):
         self.clock = Clock()
-        self.store = NewsStore(list(sources), switched_off=switched_off, clock=self.clock)
+        self.store = NewsStore(list(sources), switched_off=switched_off, clock=self.clock,
+                               switched_on=switched_on)
         self.changes = 0
         self.store.on_change = self._count
 
@@ -125,7 +126,7 @@ async def test_nobody_is_asked_until_the_layer_is_on_and_everything_stops_when_i
     assert entry == {"id": "press-one", "label": "Example Shipping Daily", "kind": "news",
                      "state": "live", "detail": "", "count": 2, "age": 0,
                      "credit": "Example Shipping Daily", "link": "https://news.example.com/",
-                     "credit_detail": "About Example Shipping Daily.", "enabled": True}
+                     "credit_detail": "About Example Shipping Daily.", "enabled": True, "opt_in": False}
 
     await b.store.stop()
     await b.later(2 * HOUR)
@@ -596,6 +597,51 @@ async def test_a_source_switched_off_is_not_asked_and_its_items_leave_at_once(be
     assert b.store.get(gone) is None and b.store.link_of(gone) is None
     await b.later(15 * MINUTE + 1)
     assert len(one.asked) == 1 and len(two.asked) == 2
+
+
+async def test_an_opt_in_source_is_off_until_it_is_named_in_news_on(bench):
+    usual, personal = Scripted("press-one"), Scripted("press-personal", "Example Personal Use Daily")
+    personal.opt_in = True
+    usual.answers = [[story(1, source=usual)]]
+    personal.answers = [[story(2, "Another made-up story entirely", source=personal)]] * 3
+    # An old settings file: the user's own news_off, written before news_on existed.
+    b = bench(usual, personal, switched_off=["eia", "gdacs"])
+    await b.store.start()
+    await b.settle()
+    assert personal.asked == [] and b.store.listing()["total"] == 1
+    entries = {entry["id"]: entry for entry in b.store.status()}
+    assert (entries["press-personal"]["state"], entries["press-personal"]["enabled"]) == ("off", False)
+    assert (entries["press-personal"]["opt_in"], entries["press-one"]["opt_in"]) == (True, False)
+    # news_off alone never switches it on (taking ids out of news_off changes nothing for it).
+    b.store.set_switches([])
+    await b.settle()
+    assert personal.asked == []
+    # Named in news_on: on at once, and asked.
+    rev = b.store.rev
+    b.store.set_switches([], ["press-personal"])
+    assert b.store.rev == rev + 1
+    await b.settle()
+    assert len(personal.asked) == 1 and b.store.listing()["total"] == 2
+    # set_switches with news_on left out keeps news_on as it was.
+    b.store.set_switches(["press-one"])
+    assert [item["source_id"] for item in b.store.listing()["items"]] == ["press-personal"]
+    # news_off wins over news_on.
+    b.store.set_switches(["press-one", "press-personal"], ["press-personal"])
+    assert b.store.listing()["total"] == 0
+    # Out of news_on: off again, its items out of sight at once.
+    b.store.set_switches([], [])
+    assert [item["source_id"] for item in b.store.listing()["items"]] == ["press-one"]
+    assert {entry["id"]: entry for entry in b.store.status()}["press-personal"]["enabled"] is False
+
+
+async def test_an_opt_in_source_named_in_news_on_at_the_start_is_asked(bench):
+    personal = Scripted("press-personal", "Example Personal Use Daily")
+    personal.opt_in = True
+    personal.answers = [[story(2, source=personal)]]
+    b = bench(personal, switched_on=["press-personal"])
+    await b.store.start()
+    await b.settle()
+    assert len(personal.asked) == 1 and b.store.listing()["total"] == 1
 
 
 # ----------------------------------------------------------------- the links

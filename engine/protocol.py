@@ -36,7 +36,9 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # cameras_on: opt-in camera sources the user switched on (Spain DGT is one).
 # cameras_off: camera sources that are on by default and the user switched off.
 # news_off: news sources switched off. EIA's article feed and GDACS start off (their
-# robots files ask programs to stay away); every other news source starts on.
+# robots files ask programs to stay away); every other news source starts on, except
+# the opt-in ones (their terms allow personal use only; today the Panama Canal Authority).
+# news_on: opt-in news sources the user switched on (docs/ARCHITECTURE.md, "News").
 # news_alerts: flash a banner when serious news arrives (docs/ARCHITECTURE.md, "Alerts").
 # ship_filter: which ships the map shows ({} = every ship; see "The setting ship_filter").
 # news_topics_off: the news topics the user unticked ([] = all ticked; see "News on the map:
@@ -44,8 +46,8 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # chart: reserved for sea charts later; nothing reads it today and the panel
 # does not show it. ("sound" was removed on 3 December 2026: nothing read it.)
 DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
-                    "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_alerts": True,
-                    "ship_filter": {}, "news_topics_off": []}
+                    "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_on": [],
+                    "news_alerts": True, "ship_filter": {}, "news_topics_off": []}
 MAP_STYLES = ("ops", "dark", "light", "neon")
 
 # ------------------------------------------------------------- ship filter

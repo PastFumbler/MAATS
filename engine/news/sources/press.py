@@ -28,6 +28,22 @@ position, every link https on the publisher's own site):
     press-stat-times           RSS     50     226 kB   Last-Modified
     press-oilprice             RSS     15      16 kB   none
     press-loadstar             RSS     10      21 kB   ETag + Last-Modified
+    press-pancanal             RSS     12      72 kB   ETag + Last-Modified   (4 December 2026)
+
+The Panama Canal Authority's news feed (added 4 December 2026) answered 200,
+RSS 2.0, 12 items (16 kB compressed), every link https on pancanal.com with
+utm_ parts (same_link drops them). Its terms (pancanal.com/en/terms-of-use/,
+read 4 December 2026): "copying, distribution, transmission, reproduction or
+publication for commercial or lucrative purposes is prohibited". Personal use
+only, so it is OPT-IN (OPT_IN below): off until the user switches it on
+(`news_on`). It publishes two to four items a month and its robots file asks
+"Crawl-delay: 10", so it is asked at most once an hour (PERIODS below), never
+within two seconds of any other news request. Its Advisories to Shipping are
+PDF files with no feed: not read.
+
+JOC, MarineLink, Seatrade, STAT Times and OilPrice.com also say personal use
+in their terms; they stay ON by default, as they were (the owner chose so on
+4 December 2026). Only a NEW personal-use source starts off.
 
 Two addresses had moved since the research and are written here as they are
 now: JOC's feed is at /rssfeed (/rss.xml answers 308 to it) and its articles
@@ -94,8 +110,14 @@ FEEDS = (
      ("oilprice.com",), ("oilprice.com", "www.oilprice.com"), "https://oilprice.com/"),
     ("press-loadstar", "The Loadstar", "https://theloadstar.com/feed/",
      ("theloadstar.com",), ("theloadstar.com", "www.theloadstar.com"), "https://theloadstar.com/"),
+    ("press-pancanal", "Panama Canal Authority", "https://pancanal.com/en/feed/",
+     ("pancanal.com",), ("pancanal.com", "www.pancanal.com"), "https://pancanal.com/"),
 )
 
+# The feeds asked less often than every 15 minutes: id -> seconds.
+PERIODS = {"press-pancanal": 3600.0}
+# The feeds that start off: a NEW source whose terms allow personal use only.
+OPT_IN = ("press-pancanal",)
 
 AIR = ("press-air-cargo-news", "press-stat-times")
 
@@ -105,8 +127,11 @@ class PressFeed(NewsSource):
     keeps = "add"
     period = PERIOD
 
-    def __init__(self, source_id: str, name: str, url: str, hosts, link_hosts, home: str):
+    def __init__(self, source_id: str, name: str, url: str, hosts, link_hosts, home: str,
+                 period: float = PERIOD, opt_in: bool = False):
         super().__init__()
+        self.period = max(PERIOD, float(period))     # never more often than every 15 minutes
+        self.opt_in = bool(opt_in)
         self.air = source_id in AIR
         self.id, self.label, self.url = source_id, name, url
         self.hosts, self.link_hosts = tuple(hosts), tuple(link_hosts)
@@ -154,4 +179,4 @@ class PressFeed(NewsSource):
 
 
 def press_feeds() -> list[PressFeed]:
-    return [PressFeed(*feed) for feed in FEEDS]
+    return [PressFeed(*feed, period=PERIODS.get(feed[0], PERIOD), opt_in=feed[0] in OPT_IN) for feed in FEEDS]

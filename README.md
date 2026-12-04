@@ -194,8 +194,9 @@ lists**. It has seven tabs:
 - **News**: the alerts switch (the same as the bell in the News panel), the
   topics shown in the list and on the map (the same tick boxes as the News
   panel's), and one switch per news source, in four groups: trade press, official
-  alerts, chokepoints and the oil price. GDACS and the EIA articles start
-  off (see "News"); you can switch them on here.
+  alerts, chokepoints and the oil price. GDACS, the EIA articles and the
+  Panama Canal Authority's feed start off (see "News"); you can switch them
+  on here.
 - **Cameras**: one switch per camera source, with its licence.
 - **Your keys**: your own Windy webcams key and Open Waters token (below).
 - **Data**: what is kept on this PC and how big it is (map packs, place
@@ -262,7 +263,7 @@ full path holds your Windows user name.
 | Cameras | 27 public sources, listed under "Cameras" | Roads, ports, airports and city views in about twenty countries |
 | Cameras | [Windy Webcams](https://www.windy.com/webcams), only with your own key | World-wide, the area in view |
 | Weather | [Open-Meteo](https://open-meteo.com/) | The area in view |
-| News | 12 trade publishers' feeds, GDACS, USGS, NOAA, NGA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
+| News | 12 trade publishers' feeds (and the Panama Canal Authority's, off until you switch it on), GDACS, USGS, NOAA, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
 | Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
 | Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes and ports for reading ships' destinations; nothing is asked online while the app runs |
 
@@ -540,13 +541,25 @@ There are three kinds of item, and the difference matters:
   (each one's terms were read). Planitir - MAATS does not even
   keep the rest of the feed in memory. When two publishers carry the same
   story in much the same words it is shown once, with "also in".
+  The **Panama Canal Authority**'s own news feed is there too, but **off
+  until you switch it on** in **Settings, News**: its terms allow personal,
+  non-commercial use only, and Planitir - MAATS does not decide that for
+  you. Switched on, it is asked at most once an hour (it publishes a few
+  items a month and asks programs to wait between visits). The Journal of
+  Commerce, MarineLink, Seatrade, STAT Times and OilPrice.com also say
+  "personal use" in their terms; they stay on, as before.
 - **Official alerts**, which may be shown in full and carry their own
   position: disaster alerts from GDACS (orange and red, still running; off until you
   switch it on, see below),
   earthquakes of magnitude 6 and more from the USGS, tropical storms from
   NOAA's hurricane centre, navigation warnings from the US NGA (only those
   about something adrift, wrecked or in distress, mines, firing and rocket
-  areas, attacks, and satellite-navigation interference), ground stops and
+  areas, attacks, and satellite-navigation interference), the Royal Navy's
+  UKMTO reports of attacks, hijackings and suspicious approaches on ships
+  (each with its position; mostly the Red Sea, the Gulf of Aden and the
+  Strait of Hormuz; the last 7 days), the EU air safety agency EASA's
+  advice to airlines on war-zone airspace (a circle only where EASA gives a
+  point; the others are in the list), ground stops and
   ground delay programmes at large US airports from the FAA, and the US
   Energy Information Administration's short daily articles about oil and
   fuel. This is the in-app "summary": the service's own words or figures.
@@ -706,6 +719,14 @@ The honest limits:
   `settings.json`); Planitir - MAATS then reads the EIA feed
   every 6 hours and GDACS every 30 minutes. `docs/KNOWN-ISSUES.md` has the
   reasoning.
+- **"Closure" stays thin, "Other" is press only.** No official service
+  gives port closures in a form a program may read, so the Closure topic
+  is filled by headlines and the odd official notice; "Other" is filled by
+  press headlines alone. With `--source fake` (test mode) every topic has
+  at least one made-up item.
+- **UKMTO's address is not a published service.** It is the one UKMTO's
+  own web page reads; if UKMTO moves it, the UKMTO light shows an error and
+  everything else carries on.
 - **Official does not mean checked.** GDACS's alerts are produced by
   algorithms and "should not be used for decision making without prior
   confirmation". The navigation warnings are **not for navigation**. The
@@ -905,6 +926,12 @@ switch it on. No key, no sign-up, no account.
   every round, but for Abu Dhabi it is the city centre, about 25 km from
   the Yas Marina circuit (see docs/KNOWN-ISSUES.md). Its outline is still
   drawn on the circuit itself, and the map flies there.
+  Some rounds come with
+  no point at all (the files write 0, 0 for them: every IndyCar round of
+  2026, F2 Miami and Montreal): such a round stands on its track when the
+  round's name names one Planitir - MAATS knows (Long Beach, Indianapolis,
+  Detroit, Road America), and otherwise has no flag on the map. It is still
+  counted with the races, never a flag in the sea off West Africa.
 - **Quiet months.** After the last race of a season the map can stay empty
   for weeks; a line over the map then names the next race Planitir - MAATS
   knows of.
@@ -1040,7 +1067,14 @@ each user's own key and come under Windy's terms.
   [National Hurricane Center](https://www.nhc.noaa.gov/) (Planitir - MAATS is not
   endorsed by NOAA and its wording of NOAA's figures is not an official
   product); navigation warnings by [NGA Maritime Safety
-  Information](https://msi.nga.mil/) (not for navigation); US airport status
+  Information](https://msi.nga.mil/) (not for navigation); shipping security
+  reports by [UK Maritime Trade Operations (UKMTO)](https://www.ukmto.org/)
+  ("Contains public sector information licensed under the Open Government
+  Licence v3.0.", [the licence](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/);
+  Planitir - MAATS is not associated with or endorsed by UKMTO); airspace
+  advice to airlines: Source: [European Union Aviation Safety Agency
+  (EASA)](https://www.easa.europa.eu/en/domains/air-operations/czibs),
+  Conflict Zone Information Bulletin (not for flight planning); US airport status
   by the [FAA](https://nasstatus.faa.gov/); oil and fuel articles by the
   [U.S. Energy Information Administration](https://www.eia.gov/todayinenergy/).
 - Webcams provided by [Windy.com](https://www.windy.com/)

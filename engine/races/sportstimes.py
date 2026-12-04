@@ -32,6 +32,7 @@ import json
 import logging
 import os
 import re
+import unicodedata
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -67,6 +68,61 @@ def _coordinate(value, limit: float) -> float | None:
     return float(value)
 
 
+def point_of(row: dict) -> tuple[float, float] | None:
+    """The round's own point, or None. Missing, unreadable, out of range and
+    exactly 0, 0 are all no point: the files give 0, 0 to rounds whose point
+    they do not know (every IndyCar round of 2026, F2 Miami and Montreal,
+    seen 4 December 2026), which is in the sea off West Africa."""
+    lat, lon = _coordinate(row.get("latitude"), 90.0), _coordinate(row.get("longitude"), 180.0)
+    if lat is None or lon is None or (lat == 0.0 and lon == 0.0):
+        return None
+    return lat, lon
+
+
+# A circuit's name less these words is what a round's name must hold to stand on it.
+_GENERAL_WORDS = frozenset((
+    "circuit", "circuito", "street", "course", "international", "raceway", "speedway", "superspeedway",
+    "motor", "motorsports", "park", "autodromo", "of", "the", "de", "la"))
+_WORD = re.compile(r"[^\W_]+")
+_BRACKETS = re.compile(r"\(([^()]*)\)")
+
+
+def _words(text: str) -> list[str]:
+    plain_text = unicodedata.normalize("NFKD", text.casefold())
+    plain_text = "".join(character for character in plain_text if not unicodedata.combining(character))
+    return _WORD.findall(plain_text)
+
+
+def _keys_of(circuit) -> list[tuple[str, ...]]:
+    """The word runs that name a circuit: its name less the general words, and
+    the name in brackets as a second one ("Autodromo Jose Carlos Pace
+    (Interlagos)")."""
+    keys = []
+    for part in (_BRACKETS.sub(" ", circuit.name), *_BRACKETS.findall(circuit.name)):
+        words = tuple(word for word in _words(part) if word not in _GENERAL_WORDS)
+        if words:
+            keys.append(words)
+    return keys
+
+
+def _holds(words: list[str], key: tuple[str, ...]) -> bool:
+    size = len(key)
+    return any(tuple(words[at:at + size]) == key for at in range(len(words) - size + 1))
+
+
+def circuit_named(circuits, *texts) -> object | None:
+    """The one track of `circuits` whose name the texts (a round's name and
+    location) hold as whole words, in order; None for none, or for two."""
+    texts_words = [_words(text) for text in texts if isinstance(text, str) and text]
+    found = {}
+    for circuit in circuits or ():
+        if getattr(circuit, "kind", "track") != "track":
+            continue                        # a rally town's name ("Toyota", "Gap") is too common a word
+        if any(_holds(words, key) for key in _keys_of(circuit) for words in texts_words):
+            found[circuit.id] = circuit
+    return next(iter(found.values())) if len(found) == 1 else None
+
+
 def _together(sessions: list[Session]) -> tuple[list[Session], list[Session]]:
     """(the sessions kept, those left out) of one round, sorted by start. A
     session more than SPREAD_MOST from the middle session (a wrong month or
@@ -83,9 +139,12 @@ def _together(sessions: list[Session]) -> tuple[list[Session], list[Session]]:
 
 
 def read_file(body: bytes, folder: str, year: int, read_at: float | None,
-              fixes=None) -> tuple[list[Event], list[str]]:
+              fixes=None, circuits=()) -> tuple[list[Event], list[str]]:
     """The events of one calendar file and the rounds left out (one line
-    each). Raises SourceError when the body is not a calendar file at all."""
+    each). Raises SourceError when the body is not a calendar file at all.
+    `fixes`: the corrections of circuits.json; `circuits`: its circuits, for
+    a round with no point of its own (point_of), placed on the one circuit
+    its name names, else kept with no point (no flag on the map)."""
     try:
         data = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, ValueError, RecursionError):
@@ -112,10 +171,8 @@ def read_file(body: bytes, folder: str, year: int, read_at: float | None,
         if name is None:
             left_out.append(f"{where} (no name)")
             continue
-        lat, lon = _coordinate(row.get("latitude"), 90.0), _coordinate(row.get("longitude"), 180.0)
-        if lat is None or lon is None:
-            left_out.append(f"{where} (no position)")
-            continue
+        point = point_of(row)
+        lat, lon = point if point is not None else (None, None)
         sessions = []
         raw = row.get("sessions")
         if isinstance(raw, dict):
@@ -142,6 +199,12 @@ def read_file(body: bytes, folder: str, year: int, read_at: float | None,
         country = None
         located = "source"
         fixed = fixes.get((series, own_name.casefold()))
+        if fixed is None and point is None:
+            fixed = circuit_named(circuits, own_name, row.get("location"))
+            # Said only once the circuits are known: at start the kept files
+            # are read before circuits.json, and read again (refix) after it.
+            if fixed is None and circuits:
+                log.info("race calendar: %s has no point and no circuit of that name: listed, not on the map", where)
         if fixed is not None:
             lat, lon, place, country, located = fixed.lat, fixed.lon, fixed.name, fixed.country, "circuit"
         events.append(Event(
@@ -173,12 +236,14 @@ class SportsTimes(RaceSource):
     hosts = (HOST,)
     period = DAY
 
-    def __init__(self, folder: Path, base: str = BASE, folders=FOLDERS, fixes=None):
+    def __init__(self, folder: Path, base: str = BASE, folders=FOLDERS, fixes=None, circuits=None):
         super().__init__()
         self.folder = folder                # <data folder>/races
         self.base = base
         self.folders = tuple(folders)
         self.fixes = fixes or (lambda: {})  # the corrections of circuits.json, asked afresh
+        # ... and its circuits, for a round with no point of its own (asked afresh too).
+        self.circuits = circuits or (lambda: ())
         # key "<folder>-<year>" -> {"etag", "at", "missing"}; and the file's bytes as kept.
         self.files: dict[str, dict] = {}
         self.bodies: dict[str, bytes] = {}
@@ -229,7 +294,7 @@ class SportsTimes(RaceSource):
                 body = (self.calendars / f"{key}.json").read_bytes()
                 if len(body) > MAX_BYTES:
                     raise ValueError("too large")
-                events, left_out = read_file(body, folder, int(year), float(at), self.fixes())
+                events, left_out = read_file(body, folder, int(year), float(at), self.fixes(), self.circuits())
             except (OSError, ValueError, SourceError) as error:
                 log.warning("the kept race calendar %s could not be read (%s): asking for it again",
                             key, type(error).__name__ if not isinstance(error, SourceError) else error)
@@ -327,7 +392,7 @@ class SportsTimes(RaceSource):
             self.files[key] = {"etag": etag, "at": now, "missing": False}
             self._events[key] = [_reread(event, now) for event in self._events.get(key, [])]
             return
-        events, left_out = read_file(answer.body, folder, int(year), now, self.fixes())
+        events, left_out = read_file(answer.body, folder, int(year), now, self.fixes(), self.circuits())
         try:
             _write_beside(self.calendars / f"{key}.json", answer.body)
         except OSError as error:
@@ -362,7 +427,7 @@ class SportsTimes(RaceSource):
             folder, year = key.rsplit("-", 1)
             try:
                 self._events[key], self.left_out[key] = read_file(
-                    body, folder, int(year), self.files[key]["at"], self.fixes())
+                    body, folder, int(year), self.files[key]["at"], self.fixes(), self.circuits())
             except SourceError:
                 pass
 

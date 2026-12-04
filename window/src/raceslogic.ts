@@ -75,7 +75,11 @@ export function cleanRace(raw: unknown): Race | null {
   const tag = line(row.tag, 12);
   if (typeof row.id !== "string" || !ID.test(row.id) || !name || !tag) return null;
   if (typeof row.series !== "string" || !SERIES_ID.test(row.series)) return null;
-  if (!finite(row.lat) || !finite(row.lon) || Math.abs(row.lat) > 90 || Math.abs(row.lon) > 180) return null;
+  // No point at all (both null) is a race in the list with no flag; anything else must be a real point.
+  const pointless = row.lat === null && row.lon === null;
+  if (!pointless && (!finite(row.lat) || !finite(row.lon) || Math.abs(row.lat) > 90 || Math.abs(row.lon) > 180)) {
+    return null;
+  }
   if (!finite(row.start) || !finite(row.end) || row.end < row.start) return null;
   if (!isDay(row.first_day) || !isDay(row.last_day) || row.last_day < row.first_day) return null;
   if (!STATES.includes(row.state as RaceState)) return null;
@@ -88,7 +92,7 @@ export function cleanRace(raw: unknown): Race | null {
     kind: row.kind === "rally" ? "rally" : "circuit",
     name,
     place: lineOrNull(row.place, 80), country: lineOrNull(row.country, 80),
-    lat: row.lat, lon: row.lon,
+    lat: pointless ? null : row.lat as number, lon: pointless ? null : row.lon as number,
     located: row.located === "circuit" ? "circuit" : "source",
     first_day: row.first_day, last_day: row.last_day,
     start: row.start, end: row.end,
@@ -188,8 +192,11 @@ export function labelOf(spot: Pick<RaceSpot, "tag" | "state">): string {
  * track on another weekend is another marker.
  */
 export function spotsOf(races: readonly Race[]): RaceSpot[] {
-  const groups: Race[][] = [];
-  for (const race of [...races].sort(byState)) {
+  type Placed = Race & { lat: number; lon: number };
+  const groups: Placed[][] = [];
+  // A race with no point (an automatic round the calendar placed nowhere) has no marker.
+  const placed = races.filter((race): race is Placed => race.lat !== null && race.lon !== null);
+  for (const race of [...placed].sort(byState)) {
     const group = groups.find((members) => members.some((other) => overlaps(other, race)
       && kmBetween(other.lat, other.lon, race.lat, race.lon) <= SAME_TRACK_KM));
     if (group) group.push(race);

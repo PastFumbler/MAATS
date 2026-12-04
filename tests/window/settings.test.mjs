@@ -462,6 +462,46 @@ test("e: News and Cameras: every source with its switch, taking effect at once i
   await page.click("#settings-news-alerts");
   await until(async () => (await state()).settings.news_alerts === true, "news_alerts was not switched on again");
 
+  // An opt-in source (4 December 2026): the made-up news has none, so one real id is staged on the bus as
+  // the live engine lists it. The settings are the engine's own, from a file saved before news_on was used:
+  // its row starts off; its switch saves news_on (not news_off), and the real engine takes it.
+  const stageOptIn = () => page.evaluate(() => {
+    const bus = window.__maats.bus;
+    const now = bus.latest("state");
+    bus.emit("state", { ...now, sources: [...now.sources.filter((one) => one.id !== "press-pancanal"), {
+      id: "press-pancanal", label: "Panama Canal Authority", kind: "news", state: "off", detail: "", count: 0, age: null,
+      credit: "Panama Canal Authority", link: "https://pancanal.com/", credit_detail: "", enabled: false, opt_in: true,
+    }] });
+  });
+  const pancanal = '#settings-news-list li[data-source="press-pancanal"]';
+  assert.deepEqual((await state()).settings.news_on, []);
+  await stageOptIn();
+  await page.waitForSelector(pancanal);
+  assert.equal(await attr(`${pancanal} [role=switch]`, "aria-checked"), "false", "an opt-in source started on");
+  assert.match(await text(`${pancanal} .setting-note`), /^Off at first: its terms allow personal use only\./);
+  assert.match(await text('#settings-news-list section[data-group="press"] .group-note'),
+    /the Panama Canal Authority allow personal use only\. The Panama Canal Authority starts off/);
+  await shot(page, FOLDER, "news-opt-in-off");
+  const offBefore = (await state()).settings.news_off;
+  await page.click(`${pancanal} [role=switch]`);
+  await until(async () => JSON.stringify((await state()).settings.news_on) === '["press-pancanal"]',
+    "switching the opt-in source on did not save news_on");
+  assert.deepEqual((await state()).settings.news_off, offBefore, "the opt-in switch changed news_off");
+  // The engine's next state leaves the staged row out; staged again, it shows what the engine saved.
+  await until(async () => (await page.locator(pancanal).count()) === 0 || (await attr(`${pancanal} [role=switch]`, "aria-checked")) === "true",
+    "the switch did not follow");
+  await stageOptIn();
+  await page.waitForSelector(pancanal);
+  assert.equal(await attr(`${pancanal} [role=switch]`, "aria-checked"), "true");
+  await page.click(`${pancanal} [role=switch]`);
+  await until(async () => JSON.stringify((await state()).settings.news_on) === "[]", "switching it off did not empty news_on");
+  assert.deepEqual((await state()).settings.news_off, offBefore, "switched off, it was put in news_off");
+  await page.evaluate(() => {
+    const now = window.__maats.bus.latest("state");
+    window.__maats.bus.emit("state", { ...now, sources: now.sources.filter((one) => one.id !== "press-pancanal") });
+  });
+  await until(async () => (await page.locator(pancanal).count()) === 0, "the staged row stayed");
+
   await page.click("#settings-tab-cameras");
   assert.match(await text("#settings-cameras"), /zoom 9 or closer/);
   const cameras = '#settings-camera-list li[data-source="fake-cameras"]';

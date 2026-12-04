@@ -2,6 +2,7 @@
 the official services (their items have positions), then the press feeds."""
 
 from ..base import NewsSource
+from .easa import Easa
 from .eia import Eia
 from .faa import Faa
 from .gdacs import Gdacs
@@ -10,11 +11,19 @@ from .nhc import Nhc
 from .oil import OilPrice
 from .portwatch import PortWatch
 from .press import FEEDS, press_feeds
+from .ukmto import Ukmto
 from .usgs import Usgs
 
-OFFICIAL_IDS = ("oil", "gdacs", "usgs", "portwatch", "nhc", "faa", "eia", "nga")
+OFFICIAL_IDS = ("oil", "gdacs", "usgs", "portwatch", "nhc", "faa", "eia", "nga", "ukmto", "easa")
 LIVE_IDS = OFFICIAL_IDS + tuple(feed[0] for feed in FEEDS)
 
 
 def live_sources() -> list[NewsSource]:
-    return [OilPrice(), Gdacs(), Usgs(), PortWatch(), Nhc(), Faa(), Eia(), Nga(), *press_feeds()]
+    return [OilPrice(), Gdacs(), Usgs(), PortWatch(), Nhc(), Faa(), Eia(), Nga(), Ukmto(), Easa(),
+            *press_feeds()]
+
+
+# The sources that start off because their terms allow personal use only: on
+# only while the user has switched them on (the setting `news_on`). A press
+# feed is opt-in through press.OPT_IN, an official source by `opt_in = True`.
+OPT_IN_IDS = tuple(source.id for source in live_sources() if source.opt_in)

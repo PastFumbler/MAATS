@@ -1,11 +1,14 @@
-"""The made-up news of --source fake: seventeen fixed items, seven of them
+"""The made-up news of --source fake: twenty fixed items, seven of them
 circles on the map and four sinking-ship markers, and an oil price. Nobody
-is contacted.
+is contacted. Every one of the twelve topics has at least one item (a7, b4
+and b5 were added on 4 December 2026: before them Closure, Conflict and
+security and Other always showed 0 in test mode).
 
 The list is exactly the tables in docs/ARCHITECTURE.md ("News" and "Sinking
 ships", "--source fake"): complete the moment the layer is switched on, then
 unchanged (`rev` is 1 and stays 1) unless the test route POST /api/test/news
-makes an item arrive (`add_test`, "Alerts"), the setting `news_off` changes,
+makes an item arrive (`add_test`, "Alerts"), the setting `news_off` (or
+`news_on`) changes,
 or the sinking ship SILVER TESTWAVE turns up (the Ships layer). Ages are
 counted from the moment the engine started, so what a test sees does not
 depend on when it looks. Every address is on an
@@ -43,6 +46,9 @@ PRESS = (
      "freight.example.org", 5 * HOUR, ("oil",), 0, None, ()),
     ("a6", "New cranes arrive at the Port of Mombasa", "Example Shipping Daily",
      "news.example.com", 6 * HOUR, ("port",), 0, (-4.05, 39.65, "Port of Mombasa"), ()),
+    # A headline no topic word fits: "Other".
+    ("a7", "Example Lines names a new chief executive", "Example Freight Wire",
+     "freight.example.org", 3 * DAY, ("other",), 0, None, ()),
 )
 # (id ending, title, age, tag, severity, lat, lon, place, has a page, text)
 ALERTS = (
@@ -60,6 +66,14 @@ ALERTS = (
      36.0, -6.5, None, True,
      "This is made-up test data. About twenty containers were reported adrift west of Gibraltar. "
      "Ships are asked to keep a sharp lookout and to report sightings."),
+    # "Conflict and security" and "Closure", in the list only (no position: no pin changes).
+    ("b4", "Security report: suspicious approach to a cargo ship in the Gulf of Testland", 4 * DAY, "security", 1,
+     None, None, None, False,
+     "This is made-up test data. A small boat approached a cargo ship in the Gulf of Testland and turned "
+     "away when the ship's crew raised the alarm. Ships in the area are advised to keep watch."),
+    ("b5", "Notice: Testhaven anchorage closed to all traffic", 5 * DAY, "closure", 1,
+     None, None, None, False,
+     "This is made-up test data. The anchorage of Testhaven is closed to all traffic until further notice."),
 )
 # Sinking ships: (id ending, kind, title, publisher, its site, age, severity,
 # position (lat, lon, place, located) or None). Tags: sinking, accident.
@@ -185,7 +199,7 @@ def made_up_items(started: float) -> list[NewsItem]:
 
 
 class FakeNews(NewsStore):
-    def __init__(self, switched_off=(), clock=time.time):
+    def __init__(self, switched_off=(), clock=time.time, switched_on=()):
         self.started = clock()
         oil = FakeSource("fake-oil", "Test oil price", "oil")
         oil.oil = {
@@ -197,7 +211,7 @@ class FakeNews(NewsStore):
             FakeSource("fake-alerts", "Test alerts", "alert", ALERT_HOSTS),
             FakeSource("fake-chokepoints", "Test chokepoints", "chokepoint"),
             oil,
-        ], switched_off=switched_off, clock=clock)
+        ], switched_off=switched_off, clock=clock, switched_on=switched_on)
         for item in made_up_items(self.started):
             self._items[item.id] = item
         self._tests = 0                 # requests of the test route so far

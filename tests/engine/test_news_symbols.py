@@ -299,6 +299,8 @@ def test_the_made_up_news_has_the_contracts_symbols():
         "b3": ("collision", None), "c1": ("chokepoint", None), "c2": ("chokepoint", None),
         "c3": ("chokepoint", None), "d1": ("sinking", None), "d2": ("sinking", None), "d3": ("sinking", None),
         "d4": ("sinking", None), "d5": ("sinking", None),
+        # 4 December 2026: one item for each topic that had none.
+        "a7": ("other", None), "b4": ("piracy", None), "b5": ("closure", None),
     }
 
 

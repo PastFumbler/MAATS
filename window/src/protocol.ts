@@ -64,6 +64,11 @@ export interface SourceStatus {
   credit: string; link: string; credit_detail: string;
   /** Camera sources only: why the last fetch failed, the licence note, and the two switches. */
   error?: string | null; licence?: string; default_on?: boolean; enabled?: boolean;
+  /**
+   * News sources only: true for a source that starts off because its terms allow personal use only;
+   * it is on only while named in `news_on` (docs/ARCHITECTURE.md, "Status entries and settings").
+   */
+  opt_in?: boolean;
 }
 
 /** Camera markers are asked for and drawn from this zoom on. */
@@ -132,6 +137,8 @@ export interface Settings {
   cameras_on?: string[]; cameras_off?: string[];
   /** News source ids switched off (docs/ARCHITECTURE.md, "News"; the Settings panel's News tab). */
   news_off?: string[];
+  /** Opt-in news source ids switched on (their status entry says `opt_in`). Default []. */
+  news_on?: string[];
   /**
    * Flash a banner when serious news arrives (docs/ARCHITECTURE.md, "Alerts").
    * Default true: an engine that does not send it yet means "on".
@@ -469,7 +476,8 @@ export interface Race {
   kind: "circuit" | "rally";
   name: string;
   place: string | null; country: string | null;
-  lat: number; lon: number;
+  /** Both null when no point is known (an automatic round the calendar gives no point): no flag on the map. */
+  lat: number | null; lon: number | null;
   located: "source" | "circuit";
   /** YYYY-MM-DD: a typed event's days as the series gives them; an automatic calendar's are the UTC days of its first and last session. */
   first_day: string; last_day: string;

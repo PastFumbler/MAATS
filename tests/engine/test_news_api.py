@@ -28,7 +28,8 @@ ROW_KEYS = {"id", "kind", "title", "source", "source_id", "also", "published", "
             "severity", "lat", "lon", "place", "located", "ping", "link_site",
             "sinking", "placement", "ship_id", "ship_name", "ship_ts", "read", "symbol", "storm_name"}
 # The tag counts of the made-up list, in the fixed order (sinking first).
-COUNTS = [5, 1, 0, 2, 4, 2, 0, 7, 1, 1, 1, 0]
+# (4 December 2026: a7, b4 and b5 give Closure, Conflict and security and Other one each.)
+COUNTS = [5, 1, 1, 2, 4, 2, 1, 7, 1, 1, 1, 1]
 
 # id ending -> (kind, title, source, age in seconds, tags, severity, lat, lon, place, located, ping, link_site)
 TABLE = {
@@ -84,6 +85,14 @@ TABLE = {
     "fake-alerts:0000000000d5": ("alert", "Navigation warning: vessel reported sinking south of Crete",
                                  "Test alerts", 3600, ["sinking", "accident"], 2, 34.2, 24.8, None, "source",
                                  True, "alerts.example.org"),
+    # Added 4 December 2026: one item for each topic that had none (in the list only).
+    "fake-press:0000000000a7": ("press", "Example Lines names a new chief executive", "Example Freight Wire",
+                                259200, ["other"], 0, None, None, None, None, False, "freight.example.org"),
+    "fake-alerts:0000000000b4": ("alert", "Security report: suspicious approach to a cargo ship in the Gulf "
+                                 "of Testland", "Test alerts", 345600, ["security"], 1, None, None, None, None,
+                                 False, None),
+    "fake-alerts:0000000000b5": ("alert", "Notice: Testhaven anchorage closed to all traffic", "Test alerts",
+                                 432000, ["closure"], 1, None, None, None, None, False, None),
 }
 PLACEMENTS = {"d1": "headline", "d2": "headline", "d3": "area", "d4": "list", "d5": "source"}
 
@@ -127,14 +136,17 @@ async def test_news_is_the_fifth_layer_and_off_at_start(start):
 async def test_nothing_of_the_news_is_contacted_or_made_until_the_layer_is_on(dist):
     engine = Engine(token=TOKEN, source="live", dist=dist)
     try:
-        assert len(engine.news.sources) == 20 and engine.news.running is False
+        assert len(engine.news.sources) == 23 and engine.news.running is False
         assert engine.news.fetcher.requests == 0
         assert all(source.requests == 0 and source.state == "off" for source in engine.news.sources)
         assert engine.news.fetcher._session is None         # not even a connection pool exists yet
-        assert [entry["state"] for entry in engine.news.status()] == ["off"] * 20
+        assert [entry["state"] for entry in engine.news.status()] == ["off"] * 23
         assert all(entry["kind"] == "news" for entry in engine.news.status())
-        # EIA's article feed and GDACS start switched off (their robots files); every other source starts on.
-        assert {entry["id"] for entry in engine.news.status() if not entry["enabled"]} == {"eia", "gdacs"}
+        # EIA's article feed and GDACS start switched off (their robots files), and the Panama Canal
+        # Authority (opt-in: its terms allow personal use only); every other source starts on.
+        assert {entry["id"] for entry in engine.news.status() if not entry["enabled"]} == {
+            "eia", "gdacs", "press-pancanal", "ukmto"}
+        assert {entry["id"] for entry in engine.news.status() if entry["opt_in"]} == {"press-pancanal", "ukmto"}
     finally:
         await engine.news.stop()
         await engine.cameras.stop()
@@ -148,7 +160,7 @@ async def test_the_made_up_list_is_exactly_the_contracts_table(start):
     await news_on(client)
     answer = await listing(client)
     assert set(answer) == {"on", "rev", "total", "items", "tags", "oil"}
-    assert (answer["on"], answer["rev"], answer["total"], len(answer["items"])) == (True, 1, 17, 17)
+    assert (answer["on"], answer["rev"], answer["total"], len(answer["items"])) == (True, 1, 20, 20)
     assert [tag[2] for tag in answer["tags"]] == COUNTS
     assert [tag[:2] for tag in answer["tags"]] == [tag[:2] for tag in TAGS_OFF]
     seen = {}
@@ -192,11 +204,12 @@ async def test_the_filters_of_the_list(start):
 
     async def ids(query):
         answer = await listing(client, query)
-        assert answer["total"] == 17 and [tag[2] for tag in answer["tags"]] == COUNTS
+        assert answer["total"] == 20 and [tag[2] for tag in answer["tags"]] == COUNTS
         return [row["id"][-2:] for row in answer["items"]]
     assert await ids("?tag=port") == ["a1", "a6"]
     assert await ids("?tag=chokepoint") == ["a3", "c1", "c2", "c3"]
-    assert await ids("?tag=security") == []
+    assert await ids("?tag=security") == ["b4"]
+    assert await ids("?tag=closure") == ["b5"] and await ids("?tag=other") == ["a7"]
     assert await ids("?map=1") == ["a1", "b1", "d1", "d5", "b2", "a3", "d2", "b3", "d3", "c1", "c3"]
     assert await ids("?map=1&tag=chokepoint") == ["a3", "c1", "c3"]
     assert await ids("?tag=sinking") == ["d1", "d5", "d2", "d3", "d4"]
@@ -334,7 +347,7 @@ async def test_the_news_message_on_switching_and_on_connecting(start):
     assert status["layers"]["news"] is True
     message = await next_message(ws, "news")
     assert set(message) == {"t", "rev", "total", "pins", "oil", "alerts", "sinkings"}
-    assert (message["rev"], message["total"]) == (1, 17)
+    assert (message["rev"], message["total"]) == (1, 20)
     assert message["alerts"] == []                           # all of it came at the switch: nothing alerts
     assert [sink[0][-2:] for sink in message["sinkings"]] == ["d1", "d5", "d2", "d3"]
     assert message["sinkings"][1] == ["n:fake-alerts:0000000000d5", 34.2, 24.8, 2, "alert",
@@ -412,7 +425,7 @@ async def test_four_status_entries_live_while_the_layer_is_on(start):
     state = await (await client.get("/api/state")).json()
     news = [entry for entry in state["sources"] if entry["kind"] == "news"]
     assert [(entry["id"], entry["label"], entry["state"], entry["count"]) for entry in news] == [
-        ("fake-press", "Test press", "live", 10), ("fake-alerts", "Test alerts", "live", 4),
+        ("fake-press", "Test press", "live", 11), ("fake-alerts", "Test alerts", "live", 6),
         ("fake-chokepoints", "Test chokepoints", "live", 3), ("fake-oil", "Test oil price", "live", 1)]
     for entry in news:
         assert (entry["credit"], entry["link"], entry["credit_detail"]) == ("", "", "")   # like the fake fleet
@@ -431,10 +444,10 @@ async def test_a_news_source_can_be_switched_off_in_the_settings(start):
     answer = await client.put("/api/settings", json={"news_off": ["fake-press"]})
     assert answer.status == 200 and (await answer.json())["news_off"] == ["fake-press"]
     body = await listing(client)
-    assert body["total"] == 7 and {row["kind"] for row in body["items"]} == {"alert", "chokepoint"}
+    assert body["total"] == 9 and {row["kind"] for row in body["items"]} == {"alert", "chokepoint"}
     assert body["rev"] == 2
     message = await next_message(ws, "news", timeout=8)      # the windows are told (within 5 seconds)
-    assert message["total"] == 7 and [pin[0][-2:] for pin in message["pins"]] == ["b1", "b2", "b3", "c1", "c3"]
+    assert message["total"] == 9 and [pin[0][-2:] for pin in message["pins"]] == ["b1", "b2", "b3", "c1", "c3"]
     assert [sink[0][-2:] for sink in message["sinkings"]] == ["d5"]
     assert (await client.get("/api/news/n:fake-press:0000000000a1")).status == 404
     assert (await client.post("/api/open", json={"news": "n:fake-press:0000000000a1"})).status == 404
@@ -448,7 +461,7 @@ async def test_a_news_source_can_be_switched_off_in_the_settings(start):
         assert answer.status == 400 and "news_off" in (await answer.json())["error"], bad
     # A real source's id is a valid name whatever --source is in use, and the setting is kept.
     assert (await client.put("/api/settings", json={"news_off": ["press-loadstar", "gdacs"]})).status == 200
-    assert (await listing(client))["total"] == 17
+    assert (await listing(client))["total"] == 20
     await ws.close()
 
 
@@ -458,7 +471,68 @@ async def test_the_setting_is_read_at_the_start(start, home):
     client = await start(source="fake")
     await news_on(client)
     body = await listing(client)
-    assert body["total"] == 10 and {row["kind"] for row in body["items"]} == {"press"}
+    assert body["total"] == 11 and {row["kind"] for row in body["items"]} == {"press"}
+
+
+async def test_the_setting_news_on_is_checked_saved_and_read_back(start, home):
+    client = await start(source="fake")
+    state = await (await client.get("/api/state")).json()
+    assert state["settings"]["news_on"] == []                      # the default
+    for bad in (["nobody"], "press-pancanal", ["press-pancanal", "press-pancanal"], [5], None, {}):
+        answer = await client.put("/api/settings", json={"news_on": bad})
+        assert answer.status == 400 and "news_on" in (await answer.json())["error"], bad
+    assert (await (await client.get("/api/state")).json())["settings"]["news_on"] == []   # nothing changed
+    # Any real or made-up news source id may be named, whatever --source is in use.
+    answer = await client.put("/api/settings", json={"news_on": ["press-pancanal"]})
+    assert answer.status == 200 and (await answer.json())["news_on"] == ["press-pancanal"]
+    saved = json.loads((home / "settings.json").read_text(encoding="utf-8"))
+    assert saved["news_on"] == ["press-pancanal"] and saved["news_off"] == ["eia", "gdacs"]
+    # Read back at the next start.
+    again = await start(source="fake")
+    assert (await (await again.get("/api/state")).json())["settings"]["news_on"] == ["press-pancanal"]
+
+
+async def test_an_opt_in_source_starts_off_also_with_an_old_settings_file(home, dist):
+    # A settings file written before news_on existed, by a user who had used the switches.
+    (home / "settings.json").write_text(json.dumps({"news_off": ["eia", "gdacs"], "units": "nautical"}),
+                                        encoding="utf-8")
+    engine = Engine(token=TOKEN, source="live", dist=dist)
+    try:
+        assert engine.settings.values["news_on"] == []
+        entries = {entry["id"]: entry for entry in engine.news.status()}
+        assert (entries["press-pancanal"]["enabled"], entries["press-pancanal"]["opt_in"]) == (False, True)
+        # UKMTO starts off too (its host refuses the app; 4 Dec 2026).
+        assert (entries["ukmto"]["enabled"], entries["ukmto"]["opt_in"]) == (False, True)
+        # The five older personal-use feeds and the two new official sources start on.
+        for on in ("press-joc", "press-marinelink", "press-seatrade", "press-stat-times", "press-oilprice",
+                   "easa"):
+            assert (entries[on]["enabled"], entries[on]["opt_in"]) == (True, False), on
+        # Switched on: at once (the store is told; the layer is off, so nobody is asked).
+        values = engine.settings.merge({"news_on": ["press-pancanal"]})
+        engine.news.set_switches(values["news_off"], values["news_on"])
+        assert {entry["id"]: entry for entry in engine.news.status()}["press-pancanal"]["enabled"] is True
+        # news_off wins over news_on.
+        engine.news.set_switches(["press-pancanal"], ["press-pancanal"])
+        assert {entry["id"]: entry for entry in engine.news.status()}["press-pancanal"]["enabled"] is False
+        assert engine.news.fetcher.requests == 0
+    finally:
+        await engine.news.stop()
+        await engine.cameras.stop()
+
+
+async def test_news_on_switches_an_opt_in_source_through_the_route(start, home):
+    (home / "settings.json").write_text(json.dumps({"news_off": ["eia", "gdacs"]}), encoding="utf-8")
+    client = await start(source="live")
+    status = {entry["id"]: entry for entry in client.engine.news.status()}
+    assert status["press-pancanal"]["enabled"] is False
+    assert (await client.put("/api/settings", json={"news_on": ["press-pancanal"]})).status == 200
+    state = await (await client.get("/api/state")).json()
+    pancanal = next(entry for entry in state["sources"] if entry["id"] == "press-pancanal")
+    assert (pancanal["enabled"], pancanal["opt_in"], pancanal["state"]) == (True, True, "off")   # layer off
+    assert (await client.put("/api/settings", json={"news_on": []})).status == 200
+    state = await (await client.get("/api/state")).json()
+    assert next(entry for entry in state["sources"] if entry["id"] == "press-pancanal")["enabled"] is False
+    assert client.engine.news.fetcher.requests == 0                 # the layer stayed off: nobody was asked
 
 
 # -------------------------------------------------------------- --source none

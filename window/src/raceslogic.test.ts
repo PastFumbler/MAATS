@@ -188,6 +188,23 @@ test("the 180 degree line: two races either side of it, 400 m apart, share a mar
   assert.equal(spotsOf([]).length, 0);
 });
 
+test("a race with no point is kept in the list and has no marker", () => {
+  // An automatic round the calendar gives no point (it wrote 0, 0; 4 December 2026): the engine sends null.
+  const nowhere = race({ id: "r:fake-races:nowhere", lat: null, lon: null });
+  assert.equal(nowhere.lat, null);
+  assert.equal(nowhere.lon, null);
+  const placed = race({ id: "r:fake-races:placed" });
+  assert.deepEqual(cleanRaces([raw({ id: "r:fake-races:nowhere", lat: null, lon: null }), raw()]).map((one) => one.id),
+    ["r:fake-races:nowhere", "r:fake-races:test-gp"]);
+  const spots = spotsOf([nowhere, placed]);
+  assert.deepEqual(spots.map((spot) => spot.key), ["r:fake-races:placed"]);
+  assert.equal(spotsOf([nowhere]).length, 0);
+  // Only both null means "no point": one of them null, or anything else, is still refused.
+  for (const bad of [{ lat: null }, { lon: null }, { lat: null, lon: 9 }, { lat: undefined, lon: undefined }]) {
+    assert.equal(cleanRace(raw(bad)), null, `taken: ${JSON.stringify(bad)}`);
+  }
+});
+
 test("looks: faded upcoming, bright weekend with a still ring, green pulse now, faded done with a tick", () => {
   assert.deepEqual(looksOf("upcoming"), { opacity: 0.55, ring: "none", tick: false });
   assert.deepEqual(looksOf("weekend"), { opacity: 1, ring: "still", tick: false });

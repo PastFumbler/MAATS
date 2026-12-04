@@ -277,13 +277,16 @@ cameras in its list, its `age` the seconds since that list was fetched, and
 its state may be `stale` (an older list is shown because the last fetch
 failed). The `age` of camera and weather entries is rounded down to whole
 minutes, so that the status is not sent again every second. There is also
-one entry per news source (kind `news`, the same keys plus `enabled`; see
-"News", "Status entries and settings"), its `age` rounded the same way.
+one entry per news source (kind `news`, the same keys plus `enabled`, and
+since 4 December 2026 `opt_in`; see "News", "Status entries and settings"),
+its `age` rounded the same way.
 
 Settings `cameras_on` and `cameras_off` are lists of camera source ids: the
 opt-in sources the user switched on (today `es-dgt` and `au-nsw` are opt-in)
 and the default sources the user switched off. They take effect at once.
-`news_off` is a list of news source ids the user switched off (see "News").
+`news_off` is a list of news source ids the user switched off, and
+`news_on` (ADDED 4 December 2026, default `[]`) the opt-in news sources the
+user switched on (see "News").
 
 `GET /api/object/<id>` answers `{"id", "kind", "cls", "name", "fields": [[label, value], ...],
 "lat", "lon", "speed_kn", "course", "ts", "source", "trail": [[lat, lon, ts], ...]}`.
@@ -935,7 +938,9 @@ element ids), this section is right.
   summary, never a picture: the engine throws everything else in the feed
   away as it reads it, so none of it can reach the window. `alert`: a notice
   from an official service whose text may be shown in full (GDACS, USGS,
-  NOAA/NHC, NGA, FAA and EIA: all six are built; see "What was found" below);
+  NOAA/NHC, NGA, FAA and EIA: all six are built; see "What was found" below;
+  AMENDED, 4 December 2026: and UKMTO and EASA, see "More sources (4 December
+  2026)");
   shown with its own text, its credit and, where it has one, its position.
   `chokepoint`: a plain fact Planitir - MAATS works out itself from IMF PortWatch's
   daily transit counts, shown with the date of the data, the credit, and the
@@ -1021,7 +1026,10 @@ in") are not a `closure`. An official
 item's tags are given by its source: earthquakes, storms, floods and
 volcanoes are `weather`; an FAA item `air` (and `weather` or `closure` as
 its reason says); an NGA warning `accident` or `security`; an EIA article
-`oil` plus what its title's keywords give; a chokepoint item `chokepoint`.
+`oil` plus what its title's keywords give; a chokepoint item `chokepoint`;
+(AMENDED, 4 December 2026) a UKMTO report `security`; an EASA bulletin
+`security` and `air` (never `closure`: it is advice to airlines, not a
+closure).
 
 **Severity.** `press`: 0 unless tagged `strike`, `accident`, `security`,
 `weather` or `closure`. Such a disruption is 1 (a notice); it is 2 (a
@@ -1031,8 +1039,9 @@ attack, a hijacking, an explosion, a sinking, a grounding, a collision,
 ships hit). Never 3. `alert`: the service's own level mapped to 0 to 3:
 GDACS orange 2, red 3; a tropical storm 2, a hurricane 3; a navigational
 warning or an airport ground stop 1; a ground delay programme 0 (routine;
-in the list only); an EIA article 0. An earthquake (only magnitude 6.0 and
-more is taken) is as severe as USGS's own damage estimate (PAGER) says:
+in the list only); an EIA article 0; (AMENDED, 4 December 2026) a UKMTO
+report with a red pin 2 and with a yellow pin 1; an EASA bulletin 1. An
+earthquake (only magnitude 6.0 and more is taken) is as severe as USGS's own damage estimate (PAGER) says:
 green 0, yellow 1, orange 2, red 3; while USGS has given none, 1 from
 magnitude 7.0 and else 0; and at least 1 when a port, strait, canal or
 cargo airport of Planitir - MAATS's place list lies within 100 km. Magnitude alone
@@ -1110,7 +1119,20 @@ allow): press feeds `press-gcaptain`, `press-splash247`,
 `press-air-cargo-news`, `press-stat-times`, `press-oilprice`,
 `press-loadstar`; official `gdacs`, `usgs`, `nhc`, `nga`, `faa`, `eia`;
 `portwatch` (chokepoints); `oil` (Brent, from the EIA's own page). All
-twenty are built and none was left out (see "What was found").
+twenty are built and none was left out (see "What was found"). (AMENDED,
+4 December 2026: twenty-three, with `ukmto`, `easa` and the press feed
+`press-pancanal`; see "More sources (4 December 2026)".)
+
+(ADDED, 4 December 2026) Every news status entry also carries `opt_in`:
+true for a source that starts off because its terms allow personal use
+only (or, since 4 December 2026, because its host refuses the app: UKMTO),
+and is on only while the user has switched it on (`news_on`, below);
+false for every other source. The window reads it to know which setting a
+switch saves; it keeps no list of its own. The opt-in sources
+(`OPT_IN_IDS` in `engine/news/sources/__init__.py`) are, today, only
+`press-pancanal`. The five older press feeds whose terms also say personal
+use (JOC, MarineLink, Seatrade, STAT Times, OilPrice.com) stay on by
+default, as before: the owner chose to keep them so.
 
 A source that failed and is waiting for its next try keeps saying so when
 the layer is switched off and on again: its state is `error` or `stale` with
@@ -1129,6 +1151,20 @@ by hand (`"news_off": ["press-loadstar"]` in `settings.json`). (AMENDED,
 source, which saves `news_off`; see "Settings panel". The hand edit still
 works.)
 
+(ADDED, 4 December 2026) Setting `news_on`: a list of opt-in news source ids
+the user switched on (default `[]`). Checked like `news_off` (a list of
+known news source ids, real or made-up, none named twice; 400 otherwise),
+saved in `settings.json`, sent in `/api/state` like every setting, takes
+effect at once. A source is OFF when it is in `news_off`, or when it is
+opt-in (`opt_in` true) and not in `news_on`; `news_off` wins when an id is
+in both. Why a second list: `news_off` holds the user's own list from the
+first time any setting is saved, so a new source added to its default would
+start ON for everyone who already has a `settings.json`. An opt-in source
+is off by the rule itself, for an old settings file and a new one alike. A
+non-opt-in id in `news_on` is accepted and changes nothing. `eia` and
+`gdacs` stay as they are (off through the default `news_off`, for their
+robots files), so a user who switched them on keeps them on.
+
 ### How the engine fetches (`engine/news/`)
 
 ```
@@ -1141,7 +1177,7 @@ engine/news/feeds.py      reading RSS and Atom safely (headline, link, time; not
 engine/news/topics.py     tags by keyword
 engine/news/places.py     the place list and the headline matcher
 engine/news/sources/*.py  press.py (the feed list), gdacs.py, usgs.py, nhc.py, nga.py, faa.py,
-                          eia.py, portwatch.py, oil.py
+                          eia.py, portwatch.py, oil.py; ukmto.py, easa.py (4 December 2026)
 engine/news/fake.py       the made-up news for --source fake
 engine/data/places.json   ports, straits, canals, seas: name, other names, lat, lon, kind
                           ({"name", "names": [...], "lat", "lon", "kind"}; kind is chokepoint,
@@ -1160,7 +1196,12 @@ engine/data/places.json   ports, straits, canals, seas: name, other names, lat, 
   with); NGA every 6 hours, EIA every 6 hours, the oil price every 6
   hours ("only if changed": the page changes once a week), PortWatch once a
   day (always filtered by chokepoint and date, never
-  a bulk download). A failure, a 429 or a refusal backs that source off by
+  a bulk download). (AMENDED, 4 December 2026: UKMTO every 30 minutes with
+  `If-Modified-Since`; EASA every 12 hours with `If-None-Match` and
+  `If-Modified-Since`; the Panama Canal Authority's press feed every hour,
+  not 15 minutes: it publishes a few items a month and its robots file asks
+  `Crawl-delay: 10`, which one request an hour, two seconds or more from
+  any other news request, keeps.) A failure, a 429 or a refusal backs that source off by
   doubling, from 15 minutes up to 6 hours (a 429 for as long as it says, if
   longer). The pacing belongs to the source, not to one run of it:
   switching the layer off and on does not bring a request forward. A source
@@ -1205,7 +1246,9 @@ engine/data/places.json   ports, straits, canals, seas: name, other names, lat, 
   with press items.
 - **The ceiling.** At most 300 items held. A press item leaves after 7
   days; an alert leaves when its service no longer lists it as running (and
-  after 7 days at the latest, 30 for a storm still running); a chokepoint
+  after 7 days at the latest, 30 for a storm still running; AMENDED,
+  4 December 2026: an EASA bulletin stays while EASA lists it as active and
+  its valid-until date has not passed, which is months); a chokepoint
   item is replaced by the next day's. When the ceiling is reached the
   oldest `press` items with `ping` false go first (and are not taken in
   again while their feed still carries them).
@@ -1276,6 +1319,133 @@ what this section first said:
 | FRED (oil) | FRED's terms welcome apps "through the free API", which needs an account | not used; the EIA page below gives the same figures |
 | EIA (oil) | `RBRTED.htm`: 200 to the plain name, 454 kB, `ETag` and `Last-Modified`, the same figures as FRED (24 November: 91.80); robots.txt does not forbid `/dnav/`; EIA's reuse page allows use with an acknowledgment and the date (an open question about the daily spot prices is in "Markets" and in KNOWN-ISSUES) | the oil price is read from here, by the usual client |
 
+### More sources (4 December 2026)
+
+Asked by the owner after the topics Closure, Conflict and security and
+Other showed 0: "Add more news sources to fill the empty categories". Each
+source's terms were read first; a NEW source whose terms allow personal use
+only starts off (`opt_in`, `news_on` above). Every other candidate failed on
+its terms, its robots file, a paywall or a block, and is not built.
+
+| id | label | kind | Address | Period | Default |
+|---|---|---|---|---|---|
+| `ukmto` | UKMTO security reports | alert | `https://sccd.royalnavy.mod.uk/api/ukmto/all` | 30 min | on |
+| `easa` | EASA conflict-zone bulletins | alert | `https://www.easa.europa.eu/en/domains/air-operations/czibs/export-json` | 12 h | on |
+| `press-pancanal` | Panama Canal Authority | press | `https://pancanal.com/en/feed/` | 1 h | OFF (opt-in) |
+
+- **UKMTO** (UK Maritime Trade Operations, Royal Navy): the incidents it
+  issued as a warning or advisory (attacks, hijackings, suspicious
+  approaches, attempted boardings, advisories), each with its position. The
+  address is the one the www.ukmto.org page's own script reads; it is not
+  documented and may move. `hosts` `sccd.royalnavy.mod.uk` only;
+  `link_hosts` `www.ukmto.org`, and each item's button opens
+  `https://www.ukmto.org/recent-incidents`. One GET, `Accept:
+  application/json`, the plain name and nothing else; `If-Modified-Since`
+  with the `Last-Modified` it sends; at most 1 MB. If it ever refuses a
+  plain request (asks for the page's own headers, a cookie, a token), the
+  page is NOT imitated: the source shows the error.
+  - **Reading** (everything untrusted): the body must be a JSON list (else
+    `SourceError`, and the store keeps what it holds); a list of more than
+    800 entries is looked at only in its first 400 and last 400 (it runs
+    oldest first, so the newest are at its end; either order works); an
+    entry that is not an object, or lacks what is needed,
+    costs only itself. Time: `utcDateOfIncident`, else `utcDateCreated`,
+    read as UTC with or without `Z`, `+00:00` or fractions of a second; more
+    than an hour in the future or before 1990: the entry is dropped. Kept:
+    the last 7 days, newest first, at most 30; an item leaves 7 days after
+    its time. An entry with `hideFromTicker` true (or the text "true") is
+    left out (UKMTO keeps
+    it off its own ticker; 0 of 79 on 4 December). Key: `incidentNumber`,
+    else the time and the rounded position. The same number twice is one
+    item.
+  - **The item:** title `UKMTO <type in lower case>: <place>` ("UKMTO attack:
+    Strait of Hormuz"; `place`, else `region` when it is more than a code,
+    else no place part); never the vessel's name in the title. Text:
+    `otherDetails` in full (cleaned: markup and unseen marks out, at most
+    4,000 characters), then "Reported to UKMTO as: <type>, <vessel type>."
+    Position: `locationLatitude`/`locationLongitude` (numbers, or text
+    holding a number) at the source (`located` `source`); out of range, both
+    zero, missing or not a number: in the list without a position. `place`
+    is the `place` field, else `region`. No headline placing.
+  - **Tags, severity, symbol:** `security`; red pin 2 (a warning), yellow
+    pin 1 (a notice). Symbol given by the source: Hijack, Attempted
+    Boarding, Suspicious Activity `piracy`; Attack, Advisory and anything
+    else `security`. A text that says the ship sank is still caught by the
+    sinking rule (title and the first 500 characters of the text).
+  - **Terms and credit:** the site is published under the Open Government
+    Licence v3.0 ("you can reproduce information from the site as long as
+    you obey the terms of that licence"), and it says it makes its
+    information available "through feeds to third parties for use on
+    websites or other applications". One line says the website is
+    "maintained for your personal use"; that is read as being about the
+    website, not a limit on the information (the owner accepted it; written
+    in KNOWN-ISSUES). It forbids suggesting endorsement. Item credit:
+    "UKMTO. Contains public sector information licensed under the Open
+    Government Licence v3.0." `credit` "UKMTO", `link`
+    `https://www.ukmto.org/`; `credit_detail` "Shipping security reports:
+    UK Maritime Trade Operations (UKMTO). Contains public sector information
+    licensed under the Open Government Licence v3.0
+    (www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+    Planitir - MAATS is not associated with or endorsed by UKMTO."
+- **EASA** (the European Union Aviation Safety Agency): its Conflict Zone
+  Information Bulletins, advice to airlines on airspace to avoid. Never an
+  address with a query string (its robots file says `Disallow: /*?`).
+  `hosts` and `link_hosts` `www.easa.europa.eu`; the button opens
+  `https://www.easa.europa.eu/en/domains/air-operations/czibs`. Every 12
+  hours with `If-None-Match` and `If-Modified-Since`. The CSV with each
+  bulletin's full text is NOT read this round: the JSON gives the facts,
+  and the button opens EASA's page for the rest.
+  - **Reading:** the body is `{"conflict_zones": [...]}` (a bare list is
+    read too); anything else is a `SourceError`. Per bulletin: `Nid` (its
+    number at EASA: the key, kept through revisions), `name` ("Airspace of
+    Syria"), `status` (only `Active` is kept), `country`, `coordinates`
+    ("lat, lon" or empty), `issued_date` ("2017-03-31T00:00:00+0300"),
+    `valid_until_date` ("30/04/2027", day/month/year, may be empty;
+    "2027-04-30" is read too; a day that does not exist counts as none),
+    `updated` (markup holding `<time datetime="2026-11-16T09:43:12+02:00">`).
+    A bulletin whose valid-until day is over is left out. One bad bulletin
+    costs only itself; at most 100 are looked at.
+  - **The item:** title "Airspace advice for airlines: <name without its
+    leading 'Airspace of '> (EASA)" ("Airspace advice for airlines: Syria
+    (EASA)"). Published: `updated`, else `issued_date`; a time later than
+    now is not used; with neither, the time the bulletin was first seen
+    (kept through later answers while EASA lists it, so it is not dated
+    afresh every 12 hours). Leaves: the end (24:00 UTC) of the valid-until day; with none it
+    stays while EASA lists it as active (the source "replaces", so a
+    withdrawn bulletin leaves at the next answer). Text: "Issued <day>,
+    valid until <day>, unless reviewed earlier." (the second part only when
+    a date is given), "Countries named: <country>." when the country list
+    says more than the title, and "Read the full bulletin on EASA's site."
+    Position: `coordinates` when present and in range (`located` `source`,
+    `place` the `country`); empty or malformed: in the list without a
+    position. A country alone is never a place in Planitir - MAATS: no
+    points are added by hand.
+  - **Tags, severity, symbol:** `security` and `air`; severity 1 (a circle
+    where there is a position, never a banner); symbol `security` by the
+    topic rule.
+  - **Terms and credit:** "Reproduction is authorised, provided the source
+    is acknowledged, save where otherwise stated." Item credit and
+    `credit_detail`: "Source: European Union Aviation Safety Agency (EASA),
+    Conflict Zone Information Bulletin. Advice to airlines; not for flight
+    planning." `credit` "EASA", `link`
+    `https://www.easa.europa.eu/en/domains/air-operations/czibs`.
+- **Panama Canal Authority**: one more row of the press feeds, read like
+  every press feed (headline, link and time; never the text). Placed by its
+  headline like every press feed: "Panama Canal" is one of the twelve
+  counted chokepoints, so a headline naming it stands at PortWatch's own
+  point. Its terms forbid "copying, distribution, transmission,
+  reproduction or publication for commercial or lucrative purposes": so it
+  is opt-in and starts off. Credit as for every press feed. Its Advisories
+  to Shipping are PDF files with no feed: not read.
+
+What answered on 4 December 2026 (one request each, the plain name):
+
+| Source | Answer |
+|---|---|
+| UKMTO | 200 to a plain request by curl, `application/json`, 86 kB, a list of 79 incidents from 4 October to 2 December (Attack 62, Suspicious Activity 8, Advisory 6, Hijack 2, Attempted Boarding 1; Red 20, Yellow 59); times as `2026-10-04T07:45:00Z`; positions as numbers; `hideFromTicker` false for all 79; `Last-Modified` and `Cache-Control: public, max-age=60`, no ETag. No robots file. BUT the engine's own client (aiohttp, the same name and headers) got 403 and Cloudflare's "Attention Required!" page: the front door blocks it by the kind of program. Not imitated, no way round tried: the source shows the error (KNOWN-ISSUES, "More news sources") |
+| EASA | 200, `application/json`, 2 kB compressed, `{"conflict_zones": [...]}` with 34 bulletins, 16 `Active`, 7 of the 16 with a point (a capital or a city); `ETag` and `Last-Modified` |
+| Panama Canal Authority | 200, RSS 2.0, 12 items, 16 kB compressed; `ETag` and `Last-Modified`; robots `Crawl-delay: 10`, nothing disallowed |
+
 ### `--source fake` and `--source none`
 
 `none`: the layer can be switched on and nothing happens: no status
@@ -1308,6 +1478,19 @@ real one (the tests put a recorder in place of the browser).
 | `n:fake-chokepoints:0000000000c1` | chokepoint | Suez Canal: 31 ships a day last week, 45 % below the same week a year ago | Test chokepoints | 2 days | chokepoint | 2 | 30.46, 32.35 "Suez Canal" (fixed) | yes | null |
 | `n:fake-chokepoints:0000000000c2` | chokepoint | Panama Canal: 34 ships a day last week, about the same as a year ago | Test chokepoints | 2 days | chokepoint | 0 | 9.08, -79.68 "Panama Canal" (fixed) | no | null |
 | `n:fake-chokepoints:0000000000c3` | chokepoint | Strait of Hormuz: 12 ships a day last week, 68 % below the same week a year ago | Test chokepoints | 2 days | chokepoint | 3 | 26.57, 56.25 "Strait of Hormuz" (fixed) | yes | null |
+| `n:fake-press:0000000000a7` | press | Example Lines names a new chief executive | Example Freight Wire | 3 days | other | 0 | none | no | freight.example.org |
+| `n:fake-alerts:0000000000b4` | alert | Security report: suspicious approach to a cargo ship in the Gulf of Testland | Test alerts | 4 days | security | 1 | none | no | null |
+| `n:fake-alerts:0000000000b5` | alert | Notice: Testhaven anchorage closed to all traffic | Test alerts | 5 days | closure | 1 | none | no | null |
+
+(ADDED, 4 December 2026: a7, b4 and b5. Before them the made-up news had
+nothing tagged `closure`, `security` or `other`, so those three topics
+showed 0 in test mode. They are the oldest items, have no position, and
+change no pin. Their symbols: a7 `other`, b4 `piracy`, b5 `closure`. The
+text of b4 and b5 is one paragraph beginning "This is made-up test
+data."; credit "Test alerts (made-up data)". With them `total` is 20 and
+the tag counts are sinking 5, strike 1, closure 1, port 2, chokepoint 4,
+weather 2, security 1, accident 7, oil 1, trade 1, air 1, other 1: every
+topic has at least one item.)
 
 So: `total` 12; seven pins (a1, a3, b1, b2, b3, c1, c3), in `pins` newest
 first; one item of every severity on the map (1: a1, a3, b3; 2: b2, c1;
@@ -2431,7 +2614,7 @@ RACE = {"id": "r:sportstimes:f1-2026-23", "series": "f1", "tag": "F1", "series_n
 | `kind` | `rally` for WRC (and any event placed on a circuit row of kind `rally-town`), `circuit` otherwise |
 | `name` | the event's name, plain text, at most 80 characters. An F1 round whose `slug` ends in `grand-prix` gets " Grand Prix" after the file's name ("Abu Dhabi" becomes "Abu Dhabi Grand Prix"); every other name is the source's own |
 | `place`, `country` | the track or town, and its country, where known: an automatic round gives its `location` and no country; a typed row and a corrected round give the circuit's name and country |
-| `lat`, `lon` | where the flag stands. `located` says whether it came from the calendar itself (`source`) or from `circuits.json` (`circuit`) |
+| `lat`, `lon` | where the flag stands. `located` says whether it came from the calendar itself (`source`) or from `circuits.json` (`circuit`). (AMENDED, 4 December 2026) Both null when an automatic round has no usable point and no circuit matches it (see "Reading a file"): such a race is in the list and the message like any other, with `located` `source`, and has no flag on the map |
 | `first_day`, `last_day` | `YYYY-MM-DD`: a typed row's own days; for an automatic round the UTC days of its first and last session |
 | `start`, `end` | Unix seconds. `start` is the first session's start, `end` the last session's end (start plus its minutes). A typed row without sessions counts from 00:00 UTC of `first_day` less 12 hours until 24:00 UTC of `last_day` plus 12 hours, because the track's time zone is not known |
 | `sessions` | in time order, at most 15; empty for a typed row without `race_start`. `name` is ready to show ("Practice 1", "Sprint qualifying", "Race"), `minutes` its usual length (below) |
@@ -2604,6 +2787,22 @@ engine/races/youtube_channels.json  the series' own YouTube channels
   leaves half the round or less, the round is left out ("(its sessions are
   too far apart)"). (The Indianapolis 500's first practice is about 8 days
   from its middle session.) A file that is not this shape costs that file.
+  (AMENDED, 4 December 2026, for the position: the files give some rounds
+  the point 0, 0, in the sea off West Africa: every IndyCar 2026 round, F2
+  Miami and Montreal. A point of exactly 0, 0, a missing one and one that
+  cannot be read or is out of range are all NO point, and no longer cost
+  the round. Such a round is placed on its circuit when exactly one circuit
+  of `circuits.json` of kind `track` matches its name or `location`: the
+  circuit's name less its general words (circuit, street, course,
+  international, raceway, speedway, superspeedway, motor, motorsports,
+  park, autodromo, of, the, de, la; a part in brackets is a second name)
+  stands as whole words, in order, in the round's name or location ("Acura
+  Grand Prix of Long Beach" on "Long Beach Street Circuit"; "110th Running
+  of the Indianapolis 500" on "Indianapolis Motor Speedway"); it then takes
+  the circuit's point, name and country, `located` `circuit`. Two circuits
+  matching, or none: the round keeps no point (`lat` and `lon` null). A
+  `fix` row still comes first. The window draws no flag for a race without
+  a point and keeps it everywhere else.)
 - **Position corrections.** A circuit row may hold `"fix": [["fe",
   "London"]]`: that series' rounds of that name (as the file writes it,
   without regard to case) stand on the circuit's point, with its name and
@@ -4007,8 +4206,9 @@ its credit is "Test alerts (made-up data)". So, with News on: `total` 17;
 `pins` still the seven circles of "News"; `sinkings` four (d1, d5, d2, d3,
 newest first); tag counts sinking 5, strike 1, closure 0, port 2,
 chokepoint 4, weather 2, security 0, accident 7, oil 1, trade 1, air 1,
-other 0. With Ships switched on after News, d1 moves to the ship within 15
-seconds (`rev` 2; about a second as built). With Ships already on when
+other 0 (AMENDED, 4 December 2026: with a7, b4 and b5 of "News", `total`
+20 and closure 1, security 1, other 1). With Ships switched on after
+News, d1 moves to the ship within 15 seconds (`rev` 2; about a second as built). With Ships already on when
 News is switched on, d1 is at the ship from the first message (`rev` 1).
 
 ### The window
@@ -5562,11 +5762,24 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
   - **Trade press** (`press-*`; `fake-press`): the publisher's name as the
     entry's `label` says. Under the group: "Planitir - MAATS shows only the
     headline and a link to the article. JOC, MarineLink, Seatrade, STAT
-    Times and OilPrice.com allow personal use only."
+    Times and OilPrice.com allow personal use only." (AMENDED, 4 December
+    2026: "Planitir - MAATS shows only the headline and a link to the
+    article. JOC, MarineLink, Seatrade, STAT Times, OilPrice.com and the
+    Panama Canal Authority allow personal use only. The Panama Canal
+    Authority starts off: switching it on is your choice." The
+    `press-pancanal` row carries the line "Off at first: its terms allow
+    personal use only. Asked at most once an hour.")
   - **Official alerts** (`fake-alerts`): `usgs` "USGS earthquakes", `nhc`
-    "NOAA hurricane centre", `nga` "NGA navigation warnings", `faa` "FAA
+    "NOAA hurricane centre", `nga` "NGA navigation warnings", (ADDED
+    4 December 2026) `ukmto` "UKMTO shipping security reports", `easa`
+    "EASA conflict-zone airspace advice", `faa` "FAA
     airport status", `gdacs` "GDACS disaster alerts", `eia` "EIA energy
-    articles". GDACS and EIA carry a line: "Off at first. This site's robots
+    articles". UKMTO's line: "Royal Navy reports of attacks, hijackings and
+    suspicious approaches, each with its position. Its address is not a
+    published service and may stop working without notice." EASA's line:
+    "The EU air safety agency's advice to airlines on war-zone airspace.
+    Bulletins that name only a country are in the list without a place on
+    the map." GDACS and EIA carry a line: "Off at first. This site's robots
     file asks programs to stay away (GDACS: visits only 04:00 to 06:45 UTC;
     EIA: its articles feed). Switching it on is your choice." FAA: "Its terms
     could not be found; US government work is normally public domain."
@@ -5578,6 +5791,12 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
     prefix, else under "Other", with the entry's `label`.
   - `eia` and `gdacs` stay off by default (`news_off` `["eia", "gdacs"]`,
     unchanged).
+  - (ADDED, 4 December 2026) **Opt-in rows.** A row whose entry says
+    `opt_in: true` is on when its id is in `news_on` and not in
+    `news_off`. Its switch saves `news_on` (and takes the id out of
+    `news_off` when switched on), never adds it to `news_off`: copied from
+    the cameras' `switchCameraSource`. Every other row saves `news_off` as
+    before. The patch sent is `{"news_off": [...], "news_on": [...]}`.
 - With `--source none` there are no news sources: "No news sources are
   running (--source none)."
 
@@ -6769,7 +6988,8 @@ called a hurricane.
 - `--source fake`: the seventeen made-up items get their symbols by the
   rules (a1 `strike`, a2 `trade`, a3 `collision`, a4 `air`, a5 `oil`, a6
   `port`, b1 `storm` with `typhoon` (the South China Sea), b2 `earthquake`,
-  b3 `collision`, c1 to c3 `chokepoint`, d1 to d5 `sinking`); the test
+  b3 `collision`, c1 to c3 `chokepoint`, d1 to d5 `sinking`; AMENDED,
+  4 December 2026: twenty, with a7 `other`, b4 `piracy`, b5 `closure`); the test
   route's `notice` is `weather`, `serious` `strike`, `severe` `storm` with
   `cyclone` (the Bay of Bengal). The crowd (`{"crowd": n}`) gives crowd item
   N the symbol number N of the set in turn, `sinking` left out (eighteen in
@@ -7058,7 +7278,10 @@ interface says that no map is installed.
   and address in it is made up), the news (`test_news_rules.py`: the item,
   the tags, the place matcher, RSS and Atom; `test_news_sources.py`: every
   source and the polite queue against a stand-in on this PC;
-  `test_news_store.py`: pacing, back-off, one story once, the ceiling;
+  `test_news_more_sources.py`: UKMTO, EASA and the Panama Canal feed of
+  4 December 2026, against a stand-in, every incident and bulletin made up;
+  `test_news_store.py`: pacing, back-off, one story once, the ceiling, the
+  opt-in switch (`news_on`);
   `test_news_api.py`: the routes and the websocket with the made-up news;
   every headline in them is made up and every publisher lives on an example
   host), the market figures (`test_markets.py`: the figure, the readers of

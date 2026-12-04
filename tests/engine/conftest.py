@@ -49,8 +49,8 @@ def layers(**on):
 
 
 ALL_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
-                "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_alerts": True,
-                "ship_filter": {}, "news_topics_off": []}
+                "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_on": [],
+                "news_alerts": True, "ship_filter": {}, "news_topics_off": []}
 
 
 async def open_ws(client):

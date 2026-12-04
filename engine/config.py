@@ -46,8 +46,8 @@ def camera_source_ids() -> frozenset[str]:
 
 @functools.cache
 def news_source_ids() -> frozenset[str]:
-    """Every news source id the setting `news_off` may name: the real ones
-    and the made-up ones of --source fake."""
+    """Every news source id the settings `news_off` and `news_on` may name:
+    the real ones and the made-up ones of --source fake."""
     from .news import ALL_SOURCE_IDS
     return ALL_SOURCE_IDS
 
@@ -72,14 +72,14 @@ def _problem(key: str, value) -> str | None:
         if unknown:
             return f"{key}: unknown camera source {unknown[0][:40]!r}"
         return None
-    if key == "news_off":
+    if key in ("news_off", "news_on"):
         if not isinstance(value, list) or not all(isinstance(name, str) for name in value):
-            return "news_off must be a list of news source ids"
+            return f"{key} must be a list of news source ids"
         if len(set(value)) != len(value):
-            return "news_off names a news source twice"
+            return f"{key} names a news source twice"
         unknown = sorted(set(value) - news_source_ids())
         if unknown:
-            return f"news_off: unknown news source {unknown[0][:40]!r}"
+            return f"{key}: unknown news source {unknown[0][:40]!r}"
         return None
     if key == "ship_filter":
         # Replaced whole by a PUT; nothing inside it is merged (docs/ARCHITECTURE.md, "Ship filters").

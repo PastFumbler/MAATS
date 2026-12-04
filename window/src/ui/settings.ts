@@ -30,7 +30,7 @@ import type { KeyName, KeyRow, PlacesJob, Settings, SourceStatus, Storage } from
 import {
   cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanStorage, fileCount, filterStateWords, isSection, jobWords, KEY_PLACES,
   keyStateWords, newsGroups, packLine, PLACES_ABOUT_WORDS, PLACES_WAITING_WORDS, placesWords, RELOAD_AFTER_MS,
-  RELOAD_MARK, RELOAD_VIEW, SAID_FOR_MS, saveWaits, SECTIONS, switchNewsSource, TEST_EVERY_MS, viewNote, waitFromSentence,
+  RELOAD_MARK, RELOAD_VIEW, SAID_FOR_MS, saveWaits, SECTIONS, switchNews, TEST_EVERY_MS, viewNote, waitFromSentence,
   waitWords, WINDY_SAVED_WORDS, windowsSize,
 } from "../settingslogic";
 import type { KeyPlace, NewsSourceRow, Section } from "../settingslogic";
@@ -385,7 +385,7 @@ export function initSettings(): void {
     setSwitch(alertsSwitch, state?.settings.news_alerts !== false);
     // The same topics as the News tab's tick boxes: one setting, kept apart from the sources below.
     showTopicBoxes(newsTopics, null);
-    const groups = newsGroups(state?.sources ?? [], state?.settings.news_off);
+    const groups = newsGroups(state?.sources ?? [], state?.settings.news_off, state?.settings.news_on);
     newsNone.hidden = groups.length > 0 || !state;
     // With the layer off every source rests: its light would only say "off" beside a switch that says "On".
     const layerOff = state !== undefined && !state.layers.news && groups.length > 0;
@@ -418,9 +418,11 @@ export function initSettings(): void {
     const state = bus.latest("state");
     if (!flip || !li || !id || !state || newsWished.has(id)) return;
     const on = flip.getAttribute("aria-checked") !== "true";
+    // An opt-in source (its terms allow personal use only) is switched with `news_on`, the others with `news_off`.
+    const optIn = state.sources.some((source) => source.kind === "news" && source.id === id && source.opt_in === true);
     newsWished.set(id, on);
     renderNews();
-    void saveNow({ news_off: switchNewsSource(state.settings.news_off, id, on) }, li.querySelector<HTMLElement>(".setting-said")!)
+    void saveNow(switchNews(state.settings, { id, optIn }, on), li.querySelector<HTMLElement>(".setting-said")!)
       .finally(() => {
         newsWished.delete(id);
         renderNews();

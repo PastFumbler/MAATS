@@ -1,7 +1,7 @@
 """The news held right now: the list in memory, one story once, the ceiling,
 the counter `rev`, the pins and the filters.
 
-    store = NewsStore(sources, switched_off=settings["news_off"])
+    store = NewsStore(sources, switched_off=settings["news_off"], switched_on=settings["news_on"])
     store.on_change = callback            # called (no arguments) whenever `rev` grows
     await store.start()                   # the News layer was switched on
     store.listing(bbox, tag, map_only, limit)   # the dict of GET /api/news
@@ -170,11 +170,13 @@ class NewsStore:
     listed = True                   # has entries in the `sources` list
 
     def __init__(self, sources: list[NewsSource], switched_off=(), clock=time.time,
-                 fetcher: Fetcher | None = None):
+                 fetcher: Fetcher | None = None, switched_on=()):
         self.sources = list(sources)
         self.fetcher = fetcher or Fetcher()
         self._clock = clock
-        self._off = set(switched_off or ())
+        self._off_list = set(switched_off or ())        # the setting `news_off`
+        self._on_list = set(switched_on or ())          # the setting `news_on` (opt-in sources)
+        self._off = self._disabled()
         self._items: dict[str, NewsItem] = {}       # by id
         self._by_key: dict[str, str] = {}           # press: link -> the id of the item that holds it
         self._words: dict[str, frozenset[str]] = {}  # press: id -> significant words
@@ -231,9 +233,12 @@ class NewsStore:
         for source in self.sources:
             source.state, source.detail = "off", ""
 
-    def set_switches(self, switched_off) -> None:
-        """The setting `news_off`: takes effect at once."""
-        off = set(switched_off or ())
+    def set_switches(self, switched_off, switched_on=None) -> None:
+        """The settings `news_off` and `news_on` (None: `news_on` unchanged): take effect at once."""
+        self._off_list = set(switched_off or ())
+        if switched_on is not None:
+            self._on_list = set(switched_on or ())
+        off = self._disabled()
         if off == self._off:
             return
         self._off = off
@@ -265,7 +270,7 @@ class NewsStore:
                 "count": count,
                 "age": int(now - source.answered) if shown and source.answered is not None else None,
                 "credit": source.credit, "link": source.link, "credit_detail": source.credit_detail,
-                "enabled": self._enabled(source),
+                "enabled": self._enabled(source), "opt_in": bool(getattr(source, "opt_in", False)),
             })
         return entries
 
@@ -405,6 +410,17 @@ class NewsStore:
                 if item_id.split(":")[1] in answered and item_id not in self._items]
         if gone:
             self.marks.forget(gone)
+
+    def _disabled(self) -> set[str]:
+        """The ids of the sources switched off: named in `news_off`, or opt-in
+        and not named in `news_on` (docs/ARCHITECTURE.md, "Status entries and
+        settings"). An id in `news_off` that no source has stays in the set
+        too: its items, if any were held, stay out of sight."""
+        off = set(self._off_list)
+        for source in self.sources:
+            if getattr(source, "opt_in", False) and source.id not in self._on_list:
+                off.add(source.id)
+        return off
 
     def _enabled(self, source: NewsSource) -> bool:
         return source.id not in self._off

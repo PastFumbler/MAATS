@@ -49,11 +49,13 @@ when it is dealt with.
   name is a registered trademark. The README says the project has no
   connection to any company; that lowers the risk of a complaint but does
   not remove it. The owner's decision, knowingly, before going public.
-- **Five press feeds that say "personal use" are on by default** (JOC,
-  MarineLink, Seatrade, STAT Times, OilPrice.com; see "News: decisions and
-  their reasons"). Keep as is, switch them off by default so that each
-  user chooses (as is done for Spain's DGT cameras), or ask the
-  publishers.
+- **Settled (4 December 2026): five press feeds that say "personal use"
+  stay on by default** (JOC, MarineLink, Seatrade, STAT Times,
+  OilPrice.com; see "News: decisions and their reasons"). The owner chose
+  to keep them on. Only a NEW source whose terms allow personal use only
+  starts off (today the Panama Canal Authority's feed; see "More news
+  sources (4 December 2026)"); the switch for that (`news_on`) works also
+  for a user who already has a `settings.json`.
 - **Two-way ferry texts use the ship's course** ("EEVAN<>FIHEL": the end
   the ship heads for). Keep, or always show "between ... and ..." instead.
   See "Ship destinations: the fixer's round".
@@ -492,10 +494,14 @@ Not verified:
   storm shape was not.
 - **No FAA ground stop was seen**, only delay programmes; the stop's shape
   is the documented one.
-- **Four of the five NGA lists were never fetched.** Only the Atlantic list
-  answered; then the name `msi.nga.mil` stopped resolving (twice, and again
-  in the live run, where the source showed "error ... trying again in
-  15 min" and everything else carried on). The Pacific, NAVAREA IV,
+- **Two of the five NGA lists were never fetched** (AMENDED, 4 December
+  2026: it was four). Only the Atlantic list answered on 2 December; then
+  the name `msi.nga.mil` stopped resolving (twice, and again in the live
+  run, where the source showed "error ... trying again in 15 min" and
+  everything else carried on). On 4 December it resolved again and the
+  research saw the Pacific list (161 warnings) and the NAVAREA IV list
+  (101) answer in the same shape (their header line no longer carries a
+  year; each warning's own line, which is the one read, still does). The
   NAVAREA XII and Arctic lists are assumed to have the same shape.
 - **The "nothing new" answer (HTTP 304)** was not seen from a real feed: the
   live run asked each feed once. It is tested against a stand-in. Three of
@@ -3274,6 +3280,133 @@ outside the repository; the fixes below were checked offline against it:
 - What is kept per OpenStreetMap track is now its ways, not the loop
   picked, so different series at one track share the one question. A file
   of the first kind (only ever written in test runs) is asked again once.
+
+## More news sources (4 December 2026)
+
+Asked by the owner after the topics Closure, Conflict and security and
+Other showed 0: "Add more news sources to fill the empty categories".
+
+**Why the three topics showed 0 (found first).** In test mode
+(`--source fake`) they could not show anything else: the made-up news held
+no item tagged `closure`, `security` or `other` (the contract's own table
+said "closure 0, security 0, other 0"). Three made-up items now fill them
+(a7 "Other", b4 "Conflict and security", b5 "Closure"; no position, so the
+map is unchanged), and the real window in test mode shows every topic with
+at least 1 (seen 4 December 2026, picture in `tests/artifacts/sources/`).
+With the real feeds, the research of the same day saw the existing press
+feeds carry closure, security and plenty of "other" headlines (one feed
+alone: 4, 12 and 59), and the US NGA warnings, which fill "Conflict and
+security" among the official sources, were not answering on 2 and 3
+December. So a screen of the real feeds taken in those days, or within the
+first minute after switching News on (alerts come first, the press after),
+could show 0 as well. No fault was found in the counts or the filter.
+
+Built:
+
+- **UKMTO security reports** (`ukmto`, OFF at first since 4 Dec 2026: see below) and **EASA
+  conflict-zone bulletins** (`easa`, on by default): official, each with
+  its credit as the source asks; see docs/ARCHITECTURE.md, "More sources".
+- **The Panama Canal Authority's news feed** (`press-pancanal`), OFF until
+  the user switches it on: its terms forbid "commercial or lucrative"
+  use. Asked at most once an hour (its robots file asks `Crawl-delay: 10`).
+- **The opt-in switch** (`news_on`): a new source whose terms allow
+  personal use only starts off also for a user who already has a
+  `settings.json`. Only the Panama feed is opt-in. The five older
+  personal-use feeds (JOC, MarineLink, Seatrade, STAT Times, OilPrice.com)
+  stay on by default, as the owner chose; Marine Insight is unchanged.
+- **Race flags in the sea.** f1calendar.com's files give some rounds the
+  point 0, 0 (every IndyCar 2026 round, F2 Miami and Montreal). Until now
+  these rounds would have stood at 0, 0, in the sea off West Africa: the
+  old reader took 0, 0 as a real point (only a missing, unreadable or
+  out-of-range point left a round out). Such a round now stands on its
+  track when its name names a track of `circuits.json` (four IndyCar
+  rounds: Long Beach, the Indianapolis 500, Detroit, Road America), else
+  it has no flag and is still counted with the races. A missing,
+  unreadable or out-of-range point is now treated the same way: the round
+  is kept with no point instead of being left out.
+
+Readings (decisions taken on the lead's recommendation; change them if you
+disagree):
+
+- **UKMTO is on by default although one line of its terms says "personal
+  use".** Line 8 of www.ukmto.org's terms says the website "is maintained
+  for your personal use"; line 20 puts its information under the Open
+  Government Licence (reuse, also commercial, with the credit), and line
+  22 says it offers its information "through feeds to third parties for
+  use on websites or other applications". Line 8 is read as being about
+  the website. Strictly read, UKMTO would start off like the Panama feed:
+  one line, `opt_in = True` in the class in `engine/news/sources/ukmto.py`.
+- **A red UKMTO report is a warning (orange banner that goes by itself),
+  not severe.** About 20 red reports in two months would otherwise mean a
+  red banner every few days.
+- **EASA: a circle only where EASA gives a point** (7 of the 16 active
+  bulletins on 4 December, a capital or a city); the others name only a
+  country and are in the list only. No points were added by hand.
+- **EASA's full text (its CSV) is not read.** The JSON gives the dates and
+  the countries; the item's button opens EASA's page for the rest.
+
+Found in the live check (one request to each new source from the engine,
+scratch data folder, every other news source switched off):
+
+- **UKMTO refuses the engine's own client.** The address answered 200 to a
+  plain request by curl (twice, 4 December 2026), but the engine's client
+  (aiohttp, with the same name and headers) got HTTP 403 and Cloudflare's
+  "Attention Required!" page: the service's front door blocks it by the
+  kind of program, not by anything the engine sends. As the plan says, the
+  page's own client is NOT imitated and no way round the block is tried:
+  the UKMTO light shows "the service answered HTTP 403; trying again in
+  15 min" (then waiting longer each time, up to 6 hours), and everything
+  else carries on. **So UKMTO's reports do not reach Planitir - MAATS
+  today.** What would change it: UKMTO letting the app through (asking
+  them), or the owner switching the source off (Settings, News) to quiet
+  its light. The reader itself was checked against the real answer as
+  fetched once by curl (79 incidents, 5 of them in the last 7 days, all
+  read, each with its position). **Open for the lead or the owner:**
+  DECIDED (4 Dec 2026, the lead on the owner's standing "go with your
+  recommendations"): UKMTO now starts off (`opt_in = True`), so nobody sees
+  a permanent red light; its Settings note says why and that switching it
+  on tries again. `opt_in` now means "starts off": personal-use terms, or
+  a host that refuses the app. Asking UKMTO to let the app in is the
+  owner's choice.
+- **EASA answered**: 16 bulletins, 7 on the map, each "Airspace advice for
+  airlines: <area> (EASA)", severity 1, symbol `security`, the credit as
+  EASA asks. Every bulletin is tagged `security` and `air` (as planned),
+  so all 16 count under the topic "Air cargo" too, although they are
+  airspace advice, not cargo news; someone who ticks only "Air cargo"
+  gets them. Open for the lead: keep it, tag EASA `security` only, or
+  rename the topic (for example "Air cargo and airspace").
+- **The Panama feed answered** (switched on through `news_on`): 1 headline
+  of the last week ("The Panama Canal Announces Draft Adjustment ...").
+  It has no circle and no place: the headline rule leaves out a place
+  that "announces" (the authority speaking, not a spot on the map), and a
+  draft cut is no closure by the topic words. That is the honest outcome.
+
+Not verified:
+
+- UKMTO through the engine (refused, above); so also its `If-Modified-Since`
+  answer, a real hijack report, and whether its times ever come without
+  "Z" (all read the same way in the tests).
+- EASA's ETag answer (304) from the real service; a bulletin whose
+  valid-until day passes while held.
+- The Panama feed's 304 answer.
+- That every IndyCar round named after a track is placed right: the four
+  matched were checked by name against circuits.json; the other fourteen
+  of 2026 (St. Petersburg, Arlington, Barber, the Indianapolis road course,
+  Gateway, Mid-Ohio, Nashville, Portland, Markham, Washington, Milwaukee,
+  Monterey and two named only after sponsors) have no flag. Their names do
+  not name a track circuits.json holds (Barber and Gateway are in it, but
+  the round names do not say so); a `fix` row per round would place them.
+- The terms of NGA, gCaptain, Splash247, The Maritime Executive and Air
+  Cargo News (no page exists or none was found; unchanged).
+
+Left out, with the reason (each read on 4 December 2026): FAA flight
+restrictions (mostly US stadium, VIP and security rings), ReliefWeb (an
+approved app name needed; its robots file disallows the API), US MARAD and
+the US Coast Guard (they refuse programs), the Suez Canal Authority (web
+pages only, no terms), the Panama Canal's Advisories to Shipping (PDF
+files only), NGA's piracy database (under maintenance), GDELT (as decided
+before), and every new trade publisher looked at (terms, robots files,
+paywalls or blocks).
 
 ## Behaviour
 

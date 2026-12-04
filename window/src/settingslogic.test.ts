@@ -10,7 +10,7 @@ import type { SourceStatus } from "./protocol";
 import {
   cleanJob, cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanKeyRow, cleanStorage, cleanTest, fileCount,
   filterStateWords, isSection, jobWords, KEY_PLACES, keyStateWords, localDate, newsGroupOf, newsGroups, packLine,
-  placesWords, readViewNote, saveWaits, switchNewsSource, viewNote, waitFromSentence, waitWords, windowsSize,
+  placesWords, readViewNote, saveWaits, switchNews, switchNewsSource, viewNote, waitFromSentence, waitWords, windowsSize,
 } from "./settingslogic";
 
 const n = (value: number): string => new Intl.NumberFormat().format(value);
@@ -152,6 +152,59 @@ test("the news sources in four groups, with plain names and their notes", () => 
   assert.deepEqual(switchNewsSource(["eia"], "usgs", false), ["eia", "usgs"]);
   assert.deepEqual(switchNewsSource(undefined, "usgs", false), ["usgs"]);
   assert.deepEqual(switchNewsSource(["usgs"], "usgs", false), ["usgs"], "never named twice");
+});
+
+test("the sources of 4 December 2026: UKMTO and EASA with their notes, and the opt-in Panama feed", () => {
+  const live: SourceStatus[] = [
+    source("usgs", "USGS earthquakes"), source("nga", "NGA navigation warnings"),
+    { ...source("ukmto", "UKMTO security reports"), opt_in: true }, source("easa", "EASA conflict-zone bulletins"),
+    source("faa", "FAA airport status"), source("press-joc", "Journal of Commerce"),
+    { ...source("press-pancanal", "Panama Canal Authority"), opt_in: true },
+  ];
+  // A settings file written before `news_on` existed: the user's own news_off, no news_on at all.
+  const groups = newsGroups(live, ["eia", "gdacs"]);
+  const alerts = groups.find((group) => group.id === "alerts")!;
+  assert.deepEqual(alerts.rows.map((row) => [row.id, row.name, row.on, row.optIn]), [
+    ["usgs", "USGS earthquakes", true, false], ["nga", "NGA navigation warnings", true, false],
+    ["ukmto", "UKMTO shipping security reports", false, true], ["easa", "EASA conflict-zone airspace advice", true, false],
+    ["faa", "FAA airport status", true, false],
+  ], "after NGA, in the panel's order; UKMTO starts off (its host refuses the app)");
+  const notes = Object.fromEntries(groups.flatMap((group) => group.rows).map((row) => [row.id, row.note]));
+  assert.equal(notes.ukmto, "Off at first: its website turns this app away at the moment (HTTP 403). Royal Navy "
+    + "reports of attacks, hijackings and suspicious approaches, each with its position; switch it on to try again.");
+  assert.equal(notes.easa, "The EU air safety agency's advice to airlines on war-zone airspace. Bulletins that name "
+    + "only a country are in the list without a place on the map.");
+  const press = groups.find((group) => group.id === "press")!;
+  assert.deepEqual(press.rows.map((row) => [row.id, row.on, row.optIn]), [
+    ["press-joc", true, false], ["press-pancanal", false, true]], "the opt-in feed starts off; JOC stays on");
+  assert.match(notes["press-pancanal"]!, /^Off at first: its terms allow personal use only\./);
+  assert.equal(press.note, "Planitir - MAATS shows only the headline and a link to the article. JOC, MarineLink, "
+    + "Seatrade, STAT Times, OilPrice.com and the Panama Canal Authority allow personal use only. "
+    + "The Panama Canal Authority starts off: switching it on is your choice.");
+  // Named in news_on: on. news_off wins over news_on.
+  const on = (newsOff: string[], newsOn: string[]) =>
+    newsGroups(live, newsOff, newsOn).find((group) => group.id === "press")!.rows.find((row) => row.optIn)!.on;
+  assert.equal(on([], ["press-pancanal"]), true);
+  assert.equal(on(["press-pancanal"], ["press-pancanal"]), false);
+  assert.equal(on([], []), false, "taking it out of news_off is not enough");
+});
+
+test("an opt-in row's switch writes news_on, never news_off; the others write news_off", () => {
+  const pancanal = { id: "press-pancanal", optIn: true };
+  const usgs = { id: "usgs", optIn: false };
+  assert.deepEqual(switchNews({ news_off: ["eia", "gdacs"] }, pancanal, true),
+    { news_off: ["eia", "gdacs"], news_on: ["press-pancanal"] });
+  assert.deepEqual(switchNews({ news_off: ["eia", "gdacs"], news_on: ["press-pancanal"] }, pancanal, false),
+    { news_off: ["eia", "gdacs"], news_on: [] });
+  // Switched on, it also leaves news_off (a hand-edited file), so that it really comes on.
+  assert.deepEqual(switchNews({ news_off: ["press-pancanal", "eia"], news_on: [] }, pancanal, true),
+    { news_off: ["eia"], news_on: ["press-pancanal"] });
+  assert.deepEqual(switchNews({ news_on: ["press-pancanal"] }, pancanal, true),
+    { news_off: [], news_on: ["press-pancanal"] }, "never named twice");
+  // A source that is not opt-in: news_off, as before; news_on unchanged.
+  assert.deepEqual(switchNews({ news_off: ["eia"], news_on: ["press-pancanal"] }, usgs, false),
+    { news_off: ["eia", "usgs"], news_on: ["press-pancanal"] });
+  assert.deepEqual(switchNews({ news_off: ["eia", "usgs"] }, usgs, true), { news_off: ["eia"], news_on: [] });
 });
 
 test("the Data tab: the place lists and a download, in words", () => {

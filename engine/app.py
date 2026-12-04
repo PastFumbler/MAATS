@@ -182,7 +182,8 @@ class Engine:
         self.places = open_places(home, source)
         self.destinations = DestinationReader(self.places)
         # News that affects cargo: held in memory only, asked for only while its layer is on.
-        self.news = make_news(source, switched_off=self.settings.values["news_off"])
+        self.news = make_news(source, switched_off=self.settings.values["news_off"],
+                              switched_on=self.settings.values["news_on"])
         self.news.on_change = self._news_changed
         self.news.world = self.world                 # a sinking ship's news is placed at the ship
         # Which items the user has read: only their ids, kept between starts ("News on the map").
@@ -492,8 +493,8 @@ class Engine:
         if "cameras_on" in patch or "cameras_off" in patch:
             self.cameras.set_switches(values["cameras_on"], values["cameras_off"])
             self._status_changed()
-        if "news_off" in patch:
-            self.news.set_switches(values["news_off"])
+        if "news_off" in patch or "news_on" in patch:
+            self.news.set_switches(values["news_off"], values["news_on"])
             self.markets.poke()         # "oil" switched off or on there: who asks the Brent page changes
             self._status_changed()
         return self._reply(values)

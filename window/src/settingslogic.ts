@@ -238,8 +238,10 @@ export type NewsGroupId = "press" | "alerts" | "chokepoints" | "oil" | "other";
 
 export interface NewsSourceRow {
   id: string; name: string;
-  /** On: not in `news_off`. */
+  /** On: not in `news_off`; for an opt-in source, also in `news_on`. */
   on: boolean;
+  /** Starts off (its terms allow personal use only): its switch saves `news_on`. */
+  optIn: boolean;
   state: SourceStatus["state"];
   age: number | null;
   /** A line about the source under its row, or "". */
@@ -253,12 +255,14 @@ const GROUP_HEADINGS: Record<NewsGroupId, string> = {
 };
 const GROUP_NOTES: Partial<Record<NewsGroupId, string>> = {
   press: "Planitir - MAATS shows only the headline and a link to the article. JOC, MarineLink, Seatrade, "
-    + "STAT Times and OilPrice.com allow personal use only.",
+    + "STAT Times, OilPrice.com and the Panama Canal Authority allow personal use only. "
+    + "The Panama Canal Authority starts off: switching it on is your choice.",
 };
 
 /** The official services, in the panel's order, with their plain names. */
 const OFFICIAL: readonly (readonly [string, string])[] = [
   ["usgs", "USGS earthquakes"], ["nhc", "NOAA hurricane centre"], ["nga", "NGA navigation warnings"],
+  ["ukmto", "UKMTO shipping security reports"], ["easa", "EASA conflict-zone airspace advice"],
   ["faa", "FAA airport status"], ["gdacs", "GDACS disaster alerts"], ["eia", "EIA energy articles"],
 ];
 const NAMES: Record<string, string> = {
@@ -270,6 +274,11 @@ const NOTES: Record<string, string> = {
   eia: "Off at first. This site's robots file asks programs to stay away from its articles feed. "
     + "Switching it on is your choice.",
   faa: "Its terms could not be found; US government work is normally public domain.",
+  ukmto: "Off at first: its website turns this app away at the moment (HTTP 403). Royal Navy reports "
+    + "of attacks, hijackings and suspicious approaches, each with its position; switch it on to try again.",
+  easa: "The EU air safety agency's advice to airlines on war-zone airspace. Bulletins that name only a "
+    + "country are in the list without a place on the map.",
+  "press-pancanal": "Off at first: its terms allow personal use only. Asked at most once an hour.",
   oil: "The Markets ribbon has its own Brent figure and keeps it; to hide the ribbon, switch Markets off.",
 };
 
@@ -287,8 +296,10 @@ export function newsGroupOf(id: string): NewsGroupId {
  * does not know), from the status entries of kind `news`: every source is
  * listed whether the News layer is on or off.
  */
-export function newsGroups(sources: readonly SourceStatus[], newsOff: readonly string[] | undefined): NewsGroup[] {
+export function newsGroups(sources: readonly SourceStatus[], newsOff: readonly string[] | undefined,
+  newsOn?: readonly string[]): NewsGroup[] {
   const off = new Set(newsOff ?? []);
+  const switchedOn = new Set(newsOn ?? []);
   const groups = new Map<NewsGroupId, NewsSourceRow[]>();
   const order = (id: string): number => {
     const at = OFFICIAL.findIndex(([known]) => known === id);
@@ -298,8 +309,10 @@ export function newsGroups(sources: readonly SourceStatus[], newsOff: readonly s
   for (const source of news) {
     const group = newsGroupOf(source.id);
     const rows = groups.get(group) ?? [];
+    const optIn = source.opt_in === true;
     rows.push({
-      id: source.id, name: NAMES[source.id] ?? (source.label || source.id), on: !off.has(source.id),
+      id: source.id, name: NAMES[source.id] ?? (source.label || source.id),
+      on: !off.has(source.id) && (!optIn || switchedOn.has(source.id)), optIn,
       state: source.state, age: source.age, note: NOTES[source.id] ?? "",
     });
     groups.set(group, rows);
@@ -316,6 +329,25 @@ export function newsGroups(sources: readonly SourceStatus[], newsOff: readonly s
 export function switchNewsSource(newsOff: readonly string[] | undefined, id: string, on: boolean): string[] {
   const without = (newsOff ?? []).filter((one) => one !== id);
   return on ? without : [...without, id];
+}
+
+/**
+ * The two settings after one news source is switched (copied from the cameras'
+ * switchCameraSource). An opt-in source is switched with `news_on` (and taken
+ * out of `news_off` when switched on, so that it really comes on); it is never
+ * added to `news_off`. Every other source is switched with `news_off`, as
+ * before. The others keep their place in both lists.
+ */
+export function switchNews(settings: { news_off?: readonly string[]; news_on?: readonly string[] },
+  source: { id: string; optIn: boolean }, on: boolean): { news_off: string[]; news_on: string[] } {
+  const without = (list: readonly string[] | undefined) => (list ?? []).filter((one) => one !== source.id);
+  if (source.optIn) {
+    return {
+      news_off: on ? without(settings.news_off) : [...(settings.news_off ?? [])],
+      news_on: on ? [...without(settings.news_on), source.id] : without(settings.news_on),
+    };
+  }
+  return { news_off: switchNewsSource(settings.news_off, source.id, on), news_on: [...(settings.news_on ?? [])] };
 }
 
 // ---------------------------------------------------------------- sizes and the Data tab
