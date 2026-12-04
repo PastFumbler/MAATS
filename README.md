@@ -1,3 +1,5 @@
+<img src="docs/logo/planitir-maats-logo.svg" width="96" height="96" alt="Planitir - MAATS logo: a globe with a ship and a plane">
+
 # Planitir - MAATS
 
 Planitir - MAATS is a live tracker of ships and planes for the Windows
