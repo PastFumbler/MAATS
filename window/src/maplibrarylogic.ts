@@ -1,0 +1,290 @@
+// The Map library's plain rules (docs/ARCHITECTURE.md, "Map library"), tested
+// without a browser: which pack is the street map, the checking of what the
+// engine answers (untrusted: anything else is dropped), and the words of the
+// rows: sizes, speed, time left, the buttons and the in-row questions.
+
+import type { MapJob, MapRow, MapsAnswer, Pack } from "./protocol";
+import { windowsSize } from "./settingslogic";
+
+/** How often the Data tab asks how a map download is getting on. */
+export const MAP_JOB_ASK_MS = 1000;
+export const LATER_WORDS = "Coming later: Terrain, Atlas, Explorer and Satellite.";
+export const RULE_WORDS_AFTER = "One map downloads at a time. It carries on while Settings is closed and stops "
+  + "when Planitir - MAATS closes.";
+export const STREET_GROUP_WORDS = "Every look in the toolbar is drawn from it; the sharpest one installed is used.";
+export const IN_USE_WORDS = "In use";
+export const NOT_USED_WORDS = "Not used: a sharper street map is installed";
+export const LATER_REMOVE_WORDS = "Removed when Planitir - MAATS next starts.";
+export const CANCELLED_WORDS = "Cancelled. Nothing was kept.";
+export const CANCELLED_KEPT_WORDS = "Cancelled too late: the map was already installed, so it is kept.";
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const whole = (value: unknown): number => (finite(value) && value >= 0 ? Math.floor(value) : 0);
+
+/** Plain text of at most `most` characters, on one line; anything else is null. */
+function plain(value: unknown, most: number): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+  return [...text].slice(0, most).join("");
+}
+
+/**
+ * The pack the map draws as its street map: the deepest VECTOR pack. A picture
+ * map (terrain, satellite) is never one, however deep: drawing one as the
+ * street map is what broke the map before. Ties: the first in the list (the
+ * engine sends them by file name).
+ */
+export function chooseStreetPack(packs: readonly Pack[] | undefined): Pack | undefined {
+  let best: Pack | undefined;
+  for (const pack of packs ?? []) {
+    if (pack.kind !== "basemap" || (pack.tiles !== undefined && pack.tiles !== "vector")) continue;
+    if (best === undefined || pack.maxzoom > best.maxzoom) best = pack;
+  }
+  return best;
+}
+
+/** The `packs` of a websocket message or of the state, checked; null when it is not a list. */
+export function cleanPacks(raw: unknown): Pack[] | null {
+  if (!Array.isArray(raw)) return null;
+  const packs: Pack[] = [];
+  for (const one of raw) {
+    if (!isObject(one)) continue;
+    const id = plain(one.id, 80);
+    const file = typeof one.file === "string" && /^[\w.-]{1,120}\.pmtiles$/.test(one.file) ? one.file : null;
+    const kind = plain(one.kind, 20);
+    if (!id || !file || !kind) continue;
+    const pack: Pack = {
+      id, file, kind, minzoom: whole(one.minzoom), maxzoom: whole(one.maxzoom), bytes: whole(one.bytes),
+    };
+    const tiles = plain(one.tiles, 20);
+    if (tiles) pack.tiles = tiles;
+    if (one.catalog === null || typeof one.catalog === "string") pack.catalog = one.catalog === null ? null : plain(one.catalog, 80);
+    if (one.build === null || typeof one.build === "string") pack.build = one.build === null ? null : plain(one.build, 20);
+    packs.push(pack);
+  }
+  return packs;
+}
+
+const ROW_STATES = ["available", "installed", "downloading", "removing"] as const;
+const JOB_STATES = ["running", "done", "failed", "cancelled"] as const;
+
+function cleanRow(raw: unknown): MapRow | null {
+  if (!isObject(raw) || !(ROW_STATES as readonly unknown[]).includes(raw.state)) return null;
+  const id = typeof raw.id === "string" && /^[\w-]{1,60}$/.test(raw.id) ? raw.id : null;
+  const name = plain(raw.name, 60);
+  if (!id || !name) return null;
+  const words = (value: unknown): string[] => (Array.isArray(value) ? value.map((one) => plain(one, 30))
+    .filter((one): one is string => !!one).slice(0, 12) : []);
+  return {
+    id, name, group: plain(raw.group, 30) ?? "street", about: plain(raw.about, 200) ?? "",
+    sharp_to: whole(raw.sharp_to), sharp_words: plain(raw.sharp_words, 80) ?? "", bytes: whole(raw.bytes),
+    licence: plain(raw.licence, 80) ?? "", credit: plain(raw.credit, 160) ?? "", publisher: plain(raw.publisher, 60) ?? "",
+    adds: words(raw.adds), needs: words(raw.needs), state: raw.state as MapRow["state"], in_use: raw.in_use === true,
+    blocked: raw.blocked === null || raw.blocked === undefined ? null : plain(raw.blocked, 160),
+    installed_bytes: finite(raw.installed_bytes) && raw.installed_bytes >= 0 ? Math.floor(raw.installed_bytes) : null,
+  };
+}
+
+/** A MAPJOB from the engine, checked; null when it is not one. */
+export function cleanMapJob(raw: unknown): MapJob | null {
+  if (!isObject(raw) || !(JOB_STATES as readonly unknown[]).includes(raw.state)) return null;
+  const id = typeof raw.id === "string" && /^[\w-]{1,60}$/.test(raw.id) ? raw.id : null;
+  if (!id) return null;
+  const total = whole(raw.total);
+  return {
+    id, name: plain(raw.name, 60) ?? id, state: raw.state as MapJob["state"], step: plain(raw.step, 40) ?? "",
+    done: total ? Math.min(whole(raw.done), total) : whole(raw.done), total,
+    speed: finite(raw.speed) && raw.speed > 0 ? raw.speed : null,
+    left_s: finite(raw.left_s) && raw.left_s >= 0 ? Math.floor(raw.left_s) : null,
+    line: plain(raw.line, 200) ?? "", can_pause: raw.can_pause === true,
+    started: finite(raw.started) ? raw.started : 0, ended: finite(raw.ended) ? raw.ended : null,
+  };
+}
+
+/** `{job}` of GET /api/maps/download, POST /api/maps/download and the cancel. */
+export function cleanMapJobAnswer(raw: unknown): MapJob | null {
+  return isObject(raw) ? cleanMapJob(raw.job) : null;
+}
+
+/** GET /api/maps, checked; null when it cannot be read at all. */
+export function cleanMaps(raw: unknown): MapsAnswer | null {
+  if (!isObject(raw) || !Array.isArray(raw.maps)) return null;
+  const folder = plain(raw.folder, 80);
+  return {
+    maps: raw.maps.map(cleanRow).filter((row): row is MapRow => row !== null),
+    others: cleanPacks(raw.others) ?? [],
+    job: cleanMapJob(raw.job),
+    used: whole(raw.used),
+    free: finite(raw.free) && raw.free >= 0 ? Math.floor(raw.free) : null,
+    spare: whole(raw.spare),
+    // Never a full path: anything but the two forms the engine uses is "the data folder".
+    folder: folder === "%LOCALAPPDATA%\\MAATS" || folder === "the folder named by MAATS_HOME" ? folder : "the data folder",
+  };
+}
+
+/** "Maps use 7.56 GB · 164 GB free on this disk". */
+export function topWords(answer: Pick<MapsAnswer, "used" | "free">): string {
+  const free = answer.free === null ? "" : ` · ${windowsSize(answer.free)} free on this disk`;
+  return `Maps use ${windowsSize(answer.used)}${free}`;
+}
+
+/** "A download needs its own size plus 4.65 GB to stay free." */
+export function ruleWords(spare: number): string {
+  return `A download needs its own size plus ${windowsSize(spare)} to stay free. ${RULE_WORDS_AFTER}`;
+}
+
+/** "11.3 MB/s". */
+export function speedWords(bytesPerSecond: number): string {
+  return `${windowsSize(bytesPerSecond)}/s`;
+}
+
+/** "about 3 min left", "about 1 h 20 min left", "less than a minute left". */
+export function leftWords(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 60) return "less than a minute left";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `about ${minutes} min left`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes - hours * 60;
+  // Over an hour, to the nearest 10 minutes: more would be a promise the connection cannot keep.
+  const tens = Math.round(rest / 10) * 10;
+  if (tens === 60) return `about ${hours + 1} h left`;
+  return tens === 0 ? `about ${hours} h left` : `about ${hours} h ${tens} min left`;
+}
+
+/** "1.21 GB of 16.6 GB · 11.3 MB/s · about 3 min left" (what is known so far). */
+export function progressWords(job: Pick<MapJob, "done" | "total" | "speed" | "left_s">): string {
+  const parts: string[] = [];
+  if (job.total > 0) parts.push(`${windowsSize(job.done)} of ${windowsSize(job.total)}`);
+  if (job.speed !== null) parts.push(speedWords(job.speed));
+  if (job.left_s !== null) parts.push(leftWords(job.left_s));
+  return parts.join(" · ");
+}
+
+/** "Sharp to zoom 12 (the streets of a town)". */
+export function sharpWords(row: Pick<MapRow, "sharp_to" | "sharp_words">): string {
+  return row.sharp_words ? `Sharp to zoom ${row.sharp_to} (${row.sharp_words})` : `Sharp to zoom ${row.sharp_to}`;
+}
+
+/** The size a row is shown with: what is on the disk when installed, else the catalogue's. */
+export function rowSize(row: Pick<MapRow, "bytes" | "installed_bytes">): string {
+  return windowsSize(row.installed_bytes ?? row.bytes);
+}
+
+/** "Open data, credit required · © OpenStreetMap contributors, Protomaps". */
+export function creditWords(row: Pick<MapRow, "licence" | "credit">): string {
+  return [row.licence, row.credit].filter(Boolean).join(" · ");
+}
+
+/** The publisher's button: "Protomaps' page". */
+export function publisherWords(row: Pick<MapRow, "publisher">): string {
+  const name = row.publisher || "The publisher";
+  return name.endsWith("s") ? `${name}' page` : `${name}'s page`;
+}
+
+/** The names a screen reader hears, where the words on screen do not say which map. */
+export function linkLabel(row: Pick<MapRow, "name" | "publisher">): string {
+  return `${publisherWords(row)}, for ${row.name}`;
+}
+
+export function barLabel(name: string): string {
+  return `Download of ${name}`;
+}
+
+export function cancelLabel(name: string): string {
+  return `Cancel the download of ${name}`;
+}
+
+/** What a screen reader hears of the bar: "Downloading: 1.21 GB of 16.6 GB · 11.2 MB/s · ...". */
+export function barValueWords(job: Pick<MapJob, "step" | "done" | "total" | "speed" | "left_s">): string {
+  const words = progressWords(job);
+  if (!job.step) return words;
+  return words ? `${job.step}: ${words}` : job.step;
+}
+
+/** What the row's one button says, and whether it can be pressed. */
+export interface ButtonWords { words: string; disabled: boolean; remove: boolean }
+
+export function buttonWords(row: MapRow): ButtonWords {
+  if (row.state === "installed") return { words: "Installed · Remove", disabled: false, remove: true };
+  if (row.state === "removing") return { words: LATER_REMOVE_WORDS, disabled: true, remove: false };
+  if (row.state === "downloading") return { words: "Downloading…", disabled: true, remove: false };
+  if (row.blocked) return { words: row.blocked, disabled: true, remove: false };
+  return { words: `Download · ${windowsSize(row.bytes)}`, disabled: false, remove: false };
+}
+
+/** "In use" or "Not used: a sharper street map is installed"; empty for a row not installed. */
+export function useWords(row: Pick<MapRow, "state" | "in_use">): string {
+  if (row.state !== "installed") return "";
+  return row.in_use ? IN_USE_WORDS : NOT_USED_WORDS;
+}
+
+/** The in-row question before a download is cancelled. */
+export function cancelQuestion(job: Pick<MapJob, "done"> | null): string {
+  const kept = job && job.done > 0 ? `The ${windowsSize(job.done)} already downloaded is thrown away.`
+    : "What has arrived so far is thrown away.";
+  return `Cancel? ${kept} A new download starts from zero.`;
+}
+
+export const ONLY_STREET_WORDS = "It is the only street map: the map will be blank until you download one.";
+
+/**
+ * Whether removing this row leaves no street map at all: it is the one drawn,
+ * and no other street map is installed (from the library or not).
+ */
+export function isOnlyStreetMap(answer: Pick<MapsAnswer, "maps" | "others">, row: Pick<MapRow, "id" | "in_use">): boolean {
+  if (!row.in_use) return false;
+  const others = answer.maps.filter((one) => one.id !== row.id && one.group === "street" && one.state === "installed").length
+    + answer.others.filter((pack) => pack.kind === "basemap" && (pack.tiles === undefined || pack.tiles === "vector")).length;
+  return others === 0;
+}
+
+/** The in-row question before a map is removed; it warns when the map would go blank. */
+export function removeQuestion(row: Pick<MapRow, "name" | "bytes" | "installed_bytes">, onlyStreet = false): string {
+  const question = `Remove ${row.name} (${rowSize(row)})? You can download it again later.`;
+  return onlyStreet ? `${question} ${ONLY_STREET_WORDS}` : question;
+}
+
+/**
+ * A failure as the row says it: the engine's and the tool's lines start with
+ * "FAILED: " (a run by hand needs it); the row is red instead, and says the
+ * sentence alone, starting with a capital and ending with a full stop.
+ */
+export function failedWords(line: string): string {
+  const sentence = line.replace(/^FAILED:\s*/, "").trim() || "the download stopped";
+  const capital = sentence.charAt(0).toUpperCase() + sentence.slice(1);
+  return /[.!?]$/.test(capital) ? capital : `${capital}.`;
+}
+
+/**
+ * What the row says once its download has ended: installed (and whether it is
+ * now the one drawn), the tool's own failure sentence, cancelled, or the
+ * made-up job's own line. A map that is installed all the same is never
+ * called "nothing was kept".
+ */
+export function endWords(job: MapJob, row: MapRow | undefined): { words: string; refused: boolean } {
+  const installed = row?.state === "installed";
+  if (job.state === "failed") {
+    const words = failedWords(job.line);
+    return { words: installed ? `The map is installed, but the last step went wrong: ${words}` : words, refused: true };
+  }
+  if (job.state === "cancelled") {
+    const line = job.line || CANCELLED_WORDS;
+    return { words: installed && line === CANCELLED_WORDS ? CANCELLED_KEPT_WORDS : line, refused: false };
+  }
+  if (job.state !== "done") return { words: "", refused: false };
+  if (row?.state !== "installed") return { words: job.line || "Done.", refused: false };
+  return {
+    words: row.in_use ? "Installed. The map uses it now: no restart needed."
+      : `Installed. ${NOT_USED_WORDS}.`,
+    refused: false,
+  };
+}
+
+/** A line for a pack in the folder that is not one of the library's: "world-z5 · zoom 0 to 5 · 14.3 MB · ...". */
+export function otherWords(pack: Pack): string {
+  const street = pack.kind === "basemap" && (pack.tiles === undefined || pack.tiles === "vector");
+  const what = street ? "not from the library" : "not from the library · not a street map: never drawn yet";
+  return `${pack.id} · zoom ${pack.minzoom} to ${pack.maxzoom} · ${windowsSize(pack.bytes)} · ${what}`;
+}

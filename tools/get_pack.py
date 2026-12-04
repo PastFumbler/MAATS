@@ -1,9 +1,14 @@
 """Download a Planitir - MAATS map pack, and the fonts and symbols the map needs.
 
-    python tools/get_pack.py --maxzoom 10       whole world to zoom 10
+    python tools/get_pack.py --pack world-z10   a map of the Map library
+    python tools/get_pack.py --maxzoom 10       the same: whole world to zoom 10
     python tools/get_pack.py --maxzoom 10 --dry-run   only say how big it is
     python tools/get_pack.py --assets-only      fonts and symbols only
     python tools/get_pack.py list               what is installed
+
+The Settings panel's Map library runs this same tool, with --progress (one
+"@progress <done> <total> <step>" line per step, and once a second while
+downloading). The maps it knows are in engine/mapcatalog.py.
 
 Everything goes into the MAATS data folder (see docs/PACKS.md), never into
 the repository. Standard library only. Windows x86_64 only, because that is
@@ -12,7 +17,11 @@ the build of the pmtiles tool it fetches.
 
 import argparse
 import ctypes
+import datetime
+import errno
 import hashlib
+import http.client
+import importlib.util
 import json
 import os
 import posixpath
@@ -24,9 +33,18 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
+
+# The catalogue the Settings panel's buttons read too, loaded by its path so
+# that nothing of the engine's packages is needed.
+_CATALOGUE = Path(__file__).resolve().parent.parent / "engine" / "mapcatalog.py"
+_spec = importlib.util.spec_from_file_location("maats_mapcatalog", _CATALOGUE)
+mapcatalog = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(mapcatalog)
 
 USER_AGENT = "MAATS-get-pack/0.1 (+https://github.com/PastFumbler/MAATS)"
 
@@ -40,8 +58,8 @@ PMTILES_URL = (
 PMTILES_SHA256 = "a658baa4d7e55020aef6ca17bd9ff9faa1582671266b36f58c52db0ac8e785a1"
 
 # Protomaps publishes one dated world file a day; the list names them.
-BUILDS_URL = "https://build-metadata.protomaps.dev/builds.json"
-BUILD_HOST = "https://build.protomaps.com/"
+BUILDS_URL = mapcatalog.PROTOMAPS_BUILDS
+BUILD_HOST = mapcatalog.PROTOMAPS_HOST
 
 # Fonts and symbols, pinned to one commit of protomaps/basemaps-assets and
 # fetched as a single zip (one request instead of a thousand).
@@ -65,8 +83,14 @@ SPRITES = tuple(
     for ext in ("json", "png")
 )
 
-SPARE_BYTES = 5 * 10**9  # disk space that must stay free after a pack lands
+SPARE_BYTES = mapcatalog.SPARE_BYTES  # disk space that must stay free after a pack lands
 PROGRESS_SECONDS = 15
+PROGRESS_EVERY_SECOND = 1   # with --progress: the bar is read this often
+
+# Set by --progress: also print "@progress <done> <total> <step>" lines.
+PROGRESS = False
+# Set by --tool (tests only): a stand-in for the pmtiles tool.
+TOOL_OVERRIDE = None
 
 
 class Failure(Exception):
@@ -75,6 +99,26 @@ class Failure(Exception):
 
 def say(text=""):
     print(text, flush=True)
+
+
+def progress(done, total, step):
+    """One line for the Settings panel's progress bar (only with --progress)."""
+    if PROGRESS:
+        print(f"@progress {int(done)} {int(total)} {step}", flush=True)
+
+
+def use_base_url(base):
+    """Tests only: the build list, the build and the fonts zip come from a stand-in on this PC."""
+    global BUILDS_URL, BUILD_HOST, ASSETS_URL
+    BUILDS_URL = base + "builds.json"
+    BUILD_HOST = base
+    ASSETS_URL = f"{base}basemaps-assets/{ASSETS_COMMIT}.zip"
+
+
+def command_of(exe):
+    """How to start the pmtiles tool (a stand-in .py file runs with this Python)."""
+    exe = Path(exe)
+    return [sys.executable, str(exe)] if exe.suffix.lower() == ".py" else [str(exe)]
 
 
 def gigabytes(count):
@@ -124,18 +168,22 @@ def tool_version(exe):
 
 def ensure_tool(home):
     """Return the path of pmtiles.exe, fetching the pinned version if needed."""
+    if TOOL_OVERRIDE is not None:
+        return TOOL_OVERRIDE
     if sys.platform != "win32":
         raise Failure("this tool fetches the Windows build of pmtiles and only runs on Windows")
     exe = home / "bin" / "pmtiles.exe"
     if exe.exists() and tool_version(exe) == PMTILES_VERSION:
         return exe
 
+    progress(0, 0, "Getting the map tool")
     say(f"Fetching the pmtiles tool {PMTILES_VERSION} ...")
     exe.parent.mkdir(parents=True, exist_ok=True)
     archive = exe.with_name("pmtiles.zip.part")
     try:
         if download(PMTILES_URL, archive) != PMTILES_SHA256:
-            raise Failure("the pmtiles tool download does not match its pinned checksum")
+            raise Failure("the map tool arrived damaged; press Download to try again"
+                          "\nthe pmtiles tool download does not match its pinned checksum")
         with zipfile.ZipFile(archive) as bundle:
             part = exe.with_name("pmtiles.exe.part")
             with bundle.open("pmtiles.exe") as source, open(part, "wb") as out:
@@ -181,6 +229,7 @@ def ensure_assets(home):
         say(f"Fonts and symbols already installed in {assets}")
         return
 
+    progress(0, 0, "Fonts and symbols")
     say("Fetching fonts and symbols (one zip from protomaps/basemaps-assets) ...")
     assets.parent.mkdir(parents=True, exist_ok=True)
     archive = assets.with_name("assets.zip.part")
@@ -195,7 +244,8 @@ def ensure_assets(home):
                 try:
                     data = read_member(bundle, root + remote)
                 except KeyError:
-                    raise Failure(f"the assets download has no {remote}") from None
+                    raise Failure("the fonts and symbols arrived incomplete; press Download to try again"
+                                  f"\nthe assets download has no {remote}") from None
                 target = staging / local
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
@@ -216,21 +266,43 @@ def newest_build():
         builds = json.load(response)
     dated = [b["key"] for b in builds if re.fullmatch(r"\d{8}\.pmtiles", b.get("key", ""))]
     if not dated:
-        raise Failure("the Protomaps build list names no dated world file")
+        raise Failure("the map's server lists no map to download; try again later"
+                      "\nthe Protomaps build list names no dated world file")
     return max(dated)
+
+
+def run_tied(command):
+    """Run a short pmtiles command to its end, tied to this script like the
+    download (end_with_this_script), so that it never outlives a Cancel.
+    Answers its exit code and its output."""
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               text=True, errors="replace")
+    try:
+        end_with_this_script(process)
+        output, _ = process.communicate()
+    finally:
+        if process.poll() is None:  # interrupted: do not leave it running
+            process.kill()
+            process.wait()
+    return process.returncode, output or ""
 
 
 def pack_size(exe, url, target, maxzoom):
     """Ask pmtiles how big the pack will be, without downloading it."""
-    result = subprocess.run(
-        [str(exe), "extract", url, str(target), f"--maxzoom={maxzoom}", "--dry-run"],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
-    )
-    found = re.search(r"archive size of ([\d.]+) ?([kMGT]?)B", result.stdout)
-    if result.returncode != 0 or not found:
-        raise Failure("could not get the pack size from pmtiles:\n" + result.stdout[-1500:])
+    code, output = run_tied(
+        [*command_of(exe), "extract", url, str(target), f"--maxzoom={maxzoom}", "--dry-run"])
+    found = re.search(r"archive size of ([\d.]+) ?([kMGT]?)B", output)
+    if code != 0 or not found:
+        raise Failure("could not measure the map at the map's server; check the internet connection,"
+                      " then press Download again\npmtiles said:\n" + output[-1500:])
     scale = {"": 1, "k": 1e3, "M": 1e6, "G": 1e9, "T": 1e12}[found.group(2)]
     return int(float(found.group(1)) * scale)
+
+
+# What pmtiles' own log says when the disk filled up or the connection went.
+_DISK_FULL = re.compile(r"not enough space on the disk|no space left on device", re.IGNORECASE)
+_NO_CONNECTION = re.compile(r"no such host|dial tcp|connection (?:reset|refused)|i/o timeout|"
+                            r"network is unreachable|tls handshake timeout|unexpected eof", re.IGNORECASE)
 
 
 def log_tail(log_path):
@@ -240,13 +312,43 @@ def log_tail(log_path):
         return log.read().decode("utf-8", "replace").replace("\r", "\n")
 
 
+_BAR = re.compile(r"(\d+)% \|[^(\n]*\(([^)\n]*)\) \[[^:\n]*:([^\]\n]*)\]")
+# "1.7/3.8 GB", "1.7 GB/3.8 GB", "512 kB/3.8 GB": the bar's done and total.
+_AMOUNTS = re.compile(r"([\d.]+)\s*([kKMGTP]?i?B)?\s*/\s*([\d.]+)\s*([kKMGTP]?i?B)")
+_SCALE = {"": 1, "B": 1, "K": 1e3, "M": 1e6, "G": 1e9, "T": 1e12, "P": 1e15}
+
+
+def _amount(number, unit):
+    letter = (unit or "B")[0].upper()
+    base = 1024 if "i" in (unit or "") else 1000
+    power = "BKMGTP".index(letter) if letter in "BKMGTP" else 0
+    return float(number) * base ** power
+
+
 def progress_line(log_path):
     """The newest state of the pmtiles progress bar, as one plain line."""
-    bars = re.findall(r"(\d+)% \|[^(\n]*\(([^)\n]*)\) \[[^:\n]*:([^\]\n]*)\]", log_tail(log_path))
+    bars = _BAR.findall(log_tail(log_path))
     if not bars:
         return None
     percent, amounts, left = bars[-1]
     return f"  {percent:>3}%  {amounts}, about {left} left"
+
+
+def bar_bytes(log_path, size):
+    """How many of the measured `size` bytes pmtiles has fetched, from its own
+    bar: its done/total pair scaled to the measured size (so its units do not
+    matter), else its percent. None before the bar shows."""
+    bars = _BAR.findall(log_tail(log_path))
+    if not bars:
+        return None
+    percent, amounts, _left = bars[-1]
+    found = _AMOUNTS.search(amounts)
+    if found:
+        unit_done = found.group(2) or found.group(4)
+        done, total = _amount(found.group(1), unit_done), _amount(found.group(3), found.group(4))
+        if total > 0:
+            return int(min(1.0, done / total) * size)
+    return int(min(100, int(percent)) / 100 * size)
 
 
 def end_with_this_script(process):
@@ -296,57 +398,105 @@ def end_with_this_script(process):
         )
         and kernel.AssignProcessToJobObject(job, int(process._handle))
     ):
-        raise Failure(f"could not tie the download to this script (Windows error {ctypes.get_last_error()})")
+        raise Failure("Windows refused to start the download safely; press Download to try again"
+                      f"\ncould not tie the download to this script (Windows error {ctypes.get_last_error()})")
     # The job handle is deliberately never closed: it must live as long as this script.
 
 
-def extract(exe, url, part, maxzoom):
+def extract(exe, url, part, maxzoom, size=0):
     """Run the download, printing one plain progress line now and then.
 
     pmtiles reserves the whole file at the start, so the file's size says
     nothing about progress. Its own progress bar redraws many times a second,
-    so that goes to a log file and only the newest state is printed.
+    so that goes to a log file and only the newest state is printed: a plain
+    line every 15 seconds, and with --progress an "@progress" line every
+    second (bytes of the measured `size`).
     """
     started = time.monotonic()
+    every = PROGRESS_EVERY_SECOND if PROGRESS else PROGRESS_SECONDS
     with tempfile.TemporaryDirectory() as folder:
         log_path = Path(folder) / "pmtiles.log"
         with open(log_path, "wb") as log:
             process = subprocess.Popen(
-                [str(exe), "extract", url, str(part), f"--maxzoom={maxzoom}"],
+                [*command_of(exe), "extract", url, str(part), f"--maxzoom={maxzoom}"],
                 stdout=log, stderr=subprocess.STDOUT,
             )
             try:
                 end_with_this_script(process)
+                said_at, sent = time.monotonic(), None
                 while True:
                     try:
-                        process.wait(timeout=PROGRESS_SECONDS)
+                        process.wait(timeout=every)
                         break
                     except subprocess.TimeoutExpired:
-                        line = progress_line(log_path)
-                        if line:
-                            say(line)
+                        if PROGRESS:
+                            done = bar_bytes(log_path, size)
+                            if done is not None and done != sent:
+                                progress(done, size, "Downloading")
+                                sent = done
+                        if time.monotonic() - said_at >= PROGRESS_SECONDS - 0.5:
+                            said_at = time.monotonic()
+                            line = progress_line(log_path)
+                            if line:
+                                say(line)
             finally:
                 if process.poll() is None:  # interrupted: do not leave it downloading
                     process.kill()
                     process.wait()
         if process.returncode != 0:
-            raise Failure("pmtiles extract failed:\n" + log_tail(log_path)[-1500:])
+            said = log_tail(log_path)[-1500:]
+            if _DISK_FULL.search(said):
+                first = "the disk became full during the download; free some space, then press Download again"
+            elif _NO_CONNECTION.search(said):
+                first = ("the connection to the map's server was lost; check the internet connection,"
+                         " then press Download to start again from zero")
+            else:
+                first = "the download stopped before the end; press Download to start again from zero"
+            raise Failure(first + "\npmtiles said:\n" + said)
     return time.monotonic() - started
 
 
-def fetch_pack(home, exe, maxzoom, dry_run):
+def verify(exe, path):
+    """pmtiles' own check of the archive's structure."""
+    code, output = run_tied([*command_of(exe), "verify", str(path)])
+    if code != 0:
+        raise Failure("the downloaded map was damaged and was thrown away; press Download to try again"
+                      "\npmtiles verify said:\n" + output[-800:])
+
+
+def pack_entry(pack_id):
+    """The catalogue entry for --pack, or a world map cut at --maxzoom N."""
+    entry = mapcatalog.entry(pack_id)
+    if entry is not None:
+        return entry
+    found = re.fullmatch(r"world-z(\d{1,2})", pack_id or "")
+    if found and 0 <= int(found.group(1)) <= 15:
+        maxzoom = int(found.group(1))
+        return {"id": pack_id, "name": f"world to zoom {maxzoom}", "maxzoom": maxzoom,
+                "tiles": "vector", "method": "extract", "address": {"protomaps": "newest"}}
+    raise Failure(f"no map called {pack_id!r} (see engine/mapcatalog.py)")
+
+
+def fetch_pack(home, exe, pack_id, dry_run):
+    entry = pack_entry(pack_id)
+    maxzoom = entry["maxzoom"]
     packs = home / "packs"
-    final = packs / f"world-z{maxzoom}.pmtiles"
+    final = packs / f"{entry['id']}.pmtiles"
     if final.exists():
         say(f"{final.name} is already installed. Delete it first to download a fresh one.")
+        if not dry_run:
+            ensure_assets(home)
         return
 
+    progress(0, 0, "Finding the newest map")
     build = newest_build()
     url = BUILD_HOST + build
     say(f"Protomaps build {build[:8]}, whole world, zoom 0 to {maxzoom}")
     packs.mkdir(parents=True, exist_ok=True)
     part = final.with_name(final.name + ".part")
+    progress(0, 0, "Measuring")
     size = pack_size(exe, url, part, maxzoom)
+    progress(0, size, "Checking the disk")
     free = shutil.disk_usage(packs).free
     say(f"Pack size: about {gigabytes(size)}. Free disk space: {gigabytes(free)}.")
     if dry_run:
@@ -364,14 +514,25 @@ def fetch_pack(home, exe, maxzoom, dry_run):
     try:
         held = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_TEMPORARY)
     except FileExistsError:
-        raise Failure(f"another pack download is running ({lock} exists)") from None
+        raise Failure("another pack download is running (another window, or the tool by hand?);"
+                      " let it finish, then try again") from None
     try:
+        # The fonts and symbols first: once the map is in place, nothing is
+        # left that could fail (a new PC has none of them yet).
+        ensure_assets(home)
         part.unlink(missing_ok=True)
+        progress(0, size, "Downloading")
         say("Downloading ...")
-        seconds = extract(exe, url, part, maxzoom)
+        seconds = extract(exe, url, part, maxzoom, size)
+        progress(size, size, "Checking")
+        say("Checking the file ...")
+        verify(exe, part)
         header = read_header(part)
-        if header is None or header["maxzoom"] != maxzoom:
-            raise Failure("the downloaded file is not a complete pack")
+        if header is None or header["maxzoom"] != maxzoom or header["type"] != entry["tiles"]:
+            raise Failure("the downloaded map was not complete and was thrown away; press Download to try again")
+        progress(size, size, "Installing")
+        # The note beside the map first, then the map: putting it in place is the very last step.
+        write_sidecar(final, entry, build, part.stat().st_size)
         os.replace(part, final)
     finally:
         part.unlink(missing_ok=True)
@@ -379,8 +540,19 @@ def fetch_pack(home, exe, maxzoom, dry_run):
     arrived = final.stat().st_size
     say(
         f"  saved {final} ({arrived:,} bytes) in {seconds / 60:.1f} min,"
-        f" {arrived / seconds / 1e6:.1f} MB/s"
+        f" {arrived / max(seconds, 0.001) / 1e6:.1f} MB/s"
     )
+
+
+def write_sidecar(final, entry, build, size):
+    """<id>.json beside the pack: where it came from. No path of this PC."""
+    record = {"catalog": entry["id"] if mapcatalog.entry(entry["id"]) else None,
+              "build": build[:8], "source": "protomaps", "bytes": size,
+              "fetched": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    sidecar = final.with_suffix(".json")
+    staging = sidecar.with_name(sidecar.name + ".tmp")
+    staging.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    os.replace(staging, sidecar)
 
 
 # --- listing -----------------------------------------------------------------
@@ -424,23 +596,74 @@ def list_packs(home):
 
 # --- command line ------------------------------------------------------------
 
-def parse_arguments():
+def parse_arguments(argv=None):
     parser = argparse.ArgumentParser(description="Download a Planitir - MAATS map pack and its fonts and symbols.")
     parser.add_argument("command", nargs="?", choices=["fetch", "list"], default="fetch",
                         help="fetch (the default) or list the installed packs")
     parser.add_argument("--home", help="data folder (default: MAATS_HOME, else %%LOCALAPPDATA%%\\MAATS)")
+    parser.add_argument("--pack", choices=[entry["id"] for entry in mapcatalog.ready()], metavar="ID",
+                        help="a map of the Map library: " + ", ".join(
+                            f"{entry['id']} ({entry['name']})" for entry in mapcatalog.ready()))
     parser.add_argument("--maxzoom", type=int, choices=range(0, 16), metavar="N",
-                        help="deepest zoom to store, 0 to 15 (8 is 0.6 GB, 10 is 3.8 GB, 11 is 8 GB)")
+                        help="deepest zoom to store, 0 to 15 (8 is 0.6 GB, 10 is 3.8 GB, 11 is 8 GB);"
+                             " the same as --pack world-zN")
     parser.add_argument("--dry-run", action="store_true", help="print the pack size and stop")
     parser.add_argument("--assets-only", action="store_true", help="fetch only the fonts and symbols")
-    arguments = parser.parse_args()
-    if arguments.command == "fetch" and not arguments.assets_only and arguments.maxzoom is None:
-        parser.error("give --maxzoom N (or --assets-only, or the command 'list')")
+    parser.add_argument("--progress", action="store_true",
+                        help="print @progress lines for a progress bar (the Settings panel uses this)")
+    parser.add_argument("--base-url", help=argparse.SUPPRESS)   # tests only: a stand-in on this PC
+    parser.add_argument("--tool", help=argparse.SUPPRESS)       # tests only: a stand-in for pmtiles
+    arguments = parser.parse_args(argv)
+    if arguments.command == "fetch" and not arguments.assets_only:
+        if arguments.pack is None and arguments.maxzoom is None:
+            parser.error("give --pack ID or --maxzoom N (or --assets-only, or the command 'list')")
+        if arguments.pack is not None and arguments.maxzoom is not None:
+            parser.error("give --pack ID or --maxzoom N, not both")
+    if arguments.base_url:
+        parts = urllib.parse.urlsplit(arguments.base_url)
+        if parts.scheme != "http" or parts.hostname not in ("127.0.0.1", "localhost"):
+            parser.error("--base-url is for tests only and must be http://127.0.0.1:<port>/")
+        if not arguments.base_url.endswith("/"):
+            arguments.base_url += "/"
     return arguments
 
 
-def main():
-    arguments = parse_arguments()
+_DISK_FULL_ERRORS = {112, 39}     # Windows: ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL
+
+
+def plain_failure(problem):
+    """The one plain sentence for what went wrong, and the details (printed
+    before it, for a run by hand). The Map library shows only the sentence."""
+    if isinstance(problem, Failure):
+        first, *details = str(problem).splitlines() or ["stopped"]
+        return first.rstrip(":"), details
+    details = [f"{type(problem).__name__}: {problem}"]
+    if isinstance(problem, urllib.error.HTTPError):
+        return (f"the map's server answered with an error (HTTP {problem.code});"
+                " press Download to try again later"), details
+    if isinstance(problem, OSError) and (getattr(problem, "winerror", None) in _DISK_FULL_ERRORS
+                                         or problem.errno == errno.ENOSPC):
+        return "the disk became full; free some space, then press Download again", details
+    if isinstance(problem, (urllib.error.URLError, ConnectionError, TimeoutError, http.client.HTTPException)):
+        return ("could not reach the map's server; check the internet connection,"
+                " then press Download again"), details
+    if isinstance(problem, zipfile.BadZipFile):
+        return "the fonts and symbols arrived damaged; press Download to try again", details
+    if isinstance(problem, ValueError):
+        return ("the map's server sent something that could not be read;"
+                " press Download to try again later"), details
+    reason = getattr(problem, "strerror", None) or "Windows refused"
+    return f"a file in the data folder could not be written or read ({reason}); press Download to try again", details
+
+
+def main(argv=None):
+    global PROGRESS, TOOL_OVERRIDE
+    arguments = parse_arguments(argv)
+    PROGRESS = arguments.progress
+    if arguments.base_url:
+        use_base_url(arguments.base_url)
+    if arguments.tool:
+        TOOL_OVERRIDE = Path(arguments.tool)
     try:
         home = data_home(arguments.home)
         if arguments.command == "list":
@@ -451,14 +674,18 @@ def main():
             ensure_assets(home)
         else:
             exe = ensure_tool(home)
-            fetch_pack(home, exe, arguments.maxzoom, arguments.dry_run)
-            if not arguments.dry_run:
-                ensure_assets(home)
+            pack_id = arguments.pack or f"world-z{arguments.maxzoom}"
+            fetch_pack(home, exe, pack_id, arguments.dry_run)
     except KeyboardInterrupt:
         say("FAILED: stopped before it finished; nothing half-done was kept")
         return 1
-    except (Failure, OSError, zipfile.BadZipFile, ValueError) as problem:
-        say(f"FAILED: {problem}")
+    except (Failure, OSError, zipfile.BadZipFile, ValueError, http.client.HTTPException) as problem:
+        # The details first, so that the last line is the one plain sentence.
+        first, details = plain_failure(problem)
+        for line in details:
+            if line.strip():
+                say(f"  {line.strip()}")
+        say(f"FAILED: {first}")
         return 1
     say("SUCCESS: dry run only, nothing was downloaded" if arguments.dry_run else "SUCCESS")
     return 0

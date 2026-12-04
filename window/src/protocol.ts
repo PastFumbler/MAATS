@@ -126,8 +126,40 @@ export interface Weather {
   at: number | null;
 }
 
+/**
+ * One map pack in the data folder (docs/ARCHITECTURE.md, "Map library"). Only a
+ * vector pack is `kind: "basemap"`: a picture map (terrain, satellite) is
+ * "other" and is never drawn as the street map. The last three fields are
+ * optional: an engine older than the Map library does not send them.
+ */
 export interface Pack {
   id: string; file: string; kind: string; minzoom: number; maxzoom: number; bytes: number;
+  tiles?: string; catalog?: string | null; build?: string | null;
+}
+
+/** One map of the Map library's catalogue, and how it stands on this PC (GET /api/maps). */
+export interface MapRow {
+  id: string; group: string; name: string; about: string; sharp_to: number; sharp_words: string;
+  bytes: number; licence: string; credit: string; publisher: string; adds: string[]; needs: string[];
+  state: "available" | "installed" | "downloading" | "removing";
+  in_use: boolean;
+  /** Why its Download button cannot be pressed, in the engine's words; null when it can. */
+  blocked: string | null;
+  installed_bytes: number | null;
+}
+
+/** A map download run by the engine (the Map library's job). */
+export interface MapJob {
+  id: string; name: string; state: "running" | "done" | "failed" | "cancelled"; step: string;
+  done: number; total: number; speed: number | null; left_s: number | null; line: string;
+  can_pause: boolean; started: number; ended: number | null;
+}
+
+/** Answer of GET /api/maps. */
+export interface MapsAnswer {
+  maps: MapRow[]; others: Pack[]; job: MapJob | null; used: number; free: number | null; spare: number;
+  /** Never a full path: "%LOCALAPPDATA%\MAATS" or "the folder named by MAATS_HOME". */
+  folder: string;
 }
 
 export interface Settings {
@@ -577,7 +609,7 @@ export interface PlacesJob {
 }
 
 /** The fixed addresses the engine opens in the PC's browser (POST /api/open {"link": id}). */
-export type LinkId = "windy-keys" | "openwaters-token" | "project";
+export type LinkId = "windy-keys" | "openwaters-token" | "project" | `map:${string}`;
 
 export type FromEngine =
   | { t: "hello"; v: number; now: number }
@@ -587,7 +619,9 @@ export type FromEngine =
   | ({ t: "weather" } & Weather)
   | ({ t: "news" } & NewsBrief)
   | ({ t: "markets" } & MarketsBrief)
-  | ({ t: "races" } & RacesBrief);
+  | ({ t: "races" } & RacesBrief)
+  // After a map was installed or removed: what is in the packs folder now (docs/ARCHITECTURE.md, "Map library").
+  | { t: "packs"; packs: Pack[] };
 
 export type ToEngine =
   // center: the middle of the screen as [lon, lat]; a box as wide as the world cannot tell.

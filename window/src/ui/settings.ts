@@ -14,8 +14,8 @@
 //   Test, whatever the answer, and whenever the panel closes. The page never
 //   puts a key into it, logs one or keeps one: it never has one again.
 // - Opening the panel asks the engine only. A service is asked only when the
-//   user presses Test (or Save of an Open Waters token, which tests first) or
-//   Download place lists.
+//   user presses Test (or Save of an Open Waters token, which tests first),
+//   Download place lists, or a Download button of the Map library (maplibrary.ts).
 // - Never two sheets on the same side: opening Settings closes the ship filter,
 //   the credits panel and a market chart; opening the filter or the credits
 //   closes Settings.
@@ -25,11 +25,12 @@
 import { api, EngineSaid } from "../api";
 import { bus } from "../bus";
 import { switchCameraSource } from "../camlogic";
+import { chooseStreetPack } from "../maplibrarylogic";
 import { saveSettingsNow } from "../net";
 import type { KeyName, KeyRow, PlacesJob, Settings, SourceStatus, Storage } from "../protocol";
 import {
   cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanStorage, fileCount, filterStateWords, isSection, jobWords, KEY_PLACES,
-  keyStateWords, newsGroups, packLine, PLACES_ABOUT_WORDS, PLACES_WAITING_WORDS, placesWords, RELOAD_AFTER_MS,
+  keyStateWords, newsGroups, PLACES_ABOUT_WORDS, PLACES_WAITING_WORDS, placesWords, RELOAD_AFTER_MS,
   RELOAD_MARK, RELOAD_VIEW, SAID_FOR_MS, saveWaits, SECTIONS, switchNews, TEST_EVERY_MS, viewNote, waitFromSentence,
   waitWords, WINDY_SAVED_WORDS, windowsSize,
 } from "../settingslogic";
@@ -38,6 +39,7 @@ import { closeCredits } from "./creditspanel";
 import { closeShipFilter, openShipFilter } from "./filters";
 import { ago, count } from "./format";
 import { byId, el, icon, watch } from "./kit";
+import { initMapLibrary } from "./maplibrary";
 import { chooseStyle, STYLE_IDS } from "./mapbar";
 import { closeMarketChart } from "./marketchart";
 import { showTopicBoxes } from "./newstopics";
@@ -208,8 +210,7 @@ export function initSettings(): void {
   // Your keys
   const keyList = byId("settings-key-list");
   const keysProblem = byId("settings-keys-problem");
-  // Data
-  const packList = byId("settings-packs");
+  // Data (the Map library builds its own part: maplibrary.ts)
   const placesState = byId("settings-places-state");
   const placesWaiting = byId("settings-places-waiting");
   const placesGet = byId<HTMLButtonElement>("settings-places-get");
@@ -245,6 +246,8 @@ export function initSettings(): void {
   let jobTimer = 0;
   /** How many times the keys were asked for: an older answer never overwrites a newer one. */
   let keysAsked = 0;
+  /** The Map library: the rows, the downloads, Remove (maplibrary.ts). */
+  const library = initMapLibrary(() => open && section === "data");
 
   // ---------------------------------------------------------------- said lines
 
@@ -277,7 +280,8 @@ export function initSettings(): void {
 
   // ---------------------------------------------------------------- Display
 
-  const mapInstalled = (): boolean => bus.latest("state")?.packs.some((pack) => pack.kind === "basemap") ?? false;
+  // Only a vector pack is a street map (docs/ARCHITECTURE.md, "Map library").
+  const mapInstalled = (): boolean => chooseStreetPack(bus.latest("state")?.packs) !== undefined;
 
   function renderDisplay(): void {
     const state = bus.latest("state");
@@ -770,6 +774,7 @@ export function initSettings(): void {
   function stopAskingJob(): void {
     clearTimeout(jobTimer);
     jobTimer = 0;
+    library.left();
   }
 
   /** Asks how the download is getting on: once a second while it runs and the Data tab is in front. */
@@ -793,13 +798,8 @@ export function initSettings(): void {
 
   function renderData(): void {
     const state = bus.latest("state");
-    // Map packs: the state's list (it does not change while the engine runs).
-    const packs = state?.packs ?? [];
-    const lines = packs.map((pack) => packLine(pack));
-    if (!packs.some((pack) => pack.kind === "basemap")) {
-      lines.unshift("No map installed. To get one, run tools\\get_pack.py (see the README).");
-    }
-    syncRows(packList, lines, "data-line", (line) => line, (line) => el("li", "", line), () => undefined);
+    // The Map library asks the engine again when the packs change (an install or a removal).
+    library.stateChanged();
     // Place lists.
     const placesPart = storage?.parts.find((part) => part.id === "places");
     const words = placesWords(state?.places, placesPart);
@@ -929,6 +929,7 @@ export function initSettings(): void {
     if (section === "data") {
       void loadStorage();
       void loadJob();
+      library.shown();
     }
     render();
   }

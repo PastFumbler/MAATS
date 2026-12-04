@@ -4,6 +4,7 @@
 import { api } from "./api";
 import { bus } from "./bus";
 import { syncClock } from "./clock";
+import { cleanPacks } from "./maplibrarylogic";
 import { cleanFigures } from "./marketlogic";
 import { cleanAlerts, cleanSinkings } from "./newslogic";
 import { cleanNext, cleanRaces } from "./raceslogic";
@@ -308,6 +309,12 @@ function receive(message: FromEngine, fleet: FleetSink): void {
       if (state !== undefined && state.layers.races !== true) break;
       publishRaces(message.rev, message.races, message.next);
       break;
+    case "packs": {
+      // A map was installed or removed: the map, the toolbar and Settings follow the state, no restart.
+      const packs = cleanPacks(message.packs);
+      if (state && packs) publish({ ...state, packs });
+      break;
+    }
   }
 }
 

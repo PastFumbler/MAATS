@@ -4,11 +4,16 @@ A pack can be tens of gigabytes and the map reads it in small pieces
 (`Range: bytes=a-b`), so files are always streamed from disk, never loaded.
 """
 
+import json
 import logging
+import os
 import re
+import stat
 from pathlib import Path
 
 from aiohttp import web
+
+from . import mapcatalog
 
 log = logging.getLogger(__name__)
 
@@ -30,31 +35,78 @@ MIME_TYPES = {
     ".woff2": "font/woff2",
 }
 
-# PMTiles version 3 header: 127 bytes, zoom range at bytes 100 and 101.
+# PMTiles version 3 header: 127 bytes, the tile type at byte 99 and the zoom
+# range at bytes 100 and 101.
 _PMTILES_HEADER_BYTES = 127
 _PMTILES_MAGIC = b"PMTiles\x03"
+TILE_TYPES = {1: "vector", 2: "png", 3: "jpeg", 4: "webp", 5: "avif"}
+SIDECAR_MOST = 64 * 1024
+_BUILD = re.compile(r"^\d{8}$")
 
 
-def list_packs(packs_dir: Path) -> list[dict]:
-    """The `packs` list of the contract: every readable .pmtiles file in the folder."""
+def _sidecar_build(path: Path) -> str | None:
+    """The build named by the sidecar <id>.json the tool writes beside a pack,
+    or None: only a regular file under 64 kB holding a JSON object."""
+    sidecar = path.with_suffix(".json")
+    try:
+        info = sidecar.stat(follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > SIDECAR_MOST:
+            return None
+        data = json.loads(sidecar.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    build = data.get("build") if isinstance(data, dict) else None
+    return build if isinstance(build, str) and _BUILD.match(build) else None
+
+
+def list_packs(packs_dir: Path, leave_out: frozenset[str] | set[str] = frozenset()) -> list[dict]:
+    """The `packs` list of the contract (PACK): every readable .pmtiles file in
+    the folder, but the file names in `leave_out` (maps being removed).
+
+    Only a vector pack is a street map ("basemap"): a picture map (terrain,
+    satellite...) deeper than the street map must never be drawn as one, which
+    is what broke the map before every pack was called a basemap."""
     packs = []
     for path in sorted(packs_dir.glob("*.pmtiles")):
+        if path.name in leave_out:
+            continue
         try:
             with path.open("rb") as file:
                 header = file.read(_PMTILES_HEADER_BYTES)
             size = path.stat().st_size
         except OSError as error:
-            log.warning("cannot read map pack %s: %s", path.name, error)
+            log.warning("cannot read map pack %s: %s", path.name, error.strerror)
             continue
         if len(header) < _PMTILES_HEADER_BYTES or not header.startswith(_PMTILES_MAGIC):
             log.warning("%s is not a PMTiles version 3 file, ignored", path.name)
             continue
+        tiles = TILE_TYPES.get(header[99], "unknown")
+        entry = mapcatalog.entry(path.stem)
+        catalog = path.stem if entry is not None and entry["tiles"] == tiles else None
         packs.append({
             "id": path.stem, "file": path.name,
-            "kind": "basemap",  # the only kind of pack that exists so far
+            "kind": "basemap" if tiles == "vector" else "other",
+            "tiles": tiles,
             "minzoom": header[100], "maxzoom": header[101], "bytes": size,
+            "catalog": catalog, "build": _sidecar_build(path),
         })
     return packs
+
+
+def street_pack(packs: list[dict]) -> dict | None:
+    """The pack the map draws: the deepest vector pack (ties: the first by file name)."""
+    streets = [pack for pack in packs if pack["kind"] == "basemap" and pack.get("tiles", "vector") == "vector"]
+    return min(streets, key=lambda pack: (-pack["maxzoom"], pack["file"]), default=None)
+
+
+def is_reparse(path: Path) -> bool:
+    """A symbolic link or a junction (or any other reparse point): never deleted through."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    reparse = getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    return bool(reparse) or stat.S_ISLNK(info.st_mode)
 
 
 def resolve_inside(root: Path, relative: str) -> Path | None:

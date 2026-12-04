@@ -491,12 +491,12 @@
       </button>
     </div>
     <p id="no-map" role="status" tabindex="0" hidden
-       data-tip="Run tools\get_pack.py to download a map, then start Planitir - MAATS again. The README has the steps.">
+       data-tip="Open Settings, Data, Map library to download a map: it is used at once, no restart. Or run tools\get_pack.py (see the README).">
       <svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg>
       No map installed
     </p>
     <p class="later" tabindex="0"
-       data-tip="Not built yet: sea charts, overlays, map downloads and bookmarks.">4 more later</p>
+       data-tip="Not built yet: sea charts, overlays, more kinds of map and bookmarks.">4 more later</p>
     <!-- The Settings panel (ui/settings.ts): the last thing in the toolbar, at its very foot. -->
     <button type="button" class="tool" id="settings-open" aria-expanded="false" aria-controls="settings-panel"
             aria-keyshortcuts=", Control+," data-keys=","
@@ -611,7 +611,7 @@
           <span>Neon</span>
         </button>
       </div>
-      <p id="settings-style-none" class="settings-note" hidden>No map installed: see Data</p>
+      <p id="settings-style-none" class="settings-note" hidden>No map installed: see Data, Map library</p>
       <p id="settings-style-said" class="setting-said" role="status"></p>
 
       <h3 class="settings-head" id="settings-units-label">Units</h3>
@@ -674,9 +674,19 @@
     </div>
 
     <div id="settings-data" class="settings-section" role="tabpanel" aria-labelledby="settings-tab-data" tabindex="0" hidden>
-      <h3 class="settings-head">Map packs</h3>
-      <ul id="settings-packs" class="settings-lines"></ul>
-      <p class="settings-note">To get another map: run <code>python tools\get_pack.py --maxzoom N</code>. See the README.</p>
+      <h3 class="settings-head">Map library</h3>
+      <div id="settings-maps">
+        <p id="maps-top"></p>
+        <p id="maps-rule" class="settings-note"></p>
+        <p id="maps-problem" class="setting-said is-refused" role="status"></p>
+        <section class="maps-group" data-group="street" aria-labelledby="maps-street-head">
+          <h4 id="maps-street-head">Street map</h4>
+          <p id="maps-street-note" class="settings-note"></p>
+          <ul id="maps-list"></ul>
+        </section>
+        <ul id="maps-others" class="settings-lines" hidden></ul>
+        <p id="maps-later" class="settings-note"></p>
+      </div>
 
       <h3 class="settings-head">Place lists</h3>
       <div id="settings-places">

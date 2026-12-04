@@ -150,8 +150,22 @@ export const api = {
   getPlacesJob: () => ask<unknown>("GET", "/api/places/download"),
   /** Asks the engine to open the data folder in Explorer. The page never names a path. */
   openFolder: () => ask<void>("POST", "/api/open", { folder: "data" }),
-  /** Asks the engine to open one of its fixed addresses in the PC's browser. */
+  /** Asks the engine to open one of its fixed addresses in the PC's browser ("map:<id>": that map's publisher). */
   openLink: (id: LinkId) => ask<void>("POST", "/api/open", { link: id }),
+
+  // ------------------------------------------------------------ the Map library
+  // docs/ARCHITECTURE.md, "Map library". Untrusted answers: maplibrarylogic.ts checks them.
+
+  /** The catalogue's maps and how each stands on this PC, the job, the sizes and the free space. */
+  getMaps: () => ask<unknown>("GET", "/api/maps"),
+  /** Starts the download of one map of the catalogue. Answers `{job}`. */
+  startMap: (id: string) => ask<unknown>("POST", "/api/maps/download", { id }),
+  /** The running map download, or the last one of this engine's life: `{job}` (null when none). */
+  getMapJob: () => ask<unknown>("GET", "/api/maps/download"),
+  /** Cancels the running map download; what arrived so far is thrown away. Answers `{job}`. */
+  cancelMap: () => ask<unknown>("POST", "/api/maps/download/cancel", {}),
+  /** Removes one installed map of the catalogue. Answers `{maps, later, said}`. */
+  removeMap: (id: string) => ask<unknown>("DELETE", `/api/maps/${encodeURIComponent(id)}`),
 };
 
 /** The engine's plain sentence in a refusal, or null when it gave none. */

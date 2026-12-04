@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 # only the files directly in its folder, the others everything below theirs.
 PARTS = (
     ("packs", "Map packs, fonts and symbols", "packs",
-     "Delete a pack by hand in the folder, with the app closed."),
+     "Remove maps in the Map library above."),
     ("places", "Place lists", "places", ""),
     ("camera-lists", "Camera lists", "cameras",
      "Fetched again, at most once a day, when Cameras is on."),
@@ -35,6 +35,26 @@ CLEARABLE = "camera-lists"
 MEMORY_ONLY = ["news", "windy squares", "photos", "market figures"]
 NEW_PLACES = "places-new.sqlite"
 MOST_FILES = 200_000           # a folder that holds more is counted no further
+
+
+_UNITS = ("KB", "MB", "GB", "TB")
+
+
+def windows_size(count: int) -> str:
+    """A size the way Windows writes it, as the page's windowsSize does: powers
+    of 1024 named KB, MB, GB, TB, three significant figures, cut rather than
+    rounded ("7.56 GB"), whole bytes under 1 KB, and 1000 or more of a unit
+    written in the next one ("0.97 MB")."""
+    whole = int(count) if count and count > 0 else 0
+    if whole < 1024:
+        return "1 byte" if whole == 1 else f"{whole} bytes"
+    value, unit = whole / 1024, 0
+    while value >= 1000 and unit < len(_UNITS) - 1:
+        value /= 1024
+        unit += 1
+    places = 0 if value >= 100 else 1 if value >= 10 else 2
+    factor = 10 ** places
+    return f"{int(value * factor + 1e-9) / factor:.{places}f} {_UNITS[unit]}"
 
 
 def folder_words() -> str:

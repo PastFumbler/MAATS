@@ -7,8 +7,8 @@ Besides the feeds of ships and planes it holds the camera store
 "races"), the photo look-up for the details
 panel (photos.py) and the search of the top strip (search.py). The user's
 own keys (keys.py) never leave it: the Settings panel can send a key in, and
-nothing ever sends one back (keytest.py tests one; storage.py and
-placejob.py are the panel's Data tab).
+nothing ever sends one back (keytest.py tests one; storage.py, placejob.py
+and the Map library's mapcatalog.py and mapjob.py are the panel's Data tab).
 
 See docs/ARCHITECTURE.md for every route and message. One Engine object holds
 all the state; `serve` runs it on a socket until told to stop.
@@ -20,6 +20,7 @@ import json
 import logging
 import math
 import os
+import shutil
 import socket
 import time
 import webbrowser
@@ -44,7 +45,9 @@ from .news import make_news
 from .news.fake import CROWD_MOST as NEWS_CROWD_MOST, TEST_KINDS as NEWS_TEST_KINDS
 from .news.model import ID_PATTERN as NEWS_ID, TAG_IDS as NEWS_TAGS
 from .news.readmarks import ReadMarks
-from .packs import file_response, list_packs
+from . import mapcatalog
+from .mapjob import MapJobs
+from .packs import file_response, is_reparse, list_packs, street_pack
 from .photos import NOT_FOUND, make_photos
 from .placedb import none_state as no_places, open_places
 from .placejob import PlaceJobs
@@ -58,7 +61,7 @@ from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_KIND, I_LAT, I_LON, I
 from .search import LIMIT_DEFAULT, LIMIT_MAX, Q_MAX, Search
 from .sources import make_sources
 from .sources.openwaters import OpenWaters
-from .storage import CLEARABLE, clear_camera_lists, storage as storage_of
+from .storage import CLEARABLE, clear_camera_lists, folder_words, storage as storage_of, windows_size
 from .weather import make_weather
 from .world import World
 
@@ -104,6 +107,22 @@ SAID_UNWRITABLE = "keys.json could not be written, so nothing was changed."
 SAID_RELOADS = " Ships from Open Waters reload for a moment."
 SAID_SETTINGS_UNWRITABLE = ("settings.json could not be written, so nothing was changed. "
                             "Close any program that has it open, then try again.")
+# The Map library (docs/ARCHITECTURE.md, "Map library").
+REMOVE_AT_START = "remove-at-start.txt"
+REMOVE_WAIT_SECONDS = 1.0       # after the page was told, before the file is deleted
+REMOVE_TRIES_SECONDS = 2.0      # how long Windows may hold the file before it waits for the next start
+SAID_ANOTHER_MAP = "Another map is downloading"
+SAID_NO_DOWNLOADS = "Nothing is downloaded with --source none"
+SAID_LATER = "Removed when Planitir - MAATS next starts."
+SAID_THROUGH_LINK = "This map is reached through a link: remove it by hand."
+SAID_BEING_REMOVED = "This map is being removed."
+
+
+def _free_space(path: Path) -> int:
+    """Free bytes of the disk a folder is on (a junction followed: its real disk)."""
+    return shutil.disk_usage(path).free
+
+
 SAID_TOKEN_STAYS = ("Not removed: settings.json still holds a copy of the token and could not be changed, "
                     "so the token would come back at the next start. Close any program that has "
                     "settings.json open, then try again.")
@@ -162,6 +181,17 @@ class Engine:
         self._accepted: dict[str, tuple[bytes, float]] = {}
         self._accepted_salt = os.urandom(32)
         self.place_jobs = PlaceJobs(home, source, redact=self.keys.redact)
+        # The Map library: one map download at a time; maps being removed stay
+        # out of every list; the free space of the data folder's real disk
+        # (the tests put their own function here).
+        self.map_jobs = MapJobs(home, source, self.place_jobs.scrub, on_finished=self._map_job_ended)
+        self.free_space = _free_space
+        self.remove_wait = REMOVE_WAIT_SECONDS
+        self._removing: set[str] = set()         # out of every list: being removed, or at the next start
+        self._removing_now: set[str] = set()     # being removed by a request that has not answered yet
+        self._finish_removals()
+        for name in self.map_jobs.clean_left_parts():
+            log.info("deleted %s, left by a download that did not finish", name)
         # Where the key tests go. Only the tests change these, to a stand-in on 127.0.0.1.
         self.windy_api = keytest.WINDY_API
         self.openwaters_base = keytest.OPENWATERS_BASE
@@ -234,6 +264,11 @@ class Engine:
             web.post("/api/storage/clear", self._clear_storage),
             web.post("/api/places/download", self._start_places),
             web.get("/api/places/download", self._get_places_job),
+            web.get("/api/maps", self._get_maps),
+            web.post("/api/maps/download", self._start_map),
+            web.get("/api/maps/download", self._get_map_job),
+            web.post("/api/maps/download/cancel", self._cancel_map),
+            web.delete("/api/maps/{id}", self._delete_map),
             web.get("/", self._page),
             web.get("/assets/{path:.*}", self._asset),
             web.get("/api/state", self._get_state),
@@ -289,6 +324,7 @@ class Engine:
         await self.photos.stop()
         await self.search.close()
         await self.place_jobs.stop()
+        await self.map_jobs.stop()
         if self.places is not None:
             self.places.close()
             self.places = None
@@ -393,7 +429,7 @@ class Engine:
     async def _get_state(self, request: web.Request) -> web.Response:
         return self._reply({
             "version": __version__, **self._status(),
-            "packs": list_packs(self.packs_dir), "settings": dict(self.settings.values),
+            "packs": self._packs(), "settings": dict(self.settings.values),
             "places": self.places.state() if self.places is not None else no_places(),
             # The ship filter's type groups and detailed types (docs/ARCHITECTURE.md, "Ship filters").
             "ship_types": SHIP_TYPES,
@@ -702,11 +738,12 @@ class Engine:
         folder, link, race_id = body.get("folder"), body.get("link"), body.get("race")
         named = [value for value in (camera_id, photo_of, news_id, folder, link, race_id) if value is not None]
         if (len(named) != 1 or not isinstance(named[0], str)
-                or (folder is not None and folder != "data") or (link is not None and link not in LINKS)):
+                or (folder is not None and folder != "data")
+                or (link is not None and link not in LINKS and self._map_link(link) is None)):
             return web.json_response(
                 {"error": 'wanted exactly one of: {"camera": "<id>"}, {"photo": "<object id>"}, '
                           '{"news": "<id>"}, {"folder": "data"}, '
-                          '{"link": "windy-keys" | "openwaters-token" | "project"}, '
+                          '{"link": "windy-keys" | "openwaters-token" | "project" | "map:<id>"}, '
                           '{"race": "<id>"}'}, status=400)
         if race_id is not None:
             return await self._open_race_stream(race_id)
@@ -718,7 +755,7 @@ class Engine:
             return await self._open_data_folder()
         if link is not None:
             try:
-                await asyncio.to_thread(self.open_in_browser, LINKS[link])
+                await asyncio.to_thread(self.open_in_browser, LINKS.get(link) or self._map_link(link))
             except Exception:
                 log.exception("could not open the browser for the link %s", link)
                 return web.json_response({"error": "the browser could not be opened"}, status=500)
@@ -1127,6 +1164,291 @@ class Engine:
     @places_base_url.setter
     def places_base_url(self, address: str | None) -> None:
         self.place_jobs.base_url = address
+
+    # ------------------------------------------------------- the Map library
+    # docs/ARCHITECTURE.md, "Map library". Behind the panel's rules, like the
+    # routes above. The engine opens a catalogue entry's own link, deletes only
+    # a catalogue entry's own files, and never through a link or junction.
+
+    @property
+    def maps_base_url(self) -> str | None:
+        """Tests only: where the map tool finds the build list and the build (a stand-in on 127.0.0.1)."""
+        return self.map_jobs.base_url
+
+    @maps_base_url.setter
+    def maps_base_url(self, address: str | None) -> None:
+        self.map_jobs.base_url = address
+
+    @property
+    def maps_tool(self) -> str | None:
+        """Tests only: a stand-in for the pmtiles command."""
+        return self.map_jobs.tool
+
+    @maps_tool.setter
+    def maps_tool(self, path: str | None) -> None:
+        self.map_jobs.tool = path
+
+    def _packs(self) -> list[dict]:
+        """The packs in the folder, but those being removed."""
+        return list_packs(self.packs_dir, self._removing)
+
+    @staticmethod
+    def _map_link(link: str) -> str | None:
+        """POST /api/open {"link": "map:<id>"}: that catalogue entry's own address."""
+        entry = mapcatalog.entry(link[4:]) if isinstance(link, str) and link.startswith("map:") else None
+        return entry["link"] if entry is not None else None
+
+    def _later_list(self) -> Path:
+        return self.packs_dir / REMOVE_AT_START
+
+    def _read_later(self) -> list[str]:
+        """The names in remove-at-start.txt that the catalogue names (anything else is ignored)."""
+        known = {mapcatalog.file_name(entry["id"]) for entry in mapcatalog.ENTRIES}
+        known |= {mapcatalog.file_name(entry["id"])[:-len(".pmtiles")] + ".json" for entry in mapcatalog.ENTRIES}
+        try:
+            if is_reparse(self._later_list()) or self._later_list().stat().st_size > 64 * 1024:
+                return []
+            lines = self._later_list().read_text(encoding="utf-8").splitlines()
+        except (OSError, ValueError):
+            return []
+        return [line.strip() for line in lines if line.strip() in known]
+
+    def _write_later(self, names: list[str]) -> None:
+        path = self._later_list()
+        try:
+            if not names:
+                if path.is_file() and not is_reparse(path):
+                    path.unlink()
+                return
+            staging = path.with_name(path.name + ".tmp")
+            staging.write_text("".join(f"{name}\n" for name in sorted(set(names))), encoding="utf-8")
+            os.replace(staging, path)
+        except OSError as error:
+            log.warning("could not write %s: %s", REMOVE_AT_START, error.strerror)
+
+    def _finish_removals(self) -> None:
+        """At start: the maps Windows would not let go of last time are deleted now."""
+        if not self.packs_dir.is_dir() or is_reparse(self.packs_dir):
+            return
+        names = self._read_later()
+        if not names:
+            if self._later_list().is_file():
+                self._write_later([])
+            return
+        still = []
+        for name in names:
+            path = self.packs_dir / name
+            try:
+                if path.is_file() and not is_reparse(path):
+                    path.unlink()
+                    log.info("removed %s, as asked at the last start", name)
+            except OSError:
+                still.append(name)
+        self._write_later(still)
+        self._removing.update(name for name in still if name.endswith(".pmtiles"))
+
+    def _map_job_ended(self, job) -> None:
+        """Every map download ends here: the page is told what is in the folder now."""
+        self._soon(self._send_packs())
+
+    async def _send_packs(self) -> None:
+        await self._send({"t": "packs", "packs": self._packs()})
+
+    def _free_bytes(self) -> int | None:
+        """Free space of the disk the packs folder is on: its nearest folder that exists."""
+        folder = self.packs_dir
+        while not folder.exists() and folder.parent != folder:
+            folder = folder.parent
+        try:
+            free = self.free_space(folder)
+        except OSError:
+            return None
+        return int(free) if isinstance(free, (int, float)) and free >= 0 else None
+
+    @staticmethod
+    def _needs_words(size: int, free: int) -> str:
+        return f"Needs {windows_size(size + mapcatalog.SPARE_BYTES)} free; only {windows_size(free)} is free"
+
+    def _map_rows(self, packs: list[dict], free: int | None) -> list[dict]:
+        """MAPROW of the contract, one per entry offered."""
+        by_file = {pack["file"]: pack for pack in packs}
+        drawn = street_pack(packs)
+        job = self.map_jobs.job if self.map_jobs.running else None
+        rows = []
+        for entry in mapcatalog.ready():
+            name = mapcatalog.file_name(entry["id"])
+            pack = by_file.get(name)
+            installed = pack is not None and pack["catalog"] == entry["id"]
+            if job is not None and job.id == entry["id"]:
+                state = "downloading"
+            elif name in self._removing:
+                state = "removing"
+            elif installed:
+                state = "installed"
+            else:
+                state = "available"
+            blocked = None
+            if state == "available":
+                if self.source_choice not in ("live", "fake"):
+                    blocked = SAID_NO_DOWNLOADS
+                elif job is not None:
+                    blocked = SAID_ANOTHER_MAP
+                elif pack is not None:
+                    blocked = f"Another file called {name} is in the packs folder"
+                elif free is not None and free < entry["bytes"] + mapcatalog.SPARE_BYTES:
+                    blocked = self._needs_words(entry["bytes"], free)
+            rows.append({
+                "id": entry["id"], "group": entry["group"], "name": entry["name"], "about": entry["about"],
+                "sharp_to": entry["sharp_to"], "sharp_words": entry["sharp_words"], "bytes": entry["bytes"],
+                "licence": entry["licence"], "credit": entry["credit"], "publisher": entry["publisher"],
+                "adds": list(entry["adds"]), "needs": list(entry["needs"]), "state": state,
+                "in_use": installed and drawn is not None and drawn["file"] == name and state == "installed",
+                "blocked": blocked, "installed_bytes": pack["bytes"] if installed else None,
+            })
+        return rows
+
+    def _maps_answer(self) -> dict:
+        packs = self._packs()
+        free = self._free_bytes()
+        job = self.map_jobs.job
+        return {"maps": self._map_rows(packs, free),
+                "others": [pack for pack in packs if pack["catalog"] is None],
+                "job": job.answer() if job is not None else None,
+                "used": sum(pack["bytes"] for pack in packs), "free": free,
+                "spare": mapcatalog.SPARE_BYTES, "folder": folder_words()}
+
+    async def _get_maps(self, request: web.Request) -> web.Response:
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        return self._reply(await asyncio.to_thread(self._maps_answer))
+
+    async def _start_map(self, request: web.Request) -> web.Response:
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        body, refused = await self._page_body(request)
+        if refused:
+            return refused
+        entry = mapcatalog.entry(body.get("id"))
+        if entry is None or len(body) != 1:
+            return self._reply({"error": "unknown map"}, 400)
+        refused = self._map_start_refused(entry)
+        if refused:
+            return refused
+        free = await asyncio.to_thread(self._free_bytes)
+        # Asked again after the wait: another press may have started a download meanwhile.
+        refused = self._map_start_refused(entry)
+        if refused:
+            return refused
+        if free is not None and free < entry["bytes"] + mapcatalog.SPARE_BYTES:
+            return self._reply({"error": self._needs_words(entry["bytes"], free)}, 507)
+        job = self.map_jobs.start(entry)
+        log.info("map download started: %s", entry["id"])
+        return self._reply({"job": job.answer()}, 202)
+
+    def _map_start_refused(self, entry: dict) -> web.Response | None:
+        """Why this map cannot start downloading now, or None. No await in
+        here, so that nothing can start between these checks and the start."""
+        if self.source_choice not in ("live", "fake"):
+            return self._reply({"error": SAID_NO_DOWNLOADS}, 409)
+        if self.map_jobs.running:
+            return self._reply({"error": SAID_ANOTHER_MAP}, 409)
+        name = mapcatalog.file_name(entry["id"])
+        if name in self._removing_now:
+            return self._reply({"error": SAID_BEING_REMOVED}, 409)
+        if name in self._removing:
+            return self._reply({"error": f"{SAID_LATER[:-1]}: download it again after that."}, 409)
+        if (self.packs_dir / name).exists():
+            return self._reply({"error": "Already installed"}, 409)
+        return None
+
+    async def _get_map_job(self, request: web.Request) -> web.Response:
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        job = self.map_jobs.job
+        return self._reply({"job": job.answer() if job is not None else None})
+
+    async def _cancel_map(self, request: web.Request) -> web.Response:
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        _body, refused = await self._page_body(request)
+        if refused:
+            return refused
+        job = await self.map_jobs.cancel()
+        if job is None:
+            return self._reply({"error": "No map is downloading"}, 409)
+        log.info("map download cancelled: %s", job.id)
+        return self._reply({"job": job.answer()})
+
+    async def _delete_map(self, request: web.Request) -> web.Response:
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        entry = mapcatalog.entry(request.match_info["id"])
+        if entry is None:
+            return self._reply({"error": "unknown map"}, 400)
+        name = mapcatalog.file_name(entry["id"])
+        job = self.map_jobs.job
+        if job is not None and job.state == "running" and job.id == entry["id"]:
+            return self._reply({"error": "This map is downloading: cancel it first."}, 409)
+        if name in self._removing_now:
+            return self._reply({"error": SAID_BEING_REMOVED}, 409)
+        if name in self._removing:
+            return self._reply({"error": SAID_LATER}, 409)
+        path = self.packs_dir / name
+        if is_reparse(self.packs_dir) or is_reparse(path):
+            return self._reply({"error": SAID_THROUGH_LINK}, 409)
+        if not path.is_file():
+            return self._reply({"error": "Not installed"}, 409)
+        size = path.stat().st_size
+        # The page stops drawing it first, then the file goes.
+        self._removing.add(name)
+        self._removing_now.add(name)
+        try:
+            await self._send_packs()
+            await asyncio.sleep(self.remove_wait)
+            files = [path, path.with_suffix(".json")]
+            left = await self._delete_files(files)
+        except BaseException:
+            # Say, the engine closing meanwhile: the map stays, and is listed again.
+            self._removing.discard(name)
+            self._soon(self._send_packs())
+            raise
+        finally:
+            self._removing_now.discard(name)
+        if left:
+            self._write_later(self._read_later() + [one.name for one in left])
+        if path in left:
+            log.warning("%s is held by Windows: removed at the next start", name)
+            said, later = SAID_LATER, True
+        else:
+            self._removing.discard(name)
+            said, later = f"Removed. {windows_size(size)} freed.", False
+            log.info("map removed: %s", entry["id"])
+        answer = await asyncio.to_thread(self._maps_answer)
+        return self._reply({"maps": answer["maps"], "later": later, "said": said})
+
+    async def _delete_files(self, files: list[Path]) -> list[Path]:
+        """Deletes the regular files given (a missing one counts as gone), trying
+        for up to 2 s while Windows holds one. Answers those still there."""
+        deadline = time.monotonic() + REMOVE_TRIES_SECONDS
+        left = list(files)
+        while True:
+            still = []
+            for path in left:
+                try:
+                    if is_reparse(path):
+                        continue                     # never deleted through; and not ours
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    still.append(path)
+            left = still
+            if not left or time.monotonic() >= deadline:
+                return left
+            await asyncio.sleep(0.25)
 
     # -------------------------------------------------------------- search
 

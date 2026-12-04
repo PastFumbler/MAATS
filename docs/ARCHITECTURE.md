@@ -5628,6 +5628,8 @@ The owner accepted every recommendation of the plan (2 December 2026,
   market history and the map tool are shown with their sizes but cannot be
   deleted from the panel (the market history holds days of the dollar index
   that cannot be fetched again; deleting map packs is not in this version).
+  (AMENDED 4 December 2026: maps can now be downloaded and removed in the
+  Data tab's Map library; see "Map library". The rest stands.)
 - **A new place-list download is used from the next start**, exactly as
   when the tool is run by hand: the engine keeps `places.sqlite` open, so
   the tool leaves `places-new.sqlite`, which the engine moves in at its
@@ -5911,7 +5913,9 @@ MB, GB, TB, three significant figures, cut rather than rounded ("7.56 GB",
 "6.84 MB", "56.0 MB"), and whole bytes under 1 KB ("118 bytes"). Written by
 `windowsSize(bytes)` in `settingslogic.ts`.
 
-- **Map packs**: `#settings-packs`, one row per pack:
+- **Map packs** (AMENDED 4 December 2026: replaced by the Map library,
+  `#settings-maps`, with Download and Remove buttons; see "Map library").
+  It was `#settings-packs`, one row per pack:
   "world-z11 · zoom 0 to 11 · 7.56 GB". With none: "No map installed. To
   get one, run `tools\get_pack.py` (see the README)." Then the line "To get
   another map: run `python tools\get_pack.py --maxzoom N`. See the README."
@@ -6018,7 +6022,8 @@ JOB     = {"state": "running" | "done" | "failed", "step": 3, "of": 10,
   thread, not on the engine's loop; links and junctions are read for their
   sizes only and never cleared through): `packs` "Map packs, fonts and
   symbols" (`packs/`; note "Delete a pack by hand in the folder, with the
-  app closed."), `places` "Place lists" (`places/`, with `"waiting": true`
+  app closed.", AMENDED 4 December 2026 to "Remove maps in the Map library
+  above."), `places` "Place lists" (`places/`, with `"waiting": true`
   when `places-new.sqlite` is there), `camera-lists` "Camera lists" (the
   `*.json` files directly in `cameras/`; the only one with `clear` true),
   `market-history` "Market chart history" (`markets/history/`; note "Kept
@@ -6341,6 +6346,375 @@ test, and marked CHANGED or ADDED where it stands above:
   `test_search.py`'s index of 17,000) and the window's filter speed test
   can fail while the PC is busy and pass when run alone; nothing in the
   Settings work touches them.
+
+## Map library
+
+Added 4 December 2026. The owner asked: "The settings show maps in data,
+but only the command to download the detailed map. I want more map types,
+like topography, natgeo, atlas, etc. Find the maps and provide easy buttons
+for download. Show download progress in that section too." The work comes
+in five rounds; this section is round 1 (the library itself and the street
+maps). Terrain, Atlas, Explorer and Satellite are later rounds: the panel
+only says they are coming, and no code for them exists yet. Where this
+section and an older part of this file disagree, this section is right:
+"Settings panel" (Data: map packs could not be downloaded or deleted from
+the panel; they now can), the `packs` list of `GET /api/state` (it gains
+fields, and `kind` is no longer always `basemap`), "Map styles" (only a
+vector pack is ever the street map) and the routes table (the routes below
+are added; `POST /api/open` has one more form).
+
+- **Nothing downloads unless the user presses Download**, one map at a
+  time, never in the background, never refreshed by itself. Every map is
+  downloaded once into the data folder and drawn from there; nothing
+  streams from the internet while the map is used.
+- **No map data ever goes into the repository**: the catalogue holds only
+  names, addresses, sizes and credits.
+
+### The hidden fault, fixed first
+
+`list_packs` used to call every `.pmtiles` file `"kind": "basemap"`, and the
+page drew the deepest one as the street map. The moment a second kind of map
+(a picture map such as terrain or satellite, sharper than the street map)
+lay in `packs\`, the page would have loaded a picture file as the street map
+and the map would break. Now:
+
+- `engine/packs.py` reads the PMTiles header's tile type (byte 99: 1 vector,
+  2 png, 3 jpeg, 4 webp, 5 avif; anything else "unknown"). Only a **vector**
+  pack is `kind: "basemap"`; any other pack is `kind: "other"`: listed,
+  counted, never drawn.
+- The page's `chooseStreetPack(packs)` (`maplibrarylogic.ts`, used by
+  `map.ts`, the toolbar and Settings) takes the deepest pack that is both
+  `kind: "basemap"` and, when the engine says so, `tiles: "vector"`. So the
+  page stays right even with an engine that says less.
+- Tests: a webp pack deeper than the vector one is never the street map, in
+  the engine (`test_maplib.py`) and in the window (`maplib.test.mjs`, the
+  map's style keeps the vector pack).
+
+```
+PACK = {"id": "world-z11", "file": "world-z11.pmtiles", "kind": "basemap" | "other",
+        "tiles": "vector" | "png" | "jpeg" | "webp" | "avif" | "unknown",
+        "minzoom": 0, "maxzoom": 11, "bytes": 8120679024,
+        "catalog": "world-z11" | null, "build": "20261203" | null}
+```
+
+`catalog` is the catalogue entry this file is (same file name and tile
+type), else null. `build` is read from the sidecar `<id>.json` the tool
+writes beside a pack it installed (a regular file under 64 kB holding a JSON
+object), else null.
+
+### The catalogue (`engine/mapcatalog.py`)
+
+Words, addresses and numbers only; `tools/get_pack.py` reads the same file,
+so a button and a run by hand always agree. Round 1 has five entries, the
+street map at five levels of detail, each cut from the newest Protomaps
+world build (`pmtiles extract --maxzoom N`, as the tool did before):
+
+| id | name | sharp to | bytes (measured 3 Dec 2026, decimal) |
+|---|---|---|---|
+| `world-z8` | Basic | zoom 8 | 560,000,000 |
+| `world-z10` | Standard | zoom 10 | 3,800,000,000 |
+| `world-z11` | Detailed | zoom 11 | 8,120,000,000 |
+| `world-z12` | Very detailed | zoom 12 | 17,900,000,000 |
+| `world-z13` | Street level | zoom 13 | 36,200,000,000 |
+
+```
+ENTRY = {"id", "group": "street", "name", "about", "sharp_to": 8,
+         "sharp_words": "country and region views", "kind": "basemap", "tiles": "vector",
+         "method": "extract", "address": {"protomaps": "newest"}, "maxzoom": 8,
+         "bytes": 560000000, "measured_on": "2026-12-03", "check": "header",
+         "licence": "Open data, credit required", "credit": "© OpenStreetMap contributors, Protomaps",
+         "publisher": "Protomaps", "link": "https://protomaps.com/",
+         "adds": ["ops", "dark", "light", "neon"], "needs": [], "ready": true}
+```
+
+The file of an entry is `<id>.pmtiles`. `ready: false` would hide an entry
+(none in round 1). Every address is https on a named host.
+
+### The tool (`tools/get_pack.py fetch --pack <id> --progress`)
+
+Standard library only, as before. `--maxzoom N` still works and means the
+pack `world-zN` (any N from 0 to 15, as before). Also kept: `--dry-run`,
+`list`, `--assets-only`, `--home`, the lock `packs\download.lock`
+(`O_TEMPORARY`), the Windows job object that ends pmtiles with the script,
+pmtiles 1.31.2 pinned by its SHA-256, and the rule "the pack's size plus
+5 GB must stay free" (5,000,000,000 bytes, 4.65 GB in Windows' units).
+
+Steps, each announced with `--progress` as `@progress <done> <total>
+<step words>`:
+
+1. "Finding the newest map": builds.json, the newest dated world file.
+2. "Measuring": `pmtiles extract --dry-run` (the exact size).
+3. "Checking the disk": free space of the packs folder's own disk.
+3a. "Fonts and symbols", only when they are not there yet (a new PC),
+   inside the lock. AMENDED after review: this step came last, after the
+   map was in place, so a failure or a Cancel there said "FAILED" or
+   "Nothing was kept" about a map that was installed and in use. Now
+   nothing can fail once the map is in place.
+4. "Downloading": pmtiles' progress bar is read once a second and turned
+   into bytes: its "done/total" pair scaled to the measured size (its own
+   units do not matter), else its percent. The `.part` file's size is
+   useless for this: pmtiles reserves the whole file at the start.
+5. "Checking": `pmtiles verify`, then the header must be a vector pack with
+   the asked deepest zoom.
+6. "Installing": the sidecar `<id>.json` is written: `{"catalog", "build",
+   "source": "protomaps", "bytes", "fetched"}` (no path of this PC), then
+   the `.part` file is renamed into place: the very last step.
+
+Every other line is a plain sentence, ending in "SUCCESS" or "FAILED:
+<reason>", as before. AMENDED after review: the reason is plain words, never
+a Python error. No internet: "could not reach the map's server; check the
+internet connection, then press Download again"; an HTTP error: "the map's
+server answered with an error (HTTP 404); press Download to try again
+later"; a full disk (Windows' error, or pmtiles saying so): "the disk became
+full ...; free some space, then press Download again"; a damaged file: "the
+downloaded map was damaged and was thrown away; press Download to try
+again"; a wrong zoom or kind: "the downloaded map was not complete and was
+thrown away; ...". The Python error and what pmtiles said are printed as
+details before that line, for a run by hand. `pmtiles extract --dry-run` and
+`pmtiles verify` are tied to the script by the same Windows job object as
+the download, so a Cancel while Measuring or Checking ends them too. Two
+options are for tests only and hidden from
+`--help`: `--base-url http://127.0.0.1:<port>/` (the build list, the build
+and the fonts zip come from a stand-in; any other host is refused) and
+`--tool <path>` (a stand-in for pmtiles; a `.py` file is run with the same
+Python).
+
+Street maps are cuts: they **cannot pause or resume** (pmtiles extract has
+no way to) and have no published checksum. They only have Cancel, which
+throws the `.part` away; a new Download starts from zero. Pause and Resume
+come with the first whole-file download (round 3); until then no route,
+button or job state for them exists.
+
+### The job (`engine/mapjob.py`, the pattern of `placejob.py`)
+
+- **One map job at a time** per engine (409 otherwise), plus the tool's
+  lock (a run by hand and a button never overlap: the job fails at once
+  with the tool's own sentence). A map download may run beside a
+  place-list download. AMENDED after review: the checks are made again
+  after the free space was read (it is read off the engine's loop), so two
+  presses at the same moment start one download, and the other hears
+  "Another map is downloading"; `MapJobs.start` itself refuses while a job
+  runs, so a job can never be replaced and lose its Cancel.
+- `--source live`: the engine runs `get_pack.py fetch --pack <id>
+  --progress` as a hidden child (the same Python, the repository as its
+  working folder, the engine's environment, `CREATE_NO_WINDOW`), reads its
+  lines and scrubs them as the place job does (no data-folder path, no user
+  folder, at most 200 characters, redacted). `--base-url` and `--tool` are
+  passed only from the Engine's attributes `maps_base_url` and `maps_tool`,
+  which only the tests set.
+- `--source fake`: a made-up job of about 6 s through the same steps, with
+  made-up bytes, speed and time left; it writes nothing and ends with the
+  line "Made-up download: nothing was downloaded." The rows always tell the
+  truth about the files really in `packs\`. `--source none`: 409.
+- **Speed and time left are the engine's**, from the `Downloading` progress
+  over the last 20 s (at least 2 s of it). Time left only once downloading
+  has gone on for 10 s.
+- **Cancel** ends the tool (and with it pmtiles), then deletes
+  `packs\<id>.pmtiles.part` and the half-fetched fonts (`assets.zip.part`,
+  `assets.part`), tried for up to 3 s, and only once the ended tool's lock
+  has gone (a lock still there is a run by hand's: its files stay). The
+  job ends `cancelled`, line "Cancelled. Nothing was kept." A Cancel in the
+  last instant, after the map was put in place: "Cancelled too late: the
+  map was already installed, so it is kept."
+- **The app closing** ends a running tool the same way; the job's line is
+  "FAILED: stopped when Planitir - MAATS closed." A `.part` of a catalogue
+  entry (and the half-fetched fonts) left by a crash is deleted at the next
+  start, unless the lock file is there (a run by hand) or the packs folder
+  is a link or junction.
+- **After an install** the engine sends the websocket message
+  `{"t": "packs", "packs": [PACK, ...]}` (also after the made-up job, with
+  the real list).
+
+```
+MAPJOB = {"id": "world-z12", "name": "Very detailed",
+          "state": "running" | "done" | "failed" | "cancelled",
+          "step": "Downloading", "done": 1300000000, "total": 17900000000,
+          "speed": 11800000 | null, "left_s": 160 | null, "line": "<the tool's last plain line, scrubbed>",
+          "can_pause": false, "started": 1764600000.0, "ended": null}
+```
+
+### The free-space rule
+
+A Download is refused before it starts when the free space of the disk the
+packs folder is on (the real disk of the data folder: the nearest folder of
+`packs\` that exists, a junction followed) is less than the entry's size
+plus 5,000,000,000 bytes. The engine reads free space through its attribute
+`free_space(path) -> bytes` (`shutil.disk_usage`), which only the tests
+replace. The tool checks again with the measured size. Words, in Windows'
+units: "Needs 21.3 GB free; only 9.31 GB is free".
+
+### Remove
+
+`DELETE /api/maps/<id>`:
+
+- Only an entry of the catalogue, and only its two regular files directly
+  in `packs\`: `<id>.pmtiles` and its sidecar `<id>.json`. Never through a
+  link or junction: refused when `packs\` itself is one, or when the file is
+  one (409 "This map is reached through a link: remove it by hand.").
+- Refused while that map downloads (409), when it is not installed (409
+  "Not installed"), and for anything outside the catalogue (400); the fonts
+  and symbols are not in the catalogue, so they can never be removed here.
+- The order: the engine marks it as going (it leaves every `packs` list),
+  sends `packs` without it so the page stops drawing it, waits 1 s, then
+  deletes, trying for up to 2 s. If Windows still holds the file, its name
+  goes into `packs\remove-at-start.txt`; it stays out of every list, and the
+  next start deletes it (names checked against the catalogue again). The
+  answer says `"later": true` and the row "Removed when Planitir - MAATS
+  next starts".
+- AMENDED after review: during that 1 s wait, a second Remove or a
+  Download of the same map is refused with 409 "This map is being
+  removed." (it used to say "Removed when Planitir - MAATS next starts",
+  which was untrue).
+
+### How an installed pack becomes used
+
+No restart. The page's state takes the `packs` message (`net.ts`), and
+`map.ts` takes the deepest vector pack again: a different file (or the same
+name with a different size) rebuilds the style. The pmtiles address carries
+`?v=<bytes>`, so a pack removed and downloaded again under the same name is
+never read through the old file's cached directory. The `/packs/` route
+ignores the query. `GET /api/state` reads the folder fresh, as before.
+
+### Routes
+
+All behind the Settings panel's rules (`X-MAATS-Page: 1`, an `Origin` on
+writes, JSON bodies, every answer through `_reply`).
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /api/maps` | none | `{"maps": [MAPROW, ...], "others": [PACK, ...], "job": MAPJOB \| null, "used": 8120679024, "free": 176000000000 \| null, "spare": 5000000000, "folder": "%LOCALAPPDATA%\\MAATS"}` |
+| `POST /api/maps/download` | `{"id": "world-z12"}` | 202 `{"job": MAPJOB}`; 400 unknown id; 409 "Another map is downloading" / "Already installed" / "This map is being removed." / "Removed when Planitir - MAATS next starts: download it again after that." / "Nothing is downloaded with --source none"; 507 "Needs 21.3 GB free; only 9.31 GB is free" |
+| `GET /api/maps/download` | none | `{"job": MAPJOB \| null}`: the running job, or the last one of this engine's life |
+| `POST /api/maps/download/cancel` | `{}` | 200 `{"job": MAPJOB}` (`cancelled`); 409 "No map is downloading" |
+| `DELETE /api/maps/<id>` | none | 200 `{"maps": [MAPROW, ...], "later": bool, "said": "Removed. 16.6 GB freed."}` (or "Removed when Planitir - MAATS next starts."); 400 unknown; 409 as above |
+| `POST /api/open` | `{"link": "map:<id>"}` | NEW FORM: opens that catalogue entry's own `link`; never an address from the page; 400 for an id outside the catalogue |
+| websocket | | `{"t": "packs", "packs": [PACK, ...]}` after an install, the made-up job, and a removal |
+
+```
+MAPROW = {"id", "group", "name", "about", "sharp_to", "sharp_words", "bytes", "licence",
+          "credit", "publisher", "adds", "needs",
+          "state": "available" | "installed" | "downloading" | "removing",
+          "in_use": bool, "blocked": null | "<why the Download button cannot be pressed>",
+          "installed_bytes": n | null}
+```
+
+- `others`: the packs in the folder that are not a catalogue entry (a pack
+  cut by hand, a picture map): listed, never removed from the panel.
+- `in_use`: this row's pack is the one the map draws (the deepest vector
+  pack; ties: the first by file name).
+- `blocked` (rows not installed only): "Another map is downloading",
+  "Needs 21.3 GB free; only 9.31 GB is free", "Nothing is downloaded with
+  --source none", or null.
+- `used`: the bytes of every pack listed; `free`: null when it could not be
+  read.
+
+### The window
+
+`#settings-maps` in the Data tab replaces `#settings-packs` and the
+`get_pack.py` line. Built by `src/ui/maplibrary.ts` (new), its words and
+checks in `src/maplibrarylogic.ts` (new, with its test); `settings.ts`
+tells it when the Data tab is shown or left.
+
+- **Top**: `#maps-top` "Maps use 7.56 GB · 164 GB free on this disk"; the
+  rule "A download needs its own size plus 4.65 GB to stay free. One map
+  downloads at a time. It carries on while Settings is closed and stops
+  when Planitir - MAATS closes."
+- **Street map** group (`section[data-group="street"]`, the line "Every
+  look in the toolbar is drawn from it; the sharpest one installed is
+  used."), one `li.map-row[data-map="<id>"]` per entry:
+  - the name and size ("Very detailed · 16.6 GB"), the about line and
+    "Sharp to zoom 12 (streets of a town)";
+  - the licence and credit, and `button.map-link` "Protomaps' page"
+    (`POST /api/open {"link": "map:<id>"}`);
+  - one button `.map-get`: "Download · 16.6 GB"; disabled, its words the
+    engine's `blocked`; while this map downloads, hidden; installed:
+    "Installed · Remove", with `.map-use` "In use" or "Not used: a sharper
+    street map is installed";
+  - while downloading, `.map-progress`: a `progress` element (bytes), the
+    words "1.21 GB of 16.6 GB · 11.3 MB/s · about 3 min left", the step
+    ("Measuring", "Downloading", ...), and `.map-cancel` "Cancel";
+  - **in-row confirmations**, never a browser dialog: "Cancel? The 1.21 GB
+    already downloaded is thrown away. A new download starts from zero."
+    [Cancel download] [Keep going]; "Remove Very detailed (16.6 GB)? You
+    can download it again later." [Remove] [Keep]; when it is the street
+    map in use and no other street map is installed, the question adds "It
+    is the only street map: the map will be blank until you download one."
+    Each question's group is named by its own words (`aria-labelledby`);
+  - `.map-said` (`role="status"`): "Installed. The map uses it now: no
+    restart needed." (or "... Not used: a sharper street map is
+    installed."), the job's own failure sentence (without "FAILED: ",
+    starting with a capital, in red), "Cancelled. Nothing was kept.", the
+    made-up line, "Removed. 16.6 GB freed." or "Removed when Planitir -
+    MAATS next starts." A map installed all the same is never "Nothing was
+    kept": "Cancelled too late: the map was already installed, so it is
+    kept.", or "The map is installed, but the last step went wrong: ...".
+  - **Screen readers and the keyboard** (AMENDED after review): the bar is
+    named "Download of Standard" and its `aria-valuetext` is the step and
+    the progress words; the link is named "Protomaps' page, for Standard"
+    and Cancel "Cancel the download of Standard". When Download (or the end
+    of a download) hides the button that has the keyboard focus, the focus
+    goes to the row's Cancel (or back to its button), never to the page.
+- `#maps-others`: "world-z5 · zoom 0 to 5 · 14.3 MB · not from the library"
+  (a picture map adds "· not a street map: never drawn yet").
+- `#maps-later`: "Coming later: Terrain, Atlas, Explorer and Satellite."
+- The page asks `GET /api/maps` when the tab is shown and when a job ends;
+  `GET /api/maps/download` once a second while a job runs and the Data tab
+  is in front. The job goes on when the panel closes; its progress shows
+  again when the tab is opened.
+- The `#no-map` tip and the Display line now point to Settings, Data, Map
+  library.
+
+### Tests
+
+- Engine (`tests/engine/test_maplib.py`; tiny made-up PMTiles from
+  `tests/helpers/tinypacks.py`; stand-ins on 127.0.0.1 only): kinds and the
+  multi-pack fault; the catalogue's shape; Windows' units; progress, speed
+  and time left; scrubbing; the routes' guard, 400, 409 and 507 (free space
+  through `free_space`); the made-up job; the real job against a stand-in
+  build host and a stand-in pmtiles (`tests/helpers/standin_pmtiles.py`):
+  installed with its sidecar and the `packs` message, a slow one cancelled
+  (the tool really ended, the `.part` gone), a failing one, the app closing
+  mid-job; Remove (links, junctions, a file Windows holds, the next start);
+  the tool by hand (`--maxzoom N`, the lock, the disk rule). Added after
+  review: two presses at the same moment; the fonts before the map on a new
+  PC (failing, and cancelled); Cancel while Measuring and while Checking
+  (pmtiles really ended); a Cancel too late; a second Remove during the
+  removal; the plain failure sentences (no internet, HTTP error, full disk,
+  damaged file).
+- Window (`tests/window/maplib.test.mjs`, `--source fake`, a scratch data
+  folder with a copy of the test pack's fonts and symbols and tiny made-up
+  packs): the rows; Download, progress, speed, time left and the end;
+  Cancel and Remove with their in-row confirmations; another row disabled
+  while one downloads; the job going on while Settings is closed; a pack
+  that arrives being used without a reload; a deeper picture pack never
+  drawn; the keyboard focus after Download and Cancel, and the names a
+  screen reader hears; no request leaves the PC. Screenshots to
+  `tests/artifacts/maplib/`.
+
+### Built and tried (4 December 2026)
+
+Built to this section, engine and window together. Where building showed
+more than the text above said:
+
+- **The tool's last line is its one plain sentence.** A failure with
+  details (what pmtiles said) prints the details first and `FAILED: ...`
+  last, so the job's line is the sentence: "FAILED: the download stopped
+  before the end; press Download to start again from zero" (the row shows
+  it as "The download stopped before the end; ..."). A lock held by
+  a run by hand: "FAILED: another pack download is running (another window,
+  or the tool by hand?); let it finish, then try again".
+- **The made-up job** takes about 6 s (11 steps of 0.55 s) and reports a
+  made-up speed (11.8 MB a second) and time left from its first
+  "Downloading" step, so the window tests see every word without waiting 10 s.
+- **Every end of a job sends `packs`** (done, failed, cancelled, made up):
+  the list is read fresh each time, so it is never wrong.
+- **The rows are asked for again** when the tab is shown, after Download,
+  Cancel and Remove, when a job ends, and when the state's packs change
+  (a `packs` message while the tab is in front).
+- **`?v=<bytes>`** on the pmtiles address was tried in headless Edge and in
+  the real WebView2 window: no request failed and no page-policy error.
+- **Measured**: `pmtiles verify` on the installed 8 GB map took 0.3 s, so
+  the Checking step is short.
 
 ## Tracking and looking around
 
@@ -7246,6 +7620,10 @@ Values that cannot be true are treated as "not known" by every ship feed
 (`ais.py`): a speed over 70 knots, a length over 500 m, a beam over 100 m.
 
 ## Map styles
+
+(AMENDED 4 December 2026: only a vector pack is ever the street map, and a
+pack installed or removed from the Map library is taken without a restart;
+see "Map library".)
 
 One vector basemap pack (Protomaps schema), every style drawn from it:
 `ops` (the default: near-black land, deep blue sea, thin borders, few labels),

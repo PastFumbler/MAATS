@@ -3408,6 +3408,80 @@ files only), NGA's piracy database (under maintenance), GDELT (as decided
 before), and every new trade publisher looked at (terms, robots files,
 paywalls or blocks).
 
+## Map library, round 1: the street maps (4 December 2026)
+
+Settings → Data → Map library, built to docs/ARCHITECTURE.md, "Map
+library". What was and was not tried:
+
+- **No real map was downloaded by a button.** Every download in the tests
+  is a tiny made-up pack, from a stand-in build host on this PC through a
+  stand-in pmtiles script. The real path was tried only this far: the
+  Protomaps build list was read once (newest build 20261203), `pmtiles
+  verify` was run on the real 15 MB test pack and, read only, on the
+  installed 8 GB map (0.3 s: the Checking step costs nothing), and the
+  Library was opened against the installed map through a junction, in
+  headless Edge and once in the real window. The first real download by a
+  button (try the 534 MB "Basic" first) is still to be watched by hand.
+- **The real pmtiles progress bar was not seen by the new reader.** The
+  tool turns pmtiles' "done/total" pair into bytes (any units, scaled to the
+  measured size) and falls back on its percent; the pattern is the one the
+  tool already used for its 15-second lines, and both forms ("1.7/3.8 GB"
+  and "1.7 GB/3.8 GB") are tested. If the bar shows no pair, the bytes come
+  from the percent (1 % steps: 80 MB on the 8 GB map).
+- **A street map cannot pause or resume** (pmtiles extract has no way to):
+  Cancel throws away what arrived, and a dropped connection or sleep near
+  the end means starting again. The Cancel question says so. Pause and
+  Resume come with the first whole-file map (round 3).
+- **The sizes on the buttons are the catalogue's** (measured 3 December
+  2026). The tool measures again before it downloads, and the progress bar
+  uses that figure; the button is not updated by it.
+- **The free-space rule uses the catalogue's size** before the start, and
+  the measured size inside the tool. A map that grew past the rule between
+  the two is refused by the tool with its own sentence.
+- **Removing the map in use**: the page is told first and draws the next
+  street map (or the plain background), then the file goes after 1 s. If
+  Windows still holds it after 2 s more, it is removed at the next start
+  ("Removed when Planitir - MAATS next starts"); that path is tested with a
+  made-up lock, not a real one.
+- **A packs folder that is a link or junction** (a folder on another disk):
+  downloads work, but Remove refuses ("remove it by hand"), and the
+  clean-up of a left-over `.part` at start is skipped. This is the storage
+  rule "never delete through a link".
+- **Old maps stay until removed.** Downloading a sharper map does not
+  remove the one before; its row then says "Not used: a sharper street map
+  is installed", and both need disk space during the download.
+- **The made-up job (`--source fake`) writes nothing**, and its rows show
+  what really is in the packs folder. The window test puts a tiny made-up
+  map in place while the made-up job runs, to see a new map used without a
+  reload.
+- **A pack that is not a street map** (a picture map, or one cut by hand at
+  another zoom) is listed under the rows and never removed from the panel.
+- **Pictures**: `tests/artifacts/maplib/` (the library, a download in
+  progress, the two questions, an installed map; `live-*` against the
+  installed map; `real-window-library` from the real window).
+- **Fixed after review** (each with a test): two Download presses at the
+  same moment started two downloads, and the second could be neither
+  cancelled nor ended with the app; on a new PC the fonts came after the
+  map, so a failure or a Cancel there spoke of a map that was in fact
+  installed (they now come first); failures were Python errors ("<urlopen
+  error [WinError 10061] ...>"), now plain sentences (no internet, an HTTP
+  error, a full disk, a damaged map); a Cancel while Measuring or Checking
+  left pmtiles running; the keyboard focus fell to the page after Download
+  and after Cancel; the bar and the repeated buttons had no names for a
+  screen reader; removing the only street map did not say the map would go
+  blank; a second Remove during a removal was told "removed at the next
+  start".
+- **The plain failure sentences were tried with stand-ins only**: a closed
+  port on this PC for "no internet", and stand-ins that answer 404, report a
+  full disk or write a damaged file. pmtiles' own wording for a full disk
+  or a lost connection is matched by a few phrases ("not enough space on
+  the disk", "no such host", "connection reset" ...); anything else it says
+  falls back to "the download stopped before the end".
+- **A Cancel in the last instant** (after the map was put in place) keeps
+  the map and says "Cancelled too late: the map was already installed, so it
+  is kept." The window of time is the rename itself; it is tested with a
+  stand-in tool, never seen with a real one.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

@@ -79,13 +79,15 @@ async def test_state_lists_fake_sources_as_off(start):
 async def test_state_lists_installed_packs(start, home):
     header = bytearray(127)
     header[:8] = b"PMTiles\x03"
+    header[99] = 1                                      # vector tiles: a street map
     header[100], header[101] = 0, 10
     (home / "packs" / "world-z10.pmtiles").write_bytes(bytes(header) + b"tiles")
     (home / "packs" / "broken.pmtiles").write_bytes(b"not a pack")
     client = await start()
     state = await (await client.get("/api/state")).json()
     assert state["packs"] == [{"id": "world-z10", "file": "world-z10.pmtiles", "kind": "basemap",
-                               "minzoom": 0, "maxzoom": 10, "bytes": 132}]
+                               "tiles": "vector", "minzoom": 0, "maxzoom": 10, "bytes": 132,
+                               "catalog": "world-z10", "build": None}]
 
 
 async def test_layers_switch_without_a_source(start):

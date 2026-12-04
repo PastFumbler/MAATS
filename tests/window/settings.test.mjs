@@ -699,7 +699,9 @@ test("g: Data: the map pack, the place lists and their made-up download, the fol
   await setLayer("cameras", true);
   await openAt("data");
   await until(async () => (await page.$$eval("#settings-caches li", (rows) => rows.length)) >= 5, "the sizes never came");
-  assert.match(await text("#settings-packs"), /^world-z5 · zoom 0 to \d+ · \d[\d.]* MB$/);
+  // The Map library (tested in full by maplib.test.mjs): the test pack is not one of its maps.
+  await until(async () => (await page.$$eval("#maps-list li", (rows) => rows.length)) === 5, "the Map library never came");
+  assert.match(await text("#maps-others"), /^world-z5 · zoom 0 to \d+ · \d[\d.]* MB · not from the library$/);
   assert.equal(await text("#settings-places-state"), "Made-up lists (test data)");
   assert.match(await text("#settings-places-about"), /^About 38 MB, once, from GeoNames/);
   assert.equal(await text("#settings-folder"), "the folder named by MAATS_HOME");

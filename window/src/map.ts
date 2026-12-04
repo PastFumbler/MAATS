@@ -1,5 +1,7 @@
 // The MapLibre map: one installed vector pack, drawn in four styles built
-// here. Everything it loads comes from the engine on this machine.
+// here. Everything it loads comes from the engine on this machine. A pack
+// installed or removed while the window is open (the Map library) is taken
+// at once: the state's packs change, and the style is built again.
 
 import { layers as basemapLayers, namedFlavor } from "@protomaps/basemaps";
 import type { Flavor } from "@protomaps/basemaps";
@@ -9,6 +11,7 @@ import mapLibreCss from "maplibre-gl/dist/maplibre-gl.css";
 import { Protocol } from "pmtiles";
 
 import { bus } from "./bus";
+import { chooseStreetPack } from "./maplibrarylogic";
 import { wrapLon } from "./motion";
 import type { Pack, Settings, State } from "./protocol";
 import { readViewNote, RELOAD_VIEW } from "./settingslogic";
@@ -130,7 +133,9 @@ function basemapStyle(style: StyleId, pack: Pack): StyleSpecification {
     sources: {
       [SOURCE]: {
         type: "vector",
-        url: `pmtiles://${packs}/${encodeURIComponent(pack.file)}`,
+        // ?v=<size>: a pack removed and downloaded again under the same name is never
+        // read through the old file's directory, which the pmtiles reader keeps.
+        url: `pmtiles://${packs}/${encodeURIComponent(pack.file)}?v=${pack.bytes}`,
       },
     },
     layers: styleLayers(style),
@@ -154,12 +159,6 @@ function assertLocal(style: StyleSpecification): StyleSpecification {
     }
   }
   return style;
-}
-
-/** The basemap pack to draw: the deepest one installed, if any. */
-function choosePack(packs: Pack[]): Pack | undefined {
-  return packs.filter((pack) => pack.kind === "basemap")
-    .sort((a, b) => b.maxzoom - a.maxzoom)[0];
 }
 
 /** How the map shown looks, so that what is drawn over it picks ink that stays legible. */
@@ -233,7 +232,7 @@ export function startMap(): MapSide {
   let pack: Pack | undefined;
   let shown: string | undefined;
   const show = (): void => {
-    const wanted = `${style ?? "ops"} ${pack?.file ?? ""}`;
+    const wanted = `${style ?? "ops"} ${pack?.file ?? ""} ${pack?.bytes ?? ""}`;
     if (wanted === shown) return;
     shown = wanted;
     map.setStyle(assertLocal(pack ? basemapStyle(style ?? "ops", pack) : emptyStyle()));
@@ -241,7 +240,8 @@ export function startMap(): MapSide {
     map.getContainer().dataset.tone = pack && (style === "light" || style === "neon") ? style : "dark";
   };
   bus.on("state", (state: State) => {
-    pack = choosePack(state.packs);
+    // Only ever a vector pack: a picture map (terrain, satellite) is never drawn as the street map.
+    pack = chooseStreetPack(state.packs);
     // The saved style is taken once; after that only the user's choice changes it.
     style ??= state.settings.map_style;
     show();

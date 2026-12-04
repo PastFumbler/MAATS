@@ -1,6 +1,7 @@
 // Right toolbar, "the map": the map style chooser and the "no map installed" note.
 
 import { bus } from "../bus";
+import { chooseStreetPack } from "../maplibrarylogic";
 import type { Settings } from "../protocol";
 import { byId, watch } from "./kit";
 
@@ -8,7 +9,7 @@ type StyleId = Settings["map_style"];
 export const STYLE_IDS: readonly StyleId[] = ["ops", "dark", "light", "neon"];
 
 function mapInstalled(): boolean {
-  return bus.latest("state")?.packs.some((pack) => pack.kind === "basemap") ?? false;
+  return chooseStreetPack(bus.latest("state")?.packs) !== undefined;
 }
 
 export function chooseStyle(id: StyleId): void {

@@ -9,15 +9,21 @@ Python standard library only. Windows 64-bit only. Run it with the project's
 own Python:
 
 ```
-.venv\Scripts\python.exe tools\get_pack.py --maxzoom 10
+.venv\Scripts\python.exe tools\get_pack.py --pack world-z10
 ```
+
+The app's **Settings → Data → Map library** runs this same tool, with
+`--progress`, when you press a map's Download button; the maps it offers
+are in `engine/mapcatalog.py`, which the tool reads too.
 
 | Argument | Meaning |
 |---|---|
-| `--maxzoom N` | Deepest zoom to store, 0 to 15. Needed unless `--assets-only`. |
+| `--pack ID` | A map of the Map library: `world-z8`, `world-z10`, `world-z11`, `world-z12`, `world-z13`. |
+| `--maxzoom N` | Deepest zoom to store, 0 to 15; the same as `--pack world-zN`. One of the two is needed unless `--assets-only`. |
 | `--dry-run` | Print the pack's size and free disk space, download no map data. |
 | `--assets-only` | Fetch only the fonts and map symbols. |
 | `--home <folder>` | Data folder. Default: `MAATS_HOME`, else `%LOCALAPPDATA%\MAATS`. |
+| `--progress` | Also print `@progress <done> <total> <step>` lines (the Map library's progress bar). |
 | `list` | Show installed packs: zoom range, kind, size. |
 
 It asks no questions. The last line is `SUCCESS` (exit code 0) or
@@ -31,12 +37,16 @@ What a normal run does, in order:
 3. Asks `pmtiles` how big the cut will be and prints it. Stops here with
    `--dry-run`. Refuses to go on if free disk space is under the pack size
    plus 5 GB.
-4. Downloads with `pmtiles extract <url> <file> --maxzoom=N` into
+4. Fetches the fonts and symbols, when they are not there yet, as one zip
+   from `protomaps/basemaps-assets` (commit pinned in the script) and unpacks
+   exactly the files the map styles use into `<data>\packs\assets\`. This
+   comes before the map, so that nothing can fail once the map is in place.
+5. Downloads with `pmtiles extract <url> <file> --maxzoom=N` into
    `<data>\packs\world-zN.pmtiles.part`, printing a progress line every 15
-   seconds, and renames it to `world-zN.pmtiles` only when it is complete.
-5. Fetches the fonts and symbols as one zip from `protomaps/basemaps-assets`
-   (commit pinned in the script) and unpacks exactly the files the map styles
-   use into `<data>\packs\assets\`.
+   seconds (with `--progress`, an `@progress` line every second), checks it
+   with `pmtiles verify` and its header, writes `world-zN.json` (the build it
+   came from; no path of your PC), and as the very last step renames the
+   file to `world-zN.pmtiles`, only when it is complete.
 
 Things worth knowing:
 
@@ -45,7 +55,15 @@ Things worth knowing:
   removes when the tool ends).
 - Stopping or killing the tool also stops the download. A half-finished
   `world-zN.pmtiles.part` may stay behind; the next run for that zoom replaces
-  it, or you can delete it.
+  it, or you can delete it (Planitir - MAATS deletes one of a Map library map
+  at its next start). A cut cannot be resumed: it starts again from zero.
+- The last line is one plain sentence (`SUCCESS` or `FAILED: ...`); any
+  details, such as what pmtiles said or the Python error, come on the lines
+  before it. The common failures have their own sentences: no internet
+  ("could not reach the map's server; ..."), an error from the server, a
+  full disk, and a damaged download.
+- Every `pmtiles` command the tool starts (the size check, the download and
+  the check of the file) ends when the tool ends, however it ends.
 - Download speed from the host varies a lot. On the day this was written the
   same connection saw anything from 0.25 to 10 MB a second.
 - The tool's own requests carry a User-Agent naming MAATS (`MAATS-get-pack/0.1`). The requests made

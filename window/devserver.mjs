@@ -160,11 +160,14 @@ async function listPacks() {
   for (const file of await readdir(PACKS)) {
     if (!file.endsWith(".pmtiles")) continue;
     const handle = await open(join(PACKS, file));
-    // A PMTiles header keeps its zoom range in bytes 100 and 101.
+    // A PMTiles header keeps its tile type in byte 99 and its zoom range in bytes 100 and 101.
+    // Only a vector pack is a street map ("basemap"), as the engine says (docs/ARCHITECTURE.md, "Map library").
     const { buffer } = await handle.read(Buffer.alloc(127), 0, 127, 0);
     const { size } = await handle.stat();
     await handle.close();
-    packs.push({ id: file.slice(0, -8), file, kind: "basemap", minzoom: buffer[100], maxzoom: buffer[101], bytes: size });
+    const tiles = { 1: "vector", 2: "png", 3: "jpeg", 4: "webp", 5: "avif" }[buffer[99]] ?? "unknown";
+    packs.push({ id: file.slice(0, -8), file, kind: tiles === "vector" ? "basemap" : "other", tiles,
+      minzoom: buffer[100], maxzoom: buffer[101], bytes: size });
   }
   return packs;
 }

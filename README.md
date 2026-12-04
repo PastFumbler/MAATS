@@ -109,8 +109,8 @@ What works today:
   key and Open Waters token, what is stored on this PC with its size, and a
   button that downloads the place lists (see "Settings").
 
-What does not exist yet: charts other than the market figures', map downloads from inside the app,
-and what the foot of each toolbar lists as "later". `docs/ARCHITECTURE.md` is
+What does not exist yet: charts other than the market figures', kinds of map other than the street
+map (terrain, atlas, explorer and satellite come later), and what the foot of each toolbar lists as "later". `docs/ARCHITECTURE.md` is
 the contract the code is built
 against; `docs/KNOWN-ISSUES.md` lists what is known to be unfinished.
 
@@ -130,18 +130,16 @@ npm ci
 npm run build
 cd ..
 
-# 3. A map. Zoom 11 (8 GB) is the size the plan recommends: ports, airports
-#    and towns are sharp. Zoom 10 is 3.8 GB, zoom 8 is 0.6 GB. Add --dry-run
-#    to see the size and the free disk space without downloading.
-.venv\Scripts\python.exe tools\get_pack.py --maxzoom 11
-
-# 4. The place lists, for ships' destinations (about 38 MB to download,
+# 3. The place lists, for ships' destinations (about 38 MB to download,
 #    a 66 to 72 MB file; a few minutes). Optional: without them a port code
 #    still gives its country. Run it again later to fill in what was missing.
 #    (Or later, inside the app: Settings, Data, "Download place lists".)
 .venv\Scripts\python.exe tools\get_places.py
 
-# 5. Run, with the real feeds
+# 4. Run, with the real feeds. The first time there is no map yet: open
+#    Settings (the gear), Data, Map library, and press Download on a street
+#    map ("Detailed", 7.56 GB, is the size the plan recommends: ports,
+#    airports and towns are sharp). See "Maps" below.
 .venv\Scripts\python.exe run.py
 ```
 
@@ -176,6 +174,51 @@ The map and everything else Planitir - MAATS stores live in `%LOCALAPPDATA%\MAAT
 in this folder. `docs/PACKS.md` explains the map files. Without a map Planitir - MAATS
 still runs, on a plain dark background.
 
+## Maps
+
+The map is drawn from files on your own disk, downloaded once: nothing
+streams from the internet while you use it. Open **Settings → Data → Map
+library**. Each map has its size (written the way Windows writes sizes),
+what it shows, how sharp it is, its licence and credit, a link to the
+publisher's page, and one button:
+
+| Street map | Size | Sharp to |
+|---|---|---|
+| Basic | 534 MB | zoom 8: countries, coastlines, big cities |
+| Standard | 3.53 GB | zoom 10: regions, large ports and airports |
+| Detailed | 7.56 GB | zoom 11: ports, airports, rivers, towns |
+| Very detailed | 16.6 GB | zoom 12: town streets, harbour shapes |
+| Street level | 33.7 GB | zoom 13: harbour basins, runways, main streets |
+
+- **Download** starts it. A bar shows the bytes, the speed, the time left and
+  the step in words (finding the newest map, measuring, downloading,
+  checking, installing). One map downloads at a time. It carries on while
+  Settings is closed, and stops when Planitir - MAATS closes.
+- Before it starts, the disk must have room for the map plus 4.65 GB (5 GB
+  in the publisher's units) to stay free; otherwise the button says how
+  much is needed and how much is free.
+- **Cancel** asks first, inside the row. A street map is cut from a world
+  file on the publisher's server and cannot pause or resume: cancelling
+  throws away what arrived, and a new download starts from zero.
+- **The new map is used at once**, without a restart: the map always draws
+  the sharpest street map installed. A smaller one stays installed (and
+  says "Not used") until you remove it.
+- **Installed · Remove** asks first, inside the row. If Windows still holds
+  the file, it is removed at the next start.
+- Terrain, Atlas, Explorer and Satellite maps come later.
+
+**By hand, instead of the button** (the same tool the button runs, with the
+same catalogue):
+
+```powershell
+.venv\Scripts\python.exe tools\get_pack.py --pack world-z11 --dry-run   # only the size
+.venv\Scripts\python.exe tools\get_pack.py --pack world-z11
+.venv\Scripts\python.exe tools\get_pack.py list
+```
+
+`--maxzoom N` still works and means the map `world-zN`. More in
+[tools/README.md](tools/README.md) and [docs/PACKS.md](docs/PACKS.md).
+
 ## Settings
 
 The **Settings** button (a gear, at the foot of the right toolbar), the
@@ -183,8 +226,8 @@ The **Settings** button (a gear, at the foot of the right toolbar), the
 keeps working underneath: ships move, the tracking and the details panel
 carry on, and you can still drag the map. The gear, **,**, **Ctrl+,**, the
 cross or **Esc** close it. Opening it contacts nothing: a service is asked
-only when you press **Test**, **Test and save** or **Download place
-lists**. It has seven tabs:
+only when you press **Test**, **Test and save**, **Download place
+lists** or a map's **Download**. It has seven tabs:
 
 - **Display**: the map style (the same four as the toolbar) and the units:
   metric, nautical or imperial. For now the units change only the weather
@@ -199,11 +242,12 @@ lists**. It has seven tabs:
   on here.
 - **Cameras**: one switch per camera source, with its licence.
 - **Your keys**: your own Windy webcams key and Open Waters token (below).
-- **Data**: what is kept on this PC and how big it is (map packs, place
+- **Data**: the **Map library** (see "Maps": download, cancel and remove
+  maps), and what is kept on this PC and how big it is (map packs, place
   lists, camera lists, the market charts' history, the map tool), with an
   **Open folder** button. The camera lists can be cleared (only while
   Cameras is off; each is fetched again, at most once a day, when you next
-  switch Cameras on); nothing else can be deleted from here. **Download
+  switch Cameras on); apart from maps, nothing else can be deleted from here. **Download
   place lists** (or **Update place lists**) runs the same steps as
   `tools\get_places.py`: about 38 MB, a few minutes, with a progress bar;
   it carries on if you close the panel, and the new lists are used from the
@@ -959,6 +1003,9 @@ time, to prove that every time is turned into the PC's own), and fail if the pag
 anything outside this PC. No real headline and no real article address is in
 the repository: the tests' publishers live on example hosts. The tests never
 need the place lists: `--source fake` brings a tiny made-up list of its own.
+No test downloads a real map: the Map library's tests use tiny made-up map
+files, a stand-in for the publisher's server on this PC and a stand-in for
+the pmtiles tool.
 
 `npm run test:window` needs Microsoft Edge and a small test map, fetched once
 (15 MB plus fonts) with:

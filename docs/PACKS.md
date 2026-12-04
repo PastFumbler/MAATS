@@ -3,7 +3,8 @@
 Planitir - MAATS draws its map from files on your own disk, so the map works with no
 internet connection and no map server is contacted while you use the app.
 Those files are called packs. They are large, so they are not part of this
-repository: you download them once, yourself, with a small tool.
+repository: you download them once, yourself, with the Download buttons of
+Settings → Data → Map library (or by hand with a small tool).
 
 ## What a pack is
 
@@ -21,27 +22,39 @@ just gets coarser instead of sharper.
 | 8 | 0.6 GB | Countries, coastlines, big cities |
 | 10 | 3.8 GB | Regions, large ports and airports |
 | 11 | 8 GB | Ports, airports, rivers, towns |
+| 12 | 17.9 GB | Town streets, harbour shapes, smaller airports |
 | 13 | 36 GB | Harbour basins, runways, main streets |
 | 14 | 69 GB | Every street, piers, taxiways |
 | 15 | 140 GB | Buildings |
 
 Sizes were measured in December 2026 and grow slowly as OpenStreetMap grows.
+They are the publisher's (powers of 1000); the Map library writes them the
+way Windows does (the 8 GB map shows as 7.56 GB). The Map library offers
+zoom 8, 10, 11, 12 and 13 ("Basic", "Standard", "Detailed", "Very detailed",
+"Street level"); the others can still be cut by hand.
 
 Next to the packs live the fonts and map symbols (about 18 MB). Without them
 the map has no labels.
 
 ## Getting a pack
 
-You need Windows (64-bit) and the project's Python environment.
+In the app: **Settings → Data → Map library**, press **Download** on a map.
+A progress bar shows the bytes, the speed and the time left; Cancel throws
+away what arrived; the map uses the new pack at once. **Installed · Remove**
+deletes it again. The README's "Maps" section has the details.
+
+By hand, which is what the button runs (Windows 64-bit and the project's
+Python environment):
 
 ```
-.venv\Scripts\python.exe tools\get_pack.py --maxzoom 10 --dry-run
-.venv\Scripts\python.exe tools\get_pack.py --maxzoom 10
+.venv\Scripts\python.exe tools\get_pack.py --pack world-z10 --dry-run
+.venv\Scripts\python.exe tools\get_pack.py --pack world-z10
 .venv\Scripts\python.exe tools\get_pack.py list
 ```
 
 The first line only tells you the size. The second downloads the pack and
-the fonts and symbols. The third shows what is installed. More in
+the fonts and symbols. The third shows what is installed. `--maxzoom N`
+still works (it means `--pack world-zN`). More in
 [tools/README.md](../tools/README.md).
 
 The tool refuses to start unless the disk has room for the pack plus 5 GB.
@@ -61,7 +74,13 @@ In the Planitir - MAATS data folder, never in the repository:
 ```
 
 Set the `MAATS_HOME` environment variable, or pass `--home <folder>`, to use
-another folder. To remove a pack, delete its file.
+another folder. To remove a pack, press Remove in the Map library (or, with
+the app closed, delete its file). Beside each pack the tool writes a small
+`<name>.json` saying which build it came from.
+
+Only a vector pack is ever drawn as the street map. A picture map (terrain,
+satellite: later rounds) dropped into the folder is listed and never drawn
+in its place.
 
 ## Credits and licences
 
