@@ -59,11 +59,12 @@ when it is dealt with.
 - **Two-way ferry texts use the ship's course** ("EEVAN<>FIHEL": the end
   the ship heads for). Keep, or always show "between ... and ..." instead.
   See "Ship destinations: the fixer's round".
-- **The public address.** `PROJECT_URL` in `engine/__init__.py` and the
-  map tool's client name in `tools/get_pack.py` should name the
-  repository's final public address once it exists. Then run
-  `npm ci`, `npm run build` and `npm test` once on a clean copy (only the
-  engine tests were tried on a clean copy).
+- **The public address: done 4 December 2026.** The repository is public,
+  and `PROJECT_URL` in `engine/__init__.py` now names it
+  (https://github.com/PastFumbler/MAATS), as the map tool's client name in
+  `tools/get_pack.py` already did. Still to do once: `npm ci`, `npm run
+  build` and `npm test` on a clean copy (only the engine tests were tried
+  on a clean copy); the installer round does this.
 
 ## The real feeds: limits that are not faults
 

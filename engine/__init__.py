@@ -17,7 +17,7 @@ APP_NAME = "Planitir - MAATS"
 # the repository, or the public profile while the repository is private).
 # Open Waters asks every app to name such an address in its User-Agent, and
 # says it will refuse apps that do not from 2027 (see docs/KNOWN-ISSUES.md).
-PROJECT_URL = "https://github.com/PastFumbler"
+PROJECT_URL = "https://github.com/PastFumbler/MAATS"
 
 PLAIN_USER_AGENT = "MAATS/0.1 (desktop tracker)"
 
