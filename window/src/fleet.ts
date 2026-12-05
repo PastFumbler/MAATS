@@ -14,7 +14,7 @@ import type { PlaneJudge } from "./planefilterlogic";
 import { centerShows, dblclickZoom, isHandKey, stoppedOnTheWay } from "./followlogic";
 import { labelLayer, LABELS_FROM_ZOOM, selectionWarmUpLayers, StoreLayers, uncrowded, warmUpLayers } from "./layers";
 import type { LabelRow } from "./layers";
-import { mapTone, nearSide, viewBox } from "./map";
+import { drawnProjection, mapTone, nearSide, viewBox } from "./map";
 import type { Tone } from "./map";
 import type { FleetSink } from "./net";
 import { INK_ON_DARK, INK_ON_LIGHT, INK_ON_NEON } from "./palette";
@@ -808,7 +808,9 @@ export class Fleet implements FleetSink {
     // Drawn first, so underneath: where both lie under the pointer, the ship or plane is meant.
     const layers: Layer[] = [...this.warmUp, ...under];
     if (selected) layers.push(...this.selection.layers(selected.store, selected.slot, this.frame, ink, scale));
-    for (const drawn of this.drawn) layers.push(...drawn.layers(zoom, scale, ink));
+    // deck.gl draws the ball below zoom 12 (globe.ts), the flat map from there.
+    const globeBearing = zoom < 12 && drawnProjection(this.map) === "globe" ? this.map.getBearing() : null;
+    for (const drawn of this.drawn) layers.push(...drawn.layers(zoom, scale, ink, globeBearing));
     // A ring round what the pointer is on, so that the card clearly belongs to something.
     const hovered = this.hovered === null || this.hovered === this.selection.id ? null : this.find(this.hovered);
     if (hovered) {

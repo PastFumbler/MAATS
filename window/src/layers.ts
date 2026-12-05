@@ -115,8 +115,32 @@ export class StoreLayers {
     return this.iconDefs;
   }
 
-  /** `scale` is how much larger than designed things are drawn (see scale.ts). */
-  layers(zoom: number, scale: number, ink: Ink): Layer[] {
+  private turned: { value: Float32Array; size: 1 } | null = null;
+  private turnedFor = { bearing: NaN, lookVersion: -1, shown: -1 };
+
+  /**
+   * The angles for shapes that face the viewer on the ball: deck.gl turns a
+   * flat shape there in the ball's own axes, not the ground's, so some pointed
+   * backwards. Facing the viewer, a heading is turned by the map's bearing
+   * (from zoom 8.5 the view is small enough for north to be one way across it).
+   */
+  private turnedAngles(angle: Float32Array, count: number, bearing: number): { value: Float32Array; size: 1 } {
+    const was = this.turnedFor;
+    if (this.turned && was.bearing === bearing && was.lookVersion === this.store.lookVersion && was.shown === count) {
+      return this.turned;
+    }
+    const out = this.turned && this.turned.value.length >= count ? this.turned.value : new Float32Array(angle.length);
+    for (let slot = 0; slot < count; slot++) out[slot] = angle[slot]! + bearing;
+    this.turnedFor = { bearing, lookVersion: this.store.lookVersion, shown: count };
+    this.turned = { value: out.subarray(0, count), size: 1 };
+    return this.turned;
+  }
+
+  /**
+   * `scale` is how much larger than designed things are drawn (see scale.ts).
+   * `globeBearing`: the map's bearing while deck.gl draws the ball, else null (the flat map).
+   */
+  layers(zoom: number, scale: number, ink: Ink, globeBearing: number | null = null): Layer[] {
     const { store } = this;
     // Only the shown slots (0 to shown - 1): a ship the filter holds back is not drawn or pointed at.
     const { shown: count, cols } = store;
@@ -133,7 +157,9 @@ export class StoreLayers {
         metres: { value: cols.metres.subarray(0, count), size: 1 },
       };
     }
-    const { colour, angle, metres } = this.look;
+    const { colour, metres } = this.look;
+    const onBall = globeBearing !== null;
+    const angle = onBall ? this.turnedAngles(cols.angle, count, globeBearing) : this.look.angle;
     const rim = store.kind === KIND_PLANE ? ink.planeRim : ink.shipRim;
 
     if (zoom < SHAPES_FROM_ZOOM) {
@@ -160,8 +186,9 @@ export class StoreLayers {
       sizeUnits: "meters",
       sizeScale: SHAPE_SCALE,
       sizeMinPixels: shapeMinPixels(plane, zoom) * SHAPE_SCALE * scale,
-      // Flat on the map, so that a heading stays a heading when the map is turned.
-      billboard: false,
+      // Flat on the map, so that a heading stays a heading when the map is turned;
+      // on the ball facing the viewer, turned by the bearing (see turnedAngles).
+      billboard: onBall,
     } as const;
     // getIcon is a constant, not a function: a function would be called for
     // every object every frame. deck.gl accepts one, though its types only admit functions.
