@@ -178,6 +178,13 @@ export const api = {
   checkUpdate: () => ask<unknown>("POST", "/api/update/check", {}),
   /** "Later": the line is hidden until a version newer than this one appears. Answers UPDATE. */
   dismissUpdate: (version: string) => ask<unknown>("POST", "/api/update/dismiss", { version }),
+  /**
+   * Update: the engine downloads, checks and unpacks this version, then the app closes and opens
+   * again on it. Answers `{job}` (202). A map or place-list download running: a 428 EngineSaid
+   * carrying the question, until asked again with `stopDownloads` ("Update now").
+   */
+  installUpdate: (version: string, stopDownloads = false) =>
+    ask<unknown>("POST", "/api/update/install", { version, stop_downloads: stopDownloads }),
 };
 
 /** The engine's plain sentence in a refusal, or null when it gave none. */

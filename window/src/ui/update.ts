@@ -1,23 +1,24 @@
-// Knowing about updates (docs/ARCHITECTURE.md, "Installing", "Knowing about
-// updates"): the quiet line in the top strip, "Version 0.2.1 is available ·
-// What's new · Later", and the Updates part of Settings > About (the switch,
-// Check now, what the last check found). The rules and words are in
-// updatelogic.ts.
+// Knowing about updates and the one-button update (docs/ARCHITECTURE.md,
+// "Installing", "Knowing about updates", "The one-button update"): the quiet
+// line in the top strip, "Version 0.2.1 is available · What's new · Update ·
+// Later", its progress while the update runs and its notes after it, and the
+// Updates part of Settings > About (the switch, Check now, Update, what the
+// last check found). The rules and words are in updatelogic.ts.
 //
 // - The line never flashes, makes no sound and never takes the keyboard.
 // - It takes room only from the line of news: `fit` measures the strip and
 //   shows the widest form that fits (or waits for room).
-// - The page never talks to GitHub: the engine asks; "What's new" asks the
-//   engine to open the release's page in the PC's browser.
-// - The one-button update is built later: until then there is no Update
-//   button, in an installed copy or a developer copy.
+// - The page never talks to GitHub: the engine asks and downloads; "What's
+//   new" asks the engine to open the release's page in the PC's browser.
+// - Update shows only in an installed copy (the engine says `can_update`); a
+//   developer copy never replaces itself.
 
 import { api, EngineSaid } from "../api";
 import { bus } from "../bus";
 import { saveSettingsNow } from "../net";
 import { SAID_FOR_MS } from "../settingslogic";
 import {
-  aboutResult, CHECK_ABOUT_WORDS, cleanUpdate, copyWords, lineForm, showsWhatsNew, updateLine,
+  aboutResult, CHECK_ABOUT_WORDS, cleanUpdate, copyWords, lineForm, offered, showsInstall, showsWhatsNew, updateLine,
 } from "../updatelogic";
 import type { LineForm } from "../updatelogic";
 import { byId, watch } from "./kit";
@@ -34,13 +35,40 @@ function refusalWords(error: unknown): string {
   return NO_ENGINE;
 }
 
+const CLOSED_KEY = "maats-update-notes-closed";
+
+/** The notes closed in this window before a reload; none when the browser keeps nothing. */
+function readClosed(): string[] {
+  try {
+    const kept: unknown = JSON.parse(sessionStorage.getItem(CLOSED_KEY) ?? "[]");
+    return Array.isArray(kept) ? kept.filter((key): key is string => typeof key === "string").slice(-50) : [];
+  } catch {
+    return [];
+  }
+}
+
+function keepClosed(closed: ReadonlySet<string>): void {
+  try {
+    sessionStorage.setItem(CLOSED_KEY, JSON.stringify([...closed].slice(-50)));
+  } catch {
+    // Not kept: the note shows again after a reload, nothing worse.
+  }
+}
+
 /** Called once by ui/index.ts. */
 export function initUpdate(): void {
   // The top strip's line.
   const line = byId("update-line");
   const words = byId("update-words");
+  const brief = byId("update-brief");
+  const bar = byId("update-bar");
+  const barFill = byId("update-bar-fill");
   const whatsNew = byId<HTMLButtonElement>("update-whatsnew");
+  const whatsNewLong = whatsNew.querySelector<HTMLElement>(".update-long")!;
+  const install = byId<HTMLButtonElement>("update-install");
   const later = byId<HTMLButtonElement>("update-later");
+  const laterLong = later.querySelector<HTMLElement>(".update-long")!;
+  const close = byId<HTMLButtonElement>("update-close");
   const strip = byId("strip-top");
   const news = byId("news");
   const weather = byId("weather");
@@ -53,6 +81,7 @@ export function initUpdate(): void {
   const flipSaid = flip.parentElement!.querySelector<HTMLElement>(".setting-said")!;
   const checkNow = byId<HTMLButtonElement>("settings-update-check");
   const aboutWhatsNew = byId<HTMLButtonElement>("settings-update-whatsnew");
+  const aboutInstall = byId<HTMLButtonElement>("settings-update-install");
   const result = byId("settings-update-result");
   byId("settings-check-updates-note").textContent = CHECK_ABOUT_WORDS;
 
@@ -61,6 +90,16 @@ export function initUpdate(): void {
   let asking = false;
   let flipWished: boolean | null = null;
   let saidTimer = 0;
+  /**
+   * The notes closed with the cross in this window (UpdateLine.key). Kept for a reload of the window
+   * (sessionStorage: this window only, gone when the app closes; the engine keeps the last update's
+   * note until then), so that a note closed once stays closed.
+   */
+  const closed = new Set<string>(readClosed());
+  /** The version whose Update the engine answered with the question about a running download ("Update now"). */
+  let askingFor: string | null = null;
+  /** An Update on its way to the engine. */
+  let installing = false;
 
   function sayBeside(words: string, refused = false, forMs = 0): void {
     clearTimeout(saidTimer);
@@ -69,9 +108,9 @@ export function initUpdate(): void {
     if (forMs > 0) saidTimer = window.setTimeout(() => { if (flipSaid.textContent === words) setText(flipSaid, ""); }, forMs);
   }
 
-  /** Whether the line is on offer (a newer version, Later not said to it); it shows when it also fits. */
+  /** Whether the line is on offer (a newer version, Later not said to it; or the update or a note); it shows when it also fits. */
   let wanted = false;
-  /** What the line said when it was last fitted: a new sentence is fitted again. */
+  /** The line's shape when it was last fitted (the sentence with its digits as 0, the buttons): a new shape is fitted again. */
   let fitted = "";
   /** A fit put off while the keyboard is on one of the line's buttons (hiding the line would drop it). */
   let fitLater = false;
@@ -131,22 +170,42 @@ export function initUpdate(): void {
   for (const part of strip.children) if (part !== line) watcher.observe(part);
   line.addEventListener("focusout", () => { if (fitLater) window.setTimeout(fitSoon, 0); });
 
+  function showButton(button: HTMLButtonElement, label: HTMLElement, words: string | null): void {
+    button.hidden = words === null;
+    if (words !== null) setText(label, words);
+  }
+
   function render(): void {
     const update = bus.latest("update");
-    const shown = updateLine(update);
+    const shown = updateLine(update, closed, askingFor);
     setText(spoken, shown?.words ?? "");
     if (shown) {
+      line.dataset.kind = shown.kind;
       setText(words, shown.words);
       if (words.dataset.tip !== shown.tip) setTip(words, shown.tip);
-      later.dataset.version = shown.version;
-      setText(whatsNew.querySelector<HTMLElement>(".update-short")!, shown.short);
-      const whatsNewTip = `${shown.words}. Opens its page on GitHub in your browser.`;
+      setText(brief, shown.brief);
+      bar.hidden = shown.share === null;
+      if (shown.share !== null) {
+        barFill.style.width = `${Math.round(shown.share * 100)}%`;
+        bar.setAttribute("aria-hidden", "true");
+      }
+      showButton(whatsNew, whatsNewLong, shown.whatsNew);
+      setText(whatsNew.querySelector<HTMLElement>(".update-short")!, shown.whatsNewShort);
+      const whatsNewTip = shown.whatsNew === "What's new" ? `Version ${shown.version}: opens its page on GitHub in your browser.`
+        : `Opens the page of ${shown.version} on GitHub, with the zip to download.`;
       if (whatsNew.dataset.tip !== whatsNewTip) setTip(whatsNew, whatsNewTip);
+      showButton(install, install, shown.install);
+      install.disabled = installing;
+      later.dataset.version = shown.version;
+      showButton(later, laterLong, shown.later);
+      close.hidden = !shown.close;
+      close.dataset.key = shown.key;
     }
     wanted = shown !== null;
-    const sentence = shown ? `${shown.words}|${shown.short}` : "";
-    if (sentence !== fitted || !wanted) {
-      fitted = sentence;
+    const shape = shown ? [shown.kind, shown.words.replace(/\d/g, "0"), shown.brief.replace(/\d/g, "0"), shown.whatsNew,
+      shown.whatsNewShort, shown.install, shown.later, shown.close, shown.share !== null].join("|") : "";
+    if (shape !== fitted || !wanted) {
+      fitted = shape;
       fit();
     }
     // About.
@@ -157,6 +216,9 @@ export function initUpdate(): void {
     flip.disabled = flipWished !== null;
     checkNow.disabled = asking || update?.check === "checking";
     aboutWhatsNew.hidden = !showsWhatsNew(update);
+    aboutInstall.hidden = !showsInstall(update);
+    setText(aboutInstall, askingFor !== null && askingFor === offered(update) ? "Update now" : "Update");
+    aboutInstall.disabled = installing;
     setText(result, said?.words ?? aboutResult(update, new Date()));
     result.classList.toggle("is-refused", said?.refused === true);
   }
@@ -173,12 +235,61 @@ export function initUpdate(): void {
     );
   }
 
+  /**
+   * Update (or "Update now" after the question): the engine starts the job and the line becomes
+   * its progress. A download running: the engine asks first (428), and the line asks the same.
+   */
+  function startUpdate(): void {
+    const update = bus.latest("update");
+    const version = offered(update);
+    if (installing || version === null) return;
+    const stopDownloads = askingFor === version;
+    installing = true;
+    said = null;
+    render();
+    api.installUpdate(version, stopDownloads).then(
+      () => {
+        askingFor = null;
+        // The job's progress arrives in the next UPDATE; until then, nothing more is said here.
+      },
+      (error) => {
+        if (error instanceof EngineSaid && error.status === 428) {
+          // The same question in About, where the button now says "Update now".
+          askingFor = version;
+          said = { words: refusalWords(error), refused: false };
+        } else {
+          askingFor = null;
+          said = { words: refusalWords(error), refused: true };
+        }
+      },
+    ).finally(() => {
+      installing = false;
+      render();
+    });
+  }
+
   whatsNew.addEventListener("click", openReleasePage);
   aboutWhatsNew.addEventListener("click", openReleasePage);
+  install.addEventListener("click", startUpdate);
+  aboutInstall.addEventListener("click", startUpdate);
+
+  close.addEventListener("click", () => {
+    const key = close.dataset.key;
+    if (!key) return;
+    closed.add(key);
+    keepClosed(closed);
+    render();
+  });
 
   later.addEventListener("click", () => {
     const version = later.dataset.version;
     if (!version) return;
+    if (askingFor !== null) {
+      // "Not now": the question goes, and the line offers the version again.
+      askingFor = null;
+      render();
+      return;
+    }
     // Hidden at once; the engine's answer is the truth (it remembers "Later" between starts).
     line.hidden = true;
     api.dismissUpdate(version).then(

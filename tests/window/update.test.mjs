@@ -71,7 +71,9 @@ function measureStrip(p) {
       clockInside: strip.querySelector(".clock").getBoundingClientRect().right <= strip.getBoundingClientRect().right + 0.5,
       wordsShown: width(document.getElementById("update-words")) > 0,
       // The buttons' words stay for screen readers in every form (clipped in "icon", not removed).
-      buttonWords: [...line.querySelectorAll("button")].map((button) => [...button.querySelectorAll(".update-long, .update-short")]
+      // (Only the buttons shown: Update and the note's cross are hidden in a developer copy.)
+      buttonWords: [...line.querySelectorAll("button")].filter((button) => !button.hidden)
+        .map((button) => [...button.querySelectorAll(".update-long, .update-short")]
         .filter((part) => getComputedStyle(part).display !== "none").map((part) => part.textContent).join("")),
       said: document.getElementById("update-said").textContent,
     };
@@ -79,7 +81,7 @@ function measureStrip(p) {
     const without = others.map(width);
     line.hidden = !shown;
     seen.squeezed = others.filter((_, at) => withLine[at] < without[at] - 0.5).map((part) => part.id || part.className)
-      .filter((id) => !(id === "weather-text" && seen.form === "icon"));
+      .filter((id) => !(id === "weather-text" && (seen.form === "icon" || seen.form === "bare")));
     return seen;
   });
 }
@@ -134,7 +136,9 @@ test("b: Check now finds the made-up 9.9.9: About and the top strip say so, with
   await page.waitForSelector("#update-line", { state: "visible" });
   assert.equal(await text("#update-words"), "Version 9.9.9 is on GitHub");
   assert.equal(await text("#update-said"), "Version 9.9.9 is on GitHub", "screen readers are not told");
-  assert.equal(await page.locator("#update-line button").count(), 2, "only What's new and Later");
+  assert.equal(await page.locator("#update-line button:visible").count(), 2, "only What's new and Later");
+  assert.ok(!(await visible("#update-install")) && !(await visible("#settings-update-install")),
+    "a developer copy offered to replace itself");
   // The line stands in the top strip, inside it, and leaves the clock where it was.
   const placed = await page.evaluate(() => {
     const box = (id) => document.getElementById(id).getBoundingClientRect();
@@ -245,6 +249,78 @@ test("d: the switch turns the daily question off, and About says checking is off
   await page.click("#settings-check-updates");
   await until(async () => (await page.getAttribute("#settings-check-updates", "aria-checked")) === "true",
     "the switch did not go on again");
+});
+
+test("f: playing an installed copy: Update shows, the made-up update runs with its bar, and the notes close", async () => {
+  const play = (body) => page.evaluate(async (sent) => (await fetch("/api/test/update", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sent) })).status, body);
+  assert.equal(await play({ installed: true }), 200);
+  try {
+    await openAbout();
+    await page.waitForSelector("#settings-update-install", { state: "visible" });
+    assert.equal(await text("#settings-copy"), "Installed from the release zip.");
+    assert.equal(await text("#settings-update-result"), "Version 9.9.9 is available (15.4 MB). Update downloads it "
+      + "and restarts the app on it: your maps, settings and keys stay.");
+    await page.click("#settings-update-install");
+    // The line is the progress now (even after Later: the update is running), with its bar.
+    await page.waitForSelector("#update-bar", { state: "visible", timeout: 5000 });
+    assert.equal(await page.getAttribute("#update-line", "data-kind"), "job");
+    assert.ok(!(await visible("#settings-update-install")), "Update stayed while the update runs");
+    await shot(page, FOLDER, "update-running", page.locator("#strip-top"));
+    await until(async () => (await text("#update-words")) === "Test data: nothing was installed.",
+      async () => `the made-up update never ended: ${await text("#update-words")}`, 15000);
+    assert.equal(await text("#settings-update-result"), "Test data: nothing was installed.");
+    assert.ok(await visible("#update-close"));
+    await page.click("#update-close");
+    // Later was said to 9.9.9 (test c): with the note closed, the line goes.
+    await page.waitForSelector("#update-line", { state: "hidden" });
+    // The note of an update that did not start, as the old version shows it after a roll back.
+    assert.equal(await play({ installed: true, note: "start" }), 200);
+    await page.waitForSelector("#update-line", { state: "visible" });
+    assert.equal(await text("#update-words"), "The update to 9.9.9 did not start; you are still on "
+      + `${(await update()).current}. Nothing of yours was changed.`);
+    assert.ok(await visible("#update-close"));
+    await shot(page, FOLDER, "not-updated", page.locator("#strip-top"));
+    // In the narrowest window (1000 px) the note still says, in words, what happened and why.
+    const narrow = await openPage(browser, port, { width: 1000, height: 700 }, prepare);
+    try {
+      await narrow.page.waitForSelector("#update-line", { state: "visible" });
+      // (A new window, unlike a reload, has not closed the made-up job's note yet: closed here first.)
+      if ((await narrow.page.getAttribute("#update-line", "data-kind")) === "stopped") {
+        await narrow.page.click("#update-close");
+        await narrow.page.waitForFunction(() => document.getElementById("update-line").dataset.kind === "not-updated");
+      }
+      await sleep(400);
+      const seen = await measureStrip(narrow.page);
+      assert.ok(seen.shown && ["short", "icon"].includes(seen.form), `at 1000 px: ${JSON.stringify(seen)}`);
+      assert.ok(!seen.scrolls && seen.clockInside, `at 1000 px the top strip overflows: ${JSON.stringify(seen)}`);
+      assert.deepEqual(seen.squeezed.filter((id) => id !== "weather-text"), []);
+      const brief = await narrow.page.evaluate(() => {
+        const node = document.getElementById("update-brief");
+        return { text: node.textContent, width: node.getBoundingClientRect().width };
+      });
+      assert.equal(brief.text, "9.9.9 did not start");
+      assert.ok(brief.width > 40, "at 1000 px the note's words are not shown");
+      await shot(narrow.page, FOLDER, "not-updated-1000px", narrow.page.locator("#strip-top"));
+    } finally {
+      await narrow.context.close();
+    }
+    await page.click("#update-close");
+    await page.waitForSelector("#update-line", { state: "hidden" });
+    assert.equal(await play({ installed: true, note: "updated" }), 200);
+    await until(async () => (await text("#update-words")) === `Updated to ${(await update()).current}`,
+      "the new version did not say it was updated");
+    // A note closed with the cross stays closed after a reload of the window.
+    await page.click("#update-close");
+    await page.waitForSelector("#update-line", { state: "hidden" });
+    await page.reload();
+    await page.evaluate(() => window.__maats.ready);
+    await sleep(800);
+    assert.ok(!(await visible("#update-line")), "a closed note came back after a reload");
+  } finally {
+    await play({ installed: false });
+  }
+  await page.waitForSelector("#settings-update-install", { state: "hidden" });
 });
 
 test("e: nothing left this PC and the page reported no error", async () => {

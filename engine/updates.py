@@ -9,8 +9,8 @@ amendment to "Starting". ONE question, about once a day, while the setting
 with no key and no cookies. GitHub sees the internet address and
 "MAATS/<version> (https://github.com/PastFumbler/MAATS)", nothing else.
 That answer never includes drafts or pre-releases. Nothing is downloaded
-here: this module only says whether a newer version exists. (The download
-and the swap are the one-button update, built later.)
+here: this module says whether a newer version exists, and whether Update
+may run for it.
 
 When: a minute after the start if the last question is over a day old, then
 once a day while the app is open; and Settings > About's "Check now", at most
@@ -20,11 +20,17 @@ is respected; no answer means another try in 6 hours.
 Kept in the data folder as update-check.json (live only): when it last
 asked, GitHub's ETag (sent back as If-None-Match, with the same Accept
 header, so an unchanged answer is a short 304), the newest release seen,
-and the version the user said "Later" to.
+the version the user said "Later" to, and the version whose update did not
+start (not offered as Update again).
+
+The one-button update itself (download, check, unpack) is updatejob.py; the
+swap is updater.py. This module says whether it may run (an installed copy,
+a newer version, not one that failed) and what the window is told about it.
 
 --source fake: a made-up GitHub that has 9.9.9, asked only by "Check now"
 (never by itself, so that the window tests see no line they did not ask
-for), and nothing is written. --source none: nothing is ever asked.
+for), and nothing is written; Update runs a made-up job that installs
+nothing. --source none: nothing is ever asked.
 """
 
 import asyncio
@@ -33,13 +39,14 @@ import logging
 import math
 import os
 import re
+import threading
 import time
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import aiohttp
 
-from . import PROJECT_URL, __version__, user_agent
+from . import PROJECT_URL, __version__, updatejob, updater, user_agent
 from .install import is_installed, program_folder, version_tuple
 
 log = logging.getLogger(__name__)
@@ -80,6 +87,18 @@ _ETAG = re.compile(r'(W/)?"[\x21\x23-\x7e]{1,200}"')
 SAID_TOO_SOON = "Checked a moment ago. Try again in {seconds} s."
 SAID_NOT_WITH_NONE = "Nothing is asked with --source none."
 SAID_NOTHING_NEWER = "There is no newer version to put off."
+# The one-button update's refusals (POST /api/update/install).
+SAID_DEVELOPER = "This copy was set up from the source: update it with git pull and a rebuild."
+SAID_NO_UPDATE = "There is no newer version to install."
+SAID_FAILED_BEFORE = ("The update to {version} did not start before. Download it by hand from its page "
+                      "and run Install.")
+SAID_RUNNING = "An update is already running."
+SAID_ASK_MAP = "A map download is running. Updating now stops it; you can start it again afterwards."
+SAID_ASK_PLACES = "A place-list download is running. Updating now stops it; you can start it again afterwards."
+TIDY_AFTER_SECONDS = 5.0                    # the updater that started this app is still ending
+# The ways an update can fail to happen, as result.json names them (updater.py).
+NOT_UPDATED_WHY = {updater.NOT_STARTED: "start", updater.BUSY: "busy", updater.NOT_CLOSED: "closed",
+                   updater.REFUSED: "refused"}
 
 
 def zip_address(tag: str) -> str:
@@ -243,6 +262,13 @@ class UpdateCheck:
         self.etag: str | None = None
         self.latest: dict | None = None           # the newest release seen (checked), even when not newer
         self.dismissed: str | None = None         # "Later" was said to this version
+        self.failed: str | None = None            # the update to this version did not start: no Update for it
+        self.after_update: str | None = None      # this run is the new version, started by its update
+        self.not_updated: dict | None = None      # this run follows an update that did not happen: {version, why}
+        self.ok_file: Path | None = None          # written once the page has connected (--after-update)
+        # The one-button update (updatejob.py): only an installed copy's job ever swaps anything.
+        self.jobs = updatejob.UpdateJobs(home, source, self.folder)
+        self.jobs.on_change = lambda: self.on_change()
         self.asked_while_off = False              # Check now was pressed while the setting is off
         self._asked_at = -math.inf                # time.monotonic() of the last question
         self._busy = False                        # a question is on its way
@@ -285,6 +311,8 @@ class UpdateCheck:
             self.etag = etag
         if version_tuple(stored.get("dismissed")) is not None:
             self.dismissed = stored["dismissed"]
+        if version_tuple(stored.get("failed")) is not None:
+            self.failed = stored["failed"]
         result = stored.get("result")
         if result in SAVED_RESULTS:
             self.result = result
@@ -299,7 +327,7 @@ class UpdateCheck:
             return
         data = {"checked_at": self.checked_at, "next_at": self.next_at,
                 "result": self.result if self.result in SAVED_RESULTS else None,
-                "etag": self.etag, "latest": self.latest, "dismissed": self.dismissed}
+                "etag": self.etag, "latest": self.latest, "dismissed": self.dismissed, "failed": self.failed}
         path = self._path()
         draft = path.with_suffix(".json.tmp")
         try:
@@ -342,8 +370,12 @@ class UpdateCheck:
             "next_at": self.next_at if self.on and self.source == "live" else None,
             "latest": latest,
             "dismissed": self.dismissed,
-            # The one-button update (built later) fills these; today always null.
-            "failed": None, "job": None, "after_update": None,
+            # The one-button update.
+            "can_update": latest is not None and self.install_problem(latest["version"]) is None,
+            "failed": self.failed,
+            "job": self.jobs.answer(),
+            "after_update": self.after_update,
+            "not_updated": self.not_updated,
         }
 
     def release_page(self) -> str | None:
@@ -371,6 +403,93 @@ class UpdateCheck:
         if self._wake is not None:
             self._wake.set()
         self.on_change()
+
+    # ------------------------------------------------------------ the one-button update
+
+    def install_problem(self, version) -> tuple[int, str] | None:
+        """Why Update cannot run for this version now (the status and the
+        sentence of POST /api/update/install), or None."""
+        if self.source == "none":
+            return 409, SAID_NOT_WITH_NONE
+        if not self.installed:
+            # A developer copy never updates itself (with --source fake neither: the window
+            # tests make the engine play an installed copy through POST /api/test/update).
+            return 403, SAID_DEVELOPER
+        if self.jobs.running:
+            return 409, SAID_RUNNING
+        if (self.latest is None or version != self.latest["version"]
+                or not is_newer(version, self.current)):
+            return 400, SAID_NO_UPDATE
+        if version == self.failed and self.source != "fake":
+            return 400, SAID_FAILED_BEFORE.format(version=version)
+        return None
+
+    def start_update(self) -> dict:
+        """Starts the update to the release on offer (install_problem said yes). Answers JOB."""
+        return self.jobs.start(self.latest, self.current).answer()
+
+    def started_after_update(self, ok_file: Path) -> None:
+        """run.py --after-update: this run is the new version. Its ok-file is
+        written once the page has connected (page_connected); only the one
+        file the swap waits for, beside this very program."""
+        self.after_update = self.current
+        if self.folder is not None and updater.full(ok_file) == updater.full(
+                updater.update_folder(self.folder) / updater.OK_FILE):
+            self.ok_file = Path(ok_file)
+        else:
+            log.warning("--after-update names a file that is not this program's; it is not written")
+
+    def page_connected(self) -> None:
+        """A page connected to the engine: after an update, the swap is told the new version works."""
+        ok, self.ok_file = self.ok_file, None
+        if ok is None:
+            return
+        try:
+            ok.write_text(self.current, encoding="utf-8")
+            log.info("updated to %s: the page connected", self.current)
+        except OSError as error:
+            log.warning("the update's ok-file could not be written: %s", type(error).__name__)
+
+    def started_after_failure(self, version: str) -> None:
+        """run.py --update-failed: the update to `version` did not happen; this
+        run is the old version again. It is not offered as Update again (if
+        the new one did not start), and the window says why once."""
+        if version_tuple(version) is None:
+            return
+        result = updatejob.read_result(self.folder) if self.folder is not None else None
+        why = NOT_UPDATED_WHY.get(result.get("result")) if result and result.get("version") == version else None
+        why = why or "start"
+        self.not_updated = {"version": version, "why": why}
+        if why == "start":
+            self.failed = version
+            self._save()
+        self.tidy_soon()
+
+    def notes_from_last_swap(self) -> None:
+        """At an ordinary start: an update the app closed for but that could not
+        be put in place (the app did not end in time) is said once."""
+        if self.folder is None:
+            return
+        result = updatejob.read_result(self.folder)
+        if result and result.get("result") == updater.NOT_CLOSED:
+            self.not_updated = {"version": result["version"], "why": "closed"}
+
+    def tidy_soon(self) -> None:
+        """In an installed copy: what the last update left (the old version, the
+        download, the updater's copy) goes, a few seconds from now and in a
+        thread, once the updater that may have started this run has ended."""
+        if self.folder is None or self.after_update is not None:
+            return
+        folder = self.folder
+
+        def tidy():
+            gone = updatejob.tidy(folder)
+            if gone:
+                log.info("after the update: removed %s", ", ".join(gone))
+
+        timer = threading.Timer(TIDY_AFTER_SECONDS, tidy)
+        timer.daemon = True
+        timer.start()
 
     # ------------------------------------------------------------ asking
 
@@ -488,6 +607,7 @@ class UpdateCheck:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         self._timer = None
+        await self.jobs.stop()
 
     def _due(self, started: float) -> float | None:
         """When the timer asks next, or None while the setting is off."""

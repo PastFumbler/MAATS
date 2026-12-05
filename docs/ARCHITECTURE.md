@@ -43,6 +43,10 @@ engine/                 Python package
                         the icon's place, the WebView2 check (see "Installing")
   updates.py            knowing about updates: one question to GitHub about once a day,
                         "Check now", "Later" (see "Installing", "Knowing about updates")
+  updatejob.py          the one-button update: download, checks, safe unpack, hand-over
+                        (see "Installing", "The one-button update")
+  updater.py            the swap (standard library only; run from a copy in %TEMP%, and by
+                        install.ps1): wait, rename, health check, roll back
   app.py                aiohttp application: pages, API, websocket, map packs
   config.py             folders and settings.json
   keys.py               the user's own keys (keys.json): read once, never let out
@@ -159,7 +163,8 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         races.test.mjs (the race markers and the race form, in Tokyo time),
                         weathermaps.test.mjs (the weather maps, see "Weather maps"),
                         update.test.mjs (the update line and Settings > About's Updates,
-                        against the engine's made-up 9.9.9),
+                        against the engine's made-up 9.9.9; Update and its notes with
+                        the engine playing an installed copy),
                         showcase.mjs and real-window.mjs
                         (pictures, not verdicts),
                         live-window.mjs (pictures of the real window with the REAL feeds;
@@ -247,9 +252,10 @@ question comes a minute after the start, and only when the last one is
 over a day old. **It is the only contact made without the user pressing
 anything**, and Settings > About says so beside its switch. Settings >
 About's "Check now" asks too (at most once a minute), also while the switch
-is off: pressing it is the user asking. Nothing is downloaded: the app only
-says that a newer version exists (the one-button update, which downloads
-only when the user presses Update, comes later). With `--source fake` the
+is off: pressing it is the user asking. Nothing is downloaded by itself: the
+new version's zip is downloaded only when the user presses Update (the
+one-button update, "Installing", "The one-button update"), from GitHub's own
+addresses only. With `--source fake` the
 answer is made up and asked for only by Check now; with `--source none`
 nothing is asked. The page itself never talks to GitHub (its policy is
 unchanged).
@@ -297,8 +303,8 @@ How a person gets the app without Python or Node (December 2026). Built:
 the program folder, the version in one place, the release build, the
 installer and uninstaller (round 1); knowing about updates (asking GitHub
 once a day, the line in the top strip, Settings > About), the icon made from
-the logo, and the GitHub workflows that test and publish a release (round 2).
-Not built yet: the one-button update (round 3). The update check is the one
+the logo, and the GitHub workflows that test and publish a release (round 2);
+the one-button update, whose swap code Install uses too (round 3). The update check is the one
 thing here that contacts anything when the app runs: see "Starting",
 AMENDED a third time, and "Knowing about updates" below.
 
@@ -428,15 +434,25 @@ PowerShell 5.1, plain ASCII so that it reads the same in every code page):
    an interrupted uninstall) is removed and the install goes on.
 4. Installed already: the app must be closed first (any process running
    from the folder); a zip older than the installed version asks first.
-5. Copies its own folder to `<target>.new`, renames the old one to
-   `<target>.old`, the new one into place, removes `.old`: a failed copy
-   changes nothing. Each rename is tried for 5 seconds (a window or helper
-   that is just closing); if something still uses the folder (a window open
-   in it, say), `.new` is removed and it says so in plain words: "Something
-   is still using <folder> (a window open in it?). Close it, then run
-   Install again. Nothing was changed." Leftover `.new`, `.old` and
-   `.removing` folders are removed first. (The tested swap of the one-button
-   update will take this over.) `Unblock-File` on the copy. Any other error
+5. The file work is the swap code of the one-button update, run by the
+   extracted folder's own Python: `runtime\python.exe -I app\engine\updater.py
+   install --from <extracted folder> --to <target> --data <data folder>`
+   (round 3; `-Python` gives another Python, for the tests, whose stand-in
+   zip has none). It copies the extracted folder to `<target>.new`, renames
+   the old one to `<target>.old`, the new one into place, removes `.old`: a
+   failed copy changes nothing. Each rename is tried for 5 seconds (a window
+   or helper that is just closing); if something still uses the folder (a
+   window open in it, say), `.new` is removed and it says so in plain words:
+   "Something is still using <folder> (a window open in it?). Close it, then
+   run Install again. Nothing was changed." Leftover `.new`, `.ready`, `.old`,
+   `.failed`, `.update` and `.removing` folders (an update cut off half-way)
+   are removed first, with the updater's copy in `%TEMP%` that
+   `.update\result.json` names and any `maats-updater-*` folder there over an
+   hour old. It refuses a target that overlaps the data folder or the extracted
+   folder, prints only plain sentences (UTF-8, read as such by install.ps1)
+   and writes one line to `<data folder>\logs\update.log`. A folder without
+   `app\engine\updater.py` or `runtime\python.exe` is "not a whole copy of
+   the zip: extract the zip again". `Unblock-File` on the copy. Any other error
    ends in a plain sentence and "Press Enter to close this window" (a
    `trap`), never a window that closes at once.
 6. Start menu entry `Planitir - MAATS.lnk` (target `runtime\Planitir-MAATS.exe`,
@@ -466,8 +482,11 @@ fails at once and nothing is removed: the Start menu entry, the entry in
 Settings > Apps and the uninstaller all stay, so uninstalling again works.
 Only then go the shortcuts (only those that open something inside the
 program folder; one of the same name that opens something else is left and
-named), the entry, and the renamed folder with any leftover `.new` or
-`.old`; files still in use there are named for deleting later. Then it
+named), the entry, and the renamed folder with what an update left beside
+it (`.new`, `.ready`, `.old`, `.failed`, `.update` with its download) and
+the updater's copy in `%TEMP%` that `.update\result.json` names (only a
+`maats-updater-*` folder directly in the temporary folder, never through a
+link); files still in use there are named for deleting later. Then it
 names the data folder and its size and asks; only an exact `YES` deletes
 it, anything else keeps it.
 
@@ -542,7 +561,14 @@ UPDATE = {"current": "0.2.0", "installed": true | false,
           "on": true, "check": "off" | "never" | "checking" | "newest" | "available" | "none" | "wait" | "offline",
           "checked_at": 1764600000.0 | null, "next_at": 1764686400.0 | null,
           "latest": {"version": "0.2.1", "size": 16200000} | null,
-          "dismissed": "0.2.1" | null, "failed": null, "job": null, "after_update": null}
+          "dismissed": "0.2.1" | null,
+          "can_update": true | false, "failed": "0.2.1" | null, "job": JOB | null,
+          "after_update": "0.2.1" | null,
+          "not_updated": {"version": "0.2.1", "why": "start" | "busy" | "closed" | "refused"} | null}
+JOB    = {"version": "0.2.1", "state": "running" | "failed" | "done",
+          "step": "Checking the disk" | "Downloading" | "Checking the download" | "Unpacking" | "Restarting",
+          "done": 6400000, "total": 16200000, "speed": 500000 | null, "left_s": 19 | null,
+          "line": "The update stopped: ... Nothing was changed." | "Restarting on 0.2.1…" | ""}
 ```
 
 - `installed`: a copy unpacked from the release zip (`engine.install.is_installed()`).
@@ -556,8 +582,17 @@ UPDATE = {"current": "0.2.0", "installed": true | false,
   now asks again), `wait` or `offline` (a failed question does not hide a
   version already found). `next_at` only while the timer runs (on, and
   `--source live`).
-- `failed`, `job` and `after_update` belong to the one-button update (round
-  3) and are always null today.
+- The one-button update's parts (round 3, "The one-button update" below):
+  `can_update` is true only in an installed copy, with a newer version on
+  offer, no update running, and that version not the one in `failed` (the
+  version whose new copy did not start, kept in update-check.json: it is
+  never offered as Update again, only What's new and the zip by hand);
+  `job` is the update running, or the last one of this run; `after_update`
+  names this run's version when the swap started it (`--after-update`);
+  `not_updated` says, in the run that follows it, that an update did not
+  happen and why (`start`: the new version did not start and was rolled
+  back; `busy`: a file in the program folder stayed in use; `closed`: the
+  app did not end in time; `refused`: the swap refused the downloaded copy).
 
 **Routes**, behind the Settings panel's rules (`X-MAATS-Page: 1`, on a POST an
 `Origin` that is present and is the engine's own, JSON bodies, answers
@@ -568,6 +603,8 @@ through `_reply`):
 | `GET /api/update` | none | UPDATE |
 | `POST /api/update/check` | `{}` | 200 UPDATE once GitHub has answered (or not). 429 `{"error": "Checked a moment ago. Try again in 42 s."}` within a minute of the last question; 409 with `--source none` |
 | `POST /api/update/dismiss` | `{"version": "0.2.1"}` | "Later": 200 UPDATE with `dismissed` set (saved); 400 `{"error": "There is no newer version to put off."}` unless it names the version on offer |
+| `POST /api/update/install` | `{"version": "0.2.1", "stop_downloads": false}` | Update (round 3): 202 `{"job": JOB}`, the job starts. 403 in a developer copy ("This copy was set up from the source: update it with git pull and a rebuild."); 400 unless it names the version on offer, or for the version whose update did not start before; 409 while an update runs, or with `--source none`; 428 `{"error": "A map download is running. Updating now stops it; you can start it again afterwards.", "ask": true}` (or the place lists') while one runs, until sent again with `"stop_downloads": true` |
+| `POST /api/test/update` | `{"installed": true, "note": null \| "updated" \| "start" \| "busy" \| "closed" \| "refused"}` | `--source fake` only (the route does not exist otherwise): the engine plays an installed copy (or this copy again), so that the window tests see Update; the job it runs is made up and installs nothing; `note` shows a note of the one-button update for 9.9.9. 200 UPDATE |
 | `POST /api/open` | `{"link": "release"}` | the engine opens the kept release's page in the PC's browser, only under `https://github.com/PastFumbler/MAATS/releases/`; 204; 404 when it holds none |
 
 The setting `check_updates` (true or false, default true) is changed with
@@ -583,22 +620,49 @@ when due.
   sound, never takes the keyboard, not over the map, not the news alert
   banner. Shown while `latest` is newer than this version (`check`
   `available`, `checking`, `wait` or `offline`) and "Later" was not said to
-  that version or a newer one. **No Update button yet** (decided: hidden rather
-  than a disabled button saying "coming"): the one-button update brings it.
+  that version or a newer one. **Update** (round 3) shows beside What's new
+  only while `can_update` (an installed copy); a developer copy never has
+  it. The line's other kinds (`data-kind`, `updateLine` in updatelogic.ts),
+  first that applies: the question while a map or place-list download runs
+  ("A download is running. Updating now stops it; you can start it again
+  afterwards. · Update now · Not now"); the update running ("Downloading
+  0.2.1 · 6.10 MB of 15.4 MB · about 20 s left", then "Checking the download
+  of 0.2.1", "Unpacking 0.2.1", "Restarting on 0.2.1…", with a small bar
+  `#update-bar`, no buttons; "Planitir - MAATS did not close by itself.
+  Close it to finish the update to 0.2.1." when the app is still open 10 s
+  after closing for it); the update that stopped (the engine's sentence,
+  "Try again" when it may, a cross); "Updated to 0.2.1 · What's new · ×" in
+  the run the swap started; "The update to 0.2.1 did not start; you are
+  still on 0.2.0. Nothing of yours was changed. · Download it by hand · ×"
+  (or why else it did not happen: a busy program folder names what to
+  close, "another Planitir - MAATS window, or a folder window open in it")
+  in the run after one that did not happen. A note closed with the cross
+  stays closed for this window, also over a reload (`sessionStorage`
+  `maats-update-notes-closed`; the engine keeps the last update's note until
+  the app closes). In the short and icon forms these say a few words
+  instead, always with the version and the reason (`#update-brief`:
+  "Downloading 0.2.1", "Restarting on 0.2.1…", "Close the app to finish",
+  "Update to 0.2.1 stopped", "Updated to 0.2.1", "0.2.1 did not start",
+  "0.2.1: program in use", "0.2.1: app did not close", "0.2.1 not
+  installed"; "Download it by hand" becomes "Get the zip"); the whole
+  sentence is in the tooltip.
   What's new: `POST /api/open {"link": "release"}`. Later: `POST
   /api/update/dismiss`; the line goes at once. **Room**: the line takes
   room only from the line of news. ui/update.ts measures the strip (when
   the line's sentence changes, and through a ResizeObserver whenever the
-  window or a readout changes size) and shows the widest of three forms
+  window or a readout changes size) and shows the widest of its forms
   (`data-form`, `lineForm` in updatelogic.ts) with which the strip does not
   overflow and no other part of it (the name, the counters, the search
   button, the weather, the clock) is narrower than without the line:
   `full` "Version 0.2.1 is available · What's new · Later"; `short` "0.2.1
   is out · Later" (What's new says the version itself); `icon`, an arrow
   (What's new) and a cross (Later), their words kept for screen readers and
-  in the tooltips. Only when not even `icon` fits so may the weather's
-  words ("Overcast") shorten for it (`#strip-top.is-update-tight`). When
-  nothing fits (a 1,000 px window with Ships, Planes and Weather all on),
+  in the tooltips; a note or the update running keeps its short words in
+  `icon` ("0.2.1 did not start ×", "Downloading 0.2.1" and a shorter bar),
+  in place of the arrow. Only when not even `icon` fits so may the weather's
+  words ("Overcast") shorten for it (`#strip-top.is-update-tight`); after
+  that comes `bare`, the arrow and the cross alone (a note's words gone too).
+  When nothing fits (a 1,000 px window with Ships, Planes and Weather all on),
   the line waits for room; About still says it. While the keyboard is on
   one of the line's buttons, the fit waits until it leaves. Measured with
   Ships, Planes and Weather on at 1,000 to 1,920 px (tests/window/update.test.mjs).
@@ -607,6 +671,188 @@ when due.
 - Settings > About (see "Settings panel", About).
 - bus event `update` (sent by net): UPDATE, already checked (`cleanUpdate`),
   from the state and from every `update` message.
+
+### The one-button update (`engine/updatejob.py`, `engine/updater.py`, round 3)
+
+Update, pressed once in an installed copy, replaces the whole program
+folder with the new version's and restarts the app on it. The data folder
+(maps, settings, keys, place lists) is never part of it.
+
+**Never in a developer copy.** A folder with `.git`, or without
+`release.json` beside `app\`, never updates itself: the route answers 403,
+the window shows no Update button, and the swap refuses such a program
+folder as well.
+
+**The job** (`engine/updatejob.py`, `UpdateJobs`, started by `POST
+/api/update/install`; one at a time; its progress is UPDATE's `job`, sent at
+most once a second):
+
+0. *One at a time, whichever window*: the job first takes the lock
+   `<program>.update\update.lock` (an open file with its first byte locked,
+   `msvcrt.locking`; Windows lets go of it when the app ends, even after a
+   crash), and holds it until the app ends (or the job stops). Held by
+   another app (two windows, the app started twice): "The update stopped:
+   another Planitir - MAATS window is already updating. Close this one.
+   Nothing was changed.", and nothing of the other one's is touched. The
+   tidy-up at a start does nothing while the lock is held.
+1. *Checking the disk*: at least four times the zip's size free on the
+   program folder's drive. Leftover `<program>.new`, `<program>.ready` and
+   what is in `<program>.update` (but the lock) are removed (never through
+   a link).
+2. *Downloading*, by the engine (aiohttp), into `<program>.update\` beside
+   the program folder (never the data folder): first `SHA256SUMS.txt`, then
+   `MAATS-windows-x64.zip`. Each from exactly
+   `https://github.com/PastFumbler/MAATS/releases/download/<tag>/<name>` (built
+   from the tag, never taken from GitHub's answer); redirects (at most five)
+   only to `github.com`, `release-assets.githubusercontent.com` and
+   `objects.githubusercontent.com`, HTTPS only, no other port, no user in the
+   address; no cookies; `User-Agent: MAATS/<version> (https://github.com/PastFumbler/MAATS)`.
+   The zip stops as soon as it grows past the size GitHub gave (never past
+   200 MB), and must end at exactly that size ("cut short" otherwise); a
+   connection with no byte for 60 s is given up. The tests point the
+   address at a stand-in on 127.0.0.1 (`UpdateJobs.base`, plain http only to
+   that same stand-in): the shipped app knows only GitHub's addresses.
+3. *Checking the download*: its SHA-256 must equal its one line in
+   `SHA256SUMS.txt`, and GitHub's `digest` when GitHub gives one (a release
+   without it is still accepted: the first release's checking code stays in
+   use for ever).
+4. *Unpacking*, into `<program>.new\`: every member is checked before
+   anything is written: all under the zip's one top folder
+   `Planitir-MAATS/`, no absolute path, no `..` or `.`, no drive letter or
+   `:`, no backslash, no part ending in a dot or space, no control
+   character, no name Windows takes as a device (`CON`, `PRN`, `AUX`, `NUL`,
+   `COM0`-`COM9`, `LPT0`-`LPT9`, with any ending: `con.txt`), no link, no
+   name twice, at most 20,000 files and 600 MB
+   unpacked (a release is 537 files, 36.5 MB). The unpacked `release.json`
+   must name the tag's version, and `runtime\pythonw.exe`,
+   `runtime\Planitir-MAATS.exe`, `app\run.py` and `app\engine\updater.py`
+   must be there.
+5. *Restarting*: a map or place-list download still running is stopped (the
+   user said "Update now"; closing would stop it anyway). The NEW version's
+   `runtime\` without `Lib\site-packages` (about 20 MB) and its
+   `app\engine\updater.py` are copied to `%TEMP%\maats-updater-<random>\`
+   and started from there, on their own (`DETACHED_PROCESS`, a new process
+   group, no window): `runtime\pythonw.exe -I updater.py swap --program
+   <program> --new <program>.new --data <data folder> --version 0.2.1
+   --from-version 0.2.0 --wait-pid <this app> --restart`. A second later the
+   app closes its window (`engine.shell.close_window`; with `--no-window`,
+   the engine stops), which ends it: once closed for the update, run.py ends
+   the process at once (`os._exit` after the log is flushed), so that a
+   worker thread still finishing never keeps the swap waiting. Still open
+   10 s later (a window that did not close): the line says "Planitir - MAATS
+   did not close by itself. Close it to finish the update to 0.2.1." (closed
+   within the swap's minute, the update goes on); 70 s after closing, the
+   swap has given up: the job ends "The update to 0.2.1 was not put in
+   place: Planitir - MAATS did not close in time. Nothing was changed. You
+   can try again.", what the swap left goes (when its `result.json` says
+   `not-closed`), the lock is let go, and Update may be pressed again.
+
+Anything that stops the job before step 5 says why in one plain sentence
+("The update stopped: <reason> Nothing was changed.") and removes `.new`
+and what it put in `.update`; the app carries on, and Update may be
+pressed again. The reasons: "there is not enough free disk space (it needs
+64.3 MB)." (before), "there is not enough free disk space." (the disk
+filled while downloading or unpacking, ENOSPC or Windows' error 112 or 39),
+"the download did not arrive whole (no internet, or it was cut).", "the
+download was cut short.", "the download is bigger than GitHub said.",
+"GitHub sent the download somewhere else.", "the release's files are not
+on GitHub (yet).", "GitHub did not hand out the download (it may be busy).
+Try again later." (any other answer), "the release on GitHub has no
+checksum for the download, so it cannot be checked.", "the download is not
+the file that was published (it may have been damaged on the way). Try
+again later." (either checksum), "the download does not look like a
+release of Planitir - MAATS." (an unsafe name, a link, a name twice, too
+many files), "the download unpacks to far more than a release does.", "the
+download says it is version X, not Y.", "the download is not a whole copy
+of the program.", "the download could not be unpacked." (a file Windows
+would not write: a name too long, a file where a folder goes), "the
+download could not be saved on this PC.", "the part that puts it in place
+could not be copied.". The detail (which file, which error, GitHub's
+answer) goes to the log only.
+
+**The swap** (`engine/updater.py`, standard library only, never imports
+`engine`: it runs from the copy in `%TEMP%`, never from a folder it renames;
+the same code does Install's file work, `updater.py install`):
+
+1. Refuses, touching nothing, when the data folder is inside, equal to or
+   above the program folder, the new folder, `.ready`, `.old` or `.failed`;
+   when the new folder
+   is not beside the program folder, or does not hold the version named; when
+   the program folder has `.git` or no `release.json`. (With `--restart`,
+   once the app has ended, the old version is started again.)
+2. Waits for the app's process to end (60 s at most). If it does not:
+   nothing is changed, nothing is started (the app is still there, and says
+   so itself), and `result.json` says `not-closed` (the next start says so).
+3. Moves `<program>.new` aside as `<program>.ready` first: a file held in
+   the new copy (a virus scan of the new exe) is waited for while the
+   program folder is still in place. Then renames `<program>` to
+   `<program>.old` and at once `<program>.ready` to `<program>` (same
+   folder, so each rename is one step): the program folder is missing for
+   a moment only. A rename that fails because a file is busy (an Explorer
+   window, an antivirus scan, another window of the app) is tried again
+   every half second for 30 s; the second of the pair gets 2 s, and if it
+   fails `.old` goes straight back and the pair is tried again until the
+   30 s are up. If it never goes through, everything is as it was
+   (`.ready` back to `.new`) and the old version is started again (`busy`).
+4. Writes the new version as `DisplayVersion` of the entry in Settings >
+   Apps, only when that entry's `InstallLocation` is this program folder (a
+   copy elsewhere never changes another's entry).
+5. Starts the new version as its Start menu entry does,
+   `runtime\Planitir-MAATS.exe app\run.py --after-update <program>.update\ok`.
+   The new app writes that ok-file once its page has connected to the
+   engine (the first websocket; only that one path, beside its own program
+   folder). No ok-file within 90 s, or the new app ended: it is stopped
+   (with what it started, `taskkill /T`), `<program>` goes aside as
+   `<program>.failed`, `.old` comes back, `DisplayVersion` goes back, and the
+   old version starts with `--update-failed 0.2.1` (`not-started`).
+6. Writes `<program>.update\result.json` (`{"result": "ok" | "not-started" |
+   "busy" | "not-closed" | "refused", "version", "at", "helper"}`) and each
+   step, folder names only, to `<data folder>\logs\update.log`.
+
+**After the swap** (`run.py`, `UpdateCheck` in updates.py):
+
+- `--after-update <ok-file>`: this run is the new version. UPDATE's
+  `after_update` says so ("Updated to 0.2.1"); nothing is removed yet:
+  `.old` is kept until the new version has started once.
+- `--update-failed <version>`: the old version again. `not_updated` says why
+  (read from `result.json`; `start` when it does not say); after `start` the
+  version is kept as `failed` in update-check.json and never offered as
+  Update again. What the update left goes, as below.
+- Any other start of an installed copy: a `not-closed` result is said once;
+  then, 5 s later and in a thread (the updater that started this run may
+  still be ending), and only while no other window holds the update's
+  lock: `<program>.old`, `<program>.failed`, `<program>.new` and
+  `<program>.ready` (when a result is there, or when over an hour old: a
+  swap cut off before it wrote one; a fresh one may be a swap under way),
+  the updater's copy (only a `maats-updater-*` folder directly in
+  `%TEMP%`, as `result.json` names it; any such folder over a day old too)
+  and `<program>.update` are removed.
+
+`%LOCALAPPDATA%\MAATS` is never touched by any of it, but for the log line.
+
+**`--source fake`**: Update runs a made-up job (the same steps, about 4 s,
+progress included) that downloads and installs nothing and ends with "Test
+data: nothing was installed."; a developer copy still has no Update unless
+the window tests make the engine play an installed copy (`POST
+/api/test/update`). **`--source none`**: never (409).
+
+**Tried for real** (4 December 2026, in a scratch folder: the program folder,
+the data folder, `%TEMP%`, the Start menu and a throwaway registry key under
+`HKCU\Software\MAATS-tests`, all removed afterwards). Two zips built by
+`make_release.py` from this working copy (0.2.0, and a 0.2.1 made only for
+the test), served by a stand-in GitHub on 127.0.0.1; the installed 0.2.0
+started through a small harness that points its two GitHub addresses at
+the stand-in. Install (through the swap code) put 0.2.0 in place; Check now
+found 0.2.1; Update through `POST /api/update/install` downloaded, checked
+and unpacked it, the 0.2.0 window closed by itself, the swap put 0.2.1 in
+place in about 2 s, and 0.2.1 opened (`Planitir-MAATS.exe --after-update`)
+and its page connected 8 s later; the entry said 0.2.1; the next start
+removed `.old`, the download and the updater's copy. Then 0.2.0 was put back
+by Install (asked first: older), a 0.2.1 whose `run.py` ends at once was
+served, and Update rolled it back: the swap saw the new version end, put
+0.2.0 back, set the entry back to 0.2.0 and started 0.2.0 with
+`--update-failed 0.2.1`, which remembered 0.2.1 as failed and removed the
+failed copy. The data folder's files were unchanged throughout.
 
 ### Building and publishing a release (`.github/workflows/`, round 2)
 
@@ -669,7 +915,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `POST /api/layers` | body: any subset of `{"ships": bool, "planes": bool, "cameras": bool, "weather": bool, "news": bool, "markets": bool, "races": bool, "temperature": bool, "rain": bool}`; starts or stops feeds; answers the new `layers` (all nine keys; the last two since 4 December 2026, see "Weather maps") |
 | `GET /api/state` | `{version, layers, sources, packs, settings}` (shapes below), and later rounds' parts: `places`, `ship_types`, `update` (UPDATE, see "Installing", "Knowing about updates") |
 | `GET /favicon.ico` | the app's icon (`planitir.ico`), or 204 when this copy has none; no cookie needed |
-| `GET /api/update`, `POST /api/update/check`, `POST /api/update/dismiss` | knowing about updates (see "Installing", "Knowing about updates") |
+| `GET /api/update`, `POST /api/update/check`, `POST /api/update/dismiss`, `POST /api/update/install` | knowing about updates and the one-button update (see "Installing", "Knowing about updates", "The one-button update") |
 | `POST /api/layers` | body: any subset of `{"ships": bool, "planes": bool, "cameras": bool, "weather": bool, "news": bool, "markets": bool, "races": bool}`; starts or stops feeds; answers the new `layers` (all seven keys) |
 | `PUT /api/settings` | body: partial settings object, merged and saved; answers all settings |
 | `GET /api/object/<id>` | the full detail record of one ship or plane, 404 if unknown |
@@ -7489,11 +7735,19 @@ MB, GB, TB, three significant figures, cut rather than rounded ("7.56 GB",
   sentence "Once a day the app asks GitHub whether there is a newer version.
   GitHub sees your internet address and the app's version, nothing else.";
   `#settings-update-check` "Check now"; `#settings-update-whatsnew` "What's
-  new" (only while a newer version is on offer, also after Later); and the
+  new" (only while a newer version is on offer, also after Later);
+  `#settings-update-install` "Update" (round 3: only while `can_update` and
+  no update runs; "Update now" after the question about a running
+  download, which the result line then says); and the
   line `#settings-update-result`: "Not checked yet.", "Asking GitHub…", "You
   have the newest version (checked today at 16:40).", "Version 0.2.1 is
-  available (15.4 MB). Download it from the project's page and run Install:
-  your maps, settings and keys stay." (a developer copy: "Version 0.2.1 is
+  available (15.4 MB). Update downloads it and restarts the app on it: your
+  maps, settings and keys stay." (after its update did not start: "... Its
+  update did not start before: download it by hand from its page and run
+  Install; your maps, settings and keys stay."), the update running
+  ("Downloading 0.2.1 · 6.10 MB of 15.4 MB · about 20 s left.") or its
+  engine's sentence when it stopped, the notes "Updated to 0.2.1." or "The
+  update to 0.2.1 did not start; …" before what the last check found (a developer copy: "Version 0.2.1 is
   on GitHub.", the way to update it being in the line above), "No version
   has been published yet (checked …).", "GitHub asks us to wait; next try
   today at 17:05.", "Could not reach GitHub; next try today at 22:40." (both
@@ -9628,8 +9882,32 @@ interface says that no map is installed.
   Windows PowerShell with every place in pytest's scratch folder and a
   throwaway registry key under `HKCU\Software\MAATS-tests`, deleted
   afterwards; also a folder held by another program, an empty leftover
-  folder, uninstall started from inside the program folder, and a shortcut
-  of the same name that opens something else). The real feeds are tested
+  folder, uninstall started from inside the program folder, a shortcut
+  of the same name that opens something else, a reinstall through the swap
+  code that clears what a cut-off update left, and an uninstall that clears
+  it too, the updater's copy in `%TEMP%` included, never a folder outside
+  it). The one-button update
+  (round 3): `test_updatejob.py` (a stand-in GitHub download host on
+  127.0.0.1 serving made-up release zips: a good one, a checksum or digest
+  that differs, a digest missing, a download bigger than said or cut short,
+  a redirect elsewhere, a start address not the project's, too little disk,
+  a disk that fills while downloading or unpacking, a busy GitHub, no
+  checksum line, unsafe paths and device names, a link, too much data, a
+  zip Windows cannot write, the wrong version, a partial program; a second
+  window refused while one holds the lock, two windows at once, an app that
+  does not close, the process ended at once after closing for the update,
+  the tidy-up of what a cut-off swap left; the route's refusals, the
+  question while a map downloads, the
+  made-up job, the ok-file and the remembered failure), `test_updater.py`
+  (the swap for real in pytest's scratch folder with a stand-in app started
+  by this PC's Python: a good update and the tidy-up at the next start, a new
+  version that never connects or ends at once rolled back with the old one
+  started again, a folder held by another program tried again then left as
+  it was, a file held in the new copy waited for with the program folder in
+  place all along, the new copy taken hold of between the two renames, the
+  app that does not end, every overlap with the data folder
+  refused, the entry in Settings > Apps under a throwaway key, Install's
+  copy, and that it needs only the standard library). The real feeds are tested
   against stand-ins for their services and hand-made samples in the exact
   shape of the real answers (`tests/engine/fixtures/`); a saved real answer
   never goes into the repository.

@@ -67,13 +67,17 @@ from .sources.fake import fake_airline_names
 from .sources.openwaters import OpenWaters
 from .storage import CLEARABLE, clear_camera_lists, folder_words, storage as storage_of, windows_size
 from .install import icon_path
-from .updates import SAID_NOT_WITH_NONE, SAID_NOTHING_NEWER, SAID_TOO_SOON, UpdateCheck
+from .updates import (SAID_ASK_MAP, SAID_ASK_PLACES, SAID_NOT_WITH_NONE, SAID_NOTHING_NEWER, SAID_TOO_SOON,
+                      UpdateCheck)
 from .weather import make_weather
 from .wxmaps import AHEAD_MOST, STEP_HOURS, make_wxmaps
 from .wxtiles import LAYERS as WX_LAYERS
 from .world import World
 
 log = logging.getLogger(__name__)
+
+# The version the made-up note of an update that did not happen names (--source fake, POST /api/test/update).
+FAKE_FAILED_VERSION = "9.9.9"
 
 COOKIE = "maats"
 BROADCAST_SECONDS = 0.25
@@ -285,6 +289,11 @@ class Engine:
         # the setting is on (docs/ARCHITECTURE.md, "Starting", AMENDED a third time).
         self.updates = UpdateCheck(home, source, on=self.settings.values["check_updates"])
         self.updates.on_change = self._update_changed
+        # The one-button update closes the app once the swap is under way (run.py
+        # puts what closes the window, or ends the engine alone, here).
+        self.quit = lambda: None
+        self.updates.jobs.quit = lambda: self.quit()
+        self.updates.jobs.before_restart = self._stop_downloads_for_update
 
     def build_app(self) -> web.Application:
         app = web.Application(middlewares=[self._guard])
@@ -305,6 +314,7 @@ class Engine:
             web.get("/api/update", self._get_update),
             web.post("/api/update/check", self._check_update),
             web.post("/api/update/dismiss", self._dismiss_update),
+            web.post("/api/update/install", self._install_update),
             web.get("/favicon.ico", self._favicon),
             web.get("/", self._page),
             web.get("/assets/{path:.*}", self._asset),
@@ -337,7 +347,8 @@ class Engine:
             # any other source this route does not exist.
             app.add_routes([web.post("/api/test/news", self._post_test_news),
                             web.post("/api/test/markets-history", self._post_test_market_history),
-                            web.post("/api/test/races", self._post_test_races)])
+                            web.post("/api/test/races", self._post_test_races),
+                            web.post("/api/test/update", self._post_test_update)])
         app.cleanup_ctx.append(self._lifetime)
         app.on_shutdown.append(self._close_down)
         return app
@@ -1812,6 +1823,23 @@ class Engine:
         self.races.set_empty(empty)
         return self._reply({"empty": empty})
 
+    async def _post_test_update(self, request: web.Request) -> web.Response:
+        """--source fake only: the engine plays an installed copy (so that the window tests see
+        the Update button; its job is made up and installs nothing), or this copy again;
+        and a note of the one-button update ("updated", "start", "busy", "closed") to show."""
+        body = await self._json_object(request)
+        installed, note = body.get("installed"), body.get("note")
+        if (not set(body) <= {"installed", "note"} or not isinstance(installed, bool)
+                or note not in (None, "updated", "start", "busy", "closed", "refused")):
+            return web.json_response({"error": 'wanted: {"installed": true | false, "note": null | "updated" '
+                                               '| "start" | "busy" | "closed" | "refused"}'}, status=400)
+        self.updates.installed = installed
+        self.updates.after_update = self.updates.current if note == "updated" else None
+        self.updates.not_updated = ({"version": FAKE_FAILED_VERSION, "why": note}
+                                    if note not in (None, "updated") else None)
+        self._update_changed()
+        return self._reply(self.updates.answer())
+
     def _races_changed(self) -> None:
         """The races store's on_change: tell the windows, but at most every 5 seconds."""
         if self._races_waiting:
@@ -1877,6 +1905,38 @@ class Engine:
             return self._reply({"error": SAID_NOTHING_NEWER}, 400)
         return self._reply(self.updates.answer())
 
+    async def _install_update(self, request: web.Request) -> web.Response:
+        """The Update button: downloads, checks and unpacks the version on offer,
+        then hands over to the swap and closes the app (updatejob.py). 202 JOB.
+        A map or place-list download running is stopped only when the body says
+        so ("Update now"); otherwise 428 with the question to ask."""
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        body, refused = await self._page_body(request)
+        if refused:
+            return refused
+        version, stop = body.get("version"), body.get("stop_downloads", False)
+        if not set(body) <= {"version", "stop_downloads"} or not isinstance(version, str) or not isinstance(stop, bool):
+            return self._reply({"error": 'wanted: {"version": "X.Y.Z", "stop_downloads": true | false}'}, 400)
+        problem = self.updates.install_problem(version)
+        if problem is not None:
+            status, sentence = problem
+            return self._reply({"error": sentence}, status)
+        if not stop and (self.map_jobs.running or self.place_jobs.running):
+            return self._reply({"error": SAID_ASK_MAP if self.map_jobs.running else SAID_ASK_PLACES,
+                                "ask": True}, 428)
+        job = self.updates.start_update()
+        return self._reply({"job": job}, 202)
+
+    async def _stop_downloads_for_update(self) -> None:
+        """Just before the app closes for an update: a map or place-list download stops
+        (the user said "Update now"; closing would stop it anyway)."""
+        if self.map_jobs.running:
+            await self.map_jobs.cancel()
+        if self.place_jobs.running:
+            await self.place_jobs.stop()
+
     def _status_changed(self) -> None:
         """The camera store's on_change: tell the windows now rather than at the next round."""
         self._soon(self._send_status_if_new())
@@ -1913,6 +1973,8 @@ class Engine:
             if self.wxmaps.on:
                 await ws.send_str(self._text({"t": "wxmaps", **self.wxmaps.answer()}))
             await ws.send_str(self._text({"t": "update", **self.updates.answer()}))
+            # The first page after an update tells the swap that the new version works.
+            self.updates.page_connected()
             # A page opened or reloaded while layers are on gets the whole
             # picture. It joins the others in the same breath as the picture is
             # taken: were it to join after the (slow) send, the changes

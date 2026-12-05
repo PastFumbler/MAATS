@@ -283,6 +283,31 @@ export interface UpdateState {
   latest: { version: string; size: number } | null;
   /** The version "Later" was said to. */
   dismissed: string | null;
+  /** Whether Update may be pressed for `latest` (an installed copy, not a version whose update did not start). */
+  can_update: boolean;
+  /** The version whose update did not start: not offered as Update again. */
+  failed: string | null;
+  /** The one-button update running, or the last one of this run. */
+  job: UpdateJob | null;
+  /** This run is the new version, started by its update ("Updated to 0.2.1"). */
+  after_update: string | null;
+  /** This run follows an update that did not happen, and why: the new version did not start, a file in the
+   * program folder was in use, the app did not close in time, or the swap refused. */
+  not_updated: { version: string; why: "start" | "busy" | "closed" | "refused" } | null;
+}
+
+/** The one-button update's job (UPDATE's `job`): download, check, unpack, restart. Sizes in bytes. */
+export interface UpdateJob {
+  version: string;
+  /** "done" only for the made-up job of --source fake. */
+  state: "running" | "failed" | "done";
+  step: "Checking the disk" | "Downloading" | "Checking the download" | "Unpacking" | "Restarting";
+  done: number;
+  total: number;
+  speed: number | null;
+  left_s: number | null;
+  /** The engine's sentence: why it stopped, "Restarting on 0.2.1…", or the made-up job's last line. */
+  line: string;
 }
 
 /**

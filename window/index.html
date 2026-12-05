@@ -119,20 +119,31 @@
     </p>
     <!-- A newer version is published (ui/update.ts): one quiet line, never over the map, never the
          keyboard's. What's new asks the engine to open the release's page; Later hides it for that version. -->
-    <!-- data-form: the widest form that fits in the room left ("full", "short", "icon"; updatelogic.ts
+    <!-- data-form: the widest form that fits in the room left ("full", "short", "icon", "bare"; updatelogic.ts
          lineForm). In "short" the words give way and What's new says the version itself ("0.2.1 is out");
          in "icon" the buttons show only an arrow and a cross, their words kept for screen readers. -->
-    <div id="update-line" data-form="full" hidden>
+    <!-- The one-button update: Update (in an installed copy), then the line is the progress ("Downloading
+         0.2.1 · 6.10 MB of 15.4 MB", a bar) until the app closes and opens again on the new version; a note
+         after it (done, or not done) closes with the cross. data-kind: updatelogic.ts UpdateLine.kind.
+         #update-brief: the short words ("Downloading 0.2.1", "0.2.1 did not start"), kept in "icon" too;
+         only "bare" (nothing else fits) shows the arrow and the cross alone. -->
+    <div id="update-line" data-form="full" data-kind="offer" hidden>
       <svg class="icon update-sign" aria-hidden="true"><use href="#i-update"/></svg>
       <span id="update-words"></span>
+      <span id="update-brief"></span>
+      <span id="update-bar" hidden><span id="update-bar-fill"></span></span>
       <button type="button" id="update-whatsnew" class="update-button"
               data-tip="Opens the new version's page on GitHub in your browser"><svg
               class="icon update-tiny" aria-hidden="true"><use href="#i-update"/></svg><span
               class="update-long">What's new</span><span class="update-short"></span></button>
+      <button type="button" id="update-install" class="update-button update-main" hidden
+              data-tip="Downloads the new version and restarts the app on it">Update</button>
       <button type="button" id="update-later" class="update-button"
               data-tip="Hide this until a newer version appears"><svg
               class="icon update-tiny" aria-hidden="true"><use href="#i-close"/></svg><span
               class="update-long">Later</span></button>
+      <button type="button" id="update-close" class="update-button" hidden aria-label="Close this note"
+              data-tip="Close this note"><svg class="icon update-x" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <!-- The weather of the area in view; ui/weather.ts fills it in. -->
     <div class="readout" id="weather" data-layer="weather">
@@ -899,6 +910,8 @@
                 data-tip="Opens the new version's page on GitHub in your browser">
           <svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span>What's new</span>
         </button>
+        <button type="button" id="settings-update-install" class="settings-button" hidden
+                data-tip="Downloads the new version and restarts the app on it">Update</button>
       </div>
       <p id="settings-update-result" class="settings-note" role="status"></p>
     </div>

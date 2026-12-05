@@ -165,13 +165,18 @@ place lists** on the same tab (about 38 MB).
 
 **Updates.** Once a day the app asks GitHub whether there is a newer
 version. If there is, a quiet line at the top says so ("Version 0.2.1 is
-available · What's new · Later"); **What's new** opens that version's page
-in your browser, **Later** hides the line until an even newer one comes out.
-To update for now, download the zip again with the link above and run
-Install: it replaces the program and keeps your maps, settings and keys. (A
-one-press **Update** button comes in a later version.) GitHub sees only
-your internet address and the app's version. You can switch the check off,
-or ask at once, in **Settings, About**.
+available · What's new · Update · Later"). Press **Update** once: the app
+downloads the new version from GitHub, checks it, closes, and opens again
+on the new version a few seconds later. Your maps, settings and keys stay.
+If the new version does not start, the app goes back to the one you had and
+says so, and nothing of yours is changed. Have only one Planitir - MAATS
+window open when you update; if something is in the way, the line says what
+to close. **What's new** opens that
+version's page in your browser; **Later** hides the line until an even
+newer one comes out. GitHub sees only your internet address and the app's
+version. You can switch the check off, ask at once, or press Update in
+**Settings, About**. (Downloading the zip again and running Install works
+too, and keeps your maps, settings and keys.)
 
 **Uninstall** in Windows **Settings, Apps, Installed apps, Planitir -
 MAATS, Uninstall**. Your maps, settings and keys (in `%LOCALAPPDATA%\MAATS`)
@@ -380,8 +385,9 @@ lists** or a map's **Download**. It has seven tabs:
   and **Updates**: the **Check for updates** switch (on at first: once a
   day the app asks GitHub whether there is a newer version, and GitHub sees
   your internet address and the app's version, nothing else), **Check now**
-  (at most once a minute; it asks even when the switch is off) and what the
-  last check found.
+  (at most once a minute; it asks even when the switch is off), what the
+  last check found, and **Update** when a newer version is on offer (in a
+  copy installed from the zip).
 
 A switch takes effect at once and says "Saved" beside it for two seconds;
 if the engine refuses a change, its reason shows in red instead. The data

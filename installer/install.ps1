@@ -9,7 +9,9 @@ keys, place lists) is never part of the program and is never touched.
 
 Every place it writes can be passed in, so that tests run it against a scratch
 folder and a throwaway registry key. The -*Answer parameters stand for what
-the user would type; -Quiet never waits for a key.
+the user would type; -Quiet never waits for a key. The copy and the swap are
+done by app\engine\updater.py (the same code as the Update button), run by
+this folder's own Python (-Python: the tests give another).
 
 The text is plain ASCII on purpose: Windows PowerShell 5.1 reads a script
 without a byte-order mark in the PC's own code page.
@@ -24,6 +26,7 @@ param(
         'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
         'HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
         'HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'),
+    [string]$Python = (Join-Path $PSScriptRoot 'runtime\python.exe'),
     [string]$DesktopAnswer,
     [string]$StartAnswer,
     [string]$OlderAnswer,
@@ -91,15 +94,6 @@ function Get-AppProcesses([string]$Folder) {
     return @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
         try { $_.Path -and $_.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) } catch { $false }
     })
-}
-
-function Move-Folder([string]$From, [string]$ToName) {
-    # Renames a folder, trying for a few seconds: a window or helper that is
-    # just closing can hold it a moment. False when it stays in use.
-    for ($try = 1; ; $try++) {
-        try { Rename-Item -LiteralPath $From -NewName $ToName; return $true }
-        catch { if ($try -ge 5) { return $false }; Start-Sleep -Seconds 1 }
-    }
 }
 
 function Test-OtherLink([string]$Path, [string]$Program) {
@@ -180,33 +174,29 @@ if ($null -ne $OldVersion) {
     }
 }
 
-# 4. Copy beside the old folder first, then swap, so a failed copy changes nothing.
-$New = "$Target.new"
-$Old = "$Target.old"
+# 4. The copy and the swap are done by the swap code the Update button uses
+#    (app\engine\updater.py), run by this folder's own Python: the copy goes beside
+#    the old folder first (.new), then the folders are renamed, so a failed copy or a
+#    folder in use changes nothing. Leftover .new, .old, .removing and .failed folders
+#    are removed first.
+$Updater = Join-Path $Source 'app\engine\updater.py'
+if (-not (Test-Path -LiteralPath $Updater -PathType Leaf) -or -not (Test-Path -LiteralPath $Python -PathType Leaf)) {
+    Stop-Install 'This folder is not a whole copy of the zip. Extract the zip again, then run Install again.' 1
+}
 Write-Host -NoNewline "  Copying the program to $Target ... "
-foreach ($leftover in @($New, $Old, "$Target.removing")) {
-    if (-not (Test-Path -LiteralPath $leftover)) { continue }
-    try { Remove-Item -LiteralPath $leftover -Recurse -Force }
-    catch { Stop-Install "stopped.`nSomething is still using $leftover (a window open in it?). Close it, then run Install again. Nothing was changed." 1 }
-}
-$parent = Split-Path -Parent $Target
-if (-not (Test-Path -LiteralPath $parent)) { [void](New-Item -ItemType Directory -Path $parent) }
+# The updater writes UTF-8 (a folder name may hold any letter); read it as such.
+$consoleEncoding = [Console]::OutputEncoding
+try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { }
 try {
-    Copy-Item -LiteralPath $Source -Destination $New -Recurse -Force
-} catch {
-    if (Test-Path -LiteralPath $New) { Remove-Item -LiteralPath $New -Recurse -Force -ErrorAction SilentlyContinue }
-    Stop-Install "could not copy: $($_.Exception.Message). Nothing was changed." 1
+    $said = (& $Python -I $Updater install --from $Source --to $Target --data $DataFolder | Out-String).Trim()
+    $copied = $LASTEXITCODE -eq 0
+} finally {
+    try { [Console]::OutputEncoding = $consoleEncoding } catch { }
 }
-if ($null -ne $OldVersion -and -not (Move-Folder $Target (Split-Path -Leaf $Old))) {
-    Remove-Item -LiteralPath $New -Recurse -Force -ErrorAction SilentlyContinue
-    Stop-Install "stopped.`nSomething is still using $Target (a window open in it?). Close it, then run Install again. Nothing was changed." 1
+if (-not $copied) {
+    if (-not $said) { $said = 'The copy did not finish. Nothing was changed.' }
+    Stop-Install "stopped.`n$said" 1
 }
-if (-not (Move-Folder $New (Split-Path -Leaf $Target))) {
-    if ($null -ne $OldVersion) { [void](Move-Folder $Old (Split-Path -Leaf $Target)) }
-    Remove-Item -LiteralPath $New -Recurse -Force -ErrorAction SilentlyContinue
-    Stop-Install "stopped.`nThe new copy could not be put in place. Run Install again. Nothing was changed." 1
-}
-if (Test-Path -LiteralPath $Old) { Remove-Item -LiteralPath $Old -Recurse -Force -ErrorAction SilentlyContinue }
 Say 'done.'
 
 # 5. The copied files lose the "from the internet" mark, so Windows does not ask again.

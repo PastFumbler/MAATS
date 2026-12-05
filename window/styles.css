@@ -208,22 +208,42 @@ kbd {
   color: var(--dim); cursor: pointer; white-space: nowrap;
 }
 .update-button:hover { background: var(--panel-hover); border-color: var(--accent); color: var(--text); }
+.update-button[hidden] { display: none; }
+/* Update: the one button that does something, so it stands out a little (in every form, with its word). */
+#update-install { border-color: var(--accent); color: var(--text); }
+#update-close { padding: 0.15rem 0.25rem; }
+#update-line .update-x { width: 0.9rem; height: 0.9rem; color: var(--dim); }
+/* While the update runs: a small bar beside the words (in every form). */
+#update-bar {
+  display: block; flex: none; width: 4.5rem; height: 0.4rem; overflow: hidden;
+  border: 1px solid var(--line-lit); border-radius: 2px;
+}
+#update-bar[hidden] { display: none; }
+#update-bar-fill { display: block; width: 0; height: 100%; background: var(--accent); transition: width 0.6s linear; }
+#update-words, #update-brief { font-variant-numeric: tabular-nums; }
+#update-brief { display: none; white-space: nowrap; }
 .update-short, #update-line .update-tiny { display: none; }
 /* "0.2.1 is out · Later": the arrow and the words go, and What's new says the version itself. */
 #update-line[data-form="short"] .update-sign, #update-line[data-form="short"] #update-words,
 #update-line[data-form="short"] #update-whatsnew .update-long { display: none; }
 #update-line[data-form="short"] .update-short { display: inline; }
-/* Only an arrow (What's new) and a cross (Later); their words stay for screen readers and in the tooltips. */
-#update-line[data-form="icon"] { gap: 0.3rem; }
-#update-line[data-form="icon"] .update-sign, #update-line[data-form="icon"] #update-words { display: none; }
-#update-line[data-form="icon"] .update-button { padding: 0.15rem 0.25rem; }
-#update-line[data-form="icon"] .update-tiny { display: block; }
-#update-line[data-form="icon"] #update-later .update-tiny { color: var(--dim); }
+#update-line[data-form="short"] #update-brief:not(:empty) { display: inline; }
+/* Only an arrow (What's new) and a cross (Later); their words stay for screen readers and in the tooltips.
+   A note or the update running keeps its short words here ("0.2.1 did not start ×"), in place of the
+   arrow; only "bare", when nothing else fits, drops them too. */
+#update-line:is([data-form="icon"], [data-form="bare"]) { gap: 0.3rem; }
+#update-line:is([data-form="icon"], [data-form="bare"]) :is(.update-sign, #update-words) { display: none; }
+#update-line:is([data-form="icon"], [data-form="bare"]) .update-button { padding: 0.15rem 0.25rem; }
+#update-line:is([data-form="icon"], [data-form="bare"]) .update-tiny { display: block; }
+#update-line:is([data-form="icon"], [data-form="bare"]) #update-later .update-tiny { color: var(--dim); }
+#update-line[data-form="icon"] #update-brief:not(:empty) { display: inline; }
+#update-line[data-form="icon"] #update-bar { width: 2.5rem; }
+#update-line[data-form="icon"]:has(#update-brief:not(:empty)) #update-whatsnew { display: none; }
 /* Only when not even the arrow and the cross fit otherwise (ui/update.ts): the weather's words
    ("Overcast", also in its tooltip) shorten for them, and nothing else does. */
 #strip-top.is-update-tight #weather { min-width: 0; flex-shrink: 1000; }
 #strip-top.is-update-tight #weather > :not(#weather-text) { flex-shrink: 0; }
-#update-line[data-form="icon"] .update-long, #update-said {
+#update-line:is([data-form="icon"], [data-form="bare"]) .update-long, #update-said {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 

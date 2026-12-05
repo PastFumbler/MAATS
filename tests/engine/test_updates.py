@@ -144,7 +144,7 @@ async def test_a_newer_release_is_available_and_the_question_names_only_the_app(
     assert "cookie" not in headers and "authorization" not in headers and "if-none-match" not in headers
     # Kept for the next start: when, the ETag, the release; nothing else.
     kept = json.loads((home / "update-check.json").read_text(encoding="utf-8"))
-    assert set(kept) == {"checked_at", "next_at", "result", "etag", "latest", "dismissed"}
+    assert set(kept) == {"checked_at", "next_at", "result", "etag", "latest", "dismissed", "failed"}
     assert kept["etag"] == ETAG and kept["result"] == "available" and kept["latest"]["version"] == "0.3.0"
     assert check.release_page() == f"{PROJECT_URL}/releases/tag/v0.3.0"
 

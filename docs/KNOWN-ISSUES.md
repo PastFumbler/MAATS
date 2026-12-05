@@ -3886,11 +3886,11 @@ boxes. What was and was not tried:
   "Download and install" section says "Coming with the first release": its
   link answers "not found" until the first release exists, so that section
   should go public together with (or after) the first release.
-- **Not built yet**: the one-button update (round 3). Asking GitHub about a
-  newer version, the line saying one is available and the GitHub workflows
-  came in round 2 (below). Until round 3, a new version means downloading
-  the new zip and running Install again (it replaces the program and keeps
-  maps, settings and keys; tested).
+- **Built later**: asking GitHub about a newer version, the line saying one
+  is available and the GitHub workflows came in round 2, the one-button
+  update in round 3 (both below). Downloading the new zip and running
+  Install again still works too (it replaces the program and keeps maps,
+  settings and keys; tested).
 - **Python 3.14 was tried first, and chosen.** The whole engine test suite
   (1,927 tests) passed on python.org's own Python 3.14.10 (the very
   "embeddable" package the zip carries, with the same packages), run from a
@@ -3967,9 +3967,9 @@ boxes. What was and was not tried:
   menu entry (same program); if a pin ever starts Python without the app,
   pin the Start menu entry instead.
 - **The installer copies, then swaps the folder** (copy beside, rename the
-  old one away, rename the new one in, remove the old one). It is not yet
-  the tested swap code planned for the one-button update, which will take
-  over. Its "the app is open" check looks for any program running from the
+  old one away, rename the new one in, remove the old one). Since round 3
+  this is done by the one-button update's own swap code (`updater.py
+  install`, run by the zip's own Python). Its "the app is open" check looks for any program running from the
   folder; it never closes anything by force. Anything else holding the
   folder (a window open in it, an antivirus scan) is waited for 5 seconds,
   then Install or Uninstall stops with "Something is still using ...
@@ -4014,11 +4014,8 @@ workflow run.
   GitHub sees the internet address and `MAATS/<version>
   (https://github.com/PastFumbler/MAATS)`. "Starting" says so as its third
   amendment, and About says so beside the switch.
-- **No Update button yet** (decided: hidden, rather than shown greyed out
-  with "coming in the next step", which would only puzzle a user if this
-  version were ever published). Until the one-button update (round 3), the
-  line offers What's new (the release's page on GitHub) and Later. An
-  installed copy's About says to download the zip again and run Install.
+- **No Update button in round 2** (decided then: hidden, rather than shown
+  greyed out). Round 3 (below) added it, in installed copies only.
 - **Tried against a stand-in GitHub on this PC only** (aiohttp, 127.0.0.1):
   newer, same, older, odd tags, a release without the zip or with it
   elsewhere, 304 with the ETag, 404, 403 and 429 with their waiting times,
@@ -4093,6 +4090,118 @@ workflow run.
 - **The page's icon** (`/favicon.ico`) is the one route answered without the
   sign-in cookie: it is only the icon. Not visible in the app window itself
   (WebView2 shows no tab); it shows when the page is opened in a browser.
+
+## Installing, round 3: the one-button update (4 December 2026)
+
+Built to docs/ARCHITECTURE.md, "Installing", "The one-button update".
+Nothing is published: no tag, no release, nothing pushed, no workflow run.
+
+- **Tried end to end in a scratch folder, not with GitHub.** Two zips built
+  by `make_release.py` from this working copy (0.2.0, and a 0.2.1 made only
+  for the test), served by a stand-in GitHub on 127.0.0.1, the installed
+  0.2.0 started through a small harness that points its two GitHub
+  addresses at the stand-in (the shipped app has no such switch). The good
+  update and the roll back both worked (ARCHITECTURE has the details). Not
+  tried: GitHub's real download host and its redirect to
+  `release-assets.githubusercontent.com` (only a redirect on the stand-in),
+  GitHub's real `digest` field (the stand-in's), and a download over a slow
+  or failing connection (tested with stand-ins: cut, too big, wrong host).
+  The first real update is 0.2.0 to 0.2.1 once both are published (the
+  owner's step 9).
+- **The first release's update code stays for ever.** The swap that runs is
+  the NEW version's `updater.py` (copied to `%TEMP%`), but the download and
+  its checks are the OLD version's engine. A mistake there in 0.2.0 can only
+  be mended by downloading the zip by hand: hence the end-to-end test before
+  the first tag.
+- **The checksums prove the download is the file GitHub published, not that
+  the release is good.** Anyone who takes over the GitHub account could
+  publish an "update" that every installed copy offers. The owner's
+  protections (two-step sign-in, release immutability, a tag rule) matter
+  for that; signing the checksums with a key kept off GitHub is the later
+  answer if other people start using the app.
+- **The new version is judged healthy when its page connects to its engine**
+  within 90 s. A version that opens its window but breaks later is not
+  rolled back (the old copy is kept only until the next start). A PC so slow
+  that the first start takes over 90 s would be rolled back: the first start
+  after an update also compiles Python's files (about 10 s here).
+- **After a roll back, that version is never offered as Update again** (only
+  What's new and the zip by hand), until a newer one comes out. A failure that
+  was not the new version's fault (a file in use, the app not closing in
+  time) does not count: Update can be pressed again.
+- **A busy program folder** (an Explorer window open in it, an antivirus scan,
+  a second Planitir - MAATS window) is tried again for 30 s, then the update
+  is put off and the old version started again with a note that names what
+  to close. Tested with a program sitting in the folder.
+- **The program folder is missing for a moment only.** The new copy is first
+  moved aside as `.ready` (a file held in it, say by a virus scan of the new
+  exe, is waited for while the program is still in place); then the two
+  renames follow each other at once, the second given 2 s at most, else the
+  old folder goes straight back. Measured (with the retry time shortened for
+  the test): a file held in the new copy all through it left the program
+  folder in place the whole time; freed
+  after 1.5 s, the swap went through with the folder missing well under
+  half a second.
+- **What a cut-off update leaves** (the PC switched off mid-swap) is cleared by
+  the next Install, the next update or Uninstall; the app itself removes
+  `.old`, `.failed`, the download and the updater's copy named in
+  `result.json` at the next start, and, with no `result.json` (the swap was
+  cut off before it wrote one), a `.new` or `.ready` over an hour old and an
+  updater's copy in `%TEMP%` over a day old. If the PC went off in the
+  moment between the two renames, there is no `Planitir-MAATS` folder and
+  the Start menu entry does nothing: running Install from a downloaded zip
+  puts the program back (and clears the leftovers). Not tried by switching
+  a PC off. If the swap is cut off while it waits for the new version to
+  start, and that version then cannot start, nothing rolls it back: the
+  Start menu entry fails until Install is run from a zip (the old copy waits
+  as `.old` until then).
+- **The app does not close by itself for the update** (a window that does not
+  close): after 10 s the line asks "Close it to finish the update"; closed
+  within the minute the swap waits, the update goes on. After that the swap
+  gives up, nothing is changed, the line says so and Update may be pressed
+  again. Once the window has closed, the app's process ends at once (a
+  worker still finishing does not keep the swap waiting). Tested with a
+  stand-in app that never ends and an engine whose "close" does nothing; not
+  with a real window that refuses to close.
+- **One update at a time, whichever window**: two windows open (the app
+  started twice) and Update pressed in both, the second is told "another
+  Planitir - MAATS window is already updating. Close this one." and never
+  touches the first one's folders. The first one's swap then finds the
+  second window still running from the program folder: busy, and the note
+  says to close the other window. The lock is a file in
+  `Planitir-MAATS.update` (Windows lets go of it when the app ends, even
+  after a crash).
+- **The swap's log** (`%LOCALAPPDATA%\MAATS\logs\update.log`, folder names and
+  steps only) is the one thing the update writes in the data folder.
+  Install writes a line there too.
+- **The reasons an update stops are said in plain words** ("there is not
+  enough free disk space", "the download is not the file that was published
+  (it may have been damaged on the way)", "the download does not look like
+  a release of Planitir - MAATS"); the technical detail (which file, which
+  error, GitHub's answer) goes to `maats.log` only. A full disk while
+  downloading or unpacking is tried with a made-up full disk, not a real
+  one.
+- **The update stops a map or place-list download** (after asking: "Update
+  now / Not now"); the download is not resumed by itself afterwards.
+- **No Cancel while the update downloads** (about 16 MB). Closing the app
+  stops it and removes what was downloaded.
+- **Install's messages are read as UTF-8** from the swap code; a folder name
+  with letters outside the PC's code page is shown as it is. Not tried with
+  such a name.
+- **With `--source fake` an Update button shows only when the window tests
+  make the engine play an installed copy** (`POST /api/test/update`, a
+  route that exists only with the fake source); its job is made up.
+- **The note after an update** ("Updated to 0.2.1", "The update to 0.2.1 did
+  not start; …") shows for the run that follows the update; closed with the
+  cross it stays closed for that window, also after a reload (kept in the
+  window's session storage, gone when the app closes). A second window
+  opened on the same engine (only the tests do that) shows it again.
+- **In a narrow window the notes keep short words**: "0.2.1 did not start",
+  "0.2.1: program in use", "Updated to 0.2.1", "Downloading 0.2.1" with its
+  bar, in place of the arrow; the whole sentence is in the tooltip and in
+  Settings > About. Measured at 1000 px with no layers on (every note
+  showed its words) and at 1366 px. With Ships, Planes and Weather all on
+  at 1000 px the strip has no room left at all, and the line waits (About
+  still says it), as the offer already did.
 
 ## Behaviour
 

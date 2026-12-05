@@ -8,13 +8,16 @@ An installed copy starts it as runtime\\Planitir-MAATS.exe app\\run.py: a rename
 pythonw.exe, with no console. Its log lines then go to a file in the data
 folder, and what the user must know goes into a message box.
 
-See docs/ARCHITECTURE.md, "Starting" and "Installing".
+The swap of the one-button update (engine/updater.py) starts it with
+--after-update <ok-file> (the new version) or --update-failed <version> (the
+old one again); see docs/ARCHITECTURE.md, "Starting" and "Installing".
 """
 
 import argparse
 import asyncio
 import logging
 import logging.handlers
+import os
 import secrets
 import socket
 import sys
@@ -62,6 +65,11 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=0, help="seed of the fake fleet")
     parser.add_argument("--debug-port", type=int,
                         help="WebView2 remote debugging port; tests only, never in normal use")
+    # Given only by the swap of the one-button update (engine/updater.py), never by a person.
+    parser.add_argument("--after-update", metavar="OK_FILE",
+                        help="started by an update: write this file once the page has connected")
+    parser.add_argument("--update-failed", metavar="VERSION",
+                        help="started again after the update to VERSION did not happen")
     return parser.parse_args()
 
 
@@ -137,6 +145,24 @@ class EngineThread(threading.Thread):
         self.join(timeout=5)
 
 
+async def engine_alone(maats: Engine, sock: socket.socket) -> None:
+    """--no-window: the engine until Ctrl+C, or until an update closes the app."""
+    stop = asyncio.Event()
+    maats.quit = stop.set
+    await serve(maats, sock, stop=stop)
+
+
+def ended(maats: Engine, code: int) -> int:
+    """The app has closed. When it closed for the one-button update, the
+    process ends now: the swap waits for it to end, and a thread still
+    finishing (a worker of the engine) must not keep it waiting."""
+    if maats.updates.jobs.closing:
+        logging.info("%s closed for the update", APP_NAME)
+        logging.shutdown()
+        os._exit(code)
+    return code
+
+
 def main() -> int:
     args = parse_arguments()
     console = has_console()
@@ -171,15 +197,26 @@ def main() -> int:
     maats = Engine(token=token, source=args.source, seed=args.seed)
     # A second net: whatever writes a log line, the user's keys are blanked out of it.
     guard_logs(maats.keys)
+    # The one-button update (docs/ARCHITECTURE.md, "The one-button update"): the run the
+    # swap started, the old version started again, or an ordinary start that tidies up.
+    if args.after_update:
+        maats.updates.started_after_update(Path(args.after_update))
+    elif args.update_failed:
+        maats.updates.started_after_failure(args.update_failed)
+    else:
+        maats.updates.notes_from_last_swap()
+        maats.updates.tidy_soon()
 
     if args.no_window:
         print(f"Planitir - MAATS engine running. Open {url}", flush=True)
         try:
-            asyncio.run(serve(maats, sock))
+            asyncio.run(engine_alone(maats, sock))
         except KeyboardInterrupt:
             pass
-        return 0
+        return ended(maats, 0)
 
+    # The update closes the window, which ends the app (as the user closing it does).
+    maats.quit = engine.shell.close_window
     thread = EngineThread(maats, sock)
     thread.start()
     if not thread.ready.wait(timeout=10):
@@ -194,7 +231,7 @@ def main() -> int:
         return 1
     thread.shut_down()
     logging.info("%s closed", APP_NAME)
-    return 0
+    return ended(maats, 0)
 
 
 def start() -> int:

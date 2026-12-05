@@ -35,6 +35,15 @@ def open_window(url: str, debug_port: int | None = None) -> None:
     webview.start(gui="edgechromium", private_mode=True, icon=str(icon) if icon else None)
 
 
+def close_window() -> None:
+    """Closes the window from any thread (the one-button update does, once the
+    swap is under way); open_window then returns and the app ends."""
+    import webview
+
+    for window in list(webview.windows):
+        window.destroy()
+
+
 def message_box(text: str, ask: bool = False) -> bool:
     """A plain Windows message box over everything, for when there is no other
     way to tell the user (no window yet, no console). With `ask` it has OK and

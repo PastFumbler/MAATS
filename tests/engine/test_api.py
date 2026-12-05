@@ -65,7 +65,8 @@ async def test_state_shape_with_no_source(start):
         # Never asked with --source none ("Knowing about updates").
         "update": {"current": __version__, "installed": False, "folder": None, "on": True, "check": "never",
                    "checked_at": None, "next_at": None, "latest": None, "dismissed": None,
-                   "failed": None, "job": None, "after_update": None},
+                   "can_update": False, "failed": None, "job": None, "after_update": None,
+                   "not_updated": None},
     }
 
 

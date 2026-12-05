@@ -4,10 +4,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { UpdateState } from "./protocol";
+import type { UpdateJob, UpdateState } from "./protocol";
 import {
-  aboutResult, CHECK_ABOUT_WORDS, cleanUpdate, copyWords, DEVELOPER_WORDS, isNewer, LINE_FORMS, lineForm, offered,
-  showsWhatsNew, updateLine, versionParts, whenWords,
+  aboutResult, CHECK_ABOUT_WORDS, cleanUpdate, cleanUpdateJob, copyWords, DEVELOPER_WORDS, isNewer, jobBrief, jobShare,
+  jobWords, leftWords, LINE_FORMS, lineForm, notUpdatedBrief, notUpdatedWords, offered, showsInstall, showsWhatsNew, updateLine,
+  versionParts, whenWords,
 } from "./updatelogic";
 import type { LineForm } from "./updatelogic";
 
@@ -19,9 +20,18 @@ function update(over: Partial<UpdateState> = {}): UpdateState {
   return {
     current: "0.2.0", installed: true, folder: "%LOCALAPPDATA%\\Programs\\Planitir-MAATS", on: true,
     check: "available", checked_at: at(4, 16, 40), next_at: at(5, 16, 40),
-    latest: { version: "0.2.1", size: 16_200_000 }, dismissed: null, ...over,
+    latest: { version: "0.2.1", size: 16_200_000 }, dismissed: null,
+    can_update: true, failed: null, job: null, after_update: null, not_updated: null, ...over,
   };
 }
+
+function job(over: Partial<UpdateJob> = {}): UpdateJob {
+  return { version: "0.2.1", state: "running", step: "Downloading", done: 6_400_000, total: 16_200_000, speed: 500_000,
+    left_s: 19, line: "", ...over };
+}
+
+/** The line's parts every kind has, for comparing only what matters. */
+const NO_BUTTONS = { brief: "", whatsNew: null, whatsNewShort: "", install: null, later: null, close: false, share: null };
 
 test("versions are compared as numbers, and only a strictly newer one counts", () => {
   assert.deepEqual(versionParts("0.10.3"), [0, 10, 3]);
@@ -36,8 +46,18 @@ test("versions are compared as numbers, and only a strictly newer one counts", (
 });
 
 test("the engine's answer is checked before it is used", () => {
-  const good = { ...update(), failed: null, job: null, after_update: null };
+  const good = { ...update() };
   assert.deepEqual(cleanUpdate(good), update());
+  assert.deepEqual(cleanUpdate({ ...good, job: job(), not_updated: { version: "0.2.1", why: "busy" } })?.job, job());
+  assert.equal(cleanUpdate({ ...good, job: { ...job(), step: "Hacking" } })?.job, null);
+  assert.equal(cleanUpdate({ ...good, job: job({ done: -1 }) })?.job, null);
+  assert.equal(cleanUpdateJob(job({ line: "a\n  b" }))?.line, "a b");
+  assert.equal(cleanUpdate({ ...good, not_updated: { version: "0.2.1", why: "because" } })?.not_updated, null);
+  assert.equal(cleanUpdate({ ...good, after_update: "<i>0.2.1</i>" })?.after_update, null);
+  // Update only for an installed copy with a version on offer, whatever it is sent.
+  assert.equal(cleanUpdate({ ...good, installed: false })?.can_update, false);
+  assert.equal(cleanUpdate({ ...good, latest: null })?.can_update, false);
+  assert.equal(cleanUpdate({ ...good, can_update: "yes" })?.can_update, false);
   assert.equal(cleanUpdate(null), null);
   assert.equal(cleanUpdate({ ...good, current: "v0.2.0" }), null);
   assert.equal(cleanUpdate({ ...good, check: "hacked" }), null);
@@ -54,8 +74,9 @@ test("the engine's answer is checked before it is used", () => {
 
 test("the line shows a newer version until Later is said to it, and again for a newer one", () => {
   assert.deepEqual(updateLine(update()), {
-    words: "Version 0.2.1 is available", version: "0.2.1", short: "0.2.1 is out",
-    tip: "You have 0.2.0. Download the new zip from the project's page and run Install: your maps, settings and keys stay.",
+    ...NO_BUTTONS, kind: "offer", words: "Version 0.2.1 is available", version: "0.2.1", key: "offer:0.2.1",
+    whatsNew: "What's new", whatsNewShort: "0.2.1 is out", install: "Update", later: "Later",
+    tip: "You have 0.2.0. Update downloads 0.2.1 and restarts the app on it: your maps, settings and keys stay.",
   });
   assert.equal(updateLine(update({ dismissed: "0.2.1" })), null, "Later hides it");
   assert.equal(updateLine(update({ dismissed: "0.3.0" })), null, "Later to a newer one hides an older one too");
@@ -76,9 +97,11 @@ test("the line shows a newer version until Later is said to it, and again for a 
 });
 
 test("a developer copy is told the version is on GitHub, with no way to replace itself", () => {
-  const line = updateLine(update({ installed: false, folder: null }));
+  const line = updateLine(update({ installed: false, folder: null, can_update: false }));
   assert.equal(line?.words, "Version 0.2.1 is on GitHub");
+  assert.equal(line?.install, null, "no Update button");
   assert.match(line?.tip ?? "", /git pull and a rebuild/);
+  assert.ok(!showsInstall(update({ installed: false, can_update: false })));
   assert.equal(copyWords(update({ installed: false, folder: null })), DEVELOPER_WORDS);
   // The way to update it is said once, in the line above (DEVELOPER_WORDS), not again here.
   assert.equal(aboutResult(update({ installed: false }), NOW), "Version 0.2.1 is on GitHub.");
@@ -86,8 +109,8 @@ test("a developer copy is told the version is on GitHub, with no way to replace 
 
 test("About says where the program is and what the last check found, on this PC's clock", () => {
   assert.equal(copyWords(update()), "Installed in %LOCALAPPDATA%\\Programs\\Planitir-MAATS");
-  assert.equal(aboutResult(update(), NOW), "Version 0.2.1 is available (15.4 MB). Download it from the project's page "
-    + "and run Install: your maps, settings and keys stay.");
+  assert.equal(aboutResult(update(), NOW), "Version 0.2.1 is available (15.4 MB). Update downloads it and restarts "
+    + "the app on it: your maps, settings and keys stay.");
   assert.equal(aboutResult(update({ check: "newest", latest: null }), NOW),
     "You have the newest version (checked today at 16:40).");
   assert.equal(aboutResult(update({ check: "none", latest: null, checked_at: at(3, 9, 5) }), NOW),
@@ -100,7 +123,7 @@ test("About says where the program is and what the last check found, on this PC'
     "Could not reach GitHub; try again later.");
   // A version found before stays said when the next question fails.
   assert.equal(aboutResult(update({ check: "offline", next_at: at(5, 0, 40) }), NOW), "Version 0.2.1 is available "
-    + "(15.4 MB). Download it from the project's page and run Install: your maps, settings and keys stay. "
+    + "(15.4 MB). Update downloads it and restarts the app on it: your maps, settings and keys stay. "
     + "Could not reach GitHub; next try tomorrow at 00:40.");
   assert.equal(aboutResult(update({ check: "wait", next_at: at(4, 19, 5), installed: false }), NOW),
     "Version 0.2.1 is on GitHub. GitHub asks us to wait; next try today at 19:05.");
@@ -121,8 +144,111 @@ test("What's new is offered only with a newer version, and the sentence says wha
   assert.match(CHECK_ABOUT_WORDS, /^Once a day the app asks GitHub whether there is a newer version\. GitHub sees your internet address and the app's version, nothing else\.$/);
 });
 
+test("while the update runs, the line is its progress, with a bar and no buttons", () => {
+  const running = update({ job: job(), can_update: false });
+  const line = updateLine(running);
+  assert.deepEqual(line, {
+    ...NO_BUTTONS, kind: "job", words: "Downloading 0.2.1 · 6.10 MB of 15.4 MB · about 20 s left",
+    brief: "Downloading 0.2.1", version: "0.2.1", key: "job:0.2.1", share: 6_400_000 / 16_200_000,
+    tip: "Downloading 0.2.1 · 6.10 MB of 15.4 MB · about 20 s left. The app closes and opens again on 0.2.1; "
+      + "your maps, settings and keys stay.",
+  });
+  assert.equal(jobWords(job({ step: "Checking the disk" })), "Getting ready to download 0.2.1");
+  assert.equal(jobWords(job({ step: "Checking the download" })), "Checking the download of 0.2.1");
+  assert.equal(jobWords(job({ step: "Unpacking" })), "Unpacking 0.2.1");
+  assert.equal(jobWords(job({ step: "Restarting" })), "Restarting on 0.2.1…");
+  assert.equal(jobWords(job({ left_s: null })), "Downloading 0.2.1 · 6.10 MB of 15.4 MB");
+  // The short words always say what happens, and to which version.
+  assert.equal(jobBrief(job({ step: "Checking the disk" })), "Getting 0.2.1 ready");
+  assert.equal(jobBrief(job({ step: "Checking the download" })), "Checking 0.2.1");
+  assert.equal(jobBrief(job({ step: "Unpacking" })), "Unpacking 0.2.1");
+  assert.equal(jobBrief(job({ step: "Restarting", line: "Restarting on 0.2.1…" })), "Restarting on 0.2.1…");
+  assert.equal(updateLine(update({ job: job({ step: "Restarting", line: "Restarting on 0.2.1…" }) }))?.tip,
+    "Restarting on 0.2.1… The app closes and opens again on 0.2.1; your maps, settings and keys stay.");
+  // The app did not close by itself: the engine asks the user to close it.
+  const stuck = job({ step: "Restarting", line: "Planitir - MAATS did not close by itself. Close it to finish the update to 0.2.1." });
+  assert.equal(jobWords(stuck), "Planitir - MAATS did not close by itself. Close it to finish the update to 0.2.1.");
+  assert.equal(jobBrief(stuck), "Close the app to finish");
+  assert.equal(updateLine(update({ job: stuck }))?.tip, stuck.line);
+  assert.equal(aboutResult(update({ job: stuck }), NOW), stuck.line);
+  assert.equal(jobShare(job({ step: "Checking the disk" })), 0);
+  assert.equal(jobShare(job({ step: "Unpacking" })), 1);
+  assert.equal(leftWords(2), "about 5 s left");
+  assert.equal(leftWords(95), "about 2 min left");
+  assert.equal(aboutResult(running, NOW), "Downloading 0.2.1 · 6.10 MB of 15.4 MB · about 20 s left.");
+  assert.equal(aboutResult(update({ job: job({ step: "Restarting" }) }), NOW), "Restarting on 0.2.1…");
+  assert.ok(!showsInstall(running));
+});
+
+test("an update that stopped says why, offers to try again, and closes with the cross", () => {
+  const why = "The update stopped: there is not enough free disk space. Nothing was changed.";
+  const stopped = update({ job: job({ state: "failed", line: why }) });
+  const line = updateLine(stopped);
+  assert.equal(line?.kind, "stopped");
+  assert.equal(line?.words, why);
+  assert.equal(line?.brief, "Update to 0.2.1 stopped");
+  assert.equal(line?.install, "Try again");
+  assert.equal(line?.close, true);
+  assert.equal(aboutResult(stopped, NOW), why);
+  // Closed: the version is offered again as before.
+  assert.equal(updateLine(stopped, new Set([line!.key]))?.kind, "offer");
+  // The made-up job of --source fake ends with its own sentence, and nothing to try again.
+  const made = updateLine(update({ job: job({ state: "done", line: "Test data: nothing was installed." }) }));
+  assert.equal(made?.words, "Test data: nothing was installed.");
+  assert.equal(made?.brief, "Nothing installed (test)");
+  assert.equal(made?.install, null);
+});
+
+test("a download running is asked about before Update stops it", () => {
+  const line = updateLine(update(), new Set(), "0.2.1");
+  assert.equal(line?.kind, "ask");
+  assert.equal(line?.words, "A download is running. Updating now stops it; you can start it again afterwards.");
+  assert.equal(line?.install, "Update now");
+  assert.equal(line?.later, "Not now");
+  assert.equal(updateLine(update(), new Set(), "0.2.0")?.kind, "offer", "a question about another version is gone");
+});
+
+test("after an update: the new version says so once; an update that did not happen says why", () => {
+  const updated = update({ current: "0.2.1", after_update: "0.2.1", latest: null, check: "newest" });
+  const line = updateLine(updated);
+  assert.equal(line?.kind, "updated");
+  assert.equal(line?.words, "Updated to 0.2.1");
+  assert.equal(line?.whatsNew, "What's new");
+  assert.equal(updateLine(updated, new Set(["updated:0.2.1"])), null, "closed with the cross");
+  assert.equal(aboutResult(updated, NOW), "Updated to 0.2.1. You have the newest version (checked today at 16:40).");
+
+  const failed = update({ can_update: false, failed: "0.2.1", not_updated: { version: "0.2.1", why: "start" } });
+  const note = updateLine(failed);
+  assert.equal(note?.kind, "not-updated");
+  assert.equal(note?.words, "The update to 0.2.1 did not start; you are still on 0.2.0. Nothing of yours was changed.");
+  assert.equal(note?.whatsNew, "Download it by hand");
+  // The short words keep the reason, and the button's short word says what it gives.
+  assert.equal(note?.brief, "0.2.1 did not start");
+  assert.equal(note?.whatsNewShort, "Get the zip");
+  assert.equal(note?.install, null);
+  const briefs = (["busy", "closed", "refused"] as const).map((why) => updateLine(update({ not_updated: { version: "0.2.1", why } }))?.brief);
+  assert.deepEqual(briefs, ["0.2.1: program in use", "0.2.1: app did not close", "0.2.1 not installed"]);
+  assert.equal(notUpdatedBrief({ version: "0.2.1", why: "start" }), "0.2.1 did not start");
+  // Its tooltip has the whole sentence (the forms with less room show only the short words).
+  assert.match(note?.tip ?? "", /^The update to 0\.2\.1 did not start; .* Its page on GitHub has the zip/);
+  // Closed: the version is still offered, but not as Update (only What's new and the zip by hand).
+  const after = updateLine(failed, new Set([note!.key]));
+  assert.equal(after?.kind, "offer");
+  assert.equal(after?.install, null);
+  assert.match(after?.tip ?? "", /did not start before: download the zip from its page and run Install/);
+  assert.equal(aboutResult(update({ can_update: false, failed: "0.2.1", check: "available" }), NOW),
+    "Version 0.2.1 is available (15.4 MB). Its update did not start before: download it by hand from its page and "
+    + "run Install; your maps, settings and keys stay.");
+  assert.equal(notUpdatedWords(update({ not_updated: { version: "0.2.1", why: "busy" } })), "The update to 0.2.1 could "
+    + "not be put in place: something was still using the program (another Planitir - MAATS window, or a folder "
+    + "window open in it). Close it, then press Update again. You are still on 0.2.0; nothing was changed.");
+  assert.equal(notUpdatedWords(update({ not_updated: { version: "0.2.1", why: "closed" } })), "The update to 0.2.1 was "
+    + "not put in place: the app did not close in time. Nothing was changed. You can try again.");
+  assert.equal(updateLine(update({ not_updated: { version: "0.2.1", why: "busy" } }))?.whatsNew, "What's new");
+});
+
 test("the line takes the widest form that fits, and waits for room when none does", () => {
-  assert.deepEqual([...LINE_FORMS], ["full", "short", "icon"]);
+  assert.deepEqual([...LINE_FORMS], ["full", "short", "icon", "bare"]);
   const tried: string[] = [];
   /** Room for the forms from `widest` down; with the weather's words shortened, for `lenient` too. */
   const room = (widest: LineForm | null, lenient: LineForm | null = null) => (form: LineForm, wordsMayGo: boolean): boolean => {
@@ -137,8 +263,12 @@ test("the line takes the widest form that fits, and waits for room when none doe
   assert.equal(lineForm(room("short", "full")), "short", "the weather's words never give way while a form fits without");
   assert.deepEqual(tried, ["full", "short"]);
   tried.length = 0;
-  // Only the arrow and the cross may shorten the weather's words, and only as the last way.
+  // Only the smallest forms may shorten the weather's words, and only as the last way.
   assert.equal(lineForm(room(null, "full")), "icon");
   assert.deepEqual(tried, ["full", "short", "icon", "icon+"], "every form is tried, widest first");
+  // A note's short words are dropped ("bare": the arrow and the cross alone) only when nothing else fits.
+  tried.length = 0;
+  assert.equal(lineForm(room(null, "bare")), "bare");
+  assert.deepEqual(tried, ["full", "short", "icon", "icon+", "bare+"]);
   assert.equal(lineForm(room(null, null)), null, "no room at all: the line waits");
 });

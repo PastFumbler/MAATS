@@ -147,9 +147,20 @@ foreach ($link in @((Join-Path $StartMenu "$AppName.lnk"), (Join-Path $Desktop "
     elseif (Test-Path -LiteralPath $link) { Say "  Left $link as it is: it opens something else." }
 }
 if (Test-Path -LiteralPath $RegistryKey) { Remove-Item -LiteralPath $RegistryKey -Recurse -Force }
+# What an update left beside the program folder (the download, a copy that did
+# not start...), and the copy of the updater in the temporary folder that its
+# result.json names: only a maats-updater-* folder directly in that folder.
+$helper = $null
+try {
+    $named = (Get-Content -LiteralPath "$Target.update\result.json" -Raw -Encoding UTF8 | ConvertFrom-Json).helper
+    if ($named -and ((Split-Path -Leaf $named) -like 'maats-updater-*') -and
+        ((Get-FullPath (Split-Path -Parent $named)) -eq (Get-FullPath ([IO.Path]::GetTempPath())))) { $helper = $named }
+} catch { $helper = $null }
 $left = @()
-foreach ($folder in @($Aside, "$Target.new", "$Target.old")) {
-    if (-not (Test-Path -LiteralPath $folder)) { continue }
+foreach ($folder in @($Aside, "$Target.new", "$Target.ready", "$Target.old", "$Target.failed", "$Target.update", $helper)) {
+    if (-not $folder -or -not (Test-Path -LiteralPath $folder)) { continue }
+    # Never through a link: only the link itself would be ours.
+    if ((Get-Item -LiteralPath $folder -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
     try { Remove-Item -LiteralPath $folder -Recurse -Force } catch { $left += $folder }
 }
 if ($left.Count -gt 0) {
