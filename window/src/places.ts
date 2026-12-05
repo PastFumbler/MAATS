@@ -31,6 +31,7 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 
 import { bus } from "./bus";
 import type { Underlay } from "./fleet";
+import { FAR_SIDE } from "./globe";
 import { SDF_TEXT, wordsPicture } from "./glyphs";
 import type { WordsPicture } from "./glyphs";
 import { drawableText, needsShaping } from "./glyphlogic";
@@ -164,7 +165,7 @@ export class Places implements Underlay {
       if (line.pixels < WORDS_ON_LINE_FROM_PIXELS * scale) wordsWithName = true;
       const shared = {
         data: line.pieces, getPath: (piece: LonLat[]) => piece, widthUnits: "pixels" as const,
-        capRounded: false, jointRounded: true,
+        capRounded: false, jointRounded: true, extensions: FAR_SIDE,
       };
       layers.push(
         new PathLayer<LonLat[]>({ ...shared, id: "place-line-edge", getWidth: (LINE_WIDTH + 2) * scale, getColor: UNDER_LINE }),
@@ -189,7 +190,7 @@ export class Places implements Underlay {
     const opacity = show.from ? 1 : placeOpacityAt(elapsed, still);
     if (elapsed < PLACE_PING_MS) {
       const ring = {
-        data: on.row, getPosition: (point: LonLat) => point, radiusUnits: "pixels" as const,
+        data: on.row, getPosition: (point: LonLat) => point, radiusUnits: "pixels" as const, billboard: true,
         filled: false, stroked: true, lineWidthUnits: "pixels" as const,
       };
       // One steady ring stands for the six seconds (the only one with reduced
@@ -213,7 +214,7 @@ export class Places implements Underlay {
 
     layers.push(new ScatterplotLayer<LonLat>({
       id: "place-dot", data: on.row, getPosition: (point) => point, opacity,
-      radiusUnits: "pixels", getRadius: DOT_RADIUS * scale, getFillColor: WHITE,
+      radiusUnits: "pixels", billboard: true, getRadius: DOT_RADIUS * scale, getFillColor: WHITE,
       stroked: true, lineWidthUnits: "pixels", getLineWidth: 1.5, getLineColor: EDGE,
     }));
     // Alone, the ship and the middle of the line are out of sight: the line's words go under the place's own.

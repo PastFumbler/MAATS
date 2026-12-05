@@ -7,7 +7,7 @@ map tiles under the map's place names (docs/ARCHITECTURE.md, "Weather maps").
     maps.set_ahead(6)                    # hours after "now" (0 to 48, steps of 3)
     maps.answer()                        # the WXMAPS shape of GET /api/wx and the "wxmaps" message
     maps.status()                        # one entry for the `sources` list (kind "weather")
-    await maps.tile("temperature", run, hour, z, x, y)   # PNG bytes, or None
+    await maps.tile("temperature", run, hour, z, x, y)   # PNG bytes, or None (globe=True: the globe's tile)
     await maps.stop()                    # everything off (the app closes)
 
 Where it comes from: NOAA's Global Forecast System on the AWS Open Data
@@ -305,20 +305,22 @@ class WxMaps:
                 "again": int(problem[1]) if problem and problem[0] == "missing" else None}
         return made
 
-    async def tile(self, layer: str, run: str, hour: int, z: int, x: int, y: int) -> bytes | None:
-        """One tile of a field on this PC, made in a worker thread; None if there is none."""
+    async def tile(self, layer: str, run: str, hour: int, z: int, x: int, y: int,
+                   globe: bool = False) -> bytes | None:
+        """One tile of a field on this PC, made in a worker thread; None if there is none.
+        `globe`: the globe's tile, with its polar caps (wxtiles.tile_rows)."""
         if layer not in self._on or not self._on[layer] or not tile_ok(z, x, y):
             return None
         if hour not in self._saved.get(run, {}).get(layer, ()):
             return None
-        key = (layer, run, hour, z, x, y)
+        key = (layer, run, hour, z, x, y, globe)
         made = self._tiles.get(key)
         if made is not None:
             return made
         grid = await self._grid(run, layer, hour)
         if grid is None:
             return None
-        made = await asyncio.to_thread(tile_png, layer, grid, z, x, y)
+        made = await asyncio.to_thread(tile_png, layer, grid, z, x, y, globe)
         self._tiles.put(key, made)
         return made
 

@@ -14,7 +14,7 @@ import type { PlaneJudge } from "./planefilterlogic";
 import { centerShows, dblclickZoom, isHandKey, stoppedOnTheWay } from "./followlogic";
 import { labelLayer, LABELS_FROM_ZOOM, selectionWarmUpLayers, StoreLayers, uncrowded, warmUpLayers } from "./layers";
 import type { LabelRow } from "./layers";
-import { mapTone, viewBox } from "./map";
+import { mapTone, nearSide, viewBox } from "./map";
 import type { Tone } from "./map";
 import type { FleetSink } from "./net";
 import { INK_ON_DARK, INK_ON_LIGHT, INK_ON_NEON } from "./palette";
@@ -348,6 +348,12 @@ export class Fleet implements FleetSink {
         metres: planes.cols.metres[slot]! });
     }
     return out;
+  }
+
+  /** The kind of viewport deck.gl draws with right now (for tests: "GlobeViewport" on the ball, docs/ARCHITECTURE.md "Globe"). */
+  viewportKind(): string | null {
+    const deck = (this.overlay as unknown as { _deck?: { getViewports(): { constructor: { name: string } }[] } })._deck;
+    return deck?.getViewports()[0]?.constructor.name ?? null;
   }
 
   /** The picture the shapes are drawn from, and where each one's cell is in it. */
@@ -841,15 +847,20 @@ export class Fleet implements FleetSink {
   private announceCounts(time: number): void {
     this.countsAt = time;
     const box = viewBox(this.map);
+    // On the globe only the side of the ball facing the viewer is in view (docs/ARCHITECTURE.md, "Globe").
+    const seen = nearSide(this.map);
     const hidden = this.hiddenTracked();
     // The tracked ship or plane its filter would hide is drawn, but not counted.
-    const hiddenIn = (store: FleetStore): number =>
-      hidden !== null && hidden.store === store && hidden.slot < store.shown && store.inBox(hidden.slot, box) ? 1 : 0;
+    const hiddenIn = (store: FleetStore): number => {
+      if (hidden === null || hidden.store !== store || hidden.slot >= store.shown || !store.inBox(hidden.slot, box)) return 0;
+      const pos = store.cols.pos;
+      return seen(pos[2 * hidden.slot]!, pos[2 * hidden.slot + 1]!) ? 1 : 0;
+    };
     bus.emit("fleet:counts", {
       ships: this.passingShips(),
       planes: this.passingPlanes(),
-      shipsInView: this.ships.countInView(box) - hiddenIn(this.ships),
-      planesInView: this.planes.countInView(box) - hiddenIn(this.planes),
+      shipsInView: this.ships.countInView(box, seen) - hiddenIn(this.ships),
+      planesInView: this.planes.countInView(box, seen) - hiddenIn(this.planes),
       shipsHeld: this.ships.count,
       planesHeld: this.planes.count,
       hiddenTracked: hidden?.id ?? null,

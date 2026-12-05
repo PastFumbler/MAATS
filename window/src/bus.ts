@@ -7,7 +7,7 @@ import type { CreditGroupName, PhotoShown } from "./creditlogic";
 import type { PlaceShow } from "./placelogic";
 import type {
   AltitudeBand, CameraKind, CameraMode, Item, Layers, MapJob, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag,
-  PlaneFilter, PlaneKind, RacesBrief, RaceTrack, Settings, ShipFilter, State, StormName, UpdateState, Weather,
+  PlaneFilter, PlaneKind, Projection, RacesBrief, RaceTrack, Settings, ShipFilter, State, StormName, UpdateState, Weather,
 } from "./protocol";
 import type { TrackLineState } from "./tracklogic";
 import type { WxMaps } from "./wxlogic";
@@ -24,6 +24,8 @@ export interface Events {
   "layers:set": Partial<Layers>;
   /** The user chose a map style. */
   "style:set": Settings["map_style"];
+  /** The user switched between the flat map and the globe (docs/ARCHITECTURE.md, "Globe"); map.ts draws it, net.ts saves it. */
+  "projection:set": Projection;
   /**
    * The look the map draws now (map.ts), every time it builds its style: `wanted` is
    * the look chosen; `fellBack` is true when the chosen look needs a map that is not

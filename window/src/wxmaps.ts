@@ -9,9 +9,10 @@ import type { Map as MapLibreMap, RasterLayerSpecification, RasterSourceSpecific
   StyleSpecification } from "maplibre-gl";
 
 import { bus } from "./bus";
+import { projectionOf } from "./globelogic";
 import { addToEveryStyle } from "./map";
 import {
-  keepsLastPicture, OPACITY_DEFAULT, opacityOf, WX_LAYER_ID, WX_SOURCE, wxBeforeLayer, wxLabelInk, wxShown,
+  keepsLastPicture, OPACITY_DEFAULT, opacityOf, WX_LAYER_ID, WX_SOURCE, wxBeforeLayer, wxLabelInk, wxShown, wxTilesFor,
 } from "./wxlogic";
 import type { WxLayer } from "./wxlogic";
 
@@ -39,6 +40,8 @@ export class WxMapLayer {
     addToEveryStyle((style) => this.addTo(style));
     bus.on("wxmaps", () => this.update());
     bus.on("state", () => this.update());
+    // The ball draws the engine's globe tiles (with their polar caps), the flat map the forecast's own.
+    bus.on("projection:set", () => this.update());
   }
 
   probe(): WxProbe | null {
@@ -61,10 +64,15 @@ export class WxMapLayer {
     if (!layer) return null;
     const wx = bus.latest("wxmaps");
     const shown = wx?.on ? wx.layers[layer] : undefined;
-    if (shown?.tiles) return { layer, tiles: `${location.origin}${shown.tiles}`, maxzoom: wx!.maxzoom };
+    const projection = bus.latest("projection:set") ?? projectionOf(bus.latest("state")?.settings);
+    if (shown?.tiles) {
+      return { layer, tiles: wxTilesFor(`${location.origin}${shown.tiles}`, projection), maxzoom: wx!.maxzoom };
+    }
     // Another step or a newer run on its way: what is drawn stays until it is in (but not for a
     // step that will not come: the card says so, and the map must not show another time meanwhile).
-    if (this.drawn?.layer === layer && keepsLastPicture(shown)) return this.drawn;
+    if (this.drawn?.layer === layer && keepsLastPicture(shown)) {
+      return { ...this.drawn, tiles: wxTilesFor(this.drawn.tiles.replace(/\?globe=1$/, ""), projection) };
+    }
     return null;
   }
 

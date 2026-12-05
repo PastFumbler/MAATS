@@ -12,9 +12,11 @@ import { Protocol } from "pmtiles";
 
 import { bus } from "./bus";
 import { startContours } from "./contours";
+import { horizonOf, ICE_BAND, isNearSide, projectionOf, withProjection } from "./globelogic";
+import type { Horizon, Look } from "./globelogic";
 import { chooseStreetPack, chooseTerrainPack, DAMAGED_WORDS, lookToDraw } from "./maplibrarylogic";
 import { wrapLon } from "./motion";
-import type { Pack, State } from "./protocol";
+import type { Pack, Projection, State } from "./protocol";
 import { readViewNote, RELOAD_VIEW } from "./settingslogic";
 import type { KeptView } from "./settingslogic";
 import { streetStyle } from "./styles/street";
@@ -76,6 +78,31 @@ export function viewBox(map: MapLibreMap): [number, number, number, number] {
   return [wrapLon(bounds.getWest()), south, wrapLon(bounds.getEast()), north];
 }
 
+/** How the map is drawn right now: the ball or the flat map (what MapLibre has, not what was asked for). */
+export function drawnProjection(map: MapLibreMap): Projection {
+  try {
+    return map.getProjection()?.type === "globe" ? "globe" : "mercator";
+  } catch {
+    return "mercator";              // no style yet
+  }
+}
+
+/**
+ * The near-side rule's figures for the view as it is (docs/ARCHITECTURE.md,
+ * "Globe"): on the ball, which part of it faces the viewer; on the flat map, all.
+ */
+export function horizon(map: MapLibreMap): Horizon {
+  const centre = map.getCenter();
+  return horizonOf(drawnProjection(map), centre.lng, centre.lat, map.getZoom(), map.getCanvas().clientHeight,
+    map.getVerticalFieldOfView());
+}
+
+/** Whether a point is on the side of the ball facing the viewer (always on the flat map): worked out once for the view. */
+export function nearSide(map: MapLibreMap): (lon: number, lat: number) => boolean {
+  const seen = horizon(map);
+  return (lon, lat) => isNearSide(seen, lon, lat);
+}
+
 function addMapLibreCss(): void {
   const sheet = document.createElement("style");
   sheet.textContent = mapLibreCss;
@@ -120,9 +147,12 @@ export function startMap(): MapSide {
     zoom: kept?.zoom ?? START_ZOOM,
     minZoom: MIN_ZOOM,
     maxZoom: MAX_ZOOM,
-    // The picture is a flat chart: turning is allowed, tilting is not.
+    // The picture is a flat chart: turning is allowed, tilting is not. maxPitch 0 also stops MapLibre's
+    // own Shift+Up and Shift+Down keys, which tilted it anyway; the globe's "in view" rule (horizonOf)
+    // counts on a map that is never tilted.
     pitchWithRotate: false,
     touchPitch: false,
+    maxPitch: 0,
     // The credits are in the interface's bottom strip. MapLibre's own control
     // carries links, and a link would navigate the window away to the internet.
     attributionControl: false,
@@ -146,14 +176,18 @@ export function startMap(): MapSide {
     bus.emit("map:note", { words: DAMAGED_WORDS });
   });
   let options: TerrainOptions = { contours: true, tints: true };
+  // The flat map or the ball (docs/ARCHITECTURE.md, "Globe"): the saved setting, then the user's choice.
+  let projection: Projection | undefined;
   let shown: string | undefined;
   const show = (): void => {
     const wanted = style ?? "ops";
     // Terrain only with a terrain pack (and a street map for its names): else Operations, said once (ui/mapbar.ts).
     const drawn = lookToDraw(wanted, street, terrain);
     const terrainKey = drawn === "terrain" ? `${terrain?.file} ${terrain?.bytes} ${options.contours} ${options.tints}` : "";
-    const key = `${drawn} ${street?.file ?? ""} ${street?.bytes ?? ""} ${terrainKey}`;
+    const drawnAs = projection ?? "mercator";
+    const key = `${drawn} ${street?.file ?? ""} ${street?.bytes ?? ""} ${terrainKey} ${drawnAs}`;
     if (key === shown) return;
+    const sameLook = shown?.replace(/ \S+$/, "") === key.replace(/ \S+$/, "");
     shown = key;
     const origin = location.origin;
     let made: StyleSpecification;
@@ -161,10 +195,33 @@ export function startMap(): MapSide {
     else if (drawn === "terrain" && terrain) made = terrainStyle(street, terrain, options, origin);
     else made = streetStyle(drawn === "terrain" ? "ops" : drawn, street, origin);
     for (const addition of additions) made = addition(made);
-    map.setStyle(assertLocal(made));
+    // The projection and the air round the ball go with every style, so that a change of look keeps the ball.
+    const look: Look = street ? drawn : "none";
+    made = withProjection(made, drawnAs, look);
+    // Only the ball switched: the style drawn is told so (MapLibre would work out the same from a whole new style).
+    if (sameLook && map.isStyleLoaded()) {
+      map.setProjection(made.projection!);
+      map.setSky(made.sky!);
+      // The ball's Antarctic ice band (globelogic.ts withProjection): put in, or taken out again.
+      const at = made.layers.findIndex((layer) => layer.id === ICE_BAND);
+      if (at >= 0 && !map.getLayer(ICE_BAND)) {
+        map.addSource(ICE_BAND, made.sources[ICE_BAND]!);
+        const before = made.layers[at + 1]?.id;
+        map.addLayer(made.layers[at]!, before !== undefined && map.getLayer(before) ? before : undefined);
+      } else if (at < 0 && map.getLayer(ICE_BAND)) {
+        map.removeLayer(ICE_BAND);
+        map.removeSource(ICE_BAND);
+      }
+    } else {
+      map.setStyle(assertLocal(made));
+    }
+    const container = map.getContainer();
     // Whatever is drawn over the map (labels, the selection ring) reads this to stay legible.
     const light = street && (drawn === "light" || drawn === "neon" || drawn === "terrain");
-    map.getContainer().dataset.tone = light ? (drawn === "neon" ? "neon" : "light") : "dark";
+    container.dataset.tone = light ? (drawn === "neon" ? "neon" : "light") : "dark";
+    // The space round the ball is painted by styles.css, in the look's own dark.
+    container.dataset.look = look;
+    container.dataset.projection = drawnAs;
     bus.emit("map:look", { style: drawn, wanted, fellBack: street !== undefined && drawn !== wanted });
   };
   bus.on("state", (state: State) => {
@@ -172,12 +229,17 @@ export function startMap(): MapSide {
     street = chooseStreetPack(state.packs);
     terrain = chooseTerrainPack(state.packs);
     options = { contours: state.settings.terrain_contours !== false, tints: state.settings.terrain_tints !== false };
-    // The saved style is taken once; after that only the user's choice changes it.
+    // The saved style and projection are taken once; after that only the user's choice changes them.
     style ??= state.settings.map_style;
+    projection ??= projectionOf(state.settings);
     show();
   });
   bus.on("style:set", (chosen) => {
     style = chosen;
+    show();
+  });
+  bus.on("projection:set", (chosen) => {
+    projection = chosen;
     show();
   });
   const stateTried = (): void => { if (shown === undefined) show(); };

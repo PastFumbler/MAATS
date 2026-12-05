@@ -8,7 +8,9 @@ import { Cameras } from "./cameras";
 import { contourStats } from "./contours";
 import type { ContourStats } from "./contours";
 import { Fleet } from "./fleet";
-import { startMap } from "./map";
+import type { Horizon } from "./globelogic";
+import { drawnProjection, horizon, nearSide, startMap } from "./map";
+import type { Projection } from "./protocol";
 import { startNet } from "./net";
 import { News } from "./news";
 import { Places } from "./places";
@@ -46,6 +48,10 @@ declare global {
       contours: () => ContourStats;
       /** The weather map drawn ("Weather maps"): its layer, tiles, the layer above it, opacity; or null. */
       wxmaps: () => WxProbe | null;
+      /** The globe ("Globe"): how the map is drawn, deck.gl's viewport, and the near-side rule's figures. */
+      globe: () => { projection: Projection; viewport: string | null; horizon: Horizon };
+      /** Whether a point is on the side of the ball facing the viewer (always, on the flat map). */
+      nearSide: (lon: number, lat: number) => boolean;
     };
   }
 }
@@ -79,6 +85,8 @@ window.__maats = {
   tracks: { shown: () => tracks.shown() },
   contours: contourStats,
   wxmaps: () => wxmaps.probe(),
+  globe: () => ({ projection: drawnProjection(map), viewport: fleet.viewportKind(), horizon: horizon(map) }),
+  nearSide: (lon, lat) => nearSide(map)(lon, lat),
   races: {
     races: () => races.races(), spots: () => races.spots(), moving: () => races.moving(),
     stillGreen: () => races.stillGreen(), note: racesNote,

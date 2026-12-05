@@ -102,6 +102,15 @@ What works today:
 - **Weather maps** (right toolbar, **H** Temperature and **U** Rain) colour
   the whole map with NOAA's forecast, from now to 48 hours ahead, under the
   place names (see "Weather maps").
+- **Globe** (right toolbar, under the map styles, or **G**) shows the earth
+  as a ball in space, with a thin glow of air on its edge; zoom in and it
+  turns into the flat map by itself. Ships, planes, cameras, news, races,
+  the weather maps and the terrain all sit on the ball, and what is on the
+  far side is hidden. The choice is remembered. On the ball the weather
+  maps' poles, from 84 degrees, are one even colour (flat map tiles stop at
+  85 degrees): the forecast's average temperature, and rain only where most
+  of the cap is wet; the forecast fades into it from 80 degrees. The flat
+  map's weather maps are unchanged.
 - **News** (off until you press **N**) gathers what affects the movement of
   cargo: headlines from twelve shipping, air-cargo and oil trade publishers,
   official alerts (strong earthquakes, storms and floods, navigation
@@ -257,7 +266,7 @@ Airport-Data.com): that service then sees your internet address and which
 ship or plane you looked at, and it is told the app's name and the project's
 public address, nothing about you. **C** shows cameras (zoom in to
 see them) and **W** the weather readout; **H** and **U** the temperature and rain maps. **1 2 3 4** choose the map style
-(**5** is Terrain, once a terrain map is installed),
+(**5** is Terrain, once a terrain map is installed), **G** switches between the globe and the flat map,
 **/** (or Ctrl+F) opens the search: a ship by its name, IMO or MMSI number
 or call sign ("IMO 1111117" works as well as the bare number), a plane by
 its callsign, registration or ICAO address. Only what is sending its

@@ -1150,6 +1150,7 @@ be now:
 | `camera:group` | cameras or ui | `GROUP` with `via: "hover" | "click" | "key"`: open the ring menu of that group; `null`: close it now (the map moved, the group is gone, the layer is off) |
 | `weather` | net | the latest weather reading, or null |
 | `style:set` | ui | the user chose a map style id; map applies it, net saves the setting |
+| `projection:set` | ui (mapbar, the key G) | `"mercator" | "globe"`: the flat map or the ball; map applies it, net saves the setting `projection`, wxmaps switches to the globe's own weather tiles or back (see "Globe") |
 | `map:look` | map | `{ style, wanted, fellBack }`: the look the map draws now, each time it builds its style; `fellBack` when the chosen look's map is missing and Operations is drawn (see "Terrain"); the toolbar, Settings and the credits follow it |
 | `map:note` | map, contours | `{ words }`: a short line about the map for the toolbar's `#style-said`, said once by its sender: the terrain map looks damaged, or contour lines cannot be drawn (see "Terrain") |
 | `fleet:counts` | fleet | `{ships, planes, shipsInView, planesInView}` about once a second |
@@ -1615,7 +1616,10 @@ one request. The engine itself accepts both on (it would serve both), and
 5 (one forecast point is about 28 km; the map enlarges zoom-5 tiles beyond).
 Each pixel is worked out from the four nearest forecast points (bilinear,
 across the 180 degree line too). A tile is a palette PNG: its 256 colours
-are the layer's colour table, byte 0 fully see-through.
+are the layer's colour table, byte 0 fully see-through. (AMENDED
+5 December 2026: the globe asks for its own tiles, the same address with
+`?globe=1`, whose polar caps are one value from 84 degrees; the flat map's
+tiles are unchanged. See "Globe", "The weather maps on the ball".)
 
 - **Temperature colours** (°C, between them blended): -40 `#a35bd6`, -30
   `#6a52d9`, -20 `#3b6fe0`, -10 `#2fa6e6`, 0 `#3fcfc4`, 5 `#5cc97a`, 10
@@ -10237,10 +10241,265 @@ layers; fonts and sprites come from `/packs/assets/...`, never from the
 internet. With no pack installed the map shows a plain dark background and the
 interface says that no map is installed.
 
+## Globe
+
+Added 5 December 2026 (round 16g; the owner asked on 4 December for "globe
+mode" and that "the weather layers draw properly on the globe"). The map can
+be drawn as a ball: MapLibre's own globe projection. Zoomed in, it turns into
+the flat map by itself (MapLibre's preset `globe`: the ball up to zoom 10,
+blended into the flat map between 10 and 12, flat from 12). Everything else
+on the map follows it. Wind lines, radar and country outlines (later rounds)
+are to follow it the same way: a MapLibre layer needs nothing, a deck.gl
+layer needs what "The spike" below says.
+
+### The spike: deck.gl on the globe (decided first)
+
+The question was whether the fleet's overlay (`MapLibreOverlay` of
+`@deck.gl/maplibre` 9.4.2, overlaid, `interleaved: false`: its own canvas
+over the map's) follows MapLibre 6.20's globe, or must become interleaved.
+
+- **It follows it, as it is.** The overlay reads `map.getProjection().type`
+  at every frame the map draws and gives deck.gl a `GlobeView` while it is
+  `globe` (a `MapView` otherwise); deck.gl's `GlobeView` uses a
+  `GlobeViewport` up to zoom 12 and a flat `WebMercatorViewport` beyond.
+- **Measured** (headless Edge, 1366 x 768, the made-up fleet on): deck.gl's
+  viewport and MapLibre's `map.project` agree to under 0.01 pixel for every
+  point compared, at zooms 1.2, 1.6, 2.5, 3, 4, 6, 8, 9.9, 10.5, 11, 11.5,
+  11.9, 12.1, 13 and 16, centred on the equator, 60 N and 80 N, on the 180
+  degree line and turned by 30 degrees. Between zoom 10 and 12 (where
+  MapLibre blends and deck.gl does not) the two still agree: at those zooms
+  the curve of the earth across one window is far below a pixel.
+- **The far side.** deck.gl 9.4.2 hides a dot, icon or letter that faces
+  the viewer (`billboard: true`) and whose anchor lies behind the ball
+  (`project_globe_is_occluded` in the billboard branch of its Scatterplot,
+  Icon and Text layers), so the ship and plane dots, cameras and their
+  groups' badges, news circles and symbols, race markers, the place on show,
+  the tracking and hover rings and every label need nothing (every
+  ScatterplotLayer faces the viewer since the review: see "Found while
+  building"). The ship and plane shapes lie flat on the ground
+  (`billboard: false`, so that a heading stays a heading), and that branch
+  has no such test; they were checked by picking over the whole window with
+  Europe's fleet directly behind the ball at zooms 4, 6, 8 and 9: nothing
+  behind the ball was ever picked or seen. A line
+  (deck.gl's PathLayer) has no such test: the selected object's trail, a
+  race track's outline and the line to a ship's destination carry the
+  extension `FAR_SIDE` (`src/globe.ts`), which leaves out every piece of the
+  line behind the ball (worked out per point and per pixel, so a line that
+  crosses the edge of the ball ends at it).
+- **Picking, hover and tracking** go through deck.gl's own viewport, the
+  same one it draws with, so they need nothing either.
+- **Found while building, fixed after the review: dots and rings must face
+  the viewer.** deck.gl's ScatterplotLayer lies flat on the ground by
+  default (`billboard: false`). On the ball a flat circle is squeezed
+  towards the edge, along the line to the middle, by the cosine of its angle
+  from the middle (a dot of 20 pixels radius was drawn 10 pixels across that
+  way 60 degrees out), so the 1.4-pixel dots of the world zoom vanished in
+  the outer part of the ball and could not be pointed at, and the news, race
+  and place rings became thin ellipses beside upright symbols. Every
+  ScatterplotLayer (the fleet's dots, the tracking, hover and chosen rings,
+  the news and sinking circles and rings, the race rings, the place's dot and
+  rings, and the warm-up ring) now carries `billboard: true`, a documented
+  deck.gl prop: they keep their size on screen all the way to the edge of
+  the ball. On the flat map, which is never tilted, nothing changes.
+  Measured: at zoom 1.6 every lone ship and plane in the band 60 to 80
+  degrees from the middle is picked where `map.project` puts it (with flat
+  dots the review counted 36 of 210 near 70 degrees and 6 of 159 near 80).
+  Icons and letters already faced the viewer.
+- **Decision: the overlay stays overlaid** (not interleaved). Interleaving
+  was not needed, and would have put deck.gl into MapLibre's canvas and
+  depth for no gain; the tests of every other round keep running against
+  the overlay they were written for.
+
+### The setting `projection`
+
+`"mercator"` (the flat map, the default) or `"globe"`, kept in settings.json
+like the others and sent in the state. Checked in `engine/protocol.py`
+(`PROJECTIONS`, `projection_problem`): anything else is refused with 400
+"projection must be mercator or globe", and a hand-edited file with another
+value keeps the default. Nothing in the engine reads it: the view the page
+sends (`view`) is the box of what is seen, on the ball as on the flat map.
+
+### The window
+
+- **The button.** `button.tool#globe-toggle` in the right toolbar, directly
+  under the map styles and above Maps: a globe sign and the word "Globe",
+  `aria-pressed`, key **G** (`aria-keyshortcuts="G"`, `data-keys="G"`), tip
+  "Globe: show the earth as a ball (zoomed in, it turns into the flat
+  map)". A press, or G, switches between the ball and the flat map at once
+  (the view stays where it is) and saves the setting. It works with every
+  look and with no map installed (a plain ball). In a low window (640
+  pixels high or less) its sign stands beside its word, as Maps' does.
+- **Bus event** `projection:set` (`"mercator" | "globe"`, ui): map.ts draws
+  it, net.ts saves `{projection}`; the button follows this event and, at
+  start, the state's setting.
+- **The map** (`src/map.ts`, rules in `src/globelogic.ts`): every style the
+  map builds carries `projection: {type}` and a `sky` (so a change of look
+  keeps the ball), and a switch calls `map.setProjection` and `map.setSky`
+  on the style that is drawn. `#map` carries `data-projection` ("globe" or
+  "mercator") and `data-look` (the look drawn; "none" without a map).
+- **Space and air.** Round the ball the page shows space: a radial gradient
+  from a look's own dark (Operations `#02050a`, Dark `#08090b`, Light
+  `#0c1524`, Neon `#160822`, Terrain `#0b1520`, no map `#05080d`) to black,
+  painted by `styles.css` on `#map[data-projection="globe"]`. The air is
+  MapLibre's atmosphere, lit from the upper left (MapLibre's default
+  light): a thin glow on that edge of the ball, its strength by look
+  (Operations 0.45, Dark 0.4, Light 0.7, Neon 0.75, Terrain 0.6, no map
+  0.35) at zoom 0, 70 % of that at zoom 3, gone from zoom 6, so that it
+  never tints what is looked at closely (`skyFor` in `globelogic.ts`).
+- **"In view" on the ball** means on the side facing the viewer:
+  `nearSide(map)` in map.ts (the rule, `horizonOf` and `isNearSide` in
+  `globelogic.ts`: the ball's radius at this zoom and latitude as MapLibre
+  works it out, and the camera's distance from the field of view and the
+  window's height) answers for a point. The fleet's "in view" counts and
+  the News list's "is it on the map already" use it; on the flat map it is
+  always true. (The cameras need nothing: they show from zoom 9, where the
+  edge of the ball is far outside the window.) The rule counts on a map
+  that is never tilted: the map is made with `maxPitch: 0` (since the
+  review), which also stops MapLibre's own Shift+Up and Shift+Down keys,
+  which used to tilt the flat map too.
+- **`map.project` on the ball.** For a point behind the ball, or far
+  outside the view, MapLibre's `map.project` can still give a position
+  inside the window (the review found such far objects pinned to fixed
+  pixels while zooming). deck.gl never draws or picks them there, so
+  nothing is drawn wrong, but a position from `map.project` on the ball
+  means something only for a point that `nearSide` accepts and that lies in
+  the view box. Today's users are the test probes (`news.spots`,
+  `races.spots`, `cameras.groups`; the globe tests filter them with
+  `nearSide`), the camera groups and the label crowding, both from zoom 9,
+  where the edge of the ball is far outside the window. Anything new that
+  works out pixel places itself (the wind lines, radar and country outlines
+  to come) must check `nearSide` first.
+- `window.__maats.globe()` gives the tests `{projection, viewport,
+  horizon}` (what the map draws, deck.gl's viewport class, and the
+  near-side rule's figures), and `window.__maats.nearSide(lon, lat)`.
+
+### The weather maps on the ball
+
+- MapLibre draws a raster layer on the ball as on the flat map: under the
+  place names and borders as before, at the opacity set, with the card,
+  legend and time slider unchanged. The tiles wrap at the 180 degree line
+  (they did on the flat map already): no seam.
+- **The poles.** Web Mercator tiles stop at 85.0511 degrees. MapLibre fills
+  the rest of the ball (the caps) by drawing each top tile's top row of
+  pixels, and each bottom tile's bottom row, out to the pole. Left alone,
+  that drew the colours of 85 degrees out to the pole as a fan of wedges
+  (rain looked like a pinwheel; seen in the spike). Making only that edge
+  row even was not enough: the graphics card's smaller copies of a tile
+  (mipmaps), which it uses where the cap squeezes a whole tile's width into
+  a few pixels near the pole, mix the rows under the edge back in, and the
+  wedges came back inside the disc.
+- **The globe's own tiles (since the review).** On the ball the page asks
+  for the same tile address with `?globe=1` (`wxTilesFor` in `wxlogic.ts`;
+  `wxmaps.ts` follows `projection:set`); the engine answers 404 to any other
+  query, and keeps the two kinds apart in its tile cache. The flat map's
+  tiles are exactly as before the globe: the forecast up to the edge of the
+  world. In a globe tile (`wxtiles.tile_rows(..., globe=True)`):
+  - every pixel from 84 degrees to the pole (`CAP_FROM`) is ONE value, the
+    cap's (`cap_byte`), so the stretched edge and its mipmaps are one even
+    colour;
+  - from 80 degrees (`FADE_FROM`) to 84 the forecast fades into that value
+    (a smoothstep, `fade_share`), so there is no hard ring where the cap
+    starts;
+  - temperature: the cap is the forecast's area-weighted mean from 84
+    degrees to the pole, over the points with data;
+  - rain: the cap is see-through, as any dry area, unless at least half of
+    it (by area, `CAP_WET_SHARE`) is wet (drawn, 0.1 mm/h or more); then it
+    is the area-weighted mean rate, dry points as 0. So the dry gaps between
+    showers stay dry to the pole, and showers fade out between 80 and 84
+    degrees instead of meeting a disc of another colour. (The first build
+    made every rain cap the mean rate: with the made-up showers that was a
+    solid green plug over the dry sectors, and the flat map showed it as a
+    band from 84 to 85 degrees; the review caught both.)
+- **The Antarctic of the base map.** MapLibre fills the ball's caps from the
+  edge of the street map's tiles in the same way, and the street map draws
+  the Ross Ice Shelf as sea, which touches the edge (85.05 S) near the 180
+  degree line: on the ball a wedge of sea ran across the ice to the pole (in
+  every look; the review found it). On the ball only, every street look
+  (Terrain too) gets the layer `globe-antarctic-ice` (`withProjection` in
+  `globelogic.ts`): a GeoJSON band from 84.75 S to the edge, all the way
+  round, filled with the look's own ice (the "glacier" colour of its
+  `landcover` layer, `iceColourOf`), directly above the map's water. The
+  pole is then one even ice colour; the last 0.3 degree of the ice shelf
+  is drawn as ice. The flat map's style has no such layer. A switch to
+  the ball and back adds and removes it (map.ts).
+- Terrain (hillshade, height colours, contour lines) and every Map library
+  pack are MapLibre layers and draw on the ball the same way.
+
+### Tests
+
+- Engine (`tests/engine/test_globe.py`): the default, saved and kept, the
+  values refused, a hand-edited value ignored; the flat map's tiles are the
+  forecast up to their edge (worked out pixel by pixel in the test); the
+  globe's tiles: every pixel from 84 degrees one value, the area-weighted
+  mean, the fade from 80 degrees, no step of more than a few bytes down a
+  column (no hard ring), temperature skips points without data, the rain
+  cap wet only where most of it is wet, a dry sector next to the cap stays
+  dry to the pole and showers fade out into it. `test_wxmaps.py`: the
+  zoom-0 tile's top row is the forecast at 85 N again, and the route serves
+  `?globe=1` and refuses any other query.
+- Window unit tests (`src/globelogic.test.ts`, `src/wxlogic.test.ts`): the
+  setting read, the sky by look, the style carrying projection and sky, the
+  Antarctic ice band (on the ball only, in each look's ice, directly above
+  the water), the horizon and the near side (against worked figures), and
+  the globe's tile address.
+- Window (`tests/window/globe.test.mjs`, `--source fake`, a scratch data
+  folder with copies of the test pack and the made-up terrain pack): the
+  button, G, the setting saved and kept over a reload; deck.gl's drawing
+  against the map's at many places (the date line included) by picking at
+  the spot `map.project` gives, out to the edge of the ball (every lone dot
+  within 15 degrees of the edge is checked); the far side hidden (nothing
+  picked there, nothing counted in view, a trail behind the ball not
+  drawn); Shift+Up does not tilt the ball; hover, click, tracking and
+  Center; the weather maps at the date line, the Arctic, the Antarctic and
+  Europe (the globe's own tiles on the ball, no seam, the caps one colour,
+  colours as on the flat map); legend and slider; all five looks, the South
+  Pole seen across the 180 degree line one even ice colour in each street
+  look, and the ice band gone on the flat map; the frame times flat
+  and on the ball; no page error, no policy violation, nothing leaving this
+  PC. Screenshots to `tests/artifacts/globe/`.
+
+### Built and tried (5 December 2026)
+
+- **Lined up:** at seven views (Europe and Africa at zoom 1.6, the 180
+  degree line at 2.5 and at 55 N, the Arctic, Australia, New York, the
+  North Sea at 9) every lone ship and plane checked (28 to 66 a view) was
+  picked where `map.project` puts it, within 3 pixels; so were 16 news
+  circles, 12 race markers and the Helsinki cameras; none behind the ball
+  was ever picked. The tracking ring sits within 3 pixels of the tracked
+  plane, the place on show within 3 pixels of its spot. A ship's line to a
+  port on the far side: 640 pixels drawn in front of the ball, none behind.
+- **Weather maps:** no step above 40 (of 765) in the colours across the
+  180 degree line at 5, 30 and 45 N, temperature and rain; each cap 100 %
+  one colour at the Arctic and the Antarctic for both maps; over Europe the
+  colours on the ball match the flat map's (median difference 0).
+- **Frame times** (headless Edge, 1366 x 768, 3,000 made-up ships and 1,500
+  planes, panning): flat map median 10.0 ms, 99th percentile 10.7 ms; the
+  ball at zoom 3.5 median 10.0 ms, 99th 10.7 ms; the whole ball at zoom 1.6
+  median 10.0 ms, 99th 10.7 ms (this PC draws at 100 frames a second: the
+  ball costs no frame).
+- **Frame times with the 100-a-second cap lifted** (after the review's fixes;
+  headless Edge with vsync off, the same fleet panning, medians of two
+  runs each): at 1366 x 768 flat 1.4 to 1.5 ms (zoom 3.5) and 1.8 ms (zoom
+  9), the ball 2.0 to 2.1 ms (3.5), 2.3 ms (9) and 1.1 to 1.2 ms (the whole
+  ball at 1.6); at 1920 x 1080 flat 1.5 to 1.6 and 2.0 to 2.1 ms, the ball
+  2.4 to 2.6, 2.6 to 2.7 and 1.2 to 1.4 ms. The slowest 1 % stayed at or
+  under 4.8 ms. The ball costs about 0.5 to 1 ms a frame at zoom 3.5 to 9,
+  and less than the flat map at world zoom.
+- **After the review** (the same day): the dots and rings face the viewer
+  and are picked right up to the edge of the ball; the globe's weather tiles
+  are its own (the flat map's are as before), with a faded cap and a rain
+  cap that is see-through unless most of it is wet; the South Pole is one
+  ice colour across the 180 degree line in every street look; Shift+Up no
+  longer tilts the map. `globe.test.mjs` 10 of 10.
+- **The right toolbar** still fits at 1000 x 560 with five looks, the Globe
+  button, Maps, both weather maps and the gear: the headings and the
+  "later" line sit a little closer below 640 pixels high.
+
 ## Rendering rules
 
 - Ships and planes are deck.gl layers over MapLibre (`MapLibreOverlay`), fed
-  from typed arrays. Never a MapLibre GeoJSON source for the fleet.
+  from typed arrays. Never a MapLibre GeoJSON source for the fleet. On the
+  globe the same overlay draws them on the ball (see "Globe").
 - **Letters on the map** (added 4 December 2026). Every outlined (SDF)
   deck.gl TextLayer spreads `SDF_TEXT` of `src/glyphs.ts` into its props:
   the font and deck.gl's `_getFontRenderer`, a renderer of our own. deck.gl
@@ -10441,6 +10700,16 @@ interface says that no map is installed.
   alone over the Atlantic for the sizes, and 10,000 made-up planes for the
   frame times. It listens for `securitypolicyviolation` events. Its
   screenshots go to `tests/artifacts/planeicons/`.
+  `globe.test.mjs` runs against the engine's own made-up world in a scratch
+  data folder of its own (copies of the test pack and the made-up terrain
+  pack, deleted afterwards): the Globe button and G, the setting kept over a
+  reload, deck.gl's drawing against the map's by picking, the far side, the
+  line behind the ball, hover, tracking and Center, the weather maps at the
+  date line and both poles, every look, and the frame times flat and on the
+  ball (see "Globe"). Staged inside the test: `POST /api/open`, and a ship's
+  destination on the far side put on the map through the bus. It listens
+  for `securitypolicyviolation` events. Its screenshots go to
+  `tests/artifacts/globe/`.
 - The real feeds themselves are checked by hand (`npm run live-window`, or a
   throwaway script): pictures of real positions stay in `tests/artifacts/`.
 

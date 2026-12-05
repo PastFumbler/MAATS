@@ -201,6 +201,9 @@ export interface MapsAnswer {
   folder: string;
 }
 
+/** How the map is drawn: flat, or as a ball (docs/ARCHITECTURE.md, "Globe"). */
+export type Projection = "mercator" | "globe";
+
 export interface Settings {
   /** `chart` is kept for sea charts later; nothing reads it and the Settings panel does not show it. */
   map_style: "ops" | "dark" | "light" | "neon" | "terrain"; chart: string; units: "metric" | "nautical" | "imperial";
@@ -208,6 +211,8 @@ export interface Settings {
   terrain_contours?: boolean; terrain_tints?: boolean;
   /** The weather maps' opacity in percent, 20 to 100 (docs/ARCHITECTURE.md, "Weather maps"). Default 60. */
   wxmap_opacity?: number;
+  /** The flat map or the earth as a ball (docs/ARCHITECTURE.md, "Globe"). Default "mercator"; untrusted: projectionOf. */
+  projection?: Projection;
   /** Ask GitHub once a day whether a newer version is published. Default true. */
   check_updates?: boolean;
   /** Camera source ids: opt-in sources switched on, and default sources switched off. */

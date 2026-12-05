@@ -4,6 +4,7 @@
 import type { Layer } from "@deck.gl/core";
 import { IconLayer, PathLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 
+import { FAR_SIDE } from "./globe";
 import { SDF_TEXT } from "./glyphs";
 import type { Ink } from "./palette";
 import { planeMinPixels, SHAPES_FROM_ZOOM } from "./planeshapelogic";
@@ -140,6 +141,9 @@ export class StoreLayers {
         id: this.dotsId,
         data: { length: count, attributes: { getPosition: position, getFillColor: colour } },
         radiusUnits: "pixels",
+        // Facing the viewer: on the ball a dot lying flat would be squeezed thin towards its edge, and the
+        // smallest dots would vanish there (see globe.ts). On the flat map, which is never tilted, the same.
+        billboard: true,
         getRadius: dotRadius(zoom) * scale,
         stroked: true,
         lineWidthUnits: "pixels",
@@ -306,11 +310,11 @@ export function selectionWarmUpLayers(): Layer[] {
     new PathLayer<number[]>({
       id: "warm-up-trail", data: [[0, 0, 1, 1]], getPath: (points) => points,
       positionFormat: "XY", widthUnits: "pixels", getWidth: 1, getColor: [0, 0, 0, 0],
-      jointRounded: true, capRounded: true,
+      jointRounded: true, capRounded: true, extensions: FAR_SIDE,
     }),
     new ScatterplotLayer({
       id: "warm-up-ring", data: nowhere, getPosition: (row) => row.position,
-      radiusUnits: "pixels", getRadius: 1, filled: false, stroked: true,
+      radiusUnits: "pixels", billboard: true, getRadius: 1, filled: false, stroked: true,
       lineWidthUnits: "pixels", getLineWidth: 1, getLineColor: [0, 0, 0, 0],
     }),
   ];

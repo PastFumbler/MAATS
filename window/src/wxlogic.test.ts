@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { streetLayers } from "./styles/street";
 import {
   ageWarns, ageWords, cleanWx, clockWords, keepsLastPicture, legendView, NO_WX, opacityOf, runWords, whenWords,
-  WX_COUNTRY_INK, wxBeforeLayer, wxLabelInk, wxShown, wxSwitch,
+  WX_COUNTRY_INK, wxBeforeLayer, wxLabelInk, wxShown, wxSwitch, wxTilesFor,
 } from "./wxlogic";
 
 const RUN_AT = Date.UTC(2026, 11, 4, 6) / 1000;          // Friday 4 December 2026, 06 UTC
@@ -56,6 +56,12 @@ test("an address that is not the engine's own tile address is never used", () =>
   const clean = cleanWx(raw);
   assert.equal(clean.link, "");
   assert.equal(clean.legends.temperature.stops.length, 4);
+});
+
+test("on the ball the globe's own tiles are drawn, on the flat map the forecast's as before", () => {
+  const tiles = "http://127.0.0.1:8765/wx/map/temperature/2026120406/9/{z}/{x}/{y}.png";
+  assert.equal(wxTilesFor(tiles, "globe"), `${tiles}?globe=1`);
+  assert.equal(wxTilesFor(tiles, "mercator"), tiles);
 });
 
 test("an answer with both maps off, or no answer at all, is the empty one", () => {

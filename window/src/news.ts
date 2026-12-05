@@ -38,7 +38,7 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { bus } from "./bus";
 import { inBox } from "./camlogic";
 import type { Underlay } from "./fleet";
-import { viewBox } from "./map";
+import { nearSide, viewBox } from "./map";
 import {
   choosePins, cleanPins, cleanSinkings, PIN_SPACING_PIXELS, pingAt, pinIsRead, passesTopics, RINGS_AT_MOST,
   SINK_PLACE_WORDS, SINK_RINGS_AT_MOST, sinkKey, sinkPingAt, sinkSpotsOf, SPOT_RADIUS_PIXELS, spotsKey, spotsOfPins,
@@ -265,7 +265,7 @@ export class News implements Underlay {
         id: "news-halo",
         data: this.drawn,
         getPosition: position,
-        radiusUnits: "pixels",
+        radiusUnits: "pixels", billboard: true,
         getRadius: HALO_RADIUS * scale,
         getFillColor: [0, 0, 0, 0],
         stroked: false,
@@ -277,7 +277,7 @@ export class News implements Underlay {
         id: "news-rings",
         data: still ? this.stillRinged : this.ringed,
         getPosition: position,
-        radiusUnits: "pixels",
+        radiusUnits: "pixels", billboard: true,
         getRadius: ping ? dot + (RING_RADIUS_FULL * scale - dot) * ping.grow : RING_RADIUS_STILL * scale,
         opacity: ping ? RING_OPACITY_AT_MOST * ping.alpha : RING_OPACITY_STILL,
         filled: false,
@@ -291,7 +291,7 @@ export class News implements Underlay {
         id: "news-dots",
         data: this.drawn,
         getPosition: position,
-        radiusUnits: "pixels",
+        radiusUnits: "pixels", billboard: true,
         getRadius: dot,
         getFillColor: dotFill,
         stroked: true,
@@ -329,7 +329,7 @@ export class News implements Underlay {
         id: "news-sink-halo",
         data: this.sinkDrawn,
         getPosition: sinkPosition,
-        radiusUnits: "pixels",
+        radiusUnits: "pixels", billboard: true,
         getRadius: SINK_HALO_RADIUS * scale,
         getFillColor: [0, 0, 0, 0],
         stroked: false,
@@ -339,7 +339,7 @@ export class News implements Underlay {
         id: "news-sink-rings",
         data: still ? this.sinkStillRinged : this.sinkRinged,
         getPosition: sinkPosition,
-        radiusUnits: "pixels",
+        radiusUnits: "pixels", billboard: true,
         getRadius: ping ? disc + (SINK_RING_FULL * scale - disc) * ping.grow : SINK_RING_STILL * scale,
         opacity: ping ? SINK_RING_OPACITY_AT_MOST * ping.alpha : SINK_RING_OPACITY_STILL,
         filled: false,
@@ -353,7 +353,7 @@ export class News implements Underlay {
         id: "news-sink-discs",
         data: this.sinkDrawn,
         getPosition: sinkPosition,
-        radiusUnits: "pixels",
+        radiusUnits: "pixels", billboard: true,
         getRadius: disc,
         getFillColor: SINK_FILL,
         stroked: true,
@@ -390,7 +390,7 @@ export class News implements Underlay {
       data: [chosen],
       getPosition: (spot) => [spot.lon, spot.lat],
       updateTriggers: { getPosition: `${chosen.lon},${chosen.lat}` },
-      radiusUnits: "pixels",
+      radiusUnits: "pixels", billboard: true,
       getRadius: ("placement" in chosen ? SINK_CHOSEN_RADIUS : CHOSEN_RADIUS) * scale,
       filled: false,
       stroked: true,
@@ -413,7 +413,7 @@ export class News implements Underlay {
       return [];
     }
     const ring = {
-      data: mark.row, getPosition: (point: [number, number]) => point, radiusUnits: "pixels" as const,
+      data: mark.row, getPosition: (point: [number, number]) => point, radiusUnits: "pixels" as const, billboard: true,
       filled: false, stroked: true, lineWidthUnits: "pixels" as const,
     };
     const hold = { ...ring, getRadius: MARK_RADIUS_STILL * scale, opacity: MARK_OPACITY };
@@ -747,7 +747,8 @@ export class News implements Underlay {
     const at = this.whereIs(id);
     if (!at) return;
     const closer = from === "alert" && this.map.getZoom() < ALERT_ZOOM_AT_LEAST;
-    if (!closer && inBox(at[0], at[1], viewBox(this.map))) return;
+    // (On the globe, a circle on the far side of the ball is not on the map in sight: docs/ARCHITECTURE.md, "Globe".)
+    if (!closer && inBox(at[0], at[1], viewBox(this.map)) && nearSide(this.map)(at[1], at[0])) return;
     // (MapLibre jumps instead of gliding for those who asked for less motion.)
     this.map.easeTo({ center: [at[1], at[0]], duration: EASE_MS, ...(closer ? { zoom: ALERT_ZOOM_AT_LEAST } : {}) });
   }

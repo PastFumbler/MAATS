@@ -2396,7 +2396,8 @@ round the tracked object.
   touch screen.
 - **Shift and the up or down arrow tilt the map** although tilting is meant
   to be off (MapLibre's own keys, as before); it now lets go like any other
-  hand move.
+  hand move. (Fixed 5 December 2026: the map is made with `maxPitch: 0`,
+  so those keys no longer tilt it; see "Globe".)
 - **A fast plane**: the flight back aims at where the plane is when the
   button is pressed; the camera catches up the last few pixels in a
   fraction of a second when it lands.
@@ -4310,8 +4311,9 @@ shapes").
   fleet's own draws are as before, but with fourteen fewer random planes its
   later reports come at other moments than before.
 - **Globe**: nothing in the shapes depends on the flat map (they are an
-  IconLayer flat on the ground in metres, as before), but they were not
-  tried on MapLibre's globe; that comes with the globe round.
+  IconLayer flat on the ground in metres, as before). Tried on the globe on
+  5 December 2026 (zoom 9 over the North Sea: every lone plane and ship
+  picked where the map puts it; see "Globe" below).
 - **The hover card has one row more** for a plane ("Shape"), so it is a
   line taller.
 - **The rarer shapes only stand on the flight line in the made-up fleet.**
@@ -4348,6 +4350,77 @@ shapes").
   (`instanceIconDefs`). `npm test` now reads deck.gl's code and fails if a
   deck.gl upgrade renames or changes it, instead of every plane quietly
   becoming the plain plane.
+
+## Globe (5 December 2026)
+
+The owner asked to "Queue globe mode" and to "make sure the weather layers
+draw properly on the globe". The map can now be a ball (the Globe button
+under the map styles, or G; see docs/ARCHITECTURE.md, "Globe").
+
+- **Dots and rings near the edge of the ball** (fixed after the review, the
+  same day). The first build drew deck.gl's circles lying flat on the
+  ground, so on the ball they were squeezed towards its edge: the ship and
+  plane dots of the world zoom vanished in its outer part and could not be
+  pointed at, and the news, race and place rings became thin ellipses. The
+  first build's note here blamed an undocumented deck.gl rule; the cause
+  was deck.gl's own default, `billboard: false`. Every circle now faces the
+  viewer (`billboard: true`) and keeps its size to the edge of the ball;
+  the globe test checks every lone dot within 15 degrees of the edge. The
+  ship and plane shapes (from zoom 8.5) still lie flat on purpose, so that
+  a heading stays a heading; at those zooms the edge of the ball is far
+  outside the window.
+- **The polar caps of the weather maps on the ball are one even colour
+  from 84 degrees.** Map tiles stop at 85 degrees; the globe fills the caps
+  by stretching the tiles' edge, which drew a fan of wedges. On the ball
+  the page asks for the engine's globe tiles (`?globe=1`): each cap shows
+  the forecast's average temperature from 84 degrees to the pole, and for
+  rain it is see-through unless at least half of the cap is wet (then the
+  average rate). From 80 to 84 degrees the forecast fades into the cap, so
+  there is no hard ring, and a dry gap between showers stays dry. The
+  detail north of 84 degrees is what is given up, on the ball only.
+  (Fixed after the review: the first build put one average into every
+  tile, so the rain cap was a solid plug of rain over dry sectors and the
+  flat map showed the average as a band from 84 to 85 degrees. The flat
+  map's tiles are now exactly as before the globe.)
+- **The Antarctic ice shelf near the 180 degree line, on the ball.** The
+  street map draws the Ross Ice Shelf as sea, and it touches the edge of
+  the map tiles (85.05 S); MapLibre stretched that edge to the pole, so a
+  wedge of sea ran across the ice to the pole (found by the review). On the
+  ball a band of the look's ice colour now covers 84.75 S to the edge, all
+  the way round, so the pole is one even ice colour; the last 0.3 degree of
+  the ice shelf is drawn as ice there. Tried with the test pack only; the
+  owner's real street packs come from the same Protomaps build and are
+  expected to look the same, but were not tried. A pack whose landcover
+  layer has no "glacier" colour gets no band (and may show the wedge).
+- **Shift+Up and Shift+Down no longer tilt the map** (fixed after the
+  review): on the ball a tilt put the "in view" counts on the wrong part of
+  the ball. The map is made with `maxPitch: 0`, which also fixes the older
+  flat-map note above.
+- **`map.project` on the ball** can give a place inside the window for a
+  point behind the ball or far out of view (MapLibre's own answer). Nothing
+  is drawn there by mistake: deck.gl draws and picks with its own view. New
+  code that works out pixel places itself must check `nearSide` first (see
+  docs/ARCHITECTURE.md, "Globe").
+- **The air round the ball is MapLibre's atmosphere,** lit from the upper
+  left as MapLibre lights it: a thin glow on that edge only, not all round.
+  It fades out by zoom 6. Its colour is MapLibre's own (blue on every look);
+  only its strength and the dark of space are per look.
+- **The globe is not in the Settings panel.** It is the toolbar button and
+  G only (the setting is saved as `projection`).
+- **The frame times could not tell the ball from the flat map** in the
+  window test on this PC: headless Edge draws at 100 frames a second, and
+  both gave a median of 10.0 ms with the made-up fleet (3,000 ships, 1,500
+  planes) panning. With that cap lifted (vsync off, by hand) the ball costs
+  about 0.5 to 1 ms more a frame at zoom 3.5 to 9 (for example 2.0 against
+  1.4 ms at 1366 x 768) and less at world zoom; see docs/ARCHITECTURE.md,
+  "Globe". A slower graphics card may show a larger difference.
+- **Between zoom 10 and 12** MapLibre blends the ball into the flat map;
+  deck.gl does not blend and switches to its flat drawing at 12. Measured:
+  the two agree to well under a pixel at those zooms (the curve of the earth
+  across one window is far below a pixel there).
+- **Not verified:** the real window over a long session on the globe, real
+  feeds on the globe (only the made-up world was used), and a real NOAA
+  forecast's caps (the made-up fields were used).
 
 ## Behaviour
 

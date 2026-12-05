@@ -11,6 +11,7 @@ tile's pixels are just the packed bytes, worked out from the four nearest
 forecast points. Plain Python and zlib: no picture library.
 """
 
+import functools
 import math
 import struct
 import zlib
@@ -145,9 +146,79 @@ def tile_ok(z: int, x: int, y: int) -> bool:
     return 0 <= z <= MAX_ZOOM and 0 <= x < (1 << z) and 0 <= y < (1 << z)
 
 
-def tile_rows(grid: bytes, z: int, x: int, y: int) -> list[bytes]:
+# The globe's tiles (asked for with ?globe=1; the flat map's are never changed).
+# Web Mercator ends at 85.05 degrees: past it, on the globe, MapLibre draws the
+# edge row of the top (bottom) tiles out to the pole, and the graphics card's
+# smaller copies of a tile (mipmaps) mix the rows under the edge into it near
+# the pole. So in the globe's tiles, from CAP_FROM degrees to the pole every
+# pixel holds one value, the polar cap's (cap_byte), and from FADE_FROM to
+# CAP_FROM the forecast fades smoothly into it, so that there is no hard ring
+# (docs/ARCHITECTURE.md, "Globe").
+CAP_FROM = 84.0
+FADE_FROM = 80.0
+_CAP_ROWS = math.floor((90.0 - CAP_FROM) / STEP) + 1      # rows 0..24 lie at 84 N or further north
+# Rain: the cap is wet only where most of it (by area) is wet; else see-through, as any dry area.
+CAP_WET_SHARE = 0.5
+
+
+@functools.lru_cache(maxsize=6)
+def cap_byte(layer: str, grid: bytes, north: bool) -> int:
+    """The byte of the globe's polar cap, from CAP_FROM degrees to the pole.
+    Temperature: the forecast's area-weighted mean of the points with data
+    there (none: 0). Rain: see-through (0) unless at least CAP_WET_SHARE of
+    the cap (by area) is wet (drawn: 0.1 mm/h or more); then the area-weighted
+    mean rate, dry points counted as 0 mm/h."""
+    total = weights = wet = 0.0
+    for k in range(_CAP_ROWS):
+        index = k if north else HEIGHT - 1 - k
+        weight = math.cos(math.radians(90.0 - k * STEP))
+        if weight <= 1e-9:
+            continue                    # the pole itself is a point: no area
+        line = grid[index * WIDTH:(index + 1) * WIDTH]
+        if layer == "rain":
+            rates = [rain_of(byte) or 0.0 for byte in line]
+            total += weight * sum(rates)
+            wet += weight * sum(1 for rate in rates if rate >= RAIN_SHOWN_FROM * 0.98)
+            weights += weight * WIDTH
+        else:
+            values = [temperature_of(byte) for byte in line if byte]
+            total += weight * sum(values)
+            weights += weight * len(values)
+    if weights == 0.0:
+        return 0
+    if layer == "rain" and wet / weights < CAP_WET_SHARE:
+        return 0
+    mean = total / weights
+    return rain_byte(mean) if layer == "rain" else temperature_byte(mean)
+
+
+def fade_share(lat: float) -> float:
+    """How much of the cap's value a globe tile's pixel at `lat` takes: 0 nearer
+    the equator than FADE_FROM, 1 from CAP_FROM to the pole, smooth between."""
+    t = (abs(lat) - FADE_FROM) / (CAP_FROM - FADE_FROM)
+    if t <= 0.0:
+        return 0.0
+    if t >= 1.0:
+        return 1.0
+    return t * t * (3.0 - 2.0 * t)
+
+
+def _faded(layer: str, row: bytes, cap: int, share: float) -> bytes:
+    """A row of the forecast faded `share` of the way into the cap's byte."""
+    if layer == "rain":
+        cap_rate = rain_of(cap) or 0.0
+        return bytes(rain_byte((rain_of(byte) or 0.0) * (1.0 - share) + cap_rate * share) for byte in row)
+    if cap == 0:
+        return row                      # no cap value: the forecast as it is
+    return bytes(int(byte + (cap - byte) * share + 0.5) if byte else (cap if share >= 0.5 else 0) for byte in row)
+
+
+def tile_rows(grid: bytes, z: int, x: int, y: int, layer: str | None = None, globe: bool = False) -> list[bytes]:
     """The 256 rows of bytes of one tile, each pixel worked out from the four
-    nearest points of the field (bilinear, across the 180 degree line too)."""
+    nearest points of the field (bilinear, across the 180 degree line too).
+    With `layer` and `globe`, the globe's tile: from CAP_FROM degrees to a pole
+    every pixel is the polar cap's (cap_byte), which MapLibre's globe draws out
+    to the pole, and from FADE_FROM the forecast fades into it."""
     size = TILE << z
     columns_0, columns_1, column_share = [], [], []
     for px in range(TILE):
@@ -172,19 +243,27 @@ def tile_rows(grid: bytes, z: int, x: int, y: int) -> list[bytes]:
     for py in range(TILE):
         n = math.pi * (1.0 - 2.0 * (y * TILE + py + 0.5) / size)
         lat = math.degrees(math.atan(math.sinh(n)))
+        capped = fade_share(lat) if globe and layer is not None else 0.0
+        if capped >= 1.0:
+            rows.append(bytes([cap_byte(layer, grid, lat > 0)]) * TILE)
+            continue
         row = (90.0 - lat) / STEP
         first = min(max(math.floor(row), 0), HEIGHT - 1)
         share = min(max(row - first, 0.0), 1.0)
         upper, lower = row_at(first), row_at(min(first + 1, HEIGHT - 1))
         if share == 0.0:
-            rows.append(bytes([int(a + 0.5) for a in upper]))
+            made = bytes([int(a + 0.5) for a in upper])
         else:
-            rows.append(bytes([int(a + (b - a) * share + 0.5) for a, b in zip(upper, lower)]))
+            made = bytes([int(a + (b - a) * share + 0.5) for a, b in zip(upper, lower)])
+        if capped > 0.0:
+            made = _faded(layer, made, cap_byte(layer, grid, lat > 0), capped)
+        rows.append(made)
     return rows
 
 
-def tile_png(layer: str, grid: bytes, z: int, x: int, y: int) -> bytes:
-    return png(layer, tile_rows(grid, z, x, y))
+def tile_png(layer: str, grid: bytes, z: int, x: int, y: int, globe: bool = False) -> bytes:
+    """A tile of the flat map, or (`globe`) of the globe, with its polar caps."""
+    return png(layer, tile_rows(grid, z, x, y, layer, globe))
 
 
 class TileCache:

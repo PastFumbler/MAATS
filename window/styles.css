@@ -73,6 +73,13 @@ body {
 #strip-bottom { grid-area: 4 / 1 / 5 / -1; }
 
 #map { position: relative; min-width: 0; min-height: 0; background: var(--ink); }
+/* The globe (docs/ARCHITECTURE.md, "Globe"): round the ball, space in the look's own dark. */
+#map[data-projection="globe"] { --space: #05080d; background: radial-gradient(circle at 50% 50%, var(--space) 0%, #000 140%); }
+#map[data-projection="globe"][data-look="ops"] { --space: #02050a; }
+#map[data-projection="globe"][data-look="dark"] { --space: #08090b; }
+#map[data-projection="globe"][data-look="light"] { --space: #0c1524; }
+#map[data-projection="globe"][data-look="neon"] { --space: #160822; }
+#map[data-projection="globe"][data-look="terrain"] { --space: #0b1520; }
 
 h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; font: inherit; }
 button { font: inherit; color: inherit; }
@@ -383,15 +390,19 @@ kbd {
    beside their words, and the looks' swatches and the line are a little lower,
    so that five looks, Maps, both weather maps and the gear fit without scrolling. */
 @media (max-height: 640px) {
-  #maps-open {
+  /* (The Globe button too, since 5 December 2026: docs/ARCHITECTURE.md, "Globe".) */
+  #maps-open, #globe-toggle {
     grid-template-columns: auto auto; justify-content: center; align-items: center;
     column-gap: 0.45rem; padding: 0.32rem 0.15rem 0.26rem;
   }
-  #maps-open .icon { width: 1.3rem; height: 1.3rem; }
+  #maps-open .icon, #globe-toggle .icon { width: 1.3rem; height: 1.3rem; }
   /* The dot and its dark ring stay clear of the word beside the sign. */
   #maps-busy { right: -0.2rem; }
   #toolbar-right .swatch { height: 1.35rem; }
   #toolbar-right hr { margin: 0.35rem auto; }
+  /* With the Globe button the headings and the "later" line sit a little closer too. */
+  #toolbar-right .section-label { padding: 0.1rem 0 0.2rem; }
+  #toolbar-right .later { padding-top: 0.2rem; }
   #no-map-open {
     grid-template-columns: auto auto; align-items: center; column-gap: 0.25rem;
     padding: 0.3rem 0.25rem; text-align: left;

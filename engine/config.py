@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 from .protocol import (DEFAULT_SETTINGS, MAP_STYLES, news_topics_problem, plane_filter_problem,
-                       ship_filter_problem)
+                       projection_problem, ship_filter_problem)
 
 # The built page. The only folder outside the data folder that is ever served.
 WINDOW_DIST = Path(__file__).resolve().parent.parent / "window" / "dist"
@@ -57,6 +57,9 @@ def _problem(key: str, value) -> str | None:
     """Why this setting cannot be accepted, or None if it can."""
     if key == "map_style":
         return None if value in MAP_STYLES else f"map_style must be one of {', '.join(MAP_STYLES)}"
+    if key == "projection":
+        # The flat map or the ball (docs/ARCHITECTURE.md, "Globe").
+        return projection_problem(value)
     if key == "chart":
         ok = isinstance(value, str) and _CHART_ID.fullmatch(value)
         return None if ok else "chart must be a short lower-case id"

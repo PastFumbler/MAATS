@@ -5,8 +5,9 @@
 // line carries the map's own notes ("map:note": a damaged terrain map, no contour lines).
 
 import { bus } from "../bus";
+import { otherProjection, projectionOf } from "../globelogic";
 import { ALL_STYLES, availableStyles, chooseStreetPack, FALLBACK_WORDS } from "../maplibrarylogic";
-import type { Settings } from "../protocol";
+import type { Projection, Settings } from "../protocol";
 import { byId, watch } from "./kit";
 
 type StyleId = Settings["map_style"];
@@ -29,6 +30,16 @@ export function chooseStyle(id: StyleId): void {
   if (mapInstalled() && styleAvailable(id)) bus.emit("style:set", id);
 }
 
+/** The flat map or the ball, as last chosen (or saved). */
+export function projectionShown(): Projection {
+  return bus.latest("projection:set") ?? projectionOf(bus.latest("state")?.settings);
+}
+
+/** The Globe button and the key G: the ball, or the flat map again (docs/ARCHITECTURE.md, "Globe"). */
+export function toggleGlobe(): void {
+  bus.emit("projection:set", otherProjection(projectionShown()));
+}
+
 /** The look the toolbar marks: the one the map draws (Operations while Terrain falls back). */
 export function styleShown(): StyleId | undefined {
   return bus.latest("map:look")?.style ?? bus.latest("style:set") ?? bus.latest("state")?.settings.map_style;
@@ -47,6 +58,12 @@ export function initMapBar(): void {
     button.addEventListener("click", () => chooseStyle(id));
     return { id, button };
   });
+  // The Globe button, under the looks: pressed while the map is a ball.
+  const globe = byId("globe-toggle");
+  globe.addEventListener("click", toggleGlobe);
+  const showGlobe = (): void => globe.setAttribute("aria-pressed", String(projectionShown() === "globe"));
+  bus.on("projection:set", showGlobe);
+  watch("state", showGlobe);
 
   function show(): void {
     const current = styleShown();

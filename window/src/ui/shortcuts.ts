@@ -10,7 +10,7 @@ import { closeCredits } from "./creditspanel";
 import { stopFollowing } from "./details";
 import { closeShipFilter, toggleShipFilter } from "./filters";
 import { toggleLayer } from "./layers";
-import { chooseStyle, STYLE_IDS } from "./mapbar";
+import { chooseStyle, STYLE_IDS, toggleGlobe } from "./mapbar";
 import { closeMarketChart } from "./marketchart";
 import { newsEscape } from "./newstabs";
 import { closeRace } from "./racepanel";
@@ -31,6 +31,8 @@ const ACTIONS: Record<string, () => void> = {
   // The weather maps, one at a time (docs/ARCHITECTURE.md, "Weather maps"): H for heat, U for umbrella.
   h: () => toggleWxMap("temperature"),
   u: () => toggleWxMap("rain"),
+  // The earth as a ball, or the flat map again (docs/ARCHITECTURE.md, "Globe"). G for globe.
+  g: toggleGlobe,
   "/": openSearch,
   // The ship filter panel, only while Ships is on (the panel says so itself).
   f: () => toggleShipFilter(),

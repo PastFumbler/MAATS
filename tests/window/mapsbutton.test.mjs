@@ -126,12 +126,14 @@ after(async () => {
 test("a: the Maps button stands directly under the map styles, above the weather maps; its words, sign, key and tip", async () => {
   const placed = await page.evaluate(() => {
     const maps = document.getElementById("maps-open");
+    // (Since 5 December 2026 the Globe button stands between the looks and Maps: docs/ARCHITECTURE.md, "Globe".)
+    const globe = maps.previousElementSibling;
     return {
-      after: maps.previousElementSibling?.getAttribute("aria-labelledby") ?? null,
+      after: globe?.id === "globe-toggle" ? globe.previousElementSibling?.getAttribute("aria-labelledby") ?? null : null,
       sign: maps.querySelector("use")?.getAttribute("href") ?? null,
     };
   });
-  assert.equal(placed.after, "style-label", "the Maps button does not follow the map styles");
+  assert.equal(placed.after, "style-label", "the Maps button does not follow the map styles and the Globe button");
   assert.equal(placed.sign, "#i-maps");
   const facts = await toolbarFacts();
   assert.equal(facts.looks, 5);

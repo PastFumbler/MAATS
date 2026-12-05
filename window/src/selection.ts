@@ -5,6 +5,7 @@ import { PathLayer, ScatterplotLayer } from "@deck.gl/layers";
 import type { Map as MapLibreMap } from "maplibre-gl";
 
 import { api } from "./api";
+import { FAR_SIDE } from "./globe";
 import { lonDelta } from "./motion";
 import type { Ink } from "./palette";
 import { I } from "./protocol";
@@ -31,6 +32,8 @@ export function ringLayer(id: string, lon: number, lat: number, frame: number, r
     getPosition: () => [lon, lat],
     updateTriggers: { getPosition: frame },
     radiusUnits: "pixels",
+    // Facing the viewer: on the ball a ring lying flat would be squeezed thin towards its edge (see globe.ts).
+    billboard: true,
     getRadius: radiusPixels,
     filled: false,
     stroked: true,
@@ -129,6 +132,8 @@ export class Selection {
       getColor: [colour[4 * slot]!, colour[4 * slot + 1]!, colour[4 * slot + 2]!, TRAIL_OPACITY],
       jointRounded: true,
       capRounded: true,
+      // On the globe, what lies behind the ball is not drawn through it (docs/ARCHITECTURE.md, "Globe").
+      extensions: FAR_SIDE,
     });
     return [trail, ring];
   }

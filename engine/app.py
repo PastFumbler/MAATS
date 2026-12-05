@@ -935,7 +935,11 @@ class Engine:
                 or not all(WX_NUMBER.fullmatch(number) for number in numbers)):
             raise web.HTTPNotFound()
         hour, z, x, y = (int(number) for number in numbers)
-        made = await self.wxmaps.tile(layer, run, hour, z, x, y)
+        # ?globe=1: the globe's tile, with its polar caps (docs/ARCHITECTURE.md, "Globe"); nothing else is asked.
+        query = list(request.query.items())
+        if query not in ([], [("globe", "1")]):
+            raise web.HTTPNotFound()
+        made = await self.wxmaps.tile(layer, run, hour, z, x, y, globe=bool(query))
         if made is None:
             raise web.HTTPNotFound()
         # The address names the run and the hour: its picture never changes.

@@ -21,6 +21,7 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { api } from "./api";
 import { bus } from "./bus";
 import type { Underlay } from "./fleet";
+import { FAR_SIDE } from "./globe";
 import type { Ink } from "./palette";
 import type { RaceTrack } from "./protocol";
 import { cleanTrack, TRACK_ZOOM_MOST, trackWords, trackZoom } from "./tracklogic";
@@ -115,7 +116,7 @@ export class RaceTracks implements Underlay, TracksProbe {
     const line: Rgba = [ink.ring[0], ink.ring[1], ink.ring[2], 255];
     const thin: Rgba = [ink.ring[0], ink.ring[1], ink.ring[2], EXTRA_ALPHA];
     const edge: Rgba = [ink.halo[0], ink.halo[1], ink.halo[2], 220];
-    const shared = { getPath: path, widthUnits: "pixels" as const, capRounded: true, jointRounded: true };
+    const shared = { getPath: path, widthUnits: "pixels" as const, capRounded: true, jointRounded: true, extensions: FAR_SIDE };
     const layers: Layer[] = [];
     if (this.extraRows.length) {
       layers.push(

@@ -456,10 +456,16 @@ export class FleetStore {
     if (lookChanged) this.lookVersion++;
   }
 
-  /** How many objects are shown inside the box (positions as of the last advance). Hidden ones are not counted. */
-  countInView(box: Bbox): number {
+  /**
+   * How many objects are shown inside the box (positions as of the last advance). Hidden ones are not counted.
+   * `seen`, if given, must also say yes: on the globe, the side of the ball facing the viewer.
+   */
+  countInView(box: Bbox, seen?: (lon: number, lat: number) => boolean): number {
     let total = 0;
-    for (let i = 0; i < this.shown; i++) if (this.inBox(i, box)) total++;
+    const pos = this.cols.pos;
+    for (let i = 0; i < this.shown; i++) {
+      if (this.inBox(i, box) && (!seen || seen(pos[2 * i]!, pos[2 * i + 1]!))) total++;
+    }
     return total;
   }
 

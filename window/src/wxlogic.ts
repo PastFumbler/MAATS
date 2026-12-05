@@ -3,7 +3,7 @@
 // the legend in the user's units, and the card's words. Tested without a
 // browser in wxlogic.test.ts.
 
-import type { Settings } from "./protocol";
+import type { Projection, Settings } from "./protocol";
 
 export type WxLayer = "temperature" | "rain";
 export const WX_LAYERS: readonly WxLayer[] = ["temperature", "rain"];
@@ -133,6 +133,16 @@ export function cleanWx(raw: unknown): WxMaps {
     credit: typeof raw.credit === "string" ? raw.credit.slice(0, 200) : "",
     link: typeof raw.link === "string" && /^https:\/\/[^\s"<>]+$/.test(raw.link) ? raw.link : "",
   };
+}
+
+/**
+ * The tiles to draw for the projection drawn: on the ball, the engine's
+ * globe tiles (`?globe=1`, with their polar caps from 84 degrees; see
+ * docs/ARCHITECTURE.md, "Globe"); on the flat map, the forecast up to the
+ * edge of the world, as before.
+ */
+export function wxTilesFor(tiles: string, projection: Projection): string {
+  return projection === "globe" ? `${tiles}?globe=1` : tiles;
 }
 
 /** The weather map that is on, if any (Temperature first, should both be). */

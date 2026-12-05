@@ -58,6 +58,8 @@
     <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6.2 7.4v5.8l-3.6 1.8v-7.6z"/></symbol>
     <!-- Three maps stacked: the right toolbar's Maps button (the Map library). -->
     <symbol id="i-maps" viewBox="0 0 24 24"><path d="M12 3.5l8.5 4.3L12 12.1 3.5 7.8zM3.5 11.9l8.5 4.3 8.5-4.3M3.5 15.9l8.5 4.3 8.5-4.3"/></symbol>
+    <!-- A ball with its lines of latitude and longitude: the Globe button (docs/ARCHITECTURE.md, "Globe"). -->
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M5 7.5h14M5 16.5h14M12 3.5c-2.6 2.4-3.9 5.2-3.9 8.5s1.3 6.1 3.9 8.5M12 3.5c2.6 2.4 3.9 5.2 3.9 8.5s-1.3 6.1-3.9 8.5"/></symbol>
     <!-- A gear: the Settings panel. -->
     <symbol id="i-gear" viewBox="0 0 24 24"><path d="M10.14 5.05L10.5 2.52h3l.36 2.53 1.74.71 2.04-1.53 2.13 2.13-1.53 2.04.71 1.74 2.53.36v3l-2.53.36-.71 1.74 1.53 2.04-2.13 2.13-2.04-1.53-1.74.71-.36 2.53h-3l-.36-2.53-1.74-.71-2.04 1.53-2.13-2.13 1.53-2.04-.71-1.74-2.53-.36v-3l2.53-.36.71-1.74-1.53-2.04 2.13-2.13 2.04 1.53z"/><circle cx="12" cy="12" r="3.1"/></symbol>
     <!-- A newer version: an arrow down into a tray (ui/update.ts). -->
@@ -586,6 +588,14 @@
         <span class="tool-label">Terrain</span>
       </button>
     </div>
+    <!-- The earth as a ball, or the flat map (ui/mapbar.ts; docs/ARCHITECTURE.md, "Globe"). Zoomed in, the ball
+         turns into the flat map by itself. -->
+    <button type="button" class="tool" id="globe-toggle" aria-pressed="false"
+            aria-keyshortcuts="G" data-keys="G"
+            data-tip="Globe: show the earth as a ball (zoomed in, it turns into the flat map)">
+      <svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>
+      <span class="tool-label">Globe</span>
+    </button>
     <!-- The Map library (ui/mapsbutton.ts; docs/ARCHITECTURE.md, "The Maps button"): opens Settings on the Data
          tab at the library. A dot on its icon while a map downloads; the tooltip then says how far it has got. -->
     <button type="button" class="tool" id="maps-open" aria-controls="settings-panel"

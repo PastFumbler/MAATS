@@ -184,12 +184,12 @@ export class Races implements Underlay, RacesProbe {
     if (this.tagOffset[1] !== TAG_OFFSET * scale) this.tagOffset = [0, TAG_OFFSET * scale];
     if (this.tickOffset[0] !== TICK_OFFSET * scale) this.tickOffset = [TICK_OFFSET * scale, TICK_OFFSET * scale];
     const ring = {
-      getPosition: position, radiusUnits: "pixels" as const, filled: false, stroked: true, lineWidthUnits: "pixels" as const,
+      getPosition: position, radiusUnits: "pixels" as const, billboard: true, filled: false, stroked: true, lineWidthUnits: "pixels" as const,
     };
     const layers: Layer[] = [
       // What the pointer finds: drawn with no colour at all, underneath everything.
       new ScatterplotLayer<RaceSpot>({
-        id: "races-halo", data: this.drawn, getPosition: position, radiusUnits: "pixels",
+        id: "races-halo", data: this.drawn, getPosition: position, radiusUnits: "pixels", billboard: true,
         getRadius: HALO_RADIUS * scale, getFillColor: [0, 0, 0, 0], stroked: false, pickable: true,
       }),
     ];
@@ -271,7 +271,7 @@ export class Races implements Underlay, RacesProbe {
     if (!chosen) return [];
     if (this.chosenRow[0] !== chosen) this.chosenRow = [chosen];
     return [new ScatterplotLayer<RaceSpot>({
-      id: "races-chosen", data: this.chosenRow, getPosition: position, radiusUnits: "pixels",
+      id: "races-chosen", data: this.chosenRow, getPosition: position, radiusUnits: "pixels", billboard: true,
       getRadius: CHOSEN_RADIUS * scale, filled: false, stroked: true, lineWidthUnits: "pixels",
       getLineWidth: 2, getLineColor: CHOSEN_RIM,
     })];

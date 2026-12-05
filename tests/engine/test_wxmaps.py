@@ -9,6 +9,7 @@ repository, and nothing leaves this PC. Every data folder is a test folder.
 import asyncio
 import calendar
 import functools
+import math
 import struct
 import sys
 import zlib
@@ -312,6 +313,11 @@ def test_tiles_follow_the_map_projection_and_wrap_across_the_180_degree_line():
     rows = png_facts(wxtiles.tile_png("temperature", grid, 0, 0, 0))["rows"]
     assert abs(wxtiles.temperature_of(rows[128][10]) - 30.0) < 0.6
     assert abs(wxtiles.temperature_of(rows[0][10]) - (30.0 - 0.75 * 85.0)) < 1.0
+    # (The flat map's tiles are the forecast up to the edge; the globe's own tiles, with their polar caps,
+    # are in tests/engine/test_globe.py. Row 28 of the zoom-0 tile lies at about 80 N.)
+    lat = math.degrees(math.atan(math.sinh(math.pi * (1.0 - 2.0 * 28.5 / 256))))
+    assert 79.5 < lat < 80.5
+    assert abs(wxtiles.temperature_of(rows[28][10]) - (30.0 - 0.75 * lat)) < 1.0
 
 
 def test_the_tile_cache_keeps_to_its_size():
@@ -657,8 +663,20 @@ async def test_temperature_and_rain_are_the_eighth_and_ninth_layers(engine_with,
                   f"/wx/map/temperature/{RUN}/12/1/0/0.png", f"/wx/map/wind/{RUN}/9/1/0/0.png",
                   f"/wx/map/temperature/{RUN}/9/1/0/0.jpg"):
         assert (await client.get(wrong)).status == 404, wrong
+    # The globe's own tiles (docs/ARCHITECTURE.md, "Globe"): ?globe=1, nothing else after the "?".
+    flat = await tile.read()
+    top = wx["layers"]["temperature"]["tiles"].format(z=1, x=0, y=0)
+    ball = await client.get(f"{top}?globe=1")
+    assert ball.status == 200 and ball.content_type == "image/png"
+    assert ball.headers["Cache-Control"] == "private, max-age=86400"
+    ball_rows, flat_rows = png_facts(await ball.read())["rows"], png_facts(flat)["rows"]
+    assert len(set(ball_rows[0])) == 1 and ball_rows[200] == flat_rows[200]
+    assert (await (await client.get(top)).read()) == flat             # the flat map's tile is still its own
+    for wrong in ("?globe=0", "?globe=yes", "?globe=1&x=1", "?x=1", "?globe=1&globe=1"):
+        assert (await client.get(f"{top}{wrong}")).status == 404, wrong
     await client.post("/api/layers", json={"temperature": False})
     assert (await client.get(f"/wx/map/temperature/{RUN}/9/1/0/0.png")).status == 404
+    assert (await client.get(f"/wx/map/temperature/{RUN}/9/1/0/0.png?globe=1")).status == 404
     assert (await (await client.get("/api/wx")).json())["on"] is False
 
 
