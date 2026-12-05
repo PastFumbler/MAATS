@@ -334,8 +334,12 @@ Planitir-MAATS\
   THIRD-PARTY-NOTICES.txt  Python's licence, each package's licence and notice files,
                            the WebView2 SDK note, the page's packages (THIRD-PARTY-LICENSES.txt)
   runtime\                 python.org's embeddable Python 3.14.10 + Lib\site-packages
-    Planitir-MAATS.exe     a renamed copy of pythonw.exe (keeps the Python Software
-                           Foundation's signature; Task Manager shows the app's name)
+    Planitir-MAATS.exe     a copy of pythonw.exe with the app's logo as its icon
+                           (taskbar, Alt+Tab, shortcuts; set by make_release.py's
+                           set_exe_icon, added 5 December 2026, which drops the
+                           Python Software Foundation's signature on this copy only;
+                           python.exe and pythonw.exe stay signed). Task Manager
+                           shows the app's name
     python314._pth         python314.zip / . / Lib\site-packages / ..\app / import site
   app\
     run.py, LICENSE, engine\, tools\get_pack.py, tools\get_places.py
@@ -468,7 +472,8 @@ PowerShell 5.1, plain ASCII so that it reads the same in every code page):
    `trap`), never a window that closes at once.
 6. Start menu entry `Planitir - MAATS.lnk` (target `runtime\Planitir-MAATS.exe`,
    argument `"<program>\app\run.py"`, working folder the program folder,
-   icon `app\planitir.ico`), a desktop shortcut if the user says yes, and
+   icon `app\planitir.ico`), a desktop shortcut unless the user says no (Enter = yes since 5 December
+   2026; it then says "Desktop shortcut ... done"), and
    the entry in Settings > Apps under
    `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Planitir-MAATS`
    (DisplayName, DisplayVersion, Publisher, InstallLocation, DisplayIcon,

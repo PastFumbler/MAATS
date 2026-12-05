@@ -164,7 +164,7 @@ or Node: the zip brings its own.
    "Windows protected your PC", because the app is new and not signed with
    a paid certificate: click **More info**, then **Run anyway**.
 5. A small black window installs the app (a few seconds), asks whether you
-   want a desktop shortcut, and offers to start it. You can delete the zip
+   want a desktop shortcut (Enter means yes), and offers to start it. You can delete the zip
    and the extracted folder afterwards.
 
 Start it from the Start menu: **Planitir - MAATS**.

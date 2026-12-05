@@ -228,13 +228,14 @@ foreach ($name in $values.Keys) {
 [void](New-ItemProperty -LiteralPath $RegistryKey -Name NoModify -Value 1 -PropertyType DWord -Force)
 [void](New-ItemProperty -LiteralPath $RegistryKey -Name NoRepair -Value 1 -PropertyType DWord -Force)
 
-if (Read-YesNo 'Put a shortcut on the desktop too? (Y/N)' $DesktopAnswer $false) {
+if (Read-YesNo 'Put a shortcut on the desktop too? (Y/N, Enter = Y)' $DesktopAnswer $true) {
     $deskLink = Join-Path $Desktop "$AppName.lnk"
     if (Test-OtherLink $deskLink $Target) {
         Say "  The desktop already has a shortcut named '$AppName' that opens something else. It was left as it is."
     } else {
         if (-not (Test-Path -LiteralPath $Desktop)) { [void](New-Item -ItemType Directory -Path $Desktop) }
         New-Shortcut $deskLink $Target
+        Say "  Desktop shortcut ... done ($deskLink)."
     }
 }
 

@@ -15,7 +15,7 @@ To install
    Extract All, then Extract, and double-click Install in the new folder.
 
 2. A small black window installs the app (a few seconds), asks whether you
-   want a desktop shortcut, and offers to start it.
+   want a desktop shortcut (Enter means yes), and offers to start it.
 
 3. You can delete the zip and this folder afterwards.
 

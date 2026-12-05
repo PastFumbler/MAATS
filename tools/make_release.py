@@ -14,7 +14,7 @@ What goes in (docs/ARCHITECTURE.md, "Installing"):
       release.json                    {"version", "commit", "python"}
       LICENSE, THIRD-PARTY-NOTICES.txt
       runtime\\                        python.org's embeddable Python + Lib\\site-packages
-        Planitir-MAATS.exe            a renamed copy of pythonw.exe
+        Planitir-MAATS.exe            a copy of pythonw.exe with the app's logo as its icon
         python314._pth
       app\\                            run.py, LICENSE, engine\\, tools\\get_pack.py and
                                       get_places.py (files known to git only),
@@ -388,6 +388,106 @@ def write_sums(archive: Path) -> str:
     return line
 
 
+# ---------------------------------------------------------------- the program's icon
+
+def ico_images(ico: bytes) -> list[tuple[bytes, bytes]]:
+    """The images of an .ico: (its 12-byte directory entry without the
+    offset, the image bytes) each. BuildError when it is not an .ico."""
+    if len(ico) < 6 or ico[:4] != b"\0\0\1\0":
+        raise BuildError("the icon is not an .ico file")
+    count = int.from_bytes(ico[4:6], "little")
+    images = []
+    for i in range(count):
+        entry = ico[6 + 16 * i: 22 + 16 * i]
+        if len(entry) < 16:
+            raise BuildError("the icon's list of images is cut short")
+        size, offset = int.from_bytes(entry[8:12], "little"), int.from_bytes(entry[12:16], "little")
+        if offset + size > len(ico) or size == 0:
+            raise BuildError("an image of the icon lies outside the file")
+        images.append((entry[:12], ico[offset:offset + size]))
+    if not images:
+        raise BuildError("the icon has no images")
+    return images
+
+
+def set_exe_icon(exe: Path, ico: bytes) -> None:
+    """Replaces every icon of a Windows program with the images of `ico`
+    (Windows only; a file that is not a Windows program, such as a test's
+    stand-in, is left as it is). Changing the program drops Python's
+    signature on this copy only; python.exe and pythonw.exe stay signed."""
+    if exe.read_bytes()[:2] != b"MZ":
+        return
+    if sys.platform != "win32":
+        raise BuildError("the program's icon can only be set on Windows")
+    import ctypes
+    from ctypes import wintypes
+
+    images = ico_images(ico)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.LoadLibraryExW.restype = wintypes.HMODULE
+    kernel.LoadLibraryExW.argtypes = (wintypes.LPCWSTR, wintypes.HANDLE, wintypes.DWORD)
+    kernel.FreeLibrary.argtypes = (wintypes.HMODULE,)
+    kernel.BeginUpdateResourceW.restype = wintypes.HANDLE
+    kernel.BeginUpdateResourceW.argtypes = (wintypes.LPCWSTR, wintypes.BOOL)
+    kernel.UpdateResourceW.argtypes = (wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, wintypes.WORD,
+                                       ctypes.c_void_p, wintypes.DWORD)
+    kernel.EndUpdateResourceW.argtypes = (wintypes.HANDLE, wintypes.BOOL)
+    names_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HMODULE, ctypes.c_void_p, ctypes.c_void_p,
+                                    ctypes.c_void_p)
+    langs_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HMODULE, ctypes.c_void_p, ctypes.c_void_p,
+                                    wintypes.WORD, ctypes.c_void_p)
+    kernel.EnumResourceNamesW.argtypes = (wintypes.HMODULE, ctypes.c_void_p, names_proc, ctypes.c_void_p)
+    kernel.EnumResourceLanguagesW.argtypes = (wintypes.HMODULE, ctypes.c_void_p, ctypes.c_void_p, langs_proc,
+                                              ctypes.c_void_p)
+    rt_icon, rt_group_icon, english = 3, 14, 1033
+
+    # Every icon and icon group there now, with its language (only numbered
+    # names are expected in Python's programs; a named one is refused).
+    old: list[tuple[int, int, int]] = []
+    module = kernel.LoadLibraryExW(str(exe), None, 0x2)           # LOAD_LIBRARY_AS_DATAFILE
+    if not module:
+        raise BuildError(f"could not read the program's resources (error {ctypes.get_last_error()})")
+    try:
+        for kind in (rt_group_icon, rt_icon):
+            names: list[int] = []
+
+            def on_name(_module, _kind, name, _param, names=names):
+                # (An error raised here would be lost inside Windows: noted as -1 instead.)
+                names.append(-1 if name is None or name >> 16 else name)
+                return True
+
+            kernel.EnumResourceNamesW(module, kind, names_proc(on_name), None)
+            if -1 in names:
+                raise BuildError("the program has an icon with a text name")
+            for name in names:
+                def on_lang(_module, _kind, _name, lang, _param, name=name, kind=kind):
+                    old.append((kind, name, lang))
+                    return True
+
+                kernel.EnumResourceLanguagesW(module, kind, name, langs_proc(on_lang), None)
+    finally:
+        kernel.FreeLibrary(module)
+    group_lang = next((lang for kind, _name, lang in old if kind == rt_group_icon), english)
+
+    handle = kernel.BeginUpdateResourceW(str(exe), False)
+    if not handle:
+        raise BuildError(f"could not open the program to change its icon (error {ctypes.get_last_error()})")
+    ok = True
+    for kind, name, lang in old:
+        ok = ok and bool(kernel.UpdateResourceW(handle, kind, name, lang, None, 0))
+    group = bytearray(b"\0\0\1\0" + len(images).to_bytes(2, "little"))
+    keep = []
+    for number, (entry, data) in enumerate(images, start=1):
+        buffer = ctypes.create_string_buffer(data, len(data))
+        keep.append(buffer)
+        ok = ok and bool(kernel.UpdateResourceW(handle, rt_icon, number, group_lang, buffer, len(data)))
+        group += entry + number.to_bytes(2, "little")
+    group_buffer = ctypes.create_string_buffer(bytes(group), len(group))
+    ok = ok and bool(kernel.UpdateResourceW(handle, rt_group_icon, 1, group_lang, group_buffer, len(group)))
+    if not kernel.EndUpdateResourceW(handle, not ok) or not ok:
+        raise BuildError(f"could not change the program's icon (error {ctypes.get_last_error()})")
+
+
 # ---------------------------------------------------------------- putting it together
 
 def assemble(top: Path, *, repo: Path, files: list[str], commit: str, version: str, python_zip: Path,
@@ -409,8 +509,10 @@ def assemble(top: Path, *, repo: Path, files: list[str], commit: str, version: s
         if not (runtime / needed).is_file():
             raise BuildError(f"the embeddable Python has no {needed}")
     write_pth(runtime)
-    # The same signed program under the app's name, so Task Manager says what it is.
+    # The same program under the app's name, so Task Manager says what it is, and
+    # with the app's logo in place of Python's (taskbar, Alt+Tab, shortcuts).
     shutil.copyfile(runtime / "pythonw.exe", runtime / EXE_NAME)
+    set_exe_icon(runtime / EXE_NAME, icon)
     site = runtime / "Lib" / "site-packages"
     site.mkdir(parents=True, exist_ok=True)
     unpacked = []

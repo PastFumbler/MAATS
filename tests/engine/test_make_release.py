@@ -335,3 +335,63 @@ def test_links_inside_an_archive_are_refused(tmp_path):
         out.writestr(info, "C:/Windows")
     with pytest.raises(BuildError, match="links"):
         make_release.unpack_wheel(wheel, tmp_path / "site")
+
+
+# ---------------------------------------------------------------- the program's icon
+
+def _tiny_ico(sizes=(16, 32)) -> bytes:
+    """An .ico of made-up images (only the file's layout matters here)."""
+    images = [bytes([size]) * (40 + size) for size in sizes]
+    head = b"\0\0\1\0" + len(images).to_bytes(2, "little")
+    offset, entries = 6 + 16 * len(images), b""
+    for size, data in zip(sizes, images):
+        entries += bytes([size, size, 0, 0]) + (1).to_bytes(2, "little") + (32).to_bytes(2, "little")
+        entries += len(data).to_bytes(4, "little") + offset.to_bytes(4, "little")
+        offset += len(data)
+    return head + entries + b"".join(images)
+
+
+def test_the_icon_images_are_read_and_a_bad_icon_is_refused():
+    images = make_release.ico_images(_tiny_ico())
+    assert [entry[0] for entry, _ in images] == [16, 32] and images[1][1] == bytes([32]) * 72
+    for bad in (b"", b"PNG....", _tiny_ico()[:30], b"\0\0\1\0\0\0"):
+        with pytest.raises(BuildError):
+            make_release.ico_images(bad)
+
+
+def test_a_stand_in_program_keeps_its_bytes(tmp_path):
+    exe = tmp_path / "Planitir-MAATS.exe"
+    exe.write_bytes(b"windowless python")
+    make_release.set_exe_icon(exe, _tiny_ico())
+    assert exe.read_bytes() == b"windowless python"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows programs only")
+def test_the_program_gets_the_logo_in_place_of_pythons_icons(tmp_path):
+    import ctypes
+    from ctypes import wintypes
+
+    exe = tmp_path / "Planitir-MAATS.exe"
+    shutil.copyfile(Path(sys.base_prefix) / "pythonw.exe", exe)
+    make_release.set_exe_icon(exe, _tiny_ico((16, 32, 48)))
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.LoadLibraryExW.restype = wintypes.HMODULE
+    kernel.LoadLibraryExW.argtypes = (wintypes.LPCWSTR, wintypes.HANDLE, wintypes.DWORD)
+    kernel.FindResourceW.restype = ctypes.c_void_p
+    kernel.FindResourceW.argtypes = (wintypes.HMODULE, ctypes.c_void_p, ctypes.c_void_p)
+    kernel.SizeofResource.argtypes = (wintypes.HMODULE, ctypes.c_void_p)
+    kernel.LoadResource.restype = ctypes.c_void_p
+    kernel.LoadResource.argtypes = (wintypes.HMODULE, ctypes.c_void_p)
+    kernel.LockResource.restype = ctypes.c_void_p
+    kernel.LockResource.argtypes = (ctypes.c_void_p,)
+    kernel.FreeLibrary.argtypes = (wintypes.HMODULE,)
+    module = kernel.LoadLibraryExW(str(exe), None, 0x2)
+    try:
+        found = kernel.FindResourceW(module, 1, 14)
+        assert found
+        group = ctypes.string_at(kernel.LockResource(kernel.LoadResource(module, found)),
+                                 kernel.SizeofResource(module, found))
+        assert int.from_bytes(group[4:6], "little") == 3 and [group[6 + 14 * i] for i in range(3)] == [16, 32, 48]
+        assert not kernel.FindResourceW(module, 4, 3)     # none of Python's own images is left
+    finally:
+        kernel.FreeLibrary(module)
