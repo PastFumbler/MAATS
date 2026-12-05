@@ -19,7 +19,8 @@ import { api } from "../api";
 import { bus } from "../bus";
 import { cleanDestination, destinationRow, placeShowFor } from "../placelogic";
 import type { DestinationRow } from "../placelogic";
-import { I, type Destination, type Item, type ObjectDetail } from "../protocol";
+import { withShapeRow } from "../planeshapelogic";
+import { I, KIND_PLANE, type Destination, type Item, type ObjectDetail } from "../protocol";
 import { MODE_WORDS } from "../camlogic";
 import { ago, className, distance, kindIcon, kindName, latitude, longitude, secondsSince } from "./format";
 import { byId, el, fillPairs, fillProse, valueCell, watch } from "./kit";
@@ -241,7 +242,10 @@ export function initDetails(): void {
   function showDetail(record: ObjectDetail): void {
     detail = record;
     showHeading(record.kind, record.name ?? record.id.slice(2).toUpperCase(), record.cls ?? null);
-    fillFields(record.fields.filter(([label]) => label !== CREDIT_ROW), cleanDestination(record.destination));
+    // A plane's shape in words, among the engine's rows ("Plane shapes").
+    const rows = withShapeRow(record.fields.filter(([label]) => label !== CREDIT_ROW), record.kind === KIND_PLANE,
+      record.shape);
+    fillFields(rows, cleanDestination(record.destination));
     // The credit is a sentence or three: it gets the full width at the foot,
     // not the narrow right-hand column of the table.
     const credited = record.fields.filter(([label]) => label === CREDIT_ROW).map(([, value]) => value);

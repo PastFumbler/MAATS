@@ -6,16 +6,18 @@ import { IconLayer, PathLayer, ScatterplotLayer, TextLayer } from "@deck.gl/laye
 
 import { SDF_TEXT } from "./glyphs";
 import type { Ink } from "./palette";
+import { planeMinPixels, SHAPES_FROM_ZOOM } from "./planeshapelogic";
 import { KIND_PLANE } from "./protocol";
-import { SHAPE_MAPPING, SHAPE_SCALE } from "./shapes";
+import { ICON_DEF_SIZE, PLANE_ICON_DEFS, PLANE_RIM_ICON_DEFS, SHAPE_MAPPING, SHAPE_SCALE } from "./shapes";
 import type { FleetStore } from "./store";
 
 /**
  * Below this zoom objects are dots, from it on oriented shapes. Shapes need
  * room: with real traffic at zoom 7, drawn 18 pixels long, the barges of the
- * Rhine and the Dutch coast ran together into solid bands of colour.
+ * Rhine and the Dutch coast ran together into solid bands of colour. (Planes
+ * the same: planeshapelogic.ts, docs/ARCHITECTURE.md "Plane shapes".)
  */
-export const SHAPES_FROM_ZOOM = 8.5;
+export { SHAPES_FROM_ZOOM };
 /**
  * Where shapes begin they are drawn at this share of their smallest size, and
  * grow to all of it over the next zoom levels: small enough to stay apart on
@@ -26,16 +28,18 @@ const SHAPE_FULL_AFTER_ZOOMS = 3;
 /** From this zoom on, objects in view carry their name. */
 export const LABELS_FROM_ZOOM = 9;
 
-/** Zoomed well in, a shape is never drawn shorter than this many pixels, however small the real thing. */
+/** Zoomed well in, a ship is never drawn shorter than this many pixels, however small the real thing. */
 const SHIP_MIN_PIXELS = 18;
-const PLANE_MIN_PIXELS = 22;
 
-/** The smallest length a shape is drawn at this zoom, in pixels. */
+/**
+ * The smallest length a shape is drawn at this zoom, in pixels. Planes are few
+ * and far apart: they start a little larger than ships do, and larger again
+ * since each has a shape of its own (planeMinPixels: 20 to 26 px).
+ */
 export function shapeMinPixels(plane: boolean, zoom: number): number {
+  if (plane) return planeMinPixels(zoom);
   const grown = Math.min(1, Math.max(0, (zoom - SHAPES_FROM_ZOOM) / SHAPE_FULL_AFTER_ZOOMS));
-  // Planes are few and far apart: they start a little larger than ships do.
-  const first = plane ? (1 + SHAPE_SHARE_AT_FIRST) / 2 : SHAPE_SHARE_AT_FIRST;
-  return (plane ? PLANE_MIN_PIXELS : SHIP_MIN_PIXELS) * (first + (1 - first) * grown);
+  return SHIP_MIN_PIXELS * (SHAPE_SHARE_AT_FIRST + (1 - SHAPE_SHARE_AT_FIRST) * grown);
 }
 
 /** Dot radius in pixels: small at world zoom, growing a little on the way in to the shapes. */
@@ -50,6 +54,9 @@ interface Look {
   metres: { value: Float32Array; size: 1 };
 }
 
+/** The cell of each plane in the picture, as deck.gl's IconLayer keeps it (shapes.ts, ICON_DEF_SIZE numbers a plane). */
+interface IconDefs { value: Float32Array; size: typeof ICON_DEF_SIZE }
+
 /** Builds the dots or the shapes of one store, frame after frame. */
 export class StoreLayers {
   readonly dotsId: string;
@@ -57,11 +64,54 @@ export class StoreLayers {
   private look: Look | undefined;
   private lookVersion = -1;
   private lookShown = -1;
+  /**
+   * A plane's shape, handed to deck.gl as a column of its own: for each plane
+   * its cell and its rim's cell (docs/ARCHITECTURE.md, "Plane shapes"). Written
+   * again only when planes move between slots or a shape changes, never per
+   * frame; the arrays grow by doubling and are otherwise reused.
+   */
+  private defs = new Float32Array(0);
+  private rimDefs = new Float32Array(0);
+  private iconDefs: { fill: IconDefs; rim: IconDefs } | undefined;
+  /** The store's slots version, shapes version and shown count the cells were written for. */
+  private readonly defsSeen = [-1, -1, -1];
 
   constructor(private readonly store: FleetStore, name: string,
     private readonly shapes: string) {
     this.dotsId = `${name}-dots`;
     this.shapesId = `${name}-shapes`;
+  }
+
+  /** The planes' cells for slots 0 to count - 1, written again only when they may have changed. */
+  private planeIconDefs(count: number): { fill: IconDefs; rim: IconDefs } {
+    const { store } = this;
+    const seen = this.defsSeen;
+    if (this.iconDefs && seen[0] === store.slotsVersion && seen[1] === store.shapesVersion && seen[2] === count) {
+      return this.iconDefs;
+    }
+    seen[0] = store.slotsVersion;
+    seen[1] = store.shapesVersion;
+    seen[2] = count;
+    if (this.defs.length < count * ICON_DEF_SIZE) {
+      const room = Math.max(1024, 2 * count) * ICON_DEF_SIZE;
+      this.defs = new Float32Array(room);
+      this.rimDefs = new Float32Array(room);
+    }
+    const { defs, rimDefs } = this;
+    const shape = store.cols.shape;
+    for (let slot = 0; slot < count; slot++) {
+      const from = shape[slot]! * ICON_DEF_SIZE, to = slot * ICON_DEF_SIZE;
+      for (let k = 0; k < ICON_DEF_SIZE; k++) {
+        defs[to + k] = PLANE_ICON_DEFS[from + k]!;
+        rimDefs[to + k] = PLANE_RIM_ICON_DEFS[from + k]!;
+      }
+    }
+    // New wrappers: deck.gl uploads a column again only when handed a new one.
+    this.iconDefs = {
+      fill: { value: defs.subarray(0, count * ICON_DEF_SIZE), size: ICON_DEF_SIZE },
+      rim: { value: rimDefs.subarray(0, count * ICON_DEF_SIZE), size: ICON_DEF_SIZE },
+    };
+    return this.iconDefs;
   }
 
   /** `scale` is how much larger than designed things are drawn (see scale.ts). */
@@ -112,13 +162,23 @@ export class StoreLayers {
     // getIcon is a constant, not a function: a function would be called for
     // every object every frame. deck.gl accepts one, though its types only admit functions.
     const icon = (name: string) => name as unknown as () => string;
+    // Each plane its own shape: its cell is handed over as deck.gl's own column
+    // (instanceIconDefs, by its name, which deck.gl takes as it is), so no
+    // function is called per plane; getIcon is then not read at all.
+    const defs = plane ? this.planeIconDefs(count) : undefined;
     return [
       // The same shapes a little fatter and dark, underneath: a rim that keeps
       // neighbours apart and the shapes readable on the light map.
       new IconLayer({
         ...shared,
         id: `${this.shapesId}-rim`,
-        data: { length: count, attributes: { getPosition: position, getAngle: angle, getSize: metres } },
+        data: {
+          length: count,
+          attributes: {
+            getPosition: position, getAngle: angle, getSize: metres,
+            ...(defs ? { instanceIconDefs: defs.rim } : {}),
+          },
+        },
         getIcon: icon(plane ? "planeRim" : "shipRim"),
         getColor: rim,
       }),
@@ -127,7 +187,10 @@ export class StoreLayers {
         id: this.shapesId,
         data: {
           length: count,
-          attributes: { getPosition: position, getColor: colour, getAngle: angle, getSize: metres },
+          attributes: {
+            getPosition: position, getColor: colour, getAngle: angle, getSize: metres,
+            ...(defs ? { instanceIconDefs: defs.fill } : {}),
+          },
         },
         getIcon: icon(plane ? "plane" : "ship"),
         pickable: true,

@@ -78,9 +78,10 @@ engine/                 Python package
   sources/openwaters.py real ships, world-wide: Open Waters AIS
   sources/digitraffic.py real ships around Finland: Fintraffic's Digitraffic
   sources/ais.py        what every ship feed needs: types, flags, "not available" values
-  sources/planefacts.py the plane filter's facts: airline, type family, country, kind
+  sources/planefacts.py the plane filter's facts: airline, type family, country, kind; and
+                        the plane's shape (see "Plane shapes")
   data/                 small reference tables: mid.json (MMSI country numbers),
-                        plane_types.txt (aircraft type -> class, wingspan, family),
+                        plane_types.txt (aircraft type -> class, wingspan, family, shape),
                         airlines.tsv (airline designators and names, from Wikidata, CC0),
                         icao_addresses.txt (radio address blocks per country, ICAO Annex 10),
                         places.json (ports, straits, canals, seas and cargo airports
@@ -107,6 +108,8 @@ window/                 the page shown in the window
   src/map.ts            MapLibre map, PMTiles protocol, map styles
   src/fleet.ts          the fleet store, smooth motion, deck.gl layers, hover and click picking
                         (its parts: store, motion, layers, selection, shapes, palette, clock, scale)
+  src/planeshapelogic.ts  the planes' shapes: which one a plane gets, its words, its outline
+                        and its drawn size, tested without a browser (see "Plane shapes")
   src/cameras.ts        the camera markers: asks the engine per view, draws under the fleet
   src/camlogic.ts       the plain reckoning of cameras and weather (boxes, reload pacing,
                         which addresses may be shown), tested without a browser
@@ -168,6 +171,7 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         against the engine's made-up 9.9.9; Update and its notes with
                         the engine playing an installed copy),
                         tour.test.mjs (the first-open tour, see "The first-open tour"),
+                        planeicons.test.mjs (each plane drawn as its shape, see "Plane shapes"),
                         showcase.mjs and real-window.mjs
                         (pictures, not verdicts),
                         live-window.mjs (pictures of the real window with the REAL feeds;
@@ -1063,7 +1067,8 @@ Engine to window:
 | 10 | size_m | length for ships, wingspan for planes, or null |
 | 11 | alt_ft | planes only (0 on the ground, null when the plane does not say), else null |
 | 12 to 15 | flag, type, ais_class, registry | a ship's four facts (see "Ship filters", "The facts"); a ship's ITEM has 16 positions |
-| 12 to 15 | airline, type_code, country, kind | a plane's four facts (see "Plane filters", "The facts"); a plane's ITEM has 16 positions too (it had 12 before 4 December 2026) |
+| 12 to 15 | airline, type_code, country, kind | a plane's four facts (see "Plane filters", "The facts"); a plane's ITEM had 16 positions from 4 December 2026 (12 before) |
+| 16 | shape | planes only: what the plane is drawn as, one of `PLANE_SHAPES` or null (see "Plane shapes"); a plane's ITEM has 17 positions from 5 December 2026. Missing (an older engine) means null: the generic plane |
 
 Class codes. Ships: 0 other, 1 cargo, 2 tanker, 3 passenger, 4 fishing, 5 tug or
 service, 6 pleasure, 7 high-speed. Planes: 0 other, 1 airliner, 2 light, 3
@@ -7309,7 +7314,10 @@ class, with "Pelican Global" (PLC) the made-up cargo airline. The fixed
 planes: BRL204 (`p:000b01`) BRL, A20N, no country, airliner; QXTBB
 (`p:000b02`) no airline, GLF6, no country, business; the hidden BRL9001 BRL,
 B789, no country, airliner. No made-up plane is military, a helicopter or a
-glider, and none is on the ground at the start.
+glider, and none is on the ground at the start. (AMENDED 5 December 2026,
+"Plane shapes": the fourteen planes of the made-up flight line stand on the
+ground, and among them are military planes, a helicopter, a glider, a
+balloon and a drone.)
 
 ### Built and tried (4 December 2026)
 
@@ -7336,6 +7344,245 @@ glider, and none is on the ground at the start.
 |---|---|
 | Engine | `engine/protocol.py` (`I_AIRLINE` to `I_PLANE_KIND`, `PLANE_ITEM_LENGTH`, `PLANE_KINDS`, `PLANE_FAMILIES`, `ALTITUDE_BANDS`, `plane_types()`, `plane_filter` in `DEFAULT_SETTINGS`, `plane_filter_problem`), `engine/config.py`, `engine/sources/planefacts.py` (new), `engine/sources/adsbfi.py` (the four facts), `engine/sources/fake.py` (the made-up facts, `fake_airline_names`), `engine/world.py` (both kinds' facts), `engine/search.py` (`plane_facts`), `engine/app.py` (`plane_types`, `plane_airlines`), `engine/data/` (`airlines.tsv` and `icao_addresses.txt` new, `plane_types.txt` a column more), `tools/make_airlines.py` (new); tests `tests/engine/test_plane_filter.py` (new) and the tests that expected a plane ITEM of 12 or the settings without `plane_filter` |
 | Window | `window/index.html` (`#plane-filter-open`, `#filter-sides`, `#plane-filter-tabs`, `#plane-filter-note`), `window/styles.css`, `src/planefilterlogic.ts` and its test (new), `src/filterlogic.ts` (`treeRows`, `writeRule`'s limit), `src/ui/filters.ts` (two sides), `src/store.ts` (a plane's facts and band per slot), `src/fleet.ts`, `src/ui/topstrip.ts`, `src/ui/details.ts`, `src/ui/search.ts` and `src/searchlogic.ts`, `src/ui/camgroups.ts`, `src/bus.ts`, `src/protocol.ts`; tests `tests/window/planefilters.test.mjs` (new), `src/store.test.ts` |
+
+## Plane shapes
+
+The owner asked (4 December 2026): "Can you also queue a job to create
+custom icons for aircraft? 4/2 engine jets, propeler, helicopter, etc."
+Decided by the lead (the owner's standing "go with your recommendations"):
+every plane is drawn with a SHAPE of its own, chosen from what is known of
+it. The shape is a fact of its own, beside the kind: the kind still decides
+the plane filter's "Kind" and nothing about filtering changes; the colour
+still comes from the class code, as before. Built 5 December 2026.
+
+### The shapes
+
+| id | Words (hover card, details) | What it is drawn as | Examples |
+|---|---|---|---|
+| `jet4` | Four-engine jet | swept wings, four engines under them | A380, 747, A340, 707 and E-3, Il-76, BAe 146, C-17 |
+| `widebody` | Twin-engine wide-body jet | swept wings, two large engines, a broad body | 777, 787, A330, A350, 767, MD-11, DC-10 |
+| `jet2` | Twin-engine jet | swept wings, two small engines under them | A320 family, 737, 757, E-jets, A220 |
+| `rearjet` | Jet with engines at the tail | swept wings, no engines on them, two at the tail, T-tail | CRJ, ERJ-145, MD-80/90, Fokker 70/100, 717, business jets |
+| `turboprop2` | Twin turboprop | straight wings, two engines with propellers | ATR, Dash 8, Saab 340, King Air, Beech 1900, C-295 |
+| `turboprop4` | Four-engine turboprop | straight wings, four engines with propellers | C-130, A400M, Il-18, P-3, An-12, Dash 7 |
+| `prop1` | Single-engine propeller plane | straight wings, a propeller at the nose | Cessna, Piper, Cirrus, PC-12, TBM, Caravan |
+| `twinprop` | Light twin propeller plane | short body, straight wings, two small engines with propellers | Baron, Seneca, DA42, Cessna 310 |
+| `helicopter` | Helicopter | a body, a tail boom and two crossed rotor blades | every helicopter |
+| `fighter` | Fast military jet | a long pointed body, short swept wings | F-16, Typhoon, Rafale, Hawk, A-10, B-1 |
+| `glider` | Glider | very long thin straight wings, a slim body | GLID |
+| `balloon` | Balloon or airship | a round envelope with its seams | BALL, SHIP |
+| `drone` | Drone | four arms, each with its rotor ring | Q4, Q9, ADS-B category B6 |
+| (null) | Not known | the plane silhouette drawn before 5 December 2026 | nothing known about the plane |
+
+`PLANE_SHAPES` in `engine/protocol.py` holds the thirteen ids in this order;
+`window/src/planeshapelogic.ts` holds the same thirteen and `"generic"` (the
+window's name for null), their words, and how they are drawn. Every shape
+is drawn by Planitir - MAATS from its own outlines (no icon of anyone else),
+MIT like the rest.
+
+### On the wire
+
+A plane's ITEM gains position 16, `shape`: one of `PLANE_SHAPES`, or null
+when nothing is known. A plane's ITEM has 17 positions (a ship's stays at
+16). The protocol version stays 1: a window older than this ignores the
+position, and this window draws the generic plane for an ITEM of 16
+positions (an older engine), for null and for any value it does not know.
+`engine/protocol.py`: `I_PLANE_SHAPE = 16`, `PLANE_ITEM_LENGTH = 17`,
+`PLANE_FACTS_EMPTY` gains a fifth None, `PLANE_SHAPES`.
+`window/src/protocol.ts`: `I.planeShape`, the ITEM's `fact16`.
+`GET /api/object/<id>` gains `shape` (the same value; null for a ship).
+
+World rules (`world.py`): the shape is kept and lent as the four facts are
+("Plane filters", "The facts"): a plane's ITEM of 12 positions is filled
+out with five nulls and one of 16 with one; a report that gives null keeps
+the shape held, and a dropped report gives the held plane a shape it lacks.
+The adsb.fi source sends a plane again when only its shape changed in the
+same position report.
+
+### Which shape (`planefacts.shape_of(type_code, category, cls)`)
+
+First rule that gives one:
+
+1. **The type.** `engine/data/plane_types.txt` gains a fifth column, the
+   shape, hand-assigned for every one of its codes from the manufacturers'
+   public facts (how many engines, jet or propeller, where they hang). Not
+   when the table says light aircraft or helicopter (class 2 or 3) and the
+   plane itself says it is large (category A3, A4 or A5): the register was
+   wrong, as `classify` already believes the plane about its size.
+   **A business jet (class 5)** comes next, `rearjet`: class 5 is only ever
+   known from the type table, so it beats a vague size guess (a made-up
+   business jet that lost its type code but still says A2 was drawn as a
+   twin turboprop; fixed 5 December 2026).
+2. **The ADS-B emitter category the plane sends.** A1 (light) `prop1`; A2
+   (small, 7 to 34 t) `turboprop2`; A3 (large) and A4 (757-class) `jet2`; A5
+   (heavy) `widebody`; A6 (high performance) `fighter`; A7 `helicopter`; B1
+   `glider`; B2 `balloon`; B4 (ultralight) `prop1`; B6 (unmanned) `drone`.
+   A0, B0, B3 (parachutist), B5, B7 (space) give none.
+3. **The class code.** 1 airliner `jet2`; 2 light `prop1`; 3 helicopter
+   `helicopter`; 5 business jet `rearjet`. Military (4) and other (0) give
+   none: a military plane is drawn as a fighter only when its category says
+   A6 (rule 2).
+4. Otherwise null.
+
+A plane on the military list keeps its type's shape (a C-130 stays a
+four-engine turboprop).
+
+### The window
+
+- **Dots, then shapes, as before.** Below zoom 8.5 every plane is a dot,
+  exactly as today: thousands of dots cost nothing and shapes there would
+  only crowd. From 8.5 each plane is drawn as its shape, turned by its
+  heading (else its course, as before), in its class colour, over the dark
+  rim, as the single silhouette was. The smallest size grows from 20 px at
+  8.5 to 26 px three zoom levels in (planes were 16 to 22 px: the shapes need
+  a little more room to be told apart). Zoomed further in, a plane is drawn
+  at its real size once that is larger: its wingspan (`size_m`, from
+  `plane_types.txt`) is the width of its shape's wings (a shape whose wings
+  are narrower than its length, the fighter, is drawn longer by as much); a
+  plane whose wingspan is not known is drawn at its shape's typical span
+  (`TYPICAL_SPAN_M`, 35 m for the generic plane as before).
+- **How it is drawn.** One picture (`src/shapes.ts`, painted once at start
+  on a canvas, from the outlines in `planeshapelogic.ts`): the ship's two
+  cells as before, then one 384 px cell per plane shape and one for its rim
+  (a fatter twin), 64 px apart (192 px, 32 apart, until the review of 5
+  December 2026: zoomed far in, a big plane was a picture stretched up to
+  2.8 times, with soft edges 2 to 3 px wide; now at most 1.4 times at zoom
+  18 in Finland. The picture is 3,072 by 1,920 px: painted and decoded once
+  at start in about 170 ms, about 50 ms more than before, and about 31 MB
+  on the graphics card with its reduced copies, 23 MB more). The planes'
+  two IconLayers (`planes-shapes`
+  and its rim) keep their ids; the cell of each plane is handed to deck.gl
+  as one more column of the store (`instanceIconDefs`, seven numbers per
+  plane, written only when a report changes it, never per frame), so that
+  no function is called per plane per frame and nothing is allocated per
+  frame. Picking, hover, the hover ring, the selection ring and trail, the
+  labels and the filters are untouched: the same layers, the same slots.
+  `instanceIconDefs` is deck.gl's own column, not public API (checked
+  against `@deck.gl/layers` 9.4.2): a test in `planeshapelogic.test.ts`
+  ("npm test") reads deck.gl's IconLayer and fails if the column is renamed,
+  resized or reordered, so an upgrade cannot quietly draw every plane as the
+  generic plane.
+- **Globe.** Nothing here depends on the flat map: an IconLayer flat on
+  the ground in metres with an atlas works the same on MapLibre's globe.
+- **Words.** The hover card of a plane gains a first row "Shape" with the
+  shape's words ("Four-engine jet"; "Not known" for the generic plane). The
+  details panel gains the row "Shape" right after "Class" (or "Type", or
+  first), from `shape` of `GET /api/object/<id>`; no row when the engine
+  sent none (an older engine). The hover card agrees (5 December 2026): the
+  store notes whether the engine sends shapes at all (`shapesSent`, any
+  plane ITEM with position 16), and only then gives position 16 back from
+  `itemAt`; an older engine's items come back with 16 positions and the
+  hover card has no "Shape" row either (`hoverShapeRow`).
+- **For tests** `window.__maats.fleet` gains `planeShapes()`: for every
+  plane drawn, `{id, shape, angle, metres}` (the store's own columns), and
+  `shapesPicture()`: `{url, mapping}`, the picture and where each cell is.
+
+### `--source fake`
+
+The made-up planes get a spread of types, drawn from generators of their
+own seeded by the address (so the fleet's own draws are not disturbed): a
+quarter of the short-haul airliners fly an ATR 72, a Dash 8-400 (both then
+cruise no faster than 300 kn and no higher than 25,000 ft) or a CRJ900
+instead; a third of the light aircraft a DA42, a Baron, a PC-12 or a King
+Air 350 (the business jets all have their engines at the tail already).
+And a FLIGHT LINE: fourteen fixed
+planes (`p:000b10` to `p:000b1d`, callsigns QXSHA to QXSHN, registrations
+QX-SHA to QX-SHN, operator "Flight line (made-up)") parked in two rows of
+seven at a made-up apron at 60.380 N, 25.100 E (north of Helsinki), 300 m
+apart, every one pointing to 045 degrees, on the ground: one per shape in
+the order of the table above, the last one with no type code and no class
+(the generic plane). Their types: A388, B77W, A20N, CRJ9, AT76, C30J, C172,
+DA42, EC35, EUFI, GLID, BALL, Q9, none. They count among the 1,500
+(`PLANE_COUNT`). Made-up planes are therefore now sometimes military, a
+helicopter or a glider (AMENDS "Plane filters", "`--source fake`").
+
+### What was measured (5 December 2026)
+
+- **Frames, before and after** (a scratch script in the style of the
+  window tests, run twice on the build of `main` 892bc55 and twice on this
+  one: headless Edge at 1366x768 on the owner's PC, the made-up fleet with
+  Planes on, and 10,000 made-up planes of every shape handed to the page as
+  one message, 3,000 of them in a box of 1.5 by 1 degrees round 50.5 N 8.5 E).
+  Gaps between frames: median 6.9 ms everywhere, before and after (the
+  screen's 144 a second). The page's own work per frame, median (95 in 100
+  under): dots at zoom 2, before 1.3 and 1.4 ms (2.1, 2.2), after 1.3 and
+  1.5 ms (2.0, 2.2); shapes at zoom 9 over the 3,000, before 2.4 and 2.4 ms
+  (3.7, 3.9), after 2.4 and 2.5 ms (3.8, 3.6); shapes at zoom 12, before 2.1
+  and 2.0 ms (3.4, 3.3), after 2.2 and 2.1 ms (3.2, 3.4). No change beyond
+  the run-to-run spread: the shapes cost nothing measurable.
+- **Allocation**: the planes' cells are written into two arrays that are
+  reused (they grow by doubling) and only when slots move or a shape
+  changes; nothing is allocated per plane per frame. The window test's heap
+  over 12 seconds of 11,500 planes at zoom 9, collected before each reading:
+  +470 KB in one run, -4,531 KB in another: no growth.
+- **The message**: the whole-picture `upd` of 10,000 made-up planes grows
+  from 1,174,341 to 1,264,330 bytes, 9.0 bytes a plane (+7.7%)
+  (`tests/engine/test_plane_shapes.py`, printed with `-s`).
+- **Telling them apart** (`planeicons.test.mjs` c, printed): close up (zoom
+  16.5), each plane of the flight line shares 0.75 to 0.96 of its pixels
+  with its own shape's drawing and at most 0.79 with any other's; the
+  closest pairs are the twin turboprop and the four-engine one (0.87 against
+  0.78), the single-engine and the twin propeller planes (0.76 against 0.62,
+  0.79 against 0.64). At zoom 14.5, where the small ones are drawn at the
+  smallest size, the two most alike (the twin jet and the jet with engines
+  at the tail) still differ by 44 pixels.
+- **After the review (5 December 2026)**: the four-engine jet's pods made
+  larger and hung further ahead, the wide-body's body and pod made fatter,
+  the picture painted at 384 px a shape. Close up the jets now stand
+  further apart: four-engine jet 0.96 against 0.74 for the next (the twin
+  jet; was 0.79), wide-body 0.97 against 0.69, twin jet 0.92 against 0.74.
+  The other shapes as before (0.76 to 0.94 own, at most 0.77 other). Frames
+  with the 10,000 planes in the same full window-test run: work per frame
+  median 1.4 ms (dots, zoom 2), 2.2 ms (zoom 9), 2.0 ms (zoom 12); heap
+  over 12 s -4,460 KB: the larger picture costs no frames.
+
+### Tests
+
+- `tests/engine/test_plane_shapes.py` (new): every row of `plane_types.txt`
+  has exactly five columns and a shape of `PLANE_SHAPES`, every shape but
+  none is used, a sample of well-known types, the category and class
+  fallbacks, the register that was wrong, the wire position (an ITEM of 17,
+  appended last), the world keeping and lending the shape and filling out
+  an older ITEM, adsb.fi sending again when only the shape changed, the
+  made-up flight line, `shape` in `GET /api/object/<id>`.
+- `src/planeshapelogic.test.ts` (new): the shape a value gives (null,
+  missing, unknown: generic), the words, the drawn size by zoom and by
+  wingspan, the outlines inside their cells; `src/store.test.ts`: the shape
+  column follows its plane through slots.
+- `tests/window/planeicons.test.mjs` (new, in `test:window`): the flight
+  line at zoom 14.5 on a screenshot, each plane matched against every
+  shape's own drawing turned the same way (each must look most like its
+  own, and no two alike); dots below 8.5; the size by zoom and wingspan;
+  hover card and details words; picking, hover and tracking a plane of
+  each shape; the filter still hides and shows; frame times and heap with
+  10,000 made-up planes (printed); no page errors, no policy violations,
+  nothing asked of another machine. Screenshots in
+  `tests/artifacts/planeicons/`.
+
+### Built and tried (5 December 2026)
+
+- Engine and window built in one round against this contract. Every one
+  of the 377 codes of `plane_types.txt` has its shape; the engine tests that
+  expected a plane ITEM of 16 now expect 17; `planefilters.test.mjs` counts
+  plane ITEMs of 17.
+- How the window hands each plane's cell to deck.gl: deck.gl 9.4.2 takes an
+  attribute given by its own name in `data.attributes` as it is
+  (`setExternalBuffer`), skipping `getIcon` and its per-object mapping, so
+  the IconLayer is not subclassed and no deck.gl code is changed. A shape
+  changes only with a report, so the column is written a few times a second
+  at most, never per frame.
+- The real window opened once from the build copy, with a scratch data
+  folder, `--source fake --seed 1 --no-tour`: the map ready 4.0 s after
+  start, the flight line at zoom 14.5, the hover card of the helicopter
+  ("Shape: Helicopter"), Europe at zoom 9.5; no page errors. Pictures in the
+  git-ignored `tests/artifacts/planeicons/` (`real-window-*.png`).
+
+### Who builds what
+
+| Side | Files |
+|---|---|
+| Engine | `engine/protocol.py`, `engine/data/plane_types.txt` (fifth column), `engine/sources/planefacts.py` (`TYPE_SHAPES`, `shape_of`), `engine/sources/adsbfi.py`, `engine/sources/fake.py` (the spread, the flight line), `engine/world.py`, `engine/app.py` (`shape`); tests `tests/engine/test_plane_shapes.py` (new) and the tests that expected a plane ITEM of 16 |
+| Window | `src/planeshapelogic.ts` and its test (new), `src/shapes.ts`, `src/layers.ts`, `src/store.ts`, `src/fleet.ts`, `src/protocol.ts`, `src/ui/hovercard.ts`, `src/ui/details.ts`; tests `tests/window/planeicons.test.mjs` (new), `src/store.test.ts`, and the window tests that expected a plane ITEM of 16 |
 
 ## Settings panel
 
@@ -10030,11 +10277,12 @@ interface says that no map is installed.
   the font puts it) and "m" (Arabic, Hebrew, Devanagari as a picture).
 - Below zoom 8.5: dots, 3 to 6 px across, coloured by class. From zoom 8.5:
   oriented shapes (ship outline scaled to `size_m` when close enough to
-  matter, plane silhouette), and from zoom 9 name labels for what is in view.
+  matter; each plane its own shape, scaled to its wingspan, see "Plane
+  shapes"), and from zoom 9 name labels for what is in view.
   A shape is never drawn shorter than a smallest size, which is 9 px for a
   ship where shapes begin and grows to 18 px three zoom levels further in
-  (planes 16 to 22 px): with real traffic, 18 px shapes at zoom 7 ran
-  together into bands of colour.
+  (planes 20 to 26 px since 5 December 2026; 16 to 22 px before): with real
+  traffic, 18 px shapes at zoom 7 ran together into bands of colour.
 - Small sets (the selected trail, bookmarks) may use ordinary MapLibre layers.
 
 ## Tests
@@ -10185,6 +10433,14 @@ interface says that no map is installed.
   `POST /api/open` is answered inside the test; the body the page sent is
   checked there. It also listens for `securitypolicyviolation` events.
   Its screenshots go to `tests/artifacts/tour/`.
+  `planeicons.test.mjs` runs against the engine's own made-up fleet and its
+  made-up flight line ("Plane shapes"), in a scratch data folder of its own
+  (a copy of the test map pack, deleted afterwards), with the browser's
+  garbage collector within reach for the heap. Staged inside the test, each
+  marked where it is used: a plane as an older engine sends it, two planes
+  alone over the Atlantic for the sizes, and 10,000 made-up planes for the
+  frame times. It listens for `securitypolicyviolation` events. Its
+  screenshots go to `tests/artifacts/planeicons/`.
 - The real feeds themselves are checked by hand (`npm run live-window`, or a
   throwaway script): pictures of real positions stay in `tests/artifacts/`.
 

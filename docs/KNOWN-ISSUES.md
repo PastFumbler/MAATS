@@ -4263,6 +4263,92 @@ tour"). It ships in the release after the first installer.
   switched off completely in a trial build: so the tour is not the cause.
   The two numbers are one frame and two frames at about 144 per second.
 
+## Plane shapes (5 December 2026)
+
+The owner asked for "custom icons for aircraft. 4/2 engine jets, propeler,
+helicopter, etc." Each plane is now drawn as one of thirteen shapes, or a
+plain plane when nothing is known (see docs/ARCHITECTURE.md, "Plane
+shapes").
+
+- **The shape is only as good as the type.** It comes from the app's own
+  table of 377 types (hand-assigned from the makers' public facts), else
+  from the plane's ADS-B size category, else from its class. A type missing
+  from the table gets the category's guess: a small (A2) plane is drawn as a
+  twin turboprop even when it is a business jet, a large one (A3) as a twin
+  jet even when it is a 727; a plane that sends neither type nor category,
+  and a military plane without a known type that does not say A6, is the
+  plain plane. Three-engine jets are drawn by where most engines hang (the
+  MD-11 as a wide-body twin, the 727 and the Falcons as tail-engine jets),
+  the six-engine An-225 and the eight-engine B-52 as four-engine jets, the
+  V-22 tiltrotor as a twin turboprop, the U-2 and the B-2 as fast military
+  jets.
+- **Below zoom 8.5 planes are still dots**, as before: shapes there would
+  crowd and tell little. From 8.5 a plane is at least about 20 px across,
+  growing to 26 px by zoom 11.5 (it was 16 to 22 px: the shapes need the
+  room). Where many planes stand close together (an apron, a holding
+  stack) they may overlap at those sizes.
+- **At the smallest size, close relatives look alike.** At 20 to 26 px the
+  twin jet and the jet with engines at the tail, or the single-engine and
+  the light twin propeller plane, differ by a few pixels (the engines). The
+  four-engine jet now shows two small bumps on each wing's front edge and
+  the wide-body a fatter body than the twin jet (after the review), but
+  these are still only a pixel or two; zoomed in they are clear. All planes
+  are drawn at the same smallest size whatever their class: deck.gl takes
+  one smallest size for the whole layer, so a bigger smallest size for the
+  heavies would need work per plane on every zoom change or a change to the
+  drawing code. The hover card and the details always say the shape in
+  words. Measured: close up each made-up plane matches its own shape best,
+  in the last run by 0.09 of its pixels or more (the test asks for 0.04;
+  see ARCHITECTURE, "What was measured").
+- **A name label may lie on a big plane zoomed far in.** Labels start a
+  fixed 20 px right of the plane, as before; an A380 at zoom 16 is wider
+  than that, so its name is written over its right wing. Not changed in
+  this round.
+- **The made-up fleet changed**: fourteen parked planes (the flight line,
+  north of Helsinki, QXSHA to QXSHN) take fourteen of the 1,500 places, and
+  some made-up airliners and light aircraft fly other types. The random
+  fleet's own draws are as before, but with fourteen fewer random planes its
+  later reports come at other moments than before.
+- **Globe**: nothing in the shapes depends on the flat map (they are an
+  IconLayer flat on the ground in metres, as before), but they were not
+  tried on MapLibre's globe; that comes with the globe round.
+- **The hover card has one row more** for a plane ("Shape"), so it is a
+  line taller.
+- **The rarer shapes only stand on the flight line in the made-up fleet.**
+  Helicopters, military jets, gliders, balloons, drones and four-engine
+  turboprops each appear once, parked; none flies elsewhere, so pictures of
+  ordinary made-up traffic show mostly jets. The fourteen parked planes are
+  300 m apart: from zoom 8.5 to 11 they run together, and at zoom 12.5 their
+  names overlap. Left so: the window tests need the whole line in one view
+  at zoom 14.5, and more flying kinds would change the made-up fleet's
+  numbers that other tests count on.
+
+**What the review found, and what was done:**
+
+- **Fixed: a made-up business jet that lost its type code was drawn and
+  named "Twin turboprop"** while its details said Challenger 350, business
+  jet. A business jet (class 5) is only ever known from the type table, so
+  its class now comes before the size category's guess (A2). Real planes
+  were hardly touched: adsb.fi gives class 5 only with a known type, whose
+  shape came first already.
+- **Improved: zoomed far in, big planes had soft edges.** The shapes are a
+  painted picture, and an A380 at its real size was that picture stretched
+  up to about 2.8 times (soft edges 2 to 3 px wide at zoom 17.5). The
+  picture is now painted at twice the size (384 px a shape), so at zoom 18
+  in Finland it is stretched at most 1.4 times. Not perfectly sharp at the
+  very last zoom levels or far north; truly sharp edges would need the
+  shapes drawn as distance fields, as the map's words are. The bigger
+  picture costs about 50 ms once at start and about 23 MB more on the
+  graphics card.
+- **Improved a little: the jets looked alike at mid zoom** (see above).
+- **Fixed: with an engine older than the shapes, the hover card said
+  "Shape: Not known" for every plane while the details had no Shape row.**
+  Now neither has the row in that case.
+- **Guarded: the shapes rely on a column inside deck.gl that is not public**
+  (`instanceIconDefs`). `npm test` now reads deck.gl's code and fails if a
+  deck.gl upgrade renames or changes it, instead of every plane quietly
+  becoming the plain plane.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not
@@ -4357,7 +4443,8 @@ tour"). It ships in the release after the first installer.
   in full).
 - At world zoom the 10,000 ship dots pile up in the North Sea and the Baltic.
 - Ships and planes are dots until zoom 8.5 and shapes from there, small at
-  first (9 px for a ship) and growing to 18 px by zoom 11.5. In the very
+  first (9 px for a ship, about 20 px for a plane) and growing to 18 px (26 px
+  for a plane) by zoom 11.5. In the very
   busiest ports (Rotterdam, Antwerp) shapes still overlap at zoom 9 to 11;
   they are true to size from about zoom 13.
 - A source's hint ("A sample of the ships: zoom in to see all") sits over the

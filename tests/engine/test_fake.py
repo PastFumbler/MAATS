@@ -71,9 +71,13 @@ def test_planes_are_believable():
     classes = Counter(item[8] for item in items)
     assert classes[1] > 1200 and 0 < classes[2] < 150
     cruising = [craft for craft in fleet.crafts.values()
-                if craft.cls == 1 and craft.vertical_rate == 0 and craft.role != "fixed"]
-    assert len(cruising) > 900
-    assert all(380 <= craft.speed <= 500 and 30000 <= craft.alt <= 41000 for craft in cruising)
+                if craft.cls == 1 and craft.vertical_rate == 0 and craft.role == "airliner"]
+    # The turboprop airliners of the spread of types ("Plane shapes") cruise lower and slower.
+    props = [craft for craft in cruising if craft.facts["type"].endswith(("(AT76)", "(DH8D)"))]
+    jets = [craft for craft in cruising if craft not in props]
+    assert len(jets) > 800 and len(props) > 20
+    assert all(380 <= craft.speed <= 500 and 30000 <= craft.alt <= 41000 for craft in jets)
+    assert all(150 <= craft.speed <= 300 and 20000 <= craft.alt <= 25000 for craft in props)
     assert all(item[4] <= 150 and item[11] <= 9500 for item in items if item[8] == 2)
     assert all(len(item[0]) == 8 and int(item[0][2:], 16) >= 0 for item in items)
     assert len(AIRPORTS) >= 40

@@ -169,13 +169,14 @@ def test_odd_views_do_not_break_the_cover():
 NOW = 1_800_000_000.0
 
 
-def test_an_airliner_maps_to_the_sixteen_fields():
+def test_an_airliner_maps_to_the_seventeen_fields():
     item = to_item(aircraft()["000a01"], NOW)
-    # The last four: the plane filter's facts ("Plane filters"): airline BRL from the
-    # callsign, the type code, no country (000a01 lies in no country's block), the kind.
+    # Then four: the plane filter's facts ("Plane filters"): airline BRL from the
+    # callsign, the type code, no country (000a01 lies in no country's block), the kind;
+    # and last its shape ("Plane shapes"): an A320 is a twin-engine jet.
     assert item == ["p:000a01", 1, 60.41235, 24.87123, 447.3, 201.5, NOW - 1.5, 203.9,
-                    1, "BRL204", 35.8, 36000, "BRL", "A320", None, "airliner"]
-    assert len(item) == 16 and isinstance(item[2], float) and isinstance(item[3], float)
+                    1, "BRL204", 35.8, 36000, "BRL", "A320", None, "airliner", "jet2"]
+    assert len(item) == 17 and isinstance(item[2], float) and isinstance(item[3], float)
 
 
 def test_on_the_ground_is_altitude_zero_and_course_may_be_missing():
@@ -222,7 +223,7 @@ def test_odd_fields_are_survived():
                     "category": None}, NOW)
     # (No usable speed in the air: no course either, so it is not carried forward.)
     assert item == ["p:000a0f", 1, 10.0, -180.0, 0.0, None, NOW - 3.0, None, 0, None, None, 1200,
-                    None, None, None, None]
+                    None, None, None, None, None]
     unknown_height = to_item({"hex": "000a0f", "lat": 1.0, "lon": 1.0}, NOW)
     assert unknown_height[I_ALT] is None and unknown_height[I_TS] == NOW
 

@@ -4,6 +4,7 @@ import { bus, type Events } from "../bus";
 import { KIND_WORDS, MODE_WORDS, sourceOfCamera } from "../camlogic";
 import { NEWS_KIND_WORDS, SEVERITY_WORDS } from "../newslogic";
 import { pinSignSvg, symbolPrefix } from "../newsglyphs";
+import { hoverShapeRow } from "../planeshapelogic";
 import { engineNow } from "../clock";
 import { I, KIND_PLANE, type Item, type NewsSymbol, type Race } from "../protocol";
 import { tagOf, whenWords, whereWords } from "../raceslogic";
@@ -18,6 +19,9 @@ function rows(item: Item): [string, string][] {
   const altitude = item[I.alt];
   const length = item[I.size];
   return [
+    // What the plane is drawn as on the map, in words (docs/ARCHITECTURE.md, "Plane shapes");
+    // left out, as in the details panel, when the engine is older than the shapes (16 positions).
+    ...hoverShapeRow(isPlane, item),
     ["Speed", speed(item[I.speed])],
     ["Course", course(item[I.course])],
     isPlane

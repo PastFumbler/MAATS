@@ -21,7 +21,7 @@ from engine.protocol import (ALTITUDE_BANDS, I_AIRLINE, I_COUNTRY, I_PLANE_KIND,
                              plane_filter_problem, plane_types)
 from engine.sources import adsbfi, fake, planefacts
 from engine.sources.adsbfi import AdsbFi, to_item
-from engine.sources.fake import HIDDEN_PLANE, PlaneFleet, fake_airline_names, plane_filter_facts
+from engine.sources.fake import FLIGHT_LINE, HIDDEN_PLANE, PlaneFleet, fake_airline_names, plane_filter_facts
 from engine.world import TAKEOVER_SECONDS, World
 from test_api import check_item
 from test_openwaters import until
@@ -30,10 +30,12 @@ T0 = 1_800_000_000.0
 DATA = Path(__file__).resolve().parents[2] / "engine" / "data"
 FAMILY_IDS = ["narrow", "wide", "regional", "business", "light", "helicopter", "military", "gliders", "other",
               "none"]
+# The made-up flight line ("Plane shapes"): parked planes of every shape.
+FLIGHT_LINE_IDS = {f"p:{plane[0]}" for plane in FLIGHT_LINE}
 
 
 def plane(oid="p:4ca123", ts=100.0, lat=1.0, facts=(None, None, None, None), alt=30000, cls=1, name="EIN12"):
-    """A plane ITEM of 16 positions; `facts` None gives the old one of 12."""
+    """A plane ITEM of 16 positions (before the shape); `facts` None gives the old one of 12."""
     item = [oid, 1, lat, 2.0, 400.0, 90.0, ts, 90.0, cls, name, 35.8, alt]
     return item if facts is None else item + list(facts)
 
@@ -141,21 +143,21 @@ def test_the_kind_comes_from_the_class_the_category_and_the_airline():
 def test_the_feed_gives_every_plane_its_four_facts():
     base = {"hex": "4ca123", "lat": 53.4, "lon": -6.3, "gs": 300.0, "track": 90.0, "alt_baro": 20000}
     item = to_item({**base, "flight": "EIN12A  ", "t": "A20N", "category": "A3"}, T0)
-    assert len(item) == PLANE_ITEM_LENGTH and item[12:] == ["EIN", "A20N", "Ireland", "airliner"]
+    assert len(item) == PLANE_ITEM_LENGTH and item[12:] == ["EIN", "A20N", "Ireland", "airliner", "jet2"]
     check_item(item)
     # A registration as callsign: no airline; the name stays the callsign.
     item = to_item({**base, "flight": "GABCD", "r": "G-ABCD", "t": "C172", "category": "A1"}, T0)
-    assert item[I_AIRLINE] is None and item[9] == "GABCD" and item[12:] == [None, "C172", "Ireland", "light"]
+    assert item[I_AIRLINE] is None and item[9] == "GABCD" and item[12:] == [None, "C172", "Ireland", "light", "prop1"]
     # An address that is not a real ICAO one: no country; nothing else is looked up.
     item = to_item({**base, "hex": "~4ca123", "flight": "RYR1", "t": "B738", "category": "A3"}, T0)
     assert item[I_COUNTRY] is None and item[I_AIRLINE] == "RYR"
     # Hidden at the owner's request (dbFlags 8): exactly what the feed shows, as for any other plane.
     item = to_item({**base, "hex": "a12345", "dbFlags": 8, "t": "GLF6", "category": "A2"}, T0)
-    assert item[12:] == [None, "GLF6", "United States", "business"] and item[9] is None
+    assert item[12:] == [None, "GLF6", "United States", "business", "rearjet"] and item[9] is None
     # The military flag, and a plane that says nothing about itself.
     item = to_item({**base, "dbFlags": 1, "flight": "RCH123", "t": "C17"}, T0)
     assert item[I_PLANE_KIND] == "military" and item[I_AIRLINE] == "RCH"
-    assert to_item({"hex": "4ca123", "lat": 1.0, "lon": 1.0}, T0)[12:] == [None, None, "Ireland", None]
+    assert to_item({"hex": "4ca123", "lat": 1.0, "lon": 1.0}, T0)[12:] == [None, None, "Ireland", None, None]
 
 
 async def test_a_plane_on_the_military_list_stays_military_kind_too():
@@ -189,12 +191,12 @@ async def test_a_fact_that_changes_alone_is_sent_again():
 def test_a_plane_item_of_12_is_filled_out_and_a_fact_known_is_kept():
     world = World()
     world.update("a", [plane(facts=None)])
-    assert world.items["p:4ca123"][ITEM_LENGTH:] == [None, None, None, None]
+    assert world.items["p:4ca123"][ITEM_LENGTH:] == [None, None, None, None, None]     # and the shape
     world.update("a", [plane(ts=110.0, facts=("EIN", "A20N", "Ireland", "airliner"))])
     world.update("a", [plane(ts=120.0, lat=1.1, facts=(None, None, "Ireland", None))])
     # The type and the kind are kept; the airline follows the report (the source keeps it while no
     # callsign is sent, and an empty one there means a callsign that names no airline).
-    assert world.items["p:4ca123"][12:] == [None, "A20N", "Ireland", "airliner"]
+    assert world.items["p:4ca123"][12:16] == [None, "A20N", "Ireland", "airliner"]
     world.update("a", [plane(ts=130.0, lat=1.2, facts=("EIN", "A21N", "Ireland", "airliner"))])
     assert world.items["p:4ca123"][I_TYPE_CODE] == "A21N"                  # what a later report says wins
     assert world.items["p:4ca123"][I_AIRLINE] == "EIN"
@@ -204,9 +206,9 @@ def test_a_plane_item_of_12_is_filled_out_and_a_fact_known_is_kept():
     world.update("y", [plane("p:a00001", ts=105.0, lat=1.5, facts=("UAL", "B789", "United States", "airliner"))])
     held = world.items["p:a00001"]
     assert world.owner("p:a00001") == "x" and held[2] == 1.0
-    assert held[12:] == [None, "B789", "United States", "airliner"] and world.drain()[0] == [held]
+    assert held[12:16] == [None, "B789", "United States", "airliner"] and world.drain()[0] == [held]
     world.update("y", [plane("p:a00001", ts=100.0 + TAKEOVER_SECONDS, lat=2.0, facts=PLANE_EMPTY)])
-    assert world.items["p:a00001"][12:] == [None, "B789", "United States", "airliner"]
+    assert world.items["p:a00001"][12:16] == [None, "B789", "United States", "airliner"]
     # A ship's four facts are all kept, as before.
     ship = ["s:1", 0, 1.0, 2.0, 10.0, 90.0, 100.0, 90.0, 7, "SHIP", 100, None, "Malta", 70, "A", "Malta"]
     world.update("a", [ship])
@@ -239,7 +241,7 @@ async def test_the_airline_follows_the_callsign_and_is_kept_only_while_none_is_s
     cargo = {**raw, "hex": "a00001", "flight": "FDX12", "t": "B77L", "category": "A5"}
     source._take([cargo], 60.0, False, now)
     source._take([{**{k: v for k, v in cargo.items() if k != "flight"}, "lat": 53.5}], 60.0, False, now + 5)
-    assert source.world.items["p:a00001"][12:] == ["FDX", "B77L", "United States", "cargo"]
+    assert source.world.items["p:a00001"][12:] == ["FDX", "B77L", "United States", "cargo", "widebody"]
 
 
 PLANE_EMPTY = (None, None, None, None)
@@ -332,10 +334,10 @@ async def test_the_state_carries_the_families_and_the_airlines_names(start):
 def test_the_fixed_planes_facts():
     fleet = PlaneFleet(1, T0)
     items = {item[0]: item for item in fleet.step(T0)[0]}
-    assert items["p:000b01"][12:] == ["BRL", "A20N", None, "airliner"]       # 000b01: in no country's block
-    assert items["p:000b02"][12:] == [None, "GLF6", None, "business"]        # a registration as callsign
+    assert items["p:000b01"][12:] == ["BRL", "A20N", None, "airliner", "jet2"]       # 000b01: in no country's block
+    assert items["p:000b02"][12:] == [None, "GLF6", None, "business", "rearjet"]        # a registration as callsign
     assert plane_filter_facts(HIDDEN_PLANE[0], 1, HIDDEN_PLANE[1], HIDDEN_PLANE[4], fixed=True) == (
-        "BRL", "B789", None, "airliner")
+        "BRL", "B789", None, "airliner", "widebody")
 
 
 def test_the_made_up_facts_cover_the_cases_and_agree_with_the_planes():
@@ -348,7 +350,8 @@ def test_the_made_up_facts_cover_the_cases_and_agree_with_the_planes():
         assert item[12:] == list(craft.facts["filter"])
         assert item[I_AIRLINE] is None or item[I_AIRLINE] in names
         assert item[I_COUNTRY] == planefacts.country_of(item[0][2:])
-        assert (item[I_AIRLINE] is not None) == (item[8] == 1)                # airliners fly an airline
+        if item[0] not in FLIGHT_LINE_IDS:                                     # (parked under their registrations)
+            assert (item[I_AIRLINE] is not None) == (item[8] == 1)            # airliners fly an airline
     kinds = Counter(item[I_PLANE_KIND] for item in items)
     assert kinds["airliner"] > kinds["cargo"] > 0 and kinds["business"] > 0 and kinds["light"] > 0
     assert all(item[I_AIRLINE] == "PLC" for item in items if item[I_PLANE_KIND] == "cargo")
@@ -397,7 +400,7 @@ def test_the_whole_picture_with_10000_planes_before_and_after_the_facts():
     growth = (len(after) - len(before)) / len(items)
     print(f"\nwhole-picture upd, 10,000 made-up planes: 12 fields {len(before):,} bytes "
           f"({len(before) / len(items):.1f} a plane, made in {before_s * 1000:.0f} ms); "
-          f"16 fields {len(after):,} bytes ({len(after) / len(items):.1f} a plane, "
+          f"17 fields {len(after):,} bytes ({len(after) / len(items):.1f} a plane, "
           f"made in {after_s * 1000:.0f} ms); +{growth:.1f} bytes a plane, "
           f"+{(len(after) / len(before) - 1) * 100:.1f}%")
     assert 15 < growth < 50 and len(after) < 1_600_000

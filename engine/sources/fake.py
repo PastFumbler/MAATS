@@ -704,6 +704,41 @@ _LIGHT = [("C172", "Cessna 172 Skyhawk", 11.0), ("P28A", "Piper PA-28 Cherokee",
           ("SR22", "Cirrus SR22", 11.7), ("DA40", "Diamond DA40", 11.9),
           ("C208", "Cessna 208 Caravan", 15.9)]
 _SHORT_HAUL_LIMIT_NM = 2200
+# A spread of types, so that every shape flies (docs/ARCHITECTURE.md, "Plane shapes",
+# "--source fake"): a share of the short-haul airliners and of the light aircraft fly one
+# of these instead, drawn from a generator of their own seeded by the address, so the
+# fleet's own draws stay as they were. (share, [(type code, type, wingspan, highest cruise
+# in knots and feet or None)]): the turboprop airliners cruise lower and slower than jets.
+_TURBOPROP_CRUISE = (300.0, 25000)
+_TYPE_SPREAD = {
+    "airliner": (0.25, [("AT76", "ATR 72-600", 27.1, _TURBOPROP_CRUISE),
+                        ("DH8D", "De Havilland Canada Dash 8-400", 28.4, _TURBOPROP_CRUISE),
+                        ("CRJ9", "Bombardier CRJ900", 24.9, None)]),
+    "light": (1 / 3, [("DA42", "Diamond DA42 Twin Star", 13.4, None), ("BE58", "Beechcraft Baron 58", 11.5, None),
+                      ("PC12", "Pilatus PC-12", 16.3, None), ("B350", "Beechcraft King Air 350", 17.7, None)]),
+}
+# The made-up flight line (docs/ARCHITECTURE.md, "Plane shapes", "--source fake"): one parked
+# plane of every shape, in two rows of seven, every one pointing to FLIGHT_LINE_HEADING.
+# Address, callsign (its registration), class, type code, type, wingspan.
+FLIGHT_LINE = (
+    ("000b10", "QXSHA", 1, "A388", "Airbus A380-800", 79.8),
+    ("000b11", "QXSHB", 1, "B77W", "Boeing 777-300ER", 64.8),
+    ("000b12", "QXSHC", 1, "A20N", "Airbus A320neo", 35.8),
+    ("000b13", "QXSHD", 1, "CRJ9", "Bombardier CRJ900", 24.9),
+    ("000b14", "QXSHE", 1, "AT76", "ATR 72-600", 27.1),
+    ("000b15", "QXSHF", 4, "C30J", "Lockheed Martin C-130J Hercules", 40.4),
+    ("000b16", "QXSHG", 2, "C172", "Cessna 172 Skyhawk", 11.0),
+    ("000b17", "QXSHH", 2, "DA42", "Diamond DA42 Twin Star", 13.4),
+    ("000b18", "QXSHI", 3, "EC35", "Airbus Helicopters H135", 10.2),
+    ("000b19", "QXSHJ", 4, "EUFI", "Eurofighter Typhoon", 11.0),
+    ("000b1a", "QXSHK", 2, "GLID", "Glider", 15.0),
+    ("000b1b", "QXSHL", 0, "BALL", "Hot-air balloon", None),
+    ("000b1c", "QXSHM", 4, "Q9", "General Atomics MQ-9 Reaper", 20.0),
+    ("000b1d", "QXSHN", 0, None, None, None),
+)
+FLIGHT_LINE_AT = (60.380, 25.100)   # the first plane; the rows run east, the second one 300 m south
+FLIGHT_LINE_SPACING_NM = 0.162      # 300 metres
+FLIGHT_LINE_HEADING = 45.0
 
 # Invented airlines (code, name), so no made-up flight looks like a real one.
 _AIRLINES = [("BRL", "Borealis Air"), ("MDN", "Meridian Airways"), ("AUP", "Aurora Pacific"),
@@ -723,18 +758,20 @@ def fake_airline_names() -> dict[str, str]:
     return dict(_AIRLINES)
 
 
-def plane_filter_facts(address: str, cls: int, callsign: str, code: str, fixed: bool = False) -> tuple:
+def plane_filter_facts(address: str, cls: int, callsign: str, code: str | None, fixed: bool = False) -> tuple:
     """A made-up plane's facts for the plane filter: airline (from its callsign),
     type code (none for 3 in 100, drawn from a generator of its own seeded by
     the address, so the fleet's own draws stay as they were; the fixed planes
     always send theirs), the country of its made-up address (the real table:
-    many made-up addresses lie in no country's block) and its kind."""
+    many made-up addresses lie in no country's block) and its kind; and its
+    shape (docs/ARCHITECTURE.md, "Plane shapes"), worked out as for a real one."""
     airline = planefacts.airline_of(callsign)
     if not fixed and random.Random(f"plane-filter:{address}").random() < NO_TYPE_CODE_SHARE:
         code = None
     category = {1: "A3", 2: "A1", 5: "A2"}.get(cls, "")
     return (airline, code, planefacts.country_of(address),
-            planefacts.kind_of(cls, category, airline, code, _CARGO_AIRLINES))
+            planefacts.kind_of(cls, category, airline, code, _CARGO_AIRLINES),
+            planefacts.shape_of(code, category, cls))
 
 # The fixed planes, and the one that is there only once the search has looked
 # it up: address, callsign, registration, class, type code, type, wingspan,
@@ -819,14 +856,44 @@ class PlaneFleet(Fleet):
                       name=callsign, size=span, role=role, interval=(5, 15), facts=facts,
                       track=track, cruise=cruise,
                       dist=0.0 if fresh else rng.uniform(0, track.length))
-        facts["filter"] = plane_filter_facts(craft.id[len(self.prefix):], cls, callsign, code)
+        address = craft.id[len(self.prefix):]
+        spread = _TYPE_SPREAD.get(role)
+        if spread and (role != "airliner" or track.length < _SHORT_HAUL_LIMIT_NM):
+            share, types = spread
+            draws = random.Random(f"plane-type:{address}")
+            if draws.random() < share:
+                code, model, span, most = draws.choice(types)
+                craft.size = span
+                facts["type"] = f"{model} ({code})"
+                if most:
+                    craft.cruise = (min(cruise[0], most[0]), min(cruise[1], most[1]), cruise[2])
+        facts["filter"] = plane_filter_facts(address, cls, callsign, code)
         return craft
 
     def reserved(self, candidate: str) -> bool:
         return candidate.startswith("p:000b")       # 000b00 to 000bff: the fixed planes'
 
     def fixed(self) -> list[Craft]:
-        return [self._fixed_plane(plane, "fixed") for plane in FIXED_PLANES]
+        return ([self._fixed_plane(plane, "fixed") for plane in FIXED_PLANES]
+                + [self._parked_plane(n, plane) for n, plane in enumerate(FLIGHT_LINE)])
+
+    def _parked_plane(self, n: int, plane: tuple) -> Craft:
+        """One plane of the made-up flight line: on the ground, still, pointing to 045."""
+        address, callsign, cls, code, model, span = plane
+        row, place = divmod(n, 7)
+        lat, lon = move(move(FLIGHT_LINE_AT, 180.0, row * FLIGHT_LINE_SPACING_NM), 90.0,
+                        place * FLIGHT_LINE_SPACING_NM)
+        registration = f"{callsign[:2]}-{callsign[2:]}"
+        facts = {
+            "callsign": callsign, "registration": registration,
+            "type": f"{model} ({code})" if code else None,
+            "operator": "Flight line (made-up)", "origin": "Flight line (made-up)", "destination": "Parked",
+            "squawk": "2000", "wind": 0.0, "drift": 0.0,
+            "filter": plane_filter_facts(address, cls, callsign, code, fixed=True),
+        }
+        return Craft(id=f"{self.prefix}{address}", cls=cls, name=callsign, size=span, role="parked",
+                     interval=(5, 15), facts=facts, lat=round(lat, 6), lon=round(lon, 6),
+                     heading=FLIGHT_LINE_HEADING, alt=0)
 
     def _fixed_plane(self, plane: tuple, role: str) -> Craft:
         address, callsign, registration, cls, code, model, span, operator, feet, knots, lat, lon = plane
@@ -869,12 +936,12 @@ class PlaneFleet(Fleet):
         craft.vertical_rate = 0 if level == 1 else steep if craft.dist < remaining else -steep
 
     def _item(self, craft: Craft) -> list:
-        """The 16-field plane ITEM: the made-up facts of the plane filter at the end."""
+        """The 17-field plane ITEM: the made-up facts of the plane filter and the shape at the end."""
         return super()._item(craft) + list(craft.facts["filter"])
 
     def fields(self, craft: Craft) -> list[tuple[str, str]]:
         facts = craft.facts
-        return [
+        rows = [
             ("Callsign", facts["callsign"]),
             ("Registration", facts["registration"]),
             ("Type", facts["type"]),
@@ -890,8 +957,10 @@ class PlaneFleet(Fleet):
             ("Heading", _degrees(craft.heading)),
             ("Squawk", facts["squawk"]),
             ("ICAO address", craft.id[len(self.prefix):].upper()),
-            ("Wingspan", f"{craft.size} m"),
+            ("Wingspan", None if craft.size is None else f"{craft.size} m"),
         ]
+        # (A plane of the flight line may have no type and no wingspan: those rows are left out.)
+        return [(label, value) for label, value in rows if value is not None]
 
 
 # ------------------------------------------------------------- the source

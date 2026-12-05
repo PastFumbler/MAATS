@@ -95,7 +95,7 @@ def test_what_one_report_knows_is_not_lost_to_a_barer_one():
     # ("Plane filters"), each null.
     assert world.items["s:1"][12:] == [None, 0, None, None]
     world.update("b", [["p:1", 1, 1.0, 2.0, 400.0, 90.0, 210.0, 90.0, 1, "PLANE", 30, 9000]])
-    assert world.items["p:1"][12:] == [None, None, None, None]
+    assert world.items["p:1"][12:] == [None, None, None, None, None]    # and its shape ("Plane shapes")
 
 
 def test_trail_is_thinned_capped_and_can_be_seeded():

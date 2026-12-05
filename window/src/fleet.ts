@@ -23,7 +23,8 @@ import { ALTITUDE_BANDS, I, KIND_PLANE, KIND_SHIP, PLANE_KINDS } from "./protoco
 import type { AltitudeBand, Item, Layers, PlaneFilter, PlaneKind, ShipFilter } from "./protocol";
 import { mapScale } from "./scale";
 import { ringLayer, Selection } from "./selection";
-import { drawShapes } from "./shapes";
+import type { PlaneShape } from "./planeshapelogic";
+import { drawShapes, SHAPE_MAPPING } from "./shapes";
 import { FleetStore } from "./store";
 
 /** How close the pointer must be to an object to count as on it, in pixels. */
@@ -160,9 +161,12 @@ export class Fleet implements FleetSink {
   /** How long the last change of the ship (plane) filter took on this side, in milliseconds (for tests). */
   private filterChangeMs = 0;
   private planeFilterChangeMs = 0;
+  /** The picture every shape is drawn from (shapes.ts), as a data: address. */
+  private readonly shapesUrl: string;
 
   constructor(private readonly map: MapLibreMap) {
     const shapes = drawShapes();
+    this.shapesUrl = shapes;
     this.drawn = [new StoreLayers(this.ships, "ships", shapes),
       new StoreLayers(this.planes, "planes", shapes)];
     this.stores.forEach((store, index) => {
@@ -329,6 +333,26 @@ export class Fleet implements FleetSink {
       held: this.planes.count, shown: this.passingPlanes(), isShown: (id) => this.isDrawn(id),
       changeMs: this.planeFilterChangeMs,
     };
+  }
+
+  /**
+   * Every plane drawn, as the map draws it (docs/ARCHITECTURE.md, "Plane
+   * shapes"): its shape, its rotation in degrees (anticlockwise, as deck.gl
+   * turns) and the size its cell is drawn at on the ground, in metres.
+   */
+  planeShapes(): { id: string; shape: PlaneShape; angle: number; metres: number }[] {
+    const planes = this.planes;
+    const out = [];
+    for (let slot = 0; slot < planes.shown; slot++) {
+      out.push({ id: planes.idAt(slot), shape: planes.shapeAt(slot), angle: planes.cols.angle[slot]!,
+        metres: planes.cols.metres[slot]! });
+    }
+    return out;
+  }
+
+  /** The picture the shapes are drawn from, and where each one's cell is in it. */
+  shapesPicture(): { url: string; mapping: typeof SHAPE_MAPPING } {
+    return { url: this.shapesUrl, mapping: SHAPE_MAPPING };
   }
 
   /** Where an object is drawn right now, as [lon, lat]; null if it is not known. */

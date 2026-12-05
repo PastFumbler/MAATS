@@ -5,7 +5,7 @@ import json
 
 from conftest import ALL_SETTINGS, layers, next_message, open_ws
 from engine import __version__
-from engine.protocol import PLANE_KINDS, plane_types, ship_types
+from engine.protocol import PLANE_KINDS, PLANE_SHAPES, plane_types, ship_types
 from engine.sources.planefacts import airline_names
 
 SOURCE_KEYS = {"id", "label", "kind", "state", "detail", "count", "age",
@@ -14,9 +14,9 @@ SOURCE_KEYS = {"id", "label", "kind", "state", "detail", "count", "age",
 
 def check_item(item):
     """An ITEM has exactly the contract's fields, each of the right type: 16
-    for a ship (the four facts of "Ship filters") and for a plane (the four of
-    "Plane filters")."""
-    assert isinstance(item, list) and len(item) == 16
+    for a ship (the four facts of "Ship filters") and 17 for a plane (the four
+    of "Plane filters", then its shape, "Plane shapes")."""
+    assert isinstance(item, list) and len(item) == (16, 17)[item[1]]
     oid, kind, lat, lon, speed, course, ts, heading, cls, name, size, alt = item[:12]
     if kind == 0:
         flag, type_no, ais_class, registry = item[12:]
@@ -25,11 +25,12 @@ def check_item(item):
         assert ais_class in ("A", "B", None)
         assert registry is None or (isinstance(registry, str) and 1 <= len(registry) <= 80)
     else:
-        airline, code, country, plane_kind = item[12:]
+        airline, code, country, plane_kind, shape = item[12:]
         assert airline is None or (isinstance(airline, str) and len(airline) == 3 and airline.isupper())
         assert code is None or (isinstance(code, str) and 2 <= len(code) <= 4)
         assert country is None or (isinstance(country, str) and 1 <= len(country) <= 80)
         assert plane_kind is None or plane_kind in PLANE_KINDS
+        assert shape is None or shape in PLANE_SHAPES
     number = (int, float)
     assert isinstance(oid, str) and oid[:2] == ("s:", "p:")[kind]
     assert kind in (0, 1) and type(kind) is int
@@ -229,7 +230,9 @@ async def test_object_detail(start):
         assert reply.status == 200
         detail = await reply.json()
         assert set(detail) == {"id", "kind", "cls", "name", "fields", "lat", "lon", "speed_kn",
-                               "course", "ts", "source", "trail", "cameras_near", "destination"}
+                               "course", "ts", "source", "trail", "cameras_near", "destination", "shape"}
+        # What the map draws it as ("Plane shapes"): a plane's own, nothing for a ship.
+        assert detail["shape"] == (item[16] if item is plane else None)
         # A ship's destination, read beside its plain row (about one ship in
         # five has none); a plane's is not read in this round.
         rows = dict(detail["fields"])

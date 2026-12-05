@@ -194,9 +194,10 @@ def test_a_ship_item_of_12_is_filled_out_and_a_planes_with_its_own_facts():
     world = World()
     world.update("a", [ship(facts=None), ["p:000b01", 1, 1.0, 2.0, 400.0, 90.0, 100.0, 90.0, 1, "P", 30, 9000]])
     assert world.items["s:230000001"][ITEM_LENGTH:] == [None, 0, None, None]
-    # (Since "Plane filters" a plane's ITEM has four facts of its own, each null when not known.)
-    assert world.items["p:000b01"][ITEM_LENGTH:] == [None, None, None, None]
-    assert len(world.items["s:230000001"]) == SHIP_ITEM_LENGTH == len(world.items["p:000b01"])
+    # (Since "Plane filters" a plane's ITEM has four facts of its own, and since "Plane shapes"
+    # its shape after them, each null when not known.)
+    assert world.items["p:000b01"][ITEM_LENGTH:] == [None, None, None, None, None]
+    assert len(world.items["s:230000001"]) == SHIP_ITEM_LENGTH == len(world.items["p:000b01"]) - 1
 
 
 def test_a_fact_known_is_kept_when_a_later_report_lacks_it():
@@ -234,7 +235,7 @@ def test_a_dropped_report_still_gives_the_facts_the_held_ship_lacks():
     world.update("x", [["p:1", 1, 1.0, 2.0, 400.0, 90.0, 100.0, 90.0, 1, "P", 30, 9000]])
     world.drain()
     world.update("x", [["p:1", 1, 1.0, 2.0, 400.0, 90.0, 90.0, 90.0, 1, "P", 30, 9000]])
-    assert world.items["p:1"][12:] == [None, None, None, None] and world.drain() == ([], [])
+    assert world.items["p:1"][12:] == [None, None, None, None, None] and world.drain() == ([], [])
 
 
 # --------------------------------------------------------------- the sources

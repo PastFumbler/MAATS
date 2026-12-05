@@ -56,7 +56,8 @@ test("removing keeps the arrays dense and every other object intact", () => {
     const slot = store.slotOf(`p:${i}`)!;
     assert.ok(slot < store.count);
     assert.equal(store.idAt(slot), `p:${i}`);
-    // (A plane sent without its four facts is given back with them, each null.)
+    // (A plane sent without its four facts is given back with them, each null; an engine that never sent
+    // a shape gets no shape position back.)
     assert.deepEqual(store.itemAt(slot), [...plane(`p:${i}`, i, 10 * i, T0, 0), null, null, null, null]);
     assert.deepEqual(shown(store, `p:${i}`, T0 + 20), { lat: i, lon: 10 * i });
   }
@@ -213,7 +214,8 @@ test("a ship's facts are kept, given back, and changes to them are noticed", () 
   // A type out of 0 to 99, or not a whole number, is "not reported"; an unknown class is null.
   store.apply(ship("s:2", 0, 0, ["Greece", 140, "C" as "A", null]), T0);
   assert.deepEqual(store.itemAt(store.slotOf("s:2")!).slice(12), ["Greece", 0, null, null]);
-  // A plane sent without its four facts ("Plane filters") is given back with them, each null.
+  // A plane sent without its four facts ("Plane filters") is given back with them, each null; without
+  // a shape ("Plane shapes", an older engine) it is given back without one too.
   const planes = new FleetStore(KIND_PLANE);
   planes.apply(plane("p:a", 48, 11, T0), T0);
   assert.deepEqual(planes.itemAt(0).slice(12), [null, null, null, null]);
@@ -223,6 +225,7 @@ test("a plane's facts and altitude band are kept, given back, and changes to the
   const store = new FleetStore(KIND_PLANE);
   const first = withFacts(plane("p:a", 48, 11, T0), "BAW", "A320", "United Kingdom", "airliner");
   store.apply(first, T0);
+  // (Sent without a shape, by an engine older than the shapes: given back without one, as sent.)
   assert.deepEqual(store.itemAt(0), first);
   assert.equal(store.airlineAt(0), "BAW");
   assert.equal(store.typeCodeAt(0), "A320");
@@ -247,6 +250,60 @@ test("a plane's facts and altitude band are kept, given back, and changes to the
   assert.equal(store.typeCodeAt(store.slotOf("p:b")!), "ZZZZ");
   store.remove("p:a");
   assert.equal(store.typeCodeAt(store.slotOf("p:b")!), "ZZZZ");
+});
+
+test("a plane's shape is kept per slot, sizes the plane, follows it through slots, and its changes are noticed", () => {
+  const store = new FleetStore(KIND_PLANE, 2);
+  const shaped = (id: string, shape: unknown, span: number | null = 36): Item => {
+    const item = withFacts(plane(id, 1, 1, T0), null, null, null, null, shape as string);
+    item[I.size] = span;
+    return item;
+  };
+  store.apply(shaped("p:a", "jet4", 64.4), T0);
+  store.apply(shaped("p:b", "fighter", 9.9), T0);
+  store.apply(shaped("p:c", "spaceship", null), T0);
+  store.apply(plane("p:d", 1, 1, T0), T0);                              // an older engine: no shape at all
+  assert.deepEqual(["p:a", "p:b", "p:c", "p:d"].map((id) => store.shapeAt(store.slotOf(id)!)),
+    ["jet4", "fighter", "generic", "generic"]);
+  assert.deepEqual(store.itemAt(store.slotOf("p:a")!).slice(12), [null, null, null, null, "jet4"]);
+  assert.equal(store.itemAt(store.slotOf("p:c")!)[I.planeShape], null);
+  // The wingspan is the width of the wings: the fighter's are narrower than its cell; no wingspan: the typical one.
+  const metres = (id: string) => store.cols.metres[store.slotOf(id)!]!;
+  assert.ok(Math.abs(metres("p:a") - 64.4) < 1e-4);
+  assert.ok(Math.abs(metres("p:b") - 9.9 / 0.65) < 1e-4);
+  assert.equal(metres("p:c"), 35);
+  const version = store.shapesVersion;
+  store.apply(shaped("p:a", "jet4", 64.4), T0 + 5);
+  assert.equal(store.shapesVersion, version, "the same shape again is no change");
+  store.apply(shaped("p:a", "widebody", 64.4), T0 + 6);
+  assert.ok(store.shapesVersion > version);
+  // It moves with its plane when slots change places, and when one is removed.
+  store.setShown(store.slotOf("p:a")!, false);
+  store.remove("p:b");
+  assert.equal(store.shapeAt(store.slotOf("p:a")!), "widebody");
+  assert.equal(store.shapeAt(store.slotOf("p:c")!), "generic");
+  store.partition((slot) => store.idAt(slot) !== "p:c");
+  assert.equal(store.shapeAt(store.slotOf("p:a")!), "widebody");
+  assert.equal(store.shapeAt(store.slotOf("p:d")!), "generic");
+});
+
+test("an engine older than the shapes gets items of 16 positions back, so the hover card leaves 'Shape' out", () => {
+  const old = new FleetStore(KIND_PLANE);
+  old.apply(withFacts(plane("p:a", 1, 1, T0), "BAW", "A320", null, "airliner"), T0);
+  assert.equal(old.shapesSent, false);
+  assert.equal(old.itemAt(0).length, I.planeShape);
+  // Once the engine sends shapes, every plane has position 16 (null: the generic plane).
+  const fresh = new FleetStore(KIND_PLANE);
+  fresh.apply(withFacts(plane("p:a", 1, 1, T0), null, null, null, null, null), T0);
+  fresh.apply(withFacts(plane("p:b", 1, 1, T0), null, null, null, null, "helicopter"), T0);
+  assert.equal(fresh.shapesSent, true);
+  assert.equal(fresh.itemAt(fresh.slotOf("p:a")!).length, I.planeShape + 1);
+  assert.equal(fresh.itemAt(fresh.slotOf("p:a")!)[I.planeShape], null);
+  assert.equal(fresh.itemAt(fresh.slotOf("p:b")!)[I.planeShape], "helicopter");
+  // Ships are not touched.
+  const ships = new FleetStore(KIND_SHIP);
+  ships.apply(["s:1", KIND_SHIP, 1, 1, 0, null, T0, null, 1, null, null, null, null, 0, null, null], T0);
+  assert.equal(ships.itemAt(0).length, 16);
 });
 
 test("hidden ships leave the shown slots, which stay together; nothing is lost on the way", () => {

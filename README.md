@@ -5,7 +5,8 @@
 Planitir - MAATS is a live tracker of ships and planes for the Windows
 desktop, with the feel of a
 management game: a dark operations-room map, toolbars on both sides, dots that
-become ship outlines and plane silhouettes as you zoom in, a card when you
+become ship outlines and plane shapes as you zoom in (a four-engine jet, a
+twin turboprop, a helicopter, a balloon: each plane its own), a card when you
 hover and a details panel when you click.
 
 **Not for navigation.** Planitir - MAATS is a hobby viewer. Positions can be late, wrong
@@ -63,6 +64,12 @@ What works today:
   panel, on its Planes side) shows only the planes you choose by airline,
   type, the country of its radio address, kind (airliner, cargo, business jet, light
   aircraft, helicopter, military, ...) and altitude band (see "Plane filter").
+- Zoomed in, every plane is drawn as **its own shape**: four-engine jet,
+  wide-body twin jet, twin jet, jet with engines at the tail, twin or
+  four-engine turboprop, single-engine or light twin propeller plane,
+  helicopter, fast military jet, glider, balloon or airship, drone, and a
+  plain plane when nothing is known. Zoomed far in, a plane is drawn at its
+  real wingspan (see "Plane shapes").
 - At the top of the details panel stands one **photo** of the ship or plane
   you clicked, when a free photo service has one: most planes, a minority of
   ships (big sea-going ones mostly; in one small trial 6 of 7 planes and 5
@@ -711,6 +718,39 @@ would hide it; the search still finds every plane and marks a hidden one.
 Planes hidden at their owner's request stay exactly as the feed shows them.
 Saved as `plane_filter` in `settings.json`.
 
+## Plane shapes
+
+Zoomed out, every plane is a small dot, coloured by what kind of plane it
+is: thousands of them stay quick and readable. From zoom 8.5 on (a region
+the size of a big city), each plane becomes its own shape, pointing the way
+it flies, in the same colour:
+
+| Shape | What it means | For example |
+|---|---|---|
+| Four-engine jet | four engines under swept wings | Airbus A380, Boeing 747, A340, Il-76 |
+| Twin-engine wide-body jet | two big engines, a broad body | Boeing 777, 787, 767, Airbus A330, A350 |
+| Twin-engine jet | two engines under the wings | Airbus A320 family, Boeing 737, 757 |
+| Jet with engines at the tail | no engines on the wings | CRJ, ERJ-145, MD-80, Fokker 100, business jets |
+| Twin turboprop | two propeller engines, straight wings | ATR, Dash 8, Saab 340, King Air |
+| Four-engine turboprop | four propeller engines | C-130 Hercules, A400M |
+| Single-engine propeller plane | one propeller at the nose | Cessna, Piper, Cirrus, PC-12 |
+| Light twin propeller plane | two small propeller engines | Baron, Seneca, Diamond DA42 |
+| Helicopter | crossed rotor blades | every helicopter |
+| Fast military jet | short swept wings, a pointed nose | F-16, Typhoon, Rafale |
+| Glider | very long thin wings | gliders |
+| Balloon or airship | a round envelope | balloons and airships |
+| Drone | four rotors | unmanned aircraft |
+| Plain plane | the shape is not known | no type and no size sent |
+
+The shape comes from the plane's type when the app's small table of about
+380 types knows it, else from the size category the plane itself sends,
+else from what kind of plane it is. A military plane whose type is not known
+is drawn as a fast jet only when it says it is one. Zoomed far in, a plane
+is drawn at its real wingspan, but never smaller than about 26 pixels; the
+hover card and the details panel name the shape in words. The shape is only
+how a plane is drawn: the plane filter's "Kind" is unchanged. Every shape is
+drawn by the app itself.
+
 ## Cameras
 
 Planitir - MAATS shows only cameras whose owners publish them for everyone, under terms
@@ -1282,7 +1322,9 @@ server on this PC with made-up forecast files written by
 `tests/helpers/gribmaker.py`, and the window uses the engine's made-up fields.
 The first-open tour never opens in the window tests, except in its own
 (`tour.test.mjs`), which starts the engine with `--tour` in a scratch data
-folder.
+folder. The plane shapes are checked on the made-up flight line
+(`planeicons.test.mjs`): every plane on a screenshot must look most like its
+own shape.
 
 `npm run test:window` needs Microsoft Edge and a small test map, fetched once
 (15 MB plus fonts) with:

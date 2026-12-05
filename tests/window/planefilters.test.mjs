@@ -71,7 +71,8 @@ async function prepare(p) {
       const data = JSON.parse(message);
       if (data.t === "upd") {
         for (const item of data.items) {
-          if (item[1] === 1 && item.length !== 16) shortPlaneItems++;
+          // (Four facts, and since "Plane shapes" the shape after them: 17 positions.)
+          if (item[1] === 1 && item.length !== 17) shortPlaneItems++;
           items.set(item[0], item);
         }
       } else if (data.t === "gone") {

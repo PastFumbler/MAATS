@@ -14,6 +14,8 @@ export const I = {
   flag: 12, type: 13, aisClass: 14, registry: 15,
   // A plane's ITEM, the same positions (docs/ARCHITECTURE.md, "Plane filters").
   airline: 12, typeCode: 13, country: 14, planeKind: 15,
+  // A plane's shape, appended last (docs/ARCHITECTURE.md, "Plane shapes").
+  planeShape: 16,
 } as const;
 
 export type Item = [
@@ -24,6 +26,9 @@ export type Item = [
   // ICAO type code, country of its radio address, kind (PLANE_KINDS). An engine
   // older than the filters does not send them.
   fact12?: string | null, fact13?: number | string | null, fact14?: string | null, fact15?: string | null,
+  // A plane only: its shape (planeshapelogic.ts), null when not known. An engine older than
+  // 5 December 2026 does not send it: the generic plane is drawn.
+  fact16?: string | null,
 ];
 
 // ---------------------------------------------------------------- ship filters
@@ -365,6 +370,8 @@ export interface ObjectDetail {
   cameras_near?: [id: string, name: string | null, km: number, mode: CameraMode][];
   /** A ship's destination as read by the engine; null for a plane or a ship with no Destination row. */
   destination?: Destination | null;
+  /** What the map draws a plane as ("Plane shapes"); null for a ship or when not known; missing from an older engine. */
+  shape?: string | null;
 }
 
 /**

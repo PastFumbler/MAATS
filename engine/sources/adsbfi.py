@@ -39,8 +39,8 @@ from typing import Awaitable, Callable
 import aiohttp
 
 from .. import PLAIN_USER_AGENT
-from ..protocol import (I_AIRLINE, I_ALT, I_CLS, I_COUNTRY, I_COURSE, I_NAME, I_PLANE_KIND, I_SPEED,
-                        I_TS, I_TYPE_CODE, KIND_PLANE, PLANE_CLASSES)
+from ..protocol import (I_AIRLINE, I_ALT, I_CLS, I_COUNTRY, I_COURSE, I_NAME, I_PLANE_KIND, I_PLANE_SHAPE,
+                        I_SPEED, I_TS, I_TYPE_CODE, KIND_PLANE, PLANE_CLASSES)
 from ..search import normalise
 from ..world import World
 from . import planefacts
@@ -296,7 +296,7 @@ PLANE_TYPES = planefacts.TYPES
 # The feed's size category, for planes whose type is not in the table.
 _CLASS_BY_CATEGORY = {"A1": 2, "A3": 1, "A4": 1, "A5": 1, "A7": 3, "B1": 2, "B4": 2}
 # What only an airliner-sized plane sends about itself (over 34 tonnes).
-_LARGE_CATEGORIES = ("A3", "A4", "A5")
+_LARGE_CATEGORIES = planefacts.LARGE_CATEGORIES
 # Not aircraft at all: airport vehicles and fixed obstacles that carry a transponder.
 _NOT_AIRCRAFT = {"C1", "C2", "C3", "C4", "C5"}
 _NOT_AIRCRAFT_TYPES = {"TWR", "GND"}  # the feed's own type codes for towers and ground vehicles
@@ -417,15 +417,18 @@ def to_item(raw: dict, now: float, military: bool = False) -> list | None:
 
 
 def plane_facts(raw: dict, cls: int, flight: str) -> tuple:
-    """Positions 12 to 15 of a plane's ITEM (docs/ARCHITECTURE.md, "Plane
-    filters", "The facts"): the airline its callsign names, its type code, the
-    country of its radio address and its kind; each None when not known. Only
-    what the feed shows: an address that is not a real ICAO one ("~") gives no
-    country, and nothing about a plane is looked up anywhere."""
+    """Positions 12 to 16 of a plane's ITEM (docs/ARCHITECTURE.md, "Plane
+    filters", "The facts", and "Plane shapes"): the airline its callsign names,
+    its type code, the country of its radio address, its kind and its shape;
+    each None when not known. Only what the feed shows: an address that is not
+    a real ICAO one ("~") gives no country, and nothing about a plane is looked
+    up anywhere."""
     airline = planefacts.airline_of(flight)
     code = planefacts.type_code_of(_text(raw, "t"))
+    category = _text(raw, "category").upper()
     return (airline, code, planefacts.country_of(_text(raw, "hex")),
-            planefacts.kind_of(cls, _text(raw, "category").upper(), airline, code))
+            planefacts.kind_of(cls, category, airline, code),
+            planefacts.shape_of(code, category, cls))
 
 
 # --------------------------------------------------------- the details rows
@@ -967,7 +970,7 @@ class AdsbFi(Source):
                 # those must not be held back until the position changes.
                 item[I_TS] = plane.ts
                 shown = (I_SPEED, I_COURSE, I_ALT, I_NAME, I_CLS,
-                         I_AIRLINE, I_TYPE_CODE, I_COUNTRY, I_PLANE_KIND)
+                         I_AIRLINE, I_TYPE_CODE, I_COUNTRY, I_PLANE_KIND, I_PLANE_SHAPE)
                 if plane.sent is not None and all(item[i] == plane.sent[i] for i in shown):
                     continue
             plane.lat, plane.lon, plane.ts, plane.sent = lat, lon, item[I_TS], item

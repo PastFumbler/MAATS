@@ -11,7 +11,7 @@ KIND_PLANE = 1
 # Positions of the fields inside an ITEM array.
 I_ID, I_KIND, I_LAT, I_LON, I_SPEED, I_COURSE, I_TS = 0, 1, 2, 3, 4, 5, 6
 I_HEADING, I_CLS, I_NAME, I_SIZE, I_ALT = 7, 8, 9, 10, 11   # (alt: planes only, and null if not sent)
-ITEM_LENGTH = 12                # the twelve fields every ITEM starts with (the four facts follow)
+ITEM_LENGTH = 12                # the twelve fields every ITEM starts with (the facts follow)
 # A ship's ITEM carries four facts more, for the ship filter (docs/ARCHITECTURE.md,
 # "Ship filters", "The facts"): flag (country name or null), AIS type number
 # (0 = not reported), AIS class ("A", "B" or null), registry (text or null).
@@ -22,8 +22,14 @@ SHIP_FACTS_EMPTY = (None, 0, None, None)     # positions 12 to 15 when nothing i
 # "Plane filters", "The facts"): airline designator (from the callsign), ICAO type code,
 # country of the radio address, kind (one of PLANE_KINDS); null when not known.
 I_AIRLINE, I_TYPE_CODE, I_COUNTRY, I_PLANE_KIND = 12, 13, 14, 15
-PLANE_ITEM_LENGTH = 16
-PLANE_FACTS_EMPTY = (None, None, None, None)
+# And one more, appended last on 5 December 2026: what the map draws the plane as, one of
+# PLANE_SHAPES or null when nothing is known (docs/ARCHITECTURE.md, "Plane shapes"). A window
+# older than that ignores it; a newer one draws the generic plane for an ITEM without it.
+I_PLANE_SHAPE = 16
+PLANE_ITEM_LENGTH = 17
+PLANE_FACTS_EMPTY = (None, None, None, None, None)     # positions 12 to 16
+PLANE_SHAPES = ("jet4", "widebody", "jet2", "rearjet", "turboprop2", "turboprop4", "prop1", "twinprop",
+                "helicopter", "fighter", "glider", "balloon", "drone")
 
 SHIP_CLASSES = ("Other", "Cargo", "Tanker", "Passenger", "Fishing", "Tug or service",
                 "Pleasure", "High-speed")

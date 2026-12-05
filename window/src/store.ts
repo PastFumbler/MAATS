@@ -9,14 +9,16 @@ import {
 import type { LatLon, Offset, Rates } from "./motion";
 import { classColour } from "./palette";
 import { altitudeBand, bandAt, bandIndex, cleanKind, kindAt, kindIndex } from "./planefilterlogic";
+import { drawnMetres, GENERIC, shapeAt, shapeIndex } from "./planeshapelogic";
+import type { PlaneShape } from "./planeshapelogic";
 import { I, KIND_SHIP } from "./protocol";
 import type { AltitudeBand, Item, PlaneKind } from "./protocol";
 
 /** [west, south, east, north]; west greater than east means it spans the 180 degree line. */
 export type Bbox = readonly [number, number, number, number];
 
-/** Drawn size when a report carries none, in metres. */
-const DEFAULT_SIZE_M = [60, 35] as const;
+/** A ship's drawn size when its report carries none, in metres (a plane's: planeshapelogic.ts, TYPICAL_SPAN_M). */
+const DEFAULT_SHIP_SIZE_M = 60;
 
 function allocate(capacity: number) {
   return {
@@ -36,6 +38,9 @@ function allocate(capacity: number) {
     // altitude band (from position 11), each 0 when not known.
     type: new Uint8Array(capacity),
     aisClass: new Uint8Array(capacity),
+    // A plane's shape (ITEM position 16), as its index in PLANE_SHAPES of
+    // planeshapelogic.ts: what layers.ts draws it as. Ships leave it at 0.
+    shape: new Uint8Array(capacity),
     // Derived from the report: the curve it travels along, or the polar flag
     // (see motion.ratesFor).
     vLat: new Float64Array(capacity),
@@ -98,6 +103,15 @@ export class FleetStore {
   lookVersion = 0;
   /** Goes up whenever an object is added or removed, or a ship's facts for the filter change. */
   factsVersion = 0;
+  /** Goes up whenever a plane's shape changes in its slot (slotsVersion tells of slots that move). */
+  shapesVersion = 0;
+  /**
+   * Whether the engine sends planes' shapes at all (any plane report with
+   * position 16). An engine older than the shapes sends 16 positions, and
+   * itemAt then gives 16 too, so the hover card leaves "Shape" out as the
+   * details panel does.
+   */
+  shapesSent = false;
   cols: Columns;
 
   private columns: ReturnType<typeof columnList>;
@@ -171,6 +185,11 @@ export class FleetStore {
     return bandAt(this.cols.aisClass[slot]!);
   }
 
+  /** What a plane is drawn as ("Plane shapes"); "generic" when not known. */
+  shapeAt(slot: number): PlaneShape {
+    return shapeAt(this.cols.shape[slot]!);
+  }
+
   /** The last report of a slot, in wire form (with the four facts of a ship or a plane). */
   itemAt(slot: number): Item {
     const c = this.cols;
@@ -180,7 +199,9 @@ export class FleetStore {
     if (this.kind === KIND_SHIP) {
       item.push(this.flagAt(slot), c.type[slot]!, this.aisClassAt(slot), this.registryAt(slot));
     } else {
+      const shape = c.shape[slot]!;
       item.push(this.airlineAt(slot), this.typeCodeAt(slot), this.countryAt(slot), this.planeKindAt(slot));
+      if (this.shapesSent) item.push(shape === GENERIC ? null : shapeAt(shape));
     }
     return item;
   }
@@ -246,7 +267,8 @@ export class FleetStore {
     cols.colour[4 * slot + 2] = b;
     // deck.gl turns anticlockwise, compass angles turn clockwise.
     cols.angle[slot] = -(heading ?? course ?? 0);
-    cols.metres[slot] = size ?? DEFAULT_SIZE_M[this.kind];
+    // A plane is drawn as big as its wingspan makes its shape (docs/ARCHITECTURE.md, "Plane shapes").
+    cols.metres[slot] = this.kind === KIND_SHIP ? size ?? DEFAULT_SHIP_SIZE_M : drawnMetres(size, cols.shape[slot]!);
     this.lookVersion++;
 
     this.advance(now, slot, slot + 1);
@@ -283,6 +305,11 @@ export class FleetStore {
     const kind = kindIndex(cleanKind(item[I.planeKind]));
     const band = bandIndex(altitudeBand(item[I.alt]));
     const cols = this.cols;
+    // The shape is no fact for the filter: it only decides how the plane is drawn.
+    const shape = shapeIndex(item[I.planeShape]);
+    if (item.length > I.planeShape) this.shapesSent = true;
+    if (!known || cols.shape[slot] !== shape) this.shapesVersion++;
+    cols.shape[slot] = shape;
     if (!known || this.flags[slot] !== airline || this.codes[slot] !== code || this.registries[slot] !== country
       || cols.type[slot] !== kind || cols.aisClass[slot] !== band) this.factsVersion++;
     this.flags[slot] = airline;

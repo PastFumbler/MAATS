@@ -58,8 +58,8 @@ from .policy import WORKER_FILES, WORKER_POLICY, page_policy
 from .races import make_races
 from .races.base import ID_PATTERN as RACE_ID
 from .races.tracks import TRACK_WAIT_SECONDS, answer as track_answer
-from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_KIND, I_LAT, I_LON, I_NAME, I_SPEED,
-                       I_TS, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
+from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_KIND, I_LAT, I_LON, I_NAME, I_PLANE_SHAPE, I_SPEED,
+                       I_TS, KIND_PLANE, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
                        NEWS_READ_MOST, PROTOCOL_VERSION, RACES_PUSH_SECONDS, plane_types, ship_types)
 from .search import LIMIT_DEFAULT, LIMIT_MAX, Q_MAX, Search
 from .sources import make_sources, planefacts
@@ -654,6 +654,8 @@ class Engine:
             "course": item[I_COURSE], "ts": item[I_TS],
             "source": ", ".join(told_by), "trail": trail, "cameras_near": near,
             "destination": self._destination(item, fields),
+            # What the map draws a plane as (docs/ARCHITECTURE.md, "Plane shapes"); null for a ship.
+            "shape": item[I_PLANE_SHAPE] if item[I_KIND] == KIND_PLANE and len(item) > I_PLANE_SHAPE else None,
         })
 
     def _destination(self, item: list, fields: list) -> dict | None:
