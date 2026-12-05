@@ -55,12 +55,13 @@ def test_a_hand_edited_tour_seen_that_is_not_a_bool_is_ignored(home):
     assert Settings(path).values["tour_seen"] is False
 
 
-@pytest.mark.parametrize(("source", "tour", "auto"), [
-    ("live", False, True), ("none", False, True), ("fake", False, False), ("fake", True, True),
-    ("live", True, True), ("none", True, True),
+@pytest.mark.parametrize(("source", "tour", "no_tour", "auto"), [
+    ("live", False, False, True), ("none", False, False, True), ("fake", False, False, False),
+    ("fake", True, False, True), ("live", True, False, True), ("none", True, False, True),
+    ("live", False, True, False), ("none", False, True, False), ("fake", True, True, False),
 ])
-async def test_tour_auto_follows_the_source_and_the_flag(aiohttp_client, dist, source, tour, auto):
-    engine = Engine(token=TOKEN, source=source, seed=1, dist=dist, tour=tour)
+async def test_tour_auto_follows_the_source_and_the_flag(aiohttp_client, dist, source, tour, no_tour, auto):
+    engine = Engine(token=TOKEN, source=source, seed=1, dist=dist, tour=tour, no_tour=no_tour)
     client = await aiohttp_client(engine.build_app())
     await client.get(f"/?token={TOKEN}")
     assert (await state(client))["tour_auto"] is auto

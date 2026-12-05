@@ -210,7 +210,9 @@ made-up cameras, made-up weather and made-up news, with no internet at all; `non
 switches that drive nothing), `--seed N` (of
 the fake fleet), `--debug-port N` (WebView2 remote debugging, tests only),
 `--tour` (offer the first-open tour even with `--source fake`; tests and
-pictures only, see "The first-open tour").
+pictures only, see "The first-open tour"), `--no-tour` (never open it by
+itself, whatever the source; for pictures taken with the real data folder,
+such as tests/window/live-window.mjs).
 
 Nothing is contacted and nothing is shown until the user switches a layer on,
 whatever the source: a feed makes its first connection when its layer is
@@ -8910,7 +8912,9 @@ upgrades sees the tour once too (on purpose).
 true with `--source live` and `--source none`; false with `--source fake`
 unless the engine was started with the new flag `--tour` ("offer the
 first-open tour even with --source fake", for its own tests and for
-pictures). The page opens the tour by itself once per page life, on the
+pictures); always false with `--no-tour` (added 5 December 2026, so that
+tests/window/live-window.mjs, which uses the real data folder, neither
+shows the tour in its pictures nor uses up the one tour by skipping it). The page opens the tour by itself once per page life, on the
 first state whose `tour_auto` is true and whose `settings.tour_seen` is
 `false` (an older engine that sends neither: never). It waits two frames
 after that state, so that the toolbars are laid out. So the window tests,

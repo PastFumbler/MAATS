@@ -239,7 +239,7 @@ a filter, the search box).
 it (in the search box, Esc first closes the search). It shows only once (finished, skipped or closed half-way); **Settings →
 About → Show the tour again** brings it back. It never opens by itself with
 `--source fake` (the tests' made-up world); `--tour` makes it do so there
-too. A settings.json from before the tour has no record of it, so after an
+too, and `--no-tour` keeps it from opening by itself anywhere. A settings.json from before the tour has no record of it, so after an
 upgrade it shows once.
 
 The window starts empty. Press **S** for ships and **P** for planes (or use

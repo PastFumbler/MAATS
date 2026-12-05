@@ -72,6 +72,8 @@ def parse_arguments() -> argparse.Namespace:
                         help="started again after the update to VERSION did not happen")
     parser.add_argument("--tour", action="store_true",
                         help="offer the first-open tour even with --source fake (tests and pictures only)")
+    parser.add_argument("--no-tour", action="store_true",
+                        help="never open the first-open tour by itself (pictures with the real data folder)")
     return parser.parse_args()
 
 
@@ -196,7 +198,8 @@ def main() -> int:
     port = sock.getsockname()[1]
     token = args.token or secrets.token_urlsafe(24)
     url = f"http://127.0.0.1:{port}/?token={token}"
-    maats = Engine(token=token, source=args.source, seed=args.seed, tour=args.tour)
+    maats = Engine(token=token, source=args.source, seed=args.seed, tour=args.tour,
+                   no_tour=args.no_tour)
     # A second net: whatever writes a log line, the user's keys are blanked out of it.
     guard_logs(maats.keys)
     # The one-button update (docs/ARCHITECTURE.md, "The one-button update"): the run the

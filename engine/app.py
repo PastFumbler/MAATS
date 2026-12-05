@@ -180,15 +180,16 @@ def make_camera_sources(choice: str, keys: Keys) -> list[CameraSource]:
 
 class Engine:
     def __init__(self, token: str, source: str = "none", seed: int = 0,
-                 dist: Path = WINDOW_DIST, tour: bool = False):
+                 dist: Path = WINDOW_DIST, tour: bool = False, no_tour: bool = False):
         home = data_home()
         self.home = home
         self.token = token
         self.dist = dist
         # Whether the page opens the first-open tour by itself while `tour_seen` is false
         # (docs/ARCHITECTURE.md, "The first-open tour"): never with the made-up world of
-        # the tests, unless run.py was given --tour.
-        self.tour_auto = source != "fake" or tour
+        # the tests, unless run.py was given --tour; never with --no-tour (pictures taken
+        # with the real data folder, which must not use up the one tour).
+        self.tour_auto = (source != "fake" or tour) and not no_tour
         self.packs_dir = home / "packs"
         self.settings = Settings(home / "settings.json")
         self.world = World()
