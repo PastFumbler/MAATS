@@ -103,7 +103,8 @@ function report(object, time) {
 // ---------------------------------------------------------------- state and sockets
 
 const layers = { ships: false, planes: false };
-const settings = { map_style: "ops", chart: "none", units: "metric" };
+// tour_seen: the stand-in never offers the first-open tour (and sends no tour_auto either).
+const settings = { map_style: "ops", chart: "none", units: "metric", tour_seen: true };
 const sockets = new Set();
 const kindOn = (kind) => (kind ? layers.planes : layers.ships);
 const ofKind = (kind) => [...fleet.values()].filter((object) => object.kind === kind);

@@ -4203,6 +4203,66 @@ Nothing is published: no tag, no release, nothing pushed, no workflow run.
   at 1000 px the strip has no room left at all, and the line waits (About
   still says it), as the offer already did.
 
+## The first-open tour (4 December 2026)
+
+The owner asked for "a little first open tutorial" that can be skipped at
+any point and appears only once (see docs/ARCHITECTURE.md, "The first-open
+tour"). It ships in the release after the first installer.
+
+- **"Only once" is kept by a setting**, `tour_seen` in settings.json. It is
+  saved when the tour is finished, skipped (button or Esc), left through
+  Open the Map library or Open Your keys, or when the window closes or
+  reloads while it is open. If that last save does not reach the engine
+  (the app is killed, not closed), the tour shows again at the next start.
+- **An upgrade shows it once.** A settings.json written before the tour has
+  no `tour_seen`, which reads as "not seen". Deleting settings.json (or the
+  data folder) also brings it back.
+- **Never by itself with `--source fake`**, so the window tests stay as they
+  were; only `tour.test.mjs` (with the new flag `--tour`) sees it. With
+  `--source none` it does open by itself.
+- **The Open Waters button opens `openwaters.io/ais/token`**, a new fixed
+  address of the engine (`openwaters-token-page`). It was not opened from
+  here (no internet in the tests); it is the page the engine's own
+  "copy the whole token again" sentence already names. Settings' own
+  button still opens `openwaters.io/ais/`.
+- **Not modal on purpose**: the map, the switches and every key keep
+  working while it is open, and a click on the map does not close it. A
+  user who switches layers on during the tour sees them come. The ring and
+  the card are placed again whenever the engine's state changes or the
+  window or the map changes size, and when Settings (with the Map library),
+  the ship filter, the credits or the search box opens or closes: the card
+  then stands off that panel, and the shade goes while a panel is open
+  (fixed 5 December 2026 after review; before, the card stood on the Map
+  library or Settings that its own step had just told the user to open).
+  Something that moves for another reason (a toolbar scrolled by hand) is
+  caught up with at the next of those. If a window is too small for the
+  card to stand beside both the ring and an open panel, it keeps off the
+  ring and covers the least of the panel.
+- **The card may cover the start hint or the map credit line for a step.**
+  At some sizes step 4 or 6 lies on "Nothing is shown yet ..." and steps 7
+  and 8 on the right end of the bottom strip (the map credit). Neither is
+  what the step describes, and both show again as soon as the tour moves on
+  or ends; left as it is.
+- **Esc in the search box closes the search, not the tour.** The box keeps
+  its own Esc while the keyboard is in it; the next Esc skips the tour.
+- **Step 4 (tracking) points at the map itself**: the Center button only
+  exists while something is tracked, so the card stands inside the map at
+  its top and the ring goes round the whole map.
+- **Not tried:** a screen reader (the card is a labelled dialog, its words
+  are its description, each new step is said through a polite live line,
+  and the keyboard stays on the button pressed); a window lower than 560 px
+  (the card then scrolls inside itself); a second screen with another scale.
+- **`camgroups.test.mjs` l (the frame-time test of 2,000 cameras) is
+  flaky**: it failed in the full window run (the engine tests ran at the
+  same time) and in 1 of 3 runs alone afterwards, and passed in the other 2
+  (13.8 ms against 7.0 ms in the failed run, 7.0 and 6.9 ms in the passes).
+  The tour adds nothing per frame and never opens there. On 5 December
+  2026 (after the review fixes) it failed in the full run and in 5 runs
+  alone (13.8 or 13.9 ms against 6.9 ms, another build copy's window suite
+  running at the same time for most of them), and also once with the tour
+  switched off completely in a trial build: so the tour is not the cause.
+  The two numbers are one frame and two frames at about 144 per second.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

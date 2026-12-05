@@ -225,6 +225,11 @@ export interface Settings {
    * every topic ticked. The window filters the list and the map with it. Untrusted: cleanTopicsOff.
    */
   news_topics_off?: NewsTag[];
+  /**
+   * The first-open tour was finished or skipped (docs/ARCHITECTURE.md, "The first-open tour").
+   * Default false. An older engine that does not send it: the tour never opens by itself.
+   */
+  tour_seen?: boolean;
 }
 
 /**
@@ -258,6 +263,11 @@ export interface State {
   plane_airlines_from?: "wikidata" | "made-up";
   /** Whether a newer version is published. Untrusted: check with cleanUpdate (updatelogic.ts). Optional: older engines. */
   update?: unknown;
+  /**
+   * Open the first-open tour by itself while `settings.tour_seen` is false: false with
+   * --source fake (unless started with --tour). Optional: an older engine (read as false).
+   */
+  tour_auto?: boolean;
 }
 
 /**
@@ -746,7 +756,8 @@ export interface PlacesJob {
 }
 
 /** The fixed addresses the engine opens in the PC's browser (POST /api/open {"link": id}). */
-export type LinkId = "windy-keys" | "openwaters-token" | "project" | "release" | `map:${string}`;
+export type LinkId = "windy-keys" | "openwaters-token" | "openwaters-token-page" | "project" | "release"
+  | `map:${string}`;
 
 export type FromEngine =
   | { t: "hello"; v: number; now: number }

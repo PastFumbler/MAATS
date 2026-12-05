@@ -116,7 +116,9 @@ TEST_GAP_SECONDS = 30.0         # one test per key name per 30 s, whoever asked
 # "release": the page of the newest release the update check holds, only
 # under the project's releases; see "Installing", "Knowing about updates".)
 LINKS = {"windy-keys": "https://api.windy.com/keys", "openwaters-token": "https://openwaters.io/ais/",
-         "project": PROJECT_URL}
+         "project": PROJECT_URL,
+         # The first-open tour's "Get an Open Waters token" (docs/ARCHITECTURE.md, "The first-open tour").
+         "openwaters-token-page": "https://openwaters.io/ais/token"}
 RELEASE_LINK = "release"
 SAID_SHAPE = "A key is 8 to 1,024 letters, digits or signs, with no spaces."
 SAID_UNREADABLE = "keys.json could not be read, so nothing was changed. Fix or delete it by hand."
@@ -178,11 +180,15 @@ def make_camera_sources(choice: str, keys: Keys) -> list[CameraSource]:
 
 class Engine:
     def __init__(self, token: str, source: str = "none", seed: int = 0,
-                 dist: Path = WINDOW_DIST):
+                 dist: Path = WINDOW_DIST, tour: bool = False):
         home = data_home()
         self.home = home
         self.token = token
         self.dist = dist
+        # Whether the page opens the first-open tour by itself while `tour_seen` is false
+        # (docs/ARCHITECTURE.md, "The first-open tour"): never with the made-up world of
+        # the tests, unless run.py was given --tour.
+        self.tour_auto = source != "fake" or tour
         self.packs_dir = home / "packs"
         self.settings = Settings(home / "settings.json")
         self.world = World()
@@ -509,6 +515,8 @@ class Engine:
             "plane_airlines_from": self._airline_names_from,
             # Whether a newer version is published (docs/ARCHITECTURE.md, "Knowing about updates").
             "update": self.updates.answer(),
+            # Open the first-open tour by itself while tour_seen is false ("The first-open tour").
+            "tour_auto": self.tour_auto,
         })
 
     async def _json_object(self, request: web.Request) -> dict:
@@ -831,7 +839,8 @@ class Engine:
             return web.json_response(
                 {"error": 'wanted exactly one of: {"camera": "<id>"}, {"photo": "<object id>"}, '
                           '{"news": "<id>"}, {"folder": "data"}, '
-                          '{"link": "windy-keys" | "openwaters-token" | "project" | "release" | "map:<id>"}, '
+                          '{"link": "windy-keys" | "openwaters-token" | "openwaters-token-page" | "project" '
+                          '| "release" | "map:<id>"}, '
                           '{"race": "<id>"}'}, status=400)
         if race_id is not None:
             return await self._open_race_stream(race_id)

@@ -888,6 +888,8 @@
                 data-tip="Opens the project's page in your browser">
           <svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span>Project page</span>
         </button>
+        <!-- The first-open tour again (ui/tour.ts; docs/ARCHITECTURE.md, "The first-open tour"). -->
+        <button type="button" id="settings-tour" class="settings-button" aria-controls="tour">Show the tour again</button>
       </div>
       <p id="settings-about-said" class="setting-said" role="status"></p>
 
@@ -915,6 +917,25 @@
       </div>
       <p id="settings-update-result" class="settings-note" role="status"></p>
     </div>
+  </section>
+
+  <!-- The first-open tour (ui/tour.ts; docs/ARCHITECTURE.md, "The first-open tour"): a ring round the control a
+       step is about, with a soft shade over the rest (the map still shows), and a card beside it. Not modal: the
+       map and every control keep working. Esc skips it. Every word is put in as plain text. -->
+  <div id="tour-ring" aria-hidden="true" hidden></div>
+  <section id="tour" role="dialog" aria-modal="false" aria-labelledby="tour-title" aria-describedby="tour-words"
+           data-step="" hidden>
+    <p id="tour-count"></p>
+    <h2 id="tour-title" tabindex="-1"></h2>
+    <div id="tour-words"></div>
+    <div id="tour-extra"></div>
+    <p id="tour-said" role="status"></p>
+    <div id="tour-buttons">
+      <button type="button" id="tour-back" class="settings-button">Back</button>
+      <button type="button" id="tour-next" class="settings-button is-main">Next</button>
+      <button type="button" id="tour-skip" class="link-button" aria-keyshortcuts="Escape">Skip tour</button>
+    </div>
+    <p id="tour-live" class="only-heard" aria-live="polite"></p>
   </section>
 
   <!-- The card of one market figure: stands on the ribbon above its figure (ui/ribbon.ts). -->

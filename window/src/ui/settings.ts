@@ -240,6 +240,7 @@ export function initSettings(): void {
   const version = byId("settings-version");
   const creditsButton = byId<HTMLButtonElement>("settings-credits");
   const projectButton = byId<HTMLButtonElement>("settings-project");
+  const tourButton = byId<HTMLButtonElement>("settings-tour");
   const aboutSaid = byId("settings-about-said");
 
   byId("settings-places-about").textContent = PLACES_ABOUT_WORDS;
@@ -946,6 +947,11 @@ export function initSettings(): void {
       () => say(aboutSaid, "Opened in your browser.", false, SAID_FOR_MS * 2),
       (error) => say(aboutSaid, refusalWords(error), true),
     );
+  });
+  // "Show the tour again" (docs/ARCHITECTURE.md, "The first-open tour"): Settings closes, the tour opens at step 1.
+  tourButton.addEventListener("click", (event) => {
+    setOpen(false);
+    bus.emit("tour:open", { byKeyboard: event.detail === 0 });
   });
 
   // ---------------------------------------------------------------- the sheet

@@ -67,6 +67,7 @@ async def test_state_shape_with_no_source(start):
                    "checked_at": None, "next_at": None, "latest": None, "dismissed": None,
                    "can_update": False, "failed": None, "job": None, "after_update": None,
                    "not_updated": None},
+        "tour_auto": True,                              # the first-open tour opens by itself ("The first-open tour")
     }
 
 

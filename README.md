@@ -229,6 +229,19 @@ cd ..
 .venv\Scripts\python.exe run.py
 ```
 
+**The first time it opens**, a short tour of eight small cards shows you
+around: the layer switches, search, tracking, the map looks and the Maps
+button, the filters, Settings, and the two free keys (where to get them and
+where to paste them). Each card stands beside the control it is about, and
+moves off a panel you open while it is showing (Settings, the Map library,
+a filter, the search box).
+**Back**, **Next** and **Skip tour** are on every card, and **Esc** skips
+it (in the search box, Esc first closes the search). It shows only once (finished, skipped or closed half-way); **Settings →
+About → Show the tour again** brings it back. It never opens by itself with
+`--source fake` (the tests' made-up world); `--tour` makes it do so there
+too. A settings.json from before the tour has no record of it, so after an
+upgrade it shows once.
+
 The window starts empty. Press **S** for ships and **P** for planes (or use
 the switches on the left); only then does Planitir - MAATS contact a feed, and switching
 a layer off closes its connections again. Clicking a ship or plane also asks
@@ -383,7 +396,8 @@ lists** or a map's **Download**. It has seven tabs:
   your internet address and the app's version, nothing else), **Check now**
   (at most once a minute; it asks even when the switch is off), what the
   last check found, and **Update** when a newer version is on offer (in a
-  copy installed from the zip).
+  copy installed from the zip);
+  and **Show the tour again** (the first-open tour).
 
 A switch takes effect at once and says "Saved" beside it for two seconds;
 if the engine refuses a change, its reason shows in red instead. The data
@@ -1266,6 +1280,9 @@ cone-shaped mountains (`tests/helpers/tinypacks.py`), made on the spot.
 No real forecast is in the repository: the weather map tests play NOAA's
 server on this PC with made-up forecast files written by
 `tests/helpers/gribmaker.py`, and the window uses the engine's made-up fields.
+The first-open tour never opens in the window tests, except in its own
+(`tour.test.mjs`), which starts the engine with `--tour` in a scratch data
+folder.
 
 `npm run test:window` needs Microsoft Edge and a small test map, fetched once
 (15 MB plus fonts) with:

@@ -62,7 +62,7 @@ def _problem(key: str, value) -> str | None:
         return None if ok else "chart must be a short lower-case id"
     if key == "units":
         return None if value in UNITS else f"units must be one of {', '.join(UNITS)}"
-    if key in ("news_alerts", "terrain_contours", "terrain_tints", "check_updates"):
+    if key in ("news_alerts", "terrain_contours", "terrain_tints", "check_updates", "tour_seen"):
         return None if isinstance(value, bool) else f"{key} must be true or false"
     if key == "wxmap_opacity":
         ok = isinstance(value, int) and not isinstance(value, bool) and 20 <= value <= 100

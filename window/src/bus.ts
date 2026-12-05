@@ -214,6 +214,11 @@ export interface Events {
    * marks a running download.
    */
   "maps:job": MapJob | null;
+  /**
+   * Open the first-open tour at its first step (Settings, About, "Show the tour again"):
+   * the keyboard goes to its Next button when `byKeyboard`. See docs/ARCHITECTURE.md, "The first-open tour".
+   */
+  "tour:open": { byKeyboard: boolean };
 }
 
 type Handler<K extends keyof Events> = (payload: Events[K]) => void;

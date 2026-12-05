@@ -17,6 +17,7 @@ import { closeRace } from "./racepanel";
 import { closeMarketCard } from "./ribbon";
 import { closeSearch, openSearch } from "./search";
 import { closeSettings, openMapLibrary, openSettings, settingsEscape, toggleSettings } from "./settings";
+import { tourEscape } from "./tour";
 import { toggleWxMap } from "./wxcard";
 
 const ACTIONS: Record<string, () => void> = {
@@ -40,7 +41,8 @@ const ACTIONS: Record<string, () => void> = {
   // "Center on <name>": back to what is tracked, and follow it again; nothing while the button is not shown.
   // (C is the Cameras layer.)
   t: () => void centerAgain(),
-  // One step back at a time: the ring menu of a camera group (its "+N more"
+  // One step back at a time: the first-open tour, while it is open (Esc skips
+  // it; docs/ARCHITECTURE.md, "The first-open tour"); the ring menu of a camera group (its "+N more"
   // list first); the alert banner, while the keyboard is in it
   // (and nothing else); the search box, while the keyboard is in it; while the
   // keyboard is in the Settings panel, a key box with text in it is emptied,
@@ -54,7 +56,9 @@ const ACTIONS: Record<string, () => void> = {
   // tracked, also from a ship's destination shown on the map), then a place
   // from the search box with nothing tracked (it goes), then the tracking.
   escape: () => {
-    // The ring menu of a camera group first: it is what the user is choosing in right now.
+    // The tour first: Esc skips it, and nothing else happens.
+    if (tourEscape()) return;
+    // The ring menu of a camera group next: it is what the user is choosing in right now.
     if (closeCameraRing()) return;
     const active = document.activeElement;
     if (active && document.getElementById("alerts")?.contains(active)) {

@@ -123,6 +123,8 @@ window/                 the page shown in the window
                         its plain rules, tested without a browser
   src/filterlogic.ts    the plain rules of the ship filter (checking it, judging a ship, the
                         rows, counts and words of the panel), tested without a browser
+  src/tourlogic.ts      the first-open tour's steps, words and the card's place, tested without a
+                        browser; src/ui/tour.ts the card and its ring (see "The first-open tour")
   src/wxmaps.ts         the weather maps' colour layer in the map's style (see "Weather maps");
                         src/wxlogic.ts its plain rules (checking, place in the style, legend, words),
                         tested without a browser; src/ui/wxcard.ts the two switches and the card
@@ -165,6 +167,7 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         update.test.mjs (the update line and Settings > About's Updates,
                         against the engine's made-up 9.9.9; Update and its notes with
                         the engine playing an installed copy),
+                        tour.test.mjs (the first-open tour, see "The first-open tour"),
                         showcase.mjs and real-window.mjs
                         (pictures, not verdicts),
                         live-window.mjs (pictures of the real window with the REAL feeds;
@@ -205,7 +208,9 @@ tests and browsers), `--source live|fake|none` (default `live`: the layer
 switches drive the real feeds; `fake` makes them drive the made-up fleet,
 made-up cameras, made-up weather and made-up news, with no internet at all; `none` gives
 switches that drive nothing), `--seed N` (of
-the fake fleet), `--debug-port N` (WebView2 remote debugging, tests only).
+the fake fleet), `--debug-port N` (WebView2 remote debugging, tests only),
+`--tour` (offer the first-open tour even with `--source fake`; tests and
+pictures only, see "The first-open tour").
 
 Nothing is contacted and nothing is shown until the user switches a layer on,
 whatever the source: a feed makes its first connection when its layer is
@@ -911,7 +916,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 |---|---|
 | `GET /` | the page (`window/dist/index.html`) |
 | `GET /assets/<file>` | `window/dist/<file>` (app.js, styles.css, images) |
-| `GET /api/state` | `{version, layers, sources, packs, settings}` (shapes below) |
+| `GET /api/state` | `{version, layers, sources, packs, settings}` (shapes below; later rounds added more keys, among them `tour_auto`, see "The first-open tour") |
 | `POST /api/layers` | body: any subset of `{"ships": bool, "planes": bool, "cameras": bool, "weather": bool, "news": bool, "markets": bool, "races": bool, "temperature": bool, "rain": bool}`; starts or stops feeds; answers the new `layers` (all nine keys; the last two since 4 December 2026, see "Weather maps") |
 | `GET /api/state` | `{version, layers, sources, packs, settings}` (shapes below), and later rounds' parts: `places`, `ship_types`, `update` (UPDATE, see "Installing", "Knowing about updates") |
 | `GET /favicon.ico` | the app's icon (`planitir.ico`), or 204 when this copy has none; no cookie needed |
@@ -1163,6 +1168,7 @@ be now:
 | `wxmaps` | net | the latest WXMAPS of the weather maps, checked by `cleanWx`; the empty one while both switches are off (see "Weather maps") |
 | `wxmaps:time` | ui (wxcard) | `{ahead}`: the step the weather maps should show, in hours after "now"; net posts it |
 | `maps:job` | ui (maplibrary, mapsbutton) | `MAPJOB | null`: the engine's map download as the page last heard of it, checked by `cleanMapJob`; the toolbar's Maps button marks a running one (see "The Maps button") |
+| `tour:open` | ui (settings) | `{byKeyboard}`: open the first-open tour at its first step ("Show the tour again"; see "The first-open tour") |
 
 | `update` | net, ui (update) | UPDATE, already checked (`cleanUpdate`): from the state at the start, then every `update` message, and the answers of Check now and Later (see "Installing", "Knowing about updates") |
 
@@ -7426,7 +7432,10 @@ The owner accepted every recommendation of the plan (2 December 2026,
   credits panel, a pinned market card, the list of camera sources, the
   news, a picture shown large, the camera, a destination shown on the map,
   the tracking. The panel handles Esc in its own text boxes itself (the
-  shortcut handler ignores keys while typing).
+  shortcut handler ignores keys while typing). (AMENDED 4 December 2026:
+  while the first-open tour is open, Esc skips it before anything else,
+  except that Esc in the search box closes the search first; see "The
+  first-open tour".)
 - **Never two sheets on the same side.** Opening Settings closes the ship
   filter panel and the credits panel, and (ADDED after review) the chart of
   a market figure, which otherwise lay over the sheet's left edge; opening
@@ -7754,6 +7763,9 @@ MB, GB, TB, three significant figures, cut rather than rounded ("7.56 GB",
   after the sentence of a newer version found before, when there is one),
   "Checking is off.", or the engine's refusal ("Checked a moment ago. Try
   again in 42 s.").
+- (ADDED 4 December 2026) `#settings-tour` "Show the tour again": closes
+  Settings and opens the first-open tour at its first step (see "The
+  first-open tour").
 
 ### Routes
 
@@ -7788,7 +7800,7 @@ Plus the two new forms of `POST /api/open` (which keeps its own rules).
 | `POST /api/places/download` | `{}` | 202 `{"job": JOB}` (started). 409 `{"error": "The place lists are already being downloaded"}` while a job of this engine runs. (CHANGED while building the engine: when the tool is already running by hand, the engine cannot see that before starting it, so the POST answers 202 and the job fails at once with the tool's own sentence, "FAILED: the tool is already running (another window?); let it finish, then try again".) 409 `{"error": "Nothing is downloaded with --source none"}` |
 | `GET /api/places/download` | none | `{"job": JOB \| null}`: the running job, or the last one of this engine's life, or null |
 | `POST /api/open` | `{"folder": "data"}` | NEW FORM: the engine opens the data folder in Windows' Explorer (`os.startfile` on that one fixed folder; never a path from the page); 204, 500 if it could not |
-| `POST /api/open` | `{"link": "windy-keys" \| "openwaters-token" \| "project"}` | NEW FORM: the engine opens that fixed address in the PC's browser: `https://api.windy.com/keys`, `https://openwaters.io/ais/`, `PROJECT_URL`; 204; 400 for another id. The 400 for a wrong body now names the five forms |
+| `POST /api/open` | `{"link": "windy-keys" \| "openwaters-token" \| "project"}` | NEW FORM: the engine opens that fixed address in the PC's browser: `https://api.windy.com/keys`, `https://openwaters.io/ais/`, `PROJECT_URL`; 204; 400 for another id. The 400 for a wrong body now names the five forms. (ADDED 4 December 2026, "The first-open tour": `"openwaters-token-page"` opens `https://openwaters.io/ais/token`.) |
 
 ```
 KEYROW  = {"name": "windy_webcams", "label": "Windy webcams key", "set": true, "ends": "a1b2" | null,
@@ -8872,6 +8884,183 @@ on the right toolbar, under map styles". Built the same day
   that can still be seen (`checkVisibility` in `settings.ts`), else to the
   gear. Checked in `mapsbutton.test.mjs` c, f and g. A download is only
   ever started from the Map library, so the page always hears of it.
+
+## The first-open tour
+
+The owner asked on 4 December 2026: "Add a little first open tutorial to
+show the user around the capabilities, explain settings, explain how and
+where to get api keys. Make sure the user can skip it at any point. The
+tutorial should only appear once, on first open." Decided on his standing
+"go with your recommendations": a short guided tour of eight steps, each a
+small card beside the real control it is about, with a soft ring round that
+control and the map still visible. It ships in the release after the first
+installer. This section is the contract.
+
+**The setting.** `tour_seen` (bool, default `false`) in `DEFAULT_SETTINGS`
+(`engine/protocol.py`); `engine/config.py` accepts only `true` or `false`
+("tour_seen must be true or false", 400). The page saves it `true` when
+the tour is finished (Done), skipped (Skip tour, Esc), left through one of
+its own buttons (Open the Map library, Open Your keys), or when the page
+goes away while the tour is open (the window closes or reloads:
+`api.saveSettingsOnLeave`). So it appears once, whatever way it ends. A
+settings.json from before this section has no `tour_seen`, so a user who
+upgrades sees the tour once too (on purpose).
+
+**When it opens by itself.** `GET /api/state` gains `tour_auto` (bool):
+true with `--source live` and `--source none`; false with `--source fake`
+unless the engine was started with the new flag `--tour` ("offer the
+first-open tour even with --source fake", for its own tests and for
+pictures). The page opens the tour by itself once per page life, on the
+first state whose `tour_auto` is true and whose `settings.tour_seen` is
+`false` (an older engine that sends neither: never). It waits two frames
+after that state, so that the toolbars are laid out. So the window tests,
+which all run `--source fake` without `--tour`, never see it, and nothing
+in their data folders changes.
+
+**Show it again.** Settings, About gains `#settings-tour` "Show the tour
+again" (under the credits and project buttons): it closes Settings and
+opens the tour at step 1 (the keyboard on Next when it was pressed with
+the keyboard). Nothing is saved by opening it; ending it saves `tour_seen`
+`true` again only when it was not already.
+
+**The steps** (`STEPS` in `src/tourlogic.ts`, ids in `data-step`). Each
+card says "Step N of 8", a title, a few plain lines, and the buttons Back
+(disabled on step 1), Next ("Done" on step 8) and Skip tour. The ring goes
+round the union of the step's targets that can be seen (`checkVisibility`
+and a size); a target inside a toolbar that scrolls is scrolled into view
+first.
+
+| # | id | Points at | Title | What the card says |
+|---|---|---|---|---|
+| 1 | `welcome` | nothing: the card stands in the middle of the map | Welcome to Planitir - MAATS | A live map of ships and planes, with cameras, weather, news, markets and motor races. This short tour shows where things are. Skip it at any time with Esc; it is in Settings, About if you want it again. |
+| 2 | `layers` | `#toolbar-left` | What to show | Switch ships, planes, cameras, weather, news, markets and races on or off here, or with the keys S, P, C, W, N, M and R. Nothing is fetched from the internet until you switch a layer on. |
+| 3 | `search` | `#search` and, while it is open, `#search-box` (AMENDED 5 December 2026: the card then stands below the box and off its help line) | Search | Find a ship or plane by name, call sign or number, a place such as a port or a city, or a position such as 59.4, 24.7. Press / or Ctrl+F. Ships and planes are found while their layer is on. Places need the free place lists (Settings, Data). |
+| 4 | `tracking` | `#map` (the card stands inside it, at its top middle) | Follow a ship or plane | Click a ship or plane to track it: the map follows it and its details open on the right. Drag the map to look around; a Center button then takes you back (or press T). Esc stops tracking. |
+| 5 | `maps` | the looks' group, `#maps-open`, `#wxmaps-label` and its group, `#no-map` | Maps | Choose how the map looks here (keys 1 to 4; "1 to 5" while the Terrain look is in the toolbar: the number is counted from the looks shown). The Maps button opens the Map library, to download more maps (key L). Weather maps lay temperature or rain over the map (keys H and U). With no street map installed it says first: "No map is installed yet, so the map is blank. Download one in the Map library: it is used at once, no restart." and offers `#tour-maps` "Open the Map library" |
+| 6 | `filters` | `#ship-filter-open`, `#plane-filter-open` | Filters | Each Filter button chooses which ships or planes the map shows: by flag, type, airline, country, altitude and more. Switch Ships or Planes on first. F opens the ship filter. |
+| 7 | `settings` | `#settings-open` | Settings | The gear (or the , key) opens Settings: the map's look and units, news and camera sources, your own keys, the maps and data on this PC, and About. |
+| 8 | `keys` | `#settings-open` | Free keys for more | Planitir - MAATS works without any key. Two free ones add more. **Open Waters token**: adds more ships at once. No account needed: on the token page, copy the long token that starts with ak1., then paste it in Settings, Your keys, and press Test and save. `#tour-openwaters` "Get an Open Waters token". **Windy webcams key**: adds Windy's cameras. Make a free account at api.windy.com/keys, then paste the key in Settings, Your keys, and press Save. `#tour-windy` "Get a Windy key". And `#tour-keys` "Open Your keys". |
+
+**The buttons that leave the page.** `#tour-openwaters` and `#tour-windy`
+ask the engine to open a fixed address in the PC's browser through the
+existing `POST /api/open {"link": ...}` (`api.openLink`): `windy-keys`
+(`https://api.windy.com/keys`, as Settings has it) and a new id
+`openwaters-token-page`, added to `LINKS` in `engine/app.py`:
+`https://openwaters.io/ais/token` (the page the engine's own sentence
+`OPENWATERS_INVALID` already names; Settings' `openwaters-token`, which
+opens `https://openwaters.io/ais/`, is unchanged). The page never holds
+the address. `#tour-said` (`role="status"`) says "Opened in your browser."
+or the engine's refusal. The tour stays open. `#tour-keys` ends the tour
+(seen) and opens Settings at Your keys (`openSettings("keys")`);
+`#tour-maps` ends it and opens the Map library (`openMapLibrary`).
+
+**Elements** (`window/index.html`, after `#settings-panel`):
+`#tour-ring` (`aria-hidden`, `pointer-events: none`): a 2 px accent ring
+round the target with a soft shade over the rest (`box-shadow`, about 45%
+black), so the map is still seen; hidden on step 1. `#tour`, a `section`
+with `role="dialog"`, `aria-modal="false"`, `aria-labelledby="tour-title"`,
+`aria-describedby="tour-words"`, `data-step`, `hidden` while closed:
+`#tour-count`, `h2#tour-title` (`tabindex="-1"`), `#tour-words`,
+`#tour-extra` (the step's own buttons, built per step), `#tour-said`,
+and the row `#tour-back`, `#tour-next`, `#tour-skip`. `#tour-live`
+(`aria-live="polite"`, seen by screen readers only) says the new step's
+count and title when the step changes. z-index: the ring 26, the card 27,
+both above the panels and the search box, under the tooltip (30). While
+one of the panels a step may lead to is open (`#settings-panel` with the
+Map library, `#ship-filter`, `#credits-panel`), the ring has
+`data-plain="true"` and loses its shade (the glow stays), so that the
+panel is not darkened. Every word is put in as plain text.
+
+**Where the card stands** (`placeCard` in `src/tourlogic.ts`, tested
+without a browser). The card is `min(23rem, 100vw - 2rem)` wide and never
+taller than the window less 24 px (it scrolls inside then). It is tried on
+each side of the ring in the step's order (left toolbar: right of it; the
+right toolbar and the gear: left of it; search: below), 14 px away, kept
+12 px inside the window; the first side where it fits whole and does not
+touch the ring wins; failing that, the side where it covers the least of
+the ring. Step 1 stands in the middle of the map; step 4 inside the map at
+its top middle, 16 px under its top edge (the map is the thing described,
+and the card covers only a part of it). It is placed again when the window
+changes size, when the state changes (the no-map note comes or goes), and
+when the step changes. It fits at 1000 x 560 and 1366 x 768, every step.
+
+AMENDED 5 December 2026 (found in review: the Maps button, the gear and
+the Filter buttons open a panel under the card, and the card stood on
+it). **The card stays off an open panel.** `placeCard` takes the boxes of
+the panels open at the moment (`#settings-panel`, `#ship-filter`,
+`#credits-panel`, as they can be seen): on a side where a panel is in the
+way, the card stands past the panel, 14 px from it (left of Settings, on
+the map side; right of the filter); the first side where it then fits
+whole, off the ring and off every open panel, wins; failing that, the
+least of the ring is covered, then the least of the panels. Step 1 and
+step 4 move sideways off an open panel when there is room. The card is
+placed again when one of those panels or `#search-box` opens or closes
+(a `MutationObserver` on `hidden` and `data-open`) and when the search box
+changes size.
+
+**Keys.** Esc skips the tour: it is the FIRST step of the Esc chain in
+`ui/shortcuts.ts` (before the camera ring), and the card handles Esc
+itself too (so it works from a focused button of the card). One thing
+comes before it (AMENDED 5 December 2026): while the keyboard is in the
+search box, Esc is the box's own (`ui/search.ts`): it closes the search,
+the keyboard goes back where it was (Next, when the search was opened
+from the card), and the tour stays; the next Esc skips it. While the
+keyboard is in the card, ArrowRight and ArrowLeft are Next and Back. Tab
+moves through the card's buttons in order; the dialog is not modal (the
+map, the toolbars and every shortcut keep working; a click elsewhere does
+not close it). When the tour opens, the keyboard goes to Next; after Back
+or Next it stays on that button (on Next when Back becomes disabled);
+when it closes it goes back where it was before the tour opened if that
+can still be seen (to the gear after "Show the tour again" by keyboard),
+else (the first open, where nothing had it) to the Ships switch, the top
+of the left toolbar (AMENDED 5 December 2026; it was "to nothing", which
+left a keyboard user at the start of the page).
+
+**Bus**: `tour:open` `{byKeyboard}` (ui, from Settings About): open the
+tour at step 1. Added to "The window's internal contract".
+
+**Files**: `engine/protocol.py`, `engine/config.py`, `engine/app.py`
+(`tour_auto`, the link), `run.py` (`--tour`); `window/index.html`,
+`window/styles.css`, `src/tourlogic.ts` (steps, words, when it shows,
+where the card stands) and `src/tourlogic.test.ts`, `src/ui/tour.ts` (new;
+`initTour`, `openTour(byKeyboard)`, `tourEscape()`, `tourIsOpen()`),
+`src/ui/settings.ts` (the About button), `src/ui/shortcuts.ts` (Esc),
+`src/ui/index.ts`, `src/bus.ts`, `src/protocol.ts` (`tour_seen`,
+`tour_auto`, the link id), `window/devserver.mjs` (`tour_seen`).
+
+**Tests**: `tests/engine/test_tour.py` (the setting's default, its check,
+saved and kept; `tour_auto` with each source and with `--tour`; the new
+link opens only its fixed address); `src/tourlogic.test.ts` (eight steps
+in order with their targets, the words with and without a map, when it
+opens by itself, `placeCard` at 1000 x 560 and 1366 x 768 never on the ring
+and inside the window); `tests/window/tour.test.mjs` (new, in
+`test:window`; an engine with `--source fake --tour` in a scratch data
+folder with a copy of the test map pack, and a second one with an empty
+folder: shown on first open; every step points at a visible control and
+the card never covers it; Back, Next, Skip tour and Esc; shown once (a
+reload after skipping, and `tour_seen` true in the engine); Show the tour
+again; the fresh install without a map; 1000 x 560 and 1366 x 768; the
+keyboard alone; the two link buttons send only their ids; no request
+leaves the PC, no page error, no policy violation; and, added 5 December
+2026, test k: the Map library, the ship filter and Settings opened during
+steps 5 to 8, and the search box opened on step 3, at both sizes: the card
+never touches them, the ring takes the search box in, the shade goes while
+a panel is open, Esc in the search box closes only the search, the Maps
+step names the looks shown, and the keyboard lands on Ships when the
+first-open tour ends). `src/tourlogic.test.ts` also places the card with
+Settings or the filter open at both sizes. Screenshots to
+`tests/artifacts/tour/`.
+
+**Built and tried (4 December 2026).** Built to this section; nothing in
+it had to change. Also: the step 1 card has no shade round it (there is no
+ring); the no-map line is in the accent colour; the card's words can be
+selected (the rest of the page cannot). In headless Edge every step's card
+fits whole, without scrolling inside, at 1000 x 560 and 1366 x 768 (the
+last step's card is the tallest: about 370 px at 1000 x 560). Opened once
+in the real window (WebView2, 1584 x 861, `--source none`, a scratch data
+folder with a copy of the test map): the tour opened by itself, all eight
+cards stood inside the window beside their controls, and Skip tour wrote
+`"tour_seen": true` into that folder's settings.json.
 
 ## Tracking and looking around
 
@@ -9985,6 +10174,13 @@ interface says that no map is installed.
   a browser tab on the PC; the body the page sent is checked there. Its
   screenshots go to `tests/artifacts/settings/` and never show a key box
   with text in it.
+  `tour.test.mjs` starts the engine with `--source fake --tour` (the only
+  window test that sees the first-open tour), in a scratch data folder of
+  its own (a copy of the test map pack, deleted afterwards), and a second
+  engine with an empty folder for the fresh install without a map. Only
+  `POST /api/open` is answered inside the test; the body the page sent is
+  checked there. It also listens for `securitypolicyviolation` events.
+  Its screenshots go to `tests/artifacts/tour/`.
 - The real feeds themselves are checked by hand (`npm run live-window`, or a
   throwaway script): pictures of real positions stay in `tests/artifacts/`.
 

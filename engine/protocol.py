@@ -60,10 +60,13 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # wxmap_opacity: the weather maps' opacity in percent, 20 to 100 ("Weather maps").
 # check_updates: ask GitHub once a day whether a newer version is published
 # (docs/ARCHITECTURE.md, "Installing", "Knowing about updates").
+# tour_seen: the first-open tour was finished or skipped; it then opens by itself no
+# more (docs/ARCHITECTURE.md, "The first-open tour"). True or false only.
 DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_on": [],
                     "news_alerts": True, "ship_filter": {}, "plane_filter": {}, "news_topics_off": [],
-                    "terrain_contours": True, "terrain_tints": True, "wxmap_opacity": 60, "check_updates": True}
+                    "terrain_contours": True, "terrain_tints": True, "wxmap_opacity": 60, "check_updates": True,
+                    "tour_seen": False}
 # "terrain" is accepted whatever is installed: the page falls back to "ops"
 # while no terrain map is there.
 MAP_STYLES = ("ops", "dark", "light", "neon", "terrain")
