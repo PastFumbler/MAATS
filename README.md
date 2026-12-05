@@ -136,10 +136,6 @@ against; `docs/KNOWN-ISSUES.md` lists what is known to be unfinished.
 
 ## Download and install
 
-**Coming with the first release.** No version has been published yet, so
-the download link below does not work yet. Until then, use "Set up from a
-clone".
-
 For Windows 10 or 11, 64-bit. No administrator rights needed, and no Python
 or Node: the zip brings its own.
 
