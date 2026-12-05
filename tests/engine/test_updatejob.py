@@ -666,9 +666,10 @@ async def test_the_made_up_update_asks_first_while_a_map_downloads_then_stops_it
 async def test_after_a_failed_update_that_version_is_not_offered_again(home, tmp_path):
     from engine.updates import UpdateCheck
 
+    # Running 0.2.0 whatever the app's own version is: the offer is 0.2.1.
     program = tmp_path / "Programs" / "Planitir-MAATS"
     program.mkdir(parents=True)
-    check = UpdateCheck(home, "live", on=True, installed=True, folder=program)
+    check = UpdateCheck(home, "live", on=True, installed=True, folder=program, current="0.2.0")
     check.latest = {"tag": TAG, "version": VERSION, "page": f"{PROJECT_URL}/releases/tag/{TAG}",
                     "zip": f"{PROJECT_URL}/releases/download/{TAG}/{updatejob.ZIP_NAME}", "size": 1000, "digest": None}
     check.result = "available"
@@ -682,9 +683,9 @@ async def test_after_a_failed_update_that_version_is_not_offered_again(home, tmp
     assert check.install_problem(VERSION) == (400, "The update to 0.2.1 did not start before. Download it by hand "
                                                    "from its page and run Install.")
     # Kept across starts (live only).
-    assert UpdateCheck(home, "live", on=True, installed=True, folder=program).failed == VERSION
+    assert UpdateCheck(home, "live", on=True, installed=True, folder=program, current="0.2.0").failed == VERSION
     # A folder in use is not the new version's fault: it may be tried again.
-    other = UpdateCheck(home, "live", on=True, installed=True, folder=program)
+    other = UpdateCheck(home, "live", on=True, installed=True, folder=program, current="0.2.0")
     other.failed = None
     updater.write_result(program, result="busy", version="0.2.2")
     other.started_after_failure("0.2.2")

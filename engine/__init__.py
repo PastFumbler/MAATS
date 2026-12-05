@@ -12,7 +12,7 @@ the code still say "MAATS" for short.
 # The one true version of the app: the release zip, its release.json, the
 # name given to the services and Settings > About all take it from here.
 # X.Y.Z, only ever going up (docs/ARCHITECTURE.md, "Installing").
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 APP_NAME = "Planitir - MAATS"
 
@@ -22,7 +22,7 @@ APP_NAME = "Planitir - MAATS"
 # says it will refuse apps that do not from 2027 (see docs/KNOWN-ISSUES.md).
 PROJECT_URL = "https://github.com/PastFumbler/MAATS"
 
-# The app's name and version as services see them: "MAATS/0.2.0".
+# The app's name and version as services see them: "MAATS/0.2.1".
 PRODUCT = f"MAATS/{__version__}"
 
 PLAIN_USER_AGENT = f"{PRODUCT} (desktop tracker)"
