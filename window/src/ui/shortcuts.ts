@@ -28,9 +28,11 @@ const ACTIONS: Record<string, () => void> = {
   n: () => toggleLayer("news"),
   m: () => toggleLayer("markets"),
   r: () => toggleLayer("races"),
-  // The weather maps, one at a time (docs/ARCHITECTURE.md, "Weather maps"): H for heat, U for umbrella.
+  // The weather maps, one at a time (docs/ARCHITECTURE.md, "Weather maps"): H for heat, U for umbrella;
+  // and the wind over either or alone, B for breeze.
   h: () => toggleWxMap("temperature"),
   u: () => toggleWxMap("rain"),
+  b: () => toggleWxMap("wind"),
   // The earth as a ball, or the flat map again (docs/ARCHITECTURE.md, "Globe"). G for globe.
   g: toggleGlobe,
   "/": openSearch,

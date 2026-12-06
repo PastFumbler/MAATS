@@ -101,7 +101,9 @@ What works today:
   plain words (see "The weather readout").
 - **Weather maps** (right toolbar, **H** Temperature and **U** Rain) colour
   the whole map with NOAA's forecast, from now to 48 hours ahead, under the
-  place names (see "Weather maps").
+  place names; Rain can show the live **rain radar** (RainViewer) instead,
+  and **B** Wind draws the forecast wind as moving lines, over either map or
+  alone (see "Weather maps").
 - **Globe** (right toolbar, under the map styles, or **G**) shows the earth
   as a ball in space, with a thin glow of air on its edge; zoom in and it
   turns into the flat map by itself. Ships, planes, cameras, news, races,
@@ -276,7 +278,7 @@ a photo service for one photo of it (Planespotters.net, Wikimedia Commons or
 Airport-Data.com): that service then sees your internet address and which
 ship or plane you looked at, and it is told the app's name and the project's
 public address, nothing about you. **C** shows cameras (zoom in to
-see them) and **W** the weather readout; **H** and **U** the temperature and rain maps. **1 2 3 4** choose the map style
+see them) and **W** the weather readout; **H** and **U** the temperature and rain maps, **B** the wind. **1 2 3 4** choose the map style
 (**5** is Terrain, once a terrain map is installed), **G** switches between the globe and the flat map,
 **/** (or Ctrl+F) opens the search: a ship by its name, IMO or MMSI number
 or call sign ("IMO 1111117" works as well as the bare number), a plane by
@@ -479,7 +481,8 @@ full path holds your Windows user name.
 | Cameras | 27 public sources, listed under "Cameras" | Roads, ports, airports and city views in about twenty countries |
 | Cameras | [Windy Webcams](https://www.windy.com/webcams), only with your own key | World-wide, the area in view |
 | Weather | [Open-Meteo](https://open-meteo.com/) | The area in view |
-| Weather maps | [NOAA GFS](https://registry.opendata.aws/noaa-gfs-bdp-pds/) on AWS Open Data | Temperature and rain forecasts of the whole world, now to 48 hours ahead |
+| Weather maps | [NOAA GFS](https://registry.opendata.aws/noaa-gfs-bdp-pds/) on AWS Open Data | Temperature, rain and wind forecasts of the whole world, now to 48 hours ahead |
+| Rain radar | [RainViewer](https://www.rainviewer.com/) ("Weather data by RainViewer") | Rain and snow seen by weather radars in the last minutes, where there are radars |
 | News | 12 trade publishers' feeds (and the Panama Canal Authority's, off until you switch it on), GDACS, USGS, NOAA, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
 | Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
 | Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes, ports, airports, seas and country outlines, for reading ships' destinations and for the place search; nothing is asked online while the app runs |
@@ -873,8 +876,9 @@ run 06 UTC, valid 14:00 your time") and how old the forecast is.
   about 0.7 to 0.9 MB. A new run is fetched at most every 6 hours; "now"
   moves on in 3-hour steps.
 - The fields are kept in the data folder (`weather\gfs\`), the newest two
-  runs only (about 1 MB per field and time: a few MB as a rule, about 80 MB
-  at the very most if every time of both maps of both runs was looked at),
+  runs only (about 1 MB per colour map and time, half that for the wind: a
+  few MB as a rule, about 96 MB at the very most if every time of all three
+  maps of both runs was looked at),
   so the maps open without the
   internet. If NOAA cannot be reached the saved forecast is shown and the
   card says how old it is ("Saved on this PC, 14 h old"). With nothing saved
@@ -888,7 +892,30 @@ run 06 UTC, valid 14:00 your time") and how old the forecast is.
   local showers are smoothed out, and a run is ready about 4 to 5 hours
   after its hour, so "now" comes from a run 5 to 11 hours old. Not for
   navigation.
-- Wind (moving particles) and rain radar are planned next.
+- **Wind** (key **B**) draws the forecast wind 10 m above the ground as
+  thin moving lines with short fading trails, over Temperature or Rain or
+  alone, under the ships and planes; the card adds its legend in km/h,
+  knots or mph (Settings' units). Its time is the slider's, as for the
+  colour maps. While you drag or zoom the map the lines pause, and start
+  again when it rests. If Windows is set to show less motion (Settings,
+  Accessibility, Visual effects, Animation effects off), or if the lines
+  would make the map too slow on this PC, still arrows are drawn instead.
+  It is fetched from the same NOAA forecast, only while Wind is on (one
+  more piece of the forecast file per time). For a time NOAA has not
+  published yet no wind is drawn (the card says so), never the wind of
+  another time.
+- **Rain radar:** with Rain on, the card offers **Forecast** and
+  **Radar**. Radar shows the rain and snow weather radars saw in the last
+  minutes, from RainViewer (free, no key; credited "Weather data by
+  RainViewer" on the card), with its time ("Radar, 15:20"); the newest
+  picture is looked for every 10 minutes while it is on. Only places with
+  weather radars have it (not the open sea), and RainViewer draws no detail
+  closer than its zoom 7, so close in the pictures are enlarged. Pictures
+  are fetched by Planeteer - MAATS itself, at most 100 a minute (a fifth of
+  what RainViewer allows), and kept in memory only. "No radar now" means RainViewer had no picture to give.
+  If RainViewer asks Planeteer - MAATS to slow down, new radar pictures stay
+  blank for a while, and the card says so in the warning colour and when
+  they come back.
 
 ## News
 
@@ -1396,7 +1423,8 @@ The code is under the MIT licence (the `LICENSE` file). That covers the code
 only. The data Planeteer - MAATS shows belongs to its sources and comes under their
 terms, which the app follows and the credits below name. Several of them
 allow only personal or non-commercial use: adsb.fi (planes), Open Waters
-(ships, "personal use"), Open-Meteo (weather) and ALERTCalifornia's cameras
+(ships, "personal use"), Open-Meteo (weather), RainViewer (rain radar,
+"personal and small-scale use") and ALERTCalifornia's cameras
 (CC BY-NC-ND). Anyone who builds on this code for a commercial purpose needs
 other data sources or the services' own permission. Windy's cameras need
 each user's own key and come under Windy's terms.
@@ -1416,6 +1444,9 @@ each user's own key and come under Windy's terms.
   System](https://registry.opendata.aws/noaa-gfs-bdp-pds/), public domain,
   from the NOAA Open Data Dissemination Program on AWS). Planeteer - MAATS
   rounds and colours the numbers, so they are not NOAA's original data.
+- Rain radar: Weather data by [RainViewer](https://www.rainviewer.com/)
+  (its free weather maps, for personal and small-scale use). Planeteer -
+  MAATS fetches the pictures itself and keeps them in memory only.
 - Photos of planes: [Planespotters.net](https://www.planespotters.net/) and
   its photographers, each named beside the picture, which links to the
   photo's page there; [Airport-Data.com](https://airport-data.com/) and its

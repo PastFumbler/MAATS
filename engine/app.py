@@ -4,7 +4,8 @@ Besides the feeds of ships and planes it holds the camera store
 (engine/cameras, layer "cameras"), the weather readout (weather.py, layer
 "weather"), the news (engine/news, layer "news"), the market figures
 (engine/markets, layer "markets"), the motor races (engine/races, layer
-"races"), the weather maps (wxmaps.py, layers "temperature" and "rain"),
+"races"), the weather maps (wxmaps.py, layers "temperature", "rain" and
+"wind"; wxradar.py, layer "radar"),
 the photo look-up for the details
 panel (photos.py) and the search of the top strip (search.py). The user's
 own keys (keys.py) never leave it: the Settings panel can send a key in, and
@@ -71,6 +72,8 @@ from .updates import (SAID_ASK_MAP, SAID_ASK_PLACES, SAID_NOT_WITH_NONE, SAID_NO
                       UpdateCheck)
 from .weather import make_weather
 from .wxmaps import AHEAD_MOST, STEP_HOURS, make_wxmaps
+from .wxmaps import LAYERS as WX_FIELDS
+from .wxradar import RadarBusy, make_radar
 from .wxtiles import LAYERS as WX_LAYERS
 from .world import World
 
@@ -240,6 +243,10 @@ class Engine:
         # while Temperature or Rain is on; the forecast fields are kept in weather/.
         self.wxmaps = make_wxmaps(source, home)
         self.wxmaps.on_change = self._wxmaps_changed
+        # The rain radar (the same section, "Radar"): RainViewer is asked only while Radar is on;
+        # its pictures are kept in memory only.
+        self.wxradar = make_radar(source)
+        self.wxradar.on_change = self._wxradar_changed
         # One photo of a ship or plane, looked for when its details panel opens.
         self.photos = make_photos(source)
         # The place lists on this PC (docs/ARCHITECTURE.md, "Places and ship
@@ -338,6 +345,8 @@ class Engine:
             web.get("/api/wx", self._get_wx),
             web.post("/api/wx/time", self._post_wx_time),
             web.get("/wx/map/{layer}/{run}/{hour}/{z}/{x}/{name}", self._get_wx_tile),
+            web.get("/api/wx/field/{layer}/{run}/{hour}", self._get_wx_field),
+            web.get("/wx/radar/{frame}/{z}/{x}/{name}", self._get_wx_radar),
             web.get("/api/news", self._get_news),
             web.get("/api/news/{id}", self._get_news_item),
             web.post("/api/news/read", self._post_news_read),
@@ -377,6 +386,7 @@ class Engine:
         await self.cameras.stop()
         await self.weather.stop()
         await self.wxmaps.stop()
+        await self.wxradar.stop()
         await self.news.stop()
         await self.markets.stop()
         await self.markets.history.stop()
@@ -494,6 +504,7 @@ class Engine:
         sources = [s.status() for s in self.sources]
         slow = self.cameras.status() + ([self.weather.status()] if self.weather.listed else [])
         slow += [self.wxmaps.status()] if self.wxmaps.listed else []
+        slow += [self.wxradar.status()] if self.wxradar.listed else []
         slow += self.news.status() + self.markets.status() + self.races.status()
         for entry in slow:
             # Camera lists are hours old, the weather, the news and the markets minutes: say the
@@ -544,10 +555,11 @@ class Engine:
             news_switched = "news" in wanted and self.layers["news"] != wanted["news"]
             markets_switched = "markets" in wanted and self.layers["markets"] != wanted["markets"]
             races_switched = "races" in wanted and self.layers["races"] != wanted["races"]
-            wx_switched = any(layer in wanted and self.layers[layer] != wanted[layer] for layer in WX_LAYERS)
+            wx_switched = any(layer in wanted and self.layers[layer] != wanted[layer]
+                              for layer in (*WX_FIELDS, "radar"))
             # A weather map switched off goes last: Temperature to Rain in one request then never passes
-            # through "both off", which would put the time back to "now" and forget what was read.
-            for layer, on in sorted(wanted.items(), key=lambda item: item[0] in WX_LAYERS and not item[1]):
+            # through "all off", which would put the time back to "now" and forget what was read.
+            for layer, on in sorted(wanted.items(), key=lambda item: item[0] in (*WX_FIELDS, "radar") and not item[1]):
                 if self.layers[layer] != on:
                     self.layers[layer] = on
                     await self._switch(layer, on)
@@ -560,7 +572,7 @@ class Engine:
             if races_switched:
                 await self._send_races()
             if wx_switched:
-                await self._send({"t": "wxmaps", **self.wxmaps.answer()})
+                await self._send({"t": "wxmaps", **self._wx_answer()})
             return self._reply(self.layers)
 
     async def _switch(self, layer: str, on: bool) -> None:
@@ -590,9 +602,13 @@ class Engine:
             # start() returns at once: the calendars are read in the background.
             await (self.races.start() if on else self.races.stop())
             return
-        if layer in WX_LAYERS:
+        if layer in WX_FIELDS:
             # Returns at once: the forecast is fetched in the background, one field at a time.
             await self.wxmaps.switch(layer, on)
+            return
+        if layer == "radar":
+            # Returns at once too: RainViewer's index is read in the background.
+            await self.wxradar.switch(on)
             return
         for source in self.sources:
             if source.kind != layer:
@@ -913,8 +929,15 @@ class Engine:
 
     # ------------------------------------------------------- weather maps
 
+    def _wx_answer(self) -> dict:
+        """WXMAPS: the forecast maps, with the radar's RADAR in it. `rev` covers both: each part's
+        own rev only grows, so their sum grows with every change of either (the page keeps the
+        newest it has seen, whichever way it came)."""
+        made = self.wxmaps.answer()
+        return {**made, "rev": made["rev"] + self.wxradar.rev, "radar": self.wxradar.answer()}
+
     async def _get_wx(self, request: web.Request) -> web.Response:
-        return self._reply(self.wxmaps.answer())
+        return self._reply(self._wx_answer())
 
     async def _post_wx_time(self, request: web.Request) -> web.Response:
         body = await self._json_object(request)
@@ -923,9 +946,9 @@ class Engine:
                 or not 0 <= ahead <= AHEAD_MOST or ahead % STEP_HOURS):
             return self._reply({"error": f"ahead must be one of 0, {STEP_HOURS}, ... {AHEAD_MOST}"}, 400)
         if not self.wxmaps.on:
-            return self._reply({"error": "no weather map is on"}, 409)
+            return self._reply({"error": "no forecast map is on"}, 409)
         self.wxmaps.set_ahead(ahead)
-        return self._reply(self.wxmaps.answer())
+        return self._reply(self._wx_answer())
 
     async def _get_wx_tile(self, request: web.Request) -> web.StreamResponse:
         info = request.match_info
@@ -946,8 +969,43 @@ class Engine:
         return web.Response(body=made, content_type="image/png",
                             headers={"Cache-Control": "private, max-age=86400"})
 
+    async def _get_wx_field(self, request: web.Request) -> web.StreamResponse:
+        """The wind's numbers for the page's moving lines (docs/ARCHITECTURE.md, "Weather maps", "Wind")."""
+        info = request.match_info
+        layer, run, hour = info["layer"], info["run"], info["hour"]
+        if layer != "wind" or not WX_RUN.fullmatch(run) or not WX_NUMBER.fullmatch(hour) or request.query:
+            raise web.HTTPNotFound()
+        made = await self.wxmaps.field(layer, run, int(hour))
+        if made is None:
+            raise web.HTTPNotFound()
+        # The address names the run and the hour: its numbers never change.
+        return web.Response(body=made, content_type="application/octet-stream",
+                            headers={"Cache-Control": "private, max-age=86400"})
+
+    async def _get_wx_radar(self, request: web.Request) -> web.StreamResponse:
+        """One radar picture, fetched by the engine from RainViewer (docs/ARCHITECTURE.md, "Radar")."""
+        info = request.match_info
+        frame, name = info["frame"], info["name"]
+        numbers = (info["z"], info["x"], name[:-4])
+        if (not WX_RUN.fullmatch(frame) or not name.endswith(".png") or request.query
+                or not all(WX_NUMBER.fullmatch(number) for number in numbers)):
+            raise web.HTTPNotFound()
+        z, x, y = (int(number) for number in numbers)
+        try:
+            made = await self.wxradar.tile(int(frame), z, x, y)
+        except RadarBusy:
+            return web.Response(status=503, headers={"Retry-After": "60", "Cache-Control": "no-store"})
+        if made is None:
+            raise web.HTTPNotFound()
+        # A frame's pictures never change; RainViewer drops a frame after about two hours.
+        return web.Response(body=made, content_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
     def _wxmaps_changed(self) -> None:
-        self._soon(self._send({"t": "wxmaps", **self.wxmaps.answer()}))
+        self._soon(self._send({"t": "wxmaps", **self._wx_answer()}))
+        self._status_changed()
+
+    def _wxradar_changed(self) -> None:
+        self._soon(self._send({"t": "wxmaps", **self._wx_answer()}))
         self._status_changed()
 
     # ------------------------------------------------------ the Settings panel
@@ -1986,8 +2044,8 @@ class Engine:
                 await ws.send_str(self._text(self.markets.message()))
             if self.layers["races"]:
                 await ws.send_str(self._text(self.races.message()))
-            if self.wxmaps.on:
-                await ws.send_str(self._text({"t": "wxmaps", **self.wxmaps.answer()}))
+            if self.wxmaps.on or self.wxradar.on:
+                await ws.send_str(self._text({"t": "wxmaps", **self._wx_answer()}))
             await ws.send_str(self._text({"t": "update", **self.updates.answer()}))
             # The first page after an update tells the swap that the new version works.
             self.updates.page_connected()

@@ -18,6 +18,8 @@ import { Races } from "./races";
 import type { RacesProbe } from "./races";
 import { RaceTracks } from "./tracks";
 import type { TracksProbe } from "./tracks";
+import { WindLayer } from "./wind";
+import type { WindProbe } from "./wind";
 import { WxMapLayer } from "./wxmaps";
 import type { WxProbe } from "./wxmaps";
 import { initUi } from "./ui/index";
@@ -48,6 +50,8 @@ declare global {
       contours: () => ContourStats;
       /** The weather map drawn ("Weather maps"): its layer, tiles, the layer above it, opacity; or null. */
       wxmaps: () => WxProbe | null;
+      /** The wind ("Weather maps", "Wind"): moving lines or still arrows, and what they are drawn from; or null. */
+      wind: () => WindProbe | null;
       /** The globe ("Globe"): how the map is drawn, deck.gl's viewport, and the near-side rule's figures. */
       globe: () => { projection: Projection; viewport: string | null; horizon: Horizon };
       /** Whether a point is on the side of the ball facing the viewer (always, on the flat map). */
@@ -66,7 +70,10 @@ const fleet = new Fleet(map);
 // overlay, underneath it: the race markers lowest, then the circles, so that a
 // news circle, a camera, a ship or a plane wins the pointer.
 // ("Show on map" lets go of what the camera follows: the news is lent the fleet.)
-// The outline of a chosen race's track lies lowest of all, under the race markers.
+// The wind's moving lines lie lowest of all, under everything else of the overlay;
+// then the outline of a chosen race's track, under the race markers.
+const wind = new WindLayer(map);
+fleet.addUnderlay(wind);
 const tracks = new RaceTracks(map, fleet);
 fleet.addUnderlay(tracks);
 const races = new Races(map);
@@ -85,6 +92,7 @@ window.__maats = {
   tracks: { shown: () => tracks.shown() },
   contours: contourStats,
   wxmaps: () => wxmaps.probe(),
+  wind: () => wind.probe(),
   globe: () => ({ projection: drawnProjection(map), viewport: fleet.viewportKind(), horizon: horizon(map) }),
   nearSide: (lon, lat) => nearSide(map)(lon, lat),
   races: {

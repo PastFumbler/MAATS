@@ -53,7 +53,8 @@ def start(aiohttp_client, dist):
 def layers(**on):
     """The layers object of the contract: every switch off but the ones named."""
     return {"ships": False, "planes": False, "cameras": False, "weather": False, "news": False,
-            "markets": False, "races": False, "temperature": False, "rain": False, **on}
+            "markets": False, "races": False, "temperature": False, "rain": False, "wind": False,
+            "radar": False, **on}
 
 
 ALL_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",

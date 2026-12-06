@@ -8,7 +8,7 @@ import { cleanPacks } from "./maplibrarylogic";
 import { cleanFigures } from "./marketlogic";
 import { cleanAlerts, cleanSinkings } from "./newslogic";
 import { cleanNext, cleanRaces } from "./raceslogic";
-import { cleanWx, wxShown } from "./wxlogic";
+import { cleanWx, NO_RADAR, NO_WX, olderWx, wxAny, wxForecastOn } from "./wxlogic";
 import { cleanUpdate } from "./updatelogic";
 import { PROTOCOL_VERSION } from "./protocol";
 import type { FromEngine, Item, Layers, NewsBrief, Settings, State, ToEngine } from "./protocol";
@@ -136,21 +136,26 @@ function askRaces(): void {
 
 /**
  * Tells the map and the card what the weather maps show. A question's answer
- * never overrides a newer message; while both switches are off nothing is
- * shown, whatever arrives.
+ * never overrides a newer message; what is switched off is not shown,
+ * whatever arrives (the forecast while Temperature, Rain and Wind are off;
+ * the radar while Radar is off).
  */
 function publishWx(raw: unknown): void {
-  const clean = cleanWx(raw);
+  let clean = cleanWx(raw);
   const held = bus.latest("wxmaps");
-  if (clean.on && (state === undefined || wxShown(state.layers) === null)) return;
-  if (clean.on && held?.on && clean.rev < held.rev) return;
+  if ((clean.on || clean.radar.on) && (state === undefined || !wxAny(state.layers))) return;
+  if (olderWx(clean, held)) return;
+  if (clean.on && !wxForecastOn(state?.layers)) {
+    clean = { ...NO_WX, rev: clean.rev, legends: clean.legends, radar: clean.radar };
+  }
+  if (clean.radar.on && state?.layers.radar !== true) clean = { ...clean, radar: { ...NO_RADAR } };
   bus.emit("wxmaps", clean);
 }
 
 /** Asks for the weather maps: the safety net, as askMarkets is. Never before a switch it follows. */
 function askWx(): void {
   window.setTimeout(() => void layerQueue.then(async () => {
-    if (!state || wxShown(state.layers) === null) return;
+    if (!state || !wxAny(state.layers)) return;
     try {
       publishWx(await api.getWx());
     } catch (error) {
@@ -161,13 +166,15 @@ function askWx(): void {
 
 /** The card's slider: the step the maps show. */
 function setWxTime(ahead: number): void {
-  if (!state || wxShown(state.layers) === null) return;
+  if (!state || !wxForecastOn(state.layers)) return;
   api.setWxTime(ahead).then(publishWx, (error) => console.warn("could not choose the weather maps' time", error));
 }
 
 function publish(next: State): void {
   const weatherWas = state?.layers.weather === true;
-  const wxWas = wxShown(state?.layers) !== null;
+  const wxWas = wxAny(state?.layers);
+  const forecastWas = wxForecastOn(state?.layers);
+  const radarWas = state?.layers.radar === true;
   const newsWas = state?.layers.news === true;
   const marketsWas = state?.layers.markets === true;
   const racesWas = state?.layers.races === true;
@@ -183,10 +190,15 @@ function publish(next: State): void {
   const racesIs = next.layers.races === true;
   if (racesWas && !racesIs && bus.latest("races")?.rev !== 0) publishRaces(0, [], null);
   if (racesIs && !racesWas) askRaces();
-  // The weather maps the same way: off, the colours and the card go at once.
-  const wxIs = wxShown(next.layers) !== null;
-  if (wxWas && !wxIs && bus.latest("wxmaps")?.on !== false) bus.emit("wxmaps", cleanWx(null));
-  if (wxIs && !wxWas) askWx();
+  // The weather maps the same way: off, the colours, the wind and the card go at once.
+  const wxIs = wxAny(next.layers);
+  const wxHeld = bus.latest("wxmaps");
+  if (wxWas && !wxIs && (wxHeld?.on !== false || wxHeld.radar.on)) bus.emit("wxmaps", cleanWx(null));
+  // And asked again when the forecast or the radar comes on beside a map already on: the engine's
+  // message may have come before this state, and was then put aside by publishWx.
+  const forecastCame = wxForecastOn(next.layers) && !forecastWas;
+  const radarCame = next.layers.radar === true && !radarWas;
+  if (wxIs && (!wxWas || forecastCame || radarCame)) askWx();
   const weatherIs = next.layers.weather === true;
   if (weatherIs && !weatherWas) void refreshWeather();
   // Off: the last reading is dropped, so that it is not shown again as if it were new.
@@ -290,7 +302,7 @@ function connect(fleet: FleetSink): void {
       if (state?.layers.weather) void refreshWeather();
       if (state?.layers.markets) askMarkets();
       if (state?.layers.races) askRaces();
-      if (wxShown(state?.layers) !== null) askWx();
+      if (wxAny(state?.layers)) askWx();
     }
     wasConnected = true;
     send({ t: "follow", id: followed });

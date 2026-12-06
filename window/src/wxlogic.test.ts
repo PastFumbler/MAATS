@@ -8,8 +8,9 @@ import { test } from "node:test";
 
 import { streetLayers } from "./styles/street";
 import {
-  ageWarns, ageWords, cleanWx, clockWords, keepsLastPicture, legendView, NO_WX, opacityOf, runWords, whenWords,
-  WX_COUNTRY_INK, wxBeforeLayer, wxLabelInk, wxShown, wxSwitch, wxTilesFor,
+  ageWarns, ageWords, cleanWx, clockWords, keepsLastPicture, legendView, NO_WX, olderWx, opacityOf, radarWarns, radarWords,
+  rainChoice, rainViewOf, runWords, TITLES, whenWords, WX_COUNTRY_INK, wxAny, wxBeforeLayer, wxColour, wxForecastOn,
+  wxLabelInk, wxShown, wxSwitch, wxTilesFor,
 } from "./wxlogic";
 
 const RUN_AT = Date.UTC(2026, 11, 4, 6) / 1000;          // Friday 4 December 2026, 06 UTC
@@ -72,11 +73,102 @@ test("an answer with both maps off, or no answer at all, is the empty one", () =
 });
 
 test("one colour map at a time: pressing one switches the other off, pressing it again switches it off", () => {
-  assert.deepEqual(wxSwitch({ temperature: false, rain: false }, "rain"), { temperature: false, rain: true });
-  assert.deepEqual(wxSwitch({ temperature: false, rain: true }, "temperature"), { temperature: true, rain: false });
-  assert.deepEqual(wxSwitch({ temperature: true, rain: false }, "temperature"), { temperature: false, rain: false });
+  assert.deepEqual(wxSwitch({ temperature: false, rain: false }, "rain"), { temperature: false, rain: true, radar: false });
+  assert.deepEqual(wxSwitch({ temperature: false, rain: true }, "temperature"), { temperature: true, rain: false, radar: false });
+  assert.deepEqual(wxSwitch({ temperature: true, rain: false }, "temperature"), { temperature: false, rain: false, radar: false });
   assert.equal(wxShown({ temperature: false, rain: true }), "rain");
   assert.equal(wxShown(undefined), null);
+});
+
+test("Rain's radar view: Rain brings back the view chosen; Temperature takes either away; Wind is by itself", () => {
+  assert.deepEqual(wxSwitch({}, "rain", "radar"), { temperature: false, rain: false, radar: true });
+  assert.deepEqual(wxSwitch({ temperature: true }, "rain", "radar"), { temperature: false, rain: false, radar: true });
+  assert.deepEqual(wxSwitch({ radar: true }, "rain", "radar"), { temperature: false, rain: false, radar: false });
+  assert.deepEqual(wxSwitch({ radar: true }, "temperature"), { temperature: true, rain: false, radar: false });
+  assert.deepEqual(wxSwitch({ rain: true, wind: true }, "wind"), { wind: false });
+  assert.deepEqual(wxSwitch({ temperature: true }, "wind"), { wind: true });
+  assert.deepEqual(rainChoice("radar"), { rain: false, radar: true });
+  assert.deepEqual(rainChoice("forecast"), { rain: true, radar: false });
+  assert.equal(rainViewOf({ radar: true }), "radar");
+  assert.equal(rainViewOf({ rain: true }), "forecast");
+  assert.equal(wxColour({ radar: true }), "radar");
+  assert.equal(wxColour({ temperature: true, wind: true }), "temperature");
+  assert.equal(wxColour({ wind: true }), null);
+  assert.equal(wxShown({ radar: true }), null);
+  assert.equal(wxForecastOn({ wind: true }), true);
+  assert.equal(wxForecastOn({ radar: true }), false);
+  assert.equal(wxAny({ radar: true }), true);
+  assert.equal(wxAny({ ships: true } as never), false);
+});
+
+test("the wind's layer and the radar are checked as the rest", () => {
+  const wind = { on: true, loading: false, hour: 9, valid: RUN_AT + 9 * 3600, tiles: null,
+    field: "/api/wx/field/wind/2026120406/9", saved: [9] };
+  const radar = { on: true, frame: 1796572200, tiles: "/wx/radar/1796572200/{z}/{x}/{y}.png", maxzoom: 7, frames: 13,
+    loading: false, fetched: 1796572500, trouble: null, retry_at: null, credit: "Weather data by RainViewer",
+    link: "https://www.rainviewer.com/" };
+  const clean = cleanWx({ ...sample(), layers: { ...sample().layers, wind }, radar });
+  assert.equal(clean.layers.wind.field, "/api/wx/field/wind/2026120406/9");
+  assert.equal(clean.layers.wind.tiles, null);
+  assert.equal(clean.layers.wind.hour, 9);
+  assert.equal(clean.layers.temperature.field, null);
+  assert.deepEqual(clean.radar, radar);
+  // Another address of either is dropped, never shown.
+  for (const field of ["/api/wx/field/temperature/2026120406/9", "https://elsewhere.example/x", "/api/wx/field/wind/2026/9"]) {
+    const spoilt = cleanWx({ ...sample(), layers: { ...sample().layers, wind: { ...wind, field } } });
+    assert.equal(spoilt.layers.wind.field, null, field);
+    assert.equal(spoilt.layers.wind.hour, null, field);
+  }
+  for (const tiles of ["https://tilecache.rainviewer.com/v2/radar/x/256/{z}/{x}/{y}/2/1_1.png", "/wx/radar/1/{z}/{x}/{y}.png",
+    "/wx/map/rain/2026120406/9/{z}/{x}/{y}.png"]) {
+    assert.equal(cleanWx({ ...sample(), radar: { ...radar, tiles } }).radar.tiles, null, tiles);
+  }
+  assert.equal(cleanWx({ ...sample(), radar: { ...radar, maxzoom: 12 } }).radar.maxzoom, 7);
+  assert.equal(cleanWx({ ...sample(), radar: { ...radar, link: "javascript:alert(1)" } }).radar.link, "");
+  // The radar arrives also while no forecast is on.
+  assert.equal(cleanWx({ on: false, rev: 2, radar }).radar.frame, 1796572200);
+  assert.equal(cleanWx({ on: false, rev: 2 }).radar.on, false);
+});
+
+test("the radar's line: its frame's time, no radar now, or why not", () => {
+  const radar = cleanWx({ on: false, radar: { on: true, frame: RUN_AT + 9 * 3600 + 1200,
+    tiles: `/wx/radar/${RUN_AT + 9 * 3600 + 1200}/{z}/{x}/{y}.png`, frames: 13, fetched: NOW } }).radar;
+  assert.equal(radarWords(radar, NOW, ZONE), "Radar, 17:20");
+  assert.equal(radarWarns(radar), false);
+  const none = { ...radar, frame: null, tiles: null, frames: 0 };
+  assert.equal(radarWords(none, NOW, ZONE), "No radar now");
+  assert.equal(radarWords({ ...none, loading: true, fetched: null }, NOW, ZONE), "Loading the radar…");
+  const failed = { ...none, fetched: null, trouble: "RainViewer could not be reached", retry_at: NOW + 120 };
+  assert.equal(radarWords(failed, NOW, ZONE), "RainViewer could not be reached. Trying again in 2 min.");
+  assert.equal(radarWarns(failed), true);
+  // An older frame still shown while RainViewer is out of reach: its time and why, in the warning colour.
+  assert.equal(radarWords({ ...radar, trouble: "RainViewer could not be reached", retry_at: NOW + 60 }, NOW, ZONE),
+    "Radar, 17:20. RainViewer could not be reached. Trying again in 1 min.");
+  // RainViewer asked to slow down (a 429 for a picture): the frame stays, and the card says why new pictures are missing.
+  const slowed = cleanWx({ on: false, radar: { on: true, frame: RUN_AT + 9 * 3600 + 1200,
+    tiles: `/wx/radar/${RUN_AT + 9 * 3600 + 1200}/{z}/{x}/{y}.png`, frames: 13, fetched: NOW,
+    trouble: "RainViewer asked to slow down", retry_at: NOW + 300 } }).radar;
+  assert.equal(radarWords(slowed, NOW, ZONE), "Radar, 17:20. RainViewer asked to slow down. Trying again in 5 min.");
+  assert.equal(radarWarns(slowed), true);
+  assert.equal(TITLES.radar, "Rain and snow radar");
+  assert.equal(TITLES.wind, "Wind forecast");
+});
+
+test("an answer older than the one held is put aside, the radar's changes counted too", () => {
+  const held = cleanWx({ on: false, rev: 9, radar: { on: true, frame: null, tiles: null, loading: true } });
+  // The radar alone (no forecast on): a GET answered before the newer message is older.
+  assert.equal(olderWx(cleanWx({ on: false, rev: 8, radar: { on: true, loading: true } }), held), true);
+  assert.equal(olderWx(cleanWx({ on: false, rev: 9, radar: { on: true, loading: true } }), held), false);
+  assert.equal(olderWx(cleanWx({ on: false, rev: 10, radar: { on: true, loading: true } }), held), false);
+  // The forecast on.
+  const both = cleanWx({ ...sample(), rev: 12 });
+  assert.equal(olderWx(cleanWx({ ...sample(), rev: 11 }), both), true);
+  assert.equal(olderWx(cleanWx({ ...sample(), rev: 13 }), both), false);
+  // Nothing held, or the empty one the page puts up as a switch goes off: any answer is taken.
+  assert.equal(olderWx(cleanWx({ ...sample(), rev: 1 }), undefined), false);
+  assert.equal(olderWx(cleanWx({ ...sample(), rev: 1 }), cleanWx(null)), false);
+  // An answer with all off is never put aside (the switch went off).
+  assert.equal(olderWx(cleanWx({ on: false, rev: 1 }), both), false);
 });
 
 test("the colours go under the first place name or border of every street look", () => {
@@ -126,6 +218,14 @@ test("the card's words: the time shown, the run, and how old it is", () => {
   assert.equal(ageWords({ ...wx, offline: true }, "temperature", NOW), "Saved on this PC, 8 h old: NOAA could not be reached");
   const loading = { ...wx, layers: { ...wx.layers, temperature: { ...wx.layers.temperature, loading: true } } };
   assert.equal(ageWords(loading, "temperature", NOW), "Loading the forecast…");
+  // The wind alone: its numbers (no tiles) are what is shown, so its age is said, not "Loading".
+  const windy = cleanWx({ ...sample(), layers: { ...sample().layers, wind: { on: true, loading: false, hour: 9,
+    valid: RUN_AT + 9 * 3600, tiles: null, field: "/api/wx/field/wind/2026120406/9", saved: [9] } } });
+  assert.equal(windy.layers.wind.field, "/api/wx/field/wind/2026120406/9");
+  assert.equal(ageWords(windy, "wind", NOW), "Downloaded 10 min ago");
+  assert.equal(ageWarns(windy, "wind"), false);
+  const noWind = { ...windy, layers: { ...windy.layers, wind: { ...windy.layers.wind, field: null } } };
+  assert.equal(ageWords(noWind, "wind", NOW), "Loading the forecast…");
 });
 
 test("when nothing can be shown the card says why, never 'Loading' for ever", () => {

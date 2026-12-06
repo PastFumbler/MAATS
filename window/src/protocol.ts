@@ -90,6 +90,11 @@ export interface Layers {
   races: boolean;
   /** The weather maps (docs/ARCHITECTURE.md, "Weather maps"): one at a time. An older engine does not send them. */
   temperature?: boolean; rain?: boolean;
+  /**
+   * Round W2 (the same section): the moving wind lines, over either colour map or alone, and the rain
+   * radar, shown in place of the rain forecast (Rain's "Forecast · Radar"). An older engine does not send them.
+   */
+  wind?: boolean; radar?: boolean;
 }
 
 export interface SourceStatus {

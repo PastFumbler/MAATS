@@ -48,7 +48,12 @@ def made_up_message(layer: str, run: str, hour: int, kind: str = "smooth") -> by
     values = []
     for row in range(HEIGHT):
         lat = 90.0 - row * 0.25
-        if layer == "temperature":
+        if layer in ("wind-u", "wind-v"):
+            # 10 m/s towards the east at the equator, less towards the poles; 2 m/s towards the north.
+            line = [10.0 * math.cos(math.radians(lat))] * WIDTH if layer == "wind-u" else [2.0] * WIDTH
+            if kind == "marker" and layer == "wind-u":
+                line[:4] = [-20.0] * 4                    # a gust towards the west just east of 0 degrees
+        elif layer == "temperature":
             kelvin = 273.15 + 30.0 - 0.75 * abs(lat) + hour * 0.1
             line = [kelvin] * WIDTH
             if kind == "marker":
@@ -57,7 +62,8 @@ def made_up_message(layer: str, run: str, hour: int, kind: str = "smooth") -> by
             rate = (4.0 / 3600.0) if 10.0 <= lat <= 20.0 else 0.0    # 4 mm/h in a band, dry elsewhere
             line = [rate] * WIDTH
         values.extend(line)
-    category, number, decimal = (0, 0, 2) if layer == "temperature" else (1, 7, 6)
+    category, number, decimal = {"temperature": (0, 0, 2), "rain": (1, 7, 6), "wind-u": (2, 2, 1),
+                                 "wind-v": (2, 3, 1)}[layer]
     return gribmaker.message(values, WIDTH, HEIGHT, la1=90.0, lo1=0.0, di=0.25, dj=0.25, category=category,
                              number=number, run=when, hour=hour, packing=3, order=2, decimal=decimal,
                              group="runs")
@@ -93,7 +99,10 @@ class Noaa:
             if hour:
                 add(filler, "PRATE", "surface", f"0-{hour} hour ave fcst")   # an average: never the one asked
             add(made_up_message("rain", run, hour), "PRATE", "surface", time_words)
-        add(filler, "UGRD", "10 m above ground", time_words)
+        if "wind" in layers_wanted:
+            add(made_up_message("wind-u", run, hour, kind), "UGRD", "10 m above ground", time_words)
+            add(made_up_message("wind-v", run, hour, kind), "VGRD", "10 m above ground", time_words)
+        add(filler, "GUST", "surface", time_words)
         path = f"gfs.{run[:8]}/{run[8:]}/atmos/gfs.t{run[8:]}z.pgrb2.0p25.f{hour:03d}"
         self.files[path] = body
         self.files[path + ".idx"] = idx.encode("ascii")
@@ -365,8 +374,8 @@ async def test_the_answer_says_the_run_the_steps_and_the_tiles(home, noaa):
         assert answer["steps"][-1]["ahead"] == 48 and answer["steps"][-1]["hour"] == 57
         assert answer["layers"]["rain"] == {"on": True, "loading": False, "hour": 9,
                                             "valid": run_time(RUN) + 9 * 3600,
-                                            "tiles": f"/wx/map/rain/{RUN}/9/{{z}}/{{x}}/{{y}}.png", "saved": [9],
-                                            "problem": None, "again": None}
+                                            "tiles": f"/wx/map/rain/{RUN}/9/{{z}}/{{x}}/{{y}}.png", "field": None,
+                                            "saved": [9], "problem": None, "again": None}
         assert answer["trouble"] is None and answer["retry_at"] is None
         assert answer["layers"]["temperature"]["on"] is False and answer["layers"]["temperature"]["tiles"] is None
         assert answer["legends"]["rain"]["unit"] == "mm/h" and answer["legends"]["temperature"]["unit"] == "°C"
@@ -642,7 +651,7 @@ async def test_temperature_and_rain_are_the_eighth_and_ninth_layers(engine_with,
     noaa.publish(RUN, 9)
     client = await engine_with()
     state = await (await client.get("/api/state")).json()
-    assert list(state["layers"])[-2:] == ["temperature", "rain"] and state["layers"] == layers()
+    assert list(state["layers"])[-4:] == ["temperature", "rain", "wind", "radar"] and state["layers"] == layers()
     assert state["settings"]["wxmap_opacity"] == 60
     entry = [source for source in state["sources"] if source["id"] == "gfs"][0]
     assert entry["kind"] == "weather" and entry["state"] == "off" and entry["link"] == wxmaps.LINK
@@ -734,7 +743,8 @@ async def test_the_websocket_says_wxmaps_when_switched_and_to_a_window_that_conn
     ws = await open_ws(client)
     await client.post("/api/layers", json={"temperature": True})
     message = await next_message(ws, "wxmaps")
-    assert message["on"] is True and set(message["layers"]) == {"temperature", "rain"}
+    assert message["on"] is True and set(message["layers"]) == {"temperature", "rain", "wind"}
+    assert message["radar"]["on"] is False
     async with asyncio.timeout(10):
         while not message["layers"]["temperature"]["tiles"]:
             message = await next_message(ws, "wxmaps")
@@ -797,3 +807,158 @@ async def test_switching_off_and_on_does_not_reset_the_pause_after_a_failure(hom
         assert len(noaa.requests) == asked                     # still within the pause: nothing asked
     finally:
         await maps.stop()
+
+
+# ----------------------------------------------------------------- the wind (round W2)
+
+def test_the_wind_is_one_byte_range_from_u_to_the_line_after_v():
+    text = ("1:0:d=2026120406:PRMSL:mean sea level:9 hour fcst:\n"
+            "2:500:d=2026120406:UGRD:10 m above ground:9 hour fcst:\n"
+            "3:1500:d=2026120406:VGRD:10 m above ground:9 hour fcst:\n"
+            "4:2600:d=2026120406:GUST:surface:9 hour fcst:\n")
+    assert find_field(parse_idx(text), "wind", RUN) == (500, 2599)
+    # V not straight after U (another line between them, another level, another time): refused, never two ranges.
+    for spoilt in (text.replace("3:1500:d=2026120406:VGRD", "3:1500:d=2026120406:RH"),
+                   text.replace("VGRD:10 m above ground", "VGRD:80 m above ground"),
+                   text.replace("VGRD:10 m above ground:9 hour fcst", "VGRD:10 m above ground:6 hour fcst")):
+        with pytest.raises(wxmaps.SourceError, match="no VGRD field next to UGRD"):
+            find_field(parse_idx(spoilt), "wind", RUN)
+    # V the last line: the index is cut short, and no range without an end is asked.
+    with pytest.raises(wxmaps.SourceError, match="cut short"):
+        find_field(parse_idx(text.rsplit("4:", 1)[0]), "wind", RUN)
+    # The temperature and rain fields are found as before beside it.
+    assert wxmaps.wind_byte(0.0) == 128 and wxmaps.wind_byte(-70) == 1 and wxmaps.wind_byte(70) == 255
+    assert wxmaps.wind_of(wxmaps.wind_byte(7.5)) == 7.5 and wxmaps.wind_of(0) is None
+
+
+def test_the_wind_is_packed_at_half_a_degree_u_then_v():
+    data = made_up_message("wind-u", RUN, 9, "marker") + made_up_message("wind-v", RUN, 9, "marker")
+    packed = wxmaps.pack_wind(data)
+    width, height = wxmaps.WIND_WIDTH, wxmaps.WIND_HEIGHT
+    assert (width, height) == (720, 361) and len(packed) == 2 * width * height
+    east, north = packed[:width * height], packed[width * height:]
+    equator = 180 * width
+    assert wxmaps.wind_of(east[equator + 100]) == 10.0 and wxmaps.wind_of(north[equator + 100]) == 2.0
+    # 60 N: 10 x cos 60 = 5 m/s. Columns from 180 W: 0 degrees is column 360, where the made-up gust is.
+    assert wxmaps.wind_of(east[60 * width + 5]) == 5.0
+    assert wxmaps.wind_of(east[equator + 360]) == -20.0 and wxmaps.wind_of(east[equator + 359]) == 10.0
+    # Only the two fields of the range, U first: anything else is refused.
+    with pytest.raises(grib2.Grib2Error):
+        wxmaps.pack_wind(made_up_message("wind-u", RUN, 9))
+    with pytest.raises(grib2.Grib2Error):
+        wxmaps.pack_wind(made_up_message("wind-v", RUN, 9) + made_up_message("wind-u", RUN, 9))
+    with pytest.raises(grib2.Grib2Error):
+        wxmaps.pack_wind(data + made_up_message("wind-v", RUN, 9))
+
+
+async def test_the_wind_is_fetched_only_while_its_switch_is_on_in_one_range(home, noaa):
+    idx = noaa.publish(RUN, 9, layers_wanted=("temperature", "rain", "wind"))
+    lines = parse_idx(idx)
+    maps = maps_for(home, noaa)
+    await maps.switch("temperature", True)
+    try:
+        await until(lambda: maps.answer()["layers"]["temperature"]["tiles"])
+        # Temperature alone: its own range only, no wind.
+        assert [wanted for _, wanted in noaa.asked() if wanted] == [
+            f"bytes={find_field(lines, 'temperature', RUN)[0]}-{find_field(lines, 'temperature', RUN)[1]}"]
+        assert maps.answer()["layers"]["wind"] == {"on": False, "loading": False, "hour": None, "valid": None,
+                                                   "tiles": None, "field": None, "saved": [], "problem": None,
+                                                   "again": None}
+        await maps.switch("wind", True)
+        await until(lambda: maps.answer()["layers"]["wind"]["field"])
+        first, last = find_field(lines, "wind", RUN)
+        assert noaa.asked()[-1] == ("gfs.t06z.pgrb2.0p25.f009", f"bytes={first}-{last}")
+        assert [name for name, _ in noaa.asked()].count("gfs.t06z.pgrb2.0p25.f009.idx") == 1   # the index once
+        wind = maps.answer()["layers"]["wind"]
+        assert wind["tiles"] is None and wind["field"] == f"/api/wx/field/wind/{RUN}/9" and wind["saved"] == [9]
+        saved = home / "weather" / "gfs" / RUN / "wind-009.bin"
+        assert saved.stat().st_size == HEADER_SIZE + 2 * 720 * 361
+        made = await maps.field("wind", RUN, 9)
+        assert made == saved.read_bytes()[:16] + made[16:] and len(made) == saved.stat().st_size
+        head = read_header(made)
+        assert head["layer"] == "wind" and head["hour"] == 9 and head["valid"] == run_time(RUN) + 9 * 3600
+        assert struct.unpack("<HH", made[24:28]) == (720, 361)
+        assert await maps.field("wind", RUN, 12) is None                           # not on this PC
+        assert await maps.field("temperature", RUN, 9) is None                     # only the wind is numbers
+        assert await maps.tile("wind", RUN, 9, 0, 0, 0) is None                    # and the wind has no tiles
+        # Wind off: no more field, and nothing more asked.
+        await maps.switch("wind", False)
+        asked = len(noaa.requests)
+        assert await maps.field("wind", RUN, 9) is None
+        await asyncio.sleep(0.2)
+        assert len(noaa.requests) == asked
+        assert maps.status()["count"] == 2                                         # temperature and wind of the run
+    finally:
+        await maps.stop()
+
+
+async def test_nothing_is_asked_for_the_wind_while_every_switch_is_off(home, noaa):
+    noaa.publish(RUN, 9, layers_wanted=("temperature", "rain", "wind"))
+    maps = maps_for(home, noaa)
+    await maps.switch("wind", True)
+    await until(lambda: maps.answer()["layers"]["wind"]["field"])
+    await maps.switch("wind", False)
+    assert maps.answer()["on"] is False and maps.status()["state"] == "off"
+    asked = len(noaa.requests)
+    await asyncio.sleep(0.3)
+    assert len(noaa.requests) == asked
+    # A start later finds the wind on this PC and asks for nothing more for that step.
+    again = maps_for(home, noaa)
+    await again.switch("wind", True)
+    try:
+        await until(lambda: again.answer()["layers"]["wind"]["field"])
+        assert not [wanted for _, wanted in noaa.requests[asked:] if wanted]
+    finally:
+        await again.stop()
+
+
+async def test_the_wind_route_serves_the_numbers_while_wind_is_on(engine_with, noaa):
+    noaa.publish(RUN, 9, layers_wanted=("temperature", "rain", "wind"))
+    client = await engine_with()
+    assert (await client.get(f"/api/wx/field/wind/{RUN}/9")).status == 404             # off
+    await client.post("/api/layers", json={"wind": True})
+    for _ in range(300):
+        wx = await (await client.get("/api/wx")).json()
+        if wx["layers"]["wind"]["field"]:
+            break
+        await asyncio.sleep(0.03)
+    assert wx["on"] is True and wx["layers"]["temperature"]["on"] is False
+    answer = await client.get(wx["layers"]["wind"]["field"])
+    assert answer.status == 200 and answer.content_type == "application/octet-stream"
+    assert answer.headers["Cache-Control"] == "private, max-age=86400"
+    body = await answer.read()
+    assert body[:8] == b"MAATSWX1" and len(body) == HEADER_SIZE + 2 * 720 * 361
+    for wrong in (f"/api/wx/field/temperature/{RUN}/9", f"/api/wx/field/wind/{RUN}/12",
+                  f"/api/wx/field/wind/2026/9", f"/api/wx/field/wind/{RUN}/9?x=1", f"/api/wx/field/wind/{RUN}/x"):
+        assert (await client.get(wrong)).status == 404, wrong
+    # The time route works for the wind alone, and the wind sits beside a colour map.
+    assert (await client.post("/api/wx/time", json={"ahead": 3})).status == 200
+    assert await (await client.post("/api/layers", json={"rain": True})).json() == layers(wind=True, rain=True)
+    client.session.cookie_jar.clear()
+    assert (await client.get(f"/api/wx/field/wind/{RUN}/9")).status == 401
+
+
+async def test_fake_makes_up_a_smooth_wind_and_none_has_none(engine_with):
+    client = await engine_with(source="fake")
+    await client.post("/api/layers", json={"wind": True})
+    for _ in range(300):
+        wx = await (await client.get("/api/wx")).json()
+        if wx["layers"]["wind"]["field"]:
+            break
+        await asyncio.sleep(0.03)
+    body = await (await client.get(wx["layers"]["wind"]["field"])).read()
+    width, height = wxmaps.WIND_WIDTH, wxmaps.WIND_HEIGHT
+    east = body[HEADER_SIZE:HEADER_SIZE + width * height]
+    north = body[HEADER_SIZE + width * height:]
+    assert len(north) == width * height
+    # Easterlies at the equator, westerlies at 50 N, and no jump of more than 1 m/s between neighbours.
+    assert sum(wxmaps.wind_of(b) for b in east[180 * width:181 * width]) < 0
+    assert sum(wxmaps.wind_of(b) for b in east[80 * width:81 * width]) > 0
+    for row in (40, 180, 300):
+        line = east[row * width:(row + 1) * width]
+        assert max(abs(a - b) for a, b in zip(line, line[1:] + line[:1])) <= 2
+    assert not (client.engine.home / "weather").exists()
+    none = await engine_with(source="none")
+    await none.post("/api/layers", json={"wind": True})
+    await asyncio.sleep(0.2)
+    assert (await (await none.get("/api/wx")).json())["layers"]["wind"]["field"] is None

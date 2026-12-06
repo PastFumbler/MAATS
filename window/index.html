@@ -27,9 +27,10 @@
     <symbol id="i-weather" viewBox="0 0 24 24"><path d="M8 19h8.7a3.4 3.4 0 0 0 .5-6.76A4.9 4.9 0 0 0 7.9 11.3 3.9 3.9 0 0 0 8 19zM5.3 9.2a3.4 3.4 0 0 1 5.6-3M7.6 2.8v1.3M3.2 4.6l.9.9M1.9 9h1.3M12.2 4.7l-.8.8"/></symbol>
     <!-- Points up: weather.ts turns it to where the wind is going. -->
     <symbol id="i-wind" viewBox="0 0 24 24"><path d="M12 20.5V4M6.5 9.5L12 4l5.5 5.5"/></symbol>
-    <!-- The weather maps' two switches: a thermometer, and a cloud with rain. -->
+    <!-- The weather maps' three switches: a thermometer, a cloud with rain, and lines of wind. -->
     <symbol id="i-temp" viewBox="0 0 24 24"><path d="M10 13.8V5.2a2 2 0 0 1 4 0v8.6a4 4 0 1 1-4 0z"/><circle cx="12" cy="17.2" r="1.6" fill="currentColor"/><path d="M12 15.6V8.5M16.5 6h2M16.5 9h2"/></symbol>
     <symbol id="i-rain" viewBox="0 0 24 24"><path d="M7.6 14.5h9a3.4 3.4 0 0 0 .4-6.76A4.9 4.9 0 0 0 7.5 6.8a3.85 3.85 0 0 0 .1 7.7zM8.5 17.3l-1.2 2.6M12.5 17.3l-1.2 2.6M16.5 17.3l-1.2 2.6"/></symbol>
+    <symbol id="i-windmap" viewBox="0 0 24 24"><path d="M3.5 9h10.2a2.6 2.6 0 1 0-2.6-2.6M3.5 13h14.4a2.6 2.6 0 1 1-2.6 2.6M3.5 17h6.5"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
     <symbol id="i-open" viewBox="0 0 24 24"><path d="M13.5 4.5h6v6M19.5 4.5L11 13M17 14v5.5H4.5V7H10"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M19.5 12h-15M10 6.5L4.5 12l5.5 5.5"/></symbol>
@@ -250,19 +251,35 @@
   <p id="races-note" role="status" hidden></p>
 
   <!-- The weather map's card (ui/wxcard.ts; docs/ARCHITECTURE.md, "Weather maps"): over the bottom left of the
-       map while Temperature or Rain is on. The legend in Settings' units, the time, the opacity, the run, the credit. -->
+       map while Temperature, Rain or Wind is on. Rain's view (forecast or radar), the legends in Settings' units,
+       the time, the opacity, the run or the radar's frame, the credits. Parts not in use are hidden. -->
   <section id="wxcard" role="region" aria-label="Weather map" hidden>
     <h2 id="wxcard-title"></h2>
+    <div id="wxcard-rainview" role="radiogroup" aria-label="Rain shows" hidden>
+      <button type="button" role="radio" data-view="forecast" aria-checked="true"
+              data-tip="Rain and snow forecast (NOAA GFS), now and the next 48 hours, sea and land">Forecast</button>
+      <button type="button" role="radio" data-view="radar" aria-checked="false"
+              data-tip="Rain and snow radar (RainViewer): what weather radars saw in the last minutes, over land only">Radar</button>
+    </div>
     <div id="wxcard-legend">
       <div id="wxcard-bar" aria-hidden="true"></div>
       <div id="wxcard-ticks" aria-hidden="true"></div>
       <span id="wxcard-unit"></span>
     </div>
-    <label class="wxcard-row" for="wxcard-time"><span>Time</span><output id="wxcard-when"></output></label>
+    <div id="wxcard-wind" hidden>
+      <p id="wxcard-wind-title"></p>
+      <div id="wxcard-wind-legend">
+        <div id="wxcard-wind-bar" aria-hidden="true"></div>
+        <div id="wxcard-wind-ticks" aria-hidden="true"></div>
+        <span id="wxcard-wind-unit"></span>
+      </div>
+    </div>
+    <label class="wxcard-row" id="wxcard-time-row" for="wxcard-time"><span>Time</span><output id="wxcard-when"></output></label>
     <input type="range" id="wxcard-time" min="0" max="16" step="1" value="0">
-    <label class="wxcard-row" for="wxcard-opacity"><span>Opacity</span><output id="wxcard-opacity-value"></output></label>
+    <label class="wxcard-row" id="wxcard-opacity-row" for="wxcard-opacity"><span>Opacity</span><output id="wxcard-opacity-value"></output></label>
     <input type="range" id="wxcard-opacity" min="20" max="100" step="5" value="60">
     <p id="wxcard-run"></p>
+    <p id="wxcard-radar" hidden></p>
     <p id="wxcard-age"></p>
     <p id="wxcard-credit"></p>
   </section>
@@ -608,7 +625,8 @@
     <!-- Said once when the chosen look needs a map that is not installed (ui/mapbar.ts). -->
     <p id="style-said" role="status" hidden></p>
     <!-- The weather maps (ui/wxcard.ts; docs/ARCHITECTURE.md, "Weather maps"): one colour map at a time,
-         drawn under the place names. Their card stands over the bottom left of the map (#wxcard). -->
+         drawn under the place names, and the moving wind over either or alone. Their card stands over the
+         bottom left of the map (#wxcard); Rain's card chooses between the forecast and the radar. -->
     <hr>
     <h2 class="section-label" id="wxmaps-label">Weather maps</h2>
     <div role="group" aria-labelledby="wxmaps-label">
@@ -618,9 +636,14 @@
         <span class="tool-label">Temperature</span>
       </button>
       <button type="button" class="tool" data-wxmap="rain" aria-pressed="false"
-              aria-keyshortcuts="U" data-tip="Rain and snow (as water) forecast map (NOAA GFS), under the place names" data-keys="U">
+              aria-keyshortcuts="U" data-tip="Rain and snow (as water) forecast map (NOAA GFS), or the rain radar (RainViewer), under the place names" data-keys="U">
         <svg class="icon" aria-hidden="true"><use href="#i-rain"/></svg>
         <span class="tool-label">Rain</span>
+      </button>
+      <button type="button" class="tool" data-wxmap="wind" aria-pressed="false"
+              aria-keyshortcuts="B" data-tip="Wind forecast (NOAA GFS): moving lines, over a colour map or alone" data-keys="B">
+        <svg class="icon" aria-hidden="true"><use href="#i-windmap"/></svg>
+        <span class="tool-label">Wind</span>
       </button>
     </div>
     <!-- Shown by ui/mapbar.ts. A button inside: it opens the Map library, as the Maps button does (ui/mapsbutton.ts). -->
@@ -632,7 +655,7 @@
       </button>
     </p>
     <p class="later" tabindex="0"
-       data-tip="Not built yet: sea charts, wind and radar maps, more kinds of map and bookmarks.">4 more later</p>
+       data-tip="Not built yet: sea charts, more kinds of map and bookmarks.">3 more later</p>
     <!-- The Settings panel (ui/settings.ts): the last thing in the toolbar, at its very foot. -->
     <button type="button" class="tool" id="settings-open" aria-expanded="false" aria-controls="settings-panel"
             aria-keyshortcuts=", Control+," data-keys=","

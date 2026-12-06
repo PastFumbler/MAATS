@@ -1103,7 +1103,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/markets/history/<id>?range=1m\|3m\|1y\|5y` | the past of one market figure, for its chart (see "Markets", "History and the chart"); 400 for another range, 404 for an id that is not one of the ten figures, 409 while the Markets layer is off, 502 or 503 as said there |
 | `GET /api/races` | `{"on": bool, "rev": n, "races": [RACE, ...], "next": {...} \| null}`: the motor races of the next 30 days (see "Races"); `{"on": false, "rev": 0, "races": [], "next": null}` while the layer is off |
 | `GET /api/races/<id>/track` | the outline of that race's track, or why there is none (see "Races", "Track outlines"); 404 for an id not in the list or while the layer is off |
-| `GET /api/wx`, `POST /api/wx/time`, `GET /wx/map/...` | the weather maps (see "Weather maps", "Routes") |
+| `GET /api/wx`, `POST /api/wx/time`, `GET /wx/map/...`, `GET /api/wx/field/wind/...`, `GET /wx/radar/...` | the weather maps (see "Weather maps", "Routes", "Wind (round W2)" and "Radar (round W2)") |
 | `GET /packs/<path>` | a file under the data folder's `packs/`, with correct `Range` support (206, `Accept-Ranges: bytes`, `Content-Range`), `Cache-Control: no-store` for `.pmtiles` |
 | `GET /ws` | the websocket |
 
@@ -1658,11 +1658,14 @@ above the ground) and **Rain** (the rate of all that falls at that moment,
 snow counted as the water it melts to: the card calls it "Rain and snow
 forecast"). Both are
 forecasts of NOAA's Global Forecast System (GFS), for "now" and the next
-48 hours in 3-hour steps. Wind (moving particles) and radar are round W2:
-nothing of them is built here, and `wind` is not a layer yet. Where this
-section and an older part of this file disagree, this section is right:
-`layers` has two more switches, the routes and the websocket message below
-are added, the data folder holds `weather/`, `settings` holds
+48 hours in 3-hour steps. Round W2 (6 December 2026) added a third switch,
+**Wind** (moving lines, from the same GFS runs, over either colour map or
+alone), and a second view of Rain, the **radar** (RainViewer's pictures of
+the last minutes): see "Wind (round W2)" and "Radar (round W2)" below,
+which amend the parts before them. Where this section and an older part of
+this file disagree, this section is right: `layers` has four more switches
+(`temperature`, `rain`, `wind`, `radar`), the routes and the websocket
+message below are added, the data folder holds `weather/`, `settings` holds
 `wxmap_opacity`, and "Nothing they send is written to disk" ("The real
 feeds") has one exception, named in "On this PC" below.
 
@@ -1796,8 +1799,8 @@ tiles are unchanged. See "Globe", "The weather maps on the ball".)
 
 | Route | Meaning |
 |---|---|
-| `GET /api/wx` | the WXMAPS shape below; always 200; `on` false and nothing in it while both switches are off |
-| `POST /api/wx/time` | body `{"ahead": n}`, n one of 0, 3, ... 48: the step the maps show, in hours after "now"; answers WXMAPS. 400 for anything else, 409 while both switches are off |
+| `GET /api/wx` | the WXMAPS shape below; always 200; `on` false and nothing in it while no forecast map (Temperature, Rain or Wind) is on; since round W2 its `radar` is filled while the radar is on, also alone |
+| `POST /api/wx/time` | body `{"ahead": n}`, n one of 0, 3, ... 48: the step the maps show, in hours after "now"; answers WXMAPS. 400 for anything else, 409 while no forecast map (Temperature, Rain or Wind) is on: the radar alone counts as off (it is always the newest frame) |
 | `GET /wx/map/<layer>/<run>/<hour>/<z>/<x>/<y>.png` | one tile (`image/png`, `Cache-Control: private, max-age=86400`: the address names the run and hour, so its picture never changes). 404 while that layer is off, for a field not on this PC, a zoom over 5, a tile outside the world, or a malformed address |
 
 ```
@@ -1822,7 +1825,8 @@ LAYER  = {"on": true, "loading": false,
                                                          again at `again`) or "unreadable" (never asked again)
 ```
 
-`rev` grows with every change. With both off: `{"on": false, "rev": n, "run":
+`rev` grows with every change (since round W2, of the radar's RADAR too:
+see "Radar (round W2)"). With both off: `{"on": false, "rev": n, "run":
 null, "run_at": null, "ahead": 0, "now": null, "steps": [], "layers":
 {"temperature": OFF, "rain": OFF}, "fetched": null, "offline": false,
 "trouble": null, "retry_at": null, "maxzoom": 5, "legends": ..., "credit":
@@ -1991,6 +1995,248 @@ more than the text above said:
   and in the credits panel, no longer in the strip (it cut the lights at
   1366 x 768 on Terrain); the in/h legend in one figure. Engine tests in `tests/engine/test_wxmaps.py`
   and the window's in `weathermaps.test.mjs` (h2) cover each.
+
+### Wind (round W2)
+
+- **The switch:** `button.tool[data-wxmap="wind"]` "Wind" (key B, tip "Wind
+  forecast (NOAA GFS): moving lines, over a colour map or alone"), third
+  under "Weather maps". `layers.wind` is independent of the colour maps:
+  Wind on leaves Temperature or Rain as they are, and Temperature or Rain
+  leaves Wind as it is.
+- **The field:** the `.idx` lines `UGRD:10 m above ground:` and, as the very
+  next line (same level, same date and time words), `VGRD:10 m above
+  ground:`: ONE byte range from the first to the line after the second,
+  two GRIB2 messages back to back (category 2, numbers 2 and 3; the size of
+  a real pair was not measured this round). A pair that is not adjacent is
+  refused ("NOAA's index has no VGRD field next to UGRD"): never two
+  ranges. Fetched only while Wind is on,
+  for the run and step the card shows, as the colour maps are; the same
+  back-off, `missing` and `unreadable`.
+- **On this PC:** `<run>/wind-<FFF>.bin`, the same header with width 720 and
+  height 361, then U and then V on a 0.5-degree grid (every other point of
+  the 0.25-degree field, rows from 90 N, columns from 180 W): 519,904
+  bytes. One byte per number: 128 + 2 x m/s (1 to 255, -63.5 to +63.5 m/s,
+  steps of 0.5 m/s), 0 for no data. With the wind the folder can reach
+  about 96 MB at the very most (was 76).
+- **The route:** `GET /api/wx/field/wind/<run>/<hour>`: the header and the
+  two grids as they are on this PC (`application/octet-stream`,
+  `Cache-Control: private, max-age=86400`). 404 while Wind is off, for a
+  step not on this PC, for any other layer and for any query. WXMAPS's
+  `layers` gains `wind` (a LAYER whose `tiles` is null and whose new key
+  `field` is that address; `field` is null for the colour maps), and the
+  shape gains `radar` (below). `legends` stays the colour maps' only: the
+  wind's legend is the page's own.
+- **The page** (`src/wind.ts`, `src/windlogic.ts`): the lowest underlay of
+  the fleet's deck.gl overlay (under the ships, planes, cameras, news and
+  everything else of it), so the lines lie over the colour maps and under
+  everything that can be clicked. About one particle per 400 square pixels
+  of map (800 to 5,000; about 2,100 at 1366 x 768), each a line of six
+  segments (seven places) that fades to its tail. They move 30 times a
+  second on the CPU: the wind at each head is read bilinearly from the four
+  nearest points (across the 180 degree line too), 0.13 pixel per m/s per
+  millisecond; a particle lives up to 90 steps, then starts again at a
+  random place in the view (evenly over the screen on the flat map, over
+  the surface on the ball). The columns are handed to deck.gl as binary
+  attributes (`LineLayer` "wind-lines", two sets in turn, a new set only
+  after a step), 1.3 pixels wide, in the look's own label ink (dark on
+  Light, pale on the dark looks) with the strength of the wind (25 m/s and
+  more: full) as its opacity.
+- **While the map moves** (dragged, zoomed, flying) nothing is drawn; at
+  rest the particles start again from new places in the new view.
+- **Still arrows** (`LineLayer` "wind-arrows", a shaft and a two-stroke
+  head, 10 to 34 pixels long by the speed, none under 0.5 m/s, on a grid
+  56 pixels apart, at most 1,500) stand in for the lines when the PC
+  asks for less motion (`prefers-reduced-motion`), and when the first 90
+  frames with the lines had a median over 34 ms or the particles' own work
+  over 6 ms a step (then until Wind goes off).
+- **The arrows lie on the ground, and cost nothing per frame:** the grid's
+  columns are whole steps of longitude (a whole number of them round the
+  world), its rows whole steps of Mercator latitude, so the same zoom gives
+  the same arrows wherever the view is (`windArrows` in `src/windlogic.ts`).
+  They are worked out for the view and a quarter of it again on each side
+  (the whole ball counted as seen: the lines' far-side test leaves out what
+  is behind it), the step widened on a screen so large that this box would
+  hold over 1,500; and again only when the map rests with the view outside
+  that box, at another zoom, size or projection, or for other numbers. So a
+  map that follows a ship or plane (the camera moved a little every frame,
+  without the map counting as moving) does not work them out again each
+  frame, and they do not slide with the screen.
+- **A step that will not come** (`missing` or `unreadable`: the LAYER's
+  `field` null with a `problem`) draws no wind until a step with numbers is
+  chosen, as the colour maps draw no picture then: the map never shows
+  another time's wind. A step merely on its way keeps the lines of the one
+  before meanwhile.
+- **On the ball** the lines carry the far-side extension of the globe's
+  other layers; a particle that goes round the edge starts again on the
+  near side; the view's longitudes run on across the 180 degree line, so
+  no trail jumps across the world. When the map numbers the same view a
+  world apart (its centre goes from 180 to -180, or the ball and the flat
+  map number it differently), each trail moves by whole turns of 360
+  degrees (`windlogic.viewTurns`), so that it is drawn where it is and not
+  a world away.
+- **The card:** with Wind on, `#wxcard-wind` shows "Wind 10 m above the
+  ground", a bar from faint to strong (to 25 m/s, 90 km/h) and its speeds
+  in Settings' units (0 to 80 km/h, 0 to 40 kn with nautical units, 0 to
+  50 mph with imperial). The time slider, the run and the age speak for the colour map
+  when one is on, for the wind alone otherwise; one slider moves both. The
+  card's title with Wind alone is "Wind forecast".
+- `window.__maats.wind()` gives the tests what is drawn: `{mode
+  ("particles" or "arrows"), reason, field, valid, paused, particles,
+  lines, arrows, arrowBuilds, steps, stepMs, outside, sample}` or null.
+  `arrowBuilds` counts the times the arrows were worked out since Wind came
+  on; `outside` counts the heads drawn that the map itself (`map.project`)
+  places off its canvas or behind the ball, so it does not take the
+  particles' own view on trust.
+
+### Radar (round W2)
+
+- **The view:** with Rain on, the card shows a pair of radio buttons
+  `#wxcard-rainview` "Forecast" and "Radar" (arrow keys move between them).
+  Radar sends `{"rain": false, "radar": true}`, Forecast the other way
+  round, in one request; Temperature switches both off. The Rain button is
+  pressed while either is on, and pressed again brings back the view chosen
+  last in this session. `layers.radar` is a switch of its own for the
+  engine; the time slider is hidden while the radar is shown (it is always
+  the newest frame), and so is the colour legend (RainViewer's colours, no
+  numbers of ours).
+- **Where it comes from** (`engine/wxradar.py`): RainViewer's public index
+  `https://api.rainviewer.com/public/weather-maps.json` (no key), read when
+  the radar comes on and every 10 minutes while it stays on; a failure is
+  tried again after 1, 2, 4 ... 30 minutes, keeping the frame known (state
+  `stale`). Its `host` must be `https://tilecache.rainviewer.com` and each
+  frame path `/v2/radar/<id>`; the newest frame of `radar.past` is shown.
+  Nothing is contacted while the radar is off.
+- **The pictures** are fetched by the engine, only when the page asks for
+  one: `<host><path>/256/<z>/<x>/<y>/2/1_1.png` (RainViewer's colour scheme
+  2, smoothed, snow in its own colours), https only, no redirects followed,
+  only on RainViewer's picture host and only for a frame of its index, zoom
+  7 at most (RainViewer draws nothing finer; the map enlarges zoom-7
+  pictures beyond). At most 100 a minute (a burst of 30), four at a time:
+  RainViewer allows 500. A 429 or 503 stops every picture request for as
+  long as asked (at least a minute, doubling with each pause, at most 30
+  minutes; the answers of the requests already on their way, up to four,
+  are the same pause: they may make it longer, never count again);
+  meanwhile, and when a picture could not be asked for within 20 seconds,
+  the page gets 503 at once. While the pause lasts, RADAR's `trouble` says
+  "RainViewer asked to slow down" with `retry_at` its end, and the status
+  entry is `stale` ("Radar: RainViewer asked to slow down; new pictures in
+  5 min"), also over a good read of the index; the engine's loop wakes as
+  it ends, and the card and the light say so at once. Pictures are kept in memory only (at
+  most 16 MB, the oldest dropped first; a frame's pictures go with the
+  frame), never on disk.
+- **The route:** `GET /wx/radar/<frame>/<z>/<x>/<y>.png` (`image/png`,
+  `Cache-Control: private, max-age=3600`); 404 while the radar is off, for a
+  frame not in the index, a zoom over 7, a tile outside the world, any query
+  or a malformed address; 503 (`no-store`) while RainViewer asked to slow
+  down.
+- **RADAR**, in WXMAPS as `radar` and in the "wxmaps" message (which is now
+  sent while the radar alone is on too): `{"on": true, "frame": 1765034400,
+  "tiles": "/wx/radar/1765034400/{z}/{x}/{y}.png", "maxzoom": 7, "frames":
+  13, "loading": false, "fetched": 1765034700, "trouble": null,
+  "retry_at": null, "credit": "Weather data by RainViewer", "link":
+  "https://www.rainviewer.com/"}`; `frame` and `tiles` null while there is
+  no frame. `trouble` and `retry_at`: a failure of the index while it
+  lasts, or else a pause of the pictures. Off: `on` false, `frames` 0,
+  `maxzoom`, `credit` and `link` as ever, the rest null or false.
+- **WXMAPS `rev`** is the forecast's own rev plus the radar's (each only
+  grows), so it grows with a change of the radar alone too. The page puts
+  aside an answer older than the one it holds (`olderWx` in
+  `src/wxlogic.ts`) whenever the forecast or the radar is on: a GET /api/wx
+  answered before a newer "wxmaps" message never brings back "Loading the
+  radar..." or an older frame.
+- **The map:** the same raster layer `wxmap`, placed under the first place
+  name or border as the colour maps are, with the radar's `tiles` and
+  `maxzoom` 7 (the source is made afresh when the view changes, since a
+  source's last zoom cannot change), at the opacity set; the same pictures
+  on the ball (no `?globe=1`: the radar has nothing near the poles). A new
+  frame replaces the tiles where they are.
+- **The card:** title "Rain and snow radar", `#wxcard-radar` "Radar, 15:20"
+  (the frame's time, the user's own), "Loading the radar...", "No radar
+  now" (an index with no frame) or the trouble and when it tries again, in
+  the warning colour (with a frame shown, both: "Radar, 15:20. RainViewer
+  asked to slow down. Trying again in 5 min."); the opacity slider; and the
+  credit "Weather data by
+  RainViewer", a link to rainviewer.com (RainViewer makes it a condition).
+- **Status entry:** id `rainviewer`, label "RainViewer", kind `weather`,
+  credit and link as above, `credit_detail` "Weather data by RainViewer:
+  rain and snow seen by weather radars over land in the last minutes
+  (RainViewer's free weather maps, for personal and small-scale use).";
+  `state` off, `connecting`, `live`, `stale`, `error`; `count` the frames,
+  `age` seconds since the newest frame. Like NOAA's, its credit is on the
+  card and in the credits panel, not in the strip; its light says "Radar".
+  The state and the detail are worked out each time from what is known
+  (the frames, the last read, a failure and its next try, a pause), never
+  kept from before: switched off and on again within the 10 minutes, it is
+  `live` at once without reading the index again; after a failure, `stale`
+  (a frame known) or `error`, with the failure's words and the minutes
+  left.
+- **`--source fake`:** id `fake-rainviewer`, label "Test radar", no credit:
+  thirteen made-up frames 10 minutes apart, the pictures made in the engine
+  from the made-up rain field; nothing is contacted. The made-up wind is
+  easterlies near the equator and westerlies further out, with waves that
+  move east with the hours. **`none`:** the switches draw nothing and there
+  are no entries.
+
+### Tests (round W2)
+
+- Engine: `tests/engine/test_wxmaps.py` (the wind's byte range from two
+  adjacent `.idx` lines, its packing and range of numbers, fetched only
+  while Wind is on and never while all is off, the route, fake and none)
+  and `tests/engine/test_wxradar.py` (against a stand-in RainViewer on
+  127.0.0.1: the index read, nothing while off, picture refusals (zoom,
+  frame, other host, redirect, query), the pace, a 429's pause, answers on
+  their way together as one pause, the pause on the card and the light
+  until it is over (also over a good index read), switched off and on
+  again (the state at once, after a failure too), the index's back-off and
+  its 10 minutes, an empty list, the memory cap, the routes, WXMAPS `rev`
+  with a change of the radar alone, fake and none).
+- Window, unit: `src/windlogic.test.ts` (reading the field, bilinear and
+  across the 180 degree line, moving and trails, starting again in the
+  view, the ball's near side, counts, arrows thinned, the legend in each
+  unit, the arrows on the ground and their box) and `src/wxlogic.test.ts`
+  (the switches, Rain's view, the radar's words with a frame and trouble,
+  an older answer put aside).
+- Window, real (`tests/window/windradar.test.mjs`, `--source fake`): the
+  third switch and the toolbar at 1000 x 560; the lines under the ships and
+  planes on dark and light looks; units and slider; no wind for a step
+  that will not come; over Temperature and Rain; nothing drawn while
+  panning; arrows with reduced motion, not worked out again while the
+  camera follows (jumpTo every frame); on the ball (near side only, across
+  the 180 degree line) and on the flat map across it (both sides, both
+  halves of the screen, every head on the canvas as the map places it); the
+  frame times with about
+  4,500 ships and planes; the radar under the names, kept over a change of
+  look and on the ball, "No radar now"; no request leaves the PC, no
+  page-policy violation. Screenshots to `tests/artifacts/windradar/`.
+
+### Built and tried (6 December 2026, round W2)
+
+- **The right toolbar at 1000 x 560:** with Wind the weather switches and
+  the looks are a little lower below 640 pixels high (signs 1.3rem, the
+  looks' swatches 1.2rem, their names 0.84rem): it fits with all five looks
+  and the Terrain swatch, with about 13 px to spare. "Temperature" is too
+  long to go beside its sign there, so the switches keep the sign above the
+  name.
+- **RainViewer checked** (6 December 2026, two requests with the plain
+  User-Agent): the index answered 200, version 2.0, host
+  `https://tilecache.rainviewer.com`, 13 past frames 10 minutes apart,
+  `nowcast` empty; its API page gave the address pattern, sizes 256 and
+  512 and "Maximum zoom level is 7".
+- **The frames** on this PC (headless Edge, 1366 x 768, about 3,000 ships
+  and 1,500 planes, zoom 3.5) were noisy from one run to the next: the
+  median frame without Wind went from 7 to 21 ms at rest. In the last
+  runs, with 2,139 particles: at rest 6.9 ms without Wind and 6.9 ms with
+  it, panning 7.0 and 7.0 ms; Wind's own work 0.6 to 1.0 ms a step. See
+  docs/KNOWN-ISSUES.md.
+- **After the review** (same day): the radar's state and detail worked out
+  from what is known (no "connecting" or empty "error" after off and on);
+  one pause for answers on their way together (it was up to 480 s for one
+  event); the pause on the card and the light until it ends; WXMAPS `rev`
+  covering the radar, and the page's older-answer check with the radar
+  alone; the arrows on a grid that lies on the ground, in a kept box (a
+  followed ship or plane worked them out again every frame, measured: 148
+  times in 1.5 s); no wind for a step that will not come; the probe's
+  `outside` from the map's own placing. Each has a test (above).
 
 ## Photos
 
@@ -9352,7 +9598,7 @@ first.
 | 2 | `layers` | `#toolbar-left` | What to show | Switch ships, planes, cameras, weather, news, markets and races on or off here, or with the keys S, P, C, W, N, M and R. Nothing is fetched from the internet until you switch a layer on. |
 | 3 | `search` | `#search` and, while it is open, `#search-box` (AMENDED 5 December 2026: the card then stands below the box and off its help line) | Search | Find a ship or plane by name, call sign or number, a place such as a port or a city, or a position such as 59.4, 24.7. Press / or Ctrl+F. Ships and planes are found while their layer is on. Places need the free place lists (Settings, Data). |
 | 4 | `tracking` | `#map` (the card stands inside it, at its top middle) | Follow a ship or plane | Click a ship or plane to track it: the map follows it and its details open on the right. Drag the map to look around; a Center button then takes you back (or press T). Esc stops tracking. |
-| 5 | `maps` | the looks' group, `#maps-open`, `#wxmaps-label` and its group, `#no-map` | Maps | Choose how the map looks here (keys 1 to 4; "1 to 5" while the Terrain look is in the toolbar: the number is counted from the looks shown). The Maps button opens the Map library, to download more maps (key L). Weather maps lay temperature or rain over the map (keys H and U). With no street map installed it says first: "No map is installed yet, so the map is blank. Download one in the Map library: it is used at once, no restart." and offers `#tour-maps` "Open the Map library" |
+| 5 | `maps` | the looks' group, `#maps-open`, `#wxmaps-label` and its group, `#no-map` | Maps | Choose how the map looks here (keys 1 to 4; "1 to 5" while the Terrain look is in the toolbar: the number is counted from the looks shown). The Maps button opens the Map library, to download more maps (key L). Weather maps lay temperature or rain (forecast or radar) over the map, and moving wind (keys H, U and B). With no street map installed it says first: "No map is installed yet, so the map is blank. Download one in the Map library: it is used at once, no restart." and offers `#tour-maps` "Open the Map library" |
 | 6 | `filters` | `#ship-filter-open`, `#plane-filter-open` | Filters | Each Filter button chooses which ships or planes the map shows: by flag, type, airline, country, altitude and more. Switch Ships or Planes on first. F opens the ship filter. |
 | 7 | `settings` | `#settings-open` | Settings | The gear (or the , key) opens Settings: the map's look and units, news and camera sources, your own keys, the maps and data on this PC, and About. |
 | 8 | `keys` | `#settings-open` | Free keys for more | Planeteer - MAATS works without any key. Two free ones add more. **Open Waters token**: adds more ships at once. No account needed: on the token page, copy the long token that starts with ak1., then paste it in Settings, Your keys, and press Test and save. `#tour-openwaters` "Get an Open Waters token". **Windy webcams key**: adds Windy's cameras. Make a free account at api.windy.com/keys, then paste the key in Settings, Your keys, and press Save. `#tour-windy` "Get a Windy key". And `#tour-keys` "Open Your keys". |
@@ -10585,6 +10831,10 @@ sends (`view`) is the box of what is seen, on the ball as on the flat map.
   the ball and back adds and removes it (map.ts).
 - Terrain (hillshade, height colours, contour lines) and every Map library
   pack are MapLibre layers and draw on the ball the same way.
+- (Round W2.) The wind's moving lines and arrows are deck.gl layers with the
+  far-side extension, and particles start again only on the near side; the
+  radar's pictures are the same on the ball as on the flat map (no
+  `?globe=1`): see "Weather maps", "Wind (round W2)" and "Radar (round W2)".
 
 ### Tests
 

@@ -1,5 +1,7 @@
 """The weather maps: temperature and rain forecasts of NOAA's GFS, drawn as
-map tiles under the map's place names (docs/ARCHITECTURE.md, "Weather maps").
+map tiles under the map's place names, and the wind 10 m above the ground,
+handed to the page as numbers for its moving lines (docs/ARCHITECTURE.md,
+"Weather maps").
 
     maps = make_wxmaps(choice, home)
     maps.on_change = callback            # called whenever answer() or status() would change
@@ -8,6 +10,7 @@ map tiles under the map's place names (docs/ARCHITECTURE.md, "Weather maps").
     maps.answer()                        # the WXMAPS shape of GET /api/wx and the "wxmaps" message
     maps.status()                        # one entry for the `sources` list (kind "weather")
     await maps.tile("temperature", run, hour, z, x, y)   # PNG bytes, or None (globe=True: the globe's tile)
+    await maps.field("wind", run, hour)  # the wind's numbers (header, then U and V), or None
     await maps.stop()                    # everything off (the app closes)
 
 Where it comes from: NOAA's Global Forecast System on the AWS Open Data
@@ -16,11 +19,12 @@ copy, no key, public domain:
     https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.YYYYMMDD/HH/atmos/gfs.tHHz.pgrb2.0p25.fFFF(.idx)
 
 The .idx file says where each field starts in the big file; only the one
-field needed is asked for, with an HTTP byte range (about 0.5 to 1 MB).
+field needed is asked for, with an HTTP byte range (about 0.5 to 1 MB). The
+wind is two fields side by side in the file (U, then V): one range for both.
 
 What it does:
 
-  * Nothing is contacted while both switches are off. Only the field of the
+  * Nothing is contacted while every switch is off. Only the field of a
     switch that is on, at the step chosen, is fetched, and never twice.
   * The run in use is the newest at least 5 hours old (the one before when
     that is not out). A newer run is looked for only once the run in use is
@@ -50,8 +54,8 @@ import aiohttp
 from . import PLAIN_USER_AGENT
 from . import grib2
 from .cameras.base import Busy, SourceError, _retry_after
-from .wxtiles import (HEIGHT, LAYERS, MAX_ZOOM, WIDTH, TileCache, legend, rain_byte, temperature_byte,
-                      tile_ok, tile_png)
+from .wxtiles import (HEIGHT, MAX_ZOOM, WIDTH, TileCache, legend, rain_byte, temperature_byte, tile_ok, tile_png)
+from .wxtiles import LAYERS as TILE_LAYERS
 
 log = logging.getLogger(__name__)
 
@@ -81,16 +85,48 @@ GRIDS_IN_MEMORY = 6
 SEND_EVERY = 1.0                        # the "wxmaps" message, at most this often
 
 # Which .idx line is which field, and what the message must say it is (discipline, category, number).
+# The wind is two fields that follow each other in the file: U (towards the east), then V (towards the north).
 FIELDS = {
     "temperature": {"what": "TMP", "level": "2 m above ground", "code": (0, 0, 0)},
     "rain": {"what": "PRATE", "level": "surface", "code": (0, 1, 7)},
+    "wind": {"what": "UGRD", "level": "10 m above ground", "code": (0, 2, 2),
+             "then": {"what": "VGRD", "code": (0, 2, 3)}},
 }
+# Every field the switches fetch: the two colour maps (tiles) and the wind (numbers for the page).
+LAYERS = (*TILE_LAYERS, "wind")
+
+# The wind as kept and sent: every other point of the 0.25-degree grid (0.5 degrees apart), rows from
+# 90 N to 90 S, columns from 180 W; U for every point, then V. One byte each: 0 no data, else
+# 128 + 2 x (metres a second), so -63.5 to +63.5 m/s in steps of 0.5.
+WIND_WIDTH, WIND_HEIGHT = WIDTH // 2, HEIGHT // 2 + 1
+WIND_STEP = 0.5
 
 HEADER = struct.Struct("<8s16sHHqqHq")
 MAGIC = b"MAATSWX1"
 HEADER_SIZE = 64
 RUN_NAME = re.compile(r"[0-9]{10}")
-FILE_NAME = re.compile(r"(temperature|rain)-([0-9]{3})\.bin")
+FILE_NAME = re.compile(r"(temperature|rain|wind)-([0-9]{3})\.bin")
+
+
+def grid_shape(layer: str) -> tuple[int, int, int]:
+    """(width, height, values per point) of a layer's grid as kept on this PC."""
+    return (WIND_WIDTH, WIND_HEIGHT, 2) if layer == "wind" else (WIDTH, HEIGHT, 1)
+
+
+def grid_size(layer: str) -> int:
+    width, height, values = grid_shape(layer)
+    return width * height * values
+
+
+def wind_byte(metres_per_second: float) -> int:
+    if metres_per_second != metres_per_second:     # NaN
+        return 0
+    byte = 128 + round(metres_per_second * 2.0)
+    return 1 if byte < 1 else 255 if byte > 255 else byte
+
+
+def wind_of(byte: int) -> float | None:
+    return None if byte <= 0 else (byte - 128) / 2.0
 
 
 class NotThere(SourceError):
@@ -136,7 +172,16 @@ def find_field(lines, layer: str, run: str) -> tuple[int, int]:
             continue                                  # an average or a total, not the rate at that moment
         if date != f"d={run}":
             raise SourceError("NOAA's index is of another run")
-        later = [line[0] for line in lines[index + 1:] if line[0] > offset]
+        last_line = index
+        then = wanted.get("then")
+        if then is not None:
+            # The second half (V) must be the very next line, of the same level and time: one range for both.
+            following = lines[index + 1] if index + 1 < len(lines) else None
+            if (following is None or following[2] != then["what"] or following[3] != wanted["level"]
+                    or following[1] != date or following[4] != words or following[0] <= offset):
+                raise SourceError(f"NOAA's index has no {then['what']} field next to {wanted['what']}")
+            last_line = index + 1
+        later = [line[0] for line in lines[last_line + 1:] if line[0] > lines[last_line][0]]
         if not later:
             # In NOAA's files these fields are never the last: an index that ends here is cut short, and
             # a range without an end would pull megabytes of whatever follows.
@@ -157,17 +202,21 @@ def plain_reason(error: SourceError) -> str:
 
 def pack_field(layer: str, message: grib2.Message) -> bytes:
     """The field as 1440 x 721 bytes, rows from 90 N, columns from 180 W. Raises Grib2Error."""
-    discipline, category, number = FIELDS[layer]["code"]
-    if (message.discipline, message.category, message.number) != (discipline, category, number):
+    if layer == "temperature":
+        def convert(kelvin): return temperature_byte(kelvin - 273.15)
+    else:
+        def convert(rate): return rain_byte(rate * 3600.0)
+    return _world_bytes(message, FIELDS[layer]["code"], convert)
+
+
+def _world_bytes(message: grib2.Message, code: tuple[int, int, int], convert) -> bytes:
+    """A 0.25-degree world field, one byte per point, rows from 90 N, columns from 180 W. Raises Grib2Error."""
+    if (message.discipline, message.category, message.number) != code:
         raise grib2.Grib2Error("the field is not the one asked for")
     if (message.ni, message.nj) != (WIDTH, HEIGHT) or abs(message.di - 0.25) > 1e-6 or abs(message.dj - 0.25) > 1e-6:
         raise grib2.Grib2Error("the grid is not the 0.25-degree world grid")
     if abs(abs(message.la1) - 90.0) > 1e-6 or abs(message.lo1 % 360.0) > 1e-6:
         raise grib2.Grib2Error("the grid does not start at a pole and 0 degrees")
-    if layer == "temperature":
-        def convert(kelvin): return temperature_byte(kelvin - 273.15)
-    else:
-        def convert(rate): return rain_byte(rate * 3600.0)
     points = grib2.field_bytes(message, convert)
     rows = [points[row * WIDTH:(row + 1) * WIDTH] for row in range(HEIGHT)]
     if (message.scanning & 64) or message.la1 < 0:
@@ -176,9 +225,28 @@ def pack_field(layer: str, message: grib2.Message) -> bytes:
     return b"".join(row[half:] + row[:half] for row in rows)
 
 
+def pack_wind(data: bytes) -> bytes:
+    """The wind from the two messages of one byte range (U, then V): every other point of each, U then V,
+    WIND_WIDTH x WIND_HEIGHT bytes each (see WIND_WIDTH). Raises Grib2Error."""
+    first = grib2.read(data)
+    length = int.from_bytes(data[8:16], "big")
+    if length >= len(data):
+        raise grib2.Grib2Error("the wind's second field (V) is missing")
+    second = grib2.read(data[length:])
+    if length + int.from_bytes(data[length + 8:length + 16], "big") != len(data):
+        raise grib2.Grib2Error("the wind's range holds more than its two fields")
+    halves = []
+    for message, code in ((first, FIELDS["wind"]["code"]), (second, FIELDS["wind"]["then"]["code"])):
+        world = _world_bytes(message, code, wind_byte)
+        # Every other row (90 N, 89.5 N ... 90 S) and every other column (180 W, 179.5 W ...).
+        halves.append(b"".join(world[row * WIDTH:(row + 1) * WIDTH:2] for row in range(0, HEIGHT, 2)))
+    return halves[0] + halves[1]
+
+
 def header(layer: str, run: str, hour: int, fetched: float) -> bytes:
     run_at = run_time(run)
-    made = HEADER.pack(MAGIC, layer.encode("ascii"), WIDTH, HEIGHT, run_at, run_at + hour * 3600, hour,
+    width, height, _ = grid_shape(layer)
+    made = HEADER.pack(MAGIC, layer.encode("ascii"), width, height, run_at, run_at + hour * 3600, hour,
                        int(fetched))
     return made + b"\0" * (HEADER_SIZE - len(made))
 
@@ -187,10 +255,10 @@ def read_header(head: bytes) -> dict | None:
     if len(head) < HEADER_SIZE:
         return None
     magic, layer, width, height, run_at, valid, hour, fetched = HEADER.unpack(head[:HEADER.size])
-    if magic != MAGIC or (width, height) != (WIDTH, HEIGHT):
+    name = layer.rstrip(b"\0").decode("ascii", "replace")
+    if magic != MAGIC or name not in FIELDS or (width, height) != grid_shape(name)[:2]:
         return None
-    return {"layer": layer.rstrip(b"\0").decode("ascii", "replace"), "run_at": run_at, "valid": valid,
-            "hour": hour, "fetched": fetched}
+    return {"layer": name, "run_at": run_at, "valid": valid, "hour": hour, "fetched": fetched}
 
 
 class WxMaps:
@@ -273,12 +341,12 @@ class WxMaps:
         }
 
     def answer(self) -> dict:
-        off = {"on": False, "loading": False, "hour": None, "valid": None, "tiles": None, "saved": [],
-               "problem": None, "again": None}
+        off = {"on": False, "loading": False, "hour": None, "valid": None, "tiles": None, "field": None,
+               "saved": [], "problem": None, "again": None}
         made = {"on": self.on, "rev": self.rev, "run": None, "run_at": None, "ahead": self._ahead, "now": None,
                 "steps": [], "layers": {layer: dict(off) for layer in LAYERS}, "fetched": None, "offline": False,
                 "trouble": None, "retry_at": None,
-                "maxzoom": MAX_ZOOM, "legends": {layer: legend(layer) for layer in LAYERS},
+                "maxzoom": MAX_ZOOM, "legends": {layer: legend(layer) for layer in TILE_LAYERS},
                 "credit": self.credit, "link": self.link}
         if self.on and self._failures:
             made.update(trouble=self._reason, retry_at=int(self._retry_at))
@@ -296,10 +364,15 @@ class WxMaps:
             saved = sorted(self._saved.get(self._run, {}).get(layer, ()))
             shown = self._shown_hour(layer)
             problem = self._problem(layer)
+            tiles = field = None
+            if shown is not None and layer == "wind":
+                field = f"/api/wx/field/wind/{self._run}/{shown}"
+            elif shown is not None:
+                tiles = f"/wx/map/{layer}/{self._run}/{shown}/{{z}}/{{x}}/{{y}}.png"
             made["layers"][layer] = {
                 "on": True, "loading": self._loading[layer] is not None,
                 "hour": shown, "valid": None if shown is None else run_at + shown * 3600,
-                "tiles": None if shown is None else f"/wx/map/{layer}/{self._run}/{shown}/{{z}}/{{x}}/{{y}}.png",
+                "tiles": tiles, "field": field,
                 "saved": saved,
                 "problem": problem[0] if problem else None,
                 "again": int(problem[1]) if problem and problem[0] == "missing" else None}
@@ -309,7 +382,7 @@ class WxMaps:
                    globe: bool = False) -> bytes | None:
         """One tile of a field on this PC, made in a worker thread; None if there is none.
         `globe`: the globe's tile, with its polar caps (wxtiles.tile_rows)."""
-        if layer not in self._on or not self._on[layer] or not tile_ok(z, x, y):
+        if layer not in TILE_LAYERS or not self._on[layer] or not tile_ok(z, x, y):
             return None
         if hour not in self._saved.get(run, {}).get(layer, ()):
             return None
@@ -323,6 +396,14 @@ class WxMaps:
         made = await asyncio.to_thread(tile_png, layer, grid, z, x, y, globe)
         self._tiles.put(key, made)
         return made
+
+    async def field(self, layer: str, run: str, hour: int) -> bytes | None:
+        """The wind's numbers for the page's moving lines: the 64-byte header (as on this PC), then U
+        and V (see WIND_WIDTH); None while the wind is off or that step is not on this PC."""
+        if layer != "wind" or not self._on[layer] or hour not in self._saved.get(run, {}).get(layer, ()):
+            return None
+        grid = await self._grid(run, layer, hour)
+        return None if grid is None else header(layer, run, hour, self._fetched or 0) + grid
 
     # ---------------------------------------------------------------- inside
 
@@ -589,7 +670,7 @@ class WxMaps:
 
     def _keep(self, layer: str, run: str, hour: int, data: bytes, fetched: float) -> bytes:
         """Decode and write to disk (in a worker thread); the field. Raises Grib2Error or OSError."""
-        grid = pack_field(layer, grib2.read(data))
+        grid = pack_wind(data) if layer == "wind" else pack_field(layer, grib2.read(data))
         folder = self.folder / run
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{layer}-{hour:03d}.bin"
@@ -632,7 +713,7 @@ class WxMaps:
                 continue
             for path in folder.iterdir():
                 match = FILE_NAME.fullmatch(path.name)
-                if not match or not path.is_file() or path.stat().st_size != HEADER_SIZE + WIDTH * HEIGHT:
+                if not match or not path.is_file() or path.stat().st_size != HEADER_SIZE + grid_size(match.group(1)):
                     continue
                 with path.open("rb") as file:
                     head = read_header(file.read(HEADER_SIZE))
@@ -663,7 +744,7 @@ class WxMaps:
                 data = await asyncio.to_thread(path.read_bytes)
             except OSError:
                 return None
-            if len(data) != HEADER_SIZE + WIDTH * HEIGHT:
+            if len(data) != HEADER_SIZE + grid_size(layer):
                 return None
             grid = data[HEADER_SIZE:]
             self._remember(run, layer, hour, grid)
@@ -758,8 +839,12 @@ class MadeUpWxMaps(WxMaps):
 
 def made_up_field(layer: str, hour: int) -> bytes:
     """A smooth made-up field: warm at the equator, cold at the poles, and bands
-    of rain, both drifting east as the hours go on."""
+    of rain, both drifting east as the hours go on. The wind: easterlies near
+    the equator, westerlies further out, and waves that bend them north and
+    south, drifting east too."""
     shift = hour * 2.5                                  # degrees east per forecast hour
+    if layer == "wind":
+        return made_up_wind(shift)
     lons = [math.radians(-180.0 + column * 0.25 - shift) for column in range(WIDTH)]
     if layer == "temperature":
         waves = [math.sin(2 * lon) for lon in lons]
@@ -777,6 +862,19 @@ def made_up_field(layer: str, hour: int) -> bytes:
         band = math.cos(math.radians(lat * 4))
         rows.append(bytes(rain_byte(14.0 * band * wave - 1.5) for wave in waves) if band > 0 else bytes(WIDTH))
     return b"".join(rows)
+
+
+def made_up_wind(shift: float) -> bytes:
+    lons = [math.radians(-180.0 + column * WIND_STEP - shift) for column in range(WIND_WIDTH)]
+    waves = [(math.sin(4 * lon), math.cos(4 * lon)) for lon in lons]
+    east, north = [], []
+    for row in range(WIND_HEIGHT):
+        lat = math.radians(90.0 - row * WIND_STEP)
+        across = math.cos(lat)
+        band = -9.0 * math.cos(3 * lat) * across             # easterlies at 0, westerlies from about 30 degrees
+        east.append(bytes(wind_byte(band + 4.0 * across * math.sin(2 * lat) * cosine) for _, cosine in waves))
+        north.append(bytes(wind_byte(7.0 * across * sine) for sine, _ in waves))
+    return b"".join(east) + b"".join(north)
 
 
 class NoWxMaps(WxMaps):

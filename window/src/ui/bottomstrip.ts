@@ -42,9 +42,11 @@ const QUIET_SECONDS = 30;
 /** What a light says when its source's own name does not fit: what the source is for. */
 const KIND_WORDS: Partial<Record<SourceStatus["kind"], string>> = { ships: "Ships", planes: "Planes", weather: "Weather" };
 /** A source that is of a kind but not what the kind's word means: the weather maps beside the weather readout. */
-const OWN_WORDS: Record<string, string> = { "gfs": "Weather maps", "fake-gfs": "Weather maps" };
+const OWN_WORDS: Record<string, string> = {
+  "gfs": "Weather maps", "fake-gfs": "Weather maps", "rainviewer": "Radar", "fake-rainviewer": "Radar",
+};
 /** Weather sources whose credit stands on their own card over the map (ui/wxcard.ts), not in the strip. */
-const CREDITED_ON_CARD = new Set(["gfs", "fake-gfs"]);
+const CREDITED_ON_CARD = new Set(["gfs", "fake-gfs", "rainviewer", "fake-rainviewer"]);
 /** How far the lights have given way, from 0 (everything shown) to this (short names). */
 const FIT_LEVELS = 4;
 

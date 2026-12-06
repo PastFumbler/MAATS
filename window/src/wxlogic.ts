@@ -1,17 +1,28 @@
 // The plain rules of the weather maps (docs/ARCHITECTURE.md, "Weather maps"):
-// checking what the engine says, where the colour map goes in a map style,
-// the legend in the user's units, and the card's words. Tested without a
-// browser in wxlogic.test.ts.
+// checking what the engine says, which switches are on, where the colour map
+// goes in a map style, the legend in the user's units, and the card's words.
+// Tested without a browser in wxlogic.test.ts. (The wind lines' own rules are
+// in windlogic.ts.)
 
-import type { Projection, Settings } from "./protocol";
+import type { Layers, Projection, Settings } from "./protocol";
 
+/** The forecast's colour maps (the engine's tiles). */
 export type WxLayer = "temperature" | "rain";
 export const WX_LAYERS: readonly WxLayer[] = ["temperature", "rain"];
+/** Every forecast switch: the colour maps and the wind (numbers for the page's moving lines). */
+export type WxField = WxLayer | "wind";
+export const WX_FIELDS: readonly WxField[] = ["temperature", "rain", "wind"];
+/** What the map's one colour layer draws: a forecast colour map, or the rain radar. */
+export type WxColour = WxLayer | "radar";
+/** The Rain switch's two views: the forecast (NOAA GFS) or the radar (RainViewer). */
+export type RainView = "forecast" | "radar";
 
 export interface WxLayerState {
   on: boolean; loading: boolean;
   /** The forecast hour shown, its time (Unix seconds) and the tile address; null while none is ready. */
   hour: number | null; valid: number | null; tiles: string | null;
+  /** The wind's numbers (GET /api/wx/field/wind/<run>/<hour>); null for the colour maps, and while none is ready. */
+  field: string | null;
   /** The forecast hours of the run in use on this PC. */
   saved: number[];
   /** What is wrong with the step chosen: NOAA has not published it yet, or sent it in a form that cannot be read. */
@@ -22,17 +33,33 @@ export interface WxLayerState {
 export interface WxStep { ahead: number; hour: number; valid: number; }
 export interface WxLegend { unit: string; stops: [number, string][]; }
 
+/** The rain radar (RADAR inside WXMAPS): RainViewer's newest frame, through the engine. */
+export interface WxRadar {
+  on: boolean;
+  /** The newest frame's time (Unix seconds) and its picture address; null while there is none. */
+  frame: number | null; tiles: string | null;
+  maxzoom: number;
+  /** How many frames RainViewer's index holds (0: no radar right now). */
+  frames: number;
+  loading: boolean;
+  /** When the index was last read (Unix seconds). */
+  fetched: number | null;
+  trouble: string | null; retry_at: number | null;
+  credit: string; link: string;
+}
+
 /** The WXMAPS shape of GET /api/wx and the "wxmaps" message. */
 export interface WxMaps {
   on: boolean; rev: number;
   run: string | null; run_at: number | null;
   ahead: number; now: number | null; steps: WxStep[];
-  layers: Record<WxLayer, WxLayerState>;
+  layers: Record<WxField, WxLayerState>;
   fetched: number | null; offline: boolean; maxzoom: number;
   /** The words of the last failure while it lasts ("NOAA could not be reached"), and when NOAA is asked again. */
   trouble: string | null; retry_at: number | null;
   legends: Record<WxLayer, WxLegend>;
   credit: string; link: string;
+  radar: WxRadar;
 }
 
 /** The slider: "now" and 16 steps of 3 hours after it. */
@@ -44,21 +71,34 @@ export const OPACITY_DEFAULT = 60;
 /** The source and the layer the map draws the colours with. */
 export const WX_SOURCE = "wxmap";
 export const WX_LAYER_ID = "wxmap";
+/** RainViewer's pictures stop at zoom 7: the map enlarges those beyond. */
+export const RADAR_MAXZOOM = 7;
 export const TEST_WORDS = "Test data: made up by Planeteer - MAATS, from nobody.";
 
 const OFF_LAYER: WxLayerState = {
-  on: false, loading: false, hour: null, valid: null, tiles: null, saved: [], problem: null, again: null,
+  on: false, loading: false, hour: null, valid: null, tiles: null, field: null, saved: [], problem: null, again: null,
 };
+
+export const NO_RADAR: WxRadar = {
+  on: false, frame: null, tiles: null, maxzoom: RADAR_MAXZOOM, frames: 0, loading: false, fetched: null,
+  trouble: null, retry_at: null, credit: "", link: "",
+};
+
+const offLayers = (): Record<WxField, WxLayerState> =>
+  ({ temperature: { ...OFF_LAYER }, rain: { ...OFF_LAYER }, wind: { ...OFF_LAYER } });
 
 export const NO_WX: WxMaps = {
   on: false, rev: 0, run: null, run_at: null, ahead: 0, now: null, steps: [],
-  layers: { temperature: { ...OFF_LAYER }, rain: { ...OFF_LAYER } },
+  layers: offLayers(),
   fetched: null, offline: false, maxzoom: 5, trouble: null, retry_at: null,
   legends: { temperature: { unit: "°C", stops: [] }, rain: { unit: "mm/h", stops: [] } },
-  credit: "", link: "",
+  credit: "", link: "", radar: { ...NO_RADAR },
 };
 
 const TILES = /^\/wx\/map\/(temperature|rain)\/\d{10}\/\d{1,3}\/\{z\}\/\{x\}\/\{y\}\.png$/;
+const FIELD = /^\/api\/wx\/field\/wind\/\d{10}\/\d{1,3}$/;
+const RADAR_TILES = /^\/wx\/radar\/\d{10}\/\{z\}\/\{x\}\/\{y\}\.png$/;
+const LINK = /^https:\/\/[^\s"<>]+$/;
 const COLOUR = /^#[0-9a-f]{6}$/i;
 const RUN = /^\d{10}$/;
 
@@ -71,14 +111,16 @@ const whole = (value: unknown): number | null => {
   return made !== null && Number.isInteger(made) ? made : null;
 };
 
-function cleanLayer(raw: unknown, name: WxLayer): WxLayerState {
+function cleanLayer(raw: unknown, name: WxField): WxLayerState {
   if (!isObject(raw) || raw.on !== true) return { ...OFF_LAYER };
-  const tiles = typeof raw.tiles === "string" && TILES.test(raw.tiles) && raw.tiles.startsWith(`/wx/map/${name}/`)
-    ? raw.tiles : null;
+  const tiles = name !== "wind" && typeof raw.tiles === "string" && TILES.test(raw.tiles)
+    && raw.tiles.startsWith(`/wx/map/${name}/`) ? raw.tiles : null;
+  const field = name === "wind" && typeof raw.field === "string" && FIELD.test(raw.field) ? raw.field : null;
+  const ready = tiles !== null || field !== null;
   const hour = whole(raw.hour);
   return {
     on: true, loading: raw.loading === true,
-    hour: tiles === null ? null : hour, valid: tiles === null ? null : number(raw.valid), tiles,
+    hour: ready ? hour : null, valid: ready ? number(raw.valid) : null, tiles, field,
     saved: Array.isArray(raw.saved) ? raw.saved.filter((one): one is number => whole(one) !== null).slice(0, 400) : [],
     problem: raw.problem === "missing" || raw.problem === "unreadable" ? raw.problem : null,
     again: raw.problem === "missing" ? number(raw.again) : null,
@@ -99,11 +141,28 @@ function cleanLegend(raw: unknown, fallback: WxLegend): WxLegend {
   return { unit, stops: stops.map(([value, colour]) => [value, colour]) };
 }
 
+/** The radar part of what the engine said, checked. */
+export function cleanRadar(raw: unknown): WxRadar {
+  if (!isObject(raw) || raw.on !== true) return { ...NO_RADAR };
+  const tiles = typeof raw.tiles === "string" && RADAR_TILES.test(raw.tiles) ? raw.tiles : null;
+  const frame = whole(raw.frame);
+  const trouble = cleanWords(raw.trouble);
+  return {
+    on: true, frame: tiles === null ? null : frame, tiles: frame === null ? null : tiles,
+    maxzoom: Math.min(Math.max(whole(raw.maxzoom) ?? RADAR_MAXZOOM, 0), RADAR_MAXZOOM),
+    frames: Math.max(0, whole(raw.frames) ?? 0), loading: raw.loading === true, fetched: number(raw.fetched),
+    trouble, retry_at: trouble === null ? null : number(raw.retry_at),
+    credit: typeof raw.credit === "string" ? raw.credit.slice(0, 200) : "",
+    link: typeof raw.link === "string" && LINK.test(raw.link) ? raw.link : "",
+  };
+}
+
 /** What the engine said, checked: anything malformed is dropped, never shown. */
 export function cleanWx(raw: unknown): WxMaps {
+  const radar = cleanRadar(isObject(raw) ? raw.radar : null);
   if (!isObject(raw) || raw.on !== true) {
     const rev = isObject(raw) ? whole(raw.rev) ?? 0 : 0;
-    return { ...NO_WX, rev, layers: { temperature: { ...OFF_LAYER }, rain: { ...OFF_LAYER } },
+    return { ...NO_WX, rev, layers: offLayers(), radar,
       legends: isObject(raw) && isObject(raw.legends)
         ? { temperature: cleanLegend(raw.legends.temperature, NO_WX.legends.temperature),
           rain: cleanLegend(raw.legends.rain, NO_WX.legends.rain) }
@@ -124,14 +183,16 @@ export function cleanWx(raw: unknown): WxMaps {
     run_at: runAt,
     ahead: ahead !== null && ahead >= 0 && ahead <= AHEAD_MOST && ahead % AHEAD_STEP === 0 ? ahead : 0,
     now: whole(raw.now), steps,
-    layers: { temperature: cleanLayer(layers.temperature, "temperature"), rain: cleanLayer(layers.rain, "rain") },
+    layers: { temperature: cleanLayer(layers.temperature, "temperature"), rain: cleanLayer(layers.rain, "rain"),
+      wind: cleanLayer(layers.wind, "wind") },
     fetched: number(raw.fetched), offline: raw.offline === true,
     trouble: cleanWords(raw.trouble), retry_at: cleanWords(raw.trouble) === null ? null : number(raw.retry_at),
     maxzoom: Math.min(Math.max(whole(raw.maxzoom) ?? 5, 0), 8),
     legends: { temperature: cleanLegend(legends.temperature, NO_WX.legends.temperature),
       rain: cleanLegend(legends.rain, NO_WX.legends.rain) },
     credit: typeof raw.credit === "string" ? raw.credit.slice(0, 200) : "",
-    link: typeof raw.link === "string" && /^https:\/\/[^\s"<>]+$/.test(raw.link) ? raw.link : "",
+    link: typeof raw.link === "string" && LINK.test(raw.link) ? raw.link : "",
+    radar,
   };
 }
 
@@ -145,17 +206,54 @@ export function wxTilesFor(tiles: string, projection: Projection): string {
   return projection === "globe" ? `${tiles}?globe=1` : tiles;
 }
 
-/** The weather map that is on, if any (Temperature first, should both be). */
-export function wxShown(layers: Partial<Record<WxLayer, boolean>> | undefined): WxLayer | null {
+type WxSwitches = Partial<Pick<Layers, "temperature" | "rain" | "wind" | "radar">>;
+
+/** The forecast colour map that is on, if any (Temperature first, should both be). */
+export function wxShown(layers: WxSwitches | undefined): WxLayer | null {
   if (layers?.temperature === true) return "temperature";
   if (layers?.rain === true) return "rain";
   return null;
 }
 
-/** The switch pressed: that map on and the other off, or the one on off again. */
-export function wxSwitch(layers: Partial<Record<WxLayer, boolean>> | undefined, pressed: WxLayer): Record<WxLayer, boolean> {
-  const on = layers?.[pressed] !== true;
-  return { temperature: pressed === "temperature" && on, rain: pressed === "rain" && on };
+/** What the map's colour layer draws: a forecast colour map, the radar, or nothing. */
+export function wxColour(layers: WxSwitches | undefined): WxColour | null {
+  return wxShown(layers) ?? (layers?.radar === true ? "radar" : null);
+}
+
+/** Whether any forecast switch is on (Temperature, Rain or Wind): the time slider and the run are theirs. */
+export function wxForecastOn(layers: WxSwitches | undefined): boolean {
+  return wxShown(layers) !== null || layers?.wind === true;
+}
+
+/** Whether anything of the weather maps is on: a colour map, the wind or the radar. */
+export function wxAny(layers: WxSwitches | undefined): boolean {
+  return wxForecastOn(layers) || layers?.radar === true;
+}
+
+/** Which view Rain shows while it is on: the radar or the forecast. */
+export function rainViewOf(layers: WxSwitches | undefined): RainView {
+  return layers?.radar === true ? "radar" : "forecast";
+}
+
+/**
+ * A weather switch pressed. Temperature and Rain are colour maps, one at a
+ * time: that map on and the other off (Rain in the view chosen, the forecast
+ * or the radar), or the one on off again. Wind is on or off by itself, over
+ * either or alone.
+ */
+export function wxSwitch(layers: WxSwitches | undefined, pressed: WxField, rainView: RainView = "forecast"): WxSwitches {
+  if (pressed === "wind") return { wind: layers?.wind !== true };
+  if (pressed === "temperature") {
+    const on = layers?.temperature !== true;
+    return { temperature: on, rain: false, radar: false };
+  }
+  const on = layers?.rain !== true && layers?.radar !== true;
+  return { temperature: false, rain: on && rainView === "forecast", radar: on && rainView === "radar" };
+}
+
+/** Rain's view chosen while Rain is on: the other one off, this one on (in one request). */
+export function rainChoice(view: RainView): WxSwitches {
+  return { rain: view === "forecast", radar: view === "radar" };
 }
 
 /**
@@ -235,7 +333,12 @@ export function legendView(layer: WxLayer, legend: WxLegend, units: Settings["un
 // ---------------------------------------------------------------- the words
 
 /** GFS's rate is of all that falls, snow counted as the water it melts to: "Rain and snow". */
-export const TITLES: Record<WxLayer, string> = { temperature: "Temperature forecast", rain: "Rain and snow forecast" };
+export const TITLES: Record<WxColour | "wind", string> = {
+  temperature: "Temperature forecast", rain: "Rain and snow forecast", radar: "Rain and snow radar",
+  wind: "Wind forecast",
+};
+/** The wind's own line in the card (beside a colour map, or alone). */
+export const WIND_WORDS = "Wind 10 m above the ground";
 
 const pad = (n: number): string => String(n).padStart(2, "0");
 
@@ -286,14 +389,14 @@ const lowerFirst = (words: string): string =>
   (/^NOAA\b/.test(words) ? words : words.charAt(0).toLowerCase() + words.slice(1));
 
 /** The card's line about where the forecast is from now. */
-export function ageWords(wx: WxMaps, layer: WxLayer, nowSeconds: number): string {
+export function ageWords(wx: WxMaps, layer: WxField, nowSeconds: number): string {
   const shown = wx.layers[layer];
   if (wx.offline && wx.run_at !== null) {
     const hours = Math.max(1, Math.round((nowSeconds - wx.run_at) / 3600));
     return `Saved on this PC, ${hours} h old: ${wx.trouble === null ? "NOAA could not be reached" : lowerFirst(wx.trouble)}`;
   }
   if (shown.loading) return "Loading the forecast…";
-  if (shown.tiles === null) {
+  if (readyOf(layer, shown) === null) {
     if (shown.problem === "missing") return `NOAA has not published this time yet.${againWords(shown.again, nowSeconds)}`;
     if (shown.problem === "unreadable") return "NOAA sent this time in a form this app cannot read. Try another time.";
     if (wx.trouble !== null) return `${wx.trouble}.${againWords(wx.retry_at, nowSeconds)}`;
@@ -304,10 +407,48 @@ export function ageWords(wx: WxMaps, layer: WxLayer, nowSeconds: number): string
 }
 
 /** Whether the card's line says something is wrong (it is then drawn in the warning colour). */
-export function ageWarns(wx: WxMaps, layer: WxLayer): boolean {
+export function ageWarns(wx: WxMaps, layer: WxField): boolean {
   const shown = wx.layers[layer];
   if (wx.offline) return true;
-  return !shown.loading && shown.tiles === null && (shown.problem !== null || wx.trouble !== null);
+  return !shown.loading && readyOf(layer, shown) === null && (shown.problem !== null || wx.trouble !== null);
+}
+
+/** Where a layer's step on show is read from: the colour maps' tiles, the wind's numbers. Null: none ready. */
+function readyOf(layer: WxField, shown: WxLayerState): string | null {
+  return layer === "wind" ? shown.field : shown.tiles;
+}
+
+/** "15:20" in the user's own time (or `timeZone`, for the tests). */
+function hourMinute(seconds: number, timeZone?: string): string {
+  return clockWords(seconds, timeZone).slice(4);
+}
+
+/**
+ * The radar's line in the card: "Radar, 15:20" (the frame's time, the user's own), "No radar now", or why not;
+ * with a frame shown and something wrong (RainViewer out of reach, or asking to slow down), the frame's time
+ * and then why: "Radar, 15:20. RainViewer asked to slow down. Trying again in 5 min.".
+ */
+export function radarWords(radar: WxRadar, nowSeconds: number, timeZone?: string): string {
+  const why = radar.trouble === null ? "" : `${radar.trouble}.${againWords(radar.retry_at, nowSeconds)}`;
+  if (radar.frame !== null) return `Radar, ${hourMinute(radar.frame, timeZone)}${why ? `. ${why}` : ""}`;
+  if (why) return why;
+  if (radar.loading || radar.fetched === null) return "Loading the radar…";
+  return "No radar now";
+}
+
+/** Whether the radar's line says something is wrong: RainViewer was not reached or asked to slow down (a frame may still show). */
+export function radarWarns(radar: WxRadar): boolean {
+  return radar.on && radar.trouble !== null;
+}
+
+/**
+ * Whether an answer of the engine is older than the one the page holds, and must be put aside: a GET
+ * /api/wx answered before a "wxmaps" message that came first over the websocket. `rev` grows with every
+ * change of the forecast or of the radar; the empty WXMAPS the page puts on the bus itself (rev 0, as a
+ * switch goes off) never holds a newer one back.
+ */
+export function olderWx(made: WxMaps, held: WxMaps | undefined): boolean {
+  return held !== undefined && (made.on || made.radar.on) && made.rev < held.rev;
 }
 
 /** Whether the picture of an earlier step may stay on the map while the step chosen is on its way:

@@ -126,7 +126,8 @@ test("a: two switches under 'Weather maps' in the right toolbar, keys H and U, b
     assert.equal(await attr(SWITCH(layer), "aria-pressed"), "false");
     assert.equal(await attr(SWITCH(layer), "data-keys"), key);
     assert.equal(await attr(SWITCH(layer), "aria-keyshortcuts"), key);
-    assert.match(await attr(SWITCH(layer), "data-tip"), /forecast map \(NOAA GFS\), under the place names/);
+    // (Rain's tip names the radar too since round W2: tests/window/windradar.test.mjs.)
+    assert.match(await attr(SWITCH(layer), "data-tip"), /forecast map \(NOAA GFS\)(, or the rain radar \(RainViewer\))?, under the place names/);
   }
   assert.equal(await drawn(), null);
   assert.ok(await page.isHidden("#wxcard"));

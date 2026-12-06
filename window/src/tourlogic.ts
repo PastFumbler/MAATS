@@ -74,7 +74,7 @@ export const STEPS: readonly TourStep[] = [
     words: [
       `Choose how the map looks here (keys 1 to ${LOOKS}).`,
       "The Maps button opens the Map library, to download more maps (key L).",
-      "Weather maps lay temperature or rain over the map (keys H and U).",
+      "Weather maps lay temperature or rain (forecast or radar) over the map, and moving wind (keys H, U and B).",
     ],
     targets: ['#toolbar-right [aria-labelledby="style-label"]', "#maps-open", "#wxmaps-label",
       '#toolbar-right [aria-labelledby="wxmaps-label"]', "#no-map"],

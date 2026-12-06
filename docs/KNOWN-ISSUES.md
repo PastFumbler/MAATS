@@ -3835,16 +3835,18 @@ made-up fields and, once, with NOAA's real forecast.
   is on (their own pale grey vanished over the cyans and greens); they get
   their grey back when it goes. The other looks keep their names as they are.
 - **The forecasts folder** is a few MB as a rule, about 76 MB at the very
-  most (every time of both maps looked at, for two runs).
+  most (every time of both maps looked at, for two runs; about 96 MB with
+  the wind, since round W2).
 - **The made-up fields of `--source fake`** are smooth stripes and bands that
   drift east; they look nothing like weather, on purpose.
 - **The right toolbar is full at 1000 x 560** with all five looks and the two
   switches; a note under the looks ("The Terrain map is not installed") then
   makes it scroll a little. (Since 4 December 2026 the Maps button stands
   there too, and the toolbar still fits: see "The Maps button" below.)
-- **Not built (round W2):** wind particles, rain radar (RainViewer). The
-  plan's "Now / +3 h / +24 h" buttons became one slider from now to +48 h in
-  3-hour steps, which holds all three.
+- **Built since (round W2, 6 December 2026):** wind and the rain radar; see
+  "Wind and rain radar" below. The "Now / +3 h / +24 h" buttons first
+  thought of became one slider from now to +48 h in 3-hour steps, which
+  holds all three.
 - **Not verified:** a whole day with a map on (runs changing over, "now"
   moving on), and NOAA answering 429 or 503 for real (only the stand-in's
   were tried). The live check made eight requests to NOAA in all (three
@@ -4476,6 +4478,62 @@ Planeteer".
 - **Not verified:** the move on a PC whose desktop is in OneDrive (the
   desktop is found as Windows names it, as Install does), and with an
   antivirus holding the new files (the same retries as every update).
+
+## Wind and rain radar (6 December 2026)
+
+Round W2 of the weather maps: Wind (moving lines) and Rain's radar view.
+Details in docs/ARCHITECTURE.md, "Weather maps", "Wind (round W2)" and
+"Radar (round W2)".
+
+- **The radar has no colour key.** Its colours are RainViewer's own
+  (scheme 2); what each colour means in mm/h was not checked against
+  RainViewer's documents this round, so the card shows no legend rather
+  than a guessed one. The forecast's legend is unchanged.
+- **Only the newest radar picture is shown,** not the last two hours as a
+  loop; the time slider is hidden while the radar is on.
+- **Rain's view (Forecast or Radar) is remembered for the session only:**
+  every switch is off at start, and Rain then opens on the forecast again.
+- **Close in, the radar is blurred:** RainViewer draws nothing finer than
+  its zoom 7 (about 1.2 km a pixel at the equator), and the map enlarges
+  those pictures.
+- **While RainViewer asks to slow down** (a 429 or 503), the map's missing
+  radar pictures stay empty until the pause is over (at least a minute,
+  doubling with each pause, at most 30 minutes); the card says so in the
+  warning colour, with the frame's time and when new pictures come, and the
+  Radar light is "stale", until the pause ends. Never seen for real: only
+  the stand-in's 429 was tried.
+- **A wind time NOAA has not published yet** draws no wind (the card says
+  so), as the colour maps draw no picture then; a time merely on its way
+  keeps the lines of the time before until it comes.
+- **The still arrows lie on the ground:** they are worked out for the view
+  and a margin around it and kept while the map stays inside it, so they
+  do not slide with the screen while the map follows a ship or plane. On a
+  very large screen (more than about 1,500 arrows' room) they stand a
+  little further apart.
+- **The wind's lines pause while the map moves,** and start again from new
+  places when it rests (so a drag does not smear them); the arrows stay in
+  place while the map moves.
+- **"Too slow" is decided once:** the first 90 frames after Wind comes on
+  are watched; a median over 34 ms (or the particles' own work over 6 ms a
+  step) gives still arrows until Wind is switched off and on again. A PC
+  that is busy for a moment just then gets arrows for that while.
+- **Frame times on this PC were noisy this round** (headless Edge, made-up
+  fleet of about 4,500 ships and planes): at rest without Wind the median
+  frame was 7 ms in one run and 21 ms in another; with Wind it was the same
+  in some runs and one screen refresh (about 7 ms) more in others. The
+  window test measures each case twice and keeps the better.
+- **The right toolbar at 1000 x 560:** the looks and the weather switches
+  are a little smaller below 640 pixels high, so that the third switch
+  fits; about 13 px to spare with all five looks. The note "The Terrain map
+  is not installed" still makes it scroll a little there, as before.
+- **Not verified:** a real wind field from NOAA (the byte range of the two
+  adjacent fields and its size were tried only with made-up files and the
+  stand-in NOAA; no live NOAA request was made this round); RainViewer's
+  pictures for real in the window (the live check read its index once, and
+  its API page once; the window was tried with `--source fake`); a whole
+  day with the radar on. RainViewer's terms of use were not read again
+  this round: its free maps are for personal and small-scale use, with the
+  credit "Weather data by RainViewer" and a link, which the card carries.
 
 ## Behaviour
 

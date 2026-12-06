@@ -294,5 +294,10 @@ class TileCache:
         self._tiles.clear()
         self.size = 0
 
+    def drop_where(self, gone) -> None:
+        """Forgets every tile whose key `gone(key)` is true."""
+        for key in [key for key in self._tiles if gone(key)]:
+            self.size -= len(self._tiles.pop(key))
+
     def __len__(self) -> int:
         return len(self._tiles)

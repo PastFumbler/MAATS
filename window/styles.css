@@ -404,6 +404,13 @@ kbd {
   /* With the Globe button the headings and the "later" line sit a little closer too. */
   #toolbar-right .section-label { padding: 0.1rem 0 0.2rem; }
   #toolbar-right .later { padding-top: 0.2rem; }
+  /* The looks and the three weather switches (since round W2, with Wind) a little lower, so that
+     the gear keeps its room with the Terrain look too ("Temperature" is too long to go beside its sign). */
+  #toolbar-right [data-style] { padding: 0.3rem 0.2rem 0.2rem; }
+  #toolbar-right [data-style] .swatch { height: 1.2rem; }
+  #toolbar-right [data-wxmap] { gap: 0; padding: 0.22rem 0.2rem 0.14rem; }
+  #toolbar-right [data-wxmap] .icon { width: 1.3rem; height: 1.3rem; }
+  #toolbar-right [data-style] .tool-label, #toolbar-right [data-wxmap] .tool-label { font-size: 0.84rem; }
   #no-map-open {
     grid-template-columns: auto auto; align-items: center; column-gap: 0.25rem;
     padding: 0.3rem 0.25rem; text-align: left;
@@ -1259,6 +1266,26 @@ kbd {
 #wxcard-run, #wxcard-age, #wxcard-credit { font-size: 0.78rem; color: var(--dim); }
 #wxcard[data-warn="true"] #wxcard-age { color: var(--late); }
 #wxcard-credit a { color: var(--focus); text-underline-offset: 0.2em; }
+/* Round W2: Rain's two views, the wind's own legend, and the radar's frame. */
+#wxcard-rainview { display: flex; width: max-content; border: 1px solid var(--line-lit); border-radius: 2px; }
+#wxcard-rainview button {
+  padding: 0.12rem 0.7rem; border: 0; background: none; color: var(--dim);
+  font: inherit; font-size: 0.8rem; cursor: pointer;
+}
+#wxcard-rainview button + button { border-left: 1px solid var(--line-lit); }
+#wxcard-rainview button[aria-checked="true"] { background: var(--accent); color: #0b0f14; font-weight: 600; }
+#wxcard-rainview button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+#wxcard-wind { display: grid; gap: 0.15rem; }
+#wxcard-wind-title { font-size: 0.78rem; color: var(--dim); }
+#wxcard-wind-legend { display: grid; grid-template-columns: 1fr auto; column-gap: 0.5rem; align-items: center; }
+#wxcard-wind-bar {
+  grid-column: 1; height: 0.6rem; border-radius: 1px;
+  background-color: #39424e; border: 1px solid rgba(255, 255, 255, 0.18);
+}
+#wxcard-wind-ticks { grid-column: 1; position: relative; height: 1rem; font-size: 0.72rem; color: var(--dim); }
+#wxcard-wind-unit { grid-column: 2; grid-row: 1 / 3; align-self: start; font-size: 0.78rem; color: var(--dim); }
+#wxcard-radar { font-size: 0.85rem; color: var(--text); }
+#wxcard-radar[data-warn="true"] { color: var(--late); }
 
 /* ---------- the panel's two tabs, and the news ---------- */
 

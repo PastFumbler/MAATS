@@ -40,8 +40,10 @@ PLANE_CLASSES = ("Other", "Airliner", "Light aircraft", "Helicopter", "Military"
 CARRY_SECONDS = {KIND_SHIP: 180, KIND_PLANE: 60}
 
 # The switches of POST /api/layers. All off at start.
-# "temperature" and "rain" are the weather maps (docs/ARCHITECTURE.md, "Weather maps").
-LAYERS = ("ships", "planes", "cameras", "weather", "news", "markets", "races", "temperature", "rain")
+# "temperature" and "rain" are the weather maps (docs/ARCHITECTURE.md, "Weather maps"); "wind" the moving
+# wind lines over them and "radar" the rain radar (round W2, the same section).
+LAYERS = ("ships", "planes", "cameras", "weather", "news", "markets", "races", "temperature", "rain", "wind",
+          "radar")
 
 # Nothing about cameras is sent while the map is zoomed out further than this.
 CAMERA_MIN_ZOOM = 9
