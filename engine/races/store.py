@@ -46,7 +46,7 @@ YOUTUBE_ENTRY = {
     "id": "youtube-races", "label": "YouTube channels of the series",
     "credit": "YouTube", "link": "https://www.youtube.com/t/terms",
     "credit_detail": ("Streams open on YouTube, on each series' own channel. "
-                      "Planitir - MAATS never asks YouTube anything."),
+                      "Planeteer - MAATS never asks YouTube anything."),
 }
 
 

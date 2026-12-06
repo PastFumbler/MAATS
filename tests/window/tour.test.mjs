@@ -27,7 +27,7 @@ const FOLDER = "tour";
 const BIG = { width: 1366, height: 768 };
 const SMALL = { width: 1000, height: 560 };
 const STEPS = ["welcome", "layers", "search", "tracking", "maps", "filters", "settings", "keys"];
-const TITLES = ["Welcome to Planitir - MAATS", "What to show", "Search", "Follow a ship or plane", "Maps", "Filters",
+const TITLES = ["Welcome to Planeteer - MAATS", "What to show", "Search", "Follow a ship or plane", "Maps", "Filters",
   "Settings", "Free keys for more"];
 const NO_MAP = "No map is installed yet, so the map is blank. Download one in the Map library: it is used at once, no restart.";
 

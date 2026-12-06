@@ -34,7 +34,7 @@ FIGURE_KEYS = {"id", "short", "name", "group", "value", "unit", "decimals", "pre
                "credit_link", "source", "source_id", "note"}
 EIA_CREDIT = "Source: U.S. Energy Information Administration (24 Nov 2026)"
 ECB_CREDIT = ("Source: European Central Bank, euro foreign exchange reference rates. "
-              "Recalculated per US dollar by Planitir - MAATS.")
+              "Recalculated per US dollar by Planeteer - MAATS.")
 
 
 def shown(reading, places=4):
@@ -493,7 +493,7 @@ def test_each_source_names_its_hosts_and_its_credit_word_for_word():
     assert "public domain" not in eia.credit_detail + eia.figure_credit + eia.brent.credit_detail
     # The ECB asks that a recalculation is stated: the short credit beside the figures says so too.
     assert (ecb.id, ecb.label, ecb.credit) == ("ecb-fx", "ECB exchange rates", "ECB (recalculated)")
-    assert "recalculated per US dollar by Planitir - MAATS" in ecb.credit_detail
+    assert "recalculated per US dollar by Planeteer - MAATS" in ecb.credit_detail
     assert ecb.hosts == ("www.ecb.europa.eu",) and ecb.standby_hosts == ("api.frankfurter.dev",)
     assert ecb.period == 4 * 3600 and ecb.figure_credit == ECB_CREDIT
     assert ecb.url == "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"

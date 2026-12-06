@@ -564,7 +564,7 @@ async def test_a_map_windows_holds_is_removed_at_the_next_start(start, home, mon
     monkeypatch.setattr(Path, "unlink", held)
     status, body = await answer(await client.delete("/api/maps/world-z12", headers=page(client)))
     assert status == 200 and body["later"] is True
-    assert body["said"] == "Removed when Planitir - MAATS next starts."
+    assert body["said"] == "Removed when Planeteer - MAATS next starts."
     assert (folder / "remove-at-start.txt").read_text(encoding="utf-8") == "world-z12.pmtiles\n"
     rows = {row["id"]: row for row in body["maps"]}
     assert rows["world-z12"]["state"] == "removing"
@@ -572,7 +572,7 @@ async def test_a_map_windows_holds_is_removed_at_the_next_start(start, home, mon
     state = await (await client.get("/api/state")).json()
     assert [pack["id"] for pack in state["packs"]] == ["world-z5"]
     assert await answer(await client.delete("/api/maps/world-z12", headers=page(client))) == \
-        (409, {"error": "Removed when Planitir - MAATS next starts."})
+        (409, {"error": "Removed when Planeteer - MAATS next starts."})
     assert (await client.post("/api/maps/download", json={"id": "world-z12"}, headers=page(client))).status == 409
     monkeypatch.setattr(Path, "unlink", real_unlink)
     # A name the catalogue does not know is never acted on.

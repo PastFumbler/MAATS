@@ -135,16 +135,17 @@ kbd {
   background: linear-gradient(90deg, var(--line-lit), var(--line) 45%, var(--line));
 }
 
-/* "Planitir - MAATS" in the toolbar's width, so that it never pushes the
-   counters: PLANITIR as the main word, and MAATS under it, small and widely
+/* "Planeteer - MAATS" in the toolbar's width, so that it never pushes the
+   counters: PLANETEER as the main word, and MAATS under it, small and widely
    spaced between two lit hairlines. In a 1000 px window the strip is full and
-   the name gives up a little of its width; PLANITIR still fits in what is left. */
+   the name gives up a little of its width; PLANETEER still fits in what is left. */
 .wordmark {
   width: var(--bar); min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 0.2rem; line-height: 1;
 }
 .wordmark-main {
-  font-size: 1rem; font-weight: 600; letter-spacing: 0.08em; text-indent: 0.08em; text-transform: uppercase;
+  /* PLANETEER is a fifth wider than the name before 0.3.0: smaller and closer set, it takes the same room. */
+  font-size: 0.85rem; font-weight: 600; letter-spacing: 0.03em; text-indent: 0.03em; text-transform: uppercase;
 }
 .wordmark-sub {
   display: flex; align-items: center; gap: 0.3rem;
@@ -612,7 +613,7 @@ kbd {
   font-size: 0.92rem;
   -webkit-user-select: text; user-select: text;
 }
-/* The title ("Planitir - MAATS credits") over one plain line, the close button beside both. */
+/* The title ("Planeteer - MAATS credits") over one plain line, the close button beside both. */
 #credits-panel header {
   flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 0.9rem; row-gap: 0.1rem;
   padding: 0.45rem 0.5rem 0.45rem 0.9rem; border-bottom: 1px solid var(--line);

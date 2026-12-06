@@ -95,7 +95,7 @@ test("made-up sources say so in one line, with no link", () => {
   for (const [name, id] of [["ships", "fake"], ["planes", "fake-planes"], ["news", "fake-press"], ["markets", "fake-markets"]]) {
     assert.deepEqual(find(groups, name!)?.rows, [{ source: id, words: TEST_DATA_WORDS, link: null, linkWords: "" }], name);
   }
-  assert.equal(TEST_DATA_WORDS, "Test data: made up by Planitir - MAATS, from nobody.");
+  assert.equal(TEST_DATA_WORDS, "Test data: made up by Planeteer - MAATS, from nobody.");
   // A made-up source that is off says nothing.
   assert.deepEqual(names(groupsOf({ markets: true }, [source("fake-markets", "markets", { state: "off" })])), ["map"]);
 });

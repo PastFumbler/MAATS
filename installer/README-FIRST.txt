@@ -1,4 +1,4 @@
-Planitir - MAATS: a live tracker of ships and planes
+Planeteer - MAATS: a live tracker of ships and planes
 ====================================================
 
 For Windows 10 or 11, 64-bit. No administrator rights needed.
@@ -19,7 +19,7 @@ To install
 
 3. You can delete the zip and this folder afterwards.
 
-Start it from the Start menu: Planitir - MAATS.
+Start it from the Start menu: Planeteer - MAATS.
 
 The first time
 --------------
@@ -39,7 +39,7 @@ only if you type YES).
 To uninstall
 ------------
 
-Windows Settings, Apps, Installed apps, Planitir - MAATS, Uninstall.
+Windows Settings, Apps, Installed apps, Planeteer - MAATS, Uninstall.
 
 If it does not start
 --------------------

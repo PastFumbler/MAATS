@@ -48,7 +48,7 @@ def test_versions_are_read_as_three_numbers():
 
 def _installed(tmp_path, info=None):
     """A stand-in program folder: release.json beside app\\."""
-    program = tmp_path / "Planitir-MAATS"
+    program = tmp_path / "Planeteer-MAATS"
     app = program / "app"
     (app / "engine").mkdir(parents=True)
     (program / "release.json").write_text(json.dumps(info or {"version": "0.2.0", "commit": "abc",
@@ -88,8 +88,8 @@ def test_a_damaged_release_file_counts_as_none(tmp_path, text):
 
 def test_the_icon_is_found_beside_run_py_when_it_is_there(tmp_path):
     assert engine.install.icon_path(tmp_path) is None
-    (tmp_path / "planitir.ico").write_bytes(b"\0\0\1\0")
-    assert engine.install.icon_path(tmp_path) == tmp_path / "planitir.ico"
+    (tmp_path / "planeteer.ico").write_bytes(b"\0\0\1\0")
+    assert engine.install.icon_path(tmp_path) == tmp_path / "planeteer.ico"
 
 
 def test_webview2_is_found_by_the_version_its_installer_wrote():
@@ -123,7 +123,7 @@ def test_webview2_on_this_pc_is_read_without_error():
 
 @pytest.fixture
 def no_console(monkeypatch):
-    """run.py as started by the installed Planitir-MAATS.exe (pythonw): no
+    """run.py as started by the installed Planeteer-MAATS.exe (pythonw): no
     console. The log set-up it does is undone afterwards."""
     root = logging.getLogger()
     handlers, level = list(root.handlers), root.level
@@ -159,7 +159,7 @@ def test_without_a_console_the_log_goes_to_a_file_with_the_keys_blanked(home, no
     for handler in logging.getLogger().handlers:
         handler.flush()
     log = (home / "logs" / "maats.log").read_text(encoding="utf-8")
-    assert f"Planitir - MAATS {engine.__version__} starting (developer copy" in log
+    assert f"Planeteer - MAATS {engine.__version__} starting (developer copy" in log
     assert "a line that should never hold" in log and FAKE not in log and HIDDEN in log
     assert no_console.boxes == []
     handler = next(h for h in logging.getLogger().handlers if isinstance(h, logging.handlers.RotatingFileHandler))
@@ -214,7 +214,7 @@ def test_an_engine_that_does_not_start_says_so_in_a_box(home, no_console, monkey
     monkeypatch.setattr(sys, "argv", ["run.py", "--source", "none"])
     assert run.main() == 1
     [(text, ask)] = no_console.boxes
-    assert text.startswith("Planitir - MAATS could not start: the part of it that works in the background")
+    assert text.startswith("Planeteer - MAATS could not start: the part of it that works in the background")
     assert "maats.log" in text and "engine" not in text.split("\n\n")[0].lower()
 
 
@@ -225,7 +225,7 @@ def test_an_error_at_start_is_told_in_a_box_too(home, no_console, monkeypatch):
     monkeypatch.setattr(run, "main", broken)
     assert run.start() == 1
     [(text, ask)] = no_console.boxes
-    assert text.startswith("Planitir - MAATS stopped because of an error it did not expect.")
+    assert text.startswith("Planeteer - MAATS stopped because of an error it did not expect.")
     assert "did not start" not in text and "engine" not in text.split("\n\n")[0].lower() and "maats.log" in text
 
 
@@ -309,7 +309,7 @@ def test_every_pmtiles_start_asks_for_no_window(monkeypatch, tmp_path):
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
 def test_a_console_program_started_by_the_map_tool_in_the_installed_app_shows_no_window(tmp_path):
     """The real chain of the installed copy: the map tool runs under a Python with
-    no console (pythonw, as Planitir-MAATS.exe is) and starts a console program.
+    no console (pythonw, as Planeteer-MAATS.exe is) and starts a console program.
     That program must not get a window of its own."""
     base = Path(getattr(sys, "_base_executable", sys.executable))
     python, pythonw = base.with_name("python.exe"), base.with_name("pythonw.exe")
@@ -340,7 +340,7 @@ def test_the_window_is_given_the_apps_icon(monkeypatch, tmp_path):
     stand_in = types.SimpleNamespace(settings={}, create_window=lambda *a, **k: None,
                                      start=lambda **options: started.update(options))
     monkeypatch.setitem(sys.modules, "webview", stand_in)
-    icon = tmp_path / "planitir.ico"
+    icon = tmp_path / "planeteer.ico"
     icon.write_bytes(b"\0\0\1\0")
     monkeypatch.setattr(engine.shell, "icon_path", lambda: icon)
     engine.shell.open_window("http://127.0.0.1:1/?token=t")
@@ -391,7 +391,7 @@ def test_the_icon_packs_every_size_of_the_logo_small_and_whole(tmp_path):
     assert ico_sizes(data) == [16, 24, 32, 48, 64, 128, 256]
     assert len(data) < 64 * 1024
     # Drawn from the logo itself.
-    logo = engine.install.APP_FOLDER / "docs" / "logo" / "planitir-maats-logo.svg"
+    logo = engine.install.APP_FOLDER / "docs" / "logo" / "planeteer-maats-logo.svg"
     assert asked[0][0] == logo.read_text(encoding="utf-8")
     assert make_icon.make_icon(draw=stand_in) == data                 # the same pictures give the same bytes
     # A missing size, or a logo that cannot be read, is said plainly.
@@ -420,6 +420,6 @@ def test_the_icon_is_the_logo_drawn_by_edge(tmp_path):
     red, green, blue, alpha = pixel(128, 46)                           # on the amber ring, #ffb84d
     assert alpha == 255 and abs(red - 255) < 8 and abs(green - 184) < 8 and abs(blue - 77) < 8
     assert len(pictures[16]) == 16 * 16 * 4
-    out = tmp_path / "planitir.ico"
+    out = tmp_path / "planeteer.ico"
     assert make_icon.main(["--out", str(out)]) == 0
     assert ico_sizes(out.read_bytes()) == [16, 24, 32, 48, 64, 128, 256] and out.stat().st_size < 64 * 1024

@@ -1,4 +1,4 @@
-"""Build the release of Planitir - MAATS: MAATS-windows-x64.zip and SHA256SUMS.txt.
+"""Build the release of Planeteer - MAATS: MAATS-windows-x64.zip and SHA256SUMS.txt.
 
     python tools/make_release.py                      build into dist-release\\ (git-ignored)
     python tools/make_release.py --out DIR            build into DIR instead
@@ -9,16 +9,21 @@
 
 What goes in (docs/ARCHITECTURE.md, "Installing"):
 
-    Planitir-MAATS\\                  the zip's top folder, and the installed folder
+    Planitir-MAATS\\                  the zip's top folder (the name from before the rename,
+                                      which 0.2.x checks for); installed as Planeteer-MAATS
       Install.cmd, install.ps1, uninstall.ps1, README-FIRST.txt     from installer\\
       release.json                    {"version", "commit", "python"}
       LICENSE, THIRD-PARTY-NOTICES.txt
       runtime\\                        python.org's embeddable Python + Lib\\site-packages
-        Planitir-MAATS.exe            a copy of pythonw.exe with the app's logo as its icon
+        Planeteer-MAATS.exe           a copy of pythonw.exe with the app's logo as its icon
+        Planitir-MAATS.exe            the same under the name from before the rename (0.2.x
+                                      checks for it; shortcuts made before it open it)
         python314._pth
       app\\                            run.py, LICENSE, engine\\, tools\\get_pack.py and
                                       get_places.py (files known to git only),
-                                      window\\dist\\ (the release page build), planitir.ico
+                                      window\\dist\\ (the release page build), planeteer.ico
+                                      and planitir.ico (the same, for shortcuts made before
+                                      the rename)
 
 Everything downloaded is pinned and checked by its SHA-256: the embeddable
 Python below, the packages in requirements-runtime.txt. Downloads are kept in
@@ -57,8 +62,14 @@ import make_icon  # noqa: E402  (beside this file)
 
 ZIP_NAME = "MAATS-windows-x64.zip"          # never renamed: the README's link and every installed copy use it
 SUMS_NAME = "SHA256SUMS.txt"
+# The zip's top folder keeps its name from before the rename to "Planeteer - MAATS"
+# (6 December 2026): the 0.2.x versions check for it, and for runtime\Planitir-MAATS.exe,
+# before they update. Once every copy runs 0.3.0 or later (which takes either name),
+# a release may name it Planeteer-MAATS and drop the FORMER_* copies.
 TOP = "Planitir-MAATS"
-EXE_NAME = "Planitir-MAATS.exe"
+EXE_NAME = "Planeteer-MAATS.exe"
+FORMER_EXE_NAME = "Planitir-MAATS.exe"
+FORMER_ICON_NAME = "planitir.ico"
 RELEASE_FILE = "release.json"
 NOTICES_FILE = "THIRD-PARTY-NOTICES.txt"
 PAGE_LICENSES = "THIRD-PARTY-LICENSES.txt"  # written by window/build.mjs --release
@@ -303,7 +314,7 @@ def notices_text(runtime: Path, site: Path, packages: list[tuple[Pin, list[PureP
     the build, because every licence text must go with the copies."""
     rule = "=" * 78
     parts = [
-        "Planitir - MAATS is under the MIT licence (LICENSE). It contains the work of",
+        "Planeteer - MAATS is under the MIT licence (LICENSE). It contains the work of",
         "others, each under its own licence, listed here with the licence texts.",
         "",
         rule,
@@ -503,6 +514,7 @@ def assemble(top: Path, *, repo: Path, files: list[str], commit: str, version: s
         shutil.copyfile(repo / path, target)
     shutil.copytree(page_dir, app / "window" / "dist")
     (app / make_icon.OUT.name).write_bytes(icon)
+    (app / FORMER_ICON_NAME).write_bytes(icon)          # shortcuts made before the rename point at it
 
     unpack_zip(python_zip, runtime)
     for needed in ("pythonw.exe", "python.exe", "LICENSE.txt"):
@@ -513,6 +525,8 @@ def assemble(top: Path, *, repo: Path, files: list[str], commit: str, version: s
     # with the app's logo in place of Python's (taskbar, Alt+Tab, shortcuts).
     shutil.copyfile(runtime / "pythonw.exe", runtime / EXE_NAME)
     set_exe_icon(runtime / EXE_NAME, icon)
+    # The same under its name from before the rename: 0.2.x checks for it, old shortcuts open it.
+    shutil.copyfile(runtime / EXE_NAME, runtime / FORMER_EXE_NAME)
     site = runtime / "Lib" / "site-packages"
     site.mkdir(parents=True, exist_ok=True)
     unpacked = []
@@ -582,7 +596,7 @@ def smoke_test(archive: Path, work: Path, seconds: float = 60) -> str:
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/?token={token}", timeout=5) as reply:
                     page = reply.read()
-                    if reply.status == 200 and b"<title>Planitir - MAATS</title>" in page:
+                    if reply.status == 200 and b"<title>Planeteer - MAATS</title>" in page:
                         return f"the engine of the zip answered 200 with the page ({len(page):,} bytes)"
             except (OSError, urllib.error.URLError):
                 time.sleep(0.5)
@@ -602,7 +616,7 @@ def build(args) -> int:
     out = args.out.resolve()
     cache = (args.cache or out / "cache").resolve()
     files, commit = app_files(repo, args.allow_dirty)
-    print(f"Planitir - MAATS {version}, commit {commit[:12]}{' (trial: uncommitted files)' if commit.endswith('-dirty') else ''}")
+    print(f"Planeteer - MAATS {version}, commit {commit[:12]}{' (trial: uncommitted files)' if commit.endswith('-dirty') else ''}")
     pins = parse_requirements((repo / "requirements-runtime.txt").read_text(encoding="utf-8"))
 
     print("Fetching the pinned downloads (SHA-256 checked)")

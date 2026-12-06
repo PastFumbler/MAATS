@@ -83,7 +83,7 @@ const STAGED_SOURCES = [
   entry("example-prices", "Example energy prices", "markets", { credit: "Example Agency", count: 5,
     credit_detail: "Source: Example Agency, oil, gas and fuel spot prices." }),
   entry("example-rates", "Example exchange rates", "markets", { credit: "Example Bank", count: 4,
-    credit_detail: "Exchange rates: Example Bank, recalculated per US dollar by Planitir - MAATS." }),
+    credit_detail: "Exchange rates: Example Bank, recalculated per US dollar by Planeteer - MAATS." }),
   entry("example-index", "Example dollar index", "markets", { credit: "Example Board", count: 0, state: "error",
     detail: "The Example Board did not answer. Trying again in 15 minutes." }),
 ];
@@ -921,8 +921,8 @@ test("j: the credits panel lists every credit for what is on, in full, by layer;
   const before = await view();
   await openCredits();
   assert.equal(await attr("#credits-panel", "role"), "dialog");
-  assert.equal(await attr("#credits-panel", "aria-label"), "Planitir - MAATS credits");
-  assert.equal(await text("#credits-panel header h2"), "Planitir - MAATS credits");
+  assert.equal(await attr("#credits-panel", "aria-label"), "Planeteer - MAATS credits");
+  assert.equal(await text("#credits-panel header h2"), "Planeteer - MAATS credits");
   assert.equal(await attr("#credits-panel", "aria-modal"), null);
   assert.equal(await attr("#credits-button", "aria-expanded"), "true");
   // Only the map and the markets are on show: two groups, in the fixed order.
@@ -935,7 +935,7 @@ test("j: the credits panel lists every credit for what is on, in full, by layer;
       link: ["protomaps.com", "https://protomaps.com/", "_blank", "noopener noreferrer"] },
   ]);
   assert.deepEqual(await groupLines("markets"), [
-    { cls: "credit-line", source: "fake-markets", inview: null, words: "Test data: made up by Planitir - MAATS, from nobody.", licence: null, link: null },
+    { cls: "credit-line", source: "fake-markets", inview: null, words: "Test data: made up by Planeteer - MAATS, from nobody.", licence: null, link: null },
   ]);
   // It stands on the ribbon, at the right end of the map, no taller than the map, at most 30rem wide.
   const panel = await rectOf("#credits-panel"), map = await rectOf("#map"), band = await rectOf("#markets");
@@ -953,7 +953,7 @@ test("j: the credits panel lists every credit for what is on, in full, by layer;
   await page.keyboard.press("s");
   await page.keyboard.press("p");
   await until(async () => String(await groupNames()) === "map,ships,planes,markets,places", "the panel did not follow the layers");
-  assert.equal((await groupLines("ships"))[0].words, "Test data: made up by Planitir - MAATS, from nobody.");
+  assert.equal((await groupLines("ships"))[0].words, "Test data: made up by Planeteer - MAATS, from nobody.");
   assert.equal(await attr("#credits-panel", "data-open"), "true", "a layer switch closed the panel");
   await page.waitForFunction(() => window.__maats.fleet.size().ships === 3000 && window.__maats.fleet.size().planes === 1500);
 
@@ -1023,7 +1023,7 @@ test("k: with real-looking sources every credit is there in full with its link; 
   ]);
   assert.deepEqual(await groupLines("markets"), [
     line("example-prices", "Source: Example Agency, oil, gas and fuel spot prices."),
-    line("example-rates", "Exchange rates: Example Bank, recalculated per US dollar by Planitir - MAATS."),
+    line("example-rates", "Exchange rates: Example Bank, recalculated per US dollar by Planeteer - MAATS."),
     line("example-index", "Example dollar index: the full wording its terms ask for."),
   ]);
   // Every link is an ordinary link out of the window, https only.
@@ -1066,7 +1066,7 @@ test("k: with real-looking sources every credit is there in full with its link; 
     ? { ...one, state: "error", count: 0, detail: "No answer. Trying again in 15 minutes." } : one)),
   { cameras: true, weather: true, news: true });
   await page.waitForSelector('#source-notes p[data-source="markets-failing"]');
-  assert.equal(await text('#source-notes p[data-source="markets-failing"]'), "MarketsNo market source answered. Planitir - MAATS keeps trying");
+  assert.equal(await text('#source-notes p[data-source="markets-failing"]'), "MarketsNo market source answered. Planeteer - MAATS keeps trying");
   assert.equal(await attr('#sources li[data-source="markets"]', "data-state"), "error");
   assert.equal(await page.locator('#source-notes p[data-source^="example-"]').count(), 0, "each markets source wrote its own line over the map");
   // staged: one of them is still on its first answer: the ribbon and the switch say it is fetching.

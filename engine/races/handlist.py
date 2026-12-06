@@ -162,7 +162,7 @@ def _event(row, circuits: dict[str, Circuit], source_id: str) -> tuple[Event | N
         own_id=row_id, series=series, name=name, lat=circuit.lat, lon=circuit.lon,
         first_day=first.isoformat(), last_day=last.isoformat(), sessions=sessions, status=status,
         place=circuit.name, country=circuit.country, located="circuit", kind=kind,
-        credit=f"Dates typed by Planitir - MAATS from {site_of(source)}, checked {date_words(checked)}",
+        credit=f"Dates typed by Planeteer - MAATS from {site_of(source)}, checked {date_words(checked)}",
         credit_link=source, read_at=None, checked=checked), ""
 
 
@@ -201,9 +201,9 @@ def _stamp(path: Path):
 class TypedCalendar(RaceSource):
     """The status entry `races-typed`. It asks nobody, ever."""
 
-    id, label = "races-typed", "Race calendar typed by Planitir - MAATS"
+    id, label = "races-typed", "Race calendar typed by Planeteer - MAATS"
     credit, link = "Series calendars", ""
-    credit_detail = ("Race dates typed by Planitir - MAATS from each series' own published calendar; "
+    credit_detail = ("Race dates typed by Planeteer - MAATS from each series' own published calendar; "
                      "each event names its page and the day it was checked.")
     period = DAY
     has_age = False

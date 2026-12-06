@@ -12,8 +12,8 @@ Read this, then `sources/finland.py` (the first real source, 60 lines).
 | `store.py` | `CameraStore`: cache on disk, rare refresh, back-off, grid index, `query` / `near` / `get` / `status`. |
 | `sources/*.py` | One file per source. Found automatically: no list to edit anywhere. |
 | `links.py` | Which links are safe to offer: the check every link-only camera and every `page` goes through. |
-| `tools/check_streams.py` | For a maintainer: re-checks the hand-picked YouTube streams. Planitir - MAATS never runs it. |
-| `INTEGRATION.md` | A record of how the camera engine was wired into the rest of Planitir - MAATS (layer, routes, settings, page policy, credits), and what was checked live then. |
+| `tools/check_streams.py` | For a maintainer: re-checks the hand-picked YouTube streams. Planeteer - MAATS never runs it. |
+| `INTEGRATION.md` | A record of how the camera engine was wired into the rest of Planeteer - MAATS (layer, routes, settings, page policy, credits), and what was checked live then. |
 
 ## Rules that are not up for discussion
 
@@ -160,7 +160,7 @@ SOURCES = [Somewhere()]
   store keeps the old list, shows your words to the user and tries again
   later. Wait at least a second between two requests to one host.
 
-- **A list shipped with Planitir - MAATS**: for the generic connector put the file in
+- **A list shipped with Planeteer - MAATS**: for the generic connector put the file in
   `engine/cameras/data/` and use `"files": ["name.json"]` instead of `"urls"`.
   Nothing is contacted. (The one shipped list today, the hand-made YouTube
   list, has its own small reader and sits beside it:
@@ -173,7 +173,7 @@ SOURCES = [Somewhere()]
 | `image` | the picture's address | the picture host(s), in `media_hosts` |
 | `hls` | the `.m3u8` playlist's address | the playlist and segment host(s), in `media_hosts` |
 | `youtube` | the bare video id (11 characters) or channel id (`UC` + 22), never an address | YouTube's own player hosts, in `media_hosts` |
-| `link` | the owner's page; opened in the user's browser, never loaded by Planitir - MAATS | none needed: `"hosts": [], "media_hosts": []` for a shipped file |
+| `link` | the owner's page; opened in the user's browser, never loaded by Planeteer - MAATS | none needed: `"hosts": [], "media_hosts": []` for a shipped file |
 
 Addresses that are private (192.168.x, 10.x, localhost), that carry a user
 name or password, or that are not http(s) are refused for every mode. A
@@ -183,7 +183,7 @@ port, a home-connection or tunnel name, a name that stands for any number
 (`nip.io`), a password in the question part, a camera maker's built-in page,
 or a page that wraps one of these. It also refuses every page of a directory
 of unsecured cameras or a search engine for open devices (`DIRECTORY_SITES`):
-Planitir - MAATS never sends anybody there. Add to those lists when a new one turns up;
+Planeteer - MAATS never sends anybody there. Add to those lists when a new one turns up;
 each has its test cases in `test_sources_ports-airports-links.py`.
 
 A live-video camera may carry a `still`: a picture of the same view on one of

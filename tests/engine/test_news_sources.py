@@ -427,7 +427,7 @@ def test_an_earthquake_is_as_severe_as_usgs_says_the_damage_is():
     far, deep, fresh, near = Usgs().read(body, NOW)
     assert [(item.severity, item.ping) for item in (far, deep, fresh, near)] == [
         (0, False), (2, True), (1, True), (1, True)]
-    assert "km from Port of Rotterdam (reckoned by Planitir - MAATS)." in near.text
+    assert "km from Port of Rotterdam (reckoned by Planeteer - MAATS)." in near.text
     assert "km from" not in far.text
 
 
@@ -765,7 +765,7 @@ async def test_portwatch_asks_twice_and_works_out_its_own_facts(service, fetcher
         "Left out: 29 Nov 2026, the newest day PortWatch lists (1 ship so far). "
         "The newest day is often still being counted."]
     assert suez.credit == ("Source: International Monetary Fund, PortWatch. "
-                           "The comparison is calculated by Planitir - MAATS.")
+                           "The comparison is calculated by Planeteer - MAATS.")
     assert suez.credit_link == "https://portwatch.imf.org/"
     assert (items["Strait of Hormuz"].severity, items["Strait of Hormuz"].ping) == (3, True)
     panama = items["Panama Canal"]

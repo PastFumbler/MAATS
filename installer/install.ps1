@@ -1,11 +1,16 @@
 <#
-Installs Planitir - MAATS for the current Windows user. No administrator needed.
+Installs Planeteer - MAATS for the current Windows user. No administrator needed.
 
 Started by Install.cmd in the folder extracted from MAATS-windows-x64.zip. It
-copies that folder to %LOCALAPPDATA%\Programs\Planitir-MAATS, adds a Start menu
+copies that folder to %LOCALAPPDATA%\Programs\Planeteer-MAATS, adds a Start menu
 entry (and, if wanted, a desktop shortcut) and an entry in Windows' Settings >
 Apps for uninstalling. The data folder (%LOCALAPPDATA%\MAATS: maps, settings,
 keys, place lists) is never part of the program and is never touched.
+
+A copy installed before the rename (0.2.x, "Planitir - MAATS" in a folder named
+Planitir-MAATS beside the target) is replaced: once the new copy is in place,
+the old folder, its Start menu entry, desktop shortcut and entry in Settings >
+Apps are removed (only those that open or name that folder), and it says so.
 
 Every place it writes can be passed in, so that tests run it against a scratch
 folder and a throwaway registry key. The -*Answer parameters stand for what
@@ -17,10 +22,10 @@ The text is plain ASCII on purpose: Windows PowerShell 5.1 reads a script
 without a byte-order mark in the PC's own code page.
 #>
 param(
-    [string]$Target = (Join-Path $env:LOCALAPPDATA 'Programs\Planitir-MAATS'),
+    [string]$Target = (Join-Path $env:LOCALAPPDATA 'Programs\Planeteer-MAATS'),
     [string]$StartMenu = (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'),
     [string]$Desktop = [Environment]::GetFolderPath('Desktop'),
-    [string]$RegistryKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Planitir-MAATS',
+    [string]$RegistryKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Planeteer-MAATS',
     [string]$DataFolder = $(if ($env:MAATS_HOME) { $env:MAATS_HOME } else { Join-Path $env:LOCALAPPDATA 'MAATS' }),
     [string[]]$WebView2Keys = @(
         'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
@@ -34,7 +39,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$AppName = 'Planitir - MAATS'
+$AppName = 'Planeteer - MAATS'
+$FormerAppName = 'Planitir - MAATS'     # the name before the rename of 6 December 2026 (0.2.x)
+$FormerFolderName = 'Planitir-MAATS'
 $Source = $PSScriptRoot
 $WebView2Page = 'https://developer.microsoft.com/microsoft-edge/webview2/consumer/'
 $ProjectPage = 'https://github.com/PastFumbler/MAATS'
@@ -106,13 +113,29 @@ function Test-OtherLink([string]$Path, [string]$Program) {
     } catch { return $true }
 }
 
+function Test-LinkInto([string]$Path, [string[]]$Folders) {
+    # True only for a shortcut that opens something inside one of $Folders.
+    if (-not (Test-Path -LiteralPath $Path)) { return $false }
+    try {
+        $points = (New-Object -ComObject WScript.Shell).CreateShortcut($Path).TargetPath
+        if (-not $points) { return $false }
+        foreach ($folder in $Folders) { if ($folder -and (Test-Within $points $folder)) { return $true } }
+    } catch { }
+    return $false
+}
+
+function Get-EntryLocation([string]$Key) {
+    try { return "$((Get-ItemProperty -LiteralPath $Key -Name InstallLocation -ErrorAction Stop).InstallLocation)" }
+    catch { return $null }
+}
+
 function New-Shortcut([string]$Path, [string]$Program) {
     $shell = New-Object -ComObject WScript.Shell
     $link = $shell.CreateShortcut($Path)
-    $link.TargetPath = Join-Path $Program 'runtime\Planitir-MAATS.exe'
+    $link.TargetPath = Join-Path $Program 'runtime\Planeteer-MAATS.exe'
     $link.Arguments = '"' + (Join-Path $Program 'app\run.py') + '"'
     $link.WorkingDirectory = $Program
-    $link.IconLocation = (Join-Path $Program 'app\planitir.ico') + ',0'
+    $link.IconLocation = (Join-Path $Program 'app\planeteer.ico') + ',0'
     $link.Description = "$AppName - a live tracker of ships and planes"
     $link.Save()
 }
@@ -131,6 +154,17 @@ if (-not (Test-Path -LiteralPath (Join-Path $Source 'runtime') -PathType Contain
 }
 $Target = Get-FullPath $Target
 $DataFolder = Get-FullPath $DataFolder
+# A copy installed before the rename, beside the target: replaced by this install.
+$Former = $null
+if ((Split-Path -Leaf $Target) -eq 'Planeteer-MAATS') {
+    $candidate = Join-Path (Split-Path -Parent $Target) $FormerFolderName
+    if ($null -ne (Read-Version $candidate) -and -not (Test-Within $DataFolder $candidate) -and
+        -not (Test-Within $candidate $DataFolder) -and -not (Test-Within $Source $candidate)) { $Former = $candidate }
+}
+$FormerRegistryKey = $null
+if ((Split-Path -Leaf $RegistryKey) -eq 'Planeteer-MAATS') {
+    $FormerRegistryKey = Join-Path (Split-Path -Parent $RegistryKey) $FormerFolderName
+}
 Say "$AppName $($NewVersion): installing for you (no administrator needed)."
 
 # 2. 64-bit Windows and Microsoft's WebView2.
@@ -163,8 +197,9 @@ if ((Test-Path -LiteralPath $Target) -and $null -eq $OldVersion) {
         Stop-Install "$Target exists but does not hold $AppName. Move or delete that folder if you do not need it, then run Install again. Nothing was changed." 1
     }
 }
+if ($null -eq $OldVersion -and $Former) { $OldVersion = Read-Version $Former }
 if ($null -ne $OldVersion) {
-    while ((Get-AppProcesses $Target).Count -gt 0) {
+    while ((Get-AppProcesses $Target).Count -gt 0 -or ($Former -and (Get-AppProcesses $Former).Count -gt 0)) {
         if ($Quiet) { Stop-Install "$AppName is open. Close it, then run Install again." 3 }
         [void](Read-Host "$AppName is open. Close it, then press Enter")
     }
@@ -218,7 +253,7 @@ $uninstall = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join
 if (-not (Test-Path -LiteralPath $RegistryKey)) { [void](New-Item -Path $RegistryKey -Force) }
 $values = [ordered]@{
     DisplayName = $AppName; DisplayVersion = "$NewVersion"; Publisher = 'PastFumbler'
-    InstallLocation = $Target; DisplayIcon = (Join-Path $Target 'app\planitir.ico')
+    InstallLocation = $Target; DisplayIcon = (Join-Path $Target 'app\planeteer.ico')
     URLInfoAbout = $ProjectPage; UninstallString = $uninstall
 }
 foreach ($name in $values.Keys) {
@@ -227,6 +262,34 @@ foreach ($name in $values.Keys) {
 [void](New-ItemProperty -LiteralPath $RegistryKey -Name EstimatedSize -Value ([int][Math]::Ceiling($bytes / 1KB)) -PropertyType DWord -Force)
 [void](New-ItemProperty -LiteralPath $RegistryKey -Name NoModify -Value 1 -PropertyType DWord -Force)
 [void](New-ItemProperty -LiteralPath $RegistryKey -Name NoRepair -Value 1 -PropertyType DWord -Force)
+
+# The copy from before the rename: its shortcuts (only those that open it, or this
+# folder), its entry in Settings > Apps (only one naming it, or this folder) and the
+# folder itself, with what an update left beside it.
+$formerLinks = @()
+foreach ($link in @((Join-Path $StartMenu "$FormerAppName.lnk"), (Join-Path $Desktop "$FormerAppName.lnk"))) {
+    if (Test-LinkInto $link @($Target, $Former)) { Remove-Item -LiteralPath $link -Force; $formerLinks += $link }
+}
+$formerEntry = $false
+if ($FormerRegistryKey -and (Test-Path -LiteralPath $FormerRegistryKey)) {
+    $location = Get-EntryLocation $FormerRegistryKey
+    if ($location -and ((Test-Within $location $Target) -or ($Former -and (Test-Within $location $Former)))) {
+        Remove-Item -LiteralPath $FormerRegistryKey -Recurse -Force
+        $formerEntry = $true
+    }
+}
+if ($Former) {
+    $left = @()
+    foreach ($folder in @($Former, "$Former.new", "$Former.ready", "$Former.old", "$Former.failed", "$Former.update")) {
+        if (-not (Test-Path -LiteralPath $folder)) { continue }
+        if ((Get-Item -LiteralPath $folder -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        try { Remove-Item -LiteralPath $folder -Recurse -Force } catch { $left += $folder }
+    }
+    Say "  The copy from before the rename ($FormerAppName, $Former) was replaced by this one."
+    if ($left.Count -gt 0) { Say "  A few of its files were still in use. You can delete $($left -join ' and ') later." }
+}
+if ($formerLinks.Count -gt 0) { Say "  Removed the old shortcuts: $($formerLinks -join ', ')." }
+if ($formerEntry) { Say "  Settings > Apps: the old entry '$FormerAppName' is replaced by '$AppName'." }
 
 if (Read-YesNo 'Put a shortcut on the desktop too? (Y/N, Enter = Y)' $DesktopAnswer $true) {
     $deskLink = Join-Path $Desktop "$AppName.lnk"
@@ -246,7 +309,7 @@ Say 'You can delete the zip and the extracted folder now.'
 
 # 7. Offer to start it.
 if (Read-YesNo "Start $AppName now? (Y/N)" $StartAnswer $true) {
-    Start-Process -FilePath (Join-Path $Target 'runtime\Planitir-MAATS.exe') `
+    Start-Process -FilePath (Join-Path $Target 'runtime\Planeteer-MAATS.exe') `
         -ArgumentList ('"' + (Join-Path $Target 'app\run.py') + '"') -WorkingDirectory $Target
 }
 exit 0

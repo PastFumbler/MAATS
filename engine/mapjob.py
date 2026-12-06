@@ -49,7 +49,7 @@ CANCELLED_LINE = "Cancelled. Nothing was kept."
 CANCELLED_KEPT_LINE = "Cancelled too late: the map was already installed, so it is kept."
 # What the fonts and symbols step leaves when it is ended halfway (the tool's own names).
 ASSET_PARTS = ("assets.zip.part", "assets.part")
-CLOSED_LINE = "FAILED: stopped when Planitir - MAATS closed."
+CLOSED_LINE = "FAILED: stopped when Planeteer - MAATS closed."
 _PROGRESS = re.compile(r"^@progress (\d+) (\d+) ?(.*)$")
 
 

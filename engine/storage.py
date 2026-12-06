@@ -1,4 +1,4 @@
-"""What Planitir - MAATS keeps on this PC, for the Data tab of the Settings
+"""What Planeteer - MAATS keeps on this PC, for the Data tab of the Settings
 panel (docs/ARCHITECTURE.md, "Settings panel", `GET /api/storage`).
 
 Sizes are counted fresh at every answer, in a thread (never on the engine's

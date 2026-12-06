@@ -1,6 +1,6 @@
 # Map packs
 
-Planitir - MAATS draws its map from files on your own disk, so the map works with no
+Planeteer - MAATS draws its map from files on your own disk, so the map works with no
 internet connection and no map server is contacted while you use the app.
 Those files are called packs. They are large, so they are not part of this
 repository: you download them once, yourself, with the Download buttons of
@@ -9,7 +9,7 @@ Settings → Data → Map library (or by hand with a small tool).
 ## What a pack is
 
 A pack is one `.pmtiles` file holding the whole world as vector map data
-(the Protomaps basemap, made from OpenStreetMap). Every map style in Planitir - MAATS
+(the Protomaps basemap, made from OpenStreetMap). Every map style in Planeteer - MAATS
 (operations, dark, light) is drawn from the same file, so changing the look
 costs no extra space.
 
@@ -63,7 +63,7 @@ refresh a pack you delete it and download it again.
 
 ## Where packs live
 
-In the Planitir - MAATS data folder, never in the repository:
+In the Planeteer - MAATS data folder, never in the repository:
 
 ```
 %LOCALAPPDATA%\MAATS\
@@ -85,12 +85,12 @@ in its place.
 ## Credits and licences
 
 - **Map data: © OpenStreetMap contributors**, under the Open Database
-  License (ODbL), <https://www.openstreetmap.org/copyright>. Planitir - MAATS shows this
+  License (ODbL), <https://www.openstreetmap.org/copyright>. Planeteer - MAATS shows this
   credit on the map.
 - **Basemap: Protomaps**, <https://github.com/protomaps/basemaps>. The daily
   world file is published as an ODbL "produced work" that needs the
   OpenStreetMap credit. It also contains Natural Earth data (public domain).
-  The Protomaps style code Planitir - MAATS uses is BSD 3-Clause licensed.
+  The Protomaps style code Planeteer - MAATS uses is BSD 3-Clause licensed.
 - **Fonts: Noto Sans** (Regular, Medium, Italic, Devanagari), under the SIL
   Open Font License 1.1. The licence text is saved next to the fonts as
   `packs\assets\fonts\OFL.txt`.
@@ -106,7 +106,7 @@ in its place.
 - **The download host has no written terms.** The data's licence is clear,
   but the server the daily file sits on (`build.protomaps.com`) states no
   limits and no guarantee, and its documentation says addresses may change.
-  So Planitir - MAATS keeps downloads polite: only when you start one, one at a time,
+  So Planeteer - MAATS keeps downloads polite: only when you start one, one at a time,
   nothing refreshed in the background. If you need many copies, download
   once and copy the file.
 - **The download may stop working** if Protomaps moves or renames its files.

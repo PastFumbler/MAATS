@@ -502,7 +502,7 @@ test("l: the credits panel names the place lists while the Ships layer is on", a
       lines: [...section.querySelectorAll("li.credit-line")].map((li) => [li.dataset.source, li.textContent]),
       last: section === section.parentElement.lastElementChild };
   });
-  assert.deepEqual(places, { heading: "Places", lines: [["fake-places", "Test data: made up by Planitir - MAATS, from nobody."]], last: true });
+  assert.deepEqual(places, { heading: "Places", lines: [["fake-places", "Test data: made up by Planeteer - MAATS, from nobody."]], last: true });
   await save("l-credits-places", page.locator("#credits-panel"));
   await page.keyboard.press("Escape");
   await page.waitForSelector("#credits-panel", { state: "hidden" });

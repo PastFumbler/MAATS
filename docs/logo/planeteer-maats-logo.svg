@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <title>Planitir - MAATS</title>
-  <!-- Planitir - MAATS logo: a globe ringed in the app's amber, a ship on the sea and a plane above it. -->
+  <title>Planeteer - MAATS</title>
+  <!-- Planeteer - MAATS logo: a globe ringed in the app's amber, a ship on the sea and a plane above it. -->
   <rect x="8" y="8" width="240" height="240" rx="56" fill="#0f1a24"/>
   <circle cx="128" cy="128" r="82" fill="#12324a"/>
   <path d="M46 128 H210" stroke="#4fb3c8" stroke-width="6" stroke-linecap="round"/>

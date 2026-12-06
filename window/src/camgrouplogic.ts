@@ -43,7 +43,7 @@ export function worldPoint(lat: number, lon: number, zoom: number): [number, num
 
 const rankOf = (marker: CameraMarker): number => MODE_RANK[marker[3]] ?? 0;
 
-/** Best first: the one Planitir - MAATS can show most of itself, then by id. */
+/** Best first: the one Planeteer - MAATS can show most of itself, then by id. */
 export function bestFirst(a: Spot, b: Spot): number {
   return rankOf(b.head) - rankOf(a.head) || (a.head[0] < b.head[0] ? -1 : a.head[0] > b.head[0] ? 1 : 0);
 }

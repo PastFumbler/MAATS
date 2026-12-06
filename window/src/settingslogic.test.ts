@@ -178,7 +178,7 @@ test("the sources of 4 December 2026: UKMTO and EASA with their notes, and the o
   assert.deepEqual(press.rows.map((row) => [row.id, row.on, row.optIn]), [
     ["press-joc", true, false], ["press-pancanal", false, true]], "the opt-in feed starts off; JOC stays on");
   assert.match(notes["press-pancanal"]!, /^Off at first: its terms allow personal use only\./);
-  assert.equal(press.note, "Planitir - MAATS shows only the headline and a link to the article. JOC, MarineLink, "
+  assert.equal(press.note, "Planeteer - MAATS shows only the headline and a link to the article. JOC, MarineLink, "
     + "Seatrade, STAT Times, OilPrice.com and the Panama Canal Authority allow personal use only. "
     + "The Panama Canal Authority starts off: switching it on is your choice.");
   // Named in news_on: on. news_off wins over news_on.
@@ -229,7 +229,7 @@ test("the Data tab: the place lists and a download, in words", () => {
     started: 1764600000, ended: null, restart: false } as const;
   assert.equal(jobWords({ ...job }, "full"), "GeoNames cities1000.zip: 10.6 MB");
   assert.equal(jobWords({ ...job, state: "done", restart: true }, "full"),
-    "Downloaded. Close Planitir - MAATS and start it again to use the new lists.");
+    "Downloaded. Close Planeteer - MAATS and start it again to use the new lists.");
   assert.match(jobWords({ ...job, state: "done", gaps: true }, "none"), /^Downloaded, with gaps: some parts did not arrive/);
   assert.equal(jobWords({ ...job, state: "failed", line: "FAILED: GeoNames did not answer." }, "full"),
     "FAILED: GeoNames did not answer.");

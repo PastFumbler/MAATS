@@ -59,7 +59,7 @@ class FakeCameras(CameraSource):
                     kind=KINDS[spot], mode=mode, url=url,
                     refresh_s=60 if mode == "image" else None,
                     direction=("North", "East", "South", "West")[spot % 4] if mode == "image" else None,
-                    extra="YouTube channel: Planitir - MAATS test channel" if mode == "youtube" else None,
+                    extra="YouTube channel: Planeteer - MAATS test channel" if mode == "youtube" else None,
                     page=f"https://{PAGE_HOST}/about/{their_id}" if spot % 2 == 0 else None,
                     still=f"https://{PICTURE_HOST}/{their_id}-still.jpg" if mode == "hls" else None))
         return [camera for camera in cameras if camera is not None]

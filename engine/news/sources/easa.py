@@ -31,7 +31,7 @@ is: advice to airlines, not for flight planning.
 
 A bulletin is `security` and `air`, never `closure` (it is advice, not a
 closure), severity 1: a circle where EASA gives a point, never a banner. A
-country alone is never a place in Planitir - MAATS: a bulletin without a
+country alone is never a place in Planeteer - MAATS: a bulletin without a
 point is in the list only. It stays while EASA lists it as active and its
 valid-until day is not over.
 """

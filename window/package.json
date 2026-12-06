@@ -2,7 +2,7 @@
   "name": "maats-window",
   "version": "0.0.0",
   "private": true,
-  "description": "The page shown in the Planitir - MAATS window: map, fleet and interface.",
+  "description": "The page shown in the Planeteer - MAATS window: map, fleet and interface.",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",

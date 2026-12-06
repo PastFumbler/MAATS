@@ -138,7 +138,7 @@ class Usgs(NewsSource):
                for value in (lat, lon)) and abs(lat) <= 90 and abs(lon) <= 180:
             near = nearest_place(lat, lon, NEAR_KM)
         if near is not None:
-            lines.append(f"About {round(near[1])} km from {near[0].name} (reckoned by Planitir - MAATS).")
+            lines.append(f"About {round(near[1])} km from {near[0].name} (reckoned by Planeteer - MAATS).")
         if tsunami:
             lines.append("USGS's tsunami mark is set: it is set for every large earthquake in an ocean "
                          "region and does not say that there is a tsunami. The tsunami warning centres do.")

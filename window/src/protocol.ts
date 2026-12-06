@@ -291,7 +291,7 @@ export interface UpdateState {
   current: string;
   /** An installed copy (unpacked from the release zip); false: set up from the source. */
   installed: boolean;
-  /** Where the installed program is ("%LOCALAPPDATA%\Programs\Planitir-MAATS"); null in a developer copy. */
+  /** Where the installed program is ("%LOCALAPPDATA%\Programs\Planeteer-MAATS"); null in a developer copy. */
   folder: string | null;
   /** The setting check_updates. */
   on: boolean;

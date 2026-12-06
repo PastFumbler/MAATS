@@ -1,6 +1,6 @@
-"""Make the app's icon, planitir.ico, from the logo (docs/logo/planitir-maats-logo.svg).
+"""Make the app's icon, planeteer.ico, from the logo (docs/logo/planeteer-maats-logo.svg).
 
-    python tools/make_icon.py                  writes planitir.ico next to run.py
+    python tools/make_icon.py                  writes planeteer.ico next to run.py
     python tools/make_icon.py --out some.ico   writes it elsewhere
 
 The logo is drawn at 16, 24, 32, 48, 64, 128 and 256 pixels by Microsoft Edge
@@ -15,7 +15,7 @@ Needs Node, window\\node_modules (npm ci in window\\) and Microsoft Edge;
 nothing is downloaded and nothing leaves this PC (the page has no address to
 go to, and Edge is told it can look up no host). The .ico is built, never
 stored in the repository (git-ignored, like the release zip). To use another
-picture, replace planitir.ico with any .ico file.
+picture, replace planeteer.ico with any .ico file.
 """
 
 import argparse
@@ -30,8 +30,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SIZES = (16, 24, 32, 48, 64, 128, 256)
-OUT = REPO / "planitir.ico"
-LOGO = REPO / "docs" / "logo" / "planitir-maats-logo.svg"
+OUT = REPO / "planeteer.ico"
+LOGO = REPO / "docs" / "logo" / "planeteer-maats-logo.svg"
 WINDOW = REPO / "window"
 MOST_BYTES = 64 * 1024
 RENDER_SECONDS = 120
@@ -175,7 +175,7 @@ def make_icon(logo: Path = LOGO, draw=render) -> bytes:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Make planitir.ico, the app's icon, from the logo.")
+    parser = argparse.ArgumentParser(description="Make planeteer.ico, the app's icon, from the logo.")
     parser.add_argument("--out", type=Path, default=OUT, help=f"where to write it (default: {OUT.name} next to run.py)")
     parser.add_argument("--logo", type=Path, default=LOGO, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)

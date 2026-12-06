@@ -551,7 +551,7 @@ def parse_xml(payload: bytes) -> dict:
     nodes = 0
 
     def refuse(*_args):
-        raise SourceError("the XML declares a DOCTYPE or entities, which Planitir - MAATS refuses to read")
+        raise SourceError("the XML declares a DOCTYPE or entities, which Planeteer - MAATS refuses to read")
 
     def start(tag: str, attributes: dict):
         nonlocal nodes

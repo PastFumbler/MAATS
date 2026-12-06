@@ -7,14 +7,14 @@ when it is dealt with.
 ## To decide or do before the first push
 
 - **The courtesy notes are not sent.** adsb.fi and Open Waters both say
-  "personal use". Each person running Planitir - MAATS on their own PC fits that
+  "personal use". Each person running Planeteer - MAATS on their own PC fits that
   wording, but neither service has confirmed it for a published app. PLAN
   section 8 calls for a short note to each before the code goes public.
-- **Open Waters will refuse Planitir - MAATS from 2027 unless it names a web address.**
+- **Open Waters will refuse Planeteer - MAATS from 2027 unless it names a web address.**
   Its rules (openwaters.io/api/user-agent/, read 1 December 2026) ask every
   app for a User-Agent with the app's name, version and "a URL or email
   address where its author can be reached", and say requests without one get
-  a 403 "in 2027". Planitir - MAATS sends `MAATS/<version> (desktop tracker)`, which their page
+  a 403 "in 2027". Planeteer - MAATS sends `MAATS/<version> (desktop tracker)`, which their page
   lists as not valid; it is still answered today. The project rule is "no
   contact details", so this is the owner's decision. What is prepared: put
   the public address of the repository (not a personal one) into
@@ -22,9 +22,9 @@ when it is dealt with.
   `MAATS/<version> (<address>)` (so are the photo services that ask for the same:
   see "Photos" below). Until then the world-wide ship feed is on borrowed
   time; when it is refused the strip says "Open Waters refused this app" and
-  Planitir - MAATS asks again only every 5 to 30 minutes. Digitraffic keeps working.
+  Planeteer - MAATS asks again only every 5 to 30 minutes. Digitraffic keeps working.
 - **Windy's terms for a published app are not settled.** The Windy source
-  works only with the user's own free key, and Planitir - MAATS follows what Windy's
+  works only with the user's own free key, and Planeteer - MAATS follows what Windy's
   Webcams API pages ask (the courtesy line, a link back with every picture,
   small pictures never stretched, addresses not kept). But the full legal
   terms of the API were not found (the "complete terms" link led to the
@@ -44,7 +44,7 @@ when it is dealt with.
   The chart of each figure's past (five years of EIA's daily prices, with
   EIA's credit and date) is the same kind of use and falls under the same
   open question; nothing has been decided about it.
-- **The name "Planitir" is one letter away from Palantir**, a large
+- **The name "Planeteer" is one letter away from Palantir**, a large
   company in the business of tracking and surveillance software, whose
   name is a registered trademark. The README says the project has no
   connection to any company; that lowers the risk of a complaint but does
@@ -77,8 +77,8 @@ when it is dealt with.
   350 red dots, mostly over the USA). Started fully zoomed out and never
   zoomed in, the area is the middle of the map, which is then on the equator:
   the military list is all there is until you zoom in somewhere once.
-- **adsb.fi counts requests per internet address.** Two copies of Planitir - MAATS, or
-  Planitir - MAATS and another adsb.fi tool, on one connection share one request a
+- **adsb.fi counts requests per internet address.** Two copies of Planeteer - MAATS, or
+  Planeteer - MAATS and another adsb.fi tool, on one connection share one request a
   second. The feed is then told to wait (429) now and then, pauses 30 s and
   carries on; planes stand still meanwhile and are dropped after 60 s.
 - **Military and emergency planes ride on the Planes layer.** There is no
@@ -89,7 +89,7 @@ when it is dealt with.
   than about 95 square degrees (the English Channel) brings every ship.
 - **Coverage follows the volunteers.** Dense in Europe and North America,
   thin in much of Asia and Africa, empty mid-ocean.
-- **Trails**: a plane's starts when Planitir - MAATS first sees it. A ship's reaches back
+- **Trails**: a plane's starts when Planeteer - MAATS first sees it. A ship's reaches back
   24 hours only when Open Waters knows the ship and its details were opened.
 - **Routes of planes** come by callsign from adsbdb.com and can be out of
   date; nothing checks that the plane is anywhere near that route.
@@ -101,7 +101,7 @@ when it is dealt with.
 - **When a position's time is not known exactly.** Open Waters gives, for a
   ship in an area answer, the time of its last message of any kind. For a
   ship first seen that way whose last message was its name and size, the
-  position may be up to six minutes older than Planitir - MAATS believes, and the ship
+  position may be up to six minutes older than Planeteer - MAATS believes, and the ship
   is drawn a little ahead of where it is until its next position arrives.
   (Once a position is held, the same spot with a later time no longer moves
   the ship.) For a plane, the first answers of a session can be stamped up to
@@ -123,11 +123,11 @@ when it is dealt with.
   Country shows Bizkaia's 60 cameras of about 390. See
   `engine/cameras/INTEGRATION.md`, section 9.
 - **A crowded view shows 500 markers at most** and says "Too many here"; with
-  the margin Planitir - MAATS asks for round the view, London at zoom 11 already says so.
+  the margin Planeteer - MAATS asks for round the view, London at zoom 11 already says so.
 - **A camera that has gone stays on the map** until its source's list is
   fetched again (a day, for most), and its panel then says "Picture did not
   load".
-- **Link-only cameras lead to pages Planitir - MAATS has never looked at.** The panel
+- **Link-only cameras lead to pages Planeteer - MAATS has never looked at.** The panel
   says so, names the site, and says "(not a secure page)" for the 1,393 that
   are plain http. OpenStreetMap's 9,901 links are whatever mappers entered.
   `engine/cameras/links.py` refuses the kinds of address listed in
@@ -141,7 +141,7 @@ when it is dealt with.
   lists them as buttons. Finland's cameras carry no direction and the same
   name for every view, so its buttons read "View 1", "View 2": which way
   each looks is only seen in its picture. Two spots a few pixels apart are
-  still two markers; the one Planitir - MAATS can show itself is on top.
+  still two markers; the one Planeteer - MAATS can show itself is on top.
 - **Cameras are drawn under ships and planes.** In a busy port most markers
   are covered; only the camera on show is drawn again on top. "Cameras
   nearby" in a ship's panel is the way to the others.
@@ -151,7 +151,7 @@ when it is dealt with.
 - **Windy** (own key only): pictures are 400 by 224 at most; a one-degree
   square brings its 150 most viewed cameras at most; a Windy fetch slower
   than 3 s shows its cameras a moment later. A hop across six cities in half
-  a minute cost 40 requests to Windy, under Planitir - MAATS's own ceiling of 60 a
+  a minute cost 40 requests to Windy, under Planeteer - MAATS's own ceiling of 60 a
   minute (Windy allows 300); past the ceiling the source pauses and says so.
 - **"Camera list fetched" is a date in UTC**, so late in the evening west of
   Greenwich, or after midnight east of it, it can differ from the local date.
@@ -201,7 +201,7 @@ when it is dealt with.
   per source, 25 for the Basque list); the real-window runs all had the
   lists on disk.
 - **Open-Meteo's counting.** Whether a nine-point request counts as one call
-  or nine is not stated; Planitir - MAATS counts points and stops at 9,000 a day. No
+  or nine is not stated; Planeteer - MAATS counts points and stops at 9,000 a day. No
   real failure or 429 from Open-Meteo was seen.
 - **A Windy camera that doubles an official one** (the 30 m rule) was tested
   with invented cameras only.
@@ -216,11 +216,11 @@ when it is dealt with.
   against stand-ins.
 - **A real refusal.** adsb.fi answered one real 429 during the reviews
   (several checks were using it from this address at once). It sent no
-  Retry-After; Planitir - MAATS stayed silent for 30 s and then carried on, with no
+  Retry-After; Planeteer - MAATS stayed silent for 30 s and then carried on, with no
   error shown for the single stumble. Open Waters and Digitraffic never
   refused anything, so their back-off, and the handling of the 403 Open
   Waters has announced for 2027, are proven only against stand-ins. The
-  wording of that 403 is a guess: Planitir - MAATS takes a 403 that mentions
+  wording of that 403 is a guess: Planeteer - MAATS takes a 403 that mentions
   "User-Agent" (or any 403 on a map tile) for it.
 - **The Open Waters token.** No token was made (no sign-ups), so the Bearer
   header and the higher limits are untested against the real service.
@@ -250,16 +250,16 @@ Decided (change them if you disagree; each is one line of code):
   Planespotters, Wikimedia Commons and Wikidata are told
   `MAATS/<version> (<the project's address>)` with every photo look-up.
   Planespotters answers nobody without such an address; Wikimedia's rules ask
-  for one. Every copy of Planitir - MAATS sends the same name, so complaints about any
+  for one. Every copy of Planeteer - MAATS sends the same name, so complaints about any
   copy arrive at that address, and one badly behaved copy could get all of
   them refused. No email address and nothing about the user is sent.
   **For the owner to decide:** a reviewer pointed out that this profile page
   gives a stranger no way to write to anybody (no email, no website, no
-  project called Planitir - MAATS where an issue could be opened). Planespotters asks
+  project called Planeteer - MAATS where an issue could be opened). Planespotters asks
   for "a contact URL or email so we can reach you if needed" and Wikimedia
   for "some way of contacting you"; both accept the address today, but a
   contact that cannot be used invites a block instead of a warning. The
-  simplest cure is a public Planitir - MAATS project page, even an empty one, where
+  simplest cure is a public Planeteer - MAATS project page, even an empty one, where
   people can open an issue, and `PROJECT_URL` in `engine/__init__.py`
   pointing at it. Nothing was changed here: it is the owner's name and the
   owner's choice, and no email address should go in without him.
@@ -354,8 +354,8 @@ Not verified:
 - **A real refusal or "slow down" from a photo service was never seen.**
   The pauses (1 to 30 minutes, or as long as the service says) are tested
   against stand-ins only. What Planespotters calls "reasonable limits" is
-  not published; Planitir - MAATS keeps to 20 look-ups a minute and 1,000 a day.
-- **Wikidata's own limits were not looked up**; Planitir - MAATS keeps to 5 a minute.
+  not published; Planeteer - MAATS keeps to 20 look-ups a minute and 1,000 a day.
+- **Wikidata's own limits were not looked up**; Planeteer - MAATS keeps to 5 a minute.
 - **Planes with a made-up address** (`p:~...`, looked up by registration)
   were not tried against the real services. A military plane, a light
   aircraft, a business jet and a helicopter were (see below).
@@ -403,20 +403,20 @@ Decided (change them if you disagree; where it is one line, the line is named):
   asked for a "tldr inside the app". No publisher permits its text, an
   excerpt or a summary of it inside another app (each one's terms
   were read), so the in-app text exists only for the official alerts and
-  for the chokepoint facts Planitir - MAATS works out itself. The engine never reads
+  for the chokepoint facts Planeteer - MAATS works out itself. The engine never reads
   the body of a press feed at all. If that is too thin, the remedy is more
   official sources, or asking a publisher in writing.
 - **The Loadstar is in.** Its terms were read again on 2 December 2026: "You
   may use our RSS feeds to create links back to our website." Its ban on
   automated use speaks of AI training, scraping and data mining, and its
   "minimum claim of 1,000 pounds per infringed article" is about copying
-  articles. Planitir - MAATS shows its headline and a link. To leave it out:
+  articles. Planeteer - MAATS shows its headline and a link. To leave it out:
   `"news_off": ["press-loadstar"]` in `settings.json`.
 - **JOC and four others say "personal use".** JOC forbids "commercial or
   public use"; MarineLink, Seatrade, STAT Times and OilPrice.com say much
-  the same. Each copy of Planitir - MAATS reads the feeds on its user's own PC and
+  the same. Each copy of Planeteer - MAATS reads the feeds on its user's own PC and
   passes nothing on, which is a feed reader's use. That is a reading of
-  their terms, not a permission. It stops being true the day Planitir - MAATS is sold
+  their terms, not a permission. It stops being true the day Planeteer - MAATS is sold
   or a shared server collects the news.
 - **The FAA's terms were not read.** No terms could be found beside its
   status service; works of the US government are normally public domain.
@@ -430,12 +430,12 @@ Decided (change them if you disagree; where it is one line, the line is named):
   (its terms, and one open question about them, are under "Markets" below).
   To have no oil price at all: `"news_off": ["oil"]`.
 - **Ground delay programmes are in the list, without a circle; ground
-  stops get a circle**, at 52 large US airports whose positions Planitir - MAATS
+  stops get a circle**, at 52 large US airports whose positions Planeteer - MAATS
   holds. (At first both got a yellow circle; a reviewer found three
   routine delays at passenger airports pulsing on the map.) To drop the
   FAA altogether: `"news_off": ["faa"]`.
 - **Only 30 navigation warnings, and only some kinds.** Of 93 Atlantic
-  warnings in force, 19 spoke of something Planitir - MAATS takes (adrift, wrecked or
+  warnings in force, 19 spoke of something Planeteer - MAATS takes (adrift, wrecked or
   in distress; mines; firing, rockets and exercises; attacks;
   satellite-navigation interference); surveys, cables, icebergs and unlit
   buoys are left out. Each has severity 1 and a circle.
@@ -453,13 +453,13 @@ Limits that are not faults:
 
 - **Most press headlines get no circle**, and that is the design. In the
   live run of 2 December 2026: 233 press headlines, 25 with a place, 9
-  with a circle. A headline is placed only by a name in Planitir - MAATS's own list of
+  with a circle. A headline is placed only by a name in Planeteer - MAATS's own list of
   448 places (468 since the reviews, with the twenty "sea off ..."
   entries; then 27 of 224 had a place and 12 a circle); a country alone is
   never a place.
 - **A circle can still be wrong or beside the point.** Seen that day: an
   opinion piece about a closure got the closure's circle; a headline naming
-  two ports of one country was placed at the one Planitir - MAATS knows. The matcher
+  two ports of one country was placed at the one Planeteer - MAATS knows. The matcher
   refuses ships' and companies' names by word lists ("MSC ...",
   "...-flagged", "... Shipping"), which cannot be complete.
 - **Topics are rough.** 107 of 233 headlines (119 of 224 after the
@@ -596,7 +596,7 @@ Ten real headlines read critically (the headlines themselves are not kept):
   strait's shutdown did to another continent's economy; an analysis of an
   attack on a port and the grain trade.
 - Half right: a headline about explosions at two ports was placed at the
-  one port Planitir - MAATS's list knows (the other is 280 km away) and also tagged
+  one port Planeteer - MAATS's list knows (the other is 280 km away) and also tagged
   "accident".
 - Wrong tags, no harm on the map: a cruise line's gift to military
   charities and a frigate contract are "Conflict and security"; a product
@@ -615,7 +615,7 @@ Limits of the window, known and left:
   is still not reachable.)
 - **The FAA's items lead the list for a while after News is switched on.**
   The FAA does not say when a programme began, so an item's time is when
-  Planitir - MAATS first saw it: "now" right after switching on, and honest from then
+  Planeteer - MAATS first saw it: "now" right after switching on, and honest from then
   on (it does not start again every half hour).
 - (Put right after the reviews: an EIA article is now an "Official
   report"; a headline about a counted chokepoint stands on the count's own
@@ -662,7 +662,7 @@ line to undo):
   says "Don't do any data mining, scraping or extraction of FRED data";
   and FRED had not answered the engine's usual program, so a second one had
   been added to get through. That is too close to getting round a refusal.
-  Planitir - MAATS now reads the same official figures from the US Energy Information
+  Planeteer - MAATS now reads the same official figures from the US Energy Information
   Administration's own page (`https://www.eia.gov/dnav/pet/hist/RBRTED.htm`):
   public domain ("You may use and/or distribute any of our data"), no key,
   not forbidden by EIA's robots.txt, and it answers the usual program. FRED
@@ -671,20 +671,20 @@ line to undo):
   answered "not changed" in a few hundred bytes), and if EIA changes the
   page's layout the oil line simply goes missing until the reader is
   adjusted. The cleanest source would be EIA's own data service with the
-  owner's own free key; Planitir - MAATS signed up for nothing. To have no oil price:
+  owner's own free key; Planeteer - MAATS signed up for nothing. To have no oil price:
   `"news_off": ["oil"]`.
 - **EIA's site asks robots to stay out of `/rss`**, and the EIA's daily
   articles are read from `/rss/todayinenergy.xml`, every 6 hours. A feed is
   published to be read by feed readers, and the content is public domain,
-  so this is taken as aimed at search engines. Strictly read, Planitir - MAATS is a
+  so this is taken as aimed at search engines. Strictly read, Planeteer - MAATS is a
   program fetching a path the site lists as off limits. Off by default since 2 December 2026 (the owner\'s choice); to
   have it, take `"eia"` out of `"news_off"`. (The oil page above is under `/dnav/`,
   which the robots file does not name.)
 - **GDACS asks robots to visit only between 04:00 and 06:45 UTC**, at most
-  one page a minute. Planitir - MAATS now asks every 30 minutes (it was 15), and "only
+  one page a minute. Planeteer - MAATS now asks every 30 minutes (it was 15), and "only
   if changed" whenever GDACS gives something to ask with, but still round
   the clock: disaster alerts read once a night would be of no use. Those
-  robots lines are written for crawlers of the whole site; Planitir - MAATS asks one
+  robots lines are written for crawlers of the whole site; Planeteer - MAATS asks one
   address. Off by default since 2 December 2026 (the owner's
   choice); to have it, take `"gdacs"` out of `"news_off"`.
 - **Earthquakes and airport delays on the map.** See "What the map shows
@@ -711,7 +711,7 @@ line to undo):
   an earthquake is as severe as USGS's own damage estimate says (green: in
   the list, no circle; yellow, orange, red: a circle of that weight), and
   gets a yellow circle at least when a port, strait, canal or cargo airport
-  of Planitir - MAATS's list lies within 100 km. A ground delay programme is in the
+  of Planeteer - MAATS's list lies within 100 km. A ground delay programme is in the
   list only; a ground stop keeps its circle. A press headline about a
   strike or a closure, or one that says something happened (attack,
   hijacking, explosion, sinking, grounding, ships hit), is now orange and
@@ -875,7 +875,7 @@ Not verified:
   so the stand-by was tested only against a stand-in server here, never
   against the real Frankfurter from the finished engine. The research asked
   the real Frankfurter three times and got the expected answer.
-- **A weekly release arriving while Planitir - MAATS runs** (the figure changing on
+- **A weekly release arriving while Planeteer - MAATS runs** (the figure changing on
   the ribbon by itself) was tested with made-up pages only.
 - **The pages in a holiday week and at the turn of the year**: the readers
   are tested for both with made-up pages in the real layout; the real pages
@@ -1055,7 +1055,7 @@ found, and what was done:
   click.
 - **"= 0.00" for an unchanged figure** now reads "= unchanged"; the start
   hint on the empty map names Weather (W) and Markets (M) too.
-- **The name.** See "The new name: Planitir - MAATS" below.
+- **The name.** See "The new name: Planeteer - MAATS" below.
 
 Decided, each can be changed:
 
@@ -1116,6 +1116,9 @@ Not verified:
   card rightly came up (it now moves the mouse away first).
 
 ## The new name: Planitir - MAATS (2 December 2026)
+
+Renamed again on 6 December 2026, to "Planeteer - MAATS": see "The rename
+to Planeteer - MAATS (6 December 2026)" below. This entry is kept as it was.
 
 - **Where the new name is:** the window's title bar, the page's title, the
   name in the top-left corner (PLANITIR, with a small, widely spaced MAATS
@@ -1564,7 +1567,7 @@ Decisions, and their reasons:
   is one; "still being fetched, try again in a moment" only when there is
   none. The fetch goes on, and what it brings is kept.
 - **The dollar index without the Fed's download.** If the download fails
-  and none was ever kept, the chart shows the days Planitir - MAATS has
+  and none was ever kept, the chart shows the days Planeteer - MAATS has
   seen itself on the ribbon, and says so. Once a download is kept, a later
   failure shows that kept copy instead (marked as older), which is fuller.
 - **The ECB's history file is read only as far as its first 4 MB.** The
@@ -2214,7 +2217,7 @@ folder, made-up keys only, about 5 minutes; at 1920 by 1080 and 1366 by
   byte (map packs 31.3 MB in 1,034 files, camera lists 6.55 MB in 21 files,
   the map tool 56.2 MB). Clear emptied the camera lists. The download ran
   against a stand-in on this PC with made-up lists, 10 steps with its
-  progress bar, and ended "Downloaded. Close Planitir - MAATS and start it
+  progress bar, and ended "Downloaded. Close Planeteer - MAATS and start it
   again to use the new lists." The data folder was named, never shown as a
   path. Open folder and Project page reached the engine, which had been
   told to note them instead of opening anything.
@@ -2264,7 +2267,7 @@ not resolved" earlier openings also reported (from the made-up test data).
   wrong shape, a test too soon) is not blanked at all. Real keys are long
   random text.
 - **Just after a download the Data tab says both "Not downloaded" and
-  "Downloaded. Close Planitir - MAATS and start it again"**, when there
+  "Downloaded. Close Planeteer - MAATS and start it again"**, when there
   were no lists before: the new file is used from the next start, and the
   first line describes what is in use now. True, but it reads oddly.
 - **The download button and a run of the tool by hand:** if the tool is
@@ -2779,7 +2782,7 @@ change.
   before live video before a link, as before), and each camera joins the
   nearest group within 24 px of that one. So no two markers on the map are
   closer than 24 px, the same cameras always make the same groups, and the
-  first button of the ring is the camera Planitir - MAATS can show most of.
+  first button of the ring is the camera Planeteer - MAATS can show most of.
 - **A mast stays one button.** Several views from one mast were already one
   marker whose panel lists the views; in a group the mast is one button with
   the number of its views, and picking it opens the panel as before. A mast
@@ -3358,7 +3361,7 @@ scratch data folder, every other news source switched off):
   page's own client is NOT imitated and no way round the block is tried:
   the UKMTO light shows "the service answered HTTP 403; trying again in
   15 min" (then waiting longer each time, up to 6 hours), and everything
-  else carries on. **So UKMTO's reports do not reach Planitir - MAATS
+  else carries on. **So UKMTO's reports do not reach Planeteer - MAATS
   today.** What would change it: UKMTO letting the app through (asking
   them), or the owner switching the source off (Settings, News) to quiet
   its light. The reader itself was checked against the real answer as
@@ -3443,7 +3446,7 @@ library". What was and was not tried:
 - **Removing the map in use**: the page is told first and draws the next
   street map (or the plain background), then the file goes after 1 s. If
   Windows still holds it after 2 s more, it is removed at the next start
-  ("Removed when Planitir - MAATS next starts"); that path is tested with a
+  ("Removed when Planeteer - MAATS next starts"); that path is tested with a
   made-up lock, not a real one.
 - **A packs folder that is a link or junction** (a folder on another disk):
   downloads work, but Remove refuses ("remove it by hand"), and the
@@ -3904,7 +3907,7 @@ boxes. What was and was not tried:
   534 files, 36.3 MB unpacked), unpacked, installed with Install.cmd into a
   scratch "Programs" folder with a scratch Start menu, desktop and a
   throwaway registry key (2 seconds), started once from the installed
-  `Planitir-MAATS.exe` with its window hidden and the data folder in scratch
+  `Planeteer-MAATS.exe` with its window hidden and the data folder in scratch
   (the page was up in 1.5 s; 10 s in all for a first start, which also
   writes Python's compiled files: 39.4 MB installed afterwards), and
   uninstalled (program, shortcuts gone; data kept). The real
@@ -3946,7 +3949,7 @@ boxes. What was and was not tried:
   from inside the program folder (its own current folder held it); fixed.
   (3) Install over a folder in use ended in a red PowerShell error and a
   window that closed at once; it now says what to do in plain words. (4)
-  Install and uninstall replaced or removed any shortcut named "Planitir -
+  Install and uninstall replaced or removed any shortcut named "Planeteer -
   MAATS", also one set up by hand for a developer copy (the owner's
   desktop has one); now they touch only shortcuts that open the installed
   copy. (5) Twelve page packages and proxy_tools shipped without their
@@ -3964,7 +3967,7 @@ boxes. What was and was not tried:
   can pack differently; the dates and the "made on Windows" mark no longer
   differ.
 - **Pinning the running window to the taskbar** was not tried. The window
-  belongs to `Planitir-MAATS.exe`, which Windows should match to the Start
+  belongs to `Planeteer-MAATS.exe`, which Windows should match to the Start
   menu entry (same program); if a pin ever starts Python without the app,
   pin the Start menu entry instead.
 - **The installer copies, then swaps the folder** (copy beside, rename the
@@ -4081,7 +4084,7 @@ workflow run.
   could be drawn later if the owner wants. Making the icon now needs Node,
   `window\node_modules` and Edge (the release build has them; a PC without
   them gets a plain "No icon made" and the build stops).
-- **How the icon was checked**: every size of the zip's `planitir.ico` was
+- **How the icon was checked**: every size of the zip's `planeteer.ico` was
   loaded by Windows' own icon loader and drawn back (see-through corners,
   the dark tile, the amber ring), and through the icon handle .NET makes,
   which is what the window and the taskbar use. Not seen by eye on the real
@@ -4130,7 +4133,7 @@ Nothing is published: no tag, no release, nothing pushed, no workflow run.
   was not the new version's fault (a file in use, the app not closing in
   time) does not count: Update can be pressed again.
 - **A busy program folder** (an Explorer window open in it, an antivirus scan,
-  a second Planitir - MAATS window) is tried again for 30 s, then the update
+  a second Planeteer - MAATS window) is tried again for 30 s, then the update
   is put off and the old version started again with a note that names what
   to close. Tested with a program sitting in the folder.
 - **The program folder is missing for a moment only.** The new copy is first
@@ -4148,7 +4151,7 @@ Nothing is published: no tag, no release, nothing pushed, no workflow run.
   `result.json` at the next start, and, with no `result.json` (the swap was
   cut off before it wrote one), a `.new` or `.ready` over an hour old and an
   updater's copy in `%TEMP%` over a day old. If the PC went off in the
-  moment between the two renames, there is no `Planitir-MAATS` folder and
+  moment between the two renames, there is no `Planeteer-MAATS` folder and
   the Start menu entry does nothing: running Install from a downloaded zip
   puts the program back (and clears the leftovers). Not tried by switching
   a PC off. If the swap is cut off while it waits for the new version to
@@ -4165,11 +4168,11 @@ Nothing is published: no tag, no release, nothing pushed, no workflow run.
   with a real window that refuses to close.
 - **One update at a time, whichever window**: two windows open (the app
   started twice) and Update pressed in both, the second is told "another
-  Planitir - MAATS window is already updating. Close this one." and never
+  Planeteer - MAATS window is already updating. Close this one." and never
   touches the first one's folders. The first one's swap then finds the
   second window still running from the program folder: busy, and the note
   says to close the other window. The lock is a file in
-  `Planitir-MAATS.update` (Windows lets go of it when the app ends, even
+  `Planeteer-MAATS.update` (Windows lets go of it when the app ends, even
   after a crash).
 - **The swap's log** (`%LOCALAPPDATA%\MAATS\logs\update.log`, folder names and
   steps only) is the one thing the update writes in the data folder.
@@ -4177,7 +4180,7 @@ Nothing is published: no tag, no release, nothing pushed, no workflow run.
 - **The reasons an update stops are said in plain words** ("there is not
   enough free disk space", "the download is not the file that was published
   (it may have been damaged on the way)", "the download does not look like
-  a release of Planitir - MAATS"); the technical detail (which file, which
+  a release of Planeteer - MAATS"); the technical detail (which file, which
   error, GitHub's answer) goes to `maats.log` only. A full disk while
   downloading or unpacking is tried with a made-up full disk, not a real
   one.
@@ -4421,6 +4424,58 @@ under the map styles, or G; see docs/ARCHITECTURE.md, "Globe").
 - **Not verified:** the real window over a long session on the globe, real
   feeds on the globe (only the made-up world was used), and a real NOAA
   forecast's caps (the made-up fields were used).
+
+## The rename to Planeteer - MAATS (6 December 2026)
+
+The owner, 5 December 2026: "Rename every mention of planitir to
+Planeteer". Version 0.3.0. Details in docs/ARCHITECTURE.md, "The rename to
+Planeteer".
+
+- **Renamed:** every name a person sees (the window, PLANETEER in the
+  corner, every sentence and credit, the installer and uninstaller, the
+  Start menu entry and desktop shortcut "Planeteer - MAATS", the entry in
+  Settings > Apps, the release's title on GitHub, the logo file
+  `docs/logo/planeteer-maats-logo.svg` and its text, the documents). New
+  installs go to `%LOCALAPPDATA%\Programs\Planeteer-MAATS`.
+- **Kept, on purpose, for the copies already installed (0.2.x):** the
+  zip's top folder is still `Planitir-MAATS` (seen only when the zip is
+  extracted by hand: Install puts it in `Planeteer-MAATS`), and the zip
+  also holds `runtime\Planitir-MAATS.exe` and `app\planitir.ico`. 0.2.x
+  checks for exactly those before it updates; without them no copy
+  installed so far could update to 0.3.0. From 0.3.0 the check takes
+  either name, so a later release can drop them once every copy is on
+  0.3.0 or newer (nothing tells when that is: the app does not report
+  home; a few weeks after 0.3.0 is the reasonable guess).
+- **Moving an installed copy:** the update moves a copy in
+  `Programs\Planitir-MAATS` to `Programs\Planeteer-MAATS` with its
+  shortcuts and its entry in Settings > Apps, and puts all of it back if
+  the new version does not start. Tried end to end in a scratch folder
+  with the published 0.2.3 (see ARCHITECTURE). When something stands in
+  the way (a folder named `Planeteer-MAATS` already there, a shortcut
+  named "Planeteer - MAATS" that opens something else, shortcuts that
+  cannot be read), the copy is updated in place as before and keeps the
+  old names, which keep working; the next update tries again.
+- **The name in the corner is set a little smaller.** PLANETEER is about a
+  fifth wider than the old word at the same size and did not fit the
+  toolbar's width (the window test said "the name is cut at 1920 px"); it
+  is now 0.85rem with closer letters (0.03em), about 79 px wide, the room
+  the old word took. The window test passes at 1000, 1366 and 1920 px.
+- **A Start menu entry comes back.** The move makes a Start menu entry
+  "Planeteer - MAATS" even when the old one had been removed by hand (as
+  Install always makes one); a desktop shortcut only where there was one.
+  The owner's own copy had its Start menu entry dragged out: after its
+  update it has one again (it can be removed again by hand).
+- **Not moved:** a taskbar pin or any other shortcut made by hand to the
+  old folder stops working when the old copy is removed at the next
+  start (pin the new one again). Shortcuts that open something else are
+  never touched.
+- **Seen in the trial, not from this round:** the first run after any
+  update (started by the swap with no console) writes its log lines
+  nowhere, because the swap gives it an empty output instead of none;
+  from its next start the log file is written as usual. Not changed here.
+- **Not verified:** the move on a PC whose desktop is in OneDrive (the
+  desktop is found as Windows names it, as Install does), and with an
+  antivirus holding the new files (the same retries as every update).
 
 ## Behaviour
 

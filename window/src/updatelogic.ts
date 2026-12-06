@@ -211,7 +211,7 @@ export function notUpdatedWords(update: Pick<UpdateState, "current" | "not_updat
       return `The update to ${note.version} did not start; ${still}. Nothing of yours was changed.`;
     case "busy":
       return `The update to ${note.version} could not be put in place: something was still using the program (another `
-        + "Planitir - MAATS window, or a folder window open in it). Close it, then press Update again. "
+        + "Planeteer - MAATS window, or a folder window open in it). Close it, then press Update again. "
         + `${still[0]!.toUpperCase()}${still.slice(1)}; nothing was changed.`;
     case "closed":
       return `The update to ${note.version} was not put in place: the app did not close in time. Nothing was changed. `

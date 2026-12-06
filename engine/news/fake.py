@@ -29,7 +29,7 @@ MINUTE, HOUR, DAY = 60.0, 3600.0, 86400.0
 PRESS_HOSTS = ("news.example.com", "freight.example.org", "aircargo.example.net")
 ALERT_HOSTS = ("alerts.example.org",)
 ALERT_CREDIT = "Test alerts (made-up data)"
-CHOKEPOINT_CREDIT = "Test chokepoints (made-up data). The comparison is calculated by Planitir - MAATS."
+CHOKEPOINT_CREDIT = "Test chokepoints (made-up data). The comparison is calculated by Planeteer - MAATS."
 
 # (id ending, title, publisher, its site, age, tags, severity, position or None, also)
 PRESS = (

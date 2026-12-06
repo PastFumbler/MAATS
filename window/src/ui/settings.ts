@@ -935,7 +935,7 @@ export function initSettings(): void {
 
   function renderAbout(): void {
     const state = bus.latest("state");
-    setText(version, state?.version ? `Planitir - MAATS ${state.version}` : "Planitir - MAATS");
+    setText(version, state?.version ? `Planeteer - MAATS ${state.version}` : "Planeteer - MAATS");
   }
 
   creditsButton.addEventListener("click", () => {

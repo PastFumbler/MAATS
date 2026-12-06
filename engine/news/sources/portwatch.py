@@ -57,7 +57,7 @@ YEAR_DAYS = 364                     # "a year before", weekdays matching
 WARNING_SHARE = 0.70                # under this share of last year's: severity 2
 SEVERE_SHARE = 0.50                 # under this: severity 3
 ABOUT_THE_SAME = 0.10               # within this of last year's: "about the same"
-CREDIT = "Source: International Monetary Fund, PortWatch. The comparison is calculated by Planitir - MAATS."
+CREDIT = "Source: International Monetary Fund, PortWatch. The comparison is calculated by Planeteer - MAATS."
 
 # PortWatch's id -> (the name MAATS shows, lat, lon). Positions as PortWatch's own table gives them.
 CHOKEPOINTS = {
@@ -150,7 +150,7 @@ class PortWatch(NewsSource):
     kind = "chokepoint"
     credit, link = "IMF PortWatch", "https://portwatch.imf.org/"
     credit_detail = ("Chokepoint transit counts. Source: International Monetary Fund, PortWatch. "
-                     "The averages and comparisons are calculated by Planitir - MAATS.")
+                     "The averages and comparisons are calculated by Planeteer - MAATS.")
     hosts = ("services9.arcgis.com",)
     link_hosts = ()
     period = 24 * 3600.0

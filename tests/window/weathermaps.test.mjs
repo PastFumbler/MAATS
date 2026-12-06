@@ -28,7 +28,7 @@ import {
 const FOLDER = "weathermaps";
 const VIEWPORT = { width: 1366, height: 768 };
 const LOOKS = ["ops", "dark", "light", "neon", "terrain"];
-const TEST_WORDS = "Test data: made up by Planitir - MAATS, from nobody.";
+const TEST_WORDS = "Test data: made up by Planeteer - MAATS, from nobody.";
 
 let port, home, engine, browser, page, external, errors;
 

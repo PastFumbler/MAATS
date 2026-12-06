@@ -1,10 +1,10 @@
-"""Start Planitir - MAATS: the engine on 127.0.0.1 and the native window showing its page.
+"""Start Planeteer - MAATS: the engine on 127.0.0.1 and the native window showing its page.
 
     python run.py                          the application, with the real feeds
     python run.py --source fake            the same with a made-up fleet, no internet
     python run.py --no-window --source fake --port 8765 --token test    for tests
 
-An installed copy starts it as runtime\\Planitir-MAATS.exe app\\run.py: a renamed
+An installed copy starts it as runtime\\Planeteer-MAATS.exe app\\run.py: a renamed
 pythonw.exe, with no console. Its log lines then go to a file in the data
 folder, and what the user must know goes into a message box.
 
@@ -55,7 +55,7 @@ UNEXPECTED = f"{APP_NAME} stopped because of an error it did not expect."
 
 
 def parse_arguments() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Planitir - MAATS: a live tracker of ships and planes.")
+    parser = argparse.ArgumentParser(description="Planeteer - MAATS: a live tracker of ships and planes.")
     parser.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: any free one)")
     parser.add_argument("--token", help="access token (default: a new random one)")
     parser.add_argument("--no-window", action="store_true", help="engine only, for tests and browsers")
@@ -78,7 +78,7 @@ def parse_arguments() -> argparse.Namespace:
 
 
 def has_console() -> bool:
-    """False under pythonw.exe (and so the installed Planitir-MAATS.exe): there
+    """False under pythonw.exe (and so the installed Planeteer-MAATS.exe): there
     is no console, and sys.stderr is None."""
     return sys.stderr is not None
 
@@ -213,7 +213,7 @@ def main() -> int:
         maats.updates.tidy_soon()
 
     if args.no_window:
-        print(f"Planitir - MAATS engine running. Open {url}", flush=True)
+        print(f"Planeteer - MAATS engine running. Open {url}", flush=True)
         try:
             asyncio.run(engine_alone(maats, sock))
         except KeyboardInterrupt:

@@ -1,10 +1,15 @@
 <#
-Removes Planitir - MAATS for the current Windows user: the program folder, the
+Removes Planeteer - MAATS for the current Windows user: the program folder, the
 Start menu entry, the desktop shortcut and the entry in Settings > Apps.
 
-Windows starts it from Settings > Apps > Installed apps > Planitir - MAATS >
+Windows starts it from Settings > Apps > Installed apps > Planeteer - MAATS >
 Uninstall. The data folder (%LOCALAPPDATA%\MAATS: maps, settings, keys) is
 kept unless the user types YES when asked.
+
+Whichever name the copy was installed under, it is removed: the shortcuts named
+"Planeteer - MAATS" or "Planitir - MAATS" (the name before the rename of 6
+December 2026) that open the program folder, and the entry in Settings > Apps
+under either name that names it.
 
 Every place it touches can be passed in, so that tests run it against a
 scratch folder and a throwaway registry key. -DataAnswer stands for what the
@@ -15,7 +20,7 @@ param(
     [string]$Target = (Split-Path -Parent $PSCommandPath),
     [string]$StartMenu = (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'),
     [string]$Desktop = [Environment]::GetFolderPath('Desktop'),
-    [string]$RegistryKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Planitir-MAATS',
+    [string]$RegistryKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Planeteer-MAATS',
     [string]$DataFolder = $(if ($env:MAATS_HOME) { $env:MAATS_HOME } else { Join-Path $env:LOCALAPPDATA 'MAATS' }),
     [string]$DataAnswer,
     [switch]$Quiet,
@@ -23,7 +28,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$AppName = 'Planitir - MAATS'
+$AppName = 'Planeteer - MAATS'
+$FormerAppName = 'Planitir - MAATS'     # the name before the rename (0.2.x)
+$FormerFolderName = 'Planitir-MAATS'
 
 function Say([string]$Text) { Write-Host $Text }
 
@@ -66,6 +73,16 @@ function Test-OurLink([string]$Path, [string]$Program) {
         $points = (New-Object -ComObject WScript.Shell).CreateShortcut($Path).TargetPath
         return [bool]($points -and (Test-Within $points $Program))
     } catch { return $false }
+}
+
+function Test-OurEntry([string]$Key, [string]$Program, [bool]$Given) {
+    # True for the entry in Settings > Apps of $Program. The key this script was
+    # given (or its default) goes when it names no folder at all, as before.
+    if (-not (Test-Path -LiteralPath $Key)) { return $false }
+    try { $location = "$((Get-ItemProperty -LiteralPath $Key -Name InstallLocation -ErrorAction Stop).InstallLocation)" }
+    catch { $location = '' }
+    if (-not $location) { return $Given }
+    return ((Get-FullPath $location) -eq (Get-FullPath $Program))
 }
 
 function Format-Size([double]$Bytes) {
@@ -142,11 +159,22 @@ if ($stuck) {
     Wait-Enter 'Press Enter to close this window'
     exit 1
 }
-foreach ($link in @((Join-Path $StartMenu "$AppName.lnk"), (Join-Path $Desktop "$AppName.lnk"))) {
-    if (Test-OurLink $link $Target) { Remove-Item -LiteralPath $link -Force }
-    elseif (Test-Path -LiteralPath $link) { Say "  Left $link as it is: it opens something else." }
+foreach ($name in @($AppName, $FormerAppName)) {
+    foreach ($link in @((Join-Path $StartMenu "$name.lnk"), (Join-Path $Desktop "$name.lnk"))) {
+        if (Test-OurLink $link $Target) { Remove-Item -LiteralPath $link -Force }
+        elseif (Test-Path -LiteralPath $link) { Say "  Left $link as it is: it opens something else." }
+    }
 }
-if (Test-Path -LiteralPath $RegistryKey) { Remove-Item -LiteralPath $RegistryKey -Recurse -Force }
+# The entry under either name (a copy from before the rename has the former one).
+$keys = @($RegistryKey)
+if (@('Planeteer-MAATS', $FormerFolderName) -contains (Split-Path -Leaf $RegistryKey)) {
+    $keys = @((Join-Path (Split-Path -Parent $RegistryKey) 'Planeteer-MAATS'),
+              (Join-Path (Split-Path -Parent $RegistryKey) $FormerFolderName))
+}
+foreach ($key in $keys) {
+    if (Test-OurEntry $key $Target ($key -eq $RegistryKey)) { Remove-Item -LiteralPath $key -Recurse -Force }
+    elseif (Test-Path -LiteralPath $key) { Say "  Left the entry $(Split-Path -Leaf $key) in Settings > Apps as it is: it names another folder." }
+}
 # What an update left beside the program folder (the download, a copy that did
 # not start...), and the copy of the updater in the temporary folder that its
 # result.json names: only a maats-updater-* folder directly in that folder.
@@ -157,7 +185,13 @@ try {
         ((Get-FullPath (Split-Path -Parent $named)) -eq (Get-FullPath ([IO.Path]::GetTempPath())))) { $helper = $named }
 } catch { $helper = $null }
 $left = @()
-foreach ($folder in @($Aside, "$Target.new", "$Target.ready", "$Target.old", "$Target.failed", "$Target.update", $helper)) {
+$folders = @($Aside, "$Target.new", "$Target.ready", "$Target.old", "$Target.failed", "$Target.update", $helper)
+# A copy moved to the new name by its update: what that update left beside the former folder.
+$former = Join-Path (Split-Path -Parent $Target) $FormerFolderName
+if ((Split-Path -Leaf $Target) -eq 'Planeteer-MAATS' -and -not (Test-Path -LiteralPath $former)) {
+    $folders += @("$former.new", "$former.ready", "$former.old", "$former.failed", "$former.update")
+}
+foreach ($folder in $folders) {
     if (-not $folder -or -not (Test-Path -LiteralPath $folder)) { continue }
     # Never through a link: only the link itself would be ours.
     if ((Get-Item -LiteralPath $folder -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }

@@ -429,7 +429,7 @@ def test_a_file_in_use_is_not_replaced(tool, stand_in, home, capsys):
     opened = open_real(folder)                   # as the running app holds it
     try:
         assert tool.main(["--build-only"]) == 0
-        assert "Close Planitir - MAATS and start it again" in capsys.readouterr().out
+        assert "Close Planeteer - MAATS and start it again" in capsys.readouterr().out
         assert (folder / "places-new.sqlite").is_file()
     finally:
         opened.close()

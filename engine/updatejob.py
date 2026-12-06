@@ -57,7 +57,10 @@ log = logging.getLogger(__name__)
 
 ZIP_NAME = "MAATS-windows-x64.zip"          # never renamed (updates.ZIP_NAME)
 SUMS_NAME = "SHA256SUMS.txt"
-TOP = "Planitir-MAATS"                      # the zip's one top folder (tools/make_release.py)
+# The zip's one top folder (tools/make_release.py): either name. 0.3.0 still ships the
+# former one, which 0.2.x checks for; a later release may use the new one.
+TOPS = ("Planeteer-MAATS", "Planitir-MAATS")
+TOP = TOPS[0]
 GITHUB_HOST = "github.com"
 # Where GitHub's download link sends the browser on (the second is the older host).
 ASSET_HOSTS = ("release-assets.githubusercontent.com", "objects.githubusercontent.com")
@@ -77,7 +80,9 @@ STUCK_SECONDS = 10.0                        # the app still open this long after
 GIVE_UP_SECONDS = updater.WAIT_EXIT_SECONDS + 10.0  # by then the swap has given up waiting for the app
 STALE_NEW_SECONDS = 3600.0                  # a .new or .ready no swap is using (it was cut off)
 STALE_HELPER_SECONDS = 86400.0              # an updater's copy in %TEMP% no result.json names
-NEEDED =("runtime/pythonw.exe", "runtime/Planitir-MAATS.exe", "app/run.py", "app/engine/updater.py")
+NEEDED = ("runtime/pythonw.exe", "app/run.py", "app/engine/updater.py")
+# The app's own program, under either name (0.3.0 ships both; a later release may drop the former).
+NEEDED_ONE_OF = ("runtime/Planeteer-MAATS.exe", "runtime/Planitir-MAATS.exe")
 FAKE_STEPS = (("Checking the disk", 1), ("Downloading", 6), ("Checking the download", 1), ("Unpacking", 1),
               ("Restarting", 1))
 FAKE_GAP_SECONDS = 0.45
@@ -95,14 +100,14 @@ _DEVICE = re.compile(r"(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9�
 DETACHED = 0x00000008 | 0x00000200 | 0x08000000   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
 
 # The reasons an update stops, as the line and About say them (after "The update stopped: ").
-SAID_NOT_A_RELEASE = "the download does not look like a release of Planitir - MAATS."
+SAID_NOT_A_RELEASE = "the download does not look like a release of Planeteer - MAATS."
 SAID_NOT_PUBLISHED = ("the download is not the file that was published (it may have been damaged on the way). "
                       "Try again later.")
 SAID_DISK_FULL = "there is not enough free disk space."
-SAID_OTHER_WINDOW = ("The update stopped: another Planitir - MAATS window is already updating. Close this one. "
+SAID_OTHER_WINDOW = ("The update stopped: another Planeteer - MAATS window is already updating. Close this one. "
                      "Nothing was changed.")
-SAID_CLOSE_IT = "Planitir - MAATS did not close by itself. Close it to finish the update to {version}."
-SAID_NOT_CLOSED = ("The update to {version} was not put in place: Planitir - MAATS did not close in time. "
+SAID_CLOSE_IT = "Planeteer - MAATS did not close by itself. Close it to finish the update to {version}."
+SAID_NOT_CLOSED = ("The update to {version} was not put in place: Planeteer - MAATS did not close in time. "
                    "Nothing was changed. You can try again.")
 
 
@@ -165,16 +170,16 @@ def megabytes(count: int) -> str:
 
 # ---------------------------------------------------------------- the safe unpack
 
-def member_path(name: str) -> PurePosixPath:
-    """A path inside the zip, below its top folder; Stop if it could land
-    anywhere else or is not a plain name Windows takes as it is."""
+def member_path(name: str, tops: tuple[str, ...] = TOPS) -> PurePosixPath:
+    """A path inside the zip, below its top folder (one of `tops`); Stop if it
+    could land anywhere else or is not a plain name Windows takes as it is."""
     unsafe = Stop(SAID_NOT_A_RELEASE, f"an unsafe path {name[:80]!r}")
     if (not name or "\\" in name or name.startswith("/") or ":" in name
             or any(ord(char) < 32 for char in name)):
         raise unsafe
     # Split by hand: PurePosixPath would quietly drop "." and empty parts.
     parts = name[:-1].split("/") if name.endswith("/") else name.split("/")
-    if (parts[0] != TOP or any(part in ("", ".", "..") for part in parts)
+    if (parts[0] not in tops or any(part in ("", ".", "..") for part in parts)
             or any(part != part.rstrip(" .") for part in parts)
             or any(_DEVICE.fullmatch(part.split(".")[0].rstrip(" ")) for part in parts)):
         raise unsafe
@@ -195,8 +200,10 @@ def unpack(archive: Path, into: Path, version: str) -> int:
         if len(infos) > MOST_FILES:
             raise Stop(SAID_NOT_A_RELEASE, f"{len(infos)} files")
         seen, total, plan = set(), 0, []
+        tops = TOPS
         for info in infos:
-            inner = member_path(info.filename)
+            inner = member_path(info.filename, tops)
+            tops = (info.filename.split("/")[0],)          # one top folder: every member under the first's
             if (info.external_attr >> 16) & 0o170000 == 0o120000:
                 raise Stop(SAID_NOT_A_RELEASE, f"a link {info.filename[:80]!r}")
             key = str(inner).casefold()
@@ -234,6 +241,8 @@ def unpack(archive: Path, into: Path, version: str) -> int:
     if found != version:
         raise Stop(f"the download says it is version {found or 'unknown'}, not {version}.")
     missing = [name for name in NEEDED if not into.joinpath(*name.split("/")).is_file()]
+    if not any(into.joinpath(*name.split("/")).is_file() for name in NEEDED_ONE_OF):
+        missing.append(" or ".join(NEEDED_ONE_OF))
     if missing:
         raise Stop("the download is not a whole copy of the program.", "lacks " + ", ".join(missing))
     return files
@@ -361,7 +370,7 @@ class UpdateJobs:
             await work
         except asyncio.CancelledError:
             if job.state == "running":
-                job.finish("failed", "The update stopped when Planitir - MAATS closed. Nothing was changed.")
+                job.finish("failed", "The update stopped when Planeteer - MAATS closed. Nothing was changed.")
             raise
         except Exception:
             log.exception("the update stopped")
@@ -680,4 +689,26 @@ def tidy(program: Path, seconds: float = 10.0) -> list[str]:
             updater.aside(program, suffix).exists() for suffix in (updater.OLD_SUFFIX, updater.FAILED_SUFFIX)):
         if updater.remove_tree(work, seconds):
             gone.append(work.name)
+    gone.extend(tidy_former(program, seconds))
+    return gone
+
+
+def tidy_former(program: Path, seconds: float = 10.0) -> list[str]:
+    """A copy moved to the new name by its update (Planitir-MAATS to
+    Planeteer-MAATS): what that update left beside the former folder (the
+    download in Planitir-MAATS.update, say) goes too, once the former folder
+    itself is gone and nothing holds its update's lock."""
+    if program.name.casefold() != updater.FOLDER_NAME.casefold():
+        return []
+    former = program.with_name(updater.FORMER_FOLDER_NAME)
+    if former.exists() or updater.is_link(former) or not updater.lock_is_free(former):
+        return []
+    gone = []
+    for suffix in updater.LEFTOVER_SUFFIXES:
+        folder = updater.aside(former, suffix)
+        if folder.exists() and not updater.is_link(folder):
+            if updater.remove_tree(folder, seconds):
+                gone.append(folder.name)
+            else:
+                log.warning("could not remove the left-over %s", folder.name)
     return gone

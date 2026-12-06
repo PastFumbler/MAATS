@@ -18,7 +18,7 @@ const NOW = new Date(2026, 11, 4, 18, 0);
 
 function update(over: Partial<UpdateState> = {}): UpdateState {
   return {
-    current: "0.2.0", installed: true, folder: "%LOCALAPPDATA%\\Programs\\Planitir-MAATS", on: true,
+    current: "0.2.0", installed: true, folder: "%LOCALAPPDATA%\\Programs\\Planeteer-MAATS", on: true,
     check: "available", checked_at: at(4, 16, 40), next_at: at(5, 16, 40),
     latest: { version: "0.2.1", size: 16_200_000 }, dismissed: null,
     can_update: true, failed: null, job: null, after_update: null, not_updated: null, ...over,
@@ -108,7 +108,7 @@ test("a developer copy is told the version is on GitHub, with no way to replace 
 });
 
 test("About says where the program is and what the last check found, on this PC's clock", () => {
-  assert.equal(copyWords(update()), "Installed in %LOCALAPPDATA%\\Programs\\Planitir-MAATS");
+  assert.equal(copyWords(update()), "Installed in %LOCALAPPDATA%\\Programs\\Planeteer-MAATS");
   assert.equal(aboutResult(update(), NOW), "Version 0.2.1 is available (15.4 MB). Update downloads it and restarts "
     + "the app on it: your maps, settings and keys stay.");
   assert.equal(aboutResult(update({ check: "newest", latest: null }), NOW),
@@ -166,8 +166,8 @@ test("while the update runs, the line is its progress, with a bar and no buttons
   assert.equal(updateLine(update({ job: job({ step: "Restarting", line: "Restarting on 0.2.1…" }) }))?.tip,
     "Restarting on 0.2.1… The app closes and opens again on 0.2.1; your maps, settings and keys stay.");
   // The app did not close by itself: the engine asks the user to close it.
-  const stuck = job({ step: "Restarting", line: "Planitir - MAATS did not close by itself. Close it to finish the update to 0.2.1." });
-  assert.equal(jobWords(stuck), "Planitir - MAATS did not close by itself. Close it to finish the update to 0.2.1.");
+  const stuck = job({ step: "Restarting", line: "Planeteer - MAATS did not close by itself. Close it to finish the update to 0.2.1." });
+  assert.equal(jobWords(stuck), "Planeteer - MAATS did not close by itself. Close it to finish the update to 0.2.1.");
   assert.equal(jobBrief(stuck), "Close the app to finish");
   assert.equal(updateLine(update({ job: stuck }))?.tip, stuck.line);
   assert.equal(aboutResult(update({ job: stuck }), NOW), stuck.line);
@@ -240,7 +240,7 @@ test("after an update: the new version says so once; an update that did not happ
     "Version 0.2.1 is available (15.4 MB). Its update did not start before: download it by hand from its page and "
     + "run Install; your maps, settings and keys stay.");
   assert.equal(notUpdatedWords(update({ not_updated: { version: "0.2.1", why: "busy" } })), "The update to 0.2.1 could "
-    + "not be put in place: something was still using the program (another Planitir - MAATS window, or a folder "
+    + "not be put in place: something was still using the program (another Planeteer - MAATS window, or a folder "
     + "window open in it). Close it, then press Update again. You are still on 0.2.0; nothing was changed.");
   assert.equal(notUpdatedWords(update({ not_updated: { version: "0.2.1", why: "closed" } })), "The update to 0.2.1 was "
     + "not put in place: the app did not close in time. Nothing was changed. You can try again.");

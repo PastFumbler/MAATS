@@ -68,7 +68,7 @@ export interface PhotoShown {
   page?: string | null;
 }
 
-export const TEST_DATA_WORDS = "Test data: made up by Planitir - MAATS, from nobody.";
+export const TEST_DATA_WORDS = "Test data: made up by Planeteer - MAATS, from nobody.";
 
 const isFake = (source: SourceStatus): boolean => source.id.startsWith("fake");
 const inUse = (source: SourceStatus): boolean => source.state !== "off";

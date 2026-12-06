@@ -102,7 +102,7 @@ def parts(tmp_path):
             out.addfile(info, io.BytesIO(data))
     page = folder / "page"
     page.mkdir()
-    (page / "index.html").write_text("<title>Planitir - MAATS</title>", encoding="utf-8")
+    (page / "index.html").write_text("<title>Planeteer - MAATS</title>", encoding="utf-8")
     (page / "app.js").write_text("app", encoding="utf-8")
     (page / "THIRD-PARTY-LICENSES.txt").write_text("maplibre-gl 6.20.0 (BSD-3-Clause)", encoding="utf-8")
     packages = [(Pin("demo", "https://files.pythonhosted.org/x/demo-1.0-py3-none-any.whl", "0" * 64), wheel),
@@ -161,13 +161,16 @@ def test_the_program_folder_is_put_together_and_zipped(stand_in_repo, parts, tmp
     assert make_release.deny_problems(top) == []
 
     runtime, app = top / "runtime", top / "app"
-    assert (runtime / "Planitir-MAATS.exe").read_bytes() == b"windowless python"     # the signed program, renamed
+    assert (runtime / "Planeteer-MAATS.exe").read_bytes() == b"windowless python"     # the signed program, renamed
+    # The names from before the rename, for 0.2.x (its update checks) and its shortcuts: the same bytes.
+    assert (runtime / "Planitir-MAATS.exe").read_bytes() == b"windowless python"
     assert (runtime / "python314._pth").read_bytes() == b"python314.zip\r\n.\r\nLib\\site-packages\r\n..\\app\r\nimport site\r\n"
     site = runtime / "Lib" / "site-packages"
     assert (site / "demo" / "__init__.py").is_file() and (site / "tiny" / "__init__.py").is_file()
     assert not list(site.glob("*.data")) and not (site / "setup.py").exists()
     assert (app / "run.py").is_file() and (app / "engine" / "data" / "places.json").is_file()
-    assert (app / "window" / "dist" / "index.html").is_file() and (app / "planitir.ico").read_bytes() == b"icon bytes"
+    assert (app / "window" / "dist" / "index.html").is_file() and (app / "planeteer.ico").read_bytes() == b"icon bytes"
+    assert (app / "planitir.ico").read_bytes() == b"icon bytes"
     assert not (app / "tests").exists() and not (app / "README.md").exists() and not (app / "window" / "src").exists()
     for name in make_release.INSTALLER_FILES + ("LICENSE",):
         assert (top / name).is_file()
@@ -187,8 +190,12 @@ def test_the_program_folder_is_put_together_and_zipped(stand_in_repo, parts, tmp
     assert (archive.parent / "SHA256SUMS.txt").read_text(encoding="ascii") == line
     with zipfile.ZipFile(archive) as opened:
         names = opened.namelist()
+        # The top folder keeps its name from before the rename: 0.2.x checks for it before it updates.
+        assert make_release.TOP == "Planitir-MAATS"
         assert all(name.startswith("Planitir-MAATS/") for name in names)
         assert "Planitir-MAATS/Install.cmd" in names and "Planitir-MAATS/app/run.py" in names
+        assert {"Planitir-MAATS/runtime/Planeteer-MAATS.exe", "Planitir-MAATS/runtime/Planitir-MAATS.exe",
+                "Planitir-MAATS/app/planeteer.ico", "Planitir-MAATS/app/planitir.ico"} <= set(names)
         assert json.loads(opened.read("Planitir-MAATS/release.json"))["version"] == "1.2.3"
     # The same folder gives the same zip, byte for byte.
     again = tmp_path / "again" / make_release.ZIP_NAME
@@ -256,7 +263,7 @@ def test_the_zip_dates_are_the_commit_time_in_utc_whatever_the_time_zone():
 
 
 def test_the_deny_list_catches_what_must_never_be_shipped(tmp_path):
-    top = tmp_path / "Planitir-MAATS"
+    top = tmp_path / "Planeteer-MAATS"
     planted = ["app/keys.json", "app/settings.json", "app/window/dist/app.js.map", "NOTES.md", "app/TODO.md",
                "app/docs/private/notes.md", "app/.git/config", "app/packs/world.pmtiles", "app/tests/test_a.py",
                "app/engine/__pycache__/a.cpython-314.pyc", "app/download.part"]
@@ -360,7 +367,7 @@ def test_the_icon_images_are_read_and_a_bad_icon_is_refused():
 
 
 def test_a_stand_in_program_keeps_its_bytes(tmp_path):
-    exe = tmp_path / "Planitir-MAATS.exe"
+    exe = tmp_path / "Planeteer-MAATS.exe"
     exe.write_bytes(b"windowless python")
     make_release.set_exe_icon(exe, _tiny_ico())
     assert exe.read_bytes() == b"windowless python"
@@ -371,7 +378,7 @@ def test_the_program_gets_the_logo_in_place_of_pythons_icons(tmp_path):
     import ctypes
     from ctypes import wintypes
 
-    exe = tmp_path / "Planitir-MAATS.exe"
+    exe = tmp_path / "Planeteer-MAATS.exe"
     shutil.copyfile(Path(sys.base_prefix) / "pythonw.exe", exe)
     make_release.set_exe_icon(exe, _tiny_ico((16, 32, 48)))
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)

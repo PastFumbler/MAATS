@@ -1,15 +1,15 @@
-<img src="docs/logo/planitir-maats-logo.svg" width="96" height="96" alt="Planitir - MAATS logo: a globe with a ship and a plane">
+<img src="docs/logo/planeteer-maats-logo.svg" width="96" height="96" alt="Planeteer - MAATS logo: a globe with a ship and a plane">
 
-# Planitir - MAATS
+# Planeteer - MAATS
 
-Planitir - MAATS is a live tracker of ships and planes for the Windows
+Planeteer - MAATS is a live tracker of ships and planes for the Windows
 desktop, with the feel of a
 management game: a dark operations-room map, toolbars on both sides, dots that
 become ship outlines and plane shapes as you zoom in (a four-engine jet, a
 twin turboprop, a helicopter, a balloon: each plane its own), a card when you
 hover and a details panel when you click.
 
-**Not for navigation.** Planitir - MAATS is a hobby viewer. Positions can be late, wrong
+**Not for navigation.** Planeteer - MAATS is a hobby viewer. Positions can be late, wrong
 or missing. Never use it to steer a ship, fly a plane or make a safety decision.
 
 It is an independent hobby project with no connection to any company.
@@ -117,7 +117,7 @@ What works today:
   warnings, US airport ground stops), how many ships a day pass twelve
   chokepoints such as Suez, Hormuz and Panama, and the daily Brent oil
   price. What has a place and is a disruption gets a pinging circle on the
-  map. For a press story Planitir - MAATS shows only the headline, the publisher, the
+  map. For a press story Planeteer - MAATS shows only the headline, the publisher, the
   age and a button that opens the article in your browser; the official
   alerts and the chokepoint facts are shown in full inside the app (see
   "News").
@@ -167,7 +167,7 @@ or Node: the zip brings its own.
    want a desktop shortcut (Enter means yes), and offers to start it. You can delete the zip
    and the extracted folder afterwards.
 
-Start it from the Start menu: **Planitir - MAATS**.
+Start it from the Start menu: **Planeteer - MAATS**.
 
 **The first time** the map is empty, because maps are big and you choose
 which one to download: open **Settings** (the gear), **Data**, **Map
@@ -181,7 +181,7 @@ available · What's new · Update · Later"). Press **Update** once: the app
 downloads the new version from GitHub, checks it, closes, and opens again
 on the new version a few seconds later. Your maps, settings and keys stay.
 If the new version does not start, the app goes back to the one you had and
-says so, and nothing of yours is changed. Have only one Planitir - MAATS
+says so, and nothing of yours is changed. Have only one Planeteer - MAATS
 window open when you update; if something is in the way, the line says what
 to close. **What's new** opens that
 version's page in your browser; **Later** hides the line until an even
@@ -190,10 +190,21 @@ version. You can switch the check off, ask at once, or press Update in
 **Settings, About**. (Downloading the zip again and running Install works
 too, and keeps your maps, settings and keys.)
 
-**Uninstall** in Windows **Settings, Apps, Installed apps, Planitir -
+**Uninstall** in Windows **Settings, Apps, Installed apps, Planeteer -
 MAATS, Uninstall**. Your maps, settings and keys (in `%LOCALAPPDATA%\MAATS`)
 are kept unless you type YES when asked. Installing a newer zip the same way
 replaces the program and keeps them too.
+
+**The new name (6 December 2026).** Until version 0.2.3 the app was called
+"Planitir - MAATS". From 0.3.0 it is "Planeteer - MAATS". If you have the
+old one, press **Update** as usual: the app moves itself to the new name
+(the folder `%LOCALAPPDATA%\Programs\Planeteer-MAATS`, the Start menu entry
+and desktop shortcut **Planeteer - MAATS**, and the entry in Settings, Apps)
+and opens again; your maps, settings and keys stay where they are. If
+something is in the way it updates in place and keeps the old names, which
+still work. Running Install from the new zip replaces the old copy too, and
+says so. The folder inside the zip is still named `Planitir-MAATS` for now,
+so that older versions can recognise the update.
 
 **Windows' warnings.** The app is not signed with a paid certificate, so
 two parts of Windows may hold it up:
@@ -259,7 +270,7 @@ too, and `--no-tour` keeps it from opening by itself anywhere. A settings.json f
 upgrade it shows once.
 
 The window starts empty. Press **S** for ships and **P** for planes (or use
-the switches on the left); only then does Planitir - MAATS contact a feed, and switching
+the switches on the left); only then does Planeteer - MAATS contact a feed, and switching
 a layer off closes its connections again. Clicking a ship or plane also asks
 a photo service for one photo of it (Planespotters.net, Wikimedia Commons or
 Airport-Data.com): that service then sees your internet address and which
@@ -288,8 +299,8 @@ the side you used last (Ships or Planes). **,** (or
 1,500 planes), made-up cameras, made-up weather and made-up photos, and no internet at all;
 the strip then says "Test data".
 
-The map and everything else Planitir - MAATS stores live in `%LOCALAPPDATA%\MAATS`, never
-in this folder. `docs/PACKS.md` explains the map files. Without a map Planitir - MAATS
+The map and everything else Planeteer - MAATS stores live in `%LOCALAPPDATA%\MAATS`, never
+in this folder. `docs/PACKS.md` explains the map files. Without a map Planeteer - MAATS
 still runs, on a plain dark background.
 
 ## Maps
@@ -314,7 +325,7 @@ publisher's page, and one button:
 - **Download** starts it. A bar shows the bytes, the speed, the time left and
   the step in words (finding the newest map, measuring, downloading,
   checking, installing). One map downloads at a time. It carries on while
-  Settings is closed, and stops when Planitir - MAATS closes.
+  Settings is closed, and stops when Planeteer - MAATS closes.
 - Before it starts, the disk must have room for the map plus 4.65 GB (5 GB
   in the publisher's units) to stay free; otherwise the button says how
   much is needed and how much is free.
@@ -404,7 +415,7 @@ lists** or a map's **Download**. It has seven tabs:
   place lists** (or **Update place lists**) runs the same steps as
   `tools\get_places.py`: about 38 MB, a few minutes, with a progress bar;
   it carries on if you close the panel, and the new lists are used from the
-  next start of Planitir - MAATS.
+  next start of Planeteer - MAATS.
 - **About**: the version, where the program is installed (or that it was
   set up from the source), the licence, the credits and the project page;
   and **Updates**: the **Check for updates** switch (on at first: once a
@@ -420,7 +431,7 @@ if the engine refuses a change, its reason shows in red instead. The data
 folder is written `%LOCALAPPDATA%\MAATS`, never as a full path, because the
 full path holds your Windows user name.
 
-**Your keys.** Both are optional; Planitir - MAATS works without them.
+**Your keys.** Both are optional; Planeteer - MAATS works without them.
 
 - Paste the key into its box (**Show** lets you check what you pasted) and
   press **Save** (or Enter). The box is emptied the moment the engine
@@ -444,12 +455,12 @@ full path holds your Windows user name.
   same 30 seconds as **Test**, except right after **Test** accepted a
   token: paste that same token again and press **Test and save**, and it
   is saved at once. If Open Waters refuses a token you know is right, too
-  many connections may be open (another copy of Planitir - MAATS, for
+  many connections may be open (another copy of Planeteer - MAATS, for
   example): close it and try again in a minute.
 - **Remove** asks in the row ("Remove" or "Keep"), then deletes the key
   from this PC.
 - **Windy map forecast key (not used yet)**: listed with its state and a
-  Remove button only. Planitir - MAATS does not use it.
+  Remove button only. Planeteer - MAATS does not use it.
 - The keys are kept in `%LOCALAPPDATA%\MAATS\keys.json`, as plain text on
   this PC. Saving or removing a key changes only that one entry and keeps
   everything else in the file as it was; if the file cannot be read,
@@ -474,7 +485,7 @@ full path holds your Windows user name.
 | Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes, ports, airports, seas and country outlines, for reading ships' destinations and for the place search; nothing is asked online while the app runs |
 
 All of them are free, and all but Windy need no key and no sign-up. They are
-used politely: Planitir - MAATS stays well under each service's published limits and
+used politely: Planeteer - MAATS stays well under each service's published limits and
 backs off when a service is in trouble.
 
 The honest limits:
@@ -488,19 +499,19 @@ The honest limits:
   only military planes (the red ones), which are shown world-wide at any
   zoom. A whole-world live plane picture is not possible with a free feed.
 - **One copy per internet connection.** adsb.fi allows one request a second
-  per internet address. A second copy of Planitir - MAATS, or another adsb.fi tool, on
+  per internet address. A second copy of Planeteer - MAATS, or another adsb.fi tool, on
   the same connection shares that, and the plane feed will then pause for
   half a minute now and then.
 - **Ships depend on volunteers.** Open Waters and adsb.fi are fed by people
   running receivers at home. Europe and North America are dense; much of
   Asia, Africa and the open ocean is thin or empty, and that is the feed, not
-  a fault in Planitir - MAATS. At world zoom the ship dots are a sample (about 10,000
+  a fault in Planeteer - MAATS. At world zoom the ship dots are a sample (about 10,000
   ships); zoom in to an area the size of the English Channel to get every one.
   The "known" count in the top strip is everything loaded so far: the sample
   plus every ship of the places you looked at closely in the last ten
   minutes, so it grows as you browse and shrinks again afterwards.
 - **Positions are as old as the last report.** A plane's is usually seconds
-  old. A ship's can be minutes old, and a moored ship's hours. Planitir - MAATS moves
+  old. A ship's can be minutes old, and a moored ship's hours. Planeteer - MAATS moves
   each object along its last course for a while (3 minutes for ships, 1 for
   planes), then stops it and dims it.
 - **Ships send their own details by hand**, so destinations, arrival times
@@ -508,12 +519,12 @@ The honest limits:
 - **Routes of planes** (from, to, airline) are looked up by callsign at
   adsbdb.com and can be out of date.
 - **Trails**: a ship's trail reaches back 24 hours where Open Waters has it;
-  a plane's starts when Planitir - MAATS first sees it.
+  a plane's starts when Planeteer - MAATS first sees it.
 - **These services owe nobody anything.** They are hobby-run, with no
   guarantee. Open Waters in particular is young. If one is down, its light in
-  the bottom strip turns to "error" with a line saying when Planitir - MAATS tries again.
+  the bottom strip turns to "error" with a line saying when Planeteer - MAATS tries again.
 
-Open Waters offers a free personal token that raises its limits. Planitir - MAATS never
+Open Waters offers a free personal token that raises its limits. Planeteer - MAATS never
 needs one. If you have one, paste it in **Settings, Your keys, Open Waters
 token** and press **Test and save**: it is saved only if Open Waters
 accepts it. (By hand instead: add `"openwaters_token": "your token"` to
@@ -525,7 +536,7 @@ put it in this folder.
 
 Crews type their destination by hand, as a port code ("NLRTM", "NL RTM"), a
 name ("ROTTERDAM"), a trip ("FI HEL > EE TLL") or anything else ("FOR
-ORDERS"). Planitir - MAATS reads that text into a place and shows it in the
+ORDERS"). Planeteer - MAATS reads that text into a place and shows it in the
 ship's details, for example:
 
 - "NLRTM - Rotterdam, Netherlands": a port code it found;
@@ -572,17 +583,17 @@ is missing. Its last line says "SUCCESS" when everything arrived, and
 "SUCCESS, with gaps: run the tool again later for what is missing" when
 something did not (a part of Wikidata's list, or a file that arrived but
 could not be read; such a file is fetched again on the next run). Only one
-run at a time: a second one stops at once. If Planitir - MAATS is open
+run at a time: a second one stops at once. If Planeteer - MAATS is open
 while it builds, the new file is used from the next start.
 
 The honest limits:
 
 - **About four in ten destination texts stay unread**, on purpose: when
-  the text is not clearly one place, Planitir - MAATS shows it as typed
+  the text is not clearly one place, Planeteer - MAATS shows it as typed
   rather than guess. Small harbours that are in no list (many Dutch ones,
   Port Fourchon), anchorage codes, fishing grounds and junk such as
   "XX XXX>?? ???" are the usual ones.
-- **"probably" means a name matched.** Planitir - MAATS picks the matching
+- **"probably" means a name matched.** Planeteer - MAATS picks the matching
   port nearest the ship, and refuses when two places of that name are both
   plausible, or when a town of that name is much nearer than any port of it
   ("NEWCASTLE" off England is not sent to Australia; the price: "ROTTERDAM"
@@ -762,7 +773,7 @@ drawn by the app itself.
 
 ## Cameras
 
-Planitir - MAATS shows only cameras whose owners publish them for everyone, under terms
+Planeteer - MAATS shows only cameras whose owners publish them for everyone, under terms
 that allow it. It keeps no picture, never touches a list of unsecured
 cameras, and builds nothing for a source whose terms say no. Nothing is
 fetched until you switch **Cameras** on. The first time, the lists of all
@@ -772,7 +783,7 @@ sources arrive in under a minute; they are then kept in
 What is covered (the bottom strip's "Cameras" entry opens the full list, with
 each source's state and a switch):
 
-- **Still pictures**, shown inside Planitir - MAATS: Finland (2,276), ALERTCalifornia
+- **Still pictures**, shown inside Planeteer - MAATS: Finland (2,276), ALERTCalifornia
   (1,258), British Columbia (1,045), Hong Kong (1,013), Austin (824), London
   (804), Iowa (560), Iceland (499), Madrid (357), Toronto (336), Calgary
   (221), Alaska's volcano and airfield cameras (196), Queensland (135),
@@ -781,7 +792,7 @@ each source's state and a switch):
 - **Live streams** in YouTube's own player: 30 hand-picked ones at ports,
   canals and airports. Nothing is fetched from YouTube until you press play.
 - **Links only** (a marker and a button that opens the owner's page in your
-  browser; Planitir - MAATS has not checked those pages): OpenStreetMap's webcam links
+  browser; Planeteer - MAATS has not checked those pages): OpenStreetMap's webcam links
   (9,901), Quebec (683), Vancouver (221), Luxembourg (94), New South Wales
   harbour entrances (23).
 - **Off unless you switch it on** in the list of sources (or in Settings,
@@ -793,25 +804,25 @@ each source's state and a switch):
 The honest limits:
 
 - Markers appear from zoom 9. A crowded view shows 500 at most and says so.
-- A link-only camera opens a page Planitir - MAATS has never looked at. Planitir - MAATS refuses
+- A link-only camera opens a page Planeteer - MAATS has never looked at. Planeteer - MAATS refuses
   the links it can tell are a camera's own server or a directory of
   unsecured cameras, names the site the button leads to, and says when the
   page is not a secure one; it cannot vouch for what the page shows.
 - A picture is as fresh as its owner makes it: a new one every minute to
-  every fifteen, depending on the source. Planitir - MAATS says when it loaded the
+  every fifteen, depending on the source. Planeteer - MAATS says when it loaded the
   picture, and never asks more often than every 30 seconds.
-- **Iowa's 690 live-video cameras show a still picture**: Planitir - MAATS cannot play
+- **Iowa's 690 live-video cameras show a still picture**: Planeteer - MAATS cannot play
   that kind of video yet.
 - YouTube positions are set by hand and can be a few hundred metres off. A
   stream whose owner restarts it may stop playing until the list is updated.
-- Hong Kong's terms include an indemnity; Planitir - MAATS is a free viewer, and the
+- Hong Kong's terms include an indemnity; Planeteer - MAATS is a free viewer, and the
   credit they ask for is shown with every picture.
 - ALERTCalifornia's licence is non-commercial: fine for this free app.
 
 ### More cameras with your own Windy key (optional)
 
 [Windy Webcams](https://www.windy.com/webcams) lists tens of thousands of
-cameras world-wide. Planitir - MAATS ships no key. If you want them, make a free
+cameras world-wide. Planeteer - MAATS ships no key. If you want them, make a free
 Webcams API key at [api.windy.com](https://api.windy.com/keys) (Settings,
 Your keys, "Get a free key at api.windy.com" opens that page) and paste it
 in **Settings, Your keys, Windy webcams key**, then **Save**. **Test** asks
@@ -825,13 +836,13 @@ By hand instead, the same key goes in a file `keys.json` in the data folder:
 {"windy_webcams": "your key"}
 ```
 
-Never put a key in this folder. Planitir - MAATS then adds a "Windy Webcams" source: it
+Never put a key in this folder. Planeteer - MAATS then adds a "Windy Webcams" source: it
 asks Windy for the area in view (from zoom 9), keeps each area for six hours
 in memory, and stays at a fifth of Windy's own request limit. The key is used
 only by the engine, in a request header to api.windy.com: it never reaches
 the page, a log line or an error message. On the free tier the pictures are
 small (400 by 224), and Windy asks for its line "Webcams provided by
-Windy.com" and a link back with each picture; Planitir - MAATS shows both.
+Windy.com" and a link back with each picture; Planeteer - MAATS shows both.
 
 ## The weather readout
 
@@ -843,7 +854,7 @@ rest, and again every 15 minutes. When the view is wider than about 1,500 km
 an average would mean nothing: the readout then gives the weather at the
 middle of the map and says "at centre". It is the model's current weather,
 not a measurement at a station, and not for navigation. Open-Meteo's free
-service is for non-commercial use; Planitir - MAATS stays far inside its limits.
+service is for non-commercial use; Planeteer - MAATS stays far inside its limits.
 
 ## Weather maps
 
@@ -856,7 +867,7 @@ as Settings' units say), a **time slider** from now to 48 hours ahead in
 run 06 UTC, valid 14:00 your time") and how old the forecast is.
 
 - The forecast is NOAA's Global Forecast System (GFS), from NOAA's open
-  data on Amazon's servers: free, public domain, no key. Planitir - MAATS
+  data on Amazon's servers: free, public domain, no key. Planeteer - MAATS
   asks only while a weather map is on, and only for the one field on show
   at the time chosen: an index file and one piece of the big forecast file,
   about 0.7 to 0.9 MB. A new run is fetched at most every 6 hours; "now"
@@ -893,18 +904,18 @@ There are three kinds of item, and the difference matters:
 - **Press headlines.** From the RSS feeds of gCaptain, Splash247, The
   Maritime Executive, MarineLink, Seatrade Maritime, the Journal of Commerce,
   Container News, Marine Insight, Air Cargo News, STAT Times, OilPrice.com
-  and The Loadstar, each asked at most every 15 minutes. Planitir - MAATS shows **only
+  and The Loadstar, each asked at most every 15 minutes. Planeteer - MAATS shows **only
   the headline as published, the publisher's name, the age, and a button
   that opens the article in your own browser**. No article text, no excerpt,
   no summary, no picture. That is not laziness: not one of these publishers
   permits its text, a summary of it or its picture inside another app, and a
   machine-made summary is still made from their text
-  (each one's terms were read). Planitir - MAATS does not even
+  (each one's terms were read). Planeteer - MAATS does not even
   keep the rest of the feed in memory. When two publishers carry the same
   story in much the same words it is shown once, with "also in".
   The **Panama Canal Authority**'s own news feed is there too, but **off
   until you switch it on** in **Settings, News**: its terms allow personal,
-  non-commercial use only, and Planitir - MAATS does not decide that for
+  non-commercial use only, and Planeteer - MAATS does not decide that for
   you. Switched on, it is asked at most once an hour (it publishes a few
   items a month and asks programs to wait between visits). The Journal of
   Commerce, MarineLink, Seatrade, STAT Times and OilPrice.com also say
@@ -928,23 +939,23 @@ There are three kinds of item, and the difference matters:
   when the USGS itself expects damage (or a port, strait or cargo airport
   lies within 100 km), and a ground delay programme is in the list only.
   Such items are labelled "Official report", not "Official alert".
-- **Chokepoint facts**, which Planitir - MAATS works out itself from IMF PortWatch's
+- **Chokepoint facts**, which Planeteer - MAATS works out itself from IMF PortWatch's
   daily counts: "Suez Canal: 31 ships a day last week, 45 % below the same
   week a year ago". A chokepoint running under 70 % of a year ago is a
   warning on the map, under 50 % a severe one. Always with the date the
   counts reach, the IMF's credit, and the words that the comparison is
-  calculated by Planitir - MAATS. The newest day PortWatch lists is left out, because it is
+  calculated by Planeteer - MAATS. The newest day PortWatch lists is left out, because it is
   often still being counted; the item says which days were counted.
 
 The **oil price** in the panel's header is the official daily Brent spot
 price, read from the US Energy Information Administration's own web page
 (public domain). It is **about a week old**, because the EIA releases the
 week's figures once a week, and is always shown with its date. No same-day
-oil price exists that may be used without a key or an account, and Planitir - MAATS
+oil price exists that may be used without a key or an account, and Planeteer - MAATS
 signs up for nothing. (It was first read from FRED, the St. Louis Fed's
-data service; FRED's terms ask apps to use its keyed API, so Planitir - MAATS no
+data service; FRED's terms ask apps to use its keyed API, so Planeteer - MAATS no
 longer contacts FRED.) If the EIA changes its page, the oil line goes
-missing until Planitir - MAATS is adjusted; it never shows a guessed price.
+missing until Planeteer - MAATS is adjusted; it never shows a guessed price.
 
 In the window: **N** switches the news on and the right-hand panel gets two
 tabs, **Details** (the ship, plane or camera you clicked, as before) and
@@ -980,7 +991,7 @@ boxes are unchanged and the symbol is extra information, not a filter;
 a few headlines now get a better topic than before (`docs/KNOWN-ISSUES.md`,
 "News symbols", says which). Only English words are read: a headline in
 another language mostly gets the symbol "Other".
-The symbols were drawn for Planitir - MAATS (no icon library); they cost
+The symbols were drawn for Planeteer - MAATS (no icon library); they cost
 no frames.
 
 **What shows at which zoom.** Zoomed out, only the most breaking news is
@@ -1014,7 +1025,7 @@ click on a row only opens the item, as before.
 
 **Read and unread.** Once you have opened an item and closed it again, its
 circle stops pulsing and stays as a still, slightly paler dot, so new
-circles stand out from the ones you have read. Planitir - MAATS remembers
+circles stand out from the ones you have read. Planeteer - MAATS remembers
 this between starts (only which items, in the small file `news-read.json`
 in the data folder; nothing of the news itself is kept). If an item comes
 back worse (an orange storm turned red) it pulses again. With Windows set to
@@ -1024,7 +1035,7 @@ reduce motion, an unread circle has a still ring and a read one has none.
 capsized, foundered, is taking on water, listing heavily, abandoned, or
 aground and breaking up) gets a marker of its own: a ship heeled over, in
 deep magenta, with a slow ring, and the "Sinking" topic. It stands at the
-named ship's last known position when Planitir - MAATS holds exactly one
+named ship's last known position when Planeteer - MAATS holds exactly one
 ship of that name, else at the port, strait or sea the headline names,
 else at the approximate sea area, else it is in the list only; the item
 says which. Headlines about "sinking freight rates" or a "capsized deal"
@@ -1053,7 +1064,7 @@ The honest limits:
 
 - **Most press headlines have no place, so most get no circle, and that
   includes most real incidents.** A headline is put on the map only when it
-  names one port, strait, canal, sea or cargo airport on Planitir - MAATS's own list
+  names one port, strait, canal, sea or cargo airport on Planeteer - MAATS's own list
   of about 470 places knows, and nothing suggests the name belongs to a
   ship or a company. A country alone is not a place. "Off Bulgaria" or "off
   the Yemeni coast" gives the sea off that short coast, marked
@@ -1077,7 +1088,7 @@ The honest limits:
   GDACS's (the disaster alerts) asks for visits only between 04:00 and
   06:45 UTC. To have them anyway, switch them on in **Settings, News**
   (or, by hand, take `"eia"` and `"gdacs"` out of `"news_off"` in
-  `settings.json`); Planitir - MAATS then reads the EIA feed
+  `settings.json`); Planeteer - MAATS then reads the EIA feed
   every 6 hours and GDACS every 30 minutes. `docs/KNOWN-ISSUES.md` has the
   reasoning.
 - **"Closure" stays thin, "Other" is press only.** No official service
@@ -1096,10 +1107,10 @@ The honest limits:
   on the map is the USGS's automatic damage estimate, which can change.
 - **The US bias is real.** Airport stops are US only; storms from NOAA cover
   the Atlantic and the eastern Pacific (elsewhere they come through GDACS).
-  Strikes, attacks and closures anywhere else reach Planitir - MAATS only as press
+  Strikes, attacks and closures anywhere else reach Planeteer - MAATS only as press
   headlines: no public feed of strikes or port closures exists.
 - **Nothing is kept.** The news lives in memory only, at most 300 items and a
-  week of press. Close Planitir - MAATS and it is gone; the next start fills it again
+  week of press. Close Planeteer - MAATS and it is gone; the next start fills it again
   in about a minute.
 - **Feeds come and go.** Each publisher and service has its own line in the
   status list; one that stops answering is tried again later and the rest
@@ -1145,13 +1156,13 @@ What to know about them:
   (on Wednesday), the Federal Reserve its index once a week (on Monday), the
   European Central Bank one rate each working day at about 16:00 Central
   European time. That is why every figure carries its date, and why a figure
-  older than its source normally runs is dimmed. Planitir - MAATS asks each service a
+  older than its source normally runs is dimmed. Planeteer - MAATS asks each service a
   few times a day at most ("only if changed"), which is as often as the
   figures change.
 - **"Up" always means a stronger dollar.** The exchange rates are written as
   the amount of the other currency that ONE US dollar buys (0.9168 euros),
   not the traders' way round (1.0907 dollars for a euro). The European
-  Central Bank publishes rates per euro; Planitir - MAATS recalculates them per dollar
+  Central Bank publishes rates per euro; Planeteer - MAATS recalculates them per dollar
   and says so in the credit, as the bank's terms ask.
 - **Diesel and jet fuel are US wholesale prices**, good for the direction of
   fuel costs. They are not what a ship pays for bunker fuel in Rotterdam or
@@ -1159,7 +1170,7 @@ What to know about them:
 - **The Brent price is the same figure the News panel shows.** The engine
   reads it in one place for both.
 - **If the European Central Bank cannot be reached at all** (this happened
-  once on the PC Planitir - MAATS was built on: a certificate that Python could not
+  once on the PC Planeteer - MAATS was built on: a certificate that Python could not
   check), the same rates are fetched through Frankfurter
   (`api.frankfurter.dev`), a free open service that republishes them; the
   figures and the status line then say so.
@@ -1276,7 +1287,7 @@ switch it on. No key, no sign-up, no account.
   (outside the USA); Formula E shows its practice sessions there. For those
   the race's panel has a "Watch on YouTube" button during the race
   weekend. It opens the channel's live page in your browser; if nothing is
-  on, YouTube shows the channel. Planitir - MAATS never asks YouTube anything
+  on, YouTube shows the channel. Planeteer - MAATS never asks YouTube anything
   and plays nothing inside the app. F1, F2, F3, NASCAR, WRC, WEC, MotoGP
   and IndyCar do not stream their races free on YouTube.
 - **Rallies** (WRC) have no single track: the flag stands on the town of
@@ -1290,13 +1301,13 @@ switch it on. No key, no sign-up, no account.
   Some rounds come with
   no point at all (the files write 0, 0 for them: every IndyCar round of
   2026, F2 Miami and Montreal): such a round stands on its track when the
-  round's name names one Planitir - MAATS knows (Long Beach, Indianapolis,
+  round's name names one Planeteer - MAATS knows (Long Beach, Indianapolis,
   Detroit, Road America), and otherwise has no flag on the map. It is still
   counted with the races, never a flag in the sea off West Africa. The
   engine's log counts them in one line per calendar file ("14 rounds
   without a place are listed but not on the map").
 - **Quiet months.** After the last race of a season the map can stay empty
-  for weeks; a line over the map then names the next race Planitir - MAATS
+  for weeks; a line over the map then names the next race Planeteer - MAATS
   knows of.
 
 ## Tests
@@ -1367,7 +1378,7 @@ checked against the SHA-256 written down for it (once: they are kept in
 `dist-release\cache`), builds the page without source maps, refuses the zip
 if anything private got in, and ends by starting the zip's own engine once
 with made-up data. Needs git, `window\node_modules` and Microsoft Edge (the
-app's icon is made from the logo, `docs/logo/planitir-maats-logo.svg`, by
+app's icon is made from the logo, `docs/logo/planeteer-maats-logo.svg`, by
 `tools\make_icon.py`, which draws it with Edge; run that tool once in a copy
 set up from a clone to see the icon on the window too). See
 `docs/ARCHITECTURE.md`, "Installing". Nothing is published by it.
@@ -1382,7 +1393,7 @@ tests, the same build, then the release with `MAATS-windows-x64.zip` and
 ## Licence
 
 The code is under the MIT licence (the `LICENSE` file). That covers the code
-only. The data Planitir - MAATS shows belongs to its sources and comes under their
+only. The data Planeteer - MAATS shows belongs to its sources and comes under their
 terms, which the app follows and the credits below name. Several of them
 allow only personal or non-commercial use: adsb.fi (planes), Open Waters
 (ships, "personal use"), Open-Meteo (weather) and ALERTCalifornia's cameras
@@ -1395,7 +1406,7 @@ each user's own key and come under Windy's terms.
 - Plane positions: [adsb.fi](https://adsb.fi), a network of volunteer
   receivers. Plane routes by callsign: [adsbdb.com](https://www.adsbdb.com).
 - Ship positions: [Open Waters AIS](https://openwaters.io/ais/#license) and
-  the networks and receivers it gathers from; Planitir - MAATS shows the credit line
+  the networks and receivers it gathers from; Planeteer - MAATS shows the credit line
   Open Waters sends with each ship in that ship's details, and lists them all
   in the Credits panel.
 - Ship positions around Finland: Source: Fintraffic / digitraffic.fi, license
@@ -1403,7 +1414,7 @@ each user's own key and come under Windy's terms.
 - Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
 - Weather maps: forecast based on NOAA GFS data ([NOAA's Global Forecast
   System](https://registry.opendata.aws/noaa-gfs-bdp-pds/), public domain,
-  from the NOAA Open Data Dissemination Program on AWS). Planitir - MAATS
+  from the NOAA Open Data Dissemination Program on AWS). Planeteer - MAATS
   rounds and colours the numbers, so they are not NOAA's original data.
 - Photos of planes: [Planespotters.net](https://www.planespotters.net/) and
   its photographers, each named beside the picture, which links to the
@@ -1414,7 +1425,7 @@ each user's own key and come under Windy's terms.
   with its author, the licence and a link to both beneath it; which picture
   belongs to a ship is looked up in [Wikidata](https://www.wikidata.org/)
   (CC0) or comes with the ship's Open Waters record. All rights in the
-  Planespotters and Airport-Data photos stay with their photographers. Planitir - MAATS
+  Planespotters and Airport-Data photos stay with their photographers. Planeteer - MAATS
   never copies or stores a photo: the window loads it from the service and
   shows it with the credit the service asks for.
 - Place names: [GeoNames](https://www.geonames.org/) (towns and cities,
@@ -1427,7 +1438,7 @@ each user's own key and come under Windy's terms.
   prices), each figure with its date, as EIA asks. Source: [European Central
   Bank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html),
   euro foreign exchange reference rates, recalculated per US dollar by
-  Planitir - MAATS.
+  Planeteer - MAATS.
   Source: [Board of Governors of the Federal Reserve
   System](https://www.federalreserve.gov/releases/h10/current/default.htm)
   (release H.10; public domain). When the European Central Bank cannot be
@@ -1436,7 +1447,7 @@ each user's own key and come under Windy's terms.
 - Race calendars: f1calendar.com data
   ([github.com/sportstimes/f1](https://github.com/sportstimes/f1)), MIT
   licence, Copyright (c) 2021 Andrew Yates, Si Jobling, Andy Higgs. Race
-  dates of the other series typed by Planitir - MAATS from each series' own
+  dates of the other series typed by Planeteer - MAATS from each series' own
   published calendar. Streams open on YouTube, on each series' own channel.
 - Track outlines of the Formula 1 circuits: f1-circuits
   ([github.com/bacinger/f1-circuits](https://github.com/bacinger/f1-circuits)),
@@ -1458,10 +1469,10 @@ each user's own key and come under Windy's terms.
   News](https://www.aircargonews.net/), [STAT
   Times](https://www.stattimes.com/), [OilPrice.com](https://oilprice.com/)
   and [The Loadstar](https://theloadstar.com/). The headlines and articles
-  are theirs; Planitir - MAATS shows the headline and sends you to them.
+  are theirs; Planeteer - MAATS shows the headline and sends you to them.
 - Chokepoint counts: Source: International Monetary Fund,
   [PortWatch](https://portwatch.imf.org/). The averages and the comparison
-  with a year before are calculated by Planitir - MAATS, not by the IMF.
+  with a year before are calculated by Planeteer - MAATS, not by the IMF.
 - Oil price: Source: [U.S. Energy Information
   Administration](https://www.eia.gov/dnav/pet/hist/RBRTED.htm), Europe
   Brent Spot Price FOB, shown with its date.
@@ -1469,14 +1480,14 @@ each user's own key and come under Windy's terms.
   Commission; produced automatically, not for decisions without
   confirmation); earthquakes by the [U.S. Geological
   Survey](https://earthquake.usgs.gov/); tropical storms by the NOAA/NWS
-  [National Hurricane Center](https://www.nhc.noaa.gov/) (Planitir - MAATS is not
+  [National Hurricane Center](https://www.nhc.noaa.gov/) (Planeteer - MAATS is not
   endorsed by NOAA and its wording of NOAA's figures is not an official
   product); navigation warnings by [NGA Maritime Safety
   Information](https://msi.nga.mil/) (not for navigation); shipping security
   reports by [UK Maritime Trade Operations (UKMTO)](https://www.ukmto.org/)
   ("Contains public sector information licensed under the Open Government
   Licence v3.0.", [the licence](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/);
-  Planitir - MAATS is not associated with or endorsed by UKMTO); airspace
+  Planeteer - MAATS is not associated with or endorsed by UKMTO); airspace
   advice to airlines: Source: [European Union Aviation Safety Agency
   (EASA)](https://www.easa.europa.eu/en/domains/air-operations/czibs),
   Conflict Zone Information Bulletin (not for flight planning); US airport status

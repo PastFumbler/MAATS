@@ -149,7 +149,7 @@ class PlaceJobs:
             code = await process.wait()
         except asyncio.CancelledError:
             await self._end(process)
-            job.line = "FAILED: stopped when Planitir - MAATS closed."
+            job.line = "FAILED: stopped when Planeteer - MAATS closed."
             job.finish(False)
             raise
         except Exception as error:

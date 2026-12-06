@@ -1,4 +1,4 @@
-# Builds and publishes a release of Planitir - MAATS when a version tag is pushed
+# Builds and publishes a release of Planeteer - MAATS when a version tag is pushed
 # (docs/ARCHITECTURE.md, "Installing", "Building and publishing a release").
 #
 #   git tag v0.2.0
@@ -82,7 +82,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$env:TAG" --draft --verify-tag --title "Planitir - MAATS $env:TAG" --generate-notes `
+          gh release create "$env:TAG" --draft --verify-tag --title "Planeteer - MAATS $env:TAG" --generate-notes `
             dist-release/MAATS-windows-x64.zip dist-release/SHA256SUMS.txt
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           gh release edit "$env:TAG" --draft=false --latest

@@ -33,7 +33,7 @@ export const LOOKS = "{looks}";
 
 export const STEPS: readonly TourStep[] = [
   {
-    id: "welcome", title: "Welcome to Planitir - MAATS",
+    id: "welcome", title: "Welcome to Planeteer - MAATS",
     words: [
       "A live map of ships and planes, with cameras, weather, news, markets and motor races. This short tour "
       + "shows where things are.",
@@ -99,7 +99,7 @@ export const STEPS: readonly TourStep[] = [
   },
   {
     id: "keys", title: "Free keys for more",
-    words: ["Planitir - MAATS works without any key. Two free ones add more."],
+    words: ["Planeteer - MAATS works without any key. Two free ones add more."],
     targets: ["#settings-open"], sides: ["left", "above"], placing: "beside", extra: "keys",
   },
 ];

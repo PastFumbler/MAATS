@@ -73,14 +73,14 @@ class GreatLakes(CameraSource):
         now = time.time() if now is None else now
         found = _PICTURE.findall(payload.decode("utf-8", "replace"))
         if not found:
-            raise SourceError("the Great Lakes page no longer lists its pictures the way Planitir - MAATS reads them")
+            raise SourceError("the Great Lakes page no longer lists its pictures the way Planeteer - MAATS reads them")
         dropped: dict[str, int] = {}
         cameras = []
         for code, number, stamp in found:
             station = STATIONS.get(code)
             taken = _taken(stamp)
             if station is None:
-                why = "a station Planitir - MAATS has no position for"
+                why = "a station Planeteer - MAATS has no position for"
             elif taken is None or not (-3600.0 <= now - taken <= MAX_AGE):
                 why = "the picture is old"
             else:

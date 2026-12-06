@@ -43,7 +43,7 @@ SAID = {
     # Open Waters closes with the same code for a bad token and for too many
     # connections at once, so the sentence says both.
     ("openwaters_token", REFUSED): ("Open Waters refused this token. If it is right, too many connections "
-                                    "may be open: close any other copy of Planitir - MAATS and try again "
+                                    "may be open: close any other copy of Planeteer - MAATS and try again "
                                     "in a minute."),
     ("openwaters_token", NO_ANSWER): "Open Waters did not answer. Try again later.",
 }
@@ -54,7 +54,7 @@ OPENWATERS_INVALID = ("Open Waters says this is not a valid token. Copy the whol
                       "openwaters.io/ais/token: it starts with ak1. and is long (the short station id "
                       "on that page is not the token).")
 OPENWATERS_BUSY = ("Open Waters says too many connections are open with this token or from this "
-                   "internet address. Close any other copy of Planitir - MAATS and try again in a minute.")
+                   "internet address. Close any other copy of Planeteer - MAATS and try again in a minute.")
 
 
 def _clean(words: object, token: str) -> str:

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "The series' own YouTube channels. Each handle and channel id comes from a link on the series' own website; 'source' is the page the free-stream claim came from. Planitir - MAATS never asks YouTube anything: it only opens https://www.youtube.com/@<handle>/live in the user's browser when the user clicks. Check by hand once before each season.",
+  "about": "The series' own YouTube channels. Each handle and channel id comes from a link on the series' own website; 'source' is the page the free-stream claim came from. Planeteer - MAATS never asks YouTube anything: it only opens https://www.youtube.com/@<handle>/live in the user's browser when the user clicks. Check by hand once before each season.",
   "channels": [
     {
       "id": "gt-world",

@@ -1,4 +1,4 @@
-"""Download the free place lists once, and build the one search file Planitir - MAATS reads.
+"""Download the free place lists once, and build the one search file Planeteer - MAATS reads.
 
     python tools/get_places.py                download what is missing or older than 30 days, then build
     python tools/get_places.py --refresh      download every file again, then build
@@ -683,11 +683,11 @@ def build(folder, failures):
     try:
         os.replace(building, target)
     except PermissionError:
-        # Planitir - MAATS has the old file open: keep the new one beside it.
+        # Planeteer - MAATS has the old file open: keep the new one beside it.
         new = folder / NEW_FILE
         new.unlink(missing_ok=True)
         os.replace(building, new)
-        say("  Close Planitir - MAATS and start it again: the new lists are used from then.")
+        say("  Close Planeteer - MAATS and start it again: the new lists are used from then.")
         return new
     return target
 
@@ -791,7 +791,7 @@ def list_installed(folder):
     say("  " + ", ".join(plural(count, kind) for kind, count in sorted(kinds.items()))
         + f", {codes:,} port codes")
     if (folder / NEW_FILE).is_file():
-        say(f"  A newer build waits in {NEW_FILE}: it is used from the next start of Planitir - MAATS.")
+        say(f"  A newer build waits in {NEW_FILE}: it is used from the next start of Planeteer - MAATS.")
 
 
 # ------------------------------------------------------------- command line

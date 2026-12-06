@@ -383,7 +383,7 @@ export function statusWords(status: RaceStatus): string | null {
 }
 
 /** A typed event without session times says so in one line. */
-export const NO_TIMES_WORDS = "Session times are not known to Planitir - MAATS: see the series' own site.";
+export const NO_TIMES_WORDS = "Session times are not known to Planeteer - MAATS: see the series' own site.";
 /** A rally's marker stands on its service park town. */
 export const RALLY_WORDS = "A rally: the stages are spread over the roads around this town.";
 /** Why the Watch button is greyed out. */

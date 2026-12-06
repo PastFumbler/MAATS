@@ -1,4 +1,4 @@
-"""Knowing about updates: is a newer Planitir - MAATS published on GitHub?
+"""Knowing about updates: is a newer Planeteer - MAATS published on GitHub?
 
 docs/ARCHITECTURE.md, "Installing", "Knowing about updates", and the third
 amendment to "Starting". ONE question, about once a day, while the setting

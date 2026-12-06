@@ -1,19 +1,19 @@
-# Planitir - MAATS architecture and contracts
+# Planeteer - MAATS architecture and contracts
 
-This is the contract every part of Planitir - MAATS is built against. If code and this
+This is the contract every part of Planeteer - MAATS is built against. If code and this
 file disagree, fix one of them in the same change. Plain decisions, no essays.
 
-**The name.** The app is called "Planitir - MAATS" wherever a person sees
+**The name.** The app is called "Planeteer - MAATS" wherever a person sees
 it: the window's title (`engine.APP_NAME`, used by `engine/shell.py` and
 `run.py`, and the page's `<title>`), the name in the top strip
-(`h1.wordmark`: `.wordmark-main` "PLANITIR" over `.wordmark-sub`, a small,
+(`h1.wordmark`: `.wordmark-main` "PLANETEER" over `.wordmark-sub`, a small,
 widely spaced "MAATS" between two hairlines, both inside the left toolbar's
 width so that the counters never move), the credits panel's title
-("Planitir - MAATS credits"), the lines it writes over the map and in its
-panels ("Planitir - MAATS keeps trying", "No picture inside
-Planitir - MAATS"), the credits it writes in its own name ("Recalculated
-per US dollar by Planitir - MAATS", "Test data: made up by
-Planitir - MAATS, from nobody."), these documents and `LICENSE`. The
+("Planeteer - MAATS credits"), the lines it writes over the map and in its
+panels ("Planeteer - MAATS keeps trying", "No picture inside
+Planeteer - MAATS"), the credits it writes in its own name ("Recalculated
+per US dollar by Planeteer - MAATS", "Test data: made up by
+Planeteer - MAATS, from nobody."), these documents and `LICENSE`. The
 technical names stay `MAATS`, because other things depend on them: the data
 folder `%LOCALAPPDATA%\MAATS` (the user's keys and maps live there) and
 `MAATS_HOME`; the name given to the services, `MAATS/<version>`
@@ -23,7 +23,9 @@ hold spaces) and the header `Digitraffic-User: MAATS/<version>` (both from
 package `engine` and the npm package `maats-window`; file and folder names,
 element ids, CSS classes, settings keys, the cookie `maats` and
 `window.__maats`; and the project's GitHub address. Comments in the code
-also still say "MAATS".
+also still say "MAATS". Until 0.3.0 (6 December 2026) the app was called
+"Planitir - MAATS"; what still carries that name, and why, is in "The
+rename to Planeteer" under "Installing".
 
 ## Shape
 
@@ -143,7 +145,7 @@ window/                 the page shown in the window
 tools/get_pack.py       downloads a map pack and the fonts/symbols into the data folder
 tools/get_places.py     downloads the free place lists once and builds places/places.sqlite
 tools/make_release.py   builds the release zip MAATS-windows-x64.zip and SHA256SUMS.txt (see "Installing")
-tools/make_icon.py      makes planitir.ico, the app's icon, from the logo (docs/logo/planitir-maats-logo.svg)
+tools/make_icon.py      makes planeteer.ico, the app's icon, from the logo (docs/logo/planeteer-maats-logo.svg)
                         with headless Edge (git-ignored: built, like the zip)
 tools/licences/         the licence text of a runtime package that carries none (proxy_tools)
 installer/              what goes into the zip's top folder: Install.cmd, install.ps1,
@@ -272,7 +274,7 @@ nothing is asked. The page itself never talks to GitHub (its policy is
 unchanged).
 
 **Without a console** (December 2026, "Installing"). The installed app
-starts as `runtime\Planitir-MAATS.exe app\run.py`: a renamed `pythonw.exe`,
+starts as `runtime\Planeteer-MAATS.exe app\run.py`: a renamed `pythonw.exe`,
 which has no console (`sys.stderr` is None). `run.py` then:
 
 - writes its log lines to `<data folder>\logs\maats.log` (1 MB, then
@@ -283,7 +285,7 @@ which has no console (`sys.stderr` is None). `run.py` then:
   "installed" or "developer" copy and the Python version; nothing about the
   user;
 - says what the user must know in a Windows message box (`engine.shell.
-  message_box`, over everything): "Planitir - MAATS could not start: the
+  message_box`, over everything): "Planeteer - MAATS could not start: the
   part of it that works in the background did not come up."; Microsoft's
   WebView2 missing (checked in the registry BEFORE the window opens: OK
   opens Microsoft's download page and stops, Cancel tries anyway, in case
@@ -291,7 +293,7 @@ which has no console (`sys.stderr` is None). `run.py` then:
   file); the window's parts could not be loaded (any error from
   `open_window`: the box names Smart App Control as a likely cause, without
   claiming it, and the details stay in the log; after Cancel on the
-  WebView2 box it names WebView2 instead); "Planitir - MAATS stopped because
+  WebView2 box it names WebView2 instead); "Planeteer - MAATS stopped because
   of an error it did not expect." (`run.start()`). All but the WebView2 box
   name the log file;
 - the map tool (`tools/get_pack.py`, started by `engine/mapjob.py` with the
@@ -304,7 +306,7 @@ which has no console (`sys.stderr` is None). `run.py` then:
 With a console (`python run.py`, the developer copy and every test) nothing
 changes: log lines and these sentences go to the console, and no box ever
 opens (a box would stop a test). A missing WebView2 is then only a warning.
-The window and the taskbar show the app's icon (`app\planitir.ico`, made from
+The window and the taskbar show the app's icon (`app\planeteer.ico`, made from
 the logo by `tools/make_icon.py`) instead of Python's, when the file is there;
 so does the page (`GET /favicon.ico`).
 
@@ -323,7 +325,9 @@ AMENDED a third time, and "Knowing about updates" below.
 `https://github.com/PastFumbler/MAATS/releases/latest/download/MAATS-windows-x64.zip`
 always gives the newest one (never rename it). About 16 MB; 36 MB, 534
 files, unpacked. Beside it, `SHA256SUMS.txt` (`<hash>  MAATS-windows-x64.zip`).
-Inside, one top folder, which is also the installed folder:
+Inside, one top folder, installed as `Planeteer-MAATS` (the zip's top
+folder itself is still named `Planitir-MAATS`, for the 0.2.x versions'
+update checks: see "The rename to Planeteer"):
 
 ```
 Planitir-MAATS\
@@ -334,17 +338,20 @@ Planitir-MAATS\
   THIRD-PARTY-NOTICES.txt  Python's licence, each package's licence and notice files,
                            the WebView2 SDK note, the page's packages (THIRD-PARTY-LICENSES.txt)
   runtime\                 python.org's embeddable Python 3.14.10 + Lib\site-packages
-    Planitir-MAATS.exe     a copy of pythonw.exe with the app's logo as its icon
+    Planeteer-MAATS.exe     a copy of pythonw.exe with the app's logo as its icon
                            (taskbar, Alt+Tab, shortcuts; set by make_release.py's
                            set_exe_icon, added 5 December 2026, which drops the
                            Python Software Foundation's signature on this copy only;
                            python.exe and pythonw.exe stay signed). Task Manager
                            shows the app's name
+    Planitir-MAATS.exe     the same bytes under the name from before the rename (0.2.x
+                           checks for it; shortcuts made before the rename open it)
     python314._pth         python314.zip / . / Lib\site-packages / ..\app / import site
   app\
     run.py, LICENSE, engine\, tools\get_pack.py, tools\get_places.py
     window\dist\           the release page build: no source maps
-    planitir.ico
+    planeteer.ico
+    planitir.ico           a copy, for shortcuts made before the rename
 ```
 
 The `._pth` file makes that Python isolated: the PC's `PYTHON*` settings and
@@ -416,17 +423,17 @@ on GitHub):
    --no-window --source fake` with `MAATS_HOME` in scratch, and the page must
    answer 200 with its title within a minute.
 
-The output folder `dist-release\` and `planitir.ico` are git-ignored: the
+The output folder `dist-release\` and `planeteer.ico` are git-ignored: the
 zip and the icon are built, never stored in the repository.
 
-**The icon** (`tools/make_icon.py`) is the logo, `docs/logo/planitir-maats-logo.svg`,
+**The icon** (`tools/make_icon.py`) is the logo, `docs/logo/planeteer-maats-logo.svg`,
 drawn at 16, 24, 32, 48, 64, 128 and 256 pixels by headless Microsoft Edge
 through the Playwright of `window\node_modules` (the window tests' own; no
 new package): each size drawn from the SVG itself onto a canvas, its pixels
 packed by the tool as PNGs into one `.ico` (about 22 KB; the tool refuses
 one over 64 KB). Edge is told it can look up no host and is given nothing
 but the SVG. The window and the taskbar (pywebview's `icon`), the Start menu
-and desktop shortcuts and the entry in Settings > Apps (`app\planitir.ico`,
+and desktop shortcuts and the entry in Settings > Apps (`app\planeteer.ico`,
 `install.ps1`), and the page's own icon (`<link rel="icon" href="/favicon.ico">`,
 answered by the engine) all use this one file. A copy without it (a
 developer copy where the tool was never run) shows Python's icon, and
@@ -470,12 +477,12 @@ PowerShell 5.1, plain ASCII so that it reads the same in every code page):
    the zip: extract the zip again". `Unblock-File` on the copy. Any other error
    ends in a plain sentence and "Press Enter to close this window" (a
    `trap`), never a window that closes at once.
-6. Start menu entry `Planitir - MAATS.lnk` (target `runtime\Planitir-MAATS.exe`,
+6. Start menu entry `Planeteer - MAATS.lnk` (target `runtime\Planeteer-MAATS.exe`,
    argument `"<program>\app\run.py"`, working folder the program folder,
-   icon `app\planitir.ico`), a desktop shortcut unless the user says no (Enter = yes since 5 December
+   icon `app\planeteer.ico`), a desktop shortcut unless the user says no (Enter = yes since 5 December
    2026; it then says "Desktop shortcut ... done"), and
    the entry in Settings > Apps under
-   `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Planitir-MAATS`
+   `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Planeteer-MAATS`
    (DisplayName, DisplayVersion, Publisher, InstallLocation, DisplayIcon,
    EstimatedSize, NoModify, NoRepair, URLInfoAbout, UninstallString running
    `uninstall.ps1`). A shortcut of the same name that opens something
@@ -483,9 +490,21 @@ PowerShell 5.1, plain ASCII so that it reads the same in every code page):
    never replaced: it is left as it is, and Install says so.
 7. Offers to start the app.
 
-The program goes to `%LOCALAPPDATA%\Programs\Planitir-MAATS`, whose name
+The program goes to `%LOCALAPPDATA%\Programs\Planeteer-MAATS`, whose name
 differs from the data folder `%LOCALAPPDATA%\MAATS` on purpose. The data
 folder is never part of the program and never touched by installing.
+
+A copy from before the rename beside it (`Programs\Planitir-MAATS` holding a
+`release.json`) is replaced (0.3.0): it counts as the installed version (the
+app must be closed, an older zip asks first), and once the new copy is in
+place its shortcuts named `Planitir - MAATS.lnk` (only those that open it or
+the new folder), its entry `...\Uninstall\Planitir-MAATS` (only when its
+`InstallLocation` is that folder or the new one) and the folder itself, with
+what its updates left beside it, are removed. Install says so: "The copy
+from before the rename (Planitir - MAATS, <folder>) was replaced by this
+one.", "Removed the old shortcuts: ...", "Settings > Apps: the old entry
+'Planitir - MAATS' is replaced by 'Planeteer - MAATS'." A shortcut or an
+entry of the old name that names something else is left as it is.
 
 **Uninstall** (`uninstall.ps1`, from Settings > Apps): runs from a copy in
 `%TEMP%` (a folder cannot be removed while the script inside it runs, nor
@@ -504,7 +523,15 @@ the updater's copy in `%TEMP%` that `.update\result.json` names (only a
 `maats-updater-*` folder directly in the temporary folder, never through a
 link); files still in use there are named for deleting later. Then it
 names the data folder and its size and asks; only an exact `YES` deletes
-it, anything else keeps it.
+it, anything else keeps it. Whichever name the copy has (0.3.0): the
+shortcuts named `Planeteer - MAATS.lnk` or `Planitir - MAATS.lnk` that open
+the program folder, and the entry under either key (`...\Planeteer-MAATS` or
+`...\Planitir-MAATS`, beside the one it was given) whose `InstallLocation` is
+the program folder (the key it was given also when it names no folder, as
+before; an entry naming another folder is left and named). For a copy moved
+to the new name by its update, what that update left beside the old folder
+(`Planitir-MAATS.update` with the download) goes too, unless a folder
+`Planitir-MAATS` is still there.
 
 Every place either script touches can be passed in (`-Target`,
 `-StartMenu`, `-Desktop`, `-RegistryKey`, `-DataFolder`, and `-*Answer` for
@@ -573,7 +600,7 @@ and the `update` websocket message):
 
 ```
 UPDATE = {"current": "0.2.0", "installed": true | false,
-          "folder": "%LOCALAPPDATA%\\Programs\\Planitir-MAATS" | null,
+          "folder": "%LOCALAPPDATA%\\Programs\\Planeteer-MAATS" | null,
           "on": true, "check": "off" | "never" | "checking" | "newest" | "available" | "none" | "wait" | "offline",
           "checked_at": 1764600000.0 | null, "next_at": 1764686400.0 | null,
           "latest": {"version": "0.2.1", "size": 16200000} | null,
@@ -644,14 +671,14 @@ when due.
   afterwards. · Update now · Not now"); the update running ("Downloading
   0.2.1 · 6.10 MB of 15.4 MB · about 20 s left", then "Checking the download
   of 0.2.1", "Unpacking 0.2.1", "Restarting on 0.2.1…", with a small bar
-  `#update-bar`, no buttons; "Planitir - MAATS did not close by itself.
+  `#update-bar`, no buttons; "Planeteer - MAATS did not close by itself.
   Close it to finish the update to 0.2.1." when the app is still open 10 s
   after closing for it); the update that stopped (the engine's sentence,
   "Try again" when it may, a cross); "Updated to 0.2.1 · What's new · ×" in
   the run the swap started; "The update to 0.2.1 did not start; you are
   still on 0.2.0. Nothing of yours was changed. · Download it by hand · ×"
   (or why else it did not happen: a busy program folder names what to
-  close, "another Planitir - MAATS window, or a folder window open in it")
+  close, "another Planeteer - MAATS window, or a folder window open in it")
   in the run after one that did not happen. A note closed with the cross
   stays closed for this window, also over a reload (`sessionStorage`
   `maats-update-notes-closed`; the engine keeps the last update's note until
@@ -708,7 +735,7 @@ most once a second):
    `msvcrt.locking`; Windows lets go of it when the app ends, even after a
    crash), and holds it until the app ends (or the job stops). Held by
    another app (two windows, the app started twice): "The update stopped:
-   another Planitir - MAATS window is already updating. Close this one.
+   another Planeteer - MAATS window is already updating. Close this one.
    Nothing was changed.", and nothing of the other one's is touched. The
    tidy-up at a start does nothing while the lock is held.
 1. *Checking the disk*: at least four times the zip's size free on the
@@ -733,16 +760,18 @@ most once a second):
    without it is still accepted: the first release's checking code stays in
    use for ever).
 4. *Unpacking*, into `<program>.new\`: every member is checked before
-   anything is written: all under the zip's one top folder
-   `Planitir-MAATS/`, no absolute path, no `..` or `.`, no drive letter or
+   anything is written: all under the zip's one top folder (from 0.3.0
+   `Planeteer-MAATS/` or `Planitir-MAATS/`, the same for every member;
+   0.2.x takes only `Planitir-MAATS/`), no absolute path, no `..` or `.`, no drive letter or
    `:`, no backslash, no part ending in a dot or space, no control
    character, no name Windows takes as a device (`CON`, `PRN`, `AUX`, `NUL`,
    `COM0`-`COM9`, `LPT0`-`LPT9`, with any ending: `con.txt`), no link, no
    name twice, at most 20,000 files and 600 MB
    unpacked (a release is 537 files, 36.5 MB). The unpacked `release.json`
    must name the tag's version, and `runtime\pythonw.exe`,
-   `runtime\Planitir-MAATS.exe`, `app\run.py` and `app\engine\updater.py`
-   must be there.
+   `runtime\Planeteer-MAATS.exe` or `runtime\Planitir-MAATS.exe` (either
+   from 0.3.0; 0.2.x asks for `runtime\Planitir-MAATS.exe`), `app\run.py`
+   and `app\engine\updater.py` must be there.
 5. *Restarting*: a map or place-list download still running is stopped (the
    user said "Update now"; closing would stop it anyway). The NEW version's
    `runtime\` without `Lib\site-packages` (about 20 MB) and its
@@ -755,11 +784,11 @@ most once a second):
    the engine stops), which ends it: once closed for the update, run.py ends
    the process at once (`os._exit` after the log is flushed), so that a
    worker thread still finishing never keeps the swap waiting. Still open
-   10 s later (a window that did not close): the line says "Planitir - MAATS
+   10 s later (a window that did not close): the line says "Planeteer - MAATS
    did not close by itself. Close it to finish the update to 0.2.1." (closed
    within the swap's minute, the update goes on); 70 s after closing, the
    swap has given up: the job ends "The update to 0.2.1 was not put in
-   place: Planitir - MAATS did not close in time. Nothing was changed. You
+   place: Planeteer - MAATS did not close in time. Nothing was changed. You
    can try again.", what the swap left goes (when its `result.json` says
    `not-closed`), the lock is let go, and Update may be pressed again.
 
@@ -777,7 +806,7 @@ Try again later." (any other answer), "the release on GitHub has no
 checksum for the download, so it cannot be checked.", "the download is not
 the file that was published (it may have been damaged on the way). Try
 again later." (either checksum), "the download does not look like a
-release of Planitir - MAATS." (an unsafe name, a link, a name twice, too
+release of Planeteer - MAATS." (an unsafe name, a link, a name twice, too
 many files), "the download unpacks to far more than a release does.", "the
 download says it is version X, not Y.", "the download is not a whole copy
 of the program.", "the download could not be unpacked." (a file Windows
@@ -812,9 +841,13 @@ the same code does Install's file work, `updater.py install`):
    (`.ready` back to `.new`) and the old version is started again (`busy`).
 4. Writes the new version as `DisplayVersion` of the entry in Settings >
    Apps, only when that entry's `InstallLocation` is this program folder (a
-   copy elsewhere never changes another's entry).
+   copy elsewhere never changes another's entry). From 0.3.0 the entry is
+   looked for under both names (see "The rename to Planeteer").
+   A copy from before the rename (its folder named `Planitir-MAATS`) is
+   moved to the new names instead of steps 3 and 4: see "The rename to
+   Planeteer".
 5. Starts the new version as its Start menu entry does,
-   `runtime\Planitir-MAATS.exe app\run.py --after-update <program>.update\ok`.
+   `runtime\Planeteer-MAATS.exe app\run.py --after-update <program>.update\ok`.
    The new app writes that ok-file once its page has connected to the
    engine (the first websocket; only that one path, beside its own program
    folder). No ok-file within 90 s, or the new app ended: it is stopped
@@ -842,7 +875,10 @@ the same code does Install's file work, `updater.py install`):
   swap cut off before it wrote one; a fresh one may be a swap under way),
   the updater's copy (only a `maats-updater-*` folder directly in
   `%TEMP%`, as `result.json` names it; any such folder over a day old too)
-  and `<program>.update` are removed.
+  and `<program>.update` are removed. In a copy named `Planeteer-MAATS`
+  (0.3.0), what an update left beside a folder `Planitir-MAATS` that is no
+  longer there (`Planitir-MAATS.update` with the download, and any `.new`,
+  `.ready`, `.old`, `.failed`) goes too, once nothing holds its lock.
 
 `%LOCALAPPDATA%\MAATS` is never touched by any of it, but for the log line.
 
@@ -870,6 +906,126 @@ served, and Update rolled it back: the swap saw the new version end, put
 `--update-failed 0.2.1`, which remembered 0.2.1 as failed and removed the
 failed copy. The data folder's files were unchanged throughout.
 
+### The rename to Planeteer (6 December 2026, 0.3.0)
+
+The owner, 5 December 2026: "Rename every mention of planitir to Planeteer".
+From 0.3.0 the app is "Planeteer - MAATS" everywhere a person sees it (the
+window, the top strip's "PLANETEER" over "MAATS", every sentence and credit,
+the installer, the shortcuts, Settings > Apps, the release's title on
+GitHub, these documents, the logo `docs/logo/planeteer-maats-logo.svg` and
+its text). A fresh install goes to `%LOCALAPPDATA%\Programs\Planeteer-MAATS`,
+with `Planeteer - MAATS.lnk` opening `runtime\Planeteer-MAATS.exe`, the icon
+`app\planeteer.ico` and the entry `...\Uninstall\Planeteer-MAATS`.
+
+**The trap, and what is kept for it.** An update is checked by the version
+already installed, and every copy installed so far is 0.2.x, whose check
+asks for the zip's top folder `Planitir-MAATS/` and the file
+`runtime/Planitir-MAATS.exe` ("the download does not look like a release of
+Planitir - MAATS." otherwise). So 0.3.0's zip keeps its top folder named
+`Planitir-MAATS` and ships `runtime\Planitir-MAATS.exe` (the same bytes as
+`Planeteer-MAATS.exe`, the logo included) and `app\planitir.ico` (a copy of
+`planeteer.ico`), which also keep a shortcut made before the rename working
+when its copy is updated in place. From 0.3.0 the check takes either top
+folder (one for the whole zip) and either program name
+(`updatejob.TOPS`, `NEEDED_ONE_OF`), so a later release, once every copy
+runs 0.3.0 or newer, may drop the old names. `tests/engine/test_updatejob.py`
+runs 0.2.3's own unpack and checks (read from the commit of v0.2.3, 2c8dcba)
+on a zip laid out as 0.3.0's, and shows that a zip under the new top folder
+alone would be refused by 0.2.3.
+
+**Moving a copy to the new names.** The swap is run by the NEW version's
+`updater.py` (copied to `%TEMP%` from the download), with the program folder
+the old version names. When that folder is named `Planitir-MAATS`, the swap
+(`Swap._move_to_new_names`), once the app has ended:
+
+1. Checks first, changing nothing: no folder `Planeteer-MAATS` beside it
+   (and no link), the data folder not in the way; what a cut-off run left
+   beside that name (`Planeteer-MAATS.new` ...) is removed; the shortcuts
+   are read (`Planitir - MAATS.lnk` and `Planeteer - MAATS.lnk` in the Start
+   menu folder and on the desktop, by Windows PowerShell's `WScript.Shell`,
+   no window). A shortcut of the new name that opens something else where an
+   old one of ours is to be replaced, or shortcuts that cannot be read: the
+   update is done in place as before (below).
+2. Renames `Planitir-MAATS.new` to `Planeteer-MAATS`, then `Planitir-MAATS`
+   to `Planeteer-MAATS.old` (no moment without a program here: the two
+   folders have different names).
+3. Moves the entry in Settings > Apps (`...\Uninstall\Planitir-MAATS`, or the
+   key it was given, or that key's sibling of the other name, whichever
+   names the old folder as `InstallLocation`) to `...\Uninstall\Planeteer-MAATS`
+   with every value kept but `InstallLocation`, `DisplayName`, `DisplayIcon`,
+   `UninstallString` (`uninstall.ps1` of the new folder) and `DisplayVersion`.
+4. Makes `Planeteer - MAATS.lnk` as Install does (target
+   `runtime\Planeteer-MAATS.exe`, argument `"<new folder>\app\run.py"`, the
+   new folder as working folder, icon `app\planeteer.ico`) and removes the
+   old one: in the Start menu folder always (a Start menu entry is what
+   Install makes; one named `Planeteer - MAATS.lnk` that opens something
+   else is left alone there), on the desktop only where there was a
+   shortcut of the old name opening the old folder. A shortcut of the old
+   name that opens something else is never touched.
+5. Starts the new version from the new folder with `--after-update
+   Planeteer-MAATS.update\ok`; `result.json` goes to `Planeteer-MAATS.update`,
+   where the new version looks.
+
+A step of 2 to 4 that fails puts back everything done so far (the bytes of
+each shortcut and every value of both registry keys, as they were) and the
+update goes on in place, as before the rename: the folder, shortcuts and
+entry keep the old name and still work (`Planitir-MAATS.exe` and
+`planitir.ico` are in the new version), and the next update tries the move
+again. The folders go back first: if the old copy cannot be put back (a
+file held in it), nothing more is undone and the move goes on under the
+new name, its other steps done as well as they can be, so a runnable copy
+is never moved away; if the new copy cannot be moved back to
+`Planitir-MAATS.new`, it is removed (else it would stop every later move)
+and the old version is started again. A 0.2.x copy started
+again after a failed update is started with its own
+`runtime\Planitir-MAATS.exe` (`updater.app_exe`).
+If the new version does not start (no ok-file within 90 s, or it
+ended), all of it goes back: the new folder to `Planitir-MAATS.failed`,
+`Planeteer-MAATS.old` back to `Planitir-MAATS`, the registry keys and the
+shortcuts exactly as they were, `Planeteer-MAATS.update` removed, and the old
+version started with `--update-failed` (`result.json` in
+`Planitir-MAATS.update`, where it looks). The next start of the new version
+removes `Planeteer-MAATS.old`, its own `.update` and the old folder's
+`Planitir-MAATS.update` (with the download; its lock was let go when the old
+version ended). `--start-menu`, `--desktop` and `--registry-key` name the
+places (this user's own by default: `%APPDATA%\Microsoft\Windows\Start
+Menu\Programs` and the desktop as Windows names it); the tests give scratch
+folders and throwaway keys (`tests/engine/test_updater.py`: the move, a
+start menu entry made and a desktop shortcut only where there was one,
+shortcuts of someone else's, a folder of the new name already there, a step
+that fails, both kinds of failed start). Install does the same move its own
+way (above), and Uninstall removes either name.
+
+**Tried for real** (6 December 2026, in a scratch folder: the program
+folder, the data folder (`MAATS_HOME`), `%TEMP%`, the Start menu and desktop
+folders and a throwaway registry key under
+`HKCU\Software\PlanitirMAATS-RenameCheck`, all removed afterwards). The
+published v0.2.3 zip from GitHub was installed by its own `install.ps1` into
+`...\Programs\Planitir-MAATS` (Start menu entry, desktop shortcut, the entry
+`...\Planitir-MAATS`). A 0.3.0 candidate built by `make_release.py
+--allow-dirty` from this working copy (545 files; top folder
+`Planitir-MAATS`) was served with its `SHA256SUMS.txt` and a latest-release
+answer by a stand-in GitHub on 127.0.0.1. The installed 0.2.3 ran with
+`--no-window --no-tour` through a small harness that points its two GitHub
+addresses at the stand-in, names the throwaway key, and adds the scratch
+`--start-menu`/`--desktop` to the updater's command (0.2.3 passes neither,
+and the real ones must not be touched). Check now found 0.3.0; Update
+(`POST /api/update/install {"version": "0.3.0"}`) downloaded, checked and
+unpacked it with 0.2.3's own checks, and closed 0.2.3; the new updater
+moved the copy (about 3 s: `Planeteer-MAATS` with 0.3.0,
+`Planeteer-MAATS.old` with 0.2.3, both shortcuts now `Planeteer - MAATS.lnk`
+opening `Planeteer-MAATS\runtime\Planeteer-MAATS.exe` with
+`app\planeteer.ico`, the entry under `...\Planeteer-MAATS` naming the new
+folder, `Planeteer - MAATS`, 0.3.0, its icon and uninstaller, the old key
+gone) and started 0.3.0 from the new folder, whose page connected 9 s
+later (`result: ok`). The next start (`--no-window --no-tour`) removed
+`Planeteer-MAATS.old`, `Planeteer-MAATS.update`, `Planitir-MAATS.update` and
+the updater's copy; `/api/update` said 0.3.0 installed in the new folder.
+`uninstall.ps1` then removed the folder, both shortcuts and the entry,
+and kept the data folder; in it only `logs\update.log` had changed (the
+swap's lines). The real install, Start menu, desktop and entries were never
+touched.
+
 ### Building and publishing a release (`.github/workflows/`, round 2)
 
 Written, not yet run (they run only on GitHub).
@@ -883,7 +1039,7 @@ ships) and Node 24; `make_release.py --check-tag <tag>`; `pip install -r
 requirements.txt`; the engine tests; `npm ci`, the type check and the
 window's unit tests; `make_release.py --tag <tag>` (the build, the deny
 list, the smoke test, the checksums; the icon with the runner's Edge); then
-`gh release create <tag> --draft --verify-tag --title "Planitir - MAATS <tag>"
+`gh release create <tag> --draft --verify-tag --title "Planeteer - MAATS <tag>"
 --generate-notes MAATS-windows-x64.zip SHA256SUMS.txt` and `gh release edit
 <tag> --draft=false --latest`. Draft first: with release immutability on, a
 published release takes no more files.
@@ -930,7 +1086,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/state` | `{version, layers, sources, packs, settings}` (shapes below; later rounds added more keys, among them `tour_auto`, see "The first-open tour") |
 | `POST /api/layers` | body: any subset of `{"ships": bool, "planes": bool, "cameras": bool, "weather": bool, "news": bool, "markets": bool, "races": bool, "temperature": bool, "rain": bool}`; starts or stops feeds; answers the new `layers` (all nine keys; the last two since 4 December 2026, see "Weather maps") |
 | `GET /api/state` | `{version, layers, sources, packs, settings}` (shapes below), and later rounds' parts: `places`, `ship_types`, `update` (UPDATE, see "Installing", "Knowing about updates") |
-| `GET /favicon.ico` | the app's icon (`planitir.ico`), or 204 when this copy has none; no cookie needed |
+| `GET /favicon.ico` | the app's icon (`planeteer.ico`), or 204 when this copy has none; no cookie needed |
 | `GET /api/update`, `POST /api/update/check`, `POST /api/update/dismiss`, `POST /api/update/install` | knowing about updates and the one-button update (see "Installing", "Knowing about updates", "The one-button update") |
 | `POST /api/layers` | body: any subset of `{"ships": bool, "planes": bool, "cameras": bool, "weather": bool, "news": bool, "markets": bool, "races": bool}`; starts or stops feeds; answers the new `layers` (all seven keys) |
 | `PUT /api/settings` | body: partial settings object, merged and saved; answers all settings |
@@ -1268,7 +1424,7 @@ on the page (see "Cameras", "Cameras close together: groups");
 
 ## Cameras
 
-The layer "cameras" (off at start, key C). Planitir - MAATS shows only what a camera's
+The layer "cameras" (off at start, key C). Planeteer - MAATS shows only what a camera's
 owner already publishes for everyone, stores no picture, and never uses a
 list of unsecured cameras. `engine/cameras/README.md` lists every source,
 its licence and its credit line; `engine/cameras/INTEGRATION.md` records what
@@ -1324,7 +1480,7 @@ was checked live.
   small stack; the hover card says how many there are, and the panel lists
   them as buttons (`same_place`), named by where each looks, else by name,
   else "View 1", "View 2". The marker shown for a spot, and the marker drawn
-  on top where two spots lie close, is the one Planitir - MAATS can show most of itself:
+  on top where two spots lie close, is the one Planeteer - MAATS can show most of itself:
   a stream before a picture before live video before a link.
 - **Cameras close together: groups** (`camgrouplogic.ts`, drawn by
   `cameras.ts`, the ring menu `ui/camgroups.ts`). Where markers would lie so
@@ -1689,7 +1845,7 @@ credit "Forecast based on NOAA GFS data", link
 `https://registry.opendata.aws/noaa-gfs-bdp-pds/`, credit_detail "Forecast
 based on NOAA GFS data (NOAA's Global Forecast System, public domain, from
 the NOAA Open Data Dissemination Program on AWS). Rounded and coloured by
-Planitir - MAATS.". `state` off, `connecting` (a field is on its way and
+Planeteer - MAATS.". `state` off, `connecting` (a field is on its way and
 none is shown), `live`, `stale` (a saved run is shown because NOAA could not
 be reached), `error`; `count` the fields of the run in use on this PC;
 `age` seconds since a field of the run in use was last kept (null while
@@ -2010,7 +2166,7 @@ where it and an older table above disagree (routes, `layers`, bus events,
 element ids), this section is right.
 
 - **Three kinds of item.** `press`: a headline from a trade publisher's
-  RSS or Atom feed. Planitir - MAATS shows ONLY the headline as published, the
+  RSS or Atom feed. Planeteer - MAATS shows ONLY the headline as published, the
   publisher's name, the age, and a button that opens the article in the PC's
   browser. Never the article's text, never an excerpt, never a machine-made
   summary, never a picture: the engine throws everything else in the feed
@@ -2020,9 +2176,9 @@ element ids), this section is right.
   AMENDED, 4 December 2026: and UKMTO and EASA, see "More sources (4 December
   2026)");
   shown with its own text, its credit and, where it has one, its position.
-  `chokepoint`: a plain fact Planitir - MAATS works out itself from IMF PortWatch's
+  `chokepoint`: a plain fact Planeteer - MAATS works out itself from IMF PortWatch's
   daily transit counts, shown with the date of the data, the credit, and the
-  words that the comparison is calculated by Planitir - MAATS.
+  words that the comparison is calculated by Planeteer - MAATS.
 - **Left out for good:** GDELT, Google News, Bing News, and every feed that
   news.md marks "Off" or "ruled out". No key, no sign-up, no account.
 - **Nothing is fetched until the layer is on, and every request stops when it
@@ -2060,7 +2216,7 @@ OIL       = {"brent": 80.25, "previous": 79.9 | null, "date": "2026-11-24",
 |---|---|
 | `id` | `n:<source id>:<hash>`: the id of the source that first gave the item, and 12 lower-case hex digits (the start of the SHA-256 of what makes the item the same item: a press story's link, an alert's own event id at its service, a chokepoint's own id at PortWatch). It always matches `^n:[a-z0-9-]+:[0-9a-f]{12}$` and stays the same for as long as the item is held (REVIEWED: also when a slower publisher's EARLIER telling of the same press story takes the story's place: it takes the id the story was held under, so the window does not flash it a second time) |
 | `kind` | `press`, `alert` or `chokepoint` |
-| `title` | plain text, one line, at most 300 characters; markup, control characters and the unseen marks that turn the reading direction round are taken out by the engine. For `press` it is the headline exactly as published otherwise; for `chokepoint` it is the sentence Planitir - MAATS composed ("Suez Canal: 31 ships a day last week, 45 % below the same week a year ago") |
+| `title` | plain text, one line, at most 300 characters; markup, control characters and the unseen marks that turn the reading direction round are taken out by the engine. For `press` it is the headline exactly as published otherwise; for `chokepoint` it is the sentence Planeteer - MAATS composed ("Suez Canal: 31 ships a day last week, 45 % below the same week a year ago") |
 | `source` | the publisher's or service's name, ready to show |
 | `source_id` | the id of its status entry (below) |
 | `also` | names of other publishers whose feeds carried the same story (see "One story once"); empty otherwise |
@@ -2070,11 +2226,11 @@ OIL       = {"brent": 80.25, "previous": 79.9 | null, "date": "2026-11-24",
 | `severity` | 0 for information, 1 notice, 2 warning, 3 severe. Rules in "Severity" below |
 | `lat`, `lon` | degrees, or both null when the item has no position |
 | `place` | the place's name ready to show, or null |
-| `located` | how the position was obtained: `source` (the official service gave the coordinates), `fixed` (a chokepoint's known position), `headline` (a place named in the headline, found in Planitir - MAATS's own place list), or null when there is no position. The window words these as "Position given by <source>", "Position of the <place>" and "Place named in the headline: <place>" |
+| `located` | how the position was obtained: `source` (the official service gave the coordinates), `fixed` (a chokepoint's known position), `headline` (a place named in the headline, found in Planeteer - MAATS's own place list), or null when there is no position. The window words these as "Position given by <source>", "Position of the <place>" and "Place named in the headline: <place>" |
 | `ping` | true: the item is on the map as a pinging circle. True exactly when it has a position AND is a disruption: an `alert` with `severity` 1 or more (an official item of severity 0, such as a ground delay programme or an earthquake its own service expects no damage from, is in the list with its position and has no circle); a `chokepoint` with `severity` 2 or 3; a `press` item placed by its headline and tagged `strike`, `accident`, `security`, `weather` or `closure`. A true `ping` always comes with `severity` 1 or more and with `lat` and `lon` |
 | `link_site` | the host name of the page the engine would open for this item (`POST /api/open`), or null when there is none to open. The window is never given the address itself. A `press` item always has one (a press story without a usable link is not kept) |
-| `text` | `alert` and `chokepoint`: the official text in full where the service writes one (NGA's warning, EIA's paragraph, GDACS's description); where its answer is figures and not prose (USGS, NOAA, the FAA) those figures set out in plain lines by Planitir - MAATS; for `chokepoint` Planitir - MAATS's own sentences about the counts. Plain text, line breaks kept as `\n`, at most 4,000 characters (cut at a word, ending "..." when cut). ALWAYS null for `press` |
-| `credit` | the line that must be visible with the item, ready to show, plain text. For `press` the publisher's name; for the official kinds what the service asks (`Source: International Monetary Fund, PortWatch. The comparison is calculated by Planitir - MAATS.`, `GDACS. Produced automatically; not for decisions without confirmation.`, `NGA Maritime Safety Information. Not for navigation.` and so on, see news.md) |
+| `text` | `alert` and `chokepoint`: the official text in full where the service writes one (NGA's warning, EIA's paragraph, GDACS's description); where its answer is figures and not prose (USGS, NOAA, the FAA) those figures set out in plain lines by Planeteer - MAATS; for `chokepoint` Planeteer - MAATS's own sentences about the counts. Plain text, line breaks kept as `\n`, at most 4,000 characters (cut at a word, ending "..." when cut). ALWAYS null for `press` |
+| `credit` | the line that must be visible with the item, ready to show, plain text. For `press` the publisher's name; for the official kinds what the service asks (`Source: International Monetary Fund, PortWatch. The comparison is calculated by Planeteer - MAATS.`, `GDACS. Produced automatically; not for decisions without confirmation.`, `NGA Maritime Safety Information. Not for navigation.` and so on, see news.md) |
 | `credit_link` | the service's or publisher's home page, `https://` only, or null. An ordinary `target="_blank"` link in the window |
 
 **Tags** (fixed; the id is on the wire, the label is what the window shows):
@@ -2122,7 +2278,7 @@ report with a red pin 2 and with a yellow pin 1; an EASA bulletin 1. An
 earthquake (only magnitude 6.0 and more is taken) is as severe as USGS's own damage estimate (PAGER) says:
 green 0, yellow 1, orange 2, red 3; while USGS has given none, 1 from
 magnitude 7.0 and else 0; and at least 1 when a port, strait, canal or
-cargo airport of Planitir - MAATS's place list lies within 100 km. Magnitude alone
+cargo airport of Planeteer - MAATS's place list lies within 100 km. Magnitude alone
 never makes a circle, and neither does USGS's `tsunami` mark (it is set for
 every large earthquake in an ocean region). `chokepoint`:
 the average of 7 days counted against the same days a year before:
@@ -2187,7 +2343,7 @@ older answer is shown because the last request failed), `error` (nothing to
 show, with a plain `detail` line and when it tries again). `credit`, `link`
 and `credit_detail` carry what the service asks to be shown; for a press
 feed they are the publisher's name, its home page, and "Headlines from
-<name>. Planitir - MAATS shows the headline and links to the article."
+<name>. Planeteer - MAATS shows the headline and links to the article."
 
 Source ids with `--source live` (one may be left out on what is found,
 and KNOWN-ISSUES then says so; none is added that news.md does not
@@ -2391,7 +2547,7 @@ what this section first said:
 | USGS | the "significant" feed held a magnitude 4.4 and missed one of four strong earthquakes | the feed of magnitude 4.5 and more for the past week is used, taking 6.0 and more |
 | NOAA/NHC | `CurrentStorms.json` answered `{"activeStorms": []}`: the season was over | the JSON list is used (it gives positions as numbers; the text feeds do not). No storm was seen: read against made-up storms only |
 | NGA | `DailyMemLAN.txt` answered 200 with 93 warnings; twenty minutes later the name `msi.nga.mil` no longer resolved, and in the live run it was in `error` | built for all five lists; only the warnings that touch cargo, the 30 newest of 7 days; `link_site` always null. May vanish (the files sit in a folder named `apology_objects`) |
-| FAA | 200, XML, three ground delay programmes, no ground stop; its "airport closures" were notes for private aircraft | ground stops AND ground delay programmes at 52 large US airports whose positions Planitir - MAATS holds; closures left out. Terms not read |
+| FAA | 200, XML, three ground delay programmes, no ground stop; its "airport closures" were notes for private aircraft | ground stops AND ground delay programmes at 52 large US airports whose positions Planeteer - MAATS holds; closures left out. Terms not read |
 | EIA | 200, RSS, 13 articles with a paragraph each | only the articles about oil, fuel and their movement, for 7 days; no position, so never on the map |
 | PortWatch | 200 in 3.4 s; counts to 29 November, three days back | as "Chokepoints" above |
 | FRED (oil) | FRED's terms welcome apps "through the free API", which needs an account | not used; the EIA page below gives the same figures |
@@ -2464,7 +2620,7 @@ its terms, its robots file, a paywall or a block, and is not built.
     UK Maritime Trade Operations (UKMTO). Contains public sector information
     licensed under the Open Government Licence v3.0
     (www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
-    Planitir - MAATS is not associated with or endorsed by UKMTO."
+    Planeteer - MAATS is not associated with or endorsed by UKMTO."
 - **EASA** (the European Union Aviation Safety Agency): its Conflict Zone
   Information Bulletins, advice to airlines on airspace to avoid. Never an
   address with a query string (its robots file says `Disallow: /*?`).
@@ -2496,7 +2652,7 @@ its terms, its robots file, a paywall or a block, and is not built.
     says more than the title, and "Read the full bulletin on EASA's site."
     Position: `coordinates` when present and in range (`located` `source`,
     `place` the `country`); empty or malformed: in the list without a
-    position. A country alone is never a place in Planitir - MAATS: no
+    position. A country alone is never a place in Planeteer - MAATS: no
     points are added by hand.
   - **Tags, severity, symbol:** `security` and `air`; severity 1 (a circle
     where there is a position, never a banner); symbol `security` by the
@@ -2582,7 +2738,7 @@ lines of counts and the line "Counted to <data_date>."; every press item has
 `text` null. Credits: press items their source's name with `credit_link`
 `https://<link_site>/`; alerts "Test alerts (made-up data)"; chokepoints
 "Test chokepoints (made-up data). The comparison is calculated by
-Planitir - MAATS."; both with `credit_link` null. `data_date` of the chokepoint
+Planeteer - MAATS."; both with `credit_link` null. `data_date` of the chokepoint
 items is the day two days before the engine started. Oil:
 `{"brent": 80.25, "previous": 79.9, "date": <seven days before the start>,
 "credit": "Test oil price (made-up data)", "link": null}` (`link` may be
@@ -2668,7 +2824,7 @@ null only here).
   | `#newsitem-place` | how it was placed, in the words given under `located`; hidden without a position |
   | `#newsitem-text` | the `text`, for `alert` and `chokepoint` only (line breaks kept); hidden for `press` |
   | `#newsitem-open` | the button "Open at <link_site>"; hidden when `link_site` is null. It sends `POST /api/open` with `{"news": id}` and nothing else: the window is never sent anywhere and holds no address |
-  | `#newsitem-note` | `press` only, one quiet line: "The article opens in your browser. Planitir - MAATS shows only the headline." |
+  | `#newsitem-note` | `press` only, one quiet line: "The article opens in your browser. Planeteer - MAATS shows only the headline." |
   | `#newsitem-credit` | the `credit`, a link when `credit_link` is given; for `chokepoint` also "Data to <data_date>" |
   | `#newsitem-notice` | what went wrong ("The engine did not answer", "This item is no longer in the news", "The browser could not be opened") |
   | `#newspanel-close` | closes the News tab's side of the panel (also Esc from the list) |
@@ -2807,7 +2963,7 @@ FIGURE = {"id": "brent", "short": "Brent", "name": "Brent crude oil, spot price 
 | `credit` | the line the source asks for, plain text, ready to show (EIA's carries the figure's own date, as EIA's acknowledgment asks) |
 | `credit_link` | the source's own page for this figure, `https://` only, or null |
 | `source`, `source_id` | the source's short name, and the id of its status entry |
-| `note` | one plain sentence the user should know, or null ("A US wholesale price, not a bunker price.", "Recalculated per US dollar by Planitir - MAATS.", "Fetched through Frankfurter (frankfurter.dev).") |
+| `note` | one plain sentence the user should know, or null ("A US wholesale price, not a bunker price.", "Recalculated per US dollar by Planeteer - MAATS.", "Fetched through Frankfurter (frankfurter.dev).") |
 
 The ten figures with `--source live`, in the fixed order they are always
 given in (a figure the engine does not hold is simply not in the list; the
@@ -2832,7 +2988,7 @@ three: value, previous value and change are then exactly EIA's.
 Credits (`credit`, word for word): EIA `Source: U.S. Energy Information
 Administration (24 Nov 2026)`, the date being the figure's own `date`;
 ECB `Source: European Central Bank, euro foreign exchange reference rates.
-Recalculated per US dollar by Planitir - MAATS.`; Fed `Source: Board
+Recalculated per US dollar by Planeteer - MAATS.`; Fed `Source: Board
 of Governors of the Federal Reserve System (H.10).` `diesel` and `jet` carry
 the note "A US wholesale price, not a bunker price."; the four exchange
 rates carry no note unless Frankfurter was used.
@@ -2875,7 +3031,7 @@ Kind `markets`, with the same keys as every entry. With `--source live`:
 | `id` | `label` | `credit` (short) | `link` | `credit_detail` |
 |---|---|---|---|---|
 | `eia-prices` | EIA energy prices | U.S. EIA | `https://www.eia.gov/petroleum/` | Source: U.S. Energy Information Administration, oil, gas and fuel spot prices. Daily figures, released once a week, so up to about a week behind; each figure carries its date. |
-| `ecb-fx` | ECB exchange rates | ECB (recalculated) | `https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html` | Exchange rates: European Central Bank, euro foreign exchange reference rates, recalculated per US dollar by Planitir - MAATS. One figure each working day; for information only. |
+| `ecb-fx` | ECB exchange rates | ECB (recalculated) | `https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html` | Exchange rates: European Central Bank, euro foreign exchange reference rates, recalculated per US dollar by Planeteer - MAATS. One figure each working day; for information only. |
 | `fed-dollar` | Fed dollar index | Federal Reserve | `https://www.federalreserve.gov/releases/h10/current/default.htm` | Broad dollar index: Board of Governors of the Federal Reserve System, release H.10 (public domain). Daily figures, released once a week. |
 
 `count` is the figures held from the source, `age` the seconds since it
@@ -2994,7 +3150,7 @@ are kept; none was left out.)
   future (UTC) or one that cannot be read costs the figure too. The source
   then says which figure it left out and why. When a page's layout changes
   the source says "the page holds no figure" and the figure goes missing.
-  Planitir - MAATS never guesses a figure and never shows an older one as newer: when
+  Planeteer - MAATS never guesses a figure and never shows an older one as newer: when
   the newest day's number cannot be used, the day before is NOT shown in
   its place. `brent` is checked in `oil.py` itself, by the same rules
   (plain digits, 5 to 400, a day after today is no day, at most twice or
@@ -3128,7 +3284,7 @@ ribbon say 80.25, from 79.9, for the same day.
   answer: no figure of theirs is of this moment (the tooltip adds "None of
   these figures is live: each carries its date"). A line over the map is
   written only when none of them answered ("No market source answered.
-  Planitir - MAATS keeps trying").
+  Planeteer - MAATS keeps trying").
 - **The lights are fitted to the room left** beside the credits that never
   give way (`fitLights` in `ui/bottomstrip.ts`), at every width, measured
   only when the lights, the kept credits or the strip's width change:
@@ -3214,7 +3370,7 @@ HISTORY = {"id": "brent", "range": "1y", "short": "Brent",
 | `stale` | true when the source was due and could not be asked or its answer could not be used, and an older copy from the disk is answered (`note` then says so and when it was fetched) |
 | `via` | where the points came from: the EIA page, the ECB's file, Frankfurter (the stand-by), the Fed's download, `seen` (only the days the engine kept itself, see "The dollar index's fallback"), `fake`, or `none` |
 | `checked` | when the source last answered (Unix seconds; a 304 counts), or null |
-| `note` | one plain sentence, or null: "Fetched through Frankfurter (frankfurter.dev)."; "Only the days Planitir - MAATS has kept itself: the Federal Reserve's history download did not answer."; "Could not reach <source> just now; this is the history kept on this PC from 1 Dec 2026." (`<source>` is the source's short credit without what follows in brackets: "U.S. EIA", "ECB", "Federal Reserve"; the date is that of `checked`); "<source> answered, but its newest history could not be used (<why>); this is the history kept on this PC from 1 Dec 2026." (the service answered, with something refused); "ECB answered, but its newest history of USD/JPY did not look right; this is the older history kept on this PC." (one rate refused, see "What is believed"); "The newest history is still being fetched; this is the history kept on this PC from 1 Dec 2026."; "No market sources are running, so there is no history." (`--source none`); "Made-up history: only the last 40 days." (fake `jet`) |
+| `note` | one plain sentence, or null: "Fetched through Frankfurter (frankfurter.dev)."; "Only the days Planeteer - MAATS has kept itself: the Federal Reserve's history download did not answer."; "Could not reach <source> just now; this is the history kept on this PC from 1 Dec 2026." (`<source>` is the source's short credit without what follows in brackets: "U.S. EIA", "ECB", "Federal Reserve"; the date is that of `checked`); "<source> answered, but its newest history could not be used (<why>); this is the history kept on this PC from 1 Dec 2026." (the service answered, with something refused); "ECB answered, but its newest history of USD/JPY did not look right; this is the older history kept on this PC." (one rate refused, see "What is believed"); "The newest history is still being fetched; this is the history kept on this PC from 1 Dec 2026."; "No market sources are running, so there is no history." (`--source none`); "Made-up history: only the last 40 days." (fake `jet`) |
 | `credit`, `credit_link`, `source`, `source_id` | the figure's own, word for word, so the chart says what the card says. EIA's `credit` carries the date of the last point, which is the figure's date (see "The last point is the ribbon's"). With `--source fake`: "Test markets (made-up data)", null, "Test markets", `fake-markets` |
 
 **Where each history comes from** (`engine/markets/history.py` holds the
@@ -3243,7 +3399,7 @@ rules; each reader lives with its source):
   answers something that is not this CSV (an empty page, as seen above for
   other parameters, or no `JRXWTFB_N.B` column), the answer is the days
   already in the history file plus the ribbon's reading: `via` `seen`,
-  `state` `partial`, and the note "Only the days Planitir - MAATS has kept
+  `state` `partial`, and the note "Only the days Planeteer - MAATS has kept
   itself: the Federal Reserve's history download did not answer." It is
   asked again at the next ask after the back-off below. This holds only
   while no download of the Fed's is kept: once one is, a failure is
@@ -3344,7 +3500,7 @@ figures:
   history of USD/JPY did not look right; this is the older history kept on
   this PC.", or, with none kept, the 502 "Could not use the history of
   USD/JPY: ECB answered, but the history does not look like this figure's.
-  Planitir - MAATS asks again in 24 h." (which rates were refused is kept
+  Planeteer - MAATS asks again in 24 h." (which rates were refused is kept
   in memory only; added after review: one bad column used to cost all
   four, with a note saying the ECB could not be reached).
 - A ZIP is opened from memory, never written out, and only the one named
@@ -3700,7 +3856,7 @@ RACE = {"id": "r:sportstimes:f1-2026-23", "series": "f1", "tag": "F1", "series_n
 | `state` | worked out from the engine's clock for every answer and message (below) |
 | `on_now` | the name of the session scheduled to be running now (the latest started when two overlap), or null |
 | `stream` | present whenever the series' channel streams something free (`free` "races" or "practice"), so that the panel can say what will be there; null otherwise. `open` is true only while `state` is `weekend` or `now` and `status` is not `cancelled`: only then does `POST /api/open` open it. `blocked_in` names the main countries where the channel is known to be blocked, in plain words. It never holds an address |
-| `credit`, `credit_link` | the source line, plain text, ready to show: automatic "Calendar: f1calendar.com data (MIT licence)" with `https://github.com/sportstimes/f1`; typed "Dates typed by Planitir - MAATS from fiawec.com, checked 3 Dec 2026" (the host of the row's page and its checked day) with the row's page; made-up "Test races (made-up data)" with null |
+| `credit`, `credit_link` | the source line, plain text, ready to show: automatic "Calendar: f1calendar.com data (MIT licence)" with `https://github.com/sportstimes/f1`; typed "Dates typed by Planeteer - MAATS from fiawec.com, checked 3 Dec 2026" (the host of the row's page and its checked day) with the row's page; made-up "Test races (made-up data)" with null |
 | `source_id` | the id of the status entry it comes from |
 | `read_at` | when the automatic file it comes from was last answered by the service (200 or 304), Unix seconds; null for typed and made-up rows |
 | `checked` | a typed row's checked day; null otherwise |
@@ -3775,8 +3931,8 @@ Kind `races`, the same keys as every entry. With `--source live`:
 | `id` | `label` | `credit` | `link` | `credit_detail` |
 |---|---|---|---|---|
 | `sportstimes` | Race calendars (f1calendar.com) | f1calendar.com | `https://github.com/sportstimes/f1` | Race calendars: f1calendar.com data (github.com/sportstimes/f1), MIT licence, Copyright (c) 2021 Andrew Yates, Si Jobling, Andy Higgs. Published schedules, read once a day. |
-| `races-typed` | Race calendar typed by Planitir - MAATS | Series calendars | (empty) | Race dates typed by Planitir - MAATS from each series' own published calendar; each event names its page and the day it was checked. |
-| `youtube-races` | YouTube channels of the series | YouTube | `https://www.youtube.com/t/terms` | Streams open on YouTube, on each series' own channel. Planitir - MAATS never asks YouTube anything. |
+| `races-typed` | Race calendar typed by Planeteer - MAATS | Series calendars | (empty) | Race dates typed by Planeteer - MAATS from each series' own published calendar; each event names its page and the day it was checked. |
+| `youtube-races` | YouTube channels of the series | YouTube | `https://www.youtube.com/t/terms` | Streams open on YouTube, on each series' own channel. Planeteer - MAATS never asks YouTube anything. |
 | `race-tracks` | Track outlines | f1-circuits, OpenStreetMap | `https://github.com/bacinger/f1-circuits` | see "Track outlines" below |
 
 - `count`: the races from that source in the list at this moment (for
@@ -4055,7 +4211,7 @@ Files: `src/raceslogic.ts` (all the reckoning, no page; tested by
   | `.race-days` | the days ("Fri 4 to Sun 6 Dec", `eventDaysWords`). For an event whose days were worked out from its session times (`first_day` and `last_day` are the UTC days of its first and last session: the automatic calendars), the days of those two sessions in the PC's own zone, so that they agree with the rows below; otherwise (typed by hand) the days as the series gives them, never moved into another zone. The hover's "Race weekend: ..." line follows the same rule |
   | `.race-sessions li[data-when="past|now|later"]` | `.session-day` ("Sun 6 Dec"), `.session-time` ("17:00", 24 hours), `.session-name`; past rows dimmed, the row on now marked "now" in green. The PC's own time zone (`Intl.DateTimeFormat` with no `timeZone`) |
   | `.race-zone` | "Times in your time zone (Europe/Helsinki)", naming the PC's zone |
-  | `.race-notimes` | instead of the list, for a typed event without times: "Session times are not known to Planitir - MAATS: see the series' own site." |
+  | `.race-notimes` | instead of the list, for a typed event without times: "Session times are not known to Planeteer - MAATS: see the series' own site." |
   | `.race-watch` | only when `stream` is not null: `button[data-act="watch"]` "Watch on YouTube" ("Watch practice on YouTube" for `free` "practice"), enabled only while `stream.open` (else `disabled`, with `.race-wait` "The button works on the race weekend"); `.race-watch-note` "Free stream on the series' YouTube channel (GT World). May be blocked in some countries (here: USA). If nothing is live, the channel page opens." A click sends `POST /api/open {"race": id}` and nothing else |
   | `.race-source` | `credit` (a link when `credit_link` is https), then "Checked 3 Dec 2026" when `checked` is set and the credit does not say it already, then "Last read 2 hours ago" when `read_at` is set |
 
@@ -4092,7 +4248,7 @@ Files: `src/raceslogic.ts` (all the reckoning, no page; tested by
   heading "Races", after Markets, while the layer is on: each races status
   entry that is not `off` and has a `credit`, its `credit_detail`, linked to
   its `link`; for the made-up races the usual "Test data: made up by
-  Planitir - MAATS, from nobody." The MIT notice of the calendar data is
+  Planeteer - MAATS, from nobody." The MIT notice of the calendar data is
   word for word in `sportstimes`' `credit_detail`.
 - **The bottom strip**: one "Races" light (`li[data-source="races"]`), its
   state word "answering", not "live"; its tooltip says "Race times are
@@ -4429,11 +4585,11 @@ widths and scrolled out of sight. They now live in a panel.
   The "Test data" badge goes before this button or a kept credit loses
   room, and whole: it is never shown cut in half.
 - **The panel.** `#credits-panel` (`role="dialog"`, not modal,
-  `aria-label="Planitir - MAATS credits"`), `hidden` until asked for. It stands on the
+  `aria-label="Planeteer - MAATS credits"`), `hidden` until asked for. It stands on the
   bottom strip (and on the ribbon when that is there) at the right end of
   the map (beside the docked panel when that is open, never over it), at
   most 30rem wide and never taller than the map; what does not
-  fit scrolls inside it (`#credits-list`). Its head has the title "Planitir - MAATS
+  fit scrolls inside it (`#credits-list`). Its head has the title "Planeteer - MAATS
   credits" over the line "Who the data on show comes from", and
   `#credits-close` beside both. It closes with `#credits-close`, with Esc, with a
   click outside it, and with a second press of the button. When it was
@@ -4465,7 +4621,7 @@ widths and scrolled out of sight. They now live in a panel.
 | `races` | Races | while the layer is on: each races status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link` (see "Races") |
 
   A group whose sources are made-up (ids starting with `fake`) has the one
-  line "Test data: made up by Planitir - MAATS, from nobody." (`data-source` the fake
+  line "Test data: made up by Planeteer - MAATS, from nobody." (`data-source` the fake
   id) and no link. The panel is built again when the state, the cameras in
   view, the news, the markets or the photo on show change while it is
   open, keeping its scroll position; while it is closed nothing is built.
@@ -4663,7 +4819,7 @@ joined by commas), `/v2/callsign/[callsign]`, `/v2/registration/[reg]`,
 250 NM; the v2 form of it is deprecated) and, for people who feed it,
 `/v2/snapshot`. One request a second for the public endpoints; answers 400,
 401, 403, 404 and 429 count towards that limit, and making many invalid
-requests earns a temporary block: so Planitir - MAATS never asks for a
+requests earns a temporary block: so Planeteer - MAATS never asks for a
 value that is not shaped like one.
 
 **Which lookup, if any.** `R` is the query trimmed and in upper case, `K`
@@ -5843,8 +5999,8 @@ built from).
 
 **Building.** Into `places-building.sqlite`; when it is complete the tool
 writes `meta.complete = 1` and moves it over `places.sqlite`. When that
-fails because Planitir - MAATS has the file open, it keeps the build as
-`places-new.sqlite` and says "Close Planitir - MAATS and start it again: the
+fails because Planeteer - MAATS has the file open, it keeps the build as
+`places-new.sqlite` and says "Close Planeteer - MAATS and start it again: the
 new lists are used from then". The engine, when it starts, first moves a
 `places-new.sqlite` whose `meta.complete` is 1 over `places.sqlite`.
 
@@ -6393,7 +6549,7 @@ heading "Places", while the Ships layer is on and `places.lists` is not
 `none`: one `li.credit-line` per CREDIT (`data-source` its `id`), its
 `credit_detail` with its `licence`, linked to its `link`, exactly like the
 other groups. With `fake`, the one line "Test data: made up by
-Planitir - MAATS, from nobody." as every made-up group. The `credits:open`
+Planeteer - MAATS, from nobody." as every made-up group. The `credits:open`
 group names gain `places`. The GeoNames line is the credit its licence asks
 for; README.md names it too.
 
@@ -7121,8 +7277,8 @@ imported; a table that cannot be read is empty and its facts are then null.
 | File | What | Size | Licence |
 |---|---|---|---|
 | `airlines.tsv` | 1,633 airline designators with their English names, and "cargo" for the 48 that Wikidata files as cargo airlines; built by `tools/make_airlines.py` from Wikidata (one question; living airlines only, a designator several carry goes to the oldest item) | 36 KB | Wikidata's data is public domain (CC0 1.0); said in the file's head |
-| `icao_addresses.txt` | 188 blocks of radio addresses, first and last address and country, hand-written from ICAO Annex 10, Volume III (the allocation of aircraft addresses to states). Territories that a state hands addresses out from its own block (Bermuda, Hong Kong) read as that state | 5 KB | part of Planitir - MAATS (MIT); the blocks are facts of a public standard |
-| `plane_types.txt` | gains a fourth column, the type's family (below), and the two ICAO codes for a balloon (`BALL`) and an airship (`SHIP`), with "-" for no wingspan | 9 KB | part of Planitir - MAATS (MIT), as before |
+| `icao_addresses.txt` | 188 blocks of radio addresses, first and last address and country, hand-written from ICAO Annex 10, Volume III (the allocation of aircraft addresses to states). Territories that a state hands addresses out from its own block (Bermuda, Hong Kong) read as that state | 5 KB | part of Planeteer - MAATS (MIT); the blocks are facts of a public standard |
+| `plane_types.txt` | gains a fourth column, the type's family (below), and the two ICAO codes for a balloon (`BALL`) and an airship (`SHIP`), with "-" for no wingspan | 9 KB | part of Planeteer - MAATS (MIT), as before |
 
 Looked at and not used: OpenFlights' airline list (its own page says its
 airline data, taken from Wikipedia, "may be subject to" the GNU FDL: not a
@@ -7386,7 +7542,7 @@ still comes from the class code, as before. Built 5 December 2026.
 `PLANE_SHAPES` in `engine/protocol.py` holds the thirteen ids in this order;
 `window/src/planeshapelogic.ts` holds the same thirteen and `"generic"` (the
 window's name for null), their words, and how they are drawn. Every shape
-is drawn by Planitir - MAATS from its own outlines (no icon of anyone else),
+is drawn by Planeteer - MAATS from its own outlines (no icon of anyone else),
 MIT like the rest.
 
 ### On the wire
@@ -7671,7 +7827,7 @@ The owner accepted every recommendation of the plan (2 December 2026,
 - `#settings-open`, the last thing in `#toolbar-right`, under the map
   styles and the "4 more later" line (which keeps `margin-top: auto`, so
   the gear sits at the very foot). A gear icon `#i-gear` (drawn for
-  Planitir - MAATS, in the sprite) over the label "Settings";
+  Planeteer - MAATS, in the sprite) over the label "Settings";
   `aria-controls="settings-panel"`, `aria-expanded`, `aria-keyshortcuts=",
   Control+,"`, `data-keys=","`, `data-tip="Settings: display, news and
   camera sources, your own keys, the data on this PC"`. In a window lower
@@ -7792,10 +7948,10 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
   `news_off` through `PUT /api/settings`; it takes effect at once. In four
   groups, by id (made-up ids of `--source fake` in brackets):
   - **Trade press** (`press-*`; `fake-press`): the publisher's name as the
-    entry's `label` says. Under the group: "Planitir - MAATS shows only the
+    entry's `label` says. Under the group: "Planeteer - MAATS shows only the
     headline and a link to the article. JOC, MarineLink, Seatrade, STAT
     Times and OilPrice.com allow personal use only." (AMENDED, 4 December
-    2026: "Planitir - MAATS shows only the headline and a link to the
+    2026: "Planeteer - MAATS shows only the headline and a link to the
     article. JOC, MarineLink, Seatrade, STAT Times, OilPrice.com and the
     Panama Canal Authority allow personal use only. The Panama Canal
     Authority starts off: switching it on is your choice." The
@@ -7854,7 +8010,7 @@ state, never kept in the page):
 |---|---|---|---|
 | `windy_webcams` | "Windy webcams key" | "Tens of thousands more cameras, from zoom 9." | "Get a free key at api.windy.com" (`{"link": "windy-keys"}`) |
 | `openwaters_token` | "Open Waters token" | "Higher limits for ships world-wide: a larger area at a time. Ships work without it." | "Make one at openwaters.io: in your browser, no account" (`{"link": "openwaters-token"}`) |
-| `windy_map_forecast` | "Windy map forecast key (not used yet)" | "Planitir - MAATS does not use this key. Its free version is for development only." | none |
+| `windy_map_forecast` | "Windy map forecast key (not used yet)" | "Planeteer - MAATS does not use this key. Its free version is for development only." | none |
 
 Each of the first two rows has:
 
@@ -7893,12 +8049,12 @@ method, the path and the status (as `api.ts` does today).
 | Windy key saved, first one | "Saved. The window reloads once to let Windy's pictures in." |
 | Windy key saved, replacing one | "Saved. Windy's cameras use the new key from now on." |
 | Open Waters token accepted and saved | "Open Waters accepted the token. Saved." (with Ships on: "... Saved. Ships from Open Waters reload for a moment.") |
-| Open Waters token refused | "Not saved: Open Waters refused this token. If it is right, too many connections may be open: close any other copy of Planitir - MAATS and try again in a minute. Ships carry on as before." (CHANGED after review: Open Waters closes with the same code, 1008, for a bad token and for too many connections) |
+| Open Waters token refused | "Not saved: Open Waters refused this token. If it is right, too many connections may be open: close any other copy of Planeteer - MAATS and try again in a minute. Ships carry on as before." (CHANGED after review: Open Waters closes with the same code, 1008, for a bad token and for too many connections) |
 | Open Waters did not answer on save | "Not saved: Open Waters did not answer, so the token could not be checked. Try again later." |
 | Test, Windy accepted | "Windy accepted this key." |
 | Test, Windy refused | "Windy refused this key. A key made in the last few minutes may not work yet." |
 | Test, Open Waters accepted | "Open Waters accepted this token." |
-| Test, Open Waters refused | "Open Waters refused this token. If it is right, too many connections may be open: close any other copy of Planitir - MAATS and try again in a minute." (CHANGED after review, as above) |
+| Test, Open Waters refused | "Open Waters refused this token. If it is right, too many connections may be open: close any other copy of Planeteer - MAATS and try again in a minute." (CHANGED after review, as above) |
 | Test, no answer | "Windy did not answer. Try again later." / "Open Waters did not answer. Try again later." |
 | Removed | "Removed from this PC." (Windy: "... Windy's cameras are gone."; Open Waters with Ships on: "... Ships from Open Waters reload for a moment.") |
 | Too soon | "Tested a moment ago. Try again in 25 s." |
@@ -7958,7 +8114,7 @@ MB, GB, TB, three significant figures, cut rather than rounded ("7.56 GB",
   fake`, and "A newer download is waiting: it is used from the next start."
   when storage says `waiting`. Under it: "About 38 MB, once, from GeoNames,
   Wikidata, OurAirports and Natural Earth. Takes a few minutes. Used from
-  the next start of Planitir - MAATS."
+  the next start of Planeteer - MAATS."
   - `#settings-places-get`: **"Download place lists"** when none, **"Update
     place lists"** otherwise. Pressed: `POST /api/places/download`. While a
     job runs the button is disabled and reads "Downloading…", and
@@ -7966,7 +8122,7 @@ MB, GB, TB, three significant figures, cut rather than rounded ("7.56 GB",
     `value` = `step`) with `#settings-places-line` (the job's `line`) shows
     under it; the page asks `GET /api/places/download` once a second while
     the job runs and the Data tab is in front (and once when the tab is
-    shown). Done: "Downloaded. Close Planitir - MAATS and start it again
+    shown). Done: "Downloaded. Close Planeteer - MAATS and start it again
     to use the new lists." (or "... with gaps: some parts did not arrive;
     Update later fetches them."); failed: the job's `line` (the tool's own
     FAILED sentence). The job goes on when the panel closes.
@@ -7985,7 +8141,7 @@ MB, GB, TB, three significant figures, cut rather than rounded ("7.56 GB",
 
 #### About (`#settings-about`)
 
-- `#settings-version`: "Planitir - MAATS 0.1.0" (the state's `version`),
+- `#settings-version`: "Planeteer - MAATS 0.1.0" (the state's `version`),
   and "Not for navigation."
 - `#settings-licence`: "MIT licence. The data each service sends keeps its
   own terms: see the credits."
@@ -7995,7 +8151,7 @@ MB, GB, TB, three significant figures, cut rather than rounded ("7.56 GB",
   (the engine opens `PROJECT_URL`).
 - ADDED December 2026 ("Installing", "Knowing about updates"; filled by
   `ui/update.ts`): `#settings-copy` under the version, "Installed in
-  %LOCALAPPDATA%\Programs\Planitir-MAATS" or "Developer copy, set up from the
+  %LOCALAPPDATA%\Programs\Planeteer-MAATS" or "Developer copy, set up from the
   source: update it with git pull and a rebuild."; the head "Updates" with
   the switch `#settings-check-updates` "Check for updates" (the setting
   `check_updates`, saved at once, "Saved" beside it) and under it the
@@ -8050,7 +8206,7 @@ Plus the two new forms of `POST /api/open` (which keeps its own rules).
 | Route | Body | Answer |
 |---|---|---|
 | `GET /api/keys` | none | `{"keys": [KEYROW, KEYROW, KEYROW]}`, the three names in the order above, whether set or not |
-| `PUT /api/keys/<name>` | `{"value": "<key>"}` | 200 `{"saved": bool, "key": KEYROW, "test": TEST \| null, "reload": bool, "said": "<sentence>"}`. `windy_webcams`: saved without a test; `reload` true when this save created the Windy camera source (it did not exist before). `openwaters_token`: tested first (counts as that key's test for the 30 s rule); saved only when the test is `accepted`, else `saved` false with the test and the sentence. Errors: 400 `{"error": "unknown key name"}`; 400 for `windy_map_forecast` ("This key is not used by Planitir - MAATS yet"); 400 for a `value` that is missing or not 8 to 1,024 plain visible characters once trimmed (`_KEY_SHAPE`; the sentence of the table, never the value); 409 keys.json unreadable; 429 too soon (Open Waters only) |
+| `PUT /api/keys/<name>` | `{"value": "<key>"}` | 200 `{"saved": bool, "key": KEYROW, "test": TEST \| null, "reload": bool, "said": "<sentence>"}`. `windy_webcams`: saved without a test; `reload` true when this save created the Windy camera source (it did not exist before). `openwaters_token`: tested first (counts as that key's test for the 30 s rule); saved only when the test is `accepted`, else `saved` false with the test and the sentence. Errors: 400 `{"error": "unknown key name"}`; 400 for `windy_map_forecast` ("This key is not used by Planeteer - MAATS yet"); 400 for a `value` that is missing or not 8 to 1,024 plain visible characters once trimmed (`_KEY_SHAPE`; the sentence of the table, never the value); 409 keys.json unreadable; 429 too soon (Open Waters only) |
 | `POST /api/keys/<name>/test` | `{"value": "<key>"}` or `{}` | 200 `{"key": KEYROW, "test": TEST, "said": "<sentence>"}`. With `value`: tests that text and saves nothing. With `{}`: tests the saved key (400 "No key is set to test" when none). At most one test per name per 30 s, whoever asked (429 `{"error": "Tested a moment ago. Try again in 25 s."}`). 400 unknown name, `windy_map_forecast` ("This key cannot be tested"), or a bad value |
 | `DELETE /api/keys/<name>` | none | 200 `{"key": KEYROW, "said": "<sentence>"}` (`set` now false); removing a key that is not set answers the same. 400 unknown name; 409 keys.json unreadable |
 | `GET /api/storage` | none | STORAGE |
@@ -8312,7 +8468,7 @@ ADDED where it stands:
   kept as they are. A removal of a name that is not in the file writes
   nothing; a removal with no file creates none.
 - **The place job's own failure lines:** "FAILED: the place-list tool could
-  not be started." and "FAILED: stopped when Planitir - MAATS closed." The
+  not be started." and "FAILED: stopped when Planeteer - MAATS closed." The
   scrubbing of a line also replaces the user's own folder
   (`%USERPROFILE%`), not only the data folder. The size count of a part
   stops after 200,000 files.
@@ -8578,7 +8734,7 @@ button or job state for them exists.
   last instant, after the map was put in place: "Cancelled too late: the
   map was already installed, so it is kept."
 - **The app closing** ends a running tool the same way; the job's line is
-  "FAILED: stopped when Planitir - MAATS closed." A `.part` of a catalogue
+  "FAILED: stopped when Planeteer - MAATS closed." A `.part` of a catalogue
   entry (and the half-fetched fonts) left by a crash is deleted at the next
   start, unless the lock file is there (a run by hand) or the packs folder
   is a link or junction.
@@ -8620,11 +8776,11 @@ units: "Needs 21.3 GB free; only 9.31 GB is free".
   deletes, trying for up to 2 s. If Windows still holds the file, its name
   goes into `packs\remove-at-start.txt`; it stays out of every list, and the
   next start deletes it (names checked against the catalogue again). The
-  answer says `"later": true` and the row "Removed when Planitir - MAATS
+  answer says `"later": true` and the row "Removed when Planeteer - MAATS
   next starts".
 - AMENDED after review: during that 1 s wait, a second Remove or a
   Download of the same map is refused with 409 "This map is being
-  removed." (it used to say "Removed when Planitir - MAATS next starts",
+  removed." (it used to say "Removed when Planeteer - MAATS next starts",
   which was untrue).
 
 ### How an installed pack becomes used
@@ -8644,10 +8800,10 @@ writes, JSON bodies, every answer through `_reply`).
 | Route | Body | Answer |
 |---|---|---|
 | `GET /api/maps` | none | `{"maps": [MAPROW, ...], "others": [PACK, ...], "job": MAPJOB \| null, "used": 8120679024, "free": 176000000000 \| null, "spare": 5000000000, "folder": "%LOCALAPPDATA%\\MAATS"}` |
-| `POST /api/maps/download` | `{"id": "world-z12"}` | 202 `{"job": MAPJOB}`; 400 unknown id; 409 "Another map is downloading" / "Already installed" / "This map is being removed." / "Removed when Planitir - MAATS next starts: download it again after that." / "Nothing is downloaded with --source none"; 507 "Needs 21.3 GB free; only 9.31 GB is free" |
+| `POST /api/maps/download` | `{"id": "world-z12"}` | 202 `{"job": MAPJOB}`; 400 unknown id; 409 "Another map is downloading" / "Already installed" / "This map is being removed." / "Removed when Planeteer - MAATS next starts: download it again after that." / "Nothing is downloaded with --source none"; 507 "Needs 21.3 GB free; only 9.31 GB is free" |
 | `GET /api/maps/download` | none | `{"job": MAPJOB \| null}`: the running job, or the last one of this engine's life |
 | `POST /api/maps/download/cancel` | `{}` | 200 `{"job": MAPJOB}` (`cancelled`); 409 "No map is downloading" |
-| `DELETE /api/maps/<id>` | none | 200 `{"maps": [MAPROW, ...], "later": bool, "said": "Removed. 16.6 GB freed."}` (or "Removed when Planitir - MAATS next starts."); 400 unknown; 409 as above |
+| `DELETE /api/maps/<id>` | none | 200 `{"maps": [MAPROW, ...], "later": bool, "said": "Removed. 16.6 GB freed."}` (or "Removed when Planeteer - MAATS next starts."); 400 unknown; 409 as above |
 | `POST /api/open` | `{"link": "map:<id>"}` | NEW FORM: opens that catalogue entry's own `link`; never an address from the page; 400 for an id outside the catalogue |
 | websocket | | `{"t": "packs", "packs": [PACK, ...]}` after an install, the made-up job, and a removal |
 
@@ -8679,7 +8835,7 @@ tells it when the Data tab is shown or left.
 - **Top**: `#maps-top` "Maps use 7.56 GB · 164 GB free on this disk"; the
   rule "A download needs its own size plus 4.65 GB to stay free. One map
   downloads at a time. It carries on while Settings is closed and stops
-  when Planitir - MAATS closes."
+  when Planeteer - MAATS closes."
 - **Street map** group (`section[data-group="street"]`, the line "Every
   look in the toolbar is drawn from it; the sharpest one installed is
   used."), one `li.map-row[data-map="<id>"]` per entry:
@@ -8705,7 +8861,7 @@ tells it when the Data tab is shown or left.
     restart needed." (or "... Not used: a sharper street map is
     installed."), the job's own failure sentence (without "FAILED: ",
     starting with a capital, in red), "Cancelled. Nothing was kept.", the
-    made-up line, "Removed. 16.6 GB freed." or "Removed when Planitir -
+    made-up line, "Removed. 16.6 GB freed." or "Removed when Planeteer -
     MAATS next starts." A map installed all the same is never "Nothing was
     kept": "Cancelled too late: the map was already installed, so it is
     kept.", or "The map is installed, but the last step went wrong: ...".
@@ -9192,14 +9348,14 @@ first.
 
 | # | id | Points at | Title | What the card says |
 |---|---|---|---|---|
-| 1 | `welcome` | nothing: the card stands in the middle of the map | Welcome to Planitir - MAATS | A live map of ships and planes, with cameras, weather, news, markets and motor races. This short tour shows where things are. Skip it at any time with Esc; it is in Settings, About if you want it again. |
+| 1 | `welcome` | nothing: the card stands in the middle of the map | Welcome to Planeteer - MAATS | A live map of ships and planes, with cameras, weather, news, markets and motor races. This short tour shows where things are. Skip it at any time with Esc; it is in Settings, About if you want it again. |
 | 2 | `layers` | `#toolbar-left` | What to show | Switch ships, planes, cameras, weather, news, markets and races on or off here, or with the keys S, P, C, W, N, M and R. Nothing is fetched from the internet until you switch a layer on. |
 | 3 | `search` | `#search` and, while it is open, `#search-box` (AMENDED 5 December 2026: the card then stands below the box and off its help line) | Search | Find a ship or plane by name, call sign or number, a place such as a port or a city, or a position such as 59.4, 24.7. Press / or Ctrl+F. Ships and planes are found while their layer is on. Places need the free place lists (Settings, Data). |
 | 4 | `tracking` | `#map` (the card stands inside it, at its top middle) | Follow a ship or plane | Click a ship or plane to track it: the map follows it and its details open on the right. Drag the map to look around; a Center button then takes you back (or press T). Esc stops tracking. |
 | 5 | `maps` | the looks' group, `#maps-open`, `#wxmaps-label` and its group, `#no-map` | Maps | Choose how the map looks here (keys 1 to 4; "1 to 5" while the Terrain look is in the toolbar: the number is counted from the looks shown). The Maps button opens the Map library, to download more maps (key L). Weather maps lay temperature or rain over the map (keys H and U). With no street map installed it says first: "No map is installed yet, so the map is blank. Download one in the Map library: it is used at once, no restart." and offers `#tour-maps` "Open the Map library" |
 | 6 | `filters` | `#ship-filter-open`, `#plane-filter-open` | Filters | Each Filter button chooses which ships or planes the map shows: by flag, type, airline, country, altitude and more. Switch Ships or Planes on first. F opens the ship filter. |
 | 7 | `settings` | `#settings-open` | Settings | The gear (or the , key) opens Settings: the map's look and units, news and camera sources, your own keys, the maps and data on this PC, and About. |
-| 8 | `keys` | `#settings-open` | Free keys for more | Planitir - MAATS works without any key. Two free ones add more. **Open Waters token**: adds more ships at once. No account needed: on the token page, copy the long token that starts with ak1., then paste it in Settings, Your keys, and press Test and save. `#tour-openwaters` "Get an Open Waters token". **Windy webcams key**: adds Windy's cameras. Make a free account at api.windy.com/keys, then paste the key in Settings, Your keys, and press Save. `#tour-windy` "Get a Windy key". And `#tour-keys` "Open Your keys". |
+| 8 | `keys` | `#settings-open` | Free keys for more | Planeteer - MAATS works without any key. Two free ones add more. **Open Waters token**: adds more ships at once. No account needed: on the token page, copy the long token that starts with ak1., then paste it in Settings, Your keys, and press Test and save. `#tour-openwaters` "Get an Open Waters token". **Windy webcams key**: adds Windy's cameras. Make a free account at api.windy.com/keys, then paste the key in Settings, Your keys, and press Save. `#tour-windy` "Get a Windy key". And `#tour-keys` "Open Your keys". |
 
 **The buttons that leave the page.** `#tour-openwaters` and `#tour-windy`
 ask the engine to open a fixed address in the PC's browser through the
@@ -9760,7 +9916,7 @@ recommendations":
   small symbol for WHAT happened. Its colour still says HOW SERIOUS it is
   (yellow notice, orange warning, red severe; the sinking marker keeps its
   magenta). The colours do not change.
-- The symbols are simple shapes drawn for Planitir - MAATS (no icon library,
+- The symbols are simple shapes drawn for Planeteer - MAATS (no icon library,
   no artwork of anyone else's), in ONE window module, `src/newsglyphs.ts`,
   so that the natural-hazards layer planned later uses the same set.
 - The engine works out the symbol from the headline's words, with the same
@@ -10145,7 +10301,7 @@ below are constants at the top of each file.
 
 **Planes: `adsbfi` (opendata.adsb.fi).** The service answers "the planes
 within N nautical miles of a point" (N at most 250) and allows one request a
-second. So Planitir - MAATS never has the whole world:
+second. So Planeteer - MAATS never has the whole world:
 
 - the view is covered with as few circles as possible, at most 15. A wider
   view (wider than about a 1080p screen between zoom 5 and 6) gets seven
@@ -10158,7 +10314,7 @@ second. So Planitir - MAATS never has the whole world:
   that only moved a little with a drifting view carry on where they were
   instead of being asked afresh;
 - every request goes through one queue, never closer together than 1.2 s
-  (the service counts per internet address, so two copies of Planitir - MAATS on one
+  (the service counts per internet address, so two copies of Planeteer - MAATS on one
   connection share its one request a second and will be told to wait now and
   then). A
   circle is asked again after 5 s (10 s once the view has been still for two
@@ -10176,7 +10332,7 @@ second. So Planitir - MAATS never has the whole world:
 - the route (airline, origin, destination) in the details comes from
   adsbdb.com by callsign, asked once per callsign, at most one request per
   2 s, kept in memory only. It can be out of date, and says so;
-- there is no "where has it been" request: a plane's trail starts when Planitir - MAATS
+- there is no "where has it been" request: a plane's trail starts when Planeteer - MAATS
   first sees it.
 
 **Ships, world-wide: `openwaters` (ais.openwaters.io).**
@@ -10196,7 +10352,7 @@ second. So Planitir - MAATS never has the whole world:
   fetched once when its details are opened.
 - A ship not delivered for 10 minutes is removed. Reports older than 24 hours
   are never asked for. Buoys, shore stations and aircraft are left out.
-- Optional: a personal token raises the service's limits. Planitir - MAATS never needs
+- Optional: a personal token raises the service's limits. Planeteer - MAATS never needs
   one. A user who has one adds `"openwaters_token": "..."` to `settings.json`
   by hand; the engine sends it as a Bearer header, keeps it when it saves the
   settings, never sends it to the window and offers no API to set it.

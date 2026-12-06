@@ -132,7 +132,7 @@ REMOVE_WAIT_SECONDS = 1.0       # after the page was told, before the file is de
 REMOVE_TRIES_SECONDS = 2.0      # how long Windows may hold the file before it waits for the next start
 SAID_ANOTHER_MAP = "Another map is downloading"
 SAID_NO_DOWNLOADS = "Nothing is downloaded with --source none"
-SAID_LATER = "Removed when Planitir - MAATS next starts."
+SAID_LATER = "Removed when Planeteer - MAATS next starts."
 SAID_THROUGH_LINK = "This map is reached through a link: remove it by hand."
 SAID_BEING_REMOVED = "This map is being removed."
 SAID_NEEDS_STREET = "Needs a street map first"
@@ -474,7 +474,7 @@ class Engine:
         return reply
 
     async def _favicon(self, request: web.Request) -> web.StreamResponse:
-        """The app's icon (planitir.ico, made by tools/make_icon.py from the logo)
+        """The app's icon (planeteer.ico, made by tools/make_icon.py from the logo)
         as the page's icon; 204, nothing, when this copy has none."""
         icon = icon_path()
         if icon is None:
@@ -1151,7 +1151,7 @@ class Engine:
         if refused:
             return refused
         if not KEY_NAMES[name].testable:
-            return self._reply({"error": "This key is not used by Planitir - MAATS yet"}, 400)
+            return self._reply({"error": "This key is not used by Planeteer - MAATS yet"}, 400)
         if not isinstance(value, str) or not key_shape_ok(value.strip()):
             return self._reply({"error": SAID_SHAPE}, 400)
         value = value.strip()

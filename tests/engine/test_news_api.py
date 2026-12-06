@@ -264,7 +264,7 @@ async def test_one_item_in_full(start):
         lines = fact["text"].split("\n")
         assert len(lines) == 3 and lines[2] == f"Counted to {day}."
         assert fact["credit"] == ("Test chokepoints (made-up data). The comparison is calculated by "
-                                  "Planitir - MAATS.") and fact["credit_link"] is None
+                                  "Planeteer - MAATS.") and fact["credit_link"] is None
     for unknown in ("n:fake-press:0000000000zz", "n:nobody:000000000000", "x", "s:123456789"):
         assert (await client.get(f"/api/news/{unknown}")).status == 404
 

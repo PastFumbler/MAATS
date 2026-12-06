@@ -1,7 +1,7 @@
 # Cameras: how the camera engine was wired in (a record)
 
 Kept as a record of the step that connected `engine/cameras/` to the rest of
-Planitir - MAATS, and of what was checked live then. The contract today is
+Planeteer - MAATS, and of what was checked live then. The contract today is
 `docs/ARCHITECTURE.md`, "Cameras". What follows was written before that step,
 for whoever would connect it. The camera engine
 is finished and tested on its own (`tests/engine/cameras`, 252 tests, no
@@ -241,7 +241,7 @@ opt-in only: nap.dgt.es  data.livetraffic.com
 ```
 
 YouTube is contacted only by the window, and only when the user opens a
-stream. Link-only pages are never contacted by Planitir - MAATS at all.
+stream. Link-only pages are never contacted by Planeteer - MAATS at all.
 
 ## 5. The window
 
@@ -271,7 +271,7 @@ Details panel, by `mode` (one camera at a time, nothing saved):
   could test that.
 - **`link`**: no picture. Name, credit and a button "Open at the owner's
   page" that calls `POST /api/camera/<id>/open`. Never navigate the window
-  or a frame to the address. Say once that Planitir - MAATS has not checked these pages.
+  or a frame to the address. Say once that Planeteer - MAATS has not checked these pages.
 
 With every camera show `credit` (linked to `credit_link`) and `licence`. For
 `is` and `fr-lyon` the terms ask for a date beside the credit: show the day of
@@ -321,9 +321,9 @@ README and `docs/ARCHITECTURE.md`.
 `docs/ARCHITECTURE.md` and `README.md`: the layer, the three routes, the
 camera id form `c:<source>:<id>`, the marker form, the cache at
 `<data folder>/cameras/<source id>.json`, the two settings, the named hosts
-(section 4), the credits (section 6). Say that Planitir - MAATS shows only what the
+(section 4), the credits (section 6). Say that Planeteer - MAATS shows only what the
 owner already publishes, stores no picture, and that link markers open pages
-Planitir - MAATS has not checked.
+Planeteer - MAATS has not checked.
 
 ## 8. Things to know
 
@@ -331,7 +331,7 @@ Planitir - MAATS has not checked.
   camera of another source is left out of `query`, `near` and `get` (371 of
   OpenStreetMap's today). Its source's `count` still says what the list holds.
 - **Too many in view.** `query` keeps the same cameras every time and
-  prefers the ones shown inside Planitir - MAATS over link-only ones.
+  prefers the ones shown inside Planeteer - MAATS over link-only ones.
 - **Packaging.** `all_sources()` finds files with `pkgutil`; a frozen build
   must keep that working and must include `sources/youtube_streams.json`.
 - **Tests.** `tests/engine/conftest.py` imports `engine.app`, so the camera
@@ -342,7 +342,7 @@ Planitir - MAATS has not checked.
 
 ## 9. What is left, honestly
 
-- **Nothing was shown in a browser or the Planitir - MAATS window.** "Loads" means
+- **Nothing was shown in a browser or the Planeteer - MAATS window.** "Loads" means
   HTTP 200, an `image/*` content type and picture bytes, fetched by Python.
   First job of the window step: one picture per source, one Iowa video and
   one YouTube stream in the real WebView2 window.
@@ -350,9 +350,9 @@ Planitir - MAATS has not checked.
   (three by its builder, four in this check, about an hour apart) came back as a 307-byte web page "temporarily
   unavailable", status 200. To switch it in later: `"default_on": True` in
   `sources/nsw_traffic.py`, and the two tests that name it.
-- **Wikidata (606 link markers) is not switched in.** Wikimedia answers Planitir - MAATS's
+- **Wikidata (606 link markers) is not switched in.** Wikimedia answers Planeteer - MAATS's
   downloader with HTTP 403 (seen again in this check). Their policy wants a
-  contact address in the User-Agent, and Planitir - MAATS has none until the project has
+  contact address in the User-Agent, and Planeteer - MAATS has none until the project has
   a public home (`PROJECT_URL` in `engine/__init__.py`). Then: add
   `"User-Agent"` to `headers` in `sources/wikidata_links.py`, try once, set
   `SOURCES = [WIKIDATA]`, change `test_wikidata_is_not_switched_in_yet` and
@@ -371,7 +371,7 @@ Planitir - MAATS has not checked.
 - **YouTube positions are approximate** (set by hand at the place each
   stream names).
 - **OpenStreetMap comes from Postpass** (Geofabrik); its terms were not
-  read. The Overpass fallback has never completed through Planitir - MAATS's own code.
+  read. The Overpass fallback has never completed through Planeteer - MAATS's own code.
 - **Reload intervals** for Austin, Toronto, Calgary, Ashcam, Great Lakes and
   several European sources are estimates from one or two pictures.
 - A camera that dies stays on the map until its list is fetched again (a day).

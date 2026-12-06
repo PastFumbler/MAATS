@@ -1,6 +1,6 @@
-"""The Planitir - MAATS engine: feeds, the live picture, the map file server, settings.
+"""The Planeteer - MAATS engine: feeds, the live picture, the map file server, settings.
 
-The app's name is "Planitir - MAATS" wherever a person sees it (the window's
+The app's name is "Planeteer - MAATS" wherever a person sees it (the window's
 title, the name in the top strip, every sentence and credit it writes in its own
 name). The technical names stay "MAATS": the data folder %LOCALAPPDATA%\\MAATS
 (the user's keys and maps live there and are not moved), MAATS_HOME, the name
@@ -12,9 +12,9 @@ the code still say "MAATS" for short.
 # The one true version of the app: the release zip, its release.json, the
 # name given to the services and Settings > About all take it from here.
 # X.Y.Z, only ever going up (docs/ARCHITECTURE.md, "Installing").
-__version__ = "0.2.3"
+__version__ = "0.3.0"
 
-APP_NAME = "Planitir - MAATS"
+APP_NAME = "Planeteer - MAATS"
 
 # The project's public home on the web, once it has one (the GitHub address of
 # the repository, or the public profile while the repository is private).

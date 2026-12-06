@@ -124,7 +124,7 @@ class Ukmto(NewsSource):
     credit_detail = ("Shipping security reports: UK Maritime Trade Operations (UKMTO). Contains public "
                      "sector information licensed under the Open Government Licence v3.0 "
                      "(www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). "
-                     "Planitir - MAATS is not associated with or endorsed by UKMTO.")
+                     "Planeteer - MAATS is not associated with or endorsed by UKMTO.")
     hosts = ("sccd.royalnavy.mod.uk",)
     link_hosts = ("www.ukmto.org",)
     period = 30 * 60.0

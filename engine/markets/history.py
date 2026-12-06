@@ -44,7 +44,7 @@ SAME polite queue (no key, no new host):
   only the first chart makes a file.
 - The dollar index's fallback: when the Fed's download does not answer (or
   answers something that is not its table) and no download of it is kept,
-  the chart shows the days Planitir - MAATS has seen itself, and says so.
+  the chart shows the days Planeteer - MAATS has seen itself, and says so.
   Those days are the ribbon's dollar-index figures, written into the file
   as each new one comes in (took), from the first time a dollar-index chart
   was opened on this PC; before that no file is made.
@@ -94,7 +94,7 @@ FILES = {
 }
 FILE_OF = {figure_id: name for name, figures in FILES.items() for figure_id in figures}
 
-NOTE_SEEN = ("Only the days Planitir - MAATS has kept itself: the Federal Reserve's history "
+NOTE_SEEN = ("Only the days Planeteer - MAATS has kept itself: the Federal Reserve's history "
              "download did not answer.")
 NOTE_NONE = "No market sources are running, so there is no history."
 STILL_FETCHING = "The history is still being fetched; try again in a moment"
@@ -372,14 +372,14 @@ class History:
         if spec.id in kept.refused and not kept.problem:
             wait = max(0.0, (kept.checked or now) + FRESH_SECONDS - now)
             return (f"Could not use the history of {spec.short}: {_who(source)} answered, but {REFUSED}. "
-                    f"Planitir - MAATS asks again in {_minutes(wait)}.")
+                    f"Planeteer - MAATS asks again in {_minutes(wait)}.")
         if kept.problem:
             wait = max(0.0, kept.retry_at - now)
             if kept.reached:
                 return (f"Could not use the history of {spec.short}: {_who(source)} answered, but "
-                        f"{kept.problem}. Planitir - MAATS asks again in {_minutes(wait)}.")
+                        f"{kept.problem}. Planeteer - MAATS asks again in {_minutes(wait)}.")
             return (f"Could not fetch the history of {spec.short}: {kept.problem}. "
-                    f"Planitir - MAATS tries again in {_minutes(wait)}.")
+                    f"Planeteer - MAATS tries again in {_minutes(wait)}.")
         return f"There is no history of {spec.short} at the moment."
 
     def _laid_over(self, kept: Kept, figure_id: str, reading: Reading | None, today: date,

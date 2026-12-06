@@ -320,7 +320,7 @@ async def test_the_open_route_opens_only_the_address_the_engine_builds(start, tm
     assert [race["id"] for race in answer["races"]] == ["r:races-typed:gt-now", "r:races-typed:nascar-now"]
     gt = answer["races"][0]
     assert (gt["state"], gt["stream"]["open"], gt["checked"], gt["read_at"]) == ("weekend", True, "2026-12-03", None)
-    assert gt["credit"] == "Dates typed by Planitir - MAATS from series.example.org, checked 3 Dec 2026"
+    assert gt["credit"] == "Dates typed by Planeteer - MAATS from series.example.org, checked 3 Dec 2026"
     assert gt["credit_link"] == "https://series.example.org/calendar"
     assert (await client.post("/api/open", json={"race": "r:races-typed:gt-now"})).status == 204
     assert opened == ["https://www.youtube.com/@GTWorld/live"]

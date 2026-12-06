@@ -43,7 +43,7 @@ CLASSES = {
     "TD": ("Tropical depression", 1), "STD": ("Subtropical depression", 1),
     "PTC": ("Potential tropical cyclone", 1), "PC": ("Post-tropical cyclone", 1),
 }
-CREDIT = ("Figures from the NOAA/NWS National Hurricane Center, put into words by Planitir - MAATS. "
+CREDIT = ("Figures from the NOAA/NWS National Hurricane Center, put into words by Planeteer - MAATS. "
           "Not an official NOAA product.")
 
 

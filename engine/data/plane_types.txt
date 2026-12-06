@@ -21,7 +21,7 @@
 # B-52 as four-engine jets.
 # Hand-written from published manufacturer figures; a type that is missing
 # simply gets its class from the feed's size category and no wingspan.
-# This table is part of Planitir - MAATS and under its licence (MIT).
+# This table is part of Planeteer - MAATS and under its licence (MIT).
 
 # --- airliners: Airbus
 A19N 1 35.8 narrow jet2

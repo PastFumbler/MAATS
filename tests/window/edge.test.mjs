@@ -442,7 +442,7 @@ test("with no map installed the window says what to do, and fits at its smallest
   }
 });
 
-test("the window is called Planitir - MAATS, and the name fits in its corner without moving the counters", async () => {
+test("the window is called Planeteer - MAATS, and the name fits in its corner without moving the counters", async () => {
   // Where the counters stood before the rename, with ships, planes and weather on (left edge of "Ships").
   const shipsBefore = { 1920: 121, 1366: 109, 1000: 83 };
   for (const [width, height] of [[1920, 1080], [1366, 768], [1000, 560]]) {
@@ -471,10 +471,10 @@ test("the window is called Planitir - MAATS, and the name fits in its corner wit
         clock: box("#strip-top .clock").toJSON(), stripFits: strip.scrollWidth <= strip.clientWidth,
       };
     });
-    assert.equal(seen.title, "Planitir - MAATS");
-    assert.equal(seen.label, "Planitir - MAATS");
-    assert.deepEqual([seen.main, seen.sub], ["Planitir", "MAATS"]);
-    assert.equal(seen.shown, "PLANITIR MAATS");
+    assert.equal(seen.title, "Planeteer - MAATS");
+    assert.equal(seen.label, "Planeteer - MAATS");
+    assert.deepEqual([seen.main, seen.sub], ["Planeteer", "MAATS"]);
+    assert.equal(seen.shown, "PLANETEER MAATS");
     // Both words inside the name's own box, the box inside the toolbar's width, and nothing pushed.
     for (const part of [seen.mainBox, seen.subBox]) {
       assert.ok(part.left >= seen.mark.left - 0.5 && part.right <= seen.mark.right + 0.5, `the name is cut at ${width} px`);

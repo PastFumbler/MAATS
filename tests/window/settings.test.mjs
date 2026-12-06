@@ -563,7 +563,7 @@ test("f: Your keys: made-up keys saved, tested, refused, replaced and removed; t
   await page.fill("#key-input-openwaters_token", OW_REFUSED);
   await page.click(`${row("openwaters_token")} .key-save`);
   assert.equal(await keySaid("openwaters_token"), "Not saved: Open Waters refused this token. If it is right, too many "
-    + "connections may be open: close any other copy of Planitir - MAATS and try again in a minute. Ships carry on as before.");
+    + "connections may be open: close any other copy of Planeteer - MAATS and try again in a minute. Ships carry on as before.");
   const owTested = Date.now();
   assert.equal(await page.inputValue("#key-input-openwaters_token"), "");
   assert.match(await text(`${row("openwaters_token")} .key-state`), /^Not set · refused \d\d:\d\d$/);
@@ -754,7 +754,7 @@ test("g: Data: the map pack, the place lists and their made-up download, the fol
 
 test("h: About: the version, the licence, the credits and the project page", async () => {
   await openAt("about");
-  assert.match(await text("#settings-version"), /^Planitir - MAATS \d+\.\d+\.\d+/);
+  assert.match(await text("#settings-version"), /^Planeteer - MAATS \d+\.\d+\.\d+/);
   assert.match(await text("#settings-about"), /Not for navigation\./);
   assert.equal(await text("#settings-licence"), "MIT licence. The data each service sends keeps its own terms: see the credits.");
   await page.click("#settings-project");

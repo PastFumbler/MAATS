@@ -11,6 +11,8 @@ import errno
 import hashlib
 import json
 import os
+import subprocess
+import sys
 import time
 import types
 import zipfile
@@ -26,6 +28,8 @@ from engine.updatejob import UpdateJobs, address_allowed, member_path, read_sums
 TAG, VERSION = "v0.2.1", "0.2.1"
 TOP = updatejob.TOP
 UPDATER = Path(updater.__file__).read_bytes()
+REPO = Path(__file__).resolve().parents[2]
+RELEASED_0_2_3 = "2c8dcba"          # the commit of v0.2.3, the last release named "Planitir - MAATS"
 
 
 def members(version: str = VERSION) -> list[tuple[str, bytes]]:
@@ -33,7 +37,7 @@ def members(version: str = VERSION) -> list[tuple[str, bytes]]:
     return [(f"{TOP}/release.json", json.dumps({"version": version}).encode()),
             (f"{TOP}/runtime/python.exe", b"stand-in"),
             (f"{TOP}/runtime/pythonw.exe", b"stand-in"),
-            (f"{TOP}/runtime/Planitir-MAATS.exe", b"stand-in"),
+            (f"{TOP}/runtime/Planeteer-MAATS.exe", b"stand-in"),
             (f"{TOP}/runtime/python314._pth", b"python314.zip\n.\nLib\\site-packages\n..\\app\nimport site\n"),
             (f"{TOP}/runtime/Lib/site-packages/aiohttp/__init__.py", b"# a package\n"),
             (f"{TOP}/app/run.py", b"# stand-in\n"),
@@ -121,7 +125,7 @@ class Setup:
     """An installed 0.2.0 in a scratch Programs folder, and an update job pointed at the stand-in."""
 
     def __init__(self, tmp_path: Path, home: Path, github: StandInReleases):
-        self.program = tmp_path / "Programs" / "Planitir-MAATS"
+        self.program = tmp_path / "Programs" / "Planeteer-MAATS"
         (self.program / "runtime").mkdir(parents=True)
         (self.program / "release.json").write_text(json.dumps({"version": "0.2.0"}), encoding="utf-8")
         self.temp = tmp_path / "temp"
@@ -244,6 +248,93 @@ def test_unsafe_member_names_are_refused():
     # Names that only begin like one are plain files.
     for name in ("console.py", "common.txt", "connect", "auxiliary.json", "nullable.py", "com10", "lpt"):
         assert member_path(f"{TOP}/app/{name}").name == name
+
+
+# ---------------------------------------------------------------- the rename: either name, and 0.2.x's checks
+
+def released_updatejob(commit: str = RELEASED_0_2_3) -> types.ModuleType:
+    """engine/updatejob.py as that release shipped it, its checks untouched, with
+    that release's updater.py beside it (only the package imports are pointed at
+    this copy's engine for what the checks do not use)."""
+    def show(path: str) -> str:
+        try:
+            return subprocess.run(["git", "-C", str(REPO), "show", f"{commit}:{path}"], capture_output=True,
+                                  check=True, encoding="utf-8").stdout
+        except (OSError, subprocess.CalledProcessError):
+            pytest.skip(f"the code of {commit} is not in this clone")
+
+    old_updater = types.ModuleType("released_updater")
+    old_updater.__file__ = str(REPO / "released" / "updater.py")
+    exec(compile(show("engine/updater.py"), "released/updater.py", "exec"), old_updater.__dict__)
+    source = show("engine/updatejob.py")
+    for package, plain in (("from . import PROJECT_URL, user_agent", "from engine import PROJECT_URL, user_agent"),
+                           ("from . import updater\n", "\n"),
+                           ("from .install import version_tuple", "from engine.install import version_tuple")):
+        assert source.count(package) == 1, package
+        source = source.replace(package, plain)
+    module = types.ModuleType("released_updatejob")
+    module.__dict__["updater"] = old_updater
+    exec(compile(source, "released/updatejob.py", "exec"), module.__dict__)
+    return module
+
+
+def members_as_0_3_0(version: str = "0.3.0") -> list[tuple[str, bytes]]:
+    """A release zip laid out as tools/make_release.py lays out 0.3.0: the top folder and
+    the program under their names from before the rename, and the new names beside."""
+    sys.path.insert(0, str(REPO / "tools"))
+    try:
+        import make_release
+    finally:
+        sys.path.remove(str(REPO / "tools"))
+    top = make_release.TOP
+    entries = [(f"{top}/{name.split('/', 1)[1]}", data) for name, data in members(version)]
+    return entries + [(f"{top}/runtime/{make_release.FORMER_EXE_NAME}", b"stand-in"),
+                      (f"{top}/app/planeteer.ico", b"\0\0\1\0"),
+                      (f"{top}/app/{make_release.FORMER_ICON_NAME}", b"\0\0\1\0")]
+
+
+def test_a_zip_laid_out_as_0_3_0_passes_the_checks_of_0_2_3(tmp_path):
+    """The update is checked by the version already installed: a 0.2.3 must take
+    0.3.0's zip, or no copy installed before the rename could ever update."""
+    old = released_updatejob()
+    # What 0.2.3 asks of a release (read from its own code, not copied here).
+    assert old.TOP == "Planitir-MAATS" and "runtime/Planitir-MAATS.exe" in old.NEEDED
+    archive = tmp_path / "MAATS-windows-x64.zip"
+    make_zip(archive, members_as_0_3_0())
+    assert old.unpack(archive, tmp_path / "by-0.2.3", "0.3.0") == len(members_as_0_3_0())
+    for name in old.NEEDED:
+        assert (tmp_path / "by-0.2.3").joinpath(*name.split("/")).is_file()
+    # And this version takes it too.
+    assert unpack(archive, tmp_path / "by-this", "0.3.0") == len(members_as_0_3_0())
+    # A zip under the new top folder alone would be refused by 0.2.3: hence the old name, for now.
+    renamed = tmp_path / "renamed.zip"
+    make_zip(renamed, members("0.3.0"))
+    with pytest.raises(old.Stop):
+        old.unpack(renamed, tmp_path / "renamed-by-0.2.3", "0.3.0")
+
+
+@pytest.mark.parametrize("top", updatejob.TOPS)
+@pytest.mark.parametrize("program", ["Planeteer-MAATS.exe", "Planitir-MAATS.exe"])
+def test_this_version_takes_either_top_folder_and_either_program_name(tmp_path, top, program):
+    """So that a later release can drop the names from before the rename."""
+    entries = [(f"{top}/{name.split('/', 1)[1]}", data) for name, data in members()
+               if not name.endswith("/Planeteer-MAATS.exe")] + [(f"{top}/runtime/{program}", b"stand-in")]
+    archive = tmp_path / "release.zip"
+    make_zip(archive, entries)
+    assert unpack(archive, tmp_path / "new", VERSION) == len(entries)
+    assert (tmp_path / "new" / "runtime" / program).is_file()
+
+
+def test_a_zip_without_the_program_under_either_name_or_with_two_top_folders_is_refused(tmp_path):
+    archive = tmp_path / "release.zip"
+    make_zip(archive, [entry for entry in members() if not entry[0].endswith("/Planeteer-MAATS.exe")])
+    with pytest.raises(updatejob.Stop, match="not a whole copy"):
+        unpack(archive, tmp_path / "a", VERSION)
+    other = "Planitir-MAATS" if TOP == "Planeteer-MAATS" else "Planeteer-MAATS"
+    make_zip(archive, [*members(), (f"{other}/app/extra.py", b"x")])
+    with pytest.raises(updatejob.Stop):
+        unpack(archive, tmp_path / "b", VERSION)
+    assert not (tmp_path / "b").exists()
 
 
 # ---------------------------------------------------------------- the job, end to end
@@ -447,7 +538,7 @@ async def test_unsafe_or_wrong_zips_are_refused_and_nothing_is_written_outside(s
 async def test_a_link_in_the_zip_is_refused(setup):
     release = setup.publish(links=[f"{TOP}/app/link"])
     answer = await setup.run(release)
-    assert answer["line"] == ("The update stopped: the download does not look like a release of Planitir - MAATS. "
+    assert answer["line"] == ("The update stopped: the download does not look like a release of Planeteer - MAATS. "
                               "Nothing was changed.")
 
 
@@ -469,7 +560,7 @@ def test_unpack_checks_every_member_before_writing_any(tmp_path):
 
 # ---------------------------------------------------------------- one update at a time; an app that stays open
 
-OTHER_WINDOW = ("The update stopped: another Planitir - MAATS window is already updating. Close this one. "
+OTHER_WINDOW = ("The update stopped: another Planeteer - MAATS window is already updating. Close this one. "
                 "Nothing was changed.")
 
 
@@ -537,16 +628,16 @@ async def test_an_app_that_does_not_close_asks_to_be_closed_then_lets_update_be_
         assert time.monotonic() < deadline
         await asyncio.sleep(0.01)
     assert job.state == "running"
-    assert job.line == "Planitir - MAATS did not close by itself. Close it to finish the update to 0.2.1."
+    assert job.line == "Planeteer - MAATS did not close by itself. Close it to finish the update to 0.2.1."
     # The swap gave up waiting (as updater.py does after 60 s) and said so.
     updater.write_result(setup.program, result=updater.NOT_CLOSED, version="0.2.1", helper=None)
     await asyncio.wait_for(setup.jobs._task, 10)
-    assert job.state == "failed" and job.line == ("The update to 0.2.1 was not put in place: Planitir - MAATS did "
+    assert job.state == "failed" and job.line == ("The update to 0.2.1 was not put in place: Planeteer - MAATS did "
                                                    "not close in time. Nothing was changed. You can try again.")
     assert not setup.jobs.running and setup.jobs.closing is False
     assert not setup.new.exists() and not setup.work.exists()             # what the swap left is gone
     assert updater.lock_is_free(setup.program)                             # Update may be pressed again
-    assert "Planitir - MAATS did not close by itself. Close it to finish the update to 0.2.1." in seen
+    assert "Planeteer - MAATS did not close by itself. Close it to finish the update to 0.2.1." in seen
 
 
 def test_the_process_ends_at_once_after_closing_for_the_update(monkeypatch):
@@ -563,7 +654,7 @@ def test_the_process_ends_at_once_after_closing_for_the_update(monkeypatch):
 # ---------------------------------------------------------------- after the update, at the next start
 
 def test_tidy_removes_only_what_the_update_left(tmp_path, monkeypatch):
-    program = tmp_path / "Programs" / "Planitir-MAATS"
+    program = tmp_path / "Programs" / "Planeteer-MAATS"
     program.mkdir(parents=True)
     (program / "release.json").write_text('{"version": "0.2.1"}', encoding="utf-8")
     old = updater.aside(program, ".old")
@@ -577,7 +668,7 @@ def test_tidy_removes_only_what_the_update_left(tmp_path, monkeypatch):
     updater.write_result(program, result="ok", version="0.2.1", helper=str(helper))
     assert updatejob.read_result(program)["result"] == "ok"
     assert sorted(updatejob.tidy(program, seconds=1)) == sorted(
-        ["Planitir-MAATS.old", "maats-updater-abc", "Planitir-MAATS.update"])
+        ["Planeteer-MAATS.old", "maats-updater-abc", "Planeteer-MAATS.update"])
     assert program.is_dir() and stranger.is_dir()
     updater.write_result(program, result="ok", version="0.2.1", helper=str(stranger))
     updatejob.tidy(program, seconds=1)
@@ -588,7 +679,7 @@ def test_tidy_also_clears_what_a_cut_off_swap_left_once_it_is_old(tmp_path, scra
     """A swap stopped mid-way (the PC switched off) writes no result.json: what it left
     goes once it is clearly not in use (a .new or .ready an hour old, an updater's copy
     in %TEMP% a day old); a fresh one may be a swap under way, and stays."""
-    program = tmp_path / "Programs" / "Planitir-MAATS"
+    program = tmp_path / "Programs" / "Planeteer-MAATS"
     program.mkdir(parents=True)
     hour_ago, day_ago = time.time() - 2 * 3600, time.time() - 2 * 86400
 
@@ -603,12 +694,39 @@ def test_tidy_also_clears_what_a_cut_off_swap_left_once_it_is_old(tmp_path, scra
     old_helper = made(scratch_temp / "maats-updater-old", day_ago)
     fresh_helper = made(scratch_temp / "maats-updater-fresh")
     other = made(scratch_temp / "something-else", day_ago)
-    assert sorted(updatejob.tidy(program, seconds=1)) == ["Planitir-MAATS.new", "Planitir-MAATS.ready",
+    assert sorted(updatejob.tidy(program, seconds=1)) == ["Planeteer-MAATS.new", "Planeteer-MAATS.ready",
                                                           "maats-updater-old"]
     assert not new.exists() and not ready.exists() and fresh_helper.is_dir() and other.is_dir()
     # Fresh ones (a swap may be under way right now) stay.
     fresh_new = made(updater.aside(program, ".new"))
     assert updatejob.tidy(program, seconds=1) == [] and fresh_new.is_dir()
+
+
+def test_tidy_after_the_move_to_the_new_name_clears_what_the_update_left_by_the_old_folder(tmp_path, scratch_temp):
+    """The update that moved Planitir-MAATS to Planeteer-MAATS left its download beside the
+    old folder: it goes at the next start too, once the old folder is gone."""
+    root = tmp_path / "Programs"
+    program = root / "Planeteer-MAATS"
+    program.mkdir(parents=True)
+    (program / "release.json").write_text('{"version": "0.3.0"}', encoding="utf-8")
+    old = updater.aside(program, ".old")                                   # the old copy, moved aside
+    old.mkdir()
+    download = root / "Planitir-MAATS.update"
+    download.mkdir()
+    (download / "MAATS-windows-x64.zip").write_bytes(b"zip")
+    (download / "update.lock").write_bytes(b"")
+    updater.write_result(program, result="ok", version="0.3.0")
+    assert sorted(updatejob.tidy(program, seconds=1)) == sorted(
+        ["Planeteer-MAATS.old", "Planeteer-MAATS.update", "Planitir-MAATS.update"])
+    assert program.is_dir() and not old.exists() and not download.exists()
+    # While a copy under the old name is still there (it kept its name), its folders are its own.
+    former = root / "Planitir-MAATS"
+    former.mkdir()
+    kept = updater.aside(former, ".update")
+    kept.mkdir()
+    assert updatejob.tidy(program, seconds=1) == [] and kept.is_dir()
+    # And a copy that kept the old name never tidies anything of another name.
+    assert updatejob.tidy_former(former, seconds=1) == []
 
 
 # ---------------------------------------------------------------- the route
@@ -667,7 +785,7 @@ async def test_after_a_failed_update_that_version_is_not_offered_again(home, tmp
     from engine.updates import UpdateCheck
 
     # Running 0.2.0 whatever the app's own version is: the offer is 0.2.1.
-    program = tmp_path / "Programs" / "Planitir-MAATS"
+    program = tmp_path / "Programs" / "Planeteer-MAATS"
     program.mkdir(parents=True)
     check = UpdateCheck(home, "live", on=True, installed=True, folder=program, current="0.2.0")
     check.latest = {"tag": TAG, "version": VERSION, "page": f"{PROJECT_URL}/releases/tag/{TAG}",
@@ -695,7 +813,7 @@ async def test_after_a_failed_update_that_version_is_not_offered_again(home, tmp
 async def test_the_ok_file_is_written_once_the_page_connects_and_only_the_swaps_own(home, tmp_path):
     from engine.updates import UpdateCheck
 
-    program = tmp_path / "Programs" / "Planitir-MAATS"
+    program = tmp_path / "Programs" / "Planeteer-MAATS"
     (updater.update_folder(program)).mkdir(parents=True)
     ok = updater.update_folder(program) / "ok"
     check = UpdateCheck(home, "live", on=True, installed=True, folder=program)

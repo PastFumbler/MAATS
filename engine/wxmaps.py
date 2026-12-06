@@ -60,7 +60,7 @@ LABEL = "NOAA GFS"
 CREDIT = "Forecast based on NOAA GFS data"
 LINK = "https://registry.opendata.aws/noaa-gfs-bdp-pds/"
 CREDIT_DETAIL = ("Forecast based on NOAA GFS data (NOAA's Global Forecast System, public domain, from the "
-                 "NOAA Open Data Dissemination Program on AWS). Rounded and coloured by Planitir - MAATS.")
+                 "NOAA Open Data Dissemination Program on AWS). Rounded and coloured by Planeteer - MAATS.")
 HOST = "noaa-gfs-bdp-pds.s3.amazonaws.com"
 BASE = f"https://{HOST}/"
 

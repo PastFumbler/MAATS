@@ -4,10 +4,10 @@ Two kinds of copy run the same code (docs/ARCHITECTURE.md, "Installing"):
 
 - an INSTALLED copy, unpacked from the release zip:
 
-      <program folder>\\                 %LOCALAPPDATA%\\Programs\\Planitir-MAATS
+      <program folder>\\                 %LOCALAPPDATA%\\Programs\\Planeteer-MAATS
         release.json                    {"version": "0.2.0", "commit": "...", "python": "3.14.10"}
         runtime\\                        the small Python the app runs on
-        app\\                            run.py, engine\\, tools\\, window\\dist\\, planitir.ico
+        app\\                            run.py, engine\\, tools\\, window\\dist\\, planeteer.ico
 
 - a DEVELOPER copy: a folder set up from the source (git clone, Python, Node).
   It has no release.json beside it, or it has a .git folder.
@@ -26,7 +26,7 @@ from . import __version__
 APP_FOLDER = Path(__file__).resolve().parent.parent
 
 RELEASE_FILE = "release.json"
-ICON_FILE = "planitir.ico"
+ICON_FILE = "planeteer.ico"
 _VERSION = re.compile(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}")   # plain digits only (\d takes any script's)
 
 # Microsoft's WebView2 runtime, which shows the page inside the window. Its

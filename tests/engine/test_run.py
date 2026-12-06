@@ -50,17 +50,17 @@ def test_a_port_already_in_use_is_reported_not_crashed_on(monkeypatch, capsys):
     assert f"port {port}" in capsys.readouterr().err
 
 
-def test_the_app_is_called_planitir_maats_where_people_see_it_and_maats_where_programs_do(monkeypatch, tmp_path):
+def test_the_app_is_called_planeteer_maats_where_people_see_it_and_maats_where_programs_do(monkeypatch, tmp_path):
     import engine
     import engine.config
     from pathlib import Path
 
     # What a person sees: the window's title bar and the page's title.
-    assert engine.APP_NAME == "Planitir - MAATS"
-    assert engine.shell.WINDOW_TITLE == "Planitir - MAATS"
+    assert engine.APP_NAME == "Planeteer - MAATS"
+    assert engine.shell.WINDOW_TITLE == "Planeteer - MAATS"
     page = (Path(run.__file__).parent / "window" / "index.html").read_text(encoding="utf-8")
-    assert "<title>Planitir - MAATS</title>" in page
-    assert 'aria-label="Planitir - MAATS"' in page
+    assert "<title>Planeteer - MAATS</title>" in page
+    assert 'aria-label="Planeteer - MAATS"' in page
     # What programs see stays: the services know the app as MAATS/<version>,
     # and the user's keys and maps stay in the MAATS data folder.
     assert engine.user_agent() == f"MAATS/{engine.__version__} (desktop tracker)"

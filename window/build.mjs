@@ -130,7 +130,7 @@ async function writeLicenses(dist, metafiles) {
     throw new Error(`no licence text for ${missing.join(", ")}: add the project's licence to window/licences/ ` +
       "and name it in LICENCE_TEXTS (build.mjs)");
   }
-  const head = "The page of Planitir - MAATS is built from these packages, each under its own licence.\n\n";
+  const head = "The page of Planeteer - MAATS is built from these packages, each under its own licence.\n\n";
   await writeFile(join(dist, LICENSES_FILE), head + sections.join("\n"));
 }
 

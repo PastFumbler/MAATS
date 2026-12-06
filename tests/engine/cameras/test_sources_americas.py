@@ -486,7 +486,7 @@ def test_great_lakes_reads_the_page_and_drops_old_pictures():
         "page": "https://www.glerl.noaa.gov/metdata/", "still": None}
     assert cameras[2].name == "Muskegon Pier Light, camera 6"
     assert s.report == {"records": 8, "cameras": 4, "dropped": {
-        "the picture is old": 3, "a station Planitir - MAATS has no position for": 1}}
+        "the picture is old": 3, "a station Planeteer - MAATS has no position for": 1}}
 
 
 def test_great_lakes_fails_in_plain_words_when_the_page_changes():

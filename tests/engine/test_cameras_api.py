@@ -144,7 +144,7 @@ async def test_one_camera_in_every_mode(start):
     assert video["still_url"] == "https://pictures.maats-test.invalid/00-1-still.jpg"
     assert video["refresh_s"] is None
     assert stream["url"] == "MAATStest00"                    # the bare id, never an address
-    assert stream["credit"] == "YouTube channel: Planitir - MAATS test channel"
+    assert stream["credit"] == "YouTube channel: Planeteer - MAATS test channel"
     assert link["url"] == "https://www.maats-test.invalid/camera/00-3" and link["page"] is None
     for record in seen.values():
         assert record["reask"] is False and record["player"] is None

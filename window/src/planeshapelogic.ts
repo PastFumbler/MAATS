@@ -2,7 +2,7 @@
 // plane gets from what the engine sent, the shape's words, how large it is
 // drawn, and its outline. Plain rules and plain data, tested without a browser
 // (planeshapelogic.test.ts); shapes.ts paints the outlines once into the
-// picture the map draws them from. Every outline is Planitir - MAATS's own.
+// picture the map draws them from. Every outline is Planeteer - MAATS's own.
 
 import { I } from "./protocol";
 

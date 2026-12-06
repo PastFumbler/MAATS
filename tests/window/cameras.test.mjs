@@ -510,10 +510,10 @@ test("g: a link-only camera: the engine opens its page, the window goes nowhere"
   assert.equal(await text("#hover-card .card-foot"), "Click for its link");
   await choose("c:osm:5");
   assert.equal(await page.locator("#camera-media img, #camera-media iframe").count(), 0);
-  assert.match(await text("#camera-media"), /No picture inside Planitir - MAATS/);
+  assert.match(await text("#camera-media"), /No picture inside Planeteer - MAATS/);
   const open = page.locator('#camera-actions [data-act="open"]');
   assert.equal((await open.textContent()).trim(), "Open in browser");
-  assert.match(await text("#camera-note"), /opens example\.org in your browser\. Planitir - MAATS has not checked that page/);
+  assert.match(await text("#camera-note"), /opens example\.org in your browser\. Planeteer - MAATS has not checked that page/);
   assert.match(await text("#camera-credit"), /© OpenStreetMap contributors\s*Licence\s*ODbL/);
   const address = page.url();
   stub.asked.open.length = 0;
@@ -741,7 +741,7 @@ test("i4: a stream and a link that lies on it are one group; the stream comes fi
   // The link-only camera's button leads to its `url` (the webcam's page), and the words say where, and that it is not secure.
   await choose("c:osm:49");
   assert.equal(await text("#camera-note"),
-    "The button opens webcam.example.nl (not a secure page) in your browser. Planitir - MAATS has not checked that page.");
+    "The button opens webcam.example.nl (not a secure page) in your browser. Planeteer - MAATS has not checked that page.");
   assert.equal(await page.locator("#camera-credit a[href^='http:'], #camera-actions a").count(), 0, "a plain http address became a link");
   await save("i4-plain-http-link", page.locator("#details"));
   await page.keyboard.press("Escape");

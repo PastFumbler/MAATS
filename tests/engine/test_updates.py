@@ -22,10 +22,10 @@ REPO_PATH = "/repos/PastFumbler/MAATS/releases/latest"
 ETAG = '"made-up-etag-0001"'
 
 
-def release(tag="v0.3.0", zip_name=updates.ZIP_NAME, url=None, size=16_200_000, digest="sha256:" + "ab" * 32,
+def release(tag="v0.4.0", zip_name=updates.ZIP_NAME, url=None, size=16_200_000, digest="sha256:" + "ab" * 32,
             **extra) -> dict:
     """A made-up "latest release" answer of the shape GitHub gives."""
-    return {"tag_name": tag, "name": f"Planitir - MAATS {tag}", "draft": False, "prerelease": False,
+    return {"tag_name": tag, "name": f"Planeteer - MAATS {tag}", "draft": False, "prerelease": False,
             "html_url": f"https://github.com/PastFumbler/MAATS/releases/tag/{tag}",
             "body": "Made-up release notes.",
             "assets": [{"name": "SHA256SUMS.txt", "size": 90,
@@ -78,7 +78,7 @@ def page(client, write=True) -> dict:
 # ---------------------------------------------------------------- reading GitHub's answer
 
 def test_only_a_strictly_newer_version_counts():
-    assert is_newer("0.3.0", "0.2.0") and is_newer("0.2.1", "0.2.0") and is_newer("1.0.0", "0.99.99")
+    assert is_newer("0.4.0", "0.2.0") and is_newer("0.2.1", "0.2.0") and is_newer("1.0.0", "0.99.99")
     assert is_newer("0.10.0", "0.9.0")                  # numbers, not text
     assert not is_newer("0.2.0", "0.2.0")               # the same: nothing newer
     assert not is_newer("0.1.9", "0.2.0")               # never a downgrade
@@ -86,12 +86,12 @@ def test_only_a_strictly_newer_version_counts():
 
 
 def test_a_release_is_read_only_with_a_vxyz_tag_and_the_zip_at_its_one_address():
-    found = read_release(json.dumps(release("v0.3.0")).encode())
-    assert found == {"tag": "v0.3.0", "version": "0.3.0", "page": f"{PROJECT_URL}/releases/tag/v0.3.0",
-                     "zip": f"{PROJECT_URL}/releases/download/v0.3.0/MAATS-windows-x64.zip",
+    found = read_release(json.dumps(release("v0.4.0")).encode())
+    assert found == {"tag": "v0.4.0", "version": "0.4.0", "page": f"{PROJECT_URL}/releases/tag/v0.4.0",
+                     "zip": f"{PROJECT_URL}/releases/download/v0.4.0/MAATS-windows-x64.zip",
                      "size": 16_200_000, "digest": "sha256:" + "ab" * 32}
-    for wrong in (release("v0.3"), release("latest"), release("v0.3.0-beta"), release("0.3.0"),
-                  release(zip_name="MAATS-0.3.0.zip"),                                   # no zip of the fixed name
+    for wrong in (release("v0.3"), release("latest"), release("v0.4.0-beta"), release("0.4.0"),
+                  release(zip_name="MAATS-0.4.0.zip"),                                   # no zip of the fixed name
                   release(url="https://evil.example/MAATS-windows-x64.zip"),             # the zip somewhere else
                   release(url=zip_address("v9.9.9")),                                    # another tag's zip
                   release(size=0), release(size=10 ** 10), release(size="16 MB"),
@@ -107,8 +107,8 @@ def test_a_release_is_read_only_with_a_vxyz_tag_and_the_zip_at_its_one_address()
     assert read_release(json.dumps(release(digest=None)).encode())["digest"] is None
     assert read_release(json.dumps(release(digest="md5:00")).encode())["digest"] is None
     # The page "What's new" opens is built from the tag, never taken from the answer.
-    sneaky = release("v0.3.0", html_url="https://evil.example/")
-    assert read_release(json.dumps(sneaky).encode())["page"] == page_address("v0.3.0")
+    sneaky = release("v0.4.0", html_url="https://evil.example/")
+    assert read_release(json.dumps(sneaky).encode())["page"] == page_address("v0.4.0")
 
 
 def test_the_program_folder_is_named_without_the_users_name(monkeypatch, tmp_path):
@@ -117,9 +117,9 @@ def test_the_program_folder_is_named_without_the_users_name(monkeypatch, tmp_pat
     monkeypatch.setenv("USERPROFILE", str(profile))
     monkeypatch.setenv("LOCALAPPDATA", str(local))
     monkeypatch.delenv("APPDATA", raising=False)
-    assert where_installed(local / "Programs" / "Planitir-MAATS") == "%LOCALAPPDATA%\\Programs\\Planitir-MAATS"
-    assert where_installed(profile / "Apps" / "Planitir-MAATS") == "%USERPROFILE%\\Apps\\Planitir-MAATS"
-    assert where_installed(tmp_path / "Apps" / "Planitir-MAATS") == str(tmp_path / "Apps" / "Planitir-MAATS")
+    assert where_installed(local / "Programs" / "Planeteer-MAATS") == "%LOCALAPPDATA%\\Programs\\Planeteer-MAATS"
+    assert where_installed(profile / "Apps" / "Planeteer-MAATS") == "%USERPROFILE%\\Apps\\Planeteer-MAATS"
+    assert where_installed(tmp_path / "Apps" / "Planeteer-MAATS") == str(tmp_path / "Apps" / "Planeteer-MAATS")
     # Only a whole folder name counts: "someone2" is not inside "someone".
     assert where_installed(tmp_path / "Users" / "someone2") == str(tmp_path / "Users" / "someone2")
 
@@ -131,7 +131,7 @@ async def test_a_newer_release_is_available_and_the_question_names_only_the_app(
     assert check.answer()["check"] == "never"
     await check.check_now()
     answer = check.answer()
-    assert answer["check"] == "available" and answer["latest"] == {"version": "0.3.0", "size": 16_200_000}
+    assert answer["check"] == "available" and answer["latest"] == {"version": "0.4.0", "size": 16_200_000}
     assert answer["current"] == __version__ and answer["installed"] is False and answer["folder"] is None
     assert answer["checked_at"] == pytest.approx(time.time(), abs=5)
     assert answer["next_at"] == pytest.approx(answer["checked_at"] + 24 * 3600)
@@ -145,8 +145,8 @@ async def test_a_newer_release_is_available_and_the_question_names_only_the_app(
     # Kept for the next start: when, the ETag, the release; nothing else.
     kept = json.loads((home / "update-check.json").read_text(encoding="utf-8"))
     assert set(kept) == {"checked_at", "next_at", "result", "etag", "latest", "dismissed", "failed"}
-    assert kept["etag"] == ETAG and kept["result"] == "available" and kept["latest"]["version"] == "0.3.0"
-    assert check.release_page() == f"{PROJECT_URL}/releases/tag/v0.3.0"
+    assert kept["etag"] == ETAG and kept["result"] == "available" and kept["latest"]["version"] == "0.4.0"
+    assert check.release_page() == f"{PROJECT_URL}/releases/tag/v0.4.0"
 
 
 @pytest.mark.parametrize("tag", ["v" + __version__, "v0.1.0", "v0.0.1"])
@@ -181,7 +181,7 @@ async def test_an_unchanged_answer_304_keeps_what_was_seen_and_the_etag_goes_wit
     await asyncio.sleep(0.01)
     await check.check_now()
     assert len(github.asked) == 2
-    assert check.answer()["check"] == "available" and check.answer()["latest"]["version"] == "0.3.0"
+    assert check.answer()["check"] == "available" and check.answer()["latest"]["version"] == "0.4.0"
     assert check.answer()["checked_at"] > before
 
 
@@ -232,7 +232,7 @@ async def test_no_answer_means_another_try_in_six_hours(home, github):
 
 @pytest.mark.parametrize("failure", ["closed port", "502", "403 wait", "429 wait"])
 async def test_a_newer_version_already_found_stays_on_offer_when_a_later_question_fails(home, github, failure):
-    # 0.3.0 is found; then the PC is offline, or GitHub has trouble or asks us to wait.
+    # 0.4.0 is found; then the PC is offline, or GitHub has trouble or asks us to wait.
     check = checker(home, github)
     await check.check_now()
     assert check.answer()["check"] == "available"
@@ -250,32 +250,32 @@ async def test_a_newer_version_already_found_stays_on_offer_when_a_later_questio
     said = "offline" if failure in ("closed port", "502") else "wait"
     answer = check.answer()
     # The attempt says what happened; the version found stays known (the line and What's new stay).
-    assert answer["check"] == said and answer["latest"] == {"version": "0.3.0", "size": 16_200_000}
-    assert check.release_page() == f"{PROJECT_URL}/releases/tag/v0.3.0"
+    assert answer["check"] == said and answer["latest"] == {"version": "0.4.0", "size": 16_200_000}
+    assert check.release_page() == f"{PROJECT_URL}/releases/tag/v0.4.0"
     # Also after a restart (the file holds the failed attempt and the release).
     kept = json.loads((home / "update-check.json").read_text(encoding="utf-8"))
-    assert kept["result"] == said and kept["latest"]["version"] == "0.3.0"
+    assert kept["result"] == said and kept["latest"]["version"] == "0.4.0"
     again = checker(home, github)
-    assert again.answer()["check"] == said and again.answer()["latest"]["version"] == "0.3.0"
-    # Unless this copy has since become 0.3.0 itself: then nothing is on offer.
-    updated = UpdateCheck(home, "live", on=True, installed=False, current="0.3.0")
+    assert again.answer()["check"] == said and again.answer()["latest"]["version"] == "0.4.0"
+    # Unless this copy has since become 0.4.0 itself: then nothing is on offer.
+    updated = UpdateCheck(home, "live", on=True, installed=False, current="0.4.0")
     assert updated.answer()["latest"] is None
     # Later still works on it.
-    assert again.dismiss("0.3.0") and again.answer()["dismissed"] == "0.3.0"
+    assert again.dismiss("0.4.0") and again.answer()["dismissed"] == "0.4.0"
 
 
 async def test_a_release_without_the_zip_keeps_the_one_found_before(home, github):
     check = checker(home, github)
-    await check.check_now()                                          # 0.3.0, with its zip
+    await check.check_now()                                          # 0.4.0, with its zip
     github.reply = lambda request: web.json_response(release("v0.4.0", zip_name="other.zip"),
                                                      headers={"ETag": '"made-up-etag-0002"'})
     await check.check_now()
-    assert check.answer()["check"] == "available" and check.answer()["latest"]["version"] == "0.3.0"
+    assert check.answer()["check"] == "available" and check.answer()["latest"]["version"] == "0.4.0"
     # Unchanged since (304): what was kept still stands.
     github.reply = lambda request: web.Response(status=304)
     await check.check_now()
     assert github.asked[-1]["headers"]["If-None-Match"] == '"made-up-etag-0002"'
-    assert check.answer()["check"] == "available" and check.answer()["latest"]["version"] == "0.3.0"
+    assert check.answer()["check"] == "available" and check.answer()["latest"]["version"] == "0.4.0"
 
 
 async def test_a_redirect_is_followed_only_within_github_and_not_for_ever(home, github):
@@ -330,8 +330,8 @@ async def test_a_damaged_or_hand_edited_file_never_stops_the_app(home):
 
 
 async def test_after_the_app_was_updated_a_kept_release_is_judged_again(home, github):
-    await checker(home, github).check_now()                         # 0.3.0 seen
-    check = UpdateCheck(home, "live", on=True, installed=False, current="0.3.0")
+    await checker(home, github).check_now()                         # 0.4.0 seen
+    check = UpdateCheck(home, "live", on=True, installed=False, current="0.4.0")
     assert check.answer()["check"] == "newest" and check.answer()["latest"] is None
 
 
@@ -423,11 +423,11 @@ async def test_check_now_asks_at_once_and_at_most_once_a_minute(start, github):
     client = await live_engine(start, github)
     reply = await client.post("/api/update/check", json={}, headers=page(client))
     answer = await reply.json()
-    assert reply.status == 200 and answer["check"] == "available" and answer["latest"]["version"] == "0.3.0"
+    assert reply.status == 200 and answer["check"] == "available" and answer["latest"]["version"] == "0.4.0"
     # While a question is on its way, what was found stays (the line does not blink).
     engine = client.engine
     engine.updates._busy = True
-    assert engine.updates.answer()["check"] == "checking" and engine.updates.answer()["latest"]["version"] == "0.3.0"
+    assert engine.updates.answer()["check"] == "checking" and engine.updates.answer()["latest"]["version"] == "0.4.0"
     engine.updates._busy = False
     reply = await client.post("/api/update/check", json={}, headers=page(client))
     assert reply.status == 429
@@ -452,15 +452,15 @@ async def test_check_now_works_while_the_setting_is_off(start, github):
 
 async def test_later_hides_that_version_only(start, github):
     client = await live_engine(start, github)
-    assert (await client.post("/api/update/dismiss", json={"version": "0.3.0"}, headers=page(client))).status == 400
+    assert (await client.post("/api/update/dismiss", json={"version": "0.4.0"}, headers=page(client))).status == 400
     await client.post("/api/update/check", json={}, headers=page(client))
-    for wrong in ({"version": "0.2.9"}, {"version": "9.9.9"}, {"version": 3}, {}, {"version": "0.3.0", "x": 1}):
+    for wrong in ({"version": "0.2.9"}, {"version": "9.9.9"}, {"version": 3}, {}, {"version": "0.4.0", "x": 1}):
         reply = await client.post("/api/update/dismiss", json=wrong, headers=page(client))
         assert reply.status == 400 and (await reply.json())["error"] == updates.SAID_NOTHING_NEWER
-    reply = await client.post("/api/update/dismiss", json={"version": "0.3.0"}, headers=page(client))
-    assert reply.status == 200 and (await reply.json())["dismissed"] == "0.3.0"
+    reply = await client.post("/api/update/dismiss", json={"version": "0.4.0"}, headers=page(client))
+    assert reply.status == 200 and (await reply.json())["dismissed"] == "0.4.0"
     kept = json.loads((client.engine.home / "update-check.json").read_text(encoding="utf-8"))
-    assert kept["dismissed"] == "0.3.0"
+    assert kept["dismissed"] == "0.4.0"
 
 
 async def test_whats_new_opens_only_the_releases_page_the_engine_holds(start, github):
@@ -471,7 +471,7 @@ async def test_whats_new_opens_only_the_releases_page_the_engine_holds(start, gi
     assert reply.status == 404 and opened == []                               # nothing seen yet
     await client.post("/api/update/check", json={}, headers=page(client))
     assert (await client.post("/api/open", json={"link": "release"})).status == 204
-    assert opened == [f"{PROJECT_URL}/releases/tag/v0.3.0"]
+    assert opened == [f"{PROJECT_URL}/releases/tag/v0.4.0"]
     assert opened[0].startswith("https://github.com/PastFumbler/MAATS/releases/")
 
 
@@ -496,16 +496,16 @@ async def test_the_windows_hear_of_it_at_once(start, github):
     async with asyncio.timeout(5):
         while not seen or seen[-1]["check"] != "available":
             seen.append(await next_message(ws, "update"))
-    assert seen[-1]["latest"]["version"] == "0.3.0"
+    assert seen[-1]["latest"]["version"] == "0.4.0"
     await ws.close()
 
 
 async def test_an_installed_copy_says_where_it_is_and_a_developer_copy_does_not(home, monkeypatch, tmp_path):
     local = tmp_path / "Local"
     monkeypatch.setenv("LOCALAPPDATA", str(local))
-    installed = UpdateCheck(home, "live", on=True, installed=True, folder=local / "Programs" / "Planitir-MAATS")
+    installed = UpdateCheck(home, "live", on=True, installed=True, folder=local / "Programs" / "Planeteer-MAATS")
     assert installed.answer()["installed"] is True
-    assert installed.answer()["folder"] == "%LOCALAPPDATA%\\Programs\\Planitir-MAATS"
+    assert installed.answer()["folder"] == "%LOCALAPPDATA%\\Programs\\Planeteer-MAATS"
     developer = UpdateCheck(home, "live", on=True, installed=False, folder=local / "anything")
     assert developer.answer()["installed"] is False and developer.answer()["folder"] is None
 
@@ -517,7 +517,7 @@ async def test_the_page_icon_is_the_apps_icon_or_nothing(start, monkeypatch, tmp
     monkeypatch.setattr(app_module, "icon_path", lambda: None)
     reply = await client.get("/favicon.ico")
     assert reply.status == 204
-    icon = tmp_path / "planitir.ico"
+    icon = tmp_path / "planeteer.ico"
     icon.write_bytes(b"\0\0\1\0made-up")
     monkeypatch.setattr(app_module, "icon_path", lambda: icon)
     reply = await client.get("/favicon.ico")                                  # no cookie needed for the icon

@@ -386,7 +386,7 @@ def test_the_panama_canal_feed_is_an_opt_in_press_feed_asked_hourly():
     assert PERIODS == {"press-pancanal": 3600.0}
     feed = next(source for source in live_sources() if source.id == "press-pancanal")
     assert (feed.period, feed.opt_in, feed.kind, feed.keeps) == (3600.0, True, "press", "add")
-    assert feed.credit_detail == ("Headlines from Panama Canal Authority. Planitir - MAATS shows the headline "
+    assert feed.credit_detail == ("Headlines from Panama Canal Authority. Planeteer - MAATS shows the headline "
                                   "and links to the article.")
     # A press feed is never asked more often than every 15 minutes, whatever its row says.
     assert PressFeed("press-x", "X", "https://x.example/", ("x.example",), ("x.example",), "https://x.example/",

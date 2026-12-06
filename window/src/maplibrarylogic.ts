@@ -10,7 +10,7 @@ import { windowsSize } from "./settingslogic";
 export const MAP_JOB_ASK_MS = 1000;
 export const LATER_WORDS = "Coming later: Atlas, Explorer and Satellite.";
 export const RULE_WORDS_AFTER = "One map downloads at a time. It carries on while Settings is closed and stops "
-  + "when Planitir - MAATS closes.";
+  + "when Planeteer - MAATS closes.";
 export const STREET_GROUP_WORDS = "Every look in the toolbar is drawn from it; the sharpest one installed is used.";
 export const LANDSCAPE_GROUP_WORDS = "Adds the Terrain look to the map toolbar. Names and borders come from the street "
   + "map, so it needs one.";
@@ -28,7 +28,7 @@ export const DAMAGED_WORDS = "The Terrain map looks damaged: remove it in Data â
 export const CONTOURS_OFF_WORDS = "Contour lines cannot be drawn on this PC: Terrain is shown without them.";
 /** The groups of the Map library, in the panel's order. */
 export const GROUP_ORDER = ["street", "landscape"] as const;
-export const LATER_REMOVE_WORDS = "Removed when Planitir - MAATS next starts.";
+export const LATER_REMOVE_WORDS = "Removed when Planeteer - MAATS next starts.";
 export const CANCELLED_WORDS = "Cancelled. Nothing was kept.";
 export const CANCELLED_KEPT_WORDS = "Cancelled too late: the map was already installed, so it is kept.";
 

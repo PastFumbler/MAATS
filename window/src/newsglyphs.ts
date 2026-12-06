@@ -6,7 +6,7 @@
 //
 // Every glyph is a few outlines in a box of 24 by 24 units, the same outline
 // language as the icons of index.html: a part is either filled or drawn as a
-// line of a given width. They were drawn for Planitir - MAATS: no icon
+// line of a given width. They were drawn for Planeteer - MAATS: no icon
 // library, nobody else's artwork. Simple, heavy shapes, because on the map a
 // glyph is 12 pixels across.
 //

@@ -93,7 +93,7 @@ function fakeItems(start) {
     id, kind: "chokepoint", title, source: "Test chokepoints", source_id: "fake-chokepoints", also: [],
     published: start - 2 * DAY, data_date: counted, tags: ["chokepoint"], severity, lat, lon, place, located: "fixed",
     ping: severity >= 2, link_site: null, text: `${lines}\nCounted to ${counted}.`,
-    credit: "Test chokepoints (made-up data). The comparison is calculated by Planitir - MAATS.", credit_link: null,
+    credit: "Test chokepoints (made-up data). The comparison is calculated by Planeteer - MAATS.", credit_link: null,
   });
   return [
     press(P(1), "Dock workers walk out at the Port of Rotterdam", "Example Shipping Daily", 12 * MIN, ["strike", "port"],
@@ -672,7 +672,7 @@ test("e: every disruption with a position is a circle on the map; hover names it
   assert.ok(words.split("\n").length >= 3, "the lines of the text are not kept apart");
   assert.equal(await page.locator("#newsitem-text").evaluate((node) => getComputedStyle(node).whiteSpace), "pre-wrap");
   assert.match(await text("#newsitem-credit"),
-    /Test chokepoints \(made-up data\)\. The comparison is calculated by Planitir - MAATS\..*Data to \d{1,2} [A-Z][a-z]{2} \d{4}/);
+    /Test chokepoints \(made-up data\)\. The comparison is calculated by Planeteer - MAATS\..*Data to \d{1,2} [A-Z][a-z]{2} \d{4}/);
   assert.equal(await page.locator("#newsitem-credit a").count(), 0);
   // Nothing to open, and no line about articles: this is not a press story.
   assert.ok(await hidden("#newsitem-open"));
@@ -708,7 +708,7 @@ test("f: a press item shows the headline, the publisher, the age and one button;
   // One button, which names the site, and one quiet line.
   assert.ok(await visible("#newsitem-open"));
   assert.equal(await text("#newsitem-open"), "Open at news.example.com");
-  assert.equal(await text("#newsitem-note"), "The article opens in your browser. Planitir - MAATS shows only the headline.");
+  assert.equal(await text("#newsitem-note"), "The article opens in your browser. Planeteer - MAATS shows only the headline.");
   // The credit is the publisher, as a link to its home page that opens outside the window.
   const credit = page.locator("#newsitem-credit a");
   assert.equal(await credit.count(), 1);
@@ -720,7 +720,7 @@ test("f: a press item shows the headline, the publisher, the age and one button;
   const all = await text("#newsitem-body");
   const rest = ["Strike. Press headline, notice", "Dock workers walk out at the Port of Rotterdam", "Example Shipping Daily",
     "Strike", "Port", "Place named in the headline: Port of Rotterdam", "Show on map", "Open at news.example.com",
-    "The article opens in your browser. Planitir - MAATS shows only the headline.", "Example Shipping Daily"]
+    "The article opens in your browser. Planeteer - MAATS shows only the headline.", "Example Shipping Daily"]
     .reduce((left, part) => left.replace(part, ""), all).replace(/\d+ min|\d+\.\d+° [NSEW],?/g, "").trim();
   assert.equal(rest, "", `the press item says more than it may: "${rest}"`);
   // No address of the article is anywhere in the page.

@@ -438,7 +438,7 @@ def test_bad_calendar_rows_are_each_left_out_alone(tmp_path):
     assert [event.own_id for event in events] == [row["id"] for row in good]
     assert len(problems) == len(bad) - 1                    # "twice": one line for the two
     first, imsa, nascar, wrc = events
-    assert first.credit == "Dates typed by Planitir - MAATS from series.example.org, checked 3 Dec 2026"
+    assert first.credit == "Dates typed by Planeteer - MAATS from series.example.org, checked 3 Dec 2026"
     assert (first.place, first.country, first.located, first.checked, first.read_at) == (
         "Testring", "Testland", "circuit", "2026-12-03", None)
     assert imsa.sessions == (Session("Race", "race", at("2027-04-09T23:00:00"), 24 * 60),)
@@ -877,7 +877,7 @@ async def test_the_live_store_is_made_and_contacts_nobody(home):
     assert (entries[0]["label"], entries[0]["credit"], entries[0]["link"]) == (
         "Race calendars (f1calendar.com)", "f1calendar.com", "https://github.com/sportstimes/f1")
     assert (entries[1]["label"], entries[1]["credit"], entries[1]["link"]) == (
-        "Race calendar typed by Planitir - MAATS", "Series calendars", "")
+        "Race calendar typed by Planeteer - MAATS", "Series calendars", "")
     assert (entries[2]["label"], entries[2]["credit"], entries[2]["link"]) == (
         "YouTube channels of the series", "YouTube", "https://www.youtube.com/t/terms")
     assert news.fetcher.requests == 0 and not (home / "races").exists()

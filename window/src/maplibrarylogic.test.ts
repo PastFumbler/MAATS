@@ -102,7 +102,7 @@ test("the one button says what it does, or why it cannot", () => {
     { words: "Another map is downloading", disabled: true, remove: false });
   assert.deepEqual(buttonWords(row({ blocked: "Needs 21.3 GB free; only 9.31 GB is free" })),
     { words: "Needs 21.3 GB free; only 9.31 GB is free", disabled: true, remove: false });
-  assert.equal(buttonWords(row({ state: "removing" })).words, "Removed when Planitir - MAATS next starts.");
+  assert.equal(buttonWords(row({ state: "removing" })).words, "Removed when Planeteer - MAATS next starts.");
   assert.equal(useWords(row({ state: "installed", in_use: true })), "In use");
   assert.equal(useWords(row({ state: "installed", in_use: false })), "Not used: a sharper street map is installed");
   assert.equal(useWords(row()), "");
@@ -128,7 +128,7 @@ test("the in-row questions and the end of a download", () => {
 test("a failure is said as a plain sentence, without the tool's FAILED", () => {
   assert.equal(failedWords("FAILED: could not reach the map's server; check the internet connection, then press Download again"),
     "Could not reach the map's server; check the internet connection, then press Download again.");
-  assert.equal(failedWords("FAILED: stopped when Planitir - MAATS closed."), "Stopped when Planitir - MAATS closed.");
+  assert.equal(failedWords("FAILED: stopped when Planeteer - MAATS closed."), "Stopped when Planeteer - MAATS closed.");
   assert.equal(failedWords("Needs 21.3 GB free; only 9.31 GB is free"), "Needs 21.3 GB free; only 9.31 GB is free.");
   assert.equal(failedWords(""), "The download stopped.");
   assert.equal(failedWords("FAILED: "), "The download stopped.");

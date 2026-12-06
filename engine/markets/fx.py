@@ -210,10 +210,10 @@ class EcbRates(MarketSource):
     link = ("https://www.ecb.europa.eu/stats/policy_and_exchange_rates/"
             "euro_reference_exchange_rates/html/index.en.html")
     credit_detail = ("Exchange rates: European Central Bank, euro foreign exchange reference rates, "
-                     "recalculated per US dollar by Planitir - MAATS. One figure each working day; "
+                     "recalculated per US dollar by Planeteer - MAATS. One figure each working day; "
                      "for information only.")
     figure_credit = ("Source: European Central Bank, euro foreign exchange reference rates. "
-                     "Recalculated per US dollar by Planitir - MAATS.")
+                     "Recalculated per US dollar by Planeteer - MAATS.")
     hosts = ("www.ecb.europa.eu",)
     standby_hosts = ("api.frankfurter.dev",)
     period = 4 * 3600.0

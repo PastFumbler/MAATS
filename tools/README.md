@@ -2,7 +2,7 @@
 
 ## get_pack.py
 
-Downloads a map pack and the fonts and map symbols into the Planitir - MAATS data
+Downloads a map pack and the fonts and map symbols into the Planeteer - MAATS data
 folder. What packs are, their sizes and the licences: [docs/PACKS.md](../docs/PACKS.md).
 
 Python standard library only. Windows 64-bit only. Run it with the project's
@@ -55,7 +55,7 @@ Things worth knowing:
   removes when the tool ends).
 - Stopping or killing the tool also stops the download. A half-finished
   `world-zN.pmtiles.part` may stay behind; the next run for that zoom replaces
-  it, or you can delete it (Planitir - MAATS deletes one of a Map library map
+  it, or you can delete it (Planeteer - MAATS deletes one of a Map library map
   at its next start). A cut cannot be resumed: it starts again from zero.
 - The last line is one plain sentence (`SUCCESS` or `FAILED: ...`); any
   details, such as what pmtiles said or the Python error, come on the lines
@@ -133,7 +133,7 @@ Things worth knowing:
   asks only for what is missing. At most 7 Wikidata questions a run.
 - A file is first written as `<file>.part` and renamed only when it is
   complete. A failed file is not asked again in that run.
-- While Planitir - MAATS is running it has `places.sqlite` open, so a new
+- While Planeteer - MAATS is running it has `places.sqlite` open, so a new
   build is left beside it as `places-new.sqlite`; the app takes it in at its
   next start.
 - `--base-url` exists only for the tests (a stand-in server on 127.0.0.1)
@@ -164,8 +164,8 @@ docs/ARCHITECTURE.md, "Installing".
 
 ## make_icon.py
 
-Makes `planitir.ico` next to `run.py` from the logo,
-`docs/logo/planitir-maats-logo.svg`: headless Microsoft Edge (through the
+Makes `planeteer.ico` next to `run.py` from the logo,
+`docs/logo/planeteer-maats-logo.svg`: headless Microsoft Edge (through the
 Playwright of `window\node_modules`, as the window tests use it) draws the
 logo at 16, 24, 32, 48, 64, 128 and 256 pixels, and the tool packs them as
 PNGs into one `.ico` (about 22 KB). Needs Node, `window\node_modules` and

@@ -40,7 +40,7 @@ OW_SILENT = "MADEUP-silent-openwaters-tok-3333"
 SHORT = "MADEUPk1"          # 8 characters: a key, but too short to show its end
 EVERY_KEY = (WINDY_A, WINDY_B, WINDY_BAD, OW_GOOD, OW_OTHER, OW_BAD, OW_SILENT)
 OW_REFUSED = ("Open Waters refused this token. If it is right, too many connections may be open: "
-              "close any other copy of Planitir - MAATS and try again in a minute.")
+              "close any other copy of Planeteer - MAATS and try again in a minute.")
 # What the panel says for each kind of refusal (the stand-in's "bad token" close, a 403, a visitor's welcome).
 OW_SAID_BAD = "Open Waters closed the connection and said: “bad token”."
 OW_SAID_403 = ("Open Waters turned the connection away (HTTP 403): it does not take this token "
@@ -444,7 +444,7 @@ async def test_what_cannot_be_tested_or_saved_says_so(start):
         ("put", "/api/keys/nope", {"value": WINDY_A}, 400, "unknown key name"),
         ("delete", "/api/keys/nope", None, 400, "unknown key name"),
         ("put", "/api/keys/windy_map_forecast", {"value": WINDY_A}, 400,
-         "This key is not used by Planitir - MAATS yet"),
+         "This key is not used by Planeteer - MAATS yet"),
         ("post", "/api/keys/windy_map_forecast/test", {}, 400, "This key cannot be tested"),
         ("post", "/api/keys/windy_webcams/test", {}, 400, "No key is set to test"),
         ("put", "/api/keys/windy_webcams", {}, 400, "A key is 8 to 1,024 letters, digits or signs, with no spaces."),

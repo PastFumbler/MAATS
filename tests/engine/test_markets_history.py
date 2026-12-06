@@ -514,7 +514,7 @@ async def test_two_asks_for_one_file_make_one_request(service, fetcher, folder):
     assert eur["via"] == gbp["via"] == "ecb-file" and eur["last"] == "2026-12-01"
     assert eur["points"][-1] == ["2026-12-01", round(1 / 1.10, 6)]
     assert eur["credit"] == ("Source: European Central Bank, euro foreign exchange reference rates. "
-                             "Recalculated per US dollar by Planitir - MAATS.")
+                             "Recalculated per US dollar by Planeteer - MAATS.")
     stored = json.loads((folder / "ecb-fx.json").read_text(encoding="utf-8"))
     assert set(stored["series"]) == {"usd-eur", "usd-gbp", "usd-jpy", "usd-cny"}
     assert stored["modified"] == "Tue, 01 Dec 2026 14:56:53 GMT" and stored["etag"] is None
@@ -528,7 +528,7 @@ async def test_a_failure_backs_off_and_says_when_it_tries_again(service, fetcher
     status, answer = await history.answer("natgas", "1y")
     assert status == 502
     assert answer == {"error": "Could not fetch the history of Nat gas: the service answered HTTP 500. "
-                               "Planitir - MAATS tries again in 15 min."}
+                               "Planeteer - MAATS tries again in 15 min."}
     await history.answer("natgas", "1y")
     assert len(service.seen) == 1                                       # waiting: nobody asked
     clock.now += 15 * 60
@@ -607,7 +607,7 @@ async def test_hostile_or_absurd_answers_are_refused_and_the_disk_keeps_what_it_
     status, answer = await history.answer("usd-eur", "1y")
     assert status == 502 and answer["error"] == (
         "Could not use the history of USD/EUR: ECB answered, but the history does not look like this "
-        "figure's. Planitir - MAATS asks again in 15 min.")
+        "figure's. Planeteer - MAATS asks again in 15 min.")
     assert not (folder / "ecb-fx.json").exists()
 
 
@@ -637,7 +637,7 @@ async def test_one_exchange_rate_refused_costs_that_rate_only(service, fetcher, 
     status, answer = await history.answer("usd-jpy", "1y")
     assert status == 502 and answer["error"] == (
         "Could not use the history of USD/JPY: ECB answered, but the history does not look like this "
-        "figure's. Planitir - MAATS asks again in 24 h.")
+        "figure's. Planeteer - MAATS asks again in 24 h.")
     # Every rate refused a day later: the whole file is, and the note says the ECB answered.
     clock.now += DAY
     service.answers[ECB_HIST_PATH] = every_time(zipped(ecb_csv([(day, "50.0000", jpy, gbp, cny)

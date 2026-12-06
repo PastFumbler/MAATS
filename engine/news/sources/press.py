@@ -136,7 +136,7 @@ class PressFeed(NewsSource):
         self.id, self.label, self.url = source_id, name, url
         self.hosts, self.link_hosts = tuple(hosts), tuple(link_hosts)
         self.credit, self.link = name, home
-        self.credit_detail = f"Headlines from {name}. Planitir - MAATS shows the headline and links to the article."
+        self.credit_detail = f"Headlines from {name}. Planeteer - MAATS shows the headline and links to the article."
         self._etag: str | None = None
         self._modified: str | None = None
 

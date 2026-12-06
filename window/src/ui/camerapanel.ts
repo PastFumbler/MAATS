@@ -187,7 +187,7 @@ export function initCameraPanel(): void {
       // Owners answer a missing picture in odd ways; it is no fault of the user's.
       if (loadedAt === null) {
         showBlank("warn", "Picture did not load",
-          "The camera's owner sent no picture just now. Planitir - MAATS tries again in a while.");
+          "The camera's owner sent no picture just now. Planeteer - MAATS tries again in a while.");
       }
       showAge();
       schedule(retrySeconds(camera.mode, camera.refresh_s), reload);
@@ -346,7 +346,7 @@ export function initCameraPanel(): void {
       }
     } else if (camera.mode === "hls") {
       loadPicture();
-      words = "This camera has live video. Planitir - MAATS cannot play it yet and shows its still picture instead.";
+      words = "This camera has live video. Planeteer - MAATS cannot play it yet and shows its still picture instead.";
     } else if (camera.mode === "youtube") {
       const frame = youtubeFrame(camera.url);
       if (frame) {
@@ -356,8 +356,8 @@ export function initCameraPanel(): void {
         showBlank("camera", "This stream cannot be shown here", "");
       }
     } else {
-      showBlank("open", "No picture inside Planitir - MAATS", "This camera is only a link to its owner's page.");
-      words = "Planitir - MAATS has not checked that page.";
+      showBlank("open", "No picture inside Planeteer - MAATS", "This camera is only a link to its owner's page.");
+      words = "Planeteer - MAATS has not checked that page.";
     }
     if (camera.mode === "link") {
       buttons.push(openButton("Open in browser"));

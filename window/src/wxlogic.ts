@@ -44,7 +44,7 @@ export const OPACITY_DEFAULT = 60;
 /** The source and the layer the map draws the colours with. */
 export const WX_SOURCE = "wxmap";
 export const WX_LAYER_ID = "wxmap";
-export const TEST_WORDS = "Test data: made up by Planitir - MAATS, from nobody.";
+export const TEST_WORDS = "Test data: made up by Planeteer - MAATS, from nobody.";
 
 const OFF_LAYER: WxLayerState = {
   on: false, loading: false, hour: null, valid: null, tiles: null, saved: [], problem: null, again: null,

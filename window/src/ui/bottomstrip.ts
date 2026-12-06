@@ -270,19 +270,19 @@ function notes(state: State): HTMLElement[] {
     // One publisher not answering is in the light's tooltip; only when nobody answered is it said here.
     const sum = summariseNews(newsOf(state));
     if (sum.state === "error") {
-      lines.push(line("news-failing", "News", "No news source answered. Planitir - MAATS keeps trying", true));
+      lines.push(line("news-failing", "News", "No news source answered. Planeteer - MAATS keeps trying", true));
     }
   }
   if (state.layers.markets) {
     // One source not answering is in the light's tooltip; only when none answered is it said here.
     if (summariseMarkets(state.sources).state === "error") {
-      lines.push(line("markets-failing", "Markets", "No market source answered. Planitir - MAATS keeps trying", true));
+      lines.push(line("markets-failing", "Markets", "No market source answered. Planeteer - MAATS keeps trying", true));
     }
   }
   if (state.layers.races) {
     // One calendar not answering is in the light's tooltip; only when none answered is it said here.
     if (summariseNews(racesOf(state)).state === "error") {
-      lines.push(line("races-failing", "Races", "No race calendar could be read. Planitir - MAATS keeps trying", true));
+      lines.push(line("races-failing", "Races", "No race calendar could be read. Planeteer - MAATS keeps trying", true));
     }
   }
   return lines;

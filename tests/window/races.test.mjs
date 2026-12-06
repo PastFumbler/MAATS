@@ -432,7 +432,7 @@ test("g: no Watch button for NASCAR; the finished E-Prix's practice button is gr
   await openRace(R("upcoming-nascar"));
   const nascar = `#race-list section.race[data-race="${R("upcoming-nascar")}"]`;
   assert.equal(await page.locator(`${nascar} button[data-act="watch"]`).count(), 0);
-  assert.equal(await text(`${nascar} .race-notimes`), "Session times are not known to Planitir - MAATS: see the series' own site.");
+  assert.equal(await text(`${nascar} .race-notimes`), "Session times are not known to Planeteer - MAATS: see the series' own site.");
   assert.equal(await page.locator(`${nascar} .race-zone`).count(), 0);
 
   await openRace(R("done-fe"));
@@ -470,7 +470,7 @@ test("h: the credits panel has a Races group after Markets with the Test data li
   const groups = await page.$$eval("#credits-list section.credits-group", (all) => all.map((one) => one.dataset.group));
   assert.ok(groups.includes("races"), `no races group: ${groups}`);
   assert.equal(await text('#credits-list section[data-group="races"] h3'), "Races");
-  assert.equal(await text('#credits-list section[data-group="races"] li'), "Test data: made up by Planitir - MAATS, from nobody.");
+  assert.equal(await text('#credits-list section[data-group="races"] li'), "Test data: made up by Planeteer - MAATS, from nobody.");
   await save("h-credits", page.locator("#credits-panel"));
   await page.keyboard.press("Escape");
   await page.waitForSelector("#credits-panel", { state: "hidden" });

@@ -80,7 +80,7 @@ export const KEY_PLACES: readonly KeyPlace[] = [
   },
   {
     name: "windy_map_forecast", shownAs: "Windy map forecast key (not used yet)",
-    adds: "Planitir - MAATS does not use this key. Its free version is for development only.",
+    adds: "Planeteer - MAATS does not use this key. Its free version is for development only.",
     get: null, entry: false, placeholder: "", saveWords: "", removeAsk: "Remove the Windy map forecast key from this PC?",
   },
 ];
@@ -254,7 +254,7 @@ const GROUP_HEADINGS: Record<NewsGroupId, string> = {
   press: "Trade press", alerts: "Official alerts", chokepoints: "Chokepoints", oil: "Oil price", other: "Other",
 };
 const GROUP_NOTES: Partial<Record<NewsGroupId, string>> = {
-  press: "Planitir - MAATS shows only the headline and a link to the article. JOC, MarineLink, Seatrade, "
+  press: "Planeteer - MAATS shows only the headline and a link to the article. JOC, MarineLink, Seatrade, "
     + "STAT Times, OilPrice.com and the Panama Canal Authority allow personal use only. "
     + "The Panama Canal Authority starts off: switching it on is your choice.",
 };
@@ -417,7 +417,7 @@ export function placesWords(places: Places | undefined, part: StoragePart | unde
 
 export const PLACES_WAITING_WORDS = "A newer download is waiting: it is used from the next start.";
 export const PLACES_ABOUT_WORDS = "About 38 MB, once, from GeoNames, Wikidata, OurAirports and Natural Earth. "
-  + "Takes a few minutes. Used from the next start of Planitir - MAATS.";
+  + "Takes a few minutes. Used from the next start of Planeteer - MAATS.";
 
 /** The line under the download button for a job: its progress, how it ended, or why it failed. */
 export function jobWords(job: PlacesJob | null, lists: Places["lists"] | undefined): string {
@@ -428,8 +428,8 @@ export function jobWords(job: PlacesJob | null, lists: Places["lists"] | undefin
   if (lists === "fake" && job.line) return job.line;
   return job.gaps
     ? "Downloaded, with gaps: some parts did not arrive; Update later fetches them. "
-      + "Close Planitir - MAATS and start it again to use the new lists."
-    : "Downloaded. Close Planitir - MAATS and start it again to use the new lists.";
+      + "Close Planeteer - MAATS and start it again to use the new lists."
+    : "Downloaded. Close Planeteer - MAATS and start it again to use the new lists.";
 }
 
 /** The two ways the engine names the data folder. Anything else is never shown: it could be a full path. */

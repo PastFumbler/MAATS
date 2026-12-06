@@ -1,4 +1,4 @@
-"""Download a Planitir - MAATS map pack, and the fonts and symbols the map needs.
+"""Download a Planeteer - MAATS map pack, and the fonts and symbols the map needs.
 
     python tools/get_pack.py --pack world-z10   a map of the Map library
     python tools/get_pack.py --pack terrain-z8  the terrain map (Mapterhorn) to zoom 8
@@ -650,7 +650,7 @@ def list_packs(home):
 # --- command line ------------------------------------------------------------
 
 def parse_arguments(argv=None):
-    parser = argparse.ArgumentParser(description="Download a Planitir - MAATS map pack and its fonts and symbols.")
+    parser = argparse.ArgumentParser(description="Download a Planeteer - MAATS map pack and its fonts and symbols.")
     parser.add_argument("command", nargs="?", choices=["fetch", "list"], default="fetch",
                         help="fetch (the default) or list the installed packs")
     parser.add_argument("--home", help="data folder (default: MAATS_HOME, else %%LOCALAPPDATA%%\\MAATS)")
