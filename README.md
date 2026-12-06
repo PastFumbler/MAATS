@@ -113,6 +113,11 @@ What works today:
   85 degrees): the forecast's average temperature, and rain only where most
   of the cap is wet; the forecast fades into it from 80 degrees. The flat
   map's weather maps are unchanged.
+- **Day and night** (right toolbar, under Globe, or **D**) shades the side
+  of the world where it is night now, like Google Earth: a deep blue-black
+  night, a soft dusk along the line between day and night, and city
+  lights glowing on the dark side. On the flat map and on the globe; the
+  choice is remembered (see "Day and night").
 - **News** (off until you press **N**) gathers what affects the movement of
   cargo: headlines from twelve shipping, air-cargo and oil trade publishers,
   official alerts (strong earthquakes, storms and floods, navigation
@@ -280,6 +285,7 @@ ship or plane you looked at, and it is told the app's name and the project's
 public address, nothing about you. **C** shows cameras (zoom in to
 see them) and **W** the weather readout; **H** and **U** the temperature and rain maps, **B** the wind. **1 2 3 4** choose the map style
 (**5** is Terrain, once a terrain map is installed), **G** switches between the globe and the flat map,
+**D** shades the night side (Day and night),
 **/** (or Ctrl+F) opens the search: a ship by its name, IMO or MMSI number
 or call sign ("IMO 1111117" works as well as the bare number), a plane by
 its callsign, registration or ICAO address. Only what is sending its
@@ -916,6 +922,34 @@ run 06 UTC, valid 14:00 your time") and how old the forecast is.
   If RainViewer asks Planeteer - MAATS to slow down, new radar pictures stay
   blank for a while, and the card says so in the warning colour and when
   they come back.
+
+## Day and night
+
+**Day and night** (right toolbar, under Globe, or the key **D**; off until
+you switch it on, then remembered) shows which part of the world is in
+daylight and which is in night, as Google Earth does:
+
+- **The night side** is gently darkened in a deep blue-black, a little
+  darker on the dark looks. Day is left as it is.
+- **Dusk** is a soft band along the line between day and night: the map
+  darkens bit by bit from sunset until the sun is 12 degrees below the
+  horizon (when the sky is dark), so there is no hard edge.
+- **City lights** glow on the dark side, warm and soft, brighter for
+  bigger cities, coming on through dusk. They come from the free place
+  lists (Settings, Data; the same download as place search): the towns of
+  20,000 people and more. Without the place lists there are no lights, and
+  the switch's tooltip says so; the shading works the same. If the lights
+  could not be read for a moment, the tooltip says that instead, and they
+  are tried again every minute.
+- **The time:** the real time, moved on every minute. While the forecast
+  (Temperature, Rain or Wind) is on, its card says "Day and night follows
+  this time"; choose a later time there and the night of that time is
+  shown; back to now when you choose "now" or switch the maps off.
+  The switch's tooltip says which time is shown.
+- It lies under the place names, borders and weather colours, and under
+  the ships, planes and everything else drawn on the map. It works on the
+  flat map (across the 180 degree line too) and on the globe.
+- Nothing is downloaded for it: the sun's place is worked out on this PC.
 
 ## News
 

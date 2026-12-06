@@ -9,7 +9,7 @@ import type { ExpressionSpecification, LayerSpecification, StyleSpecification } 
 
 import { contourUrl } from "../contourlogic";
 import type { Pack } from "../protocol";
-import { packUrl, sharedParts, SOURCE } from "./street";
+import { bridgesUnderBorders, packUrl, sharedParts, SOURCE } from "./street";
 
 export const TERRAIN_DEM = "terrain-dem";
 export const TERRAIN_CONTOURS = "terrain-contours";
@@ -154,7 +154,8 @@ export function terrainLayers(options: TerrainOptions): { under: LayerSpecificat
 
 /** The street map's layers for the Terrain look: light, fewer roads, and the terrain between. */
 export function terrainStyleLayers(options: TerrainOptions): LayerSpecification[] {
-  const street = basemapLayers(SOURCE, terrainFlavour(), { lang: "en" }).filter((layer) => !LEFT_OUT.test(layer.id));
+  const street = bridgesUnderBorders(basemapLayers(SOURCE, terrainFlavour(), { lang: "en" })
+    .filter((layer) => !LEFT_OUT.test(layer.id)));
   const { under, labels } = terrainLayers(options);
   // Land first, then the terrain, then the water over it; then roads and borders; the labels last.
   const water = street.findIndex((layer) => layer.id === "water");

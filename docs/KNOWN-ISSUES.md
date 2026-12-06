@@ -4535,6 +4535,35 @@ Details in docs/ARCHITECTURE.md, "Weather maps", "Wind (round W2)" and
   this round: its free maps are for personal and small-scale use, with the
   credit "Weather data by RainViewer" and a link, which the card carries.
 
+## Day and night (6 December 2026)
+
+The night side of the world, its dusk and city lights (round 17d). Details
+in docs/ARCHITECTURE.md, "Day and night".
+
+- **The air's bending of light near the horizon is left out:** the line
+  between day and night is where the sun's centre is on the horizon, about
+  50 km from where sunset is seen. It lies inside the soft dusk band, so it
+  does not show.
+- **The city lights are the place lists' towns, not a picture of the earth
+  at night:** each town of 20,000 people and more is one soft glow sized by
+  its people (towns within a quarter degree joined), so the lights follow
+  where people live, not how lit a place really is (a large poor town glows
+  as much as a rich one; roads, ports and gas flares do not glow).
+- **Lights only with the place lists:** without them there are none (the
+  switch's tooltip says so). After the place lists are downloaded the
+  lights come at the next start, as place search does.
+- **On the Operations and Dark looks the night is subtle:** the map is
+  dark already; the night there is darkened nearly to black at a little
+  more strength, and the lights make the dark side stand out. On the Light
+  and Terrain looks it is plain to see.
+- **The made-up lights of `--source fake`** are scattered over rough boxes
+  of land, so some lie over the sea; only the tests and trials use them.
+- **The time drawn moves by whole minutes:** the night side steps once a
+  minute (about a quarter of a degree, some 28 km at the equator).
+- **The weather card's time is followed only while the forecast is on**
+  (Temperature, Rain's forecast or Wind): with the radar alone, which
+  shows its newest picture, the night is that of now.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

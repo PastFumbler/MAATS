@@ -386,21 +386,40 @@ kbd {
 #maps-busy[hidden] { display: none; }
 @keyframes maps-busy { 50% { opacity: 0.45; } }
 
+/* Round 17d (docs/ARCHITECTURE.md, "Day and night"): with the Day and night button under the Globe, the
+   right toolbar no longer fitted a window of 768 pixels or less. Up to 820 pixels high, the Globe, Day and
+   night and Maps buttons put their sign beside their words (Day and night's on two short lines). */
+@media (max-height: 820px) {
+  #maps-open, #globe-toggle, #daynight-toggle {
+    grid-template-columns: auto auto; justify-content: center; align-items: center;
+    column-gap: 0.45rem; padding: 0.28rem 0.15rem 0.22rem;
+  }
+  #maps-open .icon, #globe-toggle .icon, #daynight-toggle .icon { width: 1.3rem; height: 1.3rem; }
+  #daynight-toggle { column-gap: 0.35rem; }
+  #daynight-toggle .tool-label { line-height: 1.05; text-align: left; }
+  /* "Weather maps" on one line (it took two). */
+  #toolbar-right .section-label { white-space: nowrap; letter-spacing: 0.05em; }
+}
+
 /* In a low window (down to 1000 x 560) the Maps button made the right toolbar
    scroll: there, the Maps button and the "No map installed" note put their sign
    beside their words, and the looks' swatches and the line are a little lower,
    so that five looks, Maps, both weather maps and the gear fit without scrolling. */
 @media (max-height: 640px) {
   /* (The Globe button too, since 5 December 2026: docs/ARCHITECTURE.md, "Globe".) */
-  #maps-open, #globe-toggle {
+  /* (And the Day and night button since round 17d, all three a little lower: docs/ARCHITECTURE.md, "Day and night".) */
+  #maps-open, #globe-toggle, #daynight-toggle {
     grid-template-columns: auto auto; justify-content: center; align-items: center;
-    column-gap: 0.45rem; padding: 0.32rem 0.15rem 0.26rem;
+    column-gap: 0.45rem; padding: 0.22rem 0.15rem 0.18rem;
   }
-  #maps-open .icon, #globe-toggle .icon { width: 1.3rem; height: 1.3rem; }
+  #maps-open .icon, #globe-toggle .icon, #daynight-toggle .icon { width: 1.3rem; height: 1.3rem; }
+  #daynight-toggle { column-gap: 0.35rem; }
+  #daynight-toggle .tool-label { font-size: 0.84rem; }
   /* The dot and its dark ring stay clear of the word beside the sign. */
   #maps-busy { right: -0.2rem; }
   #toolbar-right .swatch { height: 1.35rem; }
-  #toolbar-right hr { margin: 0.35rem auto; }
+  /* (0.35rem until round 17d: with Day and night and no map installed the bar was 1 pixel too tall.) */
+  #toolbar-right hr { margin: 0.28rem auto; }
   /* With the Globe button the headings and the "later" line sit a little closer too. */
   #toolbar-right .section-label { padding: 0.1rem 0 0.2rem; }
   #toolbar-right .later { padding-top: 0.2rem; }

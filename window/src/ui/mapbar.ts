@@ -1,4 +1,5 @@
-// Right toolbar, "the map": the map style chooser and the "no map installed" note.
+// Right toolbar, "the map": the map style chooser, the Globe and Day and night
+// switches, and the "no map installed" note.
 // A look's button shows only while the map it needs is installed (Terrain:
 // a terrain map; docs/ARCHITECTURE.md, "Terrain"). When the chosen look cannot
 // be drawn, the map draws Operations and #style-said says so, once. The same
@@ -8,7 +9,9 @@ import { bus } from "../bus";
 import { otherProjection, projectionOf } from "../globelogic";
 import { ALL_STYLES, availableStyles, chooseStreetPack, FALLBACK_WORDS } from "../maplibrarylogic";
 import type { Projection, Settings } from "../protocol";
+import { dayNightTip } from "../sunlogic";
 import { byId, watch } from "./kit";
+import { retip, setTip } from "./tooltip";
 
 type StyleId = Settings["map_style"];
 /** Every look, in the order of the toolbar and of the keys 1 to 5. */
@@ -40,6 +43,16 @@ export function toggleGlobe(): void {
   bus.emit("projection:set", otherProjection(projectionShown()));
 }
 
+/** Whether Day and night is on, as last chosen (or saved; docs/ARCHITECTURE.md, "Day and night"). */
+export function dayNightShown(): boolean {
+  return bus.latest("daynight:set") ?? bus.latest("state")?.settings.daynight === true;
+}
+
+/** The Day and night button and the key D: the night side shaded, or not. */
+export function toggleDayNight(): void {
+  if (bus.latest("state")) bus.emit("daynight:set", !dayNightShown());
+}
+
 /** The look the toolbar marks: the one the map draws (Operations while Terrain falls back). */
 export function styleShown(): StyleId | undefined {
   return bus.latest("map:look")?.style ?? bus.latest("style:set") ?? bus.latest("state")?.settings.map_style;
@@ -64,6 +77,16 @@ export function initMapBar(): void {
   const showGlobe = (): void => globe.setAttribute("aria-pressed", String(projectionShown() === "globe"));
   bus.on("projection:set", showGlobe);
   watch("state", showGlobe);
+  // Day and night, under the Globe: pressed while on; its tooltip says the time drawn.
+  const dayNight = byId("daynight-toggle");
+  dayNight.addEventListener("click", toggleDayNight);
+  const showDayNight = (): void => dayNight.setAttribute("aria-pressed", String(dayNightShown()));
+  bus.on("daynight:set", showDayNight);
+  watch("state", showDayNight);
+  bus.on("daynight:shown", (shown) => {
+    setTip(dayNight, dayNightTip(shown));
+    retip(dayNight);
+  });
 
   function show(): void {
     const current = styleShown();

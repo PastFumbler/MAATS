@@ -7,6 +7,7 @@
 // of the card not in use are hidden. Every word is put in with textContent.
 
 import { bus } from "../bus";
+import { DAYNIGHT_CARD_WORDS } from "../sunlogic";
 import { windLegend } from "../windlogic";
 import {
   AHEAD_STEP, ageWarns, ageWords, legendView, NO_RADAR, opacityOf, radarWarns, radarWords, rainChoice, rainViewOf, runWords,
@@ -89,6 +90,7 @@ export function initWxCard(): void {
   const opacityWords = byId("wxcard-opacity-value");
   const run = byId("wxcard-run");
   const radarLine = byId("wxcard-radar");
+  const dayNightLine = byId("wxcard-daynight");
   const age = byId("wxcard-age");
   const credit = byId("wxcard-credit");
 
@@ -210,6 +212,10 @@ export function initWxCard(): void {
     show(radarLine, radarOn);
     setText(radarLine, radarOn ? radarWords(radar ?? { ...NO_RADAR, on: true, loading: true }, nowSeconds) : "");
     radarLine.dataset.warn = String(radarOn && radar !== undefined && radarWarns(radar));
+    // Day and night on: its night side is drawn for the time chosen here (docs/ARCHITECTURE.md, "Day and night").
+    const dayNightOn = forecast && bus.latest("daynight:shown")?.on === true;
+    show(dayNightLine, dayNightOn);
+    setText(dayNightLine, dayNightOn ? DAYNIGHT_CARD_WORDS : "");
     let ageText = "";
     if (forecast && speaking) {
       ageText = wx ? (asked !== null ? "Loading the forecast…" : ageWords(wx, speaking, nowSeconds)) : "Loading the forecast…";
@@ -272,5 +278,6 @@ export function initWxCard(): void {
     render();
   });
   watch("wxmaps", render);
+  bus.on("daynight:shown", render);
   window.setInterval(() => { if (!card.hidden) render(); }, AGE_EVERY_MS);
 }

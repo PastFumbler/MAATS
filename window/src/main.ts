@@ -7,6 +7,8 @@ import { bus } from "./bus";
 import { Cameras } from "./cameras";
 import { contourStats } from "./contours";
 import type { ContourStats } from "./contours";
+import { DayNight } from "./daynight";
+import type { DayNightProbe } from "./daynight";
 import { Fleet } from "./fleet";
 import type { Horizon } from "./globelogic";
 import { drawnProjection, horizon, nearSide, startMap } from "./map";
@@ -52,6 +54,11 @@ declare global {
       wxmaps: () => WxProbe | null;
       /** The wind ("Weather maps", "Wind"): moving lines or still arrows, and what they are drawn from; or null. */
       wind: () => WindProbe | null;
+      /**
+       * Day and night ("Day and night"): what is drawn and where its layers lie; how dark the night side is
+       * drawn at a place (0 to 1); and a clock for the tests (milliseconds since 1970, or null for the real one).
+       */
+      daynight: { probe: () => DayNightProbe; nightAt: (lon: number, lat: number) => number; clock: (ms: number | null) => void };
       /** The globe ("Globe"): how the map is drawn, deck.gl's viewport, and the near-side rule's figures. */
       globe: () => { projection: Projection; viewport: string | null; horizon: Horizon };
       /** Whether a point is on the side of the ball facing the viewer (always, on the flat map). */
@@ -65,6 +72,8 @@ initUi();
 const { map, ready, stateTried } = startMap();
 // The weather maps' colours: a layer of the map's own style, under its names and borders.
 const wxmaps = new WxMapLayer(map);
+// Day and night: the night side and the city lights, layers of the map's style too, under the weather colours.
+const daynight = new DayNight(map);
 const fleet = new Fleet(map);
 // The race markers, the news circles and the cameras are drawn in the fleet's
 // overlay, underneath it: the race markers lowest, then the circles, so that a
@@ -93,6 +102,9 @@ window.__maats = {
   contours: contourStats,
   wxmaps: () => wxmaps.probe(),
   wind: () => wind.probe(),
+  daynight: {
+    probe: () => daynight.probe(), nightAt: (lon, lat) => daynight.nightAt(lon, lat), clock: (ms) => daynight.setClock(ms),
+  },
   globe: () => ({ projection: drawnProjection(map), viewport: fleet.viewportKind(), horizon: horizon(map) }),
   nearSide: (lon, lat) => nearSide(map)(lon, lat),
   races: {

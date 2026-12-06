@@ -10,7 +10,7 @@ import { closeCredits } from "./creditspanel";
 import { stopFollowing } from "./details";
 import { closeShipFilter, toggleShipFilter } from "./filters";
 import { toggleLayer } from "./layers";
-import { chooseStyle, STYLE_IDS, toggleGlobe } from "./mapbar";
+import { chooseStyle, STYLE_IDS, toggleDayNight, toggleGlobe } from "./mapbar";
 import { closeMarketChart } from "./marketchart";
 import { newsEscape } from "./newstabs";
 import { closeRace } from "./racepanel";
@@ -35,6 +35,8 @@ const ACTIONS: Record<string, () => void> = {
   b: () => toggleWxMap("wind"),
   // The earth as a ball, or the flat map again (docs/ARCHITECTURE.md, "Globe"). G for globe.
   g: toggleGlobe,
+  // The night side shaded, with city lights (docs/ARCHITECTURE.md, "Day and night"). D for day.
+  d: toggleDayNight,
   "/": openSearch,
   // The ship filter panel, only while Ships is on (the panel says so itself).
   f: () => toggleShipFilter(),

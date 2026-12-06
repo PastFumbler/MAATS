@@ -7,7 +7,8 @@ Besides the feeds of ships and planes it holds the camera store
 "races"), the weather maps (wxmaps.py, layers "temperature", "rain" and
 "wind"; wxradar.py, layer "radar"),
 the photo look-up for the details
-panel (photos.py) and the search of the top strip (search.py). The user's
+panel (photos.py), the search of the top strip (search.py) and the city
+lights of Day and night (lights.py, from the place lists). The user's
 own keys (keys.py) never leave it: the Settings panel can send a key in, and
 nothing ever sends one back (keytest.py tests one; storage.py, placejob.py
 and the Map library's mapcatalog.py and mapjob.py are the panel's Data tab).
@@ -25,6 +26,7 @@ import os
 import re
 import shutil
 import socket
+import sqlite3
 import time
 import webbrowser
 from pathlib import Path
@@ -52,6 +54,7 @@ from . import mapcatalog
 from .mapjob import MapJobs
 from .packs import file_response, is_reparse, list_packs, street_pack, terrain_pack
 from .photos import NOT_FOUND, make_photos
+from .lights import lights_answer
 from .placedb import none_state as no_places, open_places
 from .placejob import PlaceJobs
 from .placesearch import PlaceSearch
@@ -254,6 +257,10 @@ class Engine:
         # list with --source fake. None without a download. Never online.
         self.places = open_places(home, source)
         self.destinations = DestinationReader(self.places)
+        # The city lights of Day and night (docs/ARCHITECTURE.md, "Day and night"): made from the
+        # place lists the first time the page asks, then kept in memory (engine/lights.py).
+        self._lights: dict | None = None
+        self._lights_lock = asyncio.Lock()
         # News that affects cargo: held in memory only, asked for only while its layer is on.
         self.news = make_news(source, switched_off=self.settings.values["news_off"],
                               switched_on=self.settings.values["news_on"])
@@ -355,6 +362,7 @@ class Engine:
             web.get("/api/races", self._get_races),
             web.get("/api/races/{id}/track", self._get_race_track),
             web.get("/api/search", self._get_search),
+            web.get("/api/lights", self._get_lights),
             web.get("/packs/{path:.*}", self._pack_file),
             web.get("/ws", self._websocket),
         ])
@@ -1659,6 +1667,27 @@ class Engine:
             if not left or time.monotonic() >= deadline:
                 return left
             await asyncio.sleep(0.25)
+
+    # ------------------------------------------------------- day and night
+
+    async def _get_lights(self, request: web.Request) -> web.Response:
+        """The city lights of Day and night (docs/ARCHITECTURE.md, "Day and night"): the
+        larger towns of the place lists on this PC, thinned, as [longitude, latitude, people];
+        none without the place lists. Worked out once, in a thread, then kept in memory."""
+        if request.query:
+            raise web.HTTPNotFound()
+        async with self._lights_lock:
+            if self._lights is None:
+                try:
+                    self._lights = await asyncio.to_thread(lights_answer, self.places, self.source_choice)
+                except sqlite3.Error as error:
+                    log.warning("lights: the place lists could not be read (%s); no city lights", error)
+                    self._lights = {"lists": "none", "lights": []}
+                log.info("lights: %d city lights from the %s place lists", len(self._lights["lights"]),
+                         self._lights["lists"])
+        reply = self._reply(self._lights)
+        reply.headers["Cache-Control"] = "no-cache"
+        return reply
 
     # -------------------------------------------------------------- search
 

@@ -63,6 +63,8 @@ export function startNet(fleet: FleetSink): Promise<void> {
   bus.on("settings:set", saveSettings);
   // The flat map or the ball, kept for the next start (docs/ARCHITECTURE.md, "Globe").
   bus.on("projection:set", (projection) => saveSettings({ projection }));
+  // Day and night on or off, kept for the next start (docs/ARCHITECTURE.md, "Day and night").
+  bus.on("daynight:set", (daynight) => saveSettings({ daynight }));
   bus.on("wxmaps:time", ({ ahead }) => setWxTime(ahead));
   // The engine sends the weather when it changes; this is only a safety net.
   window.setInterval(() => { if (state?.layers.weather) void refreshWeather(); }, WEATHER_ASK_MS);

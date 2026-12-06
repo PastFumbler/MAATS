@@ -27,6 +27,17 @@ export interface Events {
   /** The user switched between the flat map and the globe (docs/ARCHITECTURE.md, "Globe"); map.ts draws it, net.ts saves it. */
   "projection:set": Projection;
   /**
+   * The user switched Day and night on or off (docs/ARCHITECTURE.md, "Day and night"); daynight.ts draws it,
+   * net.ts saves it (the setting `daynight`).
+   */
+  "daynight:set": boolean;
+  /**
+   * What Day and night draws now (daynight.ts), whenever it changes: whether it is on, the moment the
+   * night side is drawn for (milliseconds since 1970), whether that is now or the weather card's chosen
+   * time, and whether there are city lights ("none": no place lists on this PC; "loading": on their way).
+   */
+  "daynight:shown": { on: boolean; ms: number; follows: "now" | "weather"; lights: "on" | "none" | "loading" | "failed" };
+  /**
    * The look the map draws now (map.ts), every time it builds its style: `wanted` is
    * the look chosen; `fellBack` is true when the chosen look needs a map that is not
    * installed (Terrain without a terrain pack) and Operations is drawn instead.

@@ -98,16 +98,34 @@ function neonFlavour(): Flavor {
   return { ...flavour, ...NEON_COLOURS };
 }
 
+const BRIDGE = /^roads_bridges_/;
+const BORDER = /^boundaries/;
+
+/**
+ * The bridges moved to just under the first border. The street map draws them
+ * after the borders, but the weather colours and the night side of Day and
+ * night go in just before the first border (`wxBeforeLayer`): bridges left
+ * above would stay bright over them, as dashes where roads cross rivers.
+ * Under the borders, every road lies under both. Used by every look.
+ */
+export function bridgesUnderBorders(layers: LayerSpecification[]): LayerSpecification[] {
+  const rest = layers.filter((layer) => !BRIDGE.test(layer.id));
+  const firstBorder = rest.findIndex((layer) => BORDER.test(layer.id));
+  if (firstBorder < 0) return layers;
+  const bridges = layers.filter((layer) => BRIDGE.test(layer.id));
+  return [...rest.slice(0, firstBorder), ...bridges, ...rest.slice(firstBorder)];
+}
+
 export function streetLayers(style: StreetStyleId): LayerSpecification[] {
-  if (style === "dark" || style === "light") return basemapLayers(SOURCE, namedFlavor(style), { lang: "en" });
+  if (style === "dark" || style === "light") return bridgesUnderBorders(basemapLayers(SOURCE, namedFlavor(style), { lang: "en" }));
   const neon = style === "neon";
-  return basemapLayers(SOURCE, neon ? neonFlavour() : opsFlavour(), { lang: "en" })
+  return bridgesUnderBorders(basemapLayers(SOURCE, neon ? neonFlavour() : opsFlavour(), { lang: "en" })
     .filter((layer) => layer.type !== "symbol" || CLEAN_LABELS.has(layer.id))
     .map((layer) => {
       const width = neon ? undefined : OPS_BORDER_WIDTHS[layer.id];
       if (layer.type !== "line" || width === undefined) return layer;
       return { ...layer, paint: { ...layer.paint, "line-width": width } };
-    });
+    }));
 }
 
 /**

@@ -72,11 +72,13 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # more (docs/ARCHITECTURE.md, "The first-open tour"). True or false only.
 # projection: the flat map ("mercator") or the earth as a ball ("globe";
 # docs/ARCHITECTURE.md, "Globe"). Only the page reads it.
+# daynight: the Day and night switch, the night side shaded with city lights
+# (docs/ARCHITECTURE.md, "Day and night"). True or false only; only the page reads it.
 DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_on": [],
                     "news_alerts": True, "ship_filter": {}, "plane_filter": {}, "news_topics_off": [],
                     "terrain_contours": True, "terrain_tints": True, "wxmap_opacity": 60, "check_updates": True,
-                    "tour_seen": False, "projection": "mercator"}
+                    "tour_seen": False, "projection": "mercator", "daynight": False}
 # "terrain" is accepted whatever is installed: the page falls back to "ops"
 # while no terrain map is there.
 MAP_STYLES = ("ops", "dark", "light", "neon", "terrain")

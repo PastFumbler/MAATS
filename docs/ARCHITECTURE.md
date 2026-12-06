@@ -60,6 +60,8 @@ engine/                 Python package
   placedb.py            the place lists on this PC (places.sqlite), opened once, read-only;
                         the made-up list for --source fake (see "Places and ship destinations")
   destination.py        reads a ship's destination text into a place (same section); never online
+  lights.py             the city lights of Day and night from the place lists, thinned once
+                        (see "Day and night")
   news/                 the news that affects cargo (see "News"): store.py (the list in
                         memory), fetch.py (the one polite queue), feeds.py (RSS and Atom),
                         topics.py (tags), places.py (the headline matcher), sources/*.py
@@ -133,6 +135,9 @@ window/                 the page shown in the window
   src/wxmaps.ts         the weather maps' colour layer in the map's style (see "Weather maps");
                         src/wxlogic.ts its plain rules (checking, place in the style, legend, words),
                         tested without a browser; src/ui/wxcard.ts the two switches and the card
+  src/daynight.ts       the night side and the city lights on the map (see "Day and night");
+                        src/sunlogic.ts where the sun is and how dark the night is, tested
+                        without a browser
 
   src/updatelogic.ts    the plain rules of knowing about updates (checking the engine's
                         UPDATE, when the top strip's line shows, every sentence of it and of
@@ -1104,6 +1109,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/races` | `{"on": bool, "rev": n, "races": [RACE, ...], "next": {...} \| null}`: the motor races of the next 30 days (see "Races"); `{"on": false, "rev": 0, "races": [], "next": null}` while the layer is off |
 | `GET /api/races/<id>/track` | the outline of that race's track, or why there is none (see "Races", "Track outlines"); 404 for an id not in the list or while the layer is off |
 | `GET /api/wx`, `POST /api/wx/time`, `GET /wx/map/...`, `GET /api/wx/field/wind/...`, `GET /wx/radar/...` | the weather maps (see "Weather maps", "Routes", "Wind (round W2)" and "Radar (round W2)") |
+| `GET /api/lights` | `{"lists": "full" \| "fake" \| "none", "lights": [[lon, lat, people], ...]}`: the city lights of Day and night, from the place lists on this PC, worked out once and kept in memory; none without the place lists or without GeoNames towns in them; 404 for any query (see "Day and night") |
 | `GET /packs/<path>` | a file under the data folder's `packs/`, with correct `Range` support (206, `Accept-Ranges: bytes`, `Content-Range`), `Cache-Control: no-store` for `.pmtiles` |
 | `GET /ws` | the websocket |
 
@@ -1161,6 +1167,8 @@ and the default sources the user switched off. They take effect at once.
 `news_off` is a list of news source ids the user switched off, and
 `news_on` (ADDED 4 December 2026, default `[]`) the opt-in news sources the
 user switched on (see "News").
+`daynight` (ADDED 6 December 2026, default `false`) is whether the night
+side and the city lights are drawn (see "Day and night").
 
 `GET /api/object/<id>` answers `{"id", "kind", "cls", "name", "fields": [[label, value], ...],
 "lat", "lon", "speed_kn", "course", "ts", "source", "trail": [[lat, lon, ts], ...]}`.
@@ -1311,6 +1319,8 @@ be now:
 | `camera:group` | cameras or ui | `GROUP` with `via: "hover" | "click" | "key"`: open the ring menu of that group; `null`: close it now (the map moved, the group is gone, the layer is off) |
 | `weather` | net | the latest weather reading, or null |
 | `style:set` | ui | the user chose a map style id; map applies it, net saves the setting |
+| `daynight:set` | ui (mapbar, the key D) | `boolean`: Day and night on or off; daynight follows it, net saves the setting `daynight` (see "Day and night") |
+| `daynight:shown` | daynight | `{on, ms, follows: "now" \| "weather", lights: "on" \| "none" \| "loading" \| "failed"}`: what Day and night draws now; the switch's tooltip and the weather card's line follow it |
 | `projection:set` | ui (mapbar, the key G) | `"mercator" | "globe"`: the flat map or the ball; map applies it, net saves the setting `projection`, wxmaps switches to the globe's own weather tiles or back (see "Globe") |
 | `map:look` | map | `{ style, wanted, fellBack }`: the look the map draws now, each time it builds its style; `fellBack` when the chosen look's map is missing and Operations is drawn (see "Terrain"); the toolbar, Settings and the credits follow it |
 | `map:note` | map, contours | `{ words }`: a short line about the map for the toolbar's `#style-said`, said once by its sender: the terrain map looks damaged, or contour lines cannot be drawn (see "Terrain") |
@@ -9519,8 +9529,10 @@ on the right toolbar, under map styles". Built the same day
 - **"No map installed"** (`#no-map`): its words are now a button
   `#no-map-open` that does what the Maps button does; its tip "Open the Map
   library (Settings, Data) to download a map: ...", key L.
-- **Room.** Below 640 px high the Maps button and the note put their sign
-  beside their words, the looks' swatches are 1.35rem high and the line
+- **Room.** Up to 820 px high the Maps button puts its sign beside its
+  word, as the Globe and Day and night buttons do (see "Day and night");
+  below 640 px high the note does too, those three buttons sit a little
+  lower, the looks' swatches are 1.35rem high and the line
   above "Weather maps" has less margin. Measured in headless Edge: at
   1000 x 560 the toolbar has 499 px; five looks, Maps, both weather maps,
   "4 more later" and the gear take 482 px (17 to spare); with no map, four
@@ -9598,7 +9610,7 @@ first.
 | 2 | `layers` | `#toolbar-left` | What to show | Switch ships, planes, cameras, weather, news, markets and races on or off here, or with the keys S, P, C, W, N, M and R. Nothing is fetched from the internet until you switch a layer on. |
 | 3 | `search` | `#search` and, while it is open, `#search-box` (AMENDED 5 December 2026: the card then stands below the box and off its help line) | Search | Find a ship or plane by name, call sign or number, a place such as a port or a city, or a position such as 59.4, 24.7. Press / or Ctrl+F. Ships and planes are found while their layer is on. Places need the free place lists (Settings, Data). |
 | 4 | `tracking` | `#map` (the card stands inside it, at its top middle) | Follow a ship or plane | Click a ship or plane to track it: the map follows it and its details open on the right. Drag the map to look around; a Center button then takes you back (or press T). Esc stops tracking. |
-| 5 | `maps` | the looks' group, `#maps-open`, `#wxmaps-label` and its group, `#no-map` | Maps | Choose how the map looks here (keys 1 to 4; "1 to 5" while the Terrain look is in the toolbar: the number is counted from the looks shown). The Maps button opens the Map library, to download more maps (key L). Weather maps lay temperature or rain (forecast or radar) over the map, and moving wind (keys H, U and B). With no street map installed it says first: "No map is installed yet, so the map is blank. Download one in the Map library: it is used at once, no restart." and offers `#tour-maps` "Open the Map library" |
+| 5 | `maps` | the looks' group, `#maps-open`, `#wxmaps-label` and its group, `#no-map` | Maps | Choose how the map looks here (keys 1 to 4; "1 to 5" while the Terrain look is in the toolbar: the number is counted from the looks shown). The Maps button opens the Map library, to download more maps (key L). Weather maps lay temperature or rain (forecast or radar) over the map, and moving wind (keys H, U and B). Day and night shades where it is night now, with city lights (key D). With no street map installed it says first: "No map is installed yet, so the map is blank. Download one in the Map library: it is used at once, no restart." and offers `#tour-maps` "Open the Map library" |
 | 6 | `filters` | `#ship-filter-open`, `#plane-filter-open` | Filters | Each Filter button chooses which ships or planes the map shows: by flag, type, airline, country, altitude and more. Switch Ships or Planes on first. F opens the ship filter. |
 | 7 | `settings` | `#settings-open` | Settings | The gear (or the , key) opens Settings: the map's look and units, news and camera sources, your own keys, the maps and data on this PC, and About. |
 | 8 | `keys` | `#settings-open` | Free keys for more | Planeteer - MAATS works without any key. Two free ones add more. **Open Waters token**: adds more ships at once. No account needed: on the token page, copy the long token that starts with ak1., then paste it in Settings, Your keys, and press Test and save. `#tour-openwaters` "Get an Open Waters token". **Windy webcams key**: adds Windy's cameras. Make a free account at api.windy.com/keys, then paste the key in Settings, Your keys, and press Save. `#tour-windy` "Get a Windy key". And `#tour-keys` "Open Your keys". |
@@ -10734,7 +10746,7 @@ sends (`view`) is the box of what is seen, on the ball as on the flat map.
   "Globe: show the earth as a ball (zoomed in, it turns into the flat
   map)". A press, or G, switches between the ball and the flat map at once
   (the view stays where it is) and saves the setting. It works with every
-  look and with no map installed (a plain ball). In a low window (640
+  look and with no map installed (a plain ball). In a low window (820
   pixels high or less) its sign stands beside its word, as Maps' does.
 - **Bus event** `projection:set` (`"mercator" | "globe"`, ui): map.ts draws
   it, net.ts saves `{projection}`; the button follows this event and, at
@@ -10905,6 +10917,206 @@ sends (`view`) is the box of what is seen, on the ball as on the flat map.
 - **The right toolbar** still fits at 1000 x 560 with five looks, the Globe
   button, Maps, both weather maps and the gear: the headings and the
   "later" line sit a little closer below 640 pixels high.
+
+## Day and night
+
+Added 6 December 2026 (round 17d; the owner asked to "show the part of the
+globe that lit by sun and where its night", "how google earth does it").
+The switch **Day and night** on the right toolbar (under Globe; the key
+**D**) shades the side of the world where it is night: a deep blue-black,
+a soft twilight band along the line between day and night, and city
+lights on the dark side. It is off at first; the choice is remembered (the
+setting `daynight`). It works on the flat map, its world copies and the
+ball alike. `src/sunlogic.ts` holds everything that is worked out (tested
+without a browser), `src/daynight.ts` puts it on the map, and
+`engine/lights.py` gives the lights.
+
+### Where the sun is
+
+`subsolar(ms)` gives the point on the earth where the sun stands straight
+overhead at a moment, from NOAA's solar formulas (after Meeus): the sun's
+declination is that point's latitude, and its longitude is
+`(720 - minutes of the day in UTC - equation of time) / 4` degrees, put
+into -180 to 180. The sun's height over the horizon at any place is then
+`asin(sin lat sin dec + cos lat cos dec cos(lon - sun lon))`, the same for
+every place on earth and both sides of the 180 degree line. Air bending
+the light near the horizon (about half a degree) is left out: it moves the
+line by about 50 km, inside the soft band.
+
+- **The night side:** none at sun height 0 and above, full at -12 degrees
+  and below (nautical dusk: the sky is dark), smoothly in between
+  (`nightShare`, a smoothstep, so the band has no hard edge on either
+  side). This is Google Earth's look: day untouched, a gradual dusk, then
+  an even night.
+- **The lights:** none until the sun is 2 degrees down, full from 10
+  degrees down (`lightsShare`), so they come on through the dusk.
+
+### How it is drawn, and why so
+
+- **The night side is a raster source made in the page.** A MapLibre
+  protocol (`addProtocol("daynight", ...)`) answers each tile of
+  `daynight://<minute>/{z}/{x}/{y}` with a picture worked out there and
+  then (`shadeTile`: the night's colour `[3, 8, 30]` in every pixel, its
+  see-through-ness `nightShare` of that pixel's sun height), handed to the
+  map as an ImageBitmap. Tiles go up to zoom 4; the map enlarges them
+  smoothly beyond. A tile's picture is 256 pixels across for the whole
+  world, 128 at zoom 1 and 64 from zoom 2 (`shadePixels`): never more than
+  about 1.4 degrees of longitude a pixel against a band 12 degrees wide,
+  so nothing is lost and a tile costs a sixteenth of the work.
+  - Why tiles: they are drawn by the map exactly as its own, on the flat
+    map, on every world copy and on the ball, across the 180 degree line
+    (a pixel's place is worked out from its tile, so tiles meet without a
+    seam), with the ball's far side hidden and its poles filled by the
+    map itself. A single picture of the world (an image source) is not
+    repeated on the world copies and squeezes the latitudes on the ball;
+    a deck.gl layer is drawn over the map's place names, borders and
+    weather colours (its canvas is above the map's), which the night must
+    lie under.
+  - Why a protocol: the picture never has an address, so nothing is
+    fetched and no `blob:` or `data:` URL is made; the page's policy did
+    not change.
+  - Per look: the night's opacity at full night and the brightest its
+    colour may be (`raster-opacity` and `raster-brightness-max`,
+    `nightLook`): 0.45 on Light and Terrain, 0.5 on Neon, and 0.6 with the
+    colour darkened nearly to black on Operations and Dark (a blue night
+    over a dark map looked bluer, not darker).
+- **The lights are a GeoJSON circle layer:** one soft warm glow
+  (`#ffcf7a`, `circle-blur` 1) per town, its size by the square root of
+  its people, its opacity its `lightsShare`; at the whole world only towns
+  of 100,000 people and more show, more of the smaller ones closer in.
+  Lights that would not glow are left out of the data.
+- **Nothing is worked out per frame.** Once a minute (and when the weather
+  card's time changes) the tile address names the new minute (`setTiles`:
+  the old tiles stay on show until the new ones come), and the lights that
+  glow are worked out again (`setData`, only when they change). A map that
+  stays still makes no tile.
+
+### Where it lies
+
+From the bottom up, on every look and over a change of look (the layers
+are added to every style the map builds, `addToEveryStyle`):
+
+1. the base map (land, water and every road, bridges too; Terrain's
+   relief and shading). The street map draws its bridges over the
+   borders; every look moves them to just under the first border
+   (`bridgesUnderBorders` in `src/styles/street.ts`), so that no road
+   stays bright over the night side or the weather colours;
+2. `daynight-shade`, the night side;
+3. `daynight-lights`, the city lights;
+4. `wxmap`, the weather colours (temperature, rain or the radar);
+5. the borders and place names (the first `boundaries...` line or symbol
+   layer);
+6. everything deck.gl draws (on its own canvas over the map's): the wind,
+   ships, planes, cameras, news, races, trails and labels.
+
+Our two go directly before `wxmap` when it is there, else before the first
+border or place name (`wxBeforeLayer`); the weather maps go before the first
+symbol, so whichever comes first, the order is the same.
+
+### The time drawn
+
+- **Now**, from the PC's clock, looked at every minute (on the minute).
+- **The weather card's time** while the forecast is on (Temperature,
+  Rain's forecast or Wind: `wxForecastOn`) and a later step is chosen: the
+  night of that step's hour. The radar alone (its newest picture) keeps now.
+  Back to now when "now" is chosen or the maps go off (`shadingTime`).
+- **The card's line** "Day and night follows this time"
+  (`#wxcard-daynight`) shows whenever a forecast map and Day and night are
+  both on; the night follows a later time once one is chosen on the card.
+- The switch's tooltip says the time drawn ("Shown for Sun 16:00, now." or
+  "..., the weather map's time.").
+
+### The lights' towns (engine)
+
+`GET /api/lights` answers `{"lists": "full" | "fake" | "none", "lights":
+[[lon, lat, people], ...]}`: the towns of 20,000 people and more from the
+place lists on this PC (GeoNames' towns, `engine/placedb.py`), those
+within the same quarter degree merged into one light (their people added,
+at the place of the biggest town: a big city's districts are listed as
+towns of their own), at most 12,000, the brightest first. Worked out
+once (in a thread) and kept in memory. Without the place lists, or with
+place lists that hold no GeoNames towns (`tools/get_places.py` can finish
+a file without them), there are no lights (`"lists": "none"`) and the
+tooltip says so plainly ("No city lights: they come from the free place
+lists (Settings, Data)."). When the page could not read the answer (no
+answer, or not 200), that is not the same: the tooltip says "City lights
+could not be read just now; trying again." and the page asks again at
+every turn of the minute while Day and night is on, until it has them. With
+`--source fake`, made-up lights over made-up land (`fake_lights`). Any
+query is a 404; the page asks once for each start of the page (again
+only after a failure).
+
+### Settings and bus
+
+- Setting `daynight` (bool, default false): saved when the switch changes,
+  read at start.
+- Bus `daynight:set` (ui: the switch, the key D): on or off; net saves it.
+- Bus `daynight:shown` (daynight): `{on, ms, follows, lights}`, what is
+  drawn now; the switch's tooltip and the weather card follow it.
+- `window.__maats.daynight`: `probe()` (what is drawn: the time, the point
+  under the sun, the tile address, tiles made and their cost, the lights,
+  the layer order), `nightAt(lon, lat)` and `clock(ms | null)` (a test's
+  clock).
+
+### Tests
+
+- Window unit tests (`src/sunlogic.test.ts`): the point under the sun at
+  the 2026 equinoxes and solstices, at J2000 and at the equation of time's
+  turning points; its longitude near 0 at 12:00 UTC; heights at the poles;
+  the line between day and night across the 180 degree line; the band's
+  softness; tiles' rows and columns, no seam across 180, the small
+  pictures against the big; the lights; the time drawn; the tooltip.
+- Engine (`tests/engine/test_daynight.py`): the setting (default, saved,
+  kept, refused, an old settings file); the lights from a made-up place
+  file, merged, kept in memory, capped; none without lists, and none from
+  a place file without GeoNames towns; the made-up lights; the route's
+  refusals and sign-in.
+- Style (`src/styles/terrain.test.ts`): in all five looks no road line,
+  bridges included, lies above the point where the night side and the
+  weather colours go in.
+- Window (`tests/window/daynight.test.mjs`, `--source fake`, a scratch data
+  folder, the clock set by the test): the switch, D, remembered over a
+  reload, the toolbar fitting at 1366 x 768 and 1000 x 560; the dark side
+  where an independent sun formula says the sun is down, measured in
+  pixels, and day untouched; the band soft; lights only at night; the
+  layer order over a change of look (no road over the night side or the
+  weather colours) and the fleet over it all; the 180
+  degree line and its world copies; the ball (near side, poles); following
+  the weather card's time and back; no tiles while still; the frame times;
+  no policy violation, no blob: or data: address made, the lights asked
+  for once for each start of the page with it on, and nothing leaving
+  this PC; lights that could not be read said plainly and asked for again
+  at the next minute. Screenshots to `tests/artifacts/daynight/`.
+
+### Built and tried (6 December 2026)
+
+- **The night where the sun is down:** at the March equinox at noon UTC on
+  the Light look, the map's brightness across the band at 5 S, from the
+  sun 5.8 degrees up to 16 degrees down, went 1.00, 1.00, 1.00, 0.98, 0.92,
+  0.85, 0.78, 0.70, 0.63, 0.58, 0.57, 0.57 of the day's: untouched in day,
+  no step anywhere, an even night from -12 degrees. The sun's height there
+  was worked out in the test by a formula of its own, not the app's.
+- **Tiles:** 35 tiles for a new minute at 1366 x 768, 1.4 ms each on
+  average (64 pixels across from zoom 2). Made 256 across at every zoom
+  they took 16.8 ms each, about 0.6 s of the page's time every minute and
+  a slower pan; hence `shadePixels`. A map that stays still makes none.
+- **Frame times** (headless Edge, 1366 x 768, 3,000 made-up ships and 1,500
+  planes, Europe at zoom 3.5 in the evening, off and on measured in turn,
+  twice each, the better kept): at rest median 6.9 ms without and with
+  (99th percentile 7.4 and 7.5 ms); panning median 6.9 ms without and 7.0
+  ms with (99th 13.9 and 20.9 ms: now and then one screen refresh more
+  while new tiles are made). This PC draws 144 frames a second.
+- **The 180 degree line and the ball:** the same night on both sides of
+  the line and on the world copies, no seam; on the ball the near side
+  shaded where the sun is down, the far side hidden, no ring or seam round
+  either pole.
+- **The right toolbar** fits at 1920 x 1080, 1366 x 768, 1280 x 720 and
+  1000 x 560 (below 820 pixels high the Globe, Day and night and Maps
+  buttons put their sign beside their words).
+- **Looked at** (`tests/artifacts/daynight/`): on the Light, Terrain and
+  Neon looks the night side and its dusk look like Google Earth's; on
+  Operations and Dark the night is subtle (the map is dark already) and the
+  city lights carry it.
 
 ## Rendering rules
 
@@ -11121,6 +11333,17 @@ sends (`view`) is the box of what is seen, on the ball as on the flat map.
   destination on the far side put on the map through the bus. It listens
   for `securitypolicyviolation` events. Its screenshots go to
   `tests/artifacts/globe/`.
+  `daynight.test.mjs` runs against the engine with `--source fake` (its
+  made-up city lights) in a temporary data folder of its own (copies of the
+  test pack and the made-up terrain pack, deleted at the end), with its own
+  clock (`window.__maats.daynight.clock(ms)`), so that where it is night is
+  known: Day and night ("Day and night") on every look, at the 180 degree
+  line, on the ball, with the weather card's time, and its frame times.
+  Only `POST /api/open` is answered inside the test, and once, marked where
+  it is used, the lights' answer is made to fail to see it asked for again.
+  It listens for `securitypolicyviolation` events, notes every blob: or
+  data: address the page makes and how often it asks for the lights. Its
+  screenshots go to `tests/artifacts/daynight/`.
 - The real feeds themselves are checked by hand (`npm run live-window`, or a
   throwaway script): pictures of real positions stay in `tests/artifacts/`.
 

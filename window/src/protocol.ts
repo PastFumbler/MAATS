@@ -218,6 +218,11 @@ export interface Settings {
   wxmap_opacity?: number;
   /** The flat map or the earth as a ball (docs/ARCHITECTURE.md, "Globe"). Default "mercator"; untrusted: projectionOf. */
   projection?: Projection;
+  /**
+   * The Day and night switch: the night side shaded, with city lights (docs/ARCHITECTURE.md, "Day and night").
+   * Default false; an older engine does not send it (off).
+   */
+  daynight?: boolean;
   /** Ask GitHub once a day whether a newer version is published. Default true. */
   check_updates?: boolean;
   /** Camera source ids: opt-in sources switched on, and default sources switched off. */
@@ -765,6 +770,12 @@ export interface Storage {
   folder: string;
   parts: StoragePart[];
 }
+
+/**
+ * Answer of GET /api/lights (docs/ARCHITECTURE.md, "Day and night"): the city lights, from the place
+ * lists on this PC ("none": no lists, no lights). Untrusted: cleanLights in sunlogic.ts.
+ */
+export interface LightsAnswer { lists: "full" | "fake" | "none"; lights: [lon: number, lat: number, people: number][]; }
 
 /** A place-list download run by the engine (GET and POST /api/places/download). */
 export interface PlacesJob {

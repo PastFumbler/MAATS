@@ -7,9 +7,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Pack } from "../protocol";
+import { wxBeforeLayer } from "../wxlogic";
 import { SOURCE, streetLayers, streetStyle } from "./street";
 import {
-  CONTOUR_BANDS, CONTOURS_FROM, TERRAIN_CONTOURS, TERRAIN_DEM, terrainStyle, terrainTileFailed, TINTS, TINTS_OPACITY,
+  CONTOUR_BANDS, CONTOURS_FROM, TERRAIN_CONTOURS, TERRAIN_DEM, terrainStyle, terrainStyleLayers, terrainTileFailed, TINTS,
+  TINTS_OPACITY,
 } from "./terrain";
 
 const ORIGIN = "http://127.0.0.1:8765";
@@ -116,6 +118,27 @@ test("the four street looks are what they were, and never hold anything of the t
   // The ops and neon looks keep places and waters only, as before.
   assert.ok(!streetLayers("ops").some((layer) => layer.id === "pois" || layer.id === "roads_labels_major"));
   assert.ok(streetLayers("light").some((layer) => layer.id === "pois"));
+});
+
+test("every road, bridges too, lies under the point the weather colours and the night side go in, in every look", () => {
+  const looks = {
+    ops: streetLayers("ops"), dark: streetLayers("dark"), light: streetLayers("light"), neon: streetLayers("neon"),
+    terrain: terrainStyleLayers({ contours: true, tints: true }),
+  };
+  for (const [look, layers] of Object.entries(looks)) {
+    const order = layers.map((layer) => layer.id);
+    const before = wxBeforeLayer(layers);
+    assert.ok(before && /^boundaries/.test(before), `${look}: the colours go in before ${before}`);
+    const at = order.indexOf(before ?? "");
+    const roadsOver = layers.slice(at).filter((layer) => /^roads_/.test(layer.id) && layer.type !== "symbol").map((layer) => layer.id);
+    assert.deepEqual(roadsOver, [], `${look}: roads over the night side and the weather colours`);
+    // The bridges are still drawn, over the other roads, in the street map's own order.
+    const bridges = order.filter((id) => id.startsWith("roads_bridges_"));
+    assert.ok(bridges.includes("roads_bridges_highway") && bridges.includes("roads_bridges_major"), look);
+    assert.ok(order.indexOf("roads_highway") < order.indexOf(bridges[0] ?? ""), look);
+    assert.deepEqual(bridges, order.slice(at - bridges.length, at), `${look}: the bridges are not just under the borders`);
+  }
+  assert.equal(looks.light.filter((layer) => layer.id.startsWith("roads_bridges_")).length, 10);
 });
 
 test("a failed tile of the terrain map counts towards 'looks damaged'; a tile given up, or another source, does not", () => {
