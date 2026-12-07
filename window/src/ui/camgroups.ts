@@ -24,7 +24,7 @@ import {
   CLEARANCE, entryWords, groupWords, inKeepZone, keyStops, placeRing, ringArea, ringLabels, ringSplit, ringStep,
 } from "../camgrouplogic";
 import type { CameraGroupView, Rect, RingEntry, RingPlace } from "../camgrouplogic";
-import { KIND_COLOURS } from "../camlogic";
+import { cameraColour, playsLive } from "../camlogic";
 import type { CameraMode } from "../protocol";
 import { byId, el, icon, watch } from "./kit";
 
@@ -77,7 +77,7 @@ export function initCameraGroups(): void {
 
   const nameOf = (entry: RingEntry): string | null => names.get(entry.id) || entry.name || null;
 
-  /** A round button with the camera's glyph in the colour of its kind. */
+  /** A round button with the camera's glyph in the colour of its kind (crimson for one that plays live here). */
   function button(entry: RingEntry, label: string, chosen: boolean, className: string): HTMLButtonElement {
     const item = el("button", className);
     item.type = "button";
@@ -85,11 +85,12 @@ export function initCameraGroups(): void {
     item.dataset.camera = entry.id;
     const named = { ...entry, name: nameOf(entry) };
     item.setAttribute("aria-label", entryWords(named));
-    item.title = entryWords(named);
+    item.dataset.tip = entryWords(named);
     const disc = el("span", "ring-disc");
     const glyph = icon(GLYPH_OF[entry.mode] ?? "cam-link");
-    const colour = KIND_COLOURS[entry.kind] ?? KIND_COLOURS.other;
+    const colour = cameraColour(entry.kind, entry.mode);
     disc.style.color = `rgb(${colour.join(" ")})`;
+    if (playsLive(entry.mode)) item.dataset.live = "true";
     disc.append(glyph);
     if (entry.count > 1) disc.append(el("span", "ring-views", String(entry.count)));
     item.append(disc, el("span", "ring-label", label));
@@ -140,7 +141,7 @@ export function initCameraGroups(): void {
       extra.setAttribute("aria-haspopup", "menu");
       extra.setAttribute("aria-expanded", "false");
       extra.setAttribute("aria-label", `${inList} more cameras here`);
-      extra.title = `${inList} more cameras here`;
+      extra.dataset.tip = `${inList} more cameras here`;
       const disc = el("span", "ring-disc", `+${inList}`);
       extra.append(disc, el("span", "ring-label", "more"));
       // Among the rest is the camera on show: the button says so.

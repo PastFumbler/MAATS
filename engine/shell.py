@@ -16,9 +16,12 @@ MB_SETFOREGROUND, MB_TOPMOST = 0x10000, 0x40000
 IDOK = 1
 
 
-def open_window(url: str, debug_port: int | None = None) -> None:
+def open_window(url: str, debug_port: int | None = None, on_minimised=None) -> None:
     """Show the window and block until the user closes it. Call on the main thread.
-    Raises whatever stops the window's parts from loading (run.py says so in a box)."""
+    Raises whatever stops the window's parts from loading (run.py says so in a box).
+    `on_minimised`, if given, is called (on a thread of pywebview's, with no
+    arguments) each time the user minimises the window: the engine then tells
+    the page, so that a live stream playing in it stops."""
     # Imported here: loading pywebview is slow and the engine alone never needs it.
     import webview
 
@@ -26,8 +29,12 @@ def open_window(url: str, debug_port: int | None = None) -> None:
         # Lets test tools drive the real window. Anything on this PC could use
         # it to control the application, so it is never on in normal runs.
         webview.settings["REMOTE_DEBUGGING_PORT"] = debug_port
-    webview.create_window(WINDOW_TITLE, url, width=1600, height=900, min_size=(1000, 600),
-                          background_color=BACKGROUND)
+    window = webview.create_window(WINDOW_TITLE, url, width=1600, height=900, min_size=(1000, 600),
+                                   background_color=BACKGROUND)
+    if on_minimised is not None and window is not None:
+        # WebView2 does not always tell the page that its window was minimised;
+        # pywebview's own event does (docs/ARCHITECTURE.md, "A live stream in the panel").
+        window.events.minimized += on_minimised
     icon = icon_path()
     # Private mode: nothing the page stores outlives the window. The port and
     # token change on every start anyway, so nothing stored could be reused.

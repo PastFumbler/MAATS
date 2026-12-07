@@ -42,7 +42,7 @@ def test_a_plain_start_uses_the_real_feeds_and_contacts_nobody(monkeypatch):
                         lambda self, *a, **k: opened.append("session"))
     seen = {}
 
-    def stand_in_window(url, debug_port):
+    def stand_in_window(url, debug_port, on_minimised=None):
         seen["url"] = url
 
     engines = []

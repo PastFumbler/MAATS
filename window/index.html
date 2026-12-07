@@ -32,6 +32,7 @@
     <symbol id="i-rain" viewBox="0 0 24 24"><path d="M7.6 14.5h9a3.4 3.4 0 0 0 .4-6.76A4.9 4.9 0 0 0 7.5 6.8a3.85 3.85 0 0 0 .1 7.7zM8.5 17.3l-1.2 2.6M12.5 17.3l-1.2 2.6M16.5 17.3l-1.2 2.6"/></symbol>
     <symbol id="i-windmap" viewBox="0 0 24 24"><path d="M3.5 9h10.2a2.6 2.6 0 1 0-2.6-2.6M3.5 13h14.4a2.6 2.6 0 1 1-2.6 2.6M3.5 17h6.5"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor"/></symbol>
     <symbol id="i-open" viewBox="0 0 24 24"><path d="M13.5 4.5h6v6M19.5 4.5L11 13M17 14v5.5H4.5V7H10"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M19.5 12h-15M10 6.5L4.5 12l5.5 5.5"/></symbol>
     <symbol id="i-news" viewBox="0 0 24 24"><path d="M4.5 5h12v14h-10a2 2 0 0 1-2-2zM16.5 9.5h3V17a2 2 0 0 1-2 2h-1M7.5 9h6M7.5 12.5h6M7.5 16h3.5"/></symbol>
@@ -502,6 +503,10 @@
         <p id="camera-stage-note">Shown large over the map</p>
         <div id="camera-media"></div>
       </div>
+      <!-- Said to screen readers, and shown: "Playing" while a player plays, "Stopped" and why once it stops. -->
+      <p id="camera-play-state" role="status" aria-live="polite"></p>
+      <!-- Beside YouTube's player (its rules): links to its Terms of Service and Google's Privacy Policy. -->
+      <p id="camera-terms" hidden></p>
       <p id="camera-age" role="status" hidden></p>
       <div id="camera-actions"></div>
       <p id="camera-note" hidden></p>
@@ -1043,6 +1048,16 @@
         it on.</p>
       <p id="settings-cameras-none" class="settings-note" hidden>No camera sources are running.</p>
       <ul id="settings-camera-list" class="settings-rows"></ul>
+      <!-- The one-time note on YouTube's player, to read again (ui/youtubenote.ts). -->
+      <h3 class="settings-head">Live streams in YouTube's player</h3>
+      <p id="settings-youtube-state" class="settings-note"></p>
+      <div class="settings-buttons">
+        <button type="button" id="settings-youtube-show" class="settings-button" aria-expanded="false"
+          aria-controls="settings-youtube-note">Show the note</button>
+        <button type="button" id="settings-youtube-ask" class="settings-button" hidden>Ask me again before the next stream</button>
+      </div>
+      <p id="settings-youtube-said" class="setting-said" role="status"></p>
+      <div id="settings-youtube-note" class="youtube-note" role="group" aria-label="The note on YouTube's player" hidden></div>
     </div>
 
     <div id="settings-keys" class="settings-section" role="tabpanel" aria-labelledby="settings-tab-keys" tabindex="0" hidden>

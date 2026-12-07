@@ -297,11 +297,13 @@ test("b: pointing at a group opens the ring: a button and a name for each camera
   assert.deepEqual(await ringIds(), ["c:fi:1", "c:fi:2", "c:fi:5", "c:fi:3", "c:fi:4"]);
   assert.equal(await page.getAttribute("#camera-ring", "role"), "menu");
   assert.equal(await page.getAttribute("#camera-ring", "aria-label"), "5 cameras close together: choose one");
-  // A long name is shortened at a word; the whole of it is the tooltip and the screen-reader name.
+  // A long name is shortened at a word; the whole of it is the page's tooltip (data-tip, never the
+  // browser's own title, which could be drawn over a playing player) and the screen-reader name.
   const long = page.locator('#camera-ring [data-camera="c:fi:2"]');
   assert.equal(await long.locator(".ring-label").textContent(), "South Harbour…");
   assert.equal(await long.getAttribute("aria-label"), "South Harbour, Katajanokka ferry terminal west quay. Port camera, still picture");
-  assert.equal(await long.getAttribute("title"), await long.getAttribute("aria-label"));
+  assert.equal(await long.getAttribute("data-tip"), await long.getAttribute("aria-label"));
+  assert.equal(await page.locator("#camera-ring [title]").count(), 0, "no browser tooltips in the ring");
   assert.equal(await long.getAttribute("role"), "menuitem");
   // A marker without a name: its name is asked for, and comes in.
   await page.waitForFunction(() => document.querySelector('#camera-ring [data-camera="c:fi:5"] .ring-label')?.textContent === "Weather mast on the…");
@@ -311,6 +313,13 @@ test("b: pointing at a group opens the ring: a button and a name for each camera
     colour: getComputedStyle(disc).color, glyph: disc.querySelector("use").getAttribute("href"),
   }));
   assert.deepEqual(look, { colour: "rgb(164, 226, 92)", glyph: "#i-cam-video" });
+  // A stream that plays live here is crimson whatever its kind, and says "live" in words.
+  const live = page.locator('#camera-ring [data-camera="c:fi:1"]');
+  assert.equal(await live.locator(".ring-disc").evaluate((disc) => getComputedStyle(disc).color), "rgb(184, 14, 60)");
+  assert.equal(await live.getAttribute("data-live"), "true");
+  assert.equal(await live.getAttribute("aria-label"), "Harbour live stream. Port camera, live stream");
+  // Iowa-like live video that cannot play here keeps its kind's colour, and is not called live.
+  assert.doesNotMatch(await page.getAttribute('#camera-ring [data-camera="c:fi:3"]', "aria-label"), /live/i);
   // Round its marker, in the open: the whole ring, its middle on the marker, inside the map.
   assert.equal(await page.getAttribute("#camera-ring", "data-shape"), "ring");
   const discs = await page.locator("#camera-ring .ring-disc").evaluateAll((all) => all.map((disc) => {
@@ -409,6 +418,8 @@ test("f: more than eight: seven in the ring and \"+5 more\", a short list to pic
   const extra = page.locator("#camera-ring .ring-more");
   assert.equal((await extra.locator(".ring-disc").textContent()).trim(), "+5");
   assert.equal(await extra.getAttribute("aria-label"), "5 more cameras here");
+  assert.equal(await extra.getAttribute("data-tip"), "5 more cameras here");
+  assert.equal(await extra.getAttribute("title"), null);
   assert.equal(await extra.getAttribute("aria-expanded"), "false");
   await extra.click();
   await page.waitForSelector("#camera-ring-more:not([hidden])");

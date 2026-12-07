@@ -36,6 +36,7 @@ import {
 } from "../marketlogic";
 import type { Figure } from "../protocol";
 import { byId, el, watch } from "./kit";
+import { clearOfPlayer, playerBox } from "./playerguard";
 
 let unpin: () => boolean = () => false;
 let held: () => Figure[] = () => [];
@@ -327,7 +328,13 @@ export function initRibbon(): void {
       ? (Math.max(box.left, viewBox.left) + Math.min(box.right, viewBox.right)) / 2 : viewBox.left + viewBox.width / 2;
     const left = Math.max(4, Math.min(middle - card.offsetWidth / 2, window.innerWidth - card.offsetWidth - 4));
     const top = Math.max(4, ribbonBox.top - card.offsetHeight);
-    card.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    // Never on a live stream's player: then it stands just left of it (where even that
+    // cannot be, the player stops, playerguard.ts).
+    const player = playerBox();
+    const places = [{ left, top }];
+    if (player) places.push({ left: Math.max(4, player.left - 8 - card.offsetWidth), top });
+    const at = clearOfPlayer(places, card.offsetWidth, card.offsetHeight) ?? places[0]!;
+    card.style.transform = `translate(${Math.round(at.left)}px, ${Math.round(at.top)}px)`;
   }
 
   /** With the ticker paused for the keyboard, the figure it reached is brought into sight. */

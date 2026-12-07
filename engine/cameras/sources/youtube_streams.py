@@ -15,8 +15,17 @@ for a channel that runs a single stream, the channel id ("UC" + 22), which
 keeps working when the owner restarts the stream under a new video id.
 `page` is the stream's page on YouTube, for "open in browser".
 
+Made For Kids: YouTube marks some videos "Made For Kids", and its rules ask
+an app to turn off tracking for those. MAATS itself tracks no one (no
+analytics, and its only cookie is the window's sign-in key to its own
+engine), but the list keeps none anyway: each
+entry's "made_for_kids" is false (checked by hand on YouTube) or null (not
+checked yet), and an entry marked true is never offered. A value that is
+none of those three is dropped too.
+
 Streams end, move and get their embedding switched off without notice. A
-maintainer re-checks the list now and then:
+maintainer re-checks the list before each release (oEmbed only, plus
+looking at each stream on YouTube by hand):
 
     .venv\\Scripts\\python.exe -m engine.cameras.tools.check_streams
 """
@@ -40,7 +49,8 @@ class YouTubeStreams(CameraSource):
     id = "youtube"
     label = "YouTube live streams: ports and airports"
     credit = "Live on YouTube; each stream belongs to the channel named with it"
-    link = "https://www.youtube.com/"
+    # YouTube's rules: a link to its Terms of Service wherever its player is shown.
+    link = "https://www.youtube.com/t/terms"
     licence = "YouTube's own player only"
     default_on = True
     hosts = ()                           # the list ships with MAATS: nothing to contact
@@ -103,6 +113,11 @@ class YouTubeStreams(CameraSource):
         owner = stream.get("channel")
         if not isinstance(owner, str) or not owner.strip():
             return None, "no channel name to credit"
+        kids = stream.get("made_for_kids")
+        if kids is True:
+            return None, "made for kids"
+        if kids is not None and kids is not False:
+            return None, "made for kids: not true, false or null"
         camera = make_camera(
             self.id, our_id, stream.get("name"), stream.get("lat"), stream.get("lon"),
             kind=stream.get("kind"), mode="youtube", url=channel if by_channel else video,

@@ -277,6 +277,12 @@ export interface Settings {
    * Default false. An older engine that does not send it: the tour never opens by itself.
    */
   tour_seen?: boolean;
+  /**
+   * The user agreed to the one-time note on YouTube's player (its privacy and its Terms) by pressing its Play
+   * (docs/ARCHITECTURE.md, "The note before the first stream"). Default false: the note shows before the
+   * first stream. Settings can show it again, and ask again.
+   */
+  youtube_note_ok?: boolean;
 }
 
 /**
@@ -976,7 +982,10 @@ export type FromEngine =
   // After a map was installed or removed: what is in the packs folder now (docs/ARCHITECTURE.md, "Map library").
   | { t: "packs"; packs: Pack[] }
   // Whether a newer version is published: at connection, and whenever it changes. Untrusted: cleanUpdate.
-  | ({ t: "update" } & Record<string, unknown>);
+  | ({ t: "update" } & Record<string, unknown>)
+  // The native window was minimised: a live stream playing in the page stops (docs/ARCHITECTURE.md,
+  // "A live stream in the panel"). Nothing is said when it comes back: a stream never starts by itself.
+  | { t: "window"; state: "minimised" };
 
 export type ToEngine =
   // center: the middle of the screen as [lon, lat]; a box as wide as the world cannot tell.

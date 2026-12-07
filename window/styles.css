@@ -21,6 +21,10 @@
   --news-3: #ff4848;
   /* A sinking ship: its own deep magenta, used for nothing else. The same as SINKING in src/palette.ts. */
   --sinking: #d62496;
+  /* A camera whose live stream plays inside the app: a deep crimson with a pale outline, used for nothing
+     else. The same as LIVE_COLOUR and LIVE_RIM in src/camlogic.ts. */
+  --live: #b80e3c;
+  --live-rim: #ffecf0;
   /* The glyph of what happened on a news pin ("News symbols"): the same as NEWS_GLYPH_INK in src/palette.ts. */
   --news-glyph-ink: #10141c;
   /* A race session scheduled now: the green of the flag that means racing. The same as GREEN in src/races.ts. */
@@ -1032,6 +1036,8 @@ kbd {
 }
 .card-head { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 0.5rem; }
 .card-head .icon { color: var(--accent); }
+/* A camera that plays live here: its glyph in crimson with a pale outline, as on the map. */
+#hover-card.is-live .card-head .icon { color: var(--live); filter: drop-shadow(0 0 1px var(--live-rim)); }
 .card-text { min-width: 0; }
 .card-name { font-size: 1.15rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-kind { color: var(--dim); }
@@ -1072,6 +1078,8 @@ kbd {
   transition: background-color 120ms, border-color 120ms;
 }
 .ring-disc .icon { width: 1.35rem; height: 1.35rem; stroke-width: 1.7; }
+/* A camera that plays live here: crimson (set by camgroups.ts) with a pale outline, as on the map. */
+[data-live="true"] > .ring-disc .icon { filter: drop-shadow(0 0 1px var(--live-rim)); }
 .ring-more .ring-disc { color: var(--text); font-size: 0.9rem; font-weight: 600; letter-spacing: 0.02em; }
 /* How many views share the camera's mast. */
 .ring-views {
@@ -1246,6 +1254,15 @@ kbd {
 #camera-media img.own-size { margin: auto; width: auto; height: auto; max-width: 100%; max-height: 100%; }
 #camera-media img.can-enlarge { cursor: zoom-in; }
 #camera-media img.opens-page { cursor: pointer; }
+/* A player's place (a live stream's, or an owner's player while it plays) is taller: never less than
+   200 by 200 px inside its frame line, YouTube's smallest player, at every window size. While it
+   plays it stays at the top of the panel and the rest scrolls under it: it never slides out of sight
+   and nothing of the panel ever lies over it. */
+#camera-stage.is-player { aspect-ratio: auto; height: max(13.5rem, 212px); }
+#camera-stage.is-playing { position: sticky; top: 0; z-index: 1; }
+/* A control reached by keyboard is scrolled to below the playing player, never under it. The 0.8rem
+   is .details-body's own top padding: keep the two in step. */
+.details-body.form-camera:has(#camera-stage.is-playing) { scroll-padding-top: calc(0.8rem + max(13.5rem, 212px) + 0.5rem); }
 /* A picture shown large: over the whole map, at its own size where there is room. */
 #camera-media.is-large {
   position: fixed; z-index: 12;
@@ -1273,6 +1290,21 @@ kbd {
 .camera-blank .action { width: auto; padding: 0.5rem 1rem; color: var(--text); }
 .camera-blank p { font-size: 0.88rem; }
 #camera-age { margin-top: 0.4rem; font-size: 0.88rem; color: var(--dim); }
+/* Kept on the page while empty (no height then): a status that appears together with its words is often not read out. */
+#camera-play-state:not(:empty) { margin-top: 0.4rem; font-size: 0.88rem; color: var(--text); }
+/* The line on data use beside a stream's Play button. */
+.camera-blank .camera-data { font-size: 0.82rem; }
+/* The one-time note on YouTube's player, in the player's place before the first stream: the place grows
+   to hold its words (no player plays then). */
+#camera-stage.is-player.is-note { height: auto; min-height: max(13.5rem, 212px); }
+#camera-stage.is-note #camera-media { position: relative; min-height: inherit; }
+.youtube-note p { font-size: 0.85rem; line-height: 1.4; }
+.youtube-note a, #camera-terms a { color: var(--focus); text-underline-offset: 0.2em; }
+.note-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-top: 0.2rem; }
+/* Beside YouTube's player: its Terms of Service and Google's Privacy Policy. */
+#camera-terms { margin-top: 0.4rem; font-size: 0.82rem; line-height: 1.4; color: var(--dim); }
+#settings-youtube-note { display: grid; gap: 0.35rem; padding: 0.5rem 0.7rem; border: 1px solid var(--line); color: var(--dim); }
+.youtube-note-head { color: var(--text); font-weight: 500; }
 #camera-age.is-alarm { color: var(--alarm); }
 #camera-actions { display: grid; gap: 0.4rem; margin-top: 0.7rem; }
 #camera-actions:empty { display: none; }

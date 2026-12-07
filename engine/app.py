@@ -332,6 +332,9 @@ class Engine:
         # puts what closes the window, or ends the engine alone, here).
         self.quit = lambda: None
         self.updates.jobs.quit = lambda: self.quit()
+        # The engine's own event loop while it serves: the native window's thread
+        # hands it what the window says (window_minimised).
+        self._loop: asyncio.AbstractEventLoop | None = None
         self.updates.jobs.before_restart = self._stop_downloads_for_update
 
     def build_app(self) -> web.Application:
@@ -402,9 +405,11 @@ class Engine:
         return app
 
     async def _lifetime(self, app: web.Application):
+        self._loop = asyncio.get_running_loop()
         broadcaster = asyncio.create_task(self._broadcast_forever())
         self.updates.start()
         yield
+        self._loop = None
         broadcaster.cancel()
         await asyncio.gather(broadcaster, return_exceptions=True)
 
@@ -438,6 +443,24 @@ class Engine:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         await asyncio.gather(*(self._hang_up(client) for client in list(self._clients)))
+
+    def window_minimised(self) -> None:
+        """The native window was minimised. Called on a thread of the window's
+        own, so the message is handed to the engine's loop. The page is told
+        ({"t": "window", "state": "minimised"}) and a live stream playing in it
+        stops: YouTube's rules do not let its player play where it cannot be
+        seen. Nothing is said when the window comes back: a stream never starts
+        again by itself (docs/ARCHITECTURE.md, "A live stream in the panel")."""
+        loop = self._loop
+        if loop is None:
+            return
+        try:
+            loop.call_soon_threadsafe(self._tell_minimised)
+        except RuntimeError:  # the loop has closed: the app is ending
+            pass
+
+    def _tell_minimised(self) -> None:
+        self._soon(self._send({"t": "window", "state": "minimised"}))
 
     def _soon(self, work) -> None:
         """Start a small job from a plain callback, and keep hold of it until it is done."""

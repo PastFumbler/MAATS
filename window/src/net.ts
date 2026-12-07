@@ -471,6 +471,10 @@ function receive(message: FromEngine, fleet: FleetSink): void {
       if (update) bus.emit("update", update);
       break;
     }
+    case "window":
+      // The window was minimised: whatever plays in it stops (the camera panel listens).
+      if (message.state === "minimised") bus.emit("window:minimised", { at: performance.now() });
+      break;
     case "packs": {
       // A map was installed or removed: the map, the toolbar and Settings follow the state, no restart.
       const packs = cleanPacks(message.packs);

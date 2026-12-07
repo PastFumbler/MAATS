@@ -86,6 +86,11 @@ What works today:
   picture (renewed at the owner's pace), YouTube's own player for a live
   stream, or, for a camera that is only a link, a button that opens the
   owner's page in your browser. Always with the owner's credit and licence.
+  A camera whose live stream plays inside the app is drawn in deep crimson
+  with a pale outline, and its card says "Live". Its player stops (and is
+  taken away) when you press Stop, close the panel, open the News tab, open
+  something over it, or hide or minimise the window; it never starts again
+  by itself.
   Click a picture to see it large over the map. Where one mast has several
   cameras they share a marker, and the panel lists the views.
   Where cameras stand so close on the map that one would hide another, they
@@ -439,7 +444,9 @@ lists** or a map's **Download**. It has eight tabs:
 - **Hazards**: the hazard filters (folded until you open them; see "Hazard
   filters"), what flashes as an alert, and one switch per hazard source
   (USGS, NASA EONET, the US Weather Service).
-- **Cameras**: one switch per camera source, with its licence.
+- **Cameras**: one switch per camera source, with its licence, and the note
+  on YouTube's player for live streams: read it again, or be asked again
+  before the next stream.
 - **Your keys**: your own Windy webcams key and Open Waters token (below).
 - **Data**: the **Map library** (see "Maps": download, cancel and remove
   maps), and what is kept on this PC and how big it is (map packs, place
@@ -828,7 +835,22 @@ each source's state and a switch):
   AviationWX airfields (106), NOAA buoys (63), Bizkaia (60), the Great Lakes
   (39), Iowa Mesonet (31), Lyon (15).
 - **Live streams** in YouTube's own player: 30 hand-picked ones at ports,
-  canals and airports. Nothing is fetched from YouTube until you press play.
+  canals and airports, drawn in deep crimson on the map. Nothing is fetched
+  from YouTube until you press play. A stream uses data all the time it
+  plays (often 0.5 to 1.5 GB an hour), so it plays only while you can see
+  it: Stop, closing the panel, the News tab, something opened over the
+  player, or the window hidden or minimised stops it, and it waits for you
+  to press play again.
+  The player is YouTube's own. Before the first stream plays, a short note
+  says so, once: YouTube sees which stream you watch and may set cookies in
+  the app's window (the window forgets them when it closes), with links to
+  [Google's Privacy Policy](https://policies.google.com/privacy) and
+  [YouTube's Terms of Service](https://www.youtube.com/t/terms). Its Play
+  button agrees, and Settings, Cameras shows the note again. A link to
+  YouTube's Terms sits beside the player, and YouTube's own links in the
+  player open in your browser. Planeteer - MAATS itself tracks no one: no
+  analytics, and its only cookie is the window's own sign-in key, which goes
+  only to the app's engine on this PC.
 - **Links only** (a marker and a button that opens the owner's page in your
   browser; Planeteer - MAATS has not checked those pages): OpenStreetMap's webcam links
   (9,901), Quebec (683), Vancouver (221), Luxembourg (94), New South Wales
@@ -1637,6 +1659,13 @@ allow only personal or non-commercial use: adsb.fi (planes), Open Waters
 (CC BY-NC-ND) and the Jolpica F1 API (F1 results, CC BY-NC-SA 4.0). Anyone who builds on this code for a commercial purpose needs
 other data sources or the services' own permission. Windy's cameras need
 each user's own key and come under Windy's terms.
+
+**YouTube.** The live streams play in YouTube's embedded player. By using
+that player inside Planeteer - MAATS you agree to be bound by the
+[YouTube Terms of Service](https://www.youtube.com/t/terms). What YouTube
+and Google do with what you watch is in the
+[Google Privacy Policy](https://policies.google.com/privacy). The app asks
+you to agree once, before the first stream plays.
 
 ## Credits
 

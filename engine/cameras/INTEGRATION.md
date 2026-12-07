@@ -263,7 +263,10 @@ Details panel, by `mode` (one camera at a time, nothing saved):
   (reload every 300 s) instead. Not tried in WebView2.
 - **`youtube`**: `url` is not an address. 11 characters: frame
   `https://www.youtube-nocookie.com/embed/<url>`. `UC` + 22 characters:
-  frame `https://www.youtube-nocookie.com/embed/live_stream?channel=<url>`.
+  frame `https://www.youtube-nocookie.com/embed/live_stream?channel=<url>`
+  (both with `autoplay=1` and `widget_referrer=https://github.com/PastFumbler/MAATS`
+  since 7 December 2026: see docs/ARCHITECTURE.md, "The note before the
+  first stream").
   The frame must send a Referer (`referrerpolicy="strict-origin-when-cross-origin"`,
   never `no-referrer`). Show `extra` ("YouTube channel: ...") as the credit
   and `page` as "Open on YouTube". **Must be tried in the real window**: a
@@ -337,8 +340,13 @@ Planeteer - MAATS has not checked.
 - **Tests.** `tests/engine/conftest.py` imports `engine.app`, so the camera
   tests cannot even be collected while `app.py` is broken.
 - **Upkeep.** `python -m engine.cameras.tools.check_streams` re-checks the
-  YouTube list (about two minutes, about 80 requests to YouTube). Monthly is
-  sensible. A failed stream is never removed for you.
+  YouTube list before each release: one request per stream to YouTube's
+  public oEmbed address only (since 7 December 2026: no watch page, no
+  channel page, no cookie), about 30 requests in half a minute. oEmbed says
+  whether a video may be embedded and whose it is, not whether it is live
+  or Made For Kids: those are checked by hand on YouTube
+  (docs/ARCHITECTURE.md, "Keeping the list"). A failed stream is never
+  removed for you.
 
 ## 9. What is left, honestly
 

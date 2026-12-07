@@ -150,7 +150,7 @@ def no_console(monkeypatch):
 def test_without_a_console_the_log_goes_to_a_file_with_the_keys_blanked(home, no_console, monkeypatch):
     (home / "keys.json").write_text(json.dumps({"windy_webcams": FAKE}), encoding="utf-8")
 
-    def stand_in_window(url, debug_port):
+    def stand_in_window(url, debug_port, on_minimised=None):
         logging.getLogger("test").warning("a line that should never hold %s, and yet", FAKE)
 
     monkeypatch.setattr(engine.shell, "open_window", stand_in_window)
@@ -183,7 +183,7 @@ def test_an_error_nobody_catches_is_written_down_not_lost(home, no_console):
 
 
 def test_a_window_that_cannot_load_its_parts_says_so_in_a_box(home, no_console, monkeypatch):
-    def broken_window(url, debug_port):
+    def broken_window(url, debug_port, on_minimised=None):
         raise RuntimeError("Failed to resolve Python.Runtime.Loader.Initialize")   # as pythonnet says it
 
     monkeypatch.setattr(engine.shell, "open_window", broken_window)
@@ -234,7 +234,7 @@ def test_missing_webview2_is_named_and_its_page_offered(home, no_console, monkey
     opened, windows = [], []
     monkeypatch.setattr(engine.install, "webview2_version", lambda: None)
     monkeypatch.setattr(run.webbrowser, "open", opened.append)
-    monkeypatch.setattr(engine.shell, "open_window", lambda url, port: windows.append(url))
+    monkeypatch.setattr(engine.shell, "open_window", lambda url, port, **_: windows.append(url))
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(sys, "argv", ["run.py", "--source", "none"])
     no_console.answer[0] = answer
@@ -248,7 +248,7 @@ def test_missing_webview2_is_named_and_its_page_offered(home, no_console, monkey
 
 
 def test_a_window_that_fails_after_try_anyway_names_webview2_not_smart_app_control(home, no_console, monkeypatch):
-    def broken_window(url, debug_port):
+    def broken_window(url, debug_port, on_minimised=None):
         raise RuntimeError("WebView2 runtime not found")
 
     monkeypatch.setattr(engine.install, "webview2_version", lambda: None)

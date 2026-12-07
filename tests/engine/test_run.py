@@ -12,7 +12,7 @@ import run
 def test_run_serves_the_window_its_address_and_stops_when_it_closes(monkeypatch):
     seen = {}
 
-    def stand_in_window(url, debug_port):
+    def stand_in_window(url, debug_port, on_minimised=None):
         # What the real window does first: load the address it was given.
         seen["url"], seen["debug_port"] = url, debug_port
         try:
@@ -35,7 +35,7 @@ def test_run_serves_the_window_its_address_and_stops_when_it_closes(monkeypatch)
 
 def test_each_start_makes_a_new_token(monkeypatch):
     urls = []
-    monkeypatch.setattr(engine.shell, "open_window", lambda url, debug_port: urls.append(url))
+    monkeypatch.setattr(engine.shell, "open_window", lambda url, debug_port, **_: urls.append(url))
     monkeypatch.setattr(sys, "argv", ["run.py"])
     assert run.main() == 0 and run.main() == 0
     assert urls[0].split("token=")[1] != urls[1].split("token=")[1]

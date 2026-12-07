@@ -136,6 +136,11 @@ export interface Events {
   /** A camera was chosen (show it in the details panel; the map does not follow it), or null to close it. */
   "camera:select": { id: string } | null;
   /**
+   * The engine said the native window was minimised (`at`: performance.now() when it was heard): a live
+   * stream playing in the camera panel stops (docs/ARCHITECTURE.md, "A live stream in the panel").
+   */
+  "window:minimised": { at: number };
+  /**
    * The camera groups in view while the map rests, for their keyboard stops;
    * an empty list the moment it moves (docs/ARCHITECTURE.md, "Cameras close together: groups").
    */

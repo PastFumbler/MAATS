@@ -84,13 +84,16 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # The window filters with it; the engine only keeps it.
 # ports_on, airports_on: the Ports and the Airports layer were on when last switched: the page switches
 # them on again at start, as Hazards (docs/ARCHITECTURE.md, "Ports and airports on the map").
+# youtube_note_ok: the user agreed to the one-time note on YouTube's player (its privacy and its
+# Terms) by pressing its Play; it is not shown again before a stream ("The note before the first
+# stream"). True or false only; only the page reads it.
 DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_on": [],
                     "news_alerts": True, "ship_filter": {}, "plane_filter": {}, "news_topics_off": [],
                     "terrain_contours": True, "terrain_tints": True, "wxmap_opacity": 60, "check_updates": True,
                     "tour_seen": False, "projection": "mercator", "daynight": False,
                     "hazards_on": False, "hazards_off": [], "hazard_filter": {},
-                    "ports_on": False, "airports_on": False}
+                    "ports_on": False, "airports_on": False, "youtube_note_ok": False}
 # "terrain" is accepted whatever is installed: the page falls back to "ops"
 # while no terrain map is there.
 MAP_STYLES = ("ops", "dark", "light", "neon", "terrain")

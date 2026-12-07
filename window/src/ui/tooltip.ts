@@ -1,8 +1,12 @@
 // Tooltips for anything carrying data-tip (and optionally data-keys, a keyboard
 // shortcut). Shown beside the control, on the side its container names with
 // data-tip-side, after a short pause on hover and at once on keyboard focus.
+// While a live stream plays, a tooltip never lies on its player: it goes to
+// the other side, or below or above, and where none keeps it off the player
+// it is not shown (the words are the control's description all the same).
 
 import { byId, el } from "./kit";
+import { clearOfPlayer } from "./playerguard";
 
 const HOVER_DELAY_MS = 350;
 const GAP = 8;
@@ -52,9 +56,25 @@ export function initTooltips(): void {
     if (side === "left") left = box.left - GAP - tip.offsetWidth;
     if (side === "down") top = box.bottom + GAP;
     if (side === "up") top = box.top - GAP - tip.offsetHeight;
-    left = Math.max(GAP, Math.min(left, window.innerWidth - tip.offsetWidth - GAP));
-    top = Math.max(GAP, Math.min(top, window.innerHeight - tip.offsetHeight - GAP));
-    tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    // Kept off a playing stream's player: the other side, then below, then above.
+    const width = tip.offsetWidth, height = tip.offsetHeight;
+    const middleX = box.left + box.width / 2 - width / 2;
+    const places = [
+      { left, top },
+      side === "right" ? { left: box.left - GAP - width, top } : side === "left" ? { left: box.right + GAP, top }
+        : side === "down" ? { left, top: box.top - GAP - height } : { left, top: box.bottom + GAP },
+      { left: middleX, top: box.bottom + GAP },
+      { left: middleX, top: box.top - GAP - height },
+    ].map((at) => ({
+      left: Math.max(GAP, Math.min(at.left, window.innerWidth - width - GAP)),
+      top: Math.max(GAP, Math.min(at.top, window.innerHeight - height - GAP)),
+    }));
+    const at = clearOfPlayer(places, width, height);
+    if (!at) {
+      hide();
+      return;
+    }
+    tip.style.transform = `translate(${Math.round(at.left)}px, ${Math.round(at.top)}px)`;
   }
 
   function hide(): void {

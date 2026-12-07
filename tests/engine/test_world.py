@@ -135,7 +135,7 @@ def test_settings_survive_a_damaged_file(home):
                                "tour_seen": False, "projection": "mercator",
                                "daynight": False, "hazards_on": False, "hazards_off": [],
                                "hazard_filter": {},
-                               "ports_on": False, "airports_on": False}
+                               "ports_on": False, "airports_on": False, "youtube_note_ok": False}
     with pytest.raises(ValueError):
         settings.merge({"map_style": "dark", "extra": 1})
     assert settings.values["map_style"] == "light"

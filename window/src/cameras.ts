@@ -6,8 +6,10 @@
 // Cameras that stand on one spot (several views from one mast) share one
 // marker, drawn as a small stack; the panel lists the views. Where markers
 // lie close, the ones MAATS can show itself are drawn on top of link-only
-// ones. The camera on show is drawn once more above the ships, so that it
-// can be found in a busy port.
+// ones. A camera whose live stream plays inside MAATS is a deep crimson
+// with a pale outline (camlogic.ts, cameraColour); the others keep the
+// colour of their kind. The camera on show is drawn once more above the
+// ships, so that it can be found in a busy port.
 //
 // Spots that would lie too close on screen to be told apart are one GROUP
 // marker with a badge saying how many cameras it holds (docs/ARCHITECTURE.md,
@@ -24,7 +26,7 @@ import { api } from "./api";
 import { bus } from "./bus";
 import { badgeText, GROUP_PIXELS, groupSpots, groupsKey } from "./camgrouplogic";
 import type { CameraGroup, CameraGroupView } from "./camgrouplogic";
-import { boxInside, growBox, inBox, KIND_COLOURS, MODE_RANK, sourceOfCamera, spotsOf } from "./camlogic";
+import { boxInside, cameraColour, growBox, inBox, LIVE_RIM, MODE_RANK, playsLive, sourceOfCamera, spotsOf } from "./camlogic";
 import type { Box, Spot } from "./camlogic";
 import type { Underlay } from "./fleet";
 import { viewBox } from "./map";
@@ -67,7 +69,9 @@ const RING_DRIFT_PIXELS = 6;
 /** The pointer rests on a group this long before its ring menu opens: passing over it opens nothing. */
 const GROUP_HOVER_MS = 140;
 
-const colourOf = (marker: CameraMarker) => KIND_COLOURS[marker[4]] ?? KIND_COLOURS.other;
+/** A camera that plays live here is crimson with a pale outline; the others keep their kind's colour and the dark rim. */
+const colourOf = (marker: CameraMarker) => cameraColour(marker[4], marker[3]);
+const rimOf = (marker: CameraMarker) => (playsLive(marker[3]) ? LIVE_RIM : RIM_COLOUR);
 
 // ---------------------------------------------------------------- the glyphs
 
@@ -251,7 +255,7 @@ export class Cameras implements Underlay {
       new IconLayer<CameraMarker>({
         ...shared, id: "cameras-stack-rim", data: this.stacked, getPixelOffset: STACK_OFFSET,
         getIcon: (marker) => `${GLYPH_OF[marker[3]] ?? "link"}Rim`,
-        getColor: RIM_COLOUR,
+        getColor: rimOf,
       }),
       new IconLayer<CameraMarker>({
         ...shared, id: "cameras-stack", data: this.stacked, getPixelOffset: STACK_OFFSET,
@@ -261,7 +265,7 @@ export class Cameras implements Underlay {
       new IconLayer<CameraMarker>({
         ...shared, id: "cameras-rim",
         getIcon: (marker) => `${GLYPH_OF[marker[3]] ?? "link"}Rim`,
-        getColor: RIM_COLOUR,
+        getColor: rimOf,
       }),
       new IconLayer<CameraMarker>({
         ...shared, id: "cameras",
@@ -303,7 +307,7 @@ export class Cameras implements Underlay {
       new IconLayer<CameraMarker>({
         ...shared, id: "camera-chosen-rim",
         getIcon: (one) => `${GLYPH_OF[one[3]] ?? "link"}Rim`,
-        getColor: RIM_COLOUR,
+        getColor: rimOf,
       }),
       new IconLayer<CameraMarker>({
         ...shared, id: "camera-chosen",

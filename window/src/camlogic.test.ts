@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  boxInside, growBox, inBox, isPictureAddress, isPlainHttp, isWebAddress, pictureAddress, playerFrame,
+  boxInside, cameraColour, growBox, inBox, isPictureAddress, KIND_COLOURS, LIVE_COLOUR, LIVE_RIM, MODE_WORDS, playsLive, isPlainHttp, isWebAddress, pictureAddress, playerFrame,
   reloadSeconds, retrySeconds, siteOf, sourceOfCamera, spotsOf, summariseCameras, switchCameraSource,
-  viewLabels, weatherIsStale, windArrowDegrees, youtubeFrame,
+  viewLabels, weatherIsStale, windArrowDegrees, youtubeFrame, APP_HOME, isYouTubePlayer,
 } from "./camlogic";
+import { classColour, NEWS_SEVERE, SINKING } from "./palette";
 import type { CameraMarker, SourceStatus } from "./protocol";
 import { distance, temperature, windSpeed } from "./ui/format";
 
@@ -132,9 +133,18 @@ test("the views of one spot are called by where they look, else by name, else by
 });
 
 test("YouTube's player is framed for a video id or a channel id, and nothing else", () => {
-  assert.equal(youtubeFrame("abcDEF12_-x"), "https://www.youtube-nocookie.com/embed/abcDEF12_-x?autoplay=1");
+  // The player is told the app's fixed public home (widget_referrer), never an "origin".
+  const home = "widget_referrer=https%3A%2F%2Fgithub.com%2FPastFumbler%2FMAATS";
+  assert.equal(youtubeFrame("abcDEF12_-x"), `https://www.youtube-nocookie.com/embed/abcDEF12_-x?autoplay=1&${home}`);
   assert.equal(youtubeFrame("UCabcdefghijklmnopqrstuv"),
-    "https://www.youtube-nocookie.com/embed/live_stream?channel=UCabcdefghijklmnopqrstuv&autoplay=1");
+    `https://www.youtube-nocookie.com/embed/live_stream?channel=UCabcdefghijklmnopqrstuv&autoplay=1&${home}`);
+  for (const id of ["abcDEF12_-x", "UCabcdefghijklmnopqrstuv"]) {
+    const address = new URL(youtubeFrame(id) ?? "");
+    assert.equal(address.searchParams.get("widget_referrer"), APP_HOME);
+    assert.equal(address.searchParams.has("origin"), false);
+    assert.ok(isYouTubePlayer(address.href));
+  }
+  assert.equal(isYouTubePlayer("https://webcams.windy.com/webcams/public/embed/player/123/day"), false);
   for (const bad of ["", "short", "https://evil.example/x", "abcDEF12_-x/../y", "abcDEF12_-x?x=1", "abc DEF12_-"]) {
     assert.equal(youtubeFrame(bad), null, bad);
   }
@@ -188,6 +198,61 @@ test("the weather: old readings, and where the wind arrow points", () => {
   assert.equal(windArrowDegrees(270), 90);
   assert.equal(windArrowDegrees(187.4), 7);
   assert.equal(windArrowDegrees(-90), 90);
+});
+
+/** How far apart two colours look (CIE 1976 Lab distance; about 2 is the least an eye tells apart). */
+function apart(a: readonly number[], b: readonly number[]): number {
+  const lab = (rgb: readonly number[]): number[] => {
+    const [r, g, b] = rgb.map((c) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    const f = (t: number): number => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+    const x = f((0.4124 * r! + 0.3576 * g! + 0.1805 * b!) / 0.95047);
+    const y = f(0.2126 * r! + 0.7152 * g! + 0.0722 * b!);
+    const z = f((0.0193 * r! + 0.1192 * g! + 0.9505 * b!) / 1.08883);
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+  };
+  const [p, q] = [lab(a), lab(b)];
+  return Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!);
+}
+
+/** WCAG contrast of two colours. */
+function contrast(a: readonly number[], b: readonly number[]): number {
+  const light = (rgb: readonly number[]): number => {
+    const [r, g, b] = rgb.map((c) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const [dark, bright] = [light(a), light(b)].sort((x, y) => x - y);
+  return (bright! + 0.05) / (dark! + 0.05);
+}
+
+test("only a camera that plays live here is crimson, whatever its kind; the others keep their kind's colour", () => {
+  assert.ok(playsLive("youtube"));
+  for (const mode of ["image", "hls", "link"] as const) assert.ok(!playsLive(mode), mode);
+  for (const kind of ["road", "city", "port", "airport", "weather", "other"] as const) {
+    assert.deepEqual(cameraColour(kind, "youtube"), LIVE_COLOUR);
+    // Iowa's video cannot play yet: it stays in its kind's colour.
+    assert.deepEqual(cameraColour(kind, "hls"), KIND_COLOURS[kind]);
+    assert.deepEqual(cameraColour(kind, "image"), KIND_COLOURS[kind]);
+  }
+  // "Live" in words, for the stream only.
+  assert.match(MODE_WORDS.youtube, /^Live/);
+  for (const mode of ["image", "hls", "link"] as const) assert.doesNotMatch(MODE_WORDS[mode], /live/i, mode);
+});
+
+test("the live crimson is told apart from the map's other reds, its pale outline reads on dark and neon looks, and it reads on the pale ones", () => {
+  const others: [string, readonly number[]][] = [
+    ["military plane", classColour(1, 4)], ["severe news", NEWS_SEVERE], ["hazard area", [224, 40, 40]],
+    ["sinking ship", SINKING], ["business jet", classColour(1, 5)],
+  ];
+  for (const [what, colour] of others) assert.ok(apart(LIVE_COLOUR, colour) > 20, `too close to ${what}`);
+  for (const kind of Object.values(KIND_COLOURS)) assert.ok(apart(LIVE_COLOUR, kind) > 40);
+  // The pale outline against the crimson, and against the dark (Operations), neon and light grounds.
+  assert.ok(contrast(LIVE_COLOUR, LIVE_RIM.slice(0, 3)) > 4.5);
+  assert.ok(contrast(LIVE_RIM.slice(0, 3), [5, 8, 13]) > 7);
+  assert.ok(contrast(LIVE_RIM.slice(0, 3), [59, 21, 80]) > 7);
+  assert.ok(contrast(LIVE_COLOUR, [242, 242, 238]) > 4.5);
+  // The Terrain look (styles/terrain.ts): its land, and its sea (at least 3 to 1, as for any shape on a map).
+  assert.ok(contrast(LIVE_COLOUR, [244, 241, 232]) > 4.5);
+  assert.ok(contrast(LIVE_COLOUR, [170, 201, 222]) > 3);
 });
 
 test("temperature, wind and distance in the user's units", () => {

@@ -10,21 +10,53 @@
 //
 // Nothing here ever sends the app window itself anywhere: pictures are image
 // elements, players are closed-in frames, and pages are opened by the engine.
+//
+// A player plays only while it can be seen (docs/ARCHITECTURE.md, "A live
+// stream in the panel"): its place is at least 200 by 200 px and stays at the
+// top of the panel; nothing is drawn over it (playerguard.ts); and it stops,
+// its frame taken away, the moment the panel closes, the News tab covers it,
+// the window is hidden or minimised, or anything comes to lie over it. It
+// never starts again by itself: Play must be pressed once more.
+//
+// YouTube's rules for its player (docs/ARCHITECTURE.md, "The note before the
+// first stream"): before the first stream plays, a short note on what YouTube
+// sees and on its Terms, agreed to once (youtubenote.ts); a link to YouTube's
+// Terms of Service beside the player; and its own links (the logo, the title)
+// open in the PC's browser, never in this window.
 
 import { api } from "../api";
 import { bus } from "../bus";
 import {
-  isPictureAddress, isPlainHttp, isWebAddress, KIND_WORDS, MODE_WORDS, pictureAddress, playerFrame,
+  isPictureAddress, isPlainHttp, isWebAddress, isYouTubePlayer, KIND_WORDS, MODE_WORDS, pictureAddress, playerFrame,
   reloadSeconds, retrySeconds, siteOf, viewLabels, youtubeFrame,
 } from "../camlogic";
 import type { CameraDetail } from "../protocol";
 import { age, ago, latitude, longitude, secondsSince } from "./format";
 import { byId, el, fillPairs, icon, watch } from "./kit";
+import { playerUnseen, setPlayerStage } from "./playerguard";
+import type { Unseen } from "./playerguard";
+import { setTip } from "./tooltip";
+import { agreeToNote, browserLink, GOOGLE_PRIVACY, NOTE_HEAD, noteAgreed, noteWords, YOUTUBE_TERMS } from "./youtubenote";
 
 /** While the window is not on screen no picture is asked for; this often it looks again. */
 const HIDDEN_CHECK_S = 30;
 /** How long "Opened in your browser" stays. */
 const OPENED_SHOWN_MS = 6000;
+/** While a player plays, it is looked at this often whatever happens, and on every frame this long after anything starts to move. */
+const GUARD_EVERY_MS = 1000;
+const GUARD_MOVING_MS = 1200;
+
+/** Why a player stopped, in words (screen readers hear them as well). */
+const STOPPED_WORDS: Record<Unseen | "minimised" | "button" | "blocked", string> = {
+  button: "Stopped.",
+  hidden: "Stopped: the window was hidden. Press play to watch again.",
+  minimised: "Stopped: the window was minimised. Press play to watch again.",
+  unseen: "Stopped: the player could no longer be seen. Press play to watch again.",
+  covered: "Stopped: something was shown over the player. Press play to watch again.",
+  blocked: "Not started: something lies over the player's place. Close it, then press play.",
+};
+/** Beside the Play button of a live stream: what it costs in data. */
+const DATA_WORDS = "A live stream uses data all the time it plays, often 0.5 to 1.5 GB an hour.";
 
 const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 
@@ -55,6 +87,9 @@ export function initCameraPanel(): void {
   const credit = byId("camera-credit");
   const closeText = byId("camera-close-text");
   const closeIcon = byId("camera-close-icon");
+  const stage = byId("camera-stage");
+  const playState = byId("camera-play-state");
+  const terms = byId("camera-terms");
 
   let shown: string | null = null;
   let record: CameraDetail | null = null;
@@ -68,6 +103,11 @@ export function initCameraPanel(): void {
   let reloadTimer = 0;
   let ageTimer = 0;
   let noticeTimer = 0;
+  /** The player on show while one plays: its frame, and what puts the panel back once it stops. */
+  let playing: { frame: HTMLIFrameElement; after: () => void } | null = null;
+  let guardTimer = 0;
+  let movingUntil = 0;
+  let movingFrame = 0;
 
   function showNotice(text: string, lastsMs = 0): void {
     clearTimeout(noticeTimer);
@@ -172,8 +212,9 @@ export function initCameraPanel(): void {
     image.alt = `Picture from ${camera.name ?? "this camera"}`;
     // Windy's terms: its pictures are shown at their own size or smaller, never stretched.
     if (camera.reask) image.className = "own-size";
+    // A picture that arrives while a player plays is not shown: the player keeps its place.
     image.onload = () => {
-      if (mine !== turn) return;
+      if (mine !== turn || playing) return;
       makeClickable(image, camera);
       media.replaceChildren(image);
       loadedAt = performance.now();
@@ -182,7 +223,7 @@ export function initCameraPanel(): void {
       schedule(reloadSeconds(camera.mode, camera.refresh_s), reload);
     };
     image.onerror = () => {
-      if (mine !== turn) return;
+      if (mine !== turn || playing) return;
       failed = true;
       // Owners answer a missing picture in odd ways; it is no fault of the user's.
       if (loadedAt === null) {
@@ -199,7 +240,8 @@ export function initCameraPanel(): void {
   /** Time for a new picture. The record is read again first: some addresses expire. */
   async function reload(): Promise<void> {
     const id = shown, mine = turn;
-    if (id === null) return;
+    // While a player plays, no picture is wanted; the picture comes back when it stops.
+    if (id === null || playing) return;
     if (document.hidden) {
       schedule(HIDDEN_CHECK_S, reload);
       return;
@@ -213,33 +255,128 @@ export function initCameraPanel(): void {
       if (mine !== turn) return;
       // The engine did not answer; the address already known may still work.
     }
+    if (playing) return;
     loadPicture();
   }
 
+  /** Says (and shows) whether a player plays: "Playing", or "Stopped" and why. */
+  function sayPlaying(words: string): void {
+    if (playState.textContent !== words) playState.textContent = words;
+  }
+
   /**
-   * Puts a player's frame in the picture's place. The frame is closed in: it
-   * can run its player, but cannot open windows or send this window anywhere.
+   * Puts a player's frame in the picture's place. YouTube's frame may open a
+   * new window (allow-popups, handed to the PC's browser), but no frame can
+   * send this window anywhere (no allow-top-navigation).
+   * `after` puts the panel back as it was once the player stops. Nothing is
+   * started where something already lies over the player's place.
    */
-  function play(address: string, label: string): void {
+  function play(address: string, label: string, after: () => void): void {
     setLarge(false);
     clearTimeout(reloadTimer);
     loadedAt = null;
     failed = false;
     showAge();
+    stage.classList.add("is-player", "is-playing");
+    if (playerUnseen(stage) !== null) {
+      stage.classList.remove("is-playing");
+      sayPlaying(STOPPED_WORDS.blocked);
+      after();
+      return;
+    }
     const frame = el("iframe", "camera-frame");
     frame.title = label;
     // YouTube's player refuses to play without knowing which site shows it.
     frame.referrerPolicy = "strict-origin-when-cross-origin";
     frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
-    frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
+    // YouTube's own links (its logo, the title) open a new window, which the
+    // window hands to the PC's browser: allow-popups lets them. Still no
+    // allow-top-navigation: the player can never send this window anywhere.
+    frame.setAttribute("sandbox", isYouTubePlayer(address)
+      ? "allow-scripts allow-same-origin allow-presentation allow-popups"
+      : "allow-scripts allow-same-origin allow-presentation");
     frame.src = address;
     media.replaceChildren(frame);
+    playing = { frame, after };
+    setPlayerStage(stage);
+    const stop = button("stop", "Stop", () => {
+      stopPlaying("button");
+      focusPlayerButton();
+    });
+    stop.dataset.act = "stop";
+    actions.prepend(stop);
+    sayPlaying("Playing. Press Stop to end the stream.");
+    guard.observe(document.body, { attributes: true, childList: true, subtree: true });
+    guardTimer = window.setInterval(() => checkPlayer(), GUARD_EVERY_MS);
   }
+
+  /** Stops the player: its frame is taken off the page (the stream ends with it) and the panel says why. */
+  function stopPlaying(why: Unseen | "minimised" | "button"): void {
+    const was = playing;
+    if (!was) return;
+    endPlaying();
+    sayPlaying(STOPPED_WORDS[why]);
+    was.after();
+  }
+
+  /** Whatever a playing player left behind goes: the frame, the Stop button, the watching. */
+  function endPlaying(): void {
+    playing?.frame.remove();
+    playing = null;
+    setPlayerStage(null);
+    guard.disconnect();
+    clearInterval(guardTimer);
+    cancelAnimationFrame(movingFrame);
+    // Back to none, or the next player would never be looked at every frame again.
+    movingFrame = 0;
+    movingUntil = 0;
+    stage.classList.remove("is-playing");
+    actions.querySelector('[data-act="stop"]')?.remove();
+  }
+
+  /**
+   * After a Play or Stop press, the keyboard goes to whichever player button
+   * is now there (the pressed one is gone). Only for presses: a player that
+   * stops by itself does not move the keyboard.
+   */
+  function focusPlayerButton(): void {
+    (actions.querySelector<HTMLElement>('[data-act="stop"]')
+      ?? media.querySelector<HTMLElement>('[data-act="play"]')
+      ?? actions.querySelector<HTMLElement>('[data-act="play"]:not([hidden])'))?.focus();
+  }
+
+  /** Looks whether the player can still be seen whole with nothing over it; stops it where not. */
+  function checkPlayer(): void {
+    if (!playing) return;
+    const why = playerUnseen(stage);
+    if (why !== null) stopPlaying(why);
+  }
+  // Any change to the page is looked at before it is drawn (a mutation's answer
+  // comes before the next paint)...
+  const guard = new MutationObserver(() => checkPlayer());
+  // ...and while anything slides or fades in, every frame.
+  const whileMoving = (): void => {
+    if (!playing) return;
+    movingUntil = performance.now() + GUARD_MOVING_MS;
+    if (movingFrame) return;
+    const step = (): void => {
+      movingFrame = 0;
+      checkPlayer();
+      if (playing && performance.now() < movingUntil) movingFrame = requestAnimationFrame(step);
+    };
+    movingFrame = requestAnimationFrame(step);
+  };
+  for (const name of ["transitionrun", "animationstart"]) document.addEventListener(name, whileMoving, true);
+  document.addEventListener("visibilitychange", () => checkPlayer());
+  window.addEventListener("resize", () => checkPlayer());
+  document.addEventListener("scroll", () => checkPlayer(), { capture: true, passive: true });
+  bus.on("window:minimised", () => stopPlaying("minimised"));
 
   function button(iconName: string, words: string, onClick: () => void): HTMLButtonElement {
     const made = el("button", "action");
     made.type = "button";
-    made.append(icon(iconName), el("span", "", words));
+    if (iconName) made.append(icon(iconName));
+    made.append(el("span", "", words));
     made.addEventListener("click", onClick);
     return made;
   }
@@ -268,7 +405,8 @@ export function initCameraPanel(): void {
       const choose = el("button", "view", labels[index]);
       choose.type = "button";
       choose.dataset.camera = id;
-      choose.title = name ?? "";
+      // A tooltip of the page, not the browser's own: those are kept off a playing player.
+      if (name) setTip(choose, name);
       choose.setAttribute("aria-pressed", String(id === camera.id));
       row.append(choose);
     });
@@ -276,13 +414,73 @@ export function initCameraPanel(): void {
     views.hidden = false;
   }
 
-  /** The screen-shaped box with a play button: the player is only fetched when the user asks. */
+  /**
+   * The player's place with a play button and a line on data use: the player
+   * is only fetched when the user asks. It comes back the same once the
+   * player stops.
+   */
   function showPlayOffer(address: string, words: string, small: string): void {
+    stage.classList.add("is-player");
+    stage.classList.remove("is-note");
     const offer = el("div", "camera-blank");
-    const start = button("play", words, () => play(address, words));
+    const again = (): void => showPlayOffer(address, words, small);
+    // YouTube's player: the note first, until it was agreed to once.
+    const start = button("play", words, () => {
+      if (isYouTubePlayer(address) && !noteAgreed()) {
+        showNote(address, words, again);
+      } else {
+        play(address, words, again);
+        focusPlayerButton();
+      }
+    });
     start.dataset.act = "play";
-    offer.append(start, el("p", "", small));
+    offer.append(start, el("p", "", small), el("p", "camera-data", DATA_WORDS));
     media.replaceChildren(offer);
+  }
+
+  /**
+   * The one-time note (youtubenote.ts) in the player's place, before the
+   * first stream: "Play" agrees and plays, "Not now" goes back to the Play
+   * button. Nothing is asked of YouTube until "Play". The place grows to
+   * hold the words.
+   */
+  function showNote(address: string, words: string, again: () => void): void {
+    stage.classList.add("is-note");
+    const box = el("div", "camera-blank youtube-note");
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-labelledby", "camera-yt-note-head");
+    const head = el("p", "camera-blank-head", NOTE_HEAD);
+    head.id = "camera-yt-note-head";
+    head.tabIndex = -1;
+    const agree = button("play", "Play", () => {
+      agreeToNote();
+      stage.classList.remove("is-note");
+      play(address, words, again);
+      focusPlayerButton();
+    });
+    agree.dataset.act = "agree";
+    const later = button("", "Not now", () => {
+      again();
+      focusPlayerButton();
+    });
+    later.dataset.act = "not-now";
+    const row = el("div", "note-buttons");
+    row.append(agree, later);
+    box.append(head, ...noteWords(), row);
+    media.replaceChildren(box);
+    head.focus();
+  }
+
+  /** Beside YouTube's player, before and while it plays: its Terms and Google's Privacy Policy. */
+  function showTerms(youtube: boolean): void {
+    if (!youtube) {
+      terms.replaceChildren();
+      terms.hidden = true;
+      return;
+    }
+    terms.replaceChildren("YouTube's player: ", browserLink("YouTube Terms of Service", YOUTUBE_TERMS), " · ",
+      browserLink("Google Privacy Policy", GOOGLE_PRIVACY));
+    terms.hidden = false;
   }
 
   /** A link that opens outside the window: target=_blank is handed to the PC's own browser. */
@@ -291,7 +489,7 @@ export function initCameraPanel(): void {
     link.href = address;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    link.title = siteOf(address);
+    setTip(link, siteOf(address));
     return link;
   }
 
@@ -328,6 +526,7 @@ export function initCameraPanel(): void {
     fillPairs(facts, rows);
     showCredit(camera);
     showViews(camera);
+    showTerms(camera.mode === "youtube");
 
     const buttons: HTMLElement[] = [];
     let words = "";
@@ -339,7 +538,13 @@ export function initCameraPanel(): void {
       if (player) {
         const start = button("play", "Play in the owner's player", () => {
           start.hidden = true;
-          play(player, `Player of ${camera.source}`);
+          play(player, `Player of ${camera.source}`, () => {
+            // Back to the picture, and to the button.
+            stage.classList.remove("is-player");
+            start.hidden = false;
+            loadPicture();
+          });
+          focusPlayerButton();
         });
         start.dataset.act = "play";
         buttons.push(start);
@@ -374,6 +579,11 @@ export function initCameraPanel(): void {
 
   function clear(): void {
     turn++;
+    // A player stops with its panel, and the next camera starts with nothing said.
+    endPlaying();
+    stage.classList.remove("is-player", "is-note");
+    sayPlaying("");
+    showTerms(false);
     clearTimeout(reloadTimer);
     clearInterval(ageTimer);
     showNotice("");

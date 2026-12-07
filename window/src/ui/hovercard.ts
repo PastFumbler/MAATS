@@ -2,7 +2,7 @@
 // a race marker, a natural hazard's symbol, or a port or an airport.
 
 import { bus, type Events } from "../bus";
-import { KIND_WORDS, MODE_WORDS, sourceOfCamera } from "../camlogic";
+import { KIND_WORDS, MODE_WORDS, playsLive, sourceOfCamera } from "../camlogic";
 import { hazardSignSvg } from "../hazardglyphs";
 import { hoverWords } from "../hazardlogic";
 import { NEWS_KIND_WORDS, SEVERITY_WORDS } from "../newslogic";
@@ -13,6 +13,7 @@ import { I, KIND_PLANE, type HazardKind, type Item, type NewsSymbol, type Race }
 import { tagOf, whenWords, whereWords } from "../raceslogic";
 import { ago, className, count, course, kindIcon, kindName, NO_VALUE, secondsSince, speed } from "./format";
 import { byId, el, fillPairs, icon } from "./kit";
+import { clearOfPlayer } from "./playerguard";
 
 const GAP = 16;     // between the pointer and the card
 const MARGIN = 8;   // between the card and the edge of the window
@@ -51,13 +52,14 @@ export function initHoverCard(): void {
    * `iconName`: one of index.html's icons, "sign:<symbol>" for a news circle's own sign ("News symbols"),
    * or "hazard:<kind>" for a natural hazard's ("Natural hazards").
    */
-  function setIcon(iconName: string): void {
+  function setIcon(iconName: string, live = false): void {
     // A headline needs its lines; everything else on the card is one line each.
     const news = iconName.startsWith("sign:") || iconName === "sinking";
     const hazard = iconName.startsWith("hazard:");
     card.classList.toggle("is-news", news);
     card.classList.toggle("is-hazard", hazard);
     card.classList.toggle("is-sinking", iconName === "sinking");
+    card.classList.toggle("is-live", iconName === "cam-video" && live);
     if (!news && !hazard) {
       delete card.dataset.severity;
       delete card.dataset.symbol;
@@ -86,18 +88,27 @@ export function initHoverCard(): void {
   /**
    * Below and to the right of the pointer; flipped to the other side where it
    * would leave the window. Flipping (rather than sliding) is what keeps the
-   * card from ever lying under the pointer.
+   * card from ever lying under the pointer. While a live stream plays, the
+   * card never lies on its player: it is flipped once more, and where no
+   * side keeps it off the player it is not shown (playerguard.ts).
    */
   function place(x: number, y: number): void {
     const width = card.offsetWidth;
     const height = card.offsetHeight;
-    let left = x + GAP;
-    let top = y + GAP;
-    if (left + width > window.innerWidth - MARGIN) left = x - GAP - width;
-    if (top + height > window.innerHeight - MARGIN) top = y - GAP - height;
-    left = Math.max(MARGIN, left);
-    top = Math.max(MARGIN, top);
-    card.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    const right = x + GAP, leftSide = x - GAP - width, below = y + GAP, above = y - GAP - height;
+    const fitsRight = right + width <= window.innerWidth - MARGIN;
+    const fitsBelow = below + height <= window.innerHeight - MARGIN;
+    const xs = fitsRight ? [right, leftSide] : [leftSide, right];
+    const ys = fitsBelow ? [below, above] : [above, below];
+    const places = [[xs[0]!, ys[0]!], [xs[1]!, ys[0]!], [xs[0]!, ys[1]!], [xs[1]!, ys[1]!]].map(([left, top]) => ({
+      left: Math.max(MARGIN, left!), top: Math.max(MARGIN, top!),
+    }));
+    const at = clearOfPlayer(places, width, height);
+    if (!at) {
+      card.hidden = true;
+      return;
+    }
+    card.style.transform = `translate(${Math.round(at.left)}px, ${Math.round(at.top)}px)`;
   }
 
   function show(hover: Events["fleet:hover"]): void {
@@ -119,11 +130,14 @@ export function initHoverCard(): void {
       hideUnlessHeld();
       return;
     }
-    setIcon("camera");
+    // A camera that plays live here says so in words, beside its crimson glyph.
+    const live = playsLive(hover.mode);
+    setIcon(live ? "cam-video" : "camera", live);
     foot.textContent = hover.count > 1 ? `${hover.count} cameras here. Click to view them`
       : hover.mode === "link" ? "Click for its link" : "Click to view";
     name.textContent = hover.name || "Camera";
-    kind.textContent = KIND_WORDS[hover.kind] ?? KIND_WORDS.other;
+    const kindWords = KIND_WORDS[hover.kind] ?? KIND_WORDS.other;
+    kind.textContent = live ? `Live ${kindWords.toLowerCase()}` : kindWords;
     const sourceId = sourceOfCamera(hover.id);
     const source = bus.latest("state")?.sources.find((one) => one.kind === "cameras" && one.id === sourceId);
     fillPairs(table, [["Shows", MODE_WORDS[hover.mode] ?? ""], ["Source", source?.label ?? sourceId]]);

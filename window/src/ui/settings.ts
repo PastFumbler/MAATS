@@ -44,6 +44,7 @@ import { chooseStyle, STYLE_IDS, styleAvailable, styleShown } from "./mapbar";
 import { closeMarketChart } from "./marketchart";
 import { showTopicBoxes } from "./newstopics";
 import { setTip } from "./tooltip";
+import { NOTE_HEAD, noteAgreed, noteWords } from "./youtubenote";
 
 const STATE_WORDS: Record<SourceStatus["state"], string> = {
   off: "off", connecting: "connecting", live: "live", stale: "old list", error: "error",
@@ -225,6 +226,11 @@ export function initSettings(): void {
   const cameraList = byId("settings-camera-list");
   const camerasNone = byId("settings-cameras-none");
   const camerasLayer = byId("settings-cameras-layer");
+  const youtubeState = byId("settings-youtube-state");
+  const youtubeShow = byId<HTMLButtonElement>("settings-youtube-show");
+  const youtubeAsk = byId<HTMLButtonElement>("settings-youtube-ask");
+  const youtubeSaid = byId("settings-youtube-said");
+  const youtubeNote = byId("settings-youtube-note");
   // Your keys
   const keyList = byId("settings-key-list");
   const keysProblem = byId("settings-keys-problem");
@@ -560,7 +566,37 @@ export function initSettings(): void {
     cameraList.dataset.layer = layerOff ? "off" : "on";
     syncRows(cameraList, sources, "data-source", (source) => source.id, (source) => makeSourceRow(source.label),
       updateCameraRow);
+    renderYouTubeNote();
   }
+
+  // The one-time note on YouTube's player (docs/ARCHITECTURE.md, "The note before the first stream"):
+  // read it again, and have it asked again before the next stream.
+  function renderYouTubeNote(): void {
+    const agreed = noteAgreed();
+    setText(youtubeState, agreed
+      ? "You agreed to the note on YouTube's player, so it is not shown before each stream."
+      : "Before the first live stream plays, a short note says what YouTube sees and links to its Terms.");
+    youtubeAsk.hidden = !agreed;
+    const open = !youtubeNote.hidden;
+    setText(youtubeShow, open ? "Hide the note" : "Show the note");
+    youtubeShow.setAttribute("aria-expanded", String(open));
+  }
+  youtubeShow.addEventListener("click", () => {
+    if (youtubeNote.hidden) youtubeNote.replaceChildren(el("p", "youtube-note-head", NOTE_HEAD), ...noteWords());
+    youtubeNote.hidden = !youtubeNote.hidden;
+    renderYouTubeNote();
+  });
+  youtubeAsk.addEventListener("click", () => {
+    // A keyboard on this button stays in the sheet when the button goes away.
+    const hadFocus = document.activeElement === youtubeAsk;
+    youtubeAsk.disabled = true;
+    void saveNow({ youtube_note_ok: false }, youtubeSaid).finally(() => {
+      youtubeAsk.disabled = false;
+      renderYouTubeNote();
+      const now = document.activeElement;
+      if (hadFocus && open && (now === null || now === document.body || youtubeAsk.hidden)) youtubeShow.focus();
+    });
+  });
 
   cameraList.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;

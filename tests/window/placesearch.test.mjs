@@ -480,7 +480,8 @@ test("j: a place from the search pings, stays 20 s, fades out and goes by itself
   assert.ok(fadeBegan > 25 && fadeBegan < 28, `it began to fade ${fadeBegan.toFixed(1)} s after landing, not about 26`);
   await until(async () => (await shown()) === null, "the place stayed after its fade", 4000);
   assert.equal(await page.evaluate(() => window.__maats.bus.latest("place:show")), null, "put away for everyone, as Esc would");
-  assert.ok(!(await drawnLayers()).some((id) => id.startsWith("place-")), "something of the place is still drawn");
+  // The map draws what is left on its next frame (fleet.ts, step): it may lag the put-away by a frame or two.
+  await until(async () => !(await drawnLayers()).some((id) => id.startsWith("place-")), "something of the place is still drawn", 1000);
   nothingLeftThisPc();
 });
 

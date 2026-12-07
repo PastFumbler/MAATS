@@ -228,7 +228,7 @@ def main() -> int:
         tell(NO_ENGINE, console, log_file)
         return 1
     try:
-        engine.shell.open_window(url, args.debug_port)
+        engine.shell.open_window(url, args.debug_port, on_minimised=maats.window_minimised)
     except Exception:
         logging.exception("The window could not open")
         tell(NO_WINDOW_WEBVIEW2 if webview2_missing else NO_WINDOW_PARTS, console, log_file)

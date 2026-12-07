@@ -64,8 +64,33 @@ export const KIND_COLOURS: Record<CameraKind, [number, number, number]> = {
   other: [176, 190, 182],
 };
 
+/**
+ * A camera whose live video plays inside Planeteer - MAATS. Today that is a
+ * YouTube stream only: Iowa's live video ("hls") cannot be played yet, so it
+ * keeps the colour of its kind and its words say it shows a still.
+ */
+export function playsLive(mode: CameraMode): boolean {
+  return mode === "youtube";
+}
+
+/**
+ * Such a camera is a deep crimson with a pale outline, whatever its kind, on
+ * the map and in the ring menu. The crimson is kept well apart from the other
+ * reds of the map (military planes, severe news, hazard areas, sinking ships),
+ * and the pale outline keeps it easy to see on the dark and neon looks; on
+ * the pale Light and Terrain looks the crimson itself stands out. Colour is never the only sign: the hover card and the ring menu say
+ * "live" in words. The same crimson is --live in styles.css.
+ */
+export const LIVE_COLOUR: [number, number, number] = [184, 14, 60];
+export const LIVE_RIM: [number, number, number, number] = [255, 236, 240, 240];
+
+/** The colour a camera is drawn in: crimson for one that plays live here, else the colour of its kind. */
+export function cameraColour(kind: CameraKind, mode: CameraMode): [number, number, number] {
+  return playsLive(mode) ? LIVE_COLOUR : KIND_COLOURS[kind] ?? KIND_COLOURS.other;
+}
+
 export const MODE_WORDS: Record<CameraMode, string> = {
-  image: "Still picture", hls: "Live video", youtube: "YouTube stream", link: "Link to its page",
+  image: "Still picture", hls: "Still of a video camera", youtube: "Live stream", link: "Link to its page",
 };
 
 /** A picture is never asked for more often than this, whatever its source says. */
@@ -195,6 +220,16 @@ export function viewLabels(same: NonNullable<CameraDetail["same_place"]>): strin
 }
 
 const YOUTUBE_PLAYER = "https://www.youtube-nocookie.com/embed/";
+/**
+ * How the player is told which app shows it (YouTube's player setting
+ * `widget_referrer`): the project's public home, the same on every PC and in
+ * every version, over https. The page's own address (http://127.0.0.1 and a
+ * port that changes on every start) says nothing about the app.
+ * `origin` is left out: it is only for pages that drive the player from
+ * their own script, which this one does not.
+ */
+export const APP_HOME = "https://github.com/PastFumbler/MAATS";
+const PLAYER_SETTINGS = `autoplay=1&widget_referrer=${encodeURIComponent(APP_HOME)}`;
 
 /**
  * The address of YouTube's own player for a stream. The engine sends a bare
@@ -202,9 +237,14 @@ const YOUTUBE_PLAYER = "https://www.youtube-nocookie.com/embed/";
  * address. Anything else gives null: no frame is made.
  */
 export function youtubeFrame(id: string): string | null {
-  if (/^[A-Za-z0-9_-]{11}$/.test(id)) return `${YOUTUBE_PLAYER}${id}?autoplay=1`;
-  if (/^UC[A-Za-z0-9_-]{22}$/.test(id)) return `${YOUTUBE_PLAYER}live_stream?channel=${id}&autoplay=1`;
+  if (/^[A-Za-z0-9_-]{11}$/.test(id)) return `${YOUTUBE_PLAYER}${id}?${PLAYER_SETTINGS}`;
+  if (/^UC[A-Za-z0-9_-]{22}$/.test(id)) return `${YOUTUBE_PLAYER}live_stream?channel=${id}&${PLAYER_SETTINGS}`;
   return null;
+}
+
+/** True for an address of YouTube's own player as youtubeFrame makes it. */
+export function isYouTubePlayer(address: string): boolean {
+  return address.startsWith(YOUTUBE_PLAYER);
 }
 
 /** The only sites whose own player may be framed besides YouTube's. */

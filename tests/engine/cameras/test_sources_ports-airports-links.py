@@ -672,108 +672,167 @@ def test_the_shipped_list_is_sound():
 # ------------------------------------------------- the maintainer's stream checker
 
 
-def watch_page(video="abcdefghijk", channel="UC" + "a" * 22, live=True, embeddable=True, status="OK",
-               reason=None, since="2026-07-09T09:03:36+00:00") -> str:
-    """A hand-made watch page: the few parts of YouTube's page the checker reads."""
-    playability = {"status": status, "playableInEmbed": embeddable,
-                   "liveStreamability": {"liveStreamabilityRenderer": {"videoId": video}}}
-    if reason:
-        playability["reason"] = reason
-    answer = {
-        "responseContext": {"mainAppWebResponseContext": {"loggedOut": True}},
-        "playabilityStatus": playability,
-        "videoDetails": {"videoId": video, "title": "LIVE: Sample {locks}; ships", "lengthSeconds": "0",
-                         "channelId": channel, "author": "Sample Harbour TV", "isLiveContent": True},
-        "microformat": {"playerMicroformatRenderer": {
-            "liveBroadcastDetails": {"isLiveNow": live, "startTimestamp": since}}},
-    }
-    if live:
-        answer["videoDetails"]["isLive"] = True
-    return ('<!DOCTYPE html><html><head><script>window["ytInitialPlayerResponse"] = null;</script></head><body>'
-            '<script nonce="x">var ytInitialPlayerResponse = ' + json.dumps(answer) +
-            ';var meta = document.createElement("meta");</script></body></html>')
+def oembed_answer(title="LIVE: Sample {locks}; ships", channel="Sample Harbour TV") -> str:
+    """A hand-made oEmbed answer, in the shape YouTube sends for an embeddable video."""
+    return json.dumps({
+        "title": title, "author_name": channel, "author_url": "https://www.youtube.com/@sampleharbour",
+        "type": "video", "height": 113, "width": 200, "version": "1.0", "provider_name": "YouTube",
+        "provider_url": "https://www.youtube.com/", "thumbnail_height": 360, "thumbnail_width": 480,
+        "thumbnail_url": "https://i.ytimg.com/vi/abcdefghijk/hqdefault_live.jpg",
+        "html": '<iframe width="200" height="113" src="https://www.youtube.com/embed/abcdefghijk?feature=oembed"'
+                ' frameborder="0" allowfullscreen title="x"></iframe>'})
 
 
-LISTED = {"id": "sample-port", "video_id": "abcdefghijk", "channel_id": "UC" + "a" * 22, "embed": "video"}
+LISTED = {"id": "sample-port", "video_id": "abcdefghijk", "channel_id": "UC" + "a" * 22, "embed": "video",
+          "channel": "Sample Harbour TV", "made_for_kids": False}
 
 
-def test_the_checker_reads_a_watch_page():
-    assert check_streams.read_watch(watch_page()) == {
-        "video_id": "abcdefghijk", "channel_id": "UC" + "a" * 22, "channel": "Sample Harbour TV",
-        "title": "LIVE: Sample {locks}; ships", "playable": True, "why_not": None, "embeddable": True,
-        "live": True, "live_since": "2026-07-09T09:03:36+00:00"}
-    ended = check_streams.read_watch(watch_page(live=False))
-    assert ended["live"] is False and ended["playable"] is True
-    for page in ("", "<html>Before you continue to YouTube</html>", "var ytInitialPlayerResponse = {broken"):
-        assert check_streams.read_watch(page)["video_id"] is None
+class StandInYouTube:
+    """Stands in for aiohttp's session: answers from a table, writes down every request. No network."""
+
+    def __init__(self, answers):
+        self.answers = answers
+        self.asked = []
+
+    def get(self, url, **options):
+        self.asked.append((url, options))
+        status, text = self.answers.get(url, (404, "Not Found"))
+        return _Answer(status, text)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_exc):
+        return False
 
 
-def test_the_checker_passes_a_live_embeddable_stream():
-    watch = check_streams.read_watch(watch_page())
-    other = check_streams.read_watch(watch_page(video="zzzzzzzzzzz"))
-    good, embed, words = check_streams.verdict(LISTED, watch, 200, other)
-    assert (good, embed) == (True, "video") and "2026-07-09" in words
-    good, embed, _words = check_streams.verdict(LISTED, watch, 200, watch)   # the channel shows this very video
-    assert (good, embed) == (True, "channel")
+class _Answer:
+    def __init__(self, status, text):
+        self.status, self._text = status, text
+
+    async def text(self, errors="strict"):
+        return self._text
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_exc):
+        return False
 
 
-@pytest.mark.parametrize("page, oembed, expected", [
-    (watch_page(live=False), 200, "not live now"),
-    (watch_page(embeddable=False), 200, "cannot be played in another page"),
-    (watch_page(), 401, "oEmbed says embedding is switched off"),
-    (watch_page(), 404, "oEmbed answered HTTP 404"),
-    (watch_page(), 0, "oEmbed answered HTTP 0"),
-    (watch_page(status="UNPLAYABLE", reason="Video unavailable"), 200, "not playable (Video unavailable)"),
-    (watch_page(status="LOGIN_REQUIRED", reason="Sign in to confirm your age"), 200, "not playable (Sign in"),
-    (watch_page(video="zzzzzzzzzzz"), 200, "shows another video"),
-    (watch_page(channel="UC" + "z" * 22), 200, "not the listed one"),
-    ("<html>no player here</html>", 200, "shows no video"),
+def test_the_checker_reads_an_oembed_answer():
+    assert check_streams.read_oembed(200, oembed_answer()) == {
+        "status": 200, "embeddable": True, "title": "LIVE: Sample {locks}; ships", "channel": "Sample Harbour TV"}
+    for status, text in ((401, "Unauthorized"), (403, "Forbidden"), (404, "Not Found"), (0, ""),
+                         (200, ""), (200, "<html>Before you continue to YouTube</html>"), (200, "[]"),
+                         (200, json.dumps({"type": "video"})), (200, json.dumps({"type": "photo", "html": "x"}))):
+        found = check_streams.read_oembed(status, text)
+        assert found["embeddable"] is False and found["title"] is None and found["status"] == status
+
+
+def test_the_checker_passes_an_embeddable_stream():
+    good, words = check_streams.verdict(LISTED, check_streams.read_oembed(200, oembed_answer()))
+    assert good is True and words == "embeddable"
+    unchecked = {**LISTED, "made_for_kids": None, "embed": "channel"}
+    good, words = check_streams.verdict(unchecked, check_streams.read_oembed(200, oembed_answer()))
+    assert good is True and "Made For Kids not checked yet" in words and "Live tab by hand" in words
+
+
+@pytest.mark.parametrize("stream, status, text, expected", [
+    (LISTED, 401, "Unauthorized", "embedding is switched off"),
+    (LISTED, 403, "Forbidden", "embedding is switched off"),
+    (LISTED, 404, "Not Found", "gone or private"),
+    (LISTED, 0, "", "oEmbed answered HTTP 0"),
+    (LISTED, 500, "", "oEmbed answered HTTP 500"),
+    (LISTED, 200, "<html>no answer here</html>", "could not be read"),
+    (LISTED, 200, oembed_answer(channel="Someone Else"), "names the channel 'Someone Else'"),
+    ({**LISTED, "made_for_kids": True}, 200, oembed_answer(), "Made For Kids: take it out"),
 ])
-def test_the_checker_fails_a_stream_and_says_why(page, oembed, expected):
-    good, _embed, words = check_streams.verdict(LISTED, check_streams.read_watch(page), oembed, {})
+def test_the_checker_fails_a_stream_and_says_why(stream, status, text, expected):
+    good, words = check_streams.verdict(stream, check_streams.read_oembed(status, text))
     assert good is False and expected in words
 
 
-def test_the_checker_records_what_it_found():
-    live = check_streams.read_watch(watch_page())
-    new = check_streams.read_watch(watch_page(video="NEWnewNEW12", since="2026-12-01T08:00:00+00:00"))
-    gone = check_streams.read_watch(watch_page(live=False))
+def test_the_checker_records_only_what_passed():
     listing = {"checked": "2026-01-01", "streams": [
-        {"id": "still-good", "video_id": "abcdefghijk", "channel_id": "UC" + "a" * 22, "embed": "video",
-         "checked": "2026-01-01"},
-        {"id": "by-channel-restarted", "video_id": "abcdefghijk", "channel_id": "UC" + "a" * 22, "embed": "channel",
-         "checked": "2026-01-01"},
-        {"id": "by-video-ended", "video_id": "abcdefghijk", "channel_id": "UC" + "a" * 22, "embed": "video",
-         "checked": "2026-01-01"},
-        {"id": "by-channel-but-channel-shows-another", "video_id": "abcdefghijk", "channel_id": "UC" + "a" * 22,
-         "embed": "channel", "checked": "2026-01-01"},
-        {"id": "not-checked-this-time", "video_id": "abcdefghijk", "channel_id": "UC" + "a" * 22, "embed": "video",
-         "checked": "2026-01-01"},
+        {"id": "still-good", "video_id": "abcdefghijk", "title": "old title", "checked": "2026-01-01"},
+        {"id": "embedding-off", "video_id": "abcdefghijk", "title": "kept", "checked": "2026-01-01"},
+        {"id": "not-checked-this-time", "video_id": "abcdefghijk", "checked": "2026-01-01"},
     ]}
     results = [
-        {"id": "still-good", "good": True, "embed": "channel", "watch": live, "channel_live": live},
-        {"id": "by-channel-restarted", "good": False, "embed": "video", "watch": gone, "channel_live": new},
-        {"id": "by-video-ended", "good": False, "embed": "video", "watch": gone, "channel_live": new},
-        {"id": "by-channel-but-channel-shows-another", "good": True, "embed": "video", "watch": live,
-         "channel_live": new},
+        {"id": "still-good", "good": True, "oembed": check_streams.read_oembed(200, oembed_answer(title="New"))},
+        {"id": "embedding-off", "good": False, "oembed": check_streams.read_oembed(401, "")},
     ]
-    assert check_streams.record(listing, results, "2026-12-01") == 1
+    assert check_streams.record(listing, results, "2026-12-07") == 1
     by_id = {stream["id"]: stream for stream in listing["streams"]}
-    assert by_id["still-good"]["checked"] == "2026-12-01"
-    assert by_id["still-good"]["embed"] == "video"                          # never switched to "channel" by itself
-    assert by_id["by-channel-restarted"]["video_id"] == "NEWnewNEW12"       # the channel's new broadcast
-    assert by_id["by-channel-restarted"]["live_since"] == "2026-12-01T08:00:00+00:00"
-    assert by_id["by-video-ended"]["video_id"] == "abcdefghijk"             # left for a person to look at
-    assert by_id["by-video-ended"]["checked"] == "2026-01-01"
-    assert by_id["by-channel-but-channel-shows-another"]["embed"] == "video"
+    assert by_id["still-good"] == {"id": "still-good", "video_id": "abcdefghijk", "title": "New",
+                                   "checked": "2026-12-07"}
+    # A failed stream is left exactly as it was, for a person to look at; nothing is ever renewed by itself.
+    assert by_id["embedding-off"] == {"id": "embedding-off", "video_id": "abcdefghijk", "title": "kept",
+                                      "checked": "2026-01-01"}
     assert by_id["not-checked-this-time"]["checked"] == "2026-01-01"
-    assert listing["checked"] == "2026-12-01"
+    assert listing["checked"] == "2026-12-07"
 
 
-def test_the_checker_contacts_only_youtube_and_names_itself():
-    assert check_streams.HOST == "https://www.youtube.com"
-    assert check_streams.HEADERS["User-Agent"] == PLAIN_USER_AGENT
+def test_the_checker_asks_only_youtubes_oembed_address():
+    assert check_streams.oembed_address("abcDEF12_-x") == (
+        "https://www.youtube.com/oembed?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DabcDEF12_-x&format=json")
     assert check_streams.LIST_FILE == youtube_streams.LIST_FILE
+
+
+def test_the_checker_names_itself_honestly_and_sends_no_cookie():
+    assert check_streams.HEADERS == {"User-Agent": PLAIN_USER_AGENT, "Accept": "application/json"}
+    agent = check_streams.HEADERS["User-Agent"]
+    assert agent.startswith("MAATS/") and "@" not in agent
+    assert not re.search(r"Mozilla|Chrome|Safari|Edg/|Gecko", agent)          # never passes for a browser
+    assert not any(name.lower() == "cookie" for name in check_streams.HEADERS)
+    # No trace of the old watch-page reading, or of the cookie that answered YouTube's consent question.
+    source = open(check_streams.__file__, encoding="utf-8").read()
+    for gone in ("SOCS", "ytInitialPlayerResponse", "read_watch", "/live\"", "playableInEmbed"):
+        assert gone not in source, gone
+
+
+async def test_the_checker_run_asks_oembed_once_per_stream_and_nothing_else(monkeypatch):
+    monkeypatch.setattr(check_streams, "PAUSE_SECONDS", 0)
+    streams = [
+        {**LISTED, "id": "good", "video_id": "abcdefghijk"},
+        {**LISTED, "id": "off", "video_id": "zzzzzzzzzzz"},
+        {**LISTED, "id": "kids", "video_id": "kkkkkkkkkkk", "made_for_kids": True},
+    ]
+    youtube = StandInYouTube({
+        check_streams.oembed_address("abcdefghijk"): (200, oembed_answer()),
+        check_streams.oembed_address("zzzzzzzzzzz"): (401, "Unauthorized"),
+        check_streams.oembed_address("kkkkkkkkkkk"): (200, oembed_answer()),
+    })
+    results = await check_streams.check(streams, youtube)
+    assert [(result["id"], result["good"]) for result in results] == [("good", True), ("off", False), ("kids", False)]
+    assert [url for url, _options in youtube.asked] == [check_streams.oembed_address(stream["video_id"])
+                                                         for stream in streams]
+    for url, options in youtube.asked:
+        assert url.startswith("https://www.youtube.com/oembed?url=") and url.endswith("&format=json")
+        assert options["headers"] == check_streams.HEADERS and options["allow_redirects"] is False
+
+
+def test_the_checker_writes_the_list_without_the_network(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(check_streams, "PAUSE_SECONDS", 0)
+    path = tmp_path / "streams.json"
+    path.write_text(json.dumps({"checked": "2026-01-01", "streams": [
+        {**LISTED, "id": "good", "title": "old", "checked": "2026-01-01", "made_for_kids": None}]}), encoding="utf-8")
+    youtube = StandInYouTube({check_streams.oembed_address("abcdefghijk"): (200, oembed_answer(title="New"))})
+    made = []
+
+    def session(**options):
+        made.append(options)
+        return youtube
+    monkeypatch.setattr(check_streams.aiohttp, "ClientSession", session)
+    assert check_streams.main(["--file", str(path), "--write"]) == 0
+    # The session keeps no cookie between requests.
+    assert isinstance(made[0]["cookie_jar"], aiohttp.DummyCookieJar)
+    written = json.loads(path.read_text(encoding="utf-8"))["streams"][0]
+    assert written["title"] == "New" and written["checked"] != "2026-01-01" and written["made_for_kids"] is None
+    said = capsys.readouterr().out
+    assert "1 of 1 streams are embeddable." in said and "1 still need their Made For Kids mark checked by hand" in said
+    assert len(youtube.asked) == 1
 
 
 # --------------------------------------------------------- all four, through the store

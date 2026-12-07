@@ -172,7 +172,14 @@ when it is dealt with.
   large differences.
 - **YouTube positions are set by hand** and can be a few hundred metres off.
   A stream whose owner restarted it under a new video id stops playing until
-  `youtube_streams.json` is updated (`python -m engine.cameras.tools.check_streams`).
+  `youtube_streams.json` is updated by hand (`python -m engine.cameras.tools.check_streams`
+  says when a video is gone; it asks YouTube's oEmbed address only, so it
+  cannot tell whether a stream is live now).
+- **No stream's "Made For Kids" mark has been checked yet**: every entry's
+  `made_for_kids` is null. A maintainer checks each by hand on YouTube before
+  a release and takes out any that is Made For Kids (the engine never offers
+  one marked true). Planeteer - MAATS itself tracks no one, which is what
+  YouTube asks of an app for those videos.
 
 ## Cameras and weather: not verified
 
@@ -186,6 +193,12 @@ when it is dealt with.
   checked by the stream checker. Sound, full screen and a stream that has
   ended were not tried. WebView2 logs "Tracking Prevention blocked access to
   storage" for the player; it plays all the same.
+- **Not yet tried in the real window**: the note before the first stream,
+  YouTube's own links in the player (the logo, the title) opening in the
+  PC's browser through the sandbox's `allow-popups`, and whether YouTube
+  accepts the player with `widget_referrer`. The headless tests show the
+  note, the links' `target="_blank"` and the sandbox, but not pywebview's
+  hand-over to the browser.
 - **Windy's picture addresses expiring** was never seen: the addresses
   carried no visible token, and nobody waited ten minutes with a panel open.
   A real 401, 429 or daily limit from Windy was never met either; those paths
@@ -622,8 +635,9 @@ Limits of the window, known and left:
   report"; a headline about a counted chokepoint stands on the count's own
   spot; NGA is tried once a round, not five times, while it cannot be
   reached.)
-- **A camera's player keeps playing, with sound, while the News tab is in
-  front**; it stops when the camera is closed.
+- (Put right on 7 December 2026: a camera's player now stops when the News
+  tab is put in front of it; see docs/ARCHITECTURE.md, "A live stream in
+  the panel".)
 - **No switches for single news sources, no unread count, no ticker, no
   search**; the list shows at most 300 rows and the map the newest 200
   circles (since "News on the map", 3 December 2026: the 200 most severe,
@@ -4800,7 +4814,8 @@ docs/ARCHITECTURE.md, "Ports and airports on the map".
 - Esc steps back one thing at a time: the list of camera sources, then a
   picture shown large, then the camera on show, then the tracking.
 - The Windy player and YouTube's player are small in the details panel (it is
-  23 rem wide); "Open its page in browser" is the way to a large player.
+  23 rem wide; the player's place is at least 200 px high, YouTube's
+  smallest player); "Open its page in browser" is the way to a large player.
   Still pictures (not Windy's) are enlarged with a click.
 - The local server refuses requests that name another site as their origin
   or another name as their host, and reads only JSON bodies. A tool that

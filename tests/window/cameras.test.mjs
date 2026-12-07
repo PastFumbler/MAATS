@@ -50,7 +50,7 @@ const STAND_IN_HOSTS = [HOST_PICTURE, HOST_YOUTUBE, HOST_WINDY];
 const CREDITS = {
   fi: ["Finland road cameras", "Source: Fintraffic / digitraffic.fi, license CC 4.0 BY", "https://www.digitraffic.fi/en/road-traffic/", "CC BY 4.0"],
   "us-iowa": ["Iowa DOT", "Iowa DOT", "https://iowadot.gov/", "CC BY 4.0"],
-  youtube: ["YouTube live streams", "Stand-in Harbour Channel. Live on YouTube", "https://www.youtube.com/", "YouTube's own player only"],
+  youtube: ["YouTube live streams", "Stand-in Harbour Channel. Live on YouTube", "https://www.youtube.com/t/terms", "YouTube's own player only"],
   osm: ["OpenStreetMap webcams", "© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright", "ODbL"],
   windy: ["Windy Webcams", "Webcams provided by windy.com", "https://www.windy.com/", "Windy Webcams API terms"],
 };
@@ -482,17 +482,25 @@ test("f: a YouTube stream: its own player, made on click and gone when the panel
   assert.deepEqual(stub.asked.frames, []);
   assert.match(await text("#camera-media"), /Nothing is fetched from YouTube until you press play/);
   assert.match(await text("#camera-credit"), /Stand-in Harbour Channel/);
+  // The credit leads to YouTube's Terms of Service, in the PC's browser.
+  assert.equal(await page.getAttribute("#camera-credit a", "href"), "https://www.youtube.com/t/terms");
+  assert.equal(await page.getAttribute("#camera-credit a", "target"), "_blank");
   await save("f-youtube-before", page.locator("#details"));
   await page.click('#camera-media [data-act="play"]');
+  // The first time: the one-time note on YouTube's player, then its own Play (livecams.test.mjs tests it in full).
+  await page.click('#camera-media [data-act="agree"]');
   const frame = page.locator("#camera-media iframe");
   await frame.waitFor();
-  assert.equal(await frame.getAttribute("src"), "https://www.youtube-nocookie.com/embed/abcDEF12_-x?autoplay=1");
-  // The player is told which site shows it (it refuses otherwise), and is closed in.
+  const player = "https://www.youtube-nocookie.com/embed/abcDEF12_-x?autoplay=1&widget_referrer=https%3A%2F%2Fgithub.com%2FPastFumbler%2FMAATS";
+  assert.equal(await frame.getAttribute("src"), player);
+  // The player is told which site shows it (it refuses otherwise), and is closed in. Its own links (the
+  // logo, the title) may open a new window, which the window hands to the PC's browser (allow-popups);
+  // it can never send this window anywhere (no allow-top-navigation), nor slip its sandbox.
   assert.equal(await frame.getAttribute("referrerpolicy"), "strict-origin-when-cross-origin");
-  const sandbox = await frame.getAttribute("sandbox");
-  assert.ok(!/allow-top-navigation|allow-popups/.test(sandbox), "the player could send the window somewhere");
+  const sandbox = (await frame.getAttribute("sandbox")).split(" ").sort();
+  assert.deepEqual(sandbox, ["allow-popups", "allow-presentation", "allow-same-origin", "allow-scripts"]);
   await sleep(500);
-  assert.deepEqual(stub.asked.frames, ["https://www.youtube-nocookie.com/embed/abcDEF12_-x?autoplay=1"]);
+  assert.deepEqual(stub.asked.frames, [player]);
   // "Open on YouTube" goes through the engine, by the camera's id.
   await page.click('#camera-actions [data-act="open"]');
   await page.waitForFunction(() => /Opened in your browser/.test(document.getElementById("camera-notice").textContent));
@@ -556,6 +564,9 @@ test("h: a camera with its owner's player and page (Windy): picture first, playe
   const frame = page.locator("#camera-media iframe");
   await frame.waitFor();
   assert.equal(await frame.getAttribute("src"), `${HOST_WINDY}6/day`);
+  // Only YouTube's player may open a window (its links go to the browser); Windy's stays as closed in as before.
+  assert.equal(await frame.getAttribute("sandbox"), "allow-scripts allow-same-origin allow-presentation");
+  assert.ok(await page.isHidden("#camera-terms"), "YouTube's Terms shown beside another owner's player");
   assert.ok(await page.isHidden("#camera-age"));
   // Choosing another camera takes the player away.
   await choose("c:fi:8");

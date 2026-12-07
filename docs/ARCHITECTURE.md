@@ -81,7 +81,9 @@ engine/                 Python package
   world.py              the live picture: every ship and plane currently known
   packs.py              installed map packs: listing and byte-range serving
   shell.py              the native window (pywebview / WebView2), with the app's icon;
-                        the Windows message box run.py uses when there is no console
+                        the Windows message box run.py uses when there is no console;
+                        it hands pywebview's "minimised" to the engine (see "Cameras",
+                        "A live stream in the panel")
   sources/base.py       the Source interface every feed implements
   sources/fake.py       a made-up fleet for development and tests
   sources/adsbfi.py     real planes: adsb.fi (and routes by callsign from adsbdb.com)
@@ -159,7 +161,9 @@ window/                 the page shown in the window
                         UPDATE, when the top strip's line shows, every sentence of it and of
                         Settings > About), tested without a browser; ui/update.ts shows them
   src/ui/*.ts           toolbars, strips, hover card, details panel (ui/camerapanel.ts is
-                        its camera form), the ring menu of a camera group (ui/camgroups.ts),
+                        its camera form; ui/playerguard.ts keeps the page off a playing
+                        player; ui/youtubenote.ts is the one-time note on YouTube's
+                        player), the ring menu of a camera group (ui/camgroups.ts),
                         the weather readout (ui/weather.ts), the ribbon
                         of market figures (ui/ribbon.ts), the credits panel (ui/creditspanel.ts),
                         the ship filter's button, panel and map note (ui/filters.ts)
@@ -180,7 +184,9 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         overlaps), cameras.test.mjs (cameras and weather, answered by a
                         stand-in inside the test), camgroups.test.mjs (cameras close
                         together: groups and their ring menu, with made-up cameras; also
-                        measures 2,000 of them), photos.test.mjs (the photo in the
+                        measures 2,000 of them), livecams.test.mjs (live cameras: crimson,
+                        the player's size, nothing over it, every way it stops, the note
+                        before the first stream, YouTube's Terms), photos.test.mjs (the photo in the
                         details panel, against the engine's own made-up photos),
                         news.test.mjs (the news), markets.test.mjs (the ribbon of market
                         figures and the credits panel, against the engine's own made-up figures),
@@ -1258,6 +1264,10 @@ Engine to window:
                                                        check changes: a question starts or ends,
                                                        Later, the setting (see "Installing",
                                                        "Knowing about updates")
+{"t": "window", "state": "minimised"}                  each time the native window is minimised
+                                                       (pywebview's event; never with --no-window);
+                                                       nothing is sent when it comes back (see
+                                                       "Cameras", "A live stream in the panel")
 ```
 
 `ITEM` is an array, positions fixed (see `protocol.py` / `protocol.ts`):
@@ -1356,6 +1366,7 @@ be now:
 | `cameras:shown` | cameras | `{count, more, sources[]}`: the cameras in view, whether the engine held some back, and the ids of their sources |
 | `camera:hover` | cameras | `{id, x, y, kind, mode, name, count} | null` (pointer over a camera marker; `count` is how many cameras share its spot) |
 | `camera:select` | cameras or ui | `{id} | null` (clicked: show it in the details panel; the map does not follow) |
+| `window:minimised` | net | `{at}`: the engine said the native window was minimised (`at`: `performance.now()` when it was heard); a live stream playing in the camera panel stops (see "Cameras", "A live stream in the panel") |
 | `camera:groups` | cameras | `{groups: [GROUP, ...]}`: the camera groups in view when the map rests (for their keyboard stops); `[]` the moment the map moves. GROUP is `{key, x, y, count, chosen, cameras: [{id, kind, mode, name, count}, ...]}`: the id of the camera drawn for it, its marker in page pixels, how many cameras, whether it holds the camera on show, and one entry per spot in ring order (`count`: cameras of that spot) (see "Cameras", "Cameras close together: groups") |
 | `camera:group` | cameras or ui | `GROUP` with `via: "hover" | "click" | "key"`: open the ring menu of that group; `null`: close it now (the map moved, the group is gone, the layer is off) |
 | `weather` | net | the latest weather reading, or null |
@@ -1417,9 +1428,10 @@ hazards"), `data-form="object"`, `"camera"` or `"race"` (parts marked `.form-obj
 `.form-camera` and `.form-race`; the race form is described in "Races", "The
 window"; the camera form's elements are `#camera-title`, `#camera-views`
 (the cameras that share the spot, as buttons), `#camera-stage` (the picture's
-fixed 16:9 place) with `#camera-media` in it (the picture or player; with the
+16:9 place; taller for a player, see "A live stream in the panel") with `#camera-media` in it (the picture or player; with the
 class `is-large` it lies over the whole map instead),
-`#camera-age`, `#camera-actions`, `#camera-credit` and so on); `#details-near`
+`#camera-age`, `#camera-play-state` (a polite status: "Playing", or "Stopped" and why),
+`#camera-actions` (with the Stop button while a player plays), `#camera-credit` and so on); `#details-near`
 is the list of cameras near a tracked object. `#camera-ring` is the ring menu of
 a camera group, `#camera-ring-more` its "+N more" list and `#camera-group-keys`
 the groups' keyboard stops (see "Cameras"). `#details-photo` at the top of the
@@ -1519,6 +1531,26 @@ was checked live.
   `kind`: `road`, `city`, `port`, `airport`, `weather`, `other`. Markers are
   given from zoom 9 only. (The name rides along so that the hover card needs
   no request of its own.)
+- **Colours.** A marker is drawn in the colour of its kind (greens and pale
+  tones, `KIND_COLOURS` in `camlogic.ts`), except a camera whose live video
+  plays inside the app (`playsLive`: today `youtube` only; Iowa's `hls`
+  video cannot play yet and keeps its kind's colour): that one is a deep
+  crimson, `LIVE_COLOUR` [184, 14, 60] (`--live` in `styles.css`), with a
+  pale outline `LIVE_RIM` [255, 236, 240] in place of the dark rim, on the
+  map and in the ring menu (its button gets `data-live="true"` and a pale
+  edge round its glyph). The crimson is used for nothing else and lies well
+  apart from the other reds (military planes [255, 88, 70], severe news
+  [255, 72, 72], hazard areas `#e02828`, sinking ships [214, 36, 150]): at
+  least 20 apart in CIE Lab (`camlogic.test.ts` works it out), with the
+  pale outline at least 4.5 to 1 against it and 7 to 1 against the dark and
+  neon grounds; on the pale looks the crimson itself is at least 4.5 to 1
+  against the Light ground and Terrain's land, and 3 to 1 against Terrain's
+  sea (`livecams.test.mjs` looks at it on all five looks). Colour is never the only sign: the hover card says "Live
+  port camera" (its glyph crimson too) and "Shows: Live stream", the ring
+  button's tooltip and screen-reader name end "live stream", and the panel's
+  facts say "Shows: Live stream". `MODE_WORDS`: "Still picture", "Still of a
+  video camera" (`hls`: never "live" while it cannot play), "Live stream",
+  "Link to its page".
 - **The record** (`GET /api/camera/<id>`): `url` is the picture's address,
   for `youtube` the bare video id (11 characters) or channel id (`UC` and 22
   more), for `link` the page's address. `still_url` is a still to show in
@@ -1653,9 +1685,11 @@ was checked live.
   (the record is read again first; a plain address gets a `?t=n` counter, an
   address with a query is left as it is); for `hls` the still with a note,
   since live video is not played yet; for `youtube` YouTube's own player at
-  `https://www.youtube-nocookie.com/embed/...`, made only when the user
-  presses play, in a sandboxed frame with
-  `referrerpolicy="strict-origin-when-cross-origin"`, removed with the panel;
+  `https://www.youtube-nocookie.com/embed/...?autoplay=1&widget_referrer=...`,
+  made only when the user presses play (after the note, see "The note
+  before the first stream"), in a sandboxed frame with
+  `referrerpolicy="strict-origin-when-cross-origin"`, removed with the panel
+  and whenever it can no longer be seen (see "A live stream in the panel");
   for `link` no picture and a button. "Open in browser" always goes through
   `POST /api/open`: the window is never sent anywhere; the note beside the
   button names the site it leads to (the `url` of a `link` camera, else
@@ -1666,6 +1700,154 @@ was checked live.
   Windy's pictures are never drawn larger than they come and are never
   enlarged: a click on one opens its page on Windy through `POST /api/open`,
   as Windy's terms ask ("link every image to the webcam page").
+- **A live stream in the panel** (`ui/camerapanel.ts`, `ui/playerguard.ts`;
+  YouTube's rules for its embedded player: at least 200 by 200 px, nothing
+  in front of any part of it, no playing where it cannot be seen). The same
+  rules hold for an owner's player (Windy's) while it plays.
+  - *Before Play.* The stage of a `youtube` camera is the player's size at
+    once (`#camera-stage.is-player`), with the Play button, "In YouTube's own
+    player. Nothing is fetched from YouTube until you press play." and a line
+    on data use beside it ("A live stream uses data all the time it plays,
+    often 0.5 to 1.5 GB an hour."). No frame exists and nothing is asked of
+    YouTube until Play is pressed.
+  - *Size.* `height: max(13.5rem, 212px)` over the panel's whole width: the
+    frame is at least 200 by 200 px inside the stage's frame line at every
+    window size (tested at 1000 by 560, 1366 by 768 and 1920 by 1080: the
+    frame is 210 px high and wider than that). The panel keeps its width. While it
+    plays the stage is `position: sticky` at the top of the panel's body
+    (`.is-playing`): the rest of the panel scrolls under it, so it never
+    slides out of sight and nothing of the panel lies over it. While it
+    plays the panel's body has a `scroll-padding-top` of the body's own top
+    padding, the stage's height and a little more, so a control the
+    keyboard reaches (Stop, Open on YouTube, the two links beside the
+    player) is scrolled to below the player, never under it (WCAG 2.4.11).
+  - *While it plays.* A Stop button (`data-act="stop"`) comes first in
+    `#camera-actions`, and `#camera-play-state` (`role="status"`,
+    `aria-live="polite"`, kept on the page while empty) says "Playing. Press
+    Stop to end the stream." Play and Stop pressed (and the note's Play) put
+    the keyboard on whichever of the two is now there, since the button
+    pressed goes away; a player that stops by itself does not move the
+    keyboard. A picture of an owner's player's camera that arrives (or
+    fails) while the player plays is not shown, and none is asked for:
+    the picture comes back when the player stops.
+  - *Nothing over it.* What appears beside the pointer asks
+    `clearOfPlayer` for a place off the player: the hover card (the other
+    side, then above; else not shown), the tooltips (the other side, below,
+    above; else not shown: the words stay the control's description) and a
+    market figure's card (just left of the player). The view buttons above
+    the stage, the credit links and the entries of the camera ring
+    (`camgroups.ts`) use the page's tooltip (`data-tip`), not the browser's
+    own. Everything else is watched by `playerUnseen`: a
+    MutationObserver on the whole page while a player plays (its answer
+    comes before the next paint), every frame for 1.2 s after any
+    transition or animation starts, on resize, scroll and
+    `visibilitychange`, and once a second. It looks at 25 points across the
+    stage (`elementFromPoint` must find the stage or what is in it) and at
+    what lets the pointer through (the hover card and the tooltip are taken
+    away where they lie on it; a market card, the tour's card or its shade
+    stop the player). Play itself starts nothing where something already
+    lies over the player's place ("Not started: something lies over the
+    player's place. Close it, then press play.").
+  - *It stops*, its frame taken off the page (the stream ends with it), the
+    Stop button gone and Play offered again, when: Stop is pressed
+    ("Stopped."); the panel closes or shows another camera (nothing said);
+    the window is hidden (`visibilitychange`: "Stopped: the window was
+    hidden. Press play to watch again."); the window is minimised (the
+    engine's `{"t": "window", "state": "minimised"}`, bus
+    `window:minimised`: "Stopped: the window was minimised. ..."); the News
+    tab, a hidden panel or anything else makes it unseen ("Stopped: the
+    player could no longer be seen. ..."); something is drawn over it, such
+    as the Settings panel ("Stopped: something was shown over the player.
+    ..."). It never starts again by itself: Play must be pressed.
+  - *Minimised.* WebView2 does not always tell the page that its window was
+    minimised, so `shell.open_window(..., on_minimised=...)` hooks
+    pywebview's `window.events.minimized` (called on a thread of
+    pywebview's) to `Engine.window_minimised`, which hands the message to the
+    engine's loop and sends it to every window. Nothing is sent when the
+    window comes back. `--no-window` has no such event.
+- **The note before the first stream** (`ui/youtubenote.ts`; YouTube's
+  Developer Policies III.A.1 and III.A.2: a link to YouTube's Terms of
+  Service, a statement that users agree to be bound by them, and a privacy
+  note the user agrees to). The first time Play is pressed on a `youtube`
+  camera, the player's place shows the note instead of a player (it grows to
+  hold the words: `#camera-stage.is-note`): "Before the first stream. The
+  player is YouTube's own. YouTube sees which stream you watch, and may set
+  cookies in this app's window. This window forgets them when it closes.
+  What Google does with this: Google Privacy Policy. By playing a stream you
+  agree to YouTube's Terms of Service.", with **Play** (`data-act="agree"`)
+  and **Not now** (`data-act="not-now"`). The note takes the keyboard (its
+  heading); Not now puts it back on the Play button. Nothing is asked of
+  YouTube before its Play. Its Play saves `youtube_note_ok` (bool, default
+  false, in `DEFAULT_SETTINGS`; anything but true or false is refused, a
+  hand-edited one ignored; only the page reads it) and plays; a stream after
+  that plays at once, also after a restart. Not now plays nothing and saves
+  nothing. **Settings, Cameras** ("Live streams in YouTube's player") says
+  whether it was agreed, shows the same note again ("Show the note" / "Hide
+  the note", `aria-expanded`) and, once agreed, offers "Ask me again before
+  the next stream" (saves false). The words never call the player
+  "cookie-free": `youtube-nocookie.com` is YouTube's privacy-enhanced mode,
+  which YouTube itself says is only for players on websites. The window is
+  private (see "Installing"): what YouTube stores in it is gone when it
+  closes.
+  - *Links.* Beside the player, before and while it plays, `#camera-terms`:
+    "YouTube's player: YouTube Terms of Service · Google Privacy Policy"
+    (`https://www.youtube.com/t/terms`, `https://policies.google.com/privacy`),
+    and the source's credit link is YouTube's Terms too, as the races'
+    one. Every one is `target="_blank"` with `rel="noopener noreferrer"`:
+    pywebview hands a new window to the PC's browser
+    (`OPEN_EXTERNAL_LINKS_IN_BROWSER`, on by default), as the credit links.
+  - *The player's own links.* YouTube's logo and the video's title open a
+    new window, so the YouTube frame's sandbox is `allow-scripts
+    allow-same-origin allow-presentation allow-popups`: the new window goes to
+    the PC's browser like any other. Never `allow-top-navigation` (the player
+    can never send the app window anywhere), nor
+    `allow-popups-to-escape-sandbox` (not needed: the window opens in the
+    browser, not here). An owner's player (Windy's) keeps the sandbox
+    without `allow-popups`.
+  - *Which app shows the player.* The address carries
+    `widget_referrer=https://github.com/PastFumbler/MAATS` (`APP_HOME` in
+    `camlogic.ts`), YouTube's player setting for an app whose Referer says
+    nothing: the project's public home, the same on every PC and in every
+    version, over https. `origin` is left out: it is for pages that drive
+    the player from their own script (the IFrame API), which this page does
+    not; a wrong one would break the player's own messages. The frame's
+    `referrerpolicy` is unchanged, so YouTube receives: the Referer
+    `http://127.0.0.1:<port>/` (the page's origin only, never its path or the
+    token), the video or channel id, `autoplay=1`, the `widget_referrer`
+    above, and what the player itself sends from inside its frame (its own
+    cookies included). pywebview has no setting for the Referer of the
+    page's requests, so `widget_referrer` is how the app names itself.
+- **Made For Kids** (`sources/youtube_streams.py`). YouTube's policy asks an
+  app to turn off tracking for every video marked Made For Kids. Planeteer -
+  MAATS itself tracks no one: no analytics, no tracking cookies (its one
+  cookie, `maats`, only signs the window in to its own engine on
+  127.0.0.1), nothing sent anywhere about what is watched; what it stores
+  stays on this PC. That meets the duty for
+  every stream. The list keeps none anyway: each entry of
+  `youtube_streams.json` has `made_for_kids`, false (checked by hand on
+  YouTube) or null (not checked yet); an entry marked true is dropped
+  ("made for kids" in the source's `report`), and any other value is
+  dropped too. Today every entry is null: the status cannot be read without
+  YouTube's Data API or a person looking, and nothing was fetched from
+  YouTube to fill it in (see "Keeping the list").
+- **Keeping the list** (`engine/cameras/tools/check_streams.py`, run by a
+  maintainer, never by the app). It asks YouTube's public oEmbed address
+  only (`https://www.youtube.com/oembed?url=<the watch address>&format=json`),
+  one request per stream about a second apart, with the User-Agent
+  `MAATS/<version> (desktop tracker)`, no cookie (and none kept between
+  requests), no redirects followed. 200 means it may be embedded (and gives
+  the title and the channel's name), 401 or 403 that embedding is off, 404
+  that the video is gone or private. A stream fails when it is not
+  embeddable, oEmbed names another channel than the list, or it is marked
+  Made For Kids. `--write` records the date and YouTube's title for those
+  that passed; nothing is ever removed or renewed by itself. It never reads
+  a watch page or a channel page. Before each release a maintainer also:
+  1. runs the checker and looks at every failure;
+  2. opens each stream on YouTube by hand: is it live, does the listed
+     channel own the camera, and is it marked Made For Kids;
+  3. sets `made_for_kids` to false for each one checked, and takes out any
+     that is Made For Kids (the engine drops one marked true anyway);
+  4. gives a stream that restarted its new video id by hand.
 - **Which links are offered** (`engine/cameras/links.py`, run on every link
   camera and every `page`, also on lists read back from disk, and once more
   before anything is opened). Refused: anything but http and https; a user
@@ -8453,6 +8635,17 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
   "Your own key: see Your keys".
 - A line at the top: "Cameras appear when you zoom in (zoom 9 or closer)
   while the Cameras layer is on."
+- "Live streams in YouTube's player": `#settings-youtube-state` gives the
+  state in words (the note agreed or not yet). `#settings-youtube-show`
+  reads "Show the note" or "Hide the note"; its `aria-expanded` and
+  `aria-controls` point at `#settings-youtube-note`, which shows the same
+  note as the player's place, with its two links (Google's Privacy Policy
+  and YouTube's Terms). `#settings-youtube-ask` ("Ask me again before the
+  next stream") is there only once the note has been agreed; it saves
+  `youtube_note_ok` false, then hides itself, and the keyboard moves on to
+  `#settings-youtube-show`. `#settings-youtube-said` is the status line
+  that says the save went through. See "The note before the first
+  stream".
 
 #### Your keys (`#settings-keys`)
 
@@ -12893,7 +13086,15 @@ note the address and open nothing. Its screenshots go to
   every driver and team in it is made up, see "Live race standings"),
   the page's policy, and that a made-up key shows up in
   no answer, message, log line or file. Installing (see "Installing"):
-  `test_install.py` (the version in one place, `engine/install.py` against
+  `test_window_minimised.py` (the window's "minimised" handed to the engine
+  through a stand-in pywebview, the message on the websocket, harmless
+  before and after the engine serves), `test_youtube_rules.py` (the setting
+  `youtube_note_ok`: default, saved, kept, only true or false; a stream
+  marked Made For Kids never offered; every shipped stream says whether it
+  is), the stream checker in `cameras/test_sources_ports-airports-links.py`
+  (oEmbed answers read, each failure in words, only what passed recorded,
+  the oEmbed address and the honest User-Agent with no cookie, and a whole
+  run, `--write` included, against a stand-in session: no network), `test_install.py` (the version in one place, `engine/install.py` against
   stand-in program folders and a stand-in registry, `run.py` without a
   console: the log file with a made-up key blanked out, each message box
   played by a stand-in, the icon, and the map tool starting a console
@@ -12943,6 +13144,27 @@ note the address and open nothing. Its screenshots go to
   fake`, and fail on any request that would leave this PC. In
   `cameras.test.mjs` the camera and weather traffic is answered by a stand-in
   inside the test; the made-up cameras' media sit on `.invalid` hosts.
+  `livecams.test.mjs` (in a data folder of its own, screenshots to
+  `tests/artifacts/livecams/`) does the same with five made-up cameras (one with an owner's player, as
+  Windy's) and
+  a stand-in page for YouTube's player answered inside the test: the crimson
+  and its outline sampled from the drawn pixels on all five map looks, "Live" in
+  the hover card, no frame before Play, the player's size at three window
+  sizes with nothing over it (`elementFromPoint` at 49 points, the hover
+  card and a right-toolbar tooltip kept off it), and each way it stops
+  (Stop, the panel closing, the window hidden, the engine's "minimised"
+  message, the News tab, the Settings panel) with no restart 1.5 s later;
+  a second play after a Stop while something moved is still looked at
+  every frame; an owner's player (Windy's) keeps its place against a late
+  picture and stops when hidden, minimised or covered;
+  the note before the first stream (shown once at Play, with no frame
+  before its Play; Not now fetches and saves nothing; agreed is saved, plays
+  at once after a reload; Settings shows it again and can ask again), the
+  links to YouTube's Terms and Google's Privacy Policy (`target="_blank"`;
+  a click opens a new window, answered by a stand-in, and the app window
+  stays where it is), the frame's sandbox, and `widget_referrer` with no
+  `origin` in the player's address;
+  no breach of the page's policy (`securitypolicyviolation`).
   `photos.test.mjs` runs against the engine's own made-up photos: what the
   page shows is what the engine answered, and the pictures are the engine's
   own. Three things only are staged inside the test, each marked where it

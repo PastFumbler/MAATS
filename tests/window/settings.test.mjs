@@ -517,6 +517,25 @@ test("e: News and Cameras: every source with its switch, taking effect at once i
   await until(async () => (await text(`${cameras} .setting-said`)) === "Saved", "the camera switch was never said to be saved");
   await page.click(`${cameras} [role=switch]`);
   await until(async () => !((await state()).settings.cameras_off ?? []).includes("fake-cameras"), "the camera source stayed off");
+  // The one-time note on YouTube's player can be read here at any time (livecams.test.mjs tests agreeing and asking again).
+  assert.equal((await state()).settings.youtube_note_ok, false);
+  assert.match(await text("#settings-youtube-state"), /^Before the first live stream plays, a short note/);
+  assert.ok(await page.isHidden("#settings-youtube-ask"), "asking again offered before anything was agreed");
+  assert.ok(await page.isHidden("#settings-youtube-note"));
+  await page.click("#settings-youtube-show");
+  assert.ok(await page.isVisible("#settings-youtube-note"));
+  assert.equal(await attr("#settings-youtube-show", "aria-expanded"), "true");
+  assert.equal(await text("#settings-youtube-show"), "Hide the note");
+  assert.match(await text("#settings-youtube-note"), /The player is YouTube's own\. YouTube sees which stream you watch/);
+  assert.doesNotMatch(await text("#settings-youtube-note"), /cookie-free/i);
+  assert.deepEqual(await page.$$eval("#settings-youtube-note a", (links) => links.map((a) => [a.href, a.target, a.rel])), [
+    ["https://policies.google.com/privacy", "_blank", "noopener noreferrer"],
+    ["https://www.youtube.com/t/terms", "_blank", "noopener noreferrer"],
+  ]);
+  await shot(page, FOLDER, "cameras-youtube-note", page.locator("#settings-panel"));
+  await page.click("#settings-youtube-show");
+  assert.ok(await page.isHidden("#settings-youtube-note"));
+  assert.equal(await attr("#settings-youtube-show", "aria-expanded"), "false");
   await closePanel();
   assert.deepEqual(unexpectedErrors(), []);
 });
