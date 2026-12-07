@@ -136,7 +136,7 @@ async def test_news_is_the_fifth_layer_and_off_at_start(start):
     state = await (await client.get("/api/state")).json()
     assert state["layers"] == layers() and list(state["layers"]) == [
         "ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards", "temperature", "rain",
-        "wind", "radar"]
+        "wind", "radar", "ports", "airports"]
     assert state["settings"] == ALL_SETTINGS and state["settings"]["news_off"] == ["eia", "gdacs"]
     assert await listing(client) == OFF
     assert (await client.get("/api/news/n:fake-press:0000000000a1")).status == 404

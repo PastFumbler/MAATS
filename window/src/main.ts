@@ -12,6 +12,8 @@ import type { DayNightProbe } from "./daynight";
 import { Fleet } from "./fleet";
 import { Hazards } from "./hazards";
 import type { HazardsProbe } from "./hazards";
+import { Infra } from "./infra";
+import type { InfraProbe } from "./infra";
 import type { Horizon } from "./globelogic";
 import { drawnProjection, horizon, nearSide, startMap } from "./map";
 import type { Projection } from "./protocol";
@@ -56,6 +58,11 @@ declare global {
        * tracks drawn, the spot marked by "Show on map", and how often the symbols' atlas was painted.
        */
       hazards: HazardsProbe;
+      /**
+       * Ports and airports ("Ports and airports on the map"): the switches, whether the lists are here, the marks
+       * drawn (with where they are and what their words say), and the airport outlines in the map's own style.
+       */
+      infra: InfraProbe;
       /** The Terrain look's contour lines ("Terrain"): how many tiles were made, how long they took, and where. */
       contours: () => ContourStats;
       /** The weather map drawn ("Weather maps"): its layer, tiles, the layer above it, opacity; or null. */
@@ -98,6 +105,9 @@ const races = new Races(map);
 fleet.addUnderlay(races);
 const hazards = new Hazards(map, fleet);
 fleet.addUnderlay(hazards);
+// Ports and airports: above the hazards, under the news circles and the cameras (their outlines are in the map's style).
+const infra = new Infra(map, fleet);
+fleet.addUnderlay(infra);
 const news = new News(map, fleet);
 fleet.addUnderlay(news);
 const cameras = new Cameras(map);
@@ -111,6 +121,7 @@ window.__maats = {
   map, fleet, cameras, news, places, bus, ready, markets: { ...marketsProbe, chart: chartProbe },
   tracks: { shown: () => tracks.shown() },
   hazards: hazards.probe(),
+  infra: infra.probe(),
   contours: contourStats,
   wxmaps: () => wxmaps.probe(),
   wind: () => wind.probe(),

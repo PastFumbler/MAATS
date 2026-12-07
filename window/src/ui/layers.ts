@@ -1,10 +1,11 @@
 // Left toolbar, "what to show": the Ships, Planes, Cameras, Weather, News,
-// Markets, Races and Hazards switches, and the hint over the empty map.
+// Markets, Races, Hazards, Ports and Airports switches, and the hint over the empty map.
 
 import { bus } from "../bus";
 import { summariseCameras } from "../camlogic";
 import { isFiltering, NO_HAZARD_FILTER, passingCount } from "../hazardfilterlogic";
 import { switchWords as hazardSwitchWords } from "../hazardlogic";
+import { switchWords as infraSwitchWords } from "../infralogic";
 import { switchWords } from "../marketlogic";
 import { CAMERAS_FROM_ZOOM } from "../protocol";
 import type { Layers } from "../protocol";
@@ -15,7 +16,8 @@ import { byId, watch } from "./kit";
 
 /** The left toolbar's switches (the weather maps are in the right toolbar, ui/wxcard.ts). */
 type LayerName = Exclude<keyof Layers, "temperature" | "rain" | "wind" | "radar">;
-const LAYER_NAMES: readonly LayerName[] = ["ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards"];
+const LAYER_NAMES: readonly LayerName[] = ["ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards",
+  "ports", "airports"];
 
 /** Asks for a layer to be flipped. The switch itself moves when net.ts publishes the new state. */
 export function toggleLayer(name: LayerName): void {
@@ -65,6 +67,11 @@ export function initLayers(): void {
         return hazardSwitchWords(held, bus.latest("state")?.sources ?? [],
           isFiltering(filter) ? passingCount(held, filter) : null);
       }
+      if (name === "ports" || name === "airports") {
+        // How many are drawn in view; "no lists" while the place lists are not on this PC (infra.ts says so on the map).
+        const shown = bus.latest("infra:shown");
+        return infraSwitchWords(shown?.[name] ?? 0, shown?.lists ?? null, bus.latest("view")?.zoom ?? 0);
+      }
       if (name !== "cameras") return count(counts?.[name] ?? 0);
       // Cameras are only drawn close in; the number is of those in view.
       if ((bus.latest("view")?.zoom ?? 0) < CAMERAS_FROM_ZOOM) return "zoom in";
@@ -96,4 +103,5 @@ export function initLayers(): void {
   watch("races", render);
   watch("hazards", render);
   watch("hazard-filter:set", render);
+  watch("infra:shown", render);
 }

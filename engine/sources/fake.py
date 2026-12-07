@@ -787,6 +787,17 @@ HIDDEN_PLANE = ("000b09", "BRL9001", "QX-FAR", 1, "B789", "Boeing 787-9", 60.1, 
 _RESERVED_CALLSIGNS = frozenset(("BRL204", "BRL9001"))
 CIRCLE_NM = 2.0             # how far from its middle a fixed plane flies
 
+# The ports and airports' cards (docs/ARCHITECTURE.md, "Ports and airports on the map",
+# "--source fake"): the made-up fleet's Helsinki stands where the made-up place list's
+# Harjuvik Testfield Airport stands, so its flights there are flights to and from that
+# airport, by the made-up airport's codes (IATA, ICAO, name, town, country).
+TWIN_AIRPORTS = {"HEL": ("QHX", "QQHV", "Harjuvik Testfield Airport", "Harjuvik", "Finland")}
+# Planes hidden at their owners' request: the flight line's plane without a type always,
+# and about one made-up plane in twenty (drawn from a generator of its own seeded by the
+# address, so the fleet's own draws stay as they were). Never listed on a card.
+PRIVATE_PLANES = frozenset(("000b1d",))
+PRIVATE_SHARE = 0.05
+
 # Squawk codes use the digits 0 to 7 only.
 _OCTAL = str.maketrans("89", "01")
 
@@ -820,6 +831,7 @@ class PlaneFleet(Fleet):
         a = rng.randrange(len(AIRPORTS))
         origin = AIRPORTS[a]
         registration = _fill(rng, rng.choice(_REGISTRATIONS))
+        route = None
         if role == "light":
             end = move(origin[2:], rng.uniform(0, 360), rng.uniform(60, 250))
             track = Track([origin[2:], end])
@@ -832,6 +844,7 @@ class PlaneFleet(Fleet):
             target = AIRPORTS[rng.choices(ends, weights)[0]]
             track = Track([origin[2:], target[2:]])
             destination = f"{target[0]} {target[1]}"
+            route = (origin, target)
             climb_nm = min(110.0, track.length / 3)
             if role == "business":
                 code, model, span = rng.choice(_BUSINESS)
@@ -849,6 +862,8 @@ class PlaneFleet(Fleet):
             "callsign": callsign, "registration": registration, "type": f"{model} ({code})",
             "operator": operator, "origin": f"{origin[0]} {origin[1]}",
             "destination": destination, "squawk": _fill(rng, "####").translate(_OCTAL),
+            # The route the made-up planes "hold" for the airport cards (FakeSource.route_of).
+            "route": route,
             "wind": rng.uniform(-45, 45),   # along-track wind, knots
             "drift": rng.uniform(-4, 4),    # degrees the nose points off the track
         }
@@ -963,6 +978,16 @@ class PlaneFleet(Fleet):
         return [(label, value) for label, value in rows if value is not None]
 
 
+def _route_end(airport: tuple) -> dict:
+    """One end of a made-up route as Source.route_of gives it."""
+    code, name, lat, lon = airport
+    twin = TWIN_AIRPORTS.get(code)
+    if twin:
+        return {"iata": twin[0], "icao": twin[1], "name": twin[2], "town": twin[3], "country": twin[4],
+                "lat": lat, "lon": lon}
+    return {"iata": code, "icao": None, "name": name, "town": None, "country": None, "lat": lat, "lon": lon}
+
+
 # ------------------------------------------------------------- the source
 
 # How far back the trail of a craft reaches when it is first looked at:
@@ -1007,6 +1032,24 @@ class FakeSource(Source):
             craft.trail_seeded = True
             self.world.seed_trail(object_id, self._fleet.history(craft, *_HISTORY[self._fleet.kind]))
         return self._fleet.fields(craft)
+
+    def destination_of(self, object_id: str) -> str | None:
+        craft = self._fleet.crafts.get(object_id) if self._fleet and self.kind == "ships" else None
+        return craft.facts.get("destination") if craft is not None else None
+
+    def route_of(self, object_id: str) -> dict | None:
+        craft = self._fleet.crafts.get(object_id) if self._fleet and self.kind == "planes" else None
+        route = craft.facts.get("route") if craft is not None else None
+        if not route:
+            return None
+        return {"origin": _route_end(route[0]), "destination": _route_end(route[1])}
+
+    def hidden(self, object_id: str) -> bool:
+        if self.kind != "planes" or not object_id.startswith("p:"):
+            return False
+        address = object_id[2:]
+        return address in PRIVATE_PLANES or (
+            not address.startswith("000b") and random.Random(f"privacy:{address}").random() < PRIVATE_SHARE)
 
     def facts(self, object_id: str) -> dict:
         craft = self._fleet.crafts.get(object_id) if self._fleet else None

@@ -12,6 +12,7 @@ import { closeShipFilter, toggleShipFilter } from "./filters";
 import { toggleLayer } from "./layers";
 import { chooseStyle, STYLE_IDS, toggleDayNight, toggleGlobe } from "./mapbar";
 import { closeHazard } from "./hazardpanel";
+import { closeInfra } from "./infrapanel";
 import { closeMarketChart } from "./marketchart";
 import { newsEscape } from "./newstabs";
 import { closeRace } from "./racepanel";
@@ -31,6 +32,9 @@ const ACTIONS: Record<string, () => void> = {
   r: () => toggleLayer("races"),
   // Natural hazards (docs/ARCHITECTURE.md, "Natural hazards"). Z for haZards: H is the heat map.
   z: () => toggleLayer("hazards"),
+  // Ports and airports (docs/ARCHITECTURE.md, "Ports and airports on the map"). O for pOrts (P is Planes); A for airports.
+  o: () => toggleLayer("ports"),
+  a: () => toggleLayer("airports"),
   // The weather maps, one at a time (docs/ARCHITECTURE.md, "Weather maps"): H for heat, U for umbrella;
   // and the wind over either or alone, B for breeze.
   h: () => toggleWxMap("temperature"),
@@ -77,9 +81,9 @@ const ACTIONS: Record<string, () => void> = {
     if (active && document.getElementById("search")?.contains(active) && closeSearch()) return;
     if (settingsEscape()) return;
     if (closeShipFilter() || closeSettings() || closeMarketChart() || closeCredits() || closeMarketCard()) return;
-    // (The race form and the hazard form close at the camera's step: they never share the panel.)
+    // (The race form, the hazard form and the port and airport form close at the camera's step: they never share the panel.)
     if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera() && !closeRace() && !closeHazard()
-      && !centerAgain() && !putAwayFoundPlace()) {
+      && !closeInfra() && !centerAgain() && !putAwayFoundPlace()) {
       stopFollowing();
     }
   },

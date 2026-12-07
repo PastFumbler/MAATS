@@ -80,6 +80,27 @@ class Source(ABC):
         "type", "operator" (planes), each a plain string. Default: nothing."""
         return {}
 
+    def destination_of(self, object_id: str) -> str | None:
+        """The ship's own Destination text as this feed holds it (as its
+        details row shows it), without fetching anything; None when it has
+        none. For the port card's "ships that name this port" (docs/
+        ARCHITECTURE.md, "Ports and airports on the map"). Default: none."""
+        return None
+
+    def route_of(self, object_id: str) -> dict | None:
+        """The route this feed already holds for a plane, without fetching
+        anything: {"origin": END | None, "destination": END | None}, END =
+        {"iata", "icao", "name", "town", "country", "lat", "lon"} (each may be
+        None); None when no route is held. For the airport card's Arriving and
+        Leaving lists and a plane's destination row. Default: none."""
+        return None
+
+    def hidden(self, object_id: str) -> bool:
+        """True for a plane its feed marks as hidden at its owner's request (a
+        privacy or blocking mark): it is never listed or counted on a card.
+        Default: no such mark."""
+        return False
+
     # A plane source that can look one aircraft up anywhere sets this and
     # overrides lookup(). The search's rules (spacing, keeping, waiting) are
     # in engine/search.py, not here.

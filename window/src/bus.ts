@@ -8,7 +8,7 @@ import type { HazardFilter } from "./hazardfilterlogic";
 import type { NewsArea } from "./newslogic";
 import type { PlaceShow } from "./placelogic";
 import type {
-  AltitudeBand, CameraKind, CameraMode, HazardsBrief, Item, Layers, MapJob, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag,
+  AltitudeBand, CameraKind, CameraMode, HazardsBrief, InfraView, Item, Layers, MapJob, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag,
   PlaneFilter, PlaneKind, Projection, RacesBrief, RaceTrack, Settings, ShipFilter, StandingsBrief, State, StormName,
   UpdateState, Weather,
 } from "./protocol";
@@ -241,6 +241,18 @@ export interface Events {
    * the alert banner, the Hazards switch and the Settings panel listen.
    */
   "hazard-filter:set": HazardFilter;
+  /**
+   * A port or an airport was chosen on the map (docs/ARCHITECTURE.md, "Ports and airports on the map"):
+   * show its card in the details panel, or null to close it. Nothing is tracked.
+   */
+  "infra:select": { id: string; kind: "port" | "airport"; name: string } | null;
+  /** Pointer over a port's or airport's mark (x, y in page pixels), or null. */
+  "infra:hover": { id: string; kind: "port" | "airport"; name: string; code: string | null; x: number; y: number } | null;
+  /**
+   * What the Ports and Airports switches say: how many marks are drawn in view of each, and whether the
+   * place lists are on this PC ("none": not downloaded). Sent when it changes.
+   */
+  "infra:shown": { ports: number; airports: number; lists: InfraView["lists"] | null };
   /** The credits panel was asked to open (scrolled to that group when one is named) or to close. */
   "credits:open": { open: boolean; group?: CreditGroupName };
   /** The photo now on show in the details panel, or null when there is none. */

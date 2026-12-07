@@ -911,8 +911,8 @@ async def test_the_download_runs_the_tool_against_the_stand_in(start, home):
         stand_in.close()
     assert job["state"] == "done", job
     assert job["line"] == "SUCCESS" and job["gaps"] is False and job["restart"] is True
-    assert (job["step"], job["of"]) == (10, 10) and job["ended"] >= job["started"]
-    assert all(of in (0, 10) for _, of in seen)
+    assert (job["step"], job["of"]) == (11, 11) and job["ended"] >= job["started"]
+    assert all(of in (0, 11) for _, of in seen)
     # Only the missing file was fetched, from the stand-in; the lists were built.
     gets = [request for request in stand_in.requests if request[0] == "GET"]
     assert [request[1] for request in gets] == ["ourairports/regions.csv"]
@@ -998,9 +998,10 @@ def test_the_tool_prints_its_progress_only_when_asked(home, capsys, monkeypatch)
     nowhere = ["--base-url", "http://127.0.0.1:9/"]        # were anything asked, it would go nowhere
     assert tool.main(["--progress", *nowhere]) == 0         # everything is here: nobody is asked
     lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("@progress")]
-    assert lines == [f"@progress {step} 10 {words}" for step, words in enumerate([
+    assert lines == [f"@progress {step} 11 {words}" for step, words in enumerate([
         "GeoNames cities1000.zip", "GeoNames countryInfo.txt", "GeoNames admin1CodesASCII.txt",
-        "OurAirports airports.csv", "OurAirports regions.csv", "Natural Earth ne_10m_ports.geojson",
+        "OurAirports airports.csv", "OurAirports regions.csv", "OurAirports runways.csv",
+        "Natural Earth ne_10m_ports.geojson",
         "Natural Earth ne_50m_admin_0_countries.geojson", "Natural Earth ne_10m_geography_marine_polys.geojson",
         "Wikidata port codes", "Building places.sqlite"])]
     assert tool.main(nowhere) == 0

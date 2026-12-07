@@ -46,15 +46,23 @@ CREATE TABLE name (key TEXT, place_id TEXT);
 CREATE TABLE locode (code TEXT, place_id TEXT, PRIMARY KEY (code, place_id));
 CREATE TABLE place_box (place_id TEXT PRIMARY KEY, west REAL, south REAL, east REAL, north REAL);
 CREATE TABLE airport_code (code TEXT, kind TEXT, place_id TEXT);
+CREATE TABLE airport_info (place_id TEXT PRIMARY KEY, type TEXT, town TEXT, elevation_ft INTEGER,
+                           scheduled INTEGER, wikipedia TEXT, home TEXT);
+CREATE TABLE runway (place_id TEXT, name TEXT, length_ft INTEGER, width_ft INTEGER, surface TEXT,
+                     lighted INTEGER, closed INTEGER);
 """
 INDEXES = """
 CREATE INDEX name_key ON name (key);
 CREATE INDEX place_spot ON place (kind, lat, lon);
 CREATE INDEX locode_place ON locode (place_id);
 CREATE INDEX airport_code_code ON airport_code (code);
+CREATE INDEX airport_code_place ON airport_code (place_id);
+CREATE INDEX runway_place ON runway (place_id);
 """
-# The last two tables were added for the place search ("Place search"): a
-# file built before has neither, and is still used (adding a table is no new schema).
+# place_box and airport_code were added for the place search ("Place search"),
+# airport_info and runway for the ports and airports on the map ("Ports and
+# airports on the map"): a file built before has none of them, and is still
+# used (adding a table is no new schema).
 
 # How much a place counts in the place search, the same in SQL and in Python
 # (docs/ARCHITECTURE.md, "Place search", `weight`).
@@ -203,7 +211,12 @@ class PlaceDB:
         # Added for the place search; a file built before has neither ("Place search").
         self.has_boxes = "place_box" in tables
         self.has_airport_codes = "airport_code" in tables
+        # Added for the ports and airports on the map; a file built before has neither.
+        self.has_airport_info = "airport_info" in tables
+        self.has_runways = "runway" in tables
         self.meta = dict(connection.execute("SELECT key, value FROM meta"))
+        # The runways are known when the table is there and runways.csv was read into it.
+        self.runways_known = self.has_runways and "runways.csv" not in str(self.meta.get("source:ourairports", ""))
         self.built = self.meta.get("built") or None
         # Part of the lists did not arrive: a part of Wikidata's code list, or
         # a whole source. A code "not in the place lists" may then only be missing.
@@ -329,6 +342,129 @@ class PlaceDB:
             return [found[kind] for kind in ("iata", "icao") if found.get(kind)]
         own = place_id[2:] if place_id.startswith("a:") else ""
         return [own] if re.fullmatch(r"[A-Z]{4}", own) else []
+
+    def place(self, place_id: str) -> Place | None:
+        row = self._db.execute(f"SELECT {_COLUMNS} FROM place WHERE id = ?", (place_id,)).fetchone()
+        return _place(row) if row else None
+
+    def source_of(self, place_id: str) -> str | None:
+        """Which list a place came from ("geonames", "wikidata", "naturalearth", "ourairports", "fake")."""
+        row = self._db.execute("SELECT src FROM place WHERE id = ?", (place_id,)).fetchone()
+        return row[0] if row else None
+
+    def airport_info(self, place_id: str) -> dict | None:
+        """An airport's facts from OurAirports (docs/ARCHITECTURE.md, "Ports and
+        airports on the map"): type, town, elevation in feet, scheduled flights,
+        its Wikipedia and home addresses as the list gives them. None when the
+        file has no such table or no row for it."""
+        if not self.has_airport_info:
+            return None
+        row = self._db.execute("SELECT type, town, elevation_ft, scheduled, wikipedia, home FROM airport_info "
+                               "WHERE place_id = ?", (place_id,)).fetchone()
+        if row is None:
+            return None
+        return {"type": row[0], "town": row[1], "elevation_ft": row[2], "scheduled": bool(row[3]),
+                "wikipedia": row[4], "home": row[5]}
+
+    def runways(self, place_id: str) -> list[dict] | None:
+        """An airport's runways (longest first), or None when the file has no runway table."""
+        if not self.has_runways:
+            return None
+        rows = self._db.execute("SELECT name, length_ft, width_ft, surface, lighted, closed FROM runway "
+                                "WHERE place_id = ? ORDER BY COALESCE(length_ft, 0) DESC, name", (place_id,))
+        return [{"name": row[0], "length_ft": row[1], "width_ft": row[2], "surface": row[3],
+                 "lighted": bool(row[4]), "closed": bool(row[5])} for row in rows]
+
+    def airports_in(self, bbox, sizes: tuple[int, ...], scheduled_small: bool, limit: int) -> list[tuple]:
+        """The airports in a box (west, south, east, north; west greater than
+        east across the 180 degree line) of these sizes (3 large, 2 medium),
+        and with `scheduled_small` the small ones with scheduled flights, the
+        largest first, as (id, name, lat, lon, size, iata, icao, scheduled).
+        Without the OurAirports facts no small airport is known to have flights."""
+        west, south, east, north = bbox
+        marks = ", ".join("?" * len(sizes)) or "NULL"
+        info = self.has_airport_info
+        scheduled = "i.scheduled" if info else "NULL"     # (a bare 0 in ORDER BY would name a column)
+        join = "LEFT JOIN airport_info i ON i.place_id = p.id" if info else ""
+        small = " OR (p.size = 1 AND i.scheduled = 1)" if info and scheduled_small else ""
+        found = []
+        for low, high in lon_ranges(west, east):
+            found += self._db.execute(
+                f"SELECT p.id, p.name, p.lat, p.lon, p.size, {scheduled} FROM place p {join} "
+                f"WHERE p.kind = 'airport' AND p.lat BETWEEN ? AND ? AND p.lon BETWEEN ? AND ? "
+                f"AND p.name IS NOT NULL AND (p.size IN ({marks}){small}) "
+                f"ORDER BY p.size DESC, {scheduled} DESC, p.id LIMIT ?",
+                (south, north, low, high, *sizes, limit)).fetchall()
+        found.sort(key=lambda row: (-(row[4] or 0), -(row[5] or 0), row[0]))
+        found = found[:limit]
+        codes = self._codes_of([row[0] for row in found])
+        out = []
+        for place_id, name, lat, lon, size, flights in found:
+            own = codes.get(place_id, [])
+            iata = next((code for code in own if len(code) == 3), None)
+            icao = next((code for code in own if len(code) == 4), None)
+            out.append((place_id, name, lat, lon, size, iata, icao, bool(flights)))
+        return out
+
+    def _codes_of(self, place_ids: list[str]) -> dict[str, list[str]]:
+        """airport_codes() for many airports at once, in a few queries (a
+        place file built before 7 December 2026 has no index on the airport's
+        id, so one query per airport scanned the whole table each time)."""
+        if not self.has_airport_codes:
+            return {place_id: self.airport_codes(place_id) for place_id in place_ids}
+        found: dict[str, dict[str, str]] = {}
+        for start in range(0, len(place_ids), 500):
+            chunk = place_ids[start:start + 500]
+            marks = ", ".join("?" * len(chunk))
+            for place_id, kind, code in self._db.execute(
+                    f"SELECT place_id, kind, code FROM airport_code WHERE place_id IN ({marks})", chunk):
+                found.setdefault(place_id, {})[kind] = code
+        return {place_id: [own[kind] for kind in ("iata", "icao") if own.get(kind)]
+                for place_id, own in found.items()}
+
+    def ports_in(self, bbox, least_size: int | None, unranked: bool, limit: int) -> list[tuple]:
+        """The ports in a box whose size (Natural Earth's rank, bigger is larger)
+        is at least `least_size` (None: none of the ranked ones), and with
+        `unranked` those without a rank too (Wikidata's coded ports), the
+        largest first, as (id, name, lat, lon, size, code)."""
+        west, south, east, north = bbox
+        wanted = []
+        if least_size is not None:
+            wanted.append(f"p.size >= {int(least_size)}")
+        if unranked:
+            wanted.append("p.size IS NULL")
+        if not wanted:
+            return []
+        found = []
+        for low, high in lon_ranges(west, east):
+            found += self._db.execute(
+                "SELECT p.id, p.name, p.lat, p.lon, p.size FROM place p WHERE p.kind = 'port' AND p.port = 1 "
+                "AND p.lat BETWEEN ? AND ? AND p.lon BETWEEN ? AND ? AND p.name IS NOT NULL "
+                f"AND ({' OR '.join(wanted)}) ORDER BY COALESCE(p.size, 0) DESC, p.id LIMIT ?",
+                (south, north, low, high, limit)).fetchall()
+        found.sort(key=lambda row: (-(row[4] or 0), row[0]))
+        return [(place_id, name, lat, lon, size, (self.codes_of(place_id) or [None])[0])
+                for place_id, name, lat, lon, size in found[:limit]]
+
+    def places_near(self, lat: float, lon: float, km: float, kinds: tuple[str, ...]) -> list[tuple[float, Place]]:
+        """The places of these kinds within `km` of a point, nearest first, as (distance, place)."""
+        dlat = km / 111.0
+        dlon = km / (111.0 * max(0.05, math.cos(math.radians(min(89.0, abs(lat))))))
+        marks = ", ".join("?" * len(kinds))
+        found = []
+        wrap = lambda value: (value + 180.0) % 360.0 - 180.0  # noqa: E731
+        ranges = [(-180.0, 180.0)] if dlon >= 180 else lon_ranges(wrap(lon - dlon), wrap(lon + dlon))
+        for west, east in ranges:
+            rows = self._db.execute(
+                f"SELECT {_COLUMNS} FROM place WHERE kind IN ({marks}) AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?",
+                (*kinds, lat - dlat, lat + dlat, west, east))
+            for row in rows:
+                place = _place(row)
+                distance = km_between(lat, lon, place.lat, place.lon)
+                if distance <= km:
+                    found.append((distance, place))
+        found.sort(key=lambda pair: (pair[0], pair[1].id))
+        return found
 
     def box_of(self, place_id: str) -> tuple[float, float, float, float] | None:
         if not self.has_boxes:
@@ -537,6 +673,17 @@ def open_fake() -> PlaceDB:
         for kind in ("icao", "iata"):
             if row.get(kind):
                 connection.execute("INSERT INTO airport_code VALUES (?, ?, ?)", (row[kind], kind, row["id"]))
+        # The made-up facts and runways of a made-up airport ("Ports and airports on the map").
+        if row["kind"] == "airport" and isinstance(row.get("info"), dict):
+            info = row["info"]
+            connection.execute("INSERT INTO airport_info VALUES (?, ?, ?, ?, ?, ?, ?)",
+                               (row["id"], info.get("type"), info.get("town"), info.get("elevation_ft"),
+                                int(bool(info.get("scheduled"))), info.get("wikipedia"), info.get("home")))
+        for runway in row.get("runways") or ():
+            connection.execute("INSERT INTO runway VALUES (?, ?, ?, ?, ?, ?, ?)",
+                               (row["id"], runway.get("name"), runway.get("length_ft"), runway.get("width_ft"),
+                                runway.get("surface"), int(bool(runway.get("lighted"))),
+                                int(bool(runway.get("closed")))))
     for cc in sorted({row["cc"] for row in rows if row.get("cc")} | set(boxes)):
         connection.execute("INSERT INTO country VALUES (?, ?, ?, ?, ?)", (cc, *boxes.get(cc, (None,) * 4)))
     create_indexes(connection)

@@ -97,6 +97,11 @@ export interface Layers {
    * radar, shown in place of the rain forecast (Rain's "Forecast · Radar"). An older engine does not send them.
    */
   wind?: boolean; radar?: boolean;
+  /**
+   * Ports and airports on the map (docs/ARCHITECTURE.md, "Ports and airports on the map"): marks and names
+   * from the place lists on this PC. An older engine does not send them: off.
+   */
+  ports?: boolean; airports?: boolean;
 }
 
 export interface SourceStatus {
@@ -233,6 +238,11 @@ export interface Settings {
    * (docs/ARCHITECTURE.md, "Natural hazards"). Default false.
    */
   hazards_on?: boolean;
+  /**
+   * The Ports and Airports layers were on when last switched: the page switches them on again at start
+   * (docs/ARCHITECTURE.md, "Ports and airports on the map"). Default false.
+   */
+  ports_on?: boolean; airports_on?: boolean;
   /** Hazard source ids switched off (the Settings panel's Hazards tab). Default []. */
   hazards_off?: string[];
   /**
@@ -370,7 +380,8 @@ export interface Reading {
   label: string | null;
   code: string | null; name: string | null; place: string | null; region: string | null;
   country: string | null; cc: string | null;
-  kind: "port" | "town" | "country" | null;
+  /** "airport": the end of a plane's planned route ("Ports and airports on the map"). */
+  kind: "port" | "town" | "country" | "airport" | null;
   id: string | null; lat: number | null; lon: number | null;
 }
 
@@ -392,6 +403,11 @@ export interface Destination {
    * nothing is clicked: the row says "between ... and ..."); null for any other text.
    */
   two_way: "course" | "unsure" | null;
+  /**
+   * A plane's destination: the route its feed holds for its flight number (planned, may be out of date),
+   * not a text it sent ("Ports and airports on the map"). Missing for a ship.
+   */
+  planned?: boolean;
 }
 
 export interface ObjectDetail {
@@ -880,6 +896,59 @@ export interface Storage {
  * lists on this PC ("none": no lists, no lights). Untrusted: cleanLights in sunlogic.ts.
  */
 export interface LightsAnswer { lists: "full" | "fake" | "none"; lights: [lon: number, lat: number, people: number][]; }
+
+/**
+ * One mark of GET /api/infra (docs/ARCHITECTURE.md, "Ports and airports on the map"): a port or an
+ * airport of the place lists, with the zoom its mark shows from and the zoom its name shows from.
+ * Untrusted: cleanInfraView in infralogic.ts.
+ */
+export interface InfraMark {
+  id: string; kind: "port" | "airport"; lat: number; lon: number;
+  size: "large" | "medium" | "small" | "very small";
+  /** 3 large ... 0 very small: the larger first, everywhere. */
+  rank: number;
+  /** The IATA code (else the ICAO code) of an airport; a port's UN/LOCODE; null when none is known. */
+  code: string | null; name: string; mark_from: number; name_from: number;
+}
+
+/** Answer of GET /api/infra?bbox=&zoom=. */
+export interface InfraView {
+  ports: boolean; airports: boolean; lists: "full" | "fake" | "none" | "broken"; zoom: number;
+  marks: InfraMark[];
+  /** More marks lie in the box than were sent (at most a few hundred). */
+  more: boolean;
+}
+
+/** A row of a card's list: [object id, its name, where from or to, km away, altitude in feet (planes)]. */
+export type InfraPlaneRow = [id: string, name: string, other: string | null, km: number, alt: number | null];
+export type InfraShipRow = [id: string, name: string, raw: string, km: number, conf: "sure" | "probably"];
+
+/** Arriving or Leaving: planes within 100 km whose held route ends (starts) at this airport. */
+export interface InfraRoutes {
+  on: boolean; km: number;
+  /** Planes within `km` (hidden ones never counted), and how many of them have a held route. */
+  near: number; known: number;
+  count: number; rows: InfraPlaneRow[];
+}
+
+/** Answer of GET /api/infra/<id>: one port's or airport's card. Untrusted: cleanInfraCard in infralogic.ts. */
+export interface InfraCard {
+  id: string; kind: "port" | "airport"; name: string; title: string; codes: string[];
+  where: string | null; size: string; lat: number; lon: number;
+  facts: [label: string, value: string][];
+  runways: { name: string | null; length_m: number | null; width_m: number | null; surface: string | null;
+    lit: boolean; closed: boolean }[] | null;
+  planes: { on: boolean; km: number; count: number; ground: number; low: number } | null;
+  ships: { on: boolean; km: number; count: number; stopped: number; moving: number };
+  heading: { on: boolean; count: number; rows: InfraShipRow[] } | null;
+  arriving: InfraRoutes | null; leaving: InfraRoutes | null;
+  cameras_near: [id: string, name: string | null, km: number, mode: CameraMode][] | null;
+  news_near: [id: string, title: string, km: number | null][] | null;
+  weather: { on: boolean; in_view: boolean; reading: Weather | null };
+  /** The hosts of the pages the engine may open (POST /api/open {"place": "wikipedia:<id>"}); null: none. */
+  links: { wikipedia: string | null; site: string | null };
+  boards: string | null; credits: string[]; lists: "full" | "fake" | "none";
+}
 
 /** A place-list download run by the engine (GET and POST /api/places/download). */
 export interface PlacesJob {

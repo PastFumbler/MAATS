@@ -106,6 +106,20 @@ export const api = {
   openRace: (id: string) => call<void>("POST", "/api/open", { race: id }),
   openHazard: (id: string) => call<void>("POST", "/api/open", { hazard: id }),
   /**
+   * The ports and airports inside a box [west, south, east, north] at a zoom (docs/ARCHITECTURE.md, "Ports and
+   * airports on the map"). Untrusted: check with cleanInfraView. `signal` gives the question up.
+   */
+  getInfra: (bbox: readonly number[], zoom: number, signal?: AbortSignal) => call<unknown>("GET",
+    `/api/infra?bbox=${bbox.map((value) => value.toFixed(4)).join(",")}&zoom=${zoom.toFixed(2)}`, undefined, signal),
+  /** One port's or airport's card. Untrusted: check with cleanInfraCard. */
+  getInfraCard: (id: string, signal?: AbortSignal) =>
+    call<unknown>("GET", `/api/infra/${encodeURIComponent(id)}`, undefined, signal),
+  /**
+   * Asks the engine to open a port's or airport's Wikipedia page or official site in the PC's browser.
+   * Only the place's id and which page are sent: the window never holds the address.
+   */
+  openPlace: (which: "wikipedia" | "site", id: string) => call<void>("POST", "/api/open", { place: `${which}:${id}` }),
+  /**
    * The outline of a race's track, or why there is none (docs/ARCHITECTURE.md,
    * "Races", "Track outlines"). The first time it may take a while (the engine
    * downloads what it needs). Untrusted: check with cleanTrack. `signal` gives the question up.

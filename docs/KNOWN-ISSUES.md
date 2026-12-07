@@ -4711,6 +4711,40 @@ Standings in the race card where a series' timing may be shown (round
 - **Frame times** over the made-up fleet on this PC (1366 x 768): median
   6.9 ms without the table and 6.9 ms with the live table open.
 
+## Ports and airports (7 December 2026)
+
+The Ports and Airports layers and their cards (round 19). Details in
+docs/ARCHITECTURE.md, "Ports and airports on the map".
+
+- **No port outlines.** The place lists hold a point per port, not its
+  area, and the street map has no port areas to draw; a port is a ring.
+- **No departure or arrival boards.** No free source with terms that allow
+  it was found; the card says "Departure and arrival boards are not
+  available from free sources."
+- **Arriving and Leaving know only the routes already looked up.** In live
+  mode a plane's route is read (adsbdb, through adsb.fi's details) only
+  when its details are opened, so a fresh airport card often says "No
+  route is known for the ... planes within 100 km". The route is the
+  flight number's usual one and may be out of date; the plane's
+  destination row says so ("Planned route, may be out of date").
+- **The airport outlines need a street map that goes to zoom 6 and more.**
+  They are drawn from the map pack's own aerodrome land (from zoom 6) and
+  runways (from zoom 8); where the installed map stops sooner, or has no
+  such land, only the marks show.
+- **"Not downloaded yet" is tried only in the engine tests.** The window
+  test runs with the made-up lists, so the switches' "no lists" and the
+  map's note are checked against the engine's answer, not on screen.
+- **A port code's place may sit off the water.** Wikidata's coded ports
+  without a Natural Earth twin are drawn where Wikidata puts the item,
+  sometimes the town's middle; within 3 km of a Natural Earth port they
+  are drawn once, at the Natural Earth point.
+- **A ship "heading here" is read from its own Destination text** by the
+  rules of "Places and ship destinations"; a misspelt or unknown text is
+  not counted.
+- **Frame times** over the made-up fleet on this PC (1366 x 768): median
+  7.0 ms at rest and 7.0 ms panning without the two layers, 7.0 ms and
+  7.1 ms with both on.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

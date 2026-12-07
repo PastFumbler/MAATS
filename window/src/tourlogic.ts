@@ -35,7 +35,8 @@ export const STEPS: readonly TourStep[] = [
   {
     id: "welcome", title: "Welcome to Planeteer - MAATS",
     words: [
-      "A live map of ships and planes, with cameras, weather, news, markets, motor races and natural hazards. "
+      "A live map of ships and planes, with cameras, weather, news, markets, motor races, natural hazards, ports "
+      + "and airports. "
       + "This short tour shows where things are.",
       "Skip it at any time with Esc; it is in Settings, About if you want it again.",
     ],
@@ -44,8 +45,8 @@ export const STEPS: readonly TourStep[] = [
   {
     id: "layers", title: "What to show",
     words: [
-      "Switch ships, planes, cameras, weather, news, markets, races and hazards on or off here, or with the keys "
-      + "S, P, C, W, N, M, R and Z.",
+      "Switch ships, planes, cameras, weather, news, markets, races, hazards, ports and airports on or off here, "
+      + "or with the keys S, P, C, W, N, M, R, Z, O and A.",
       "Nothing is fetched from the internet until you switch a layer on.",
     ],
     targets: ["#toolbar-left"], sides: ["right"], placing: "beside", extra: "none",

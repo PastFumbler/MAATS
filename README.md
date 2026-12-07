@@ -154,6 +154,12 @@ What works today:
   "Natural hazards"). The **Filter** button under the Hazards switch
   chooses which kinds show and how serious they must be (see "Hazard
   filters").
+- **Ports** and **Airports** (off until you press **O** or **A**;
+  remembered once switched on) put the ports and airports of the place
+  lists on the map: rings and names for ports, a small plane sign, the
+  code and the name for airports, with the airports' outlines and runways
+  drawn on the street map. Click one for its card (see "Ports and
+  airports").
 - The bottom strip shows the state of each feed and the credits that must
   stay in sight (the map's, the weather's, Windy's). The **Credits** button
   at its right end opens a panel that lists everybody whose data is on show
@@ -194,7 +200,8 @@ Start it from the Start menu: **Planeteer - MAATS**.
 which one to download: open **Settings** (the gear), **Data**, **Map
 library**, and press **Download** on a street map ("Detailed", 7.56 GB, is
 the one we recommend). For ships' destinations, also press **Download
-place lists** on the same tab (about 38 MB).
+place lists** on the same tab (about 42 MB); the Ports and Airports
+switches need them too.
 
 **Updates.** Once a day the app asks GitHub whether there is a newer
 version. If there is, a quiet line at the top says so ("Version 0.2.1 is
@@ -263,7 +270,7 @@ npm ci
 npm run build
 cd ..
 
-# 3. The place lists, for ships' destinations (about 38 MB to download,
+# 3. The place lists, for ships' destinations, ports and airports (about 42 MB to download,
 #    a 66 to 72 MB file; a few minutes). Optional: without them a port code
 #    still gives its country. Run it again later to fill in what was missing.
 #    (Or later, inside the app: Settings, Data, "Download place lists".)
@@ -300,6 +307,7 @@ public address, nothing about you. **C** shows cameras (zoom in to
 see them) and **W** the weather readout; **H** and **U** the temperature and rain maps, **B** the wind. **1 2 3 4** choose the map style
 (**5** is Terrain, once a terrain map is installed), **G** switches between the globe and the flat map,
 **D** shades the night side (Day and night), **Z** shows natural hazards,
+**O** the ports and **A** the airports,
 **/** (or Ctrl+F) opens the search: a ship by its name, IMO or MMSI number
 or call sign ("IMO 1111117" works as well as the bare number), a plane by
 its callsign, registration or ICAO address. Only what is sending its
@@ -440,7 +448,7 @@ lists** or a map's **Download**. It has eight tabs:
   Cameras is off; each is fetched again, at most once a day, when you next
   switch Cameras on); apart from maps, nothing else can be deleted from here. **Download
   place lists** (or **Update place lists**) runs the same steps as
-  `tools\get_places.py`: about 38 MB, a few minutes, with a progress bar;
+  `tools\get_places.py`: about 42 MB, a few minutes, with a progress bar;
   it carries on if you close the panel, and the new lists are used from the
   next start of Planeteer - MAATS.
 - **About**: the version, where the program is installed (or that it was
@@ -603,7 +611,7 @@ back and follows the ship again.
 | [GeoNames](https://www.geonames.org/) cities1000 | about 172,000 towns and cities with their country and region | CC BY 4.0: the credit "GeoNames" is shown in the Credits panel |
 | [Wikidata](https://www.wikidata.org/) | about 46,000 port codes (UN/LOCODE) with a point | CC0 |
 | [Natural Earth](https://www.naturalearthdata.com/) | about 1,000 ports, country outlines, about 300 seas, straits and gulfs with their outlines | public domain |
-| [OurAirports](https://ourairports.com/data/) | about 49,000 airports with their codes, for the place search (never matched to a ship) | public domain |
+| [OurAirports](https://ourairports.com/data/) | about 49,000 airports with their codes and runways, for the place search and the airports on the map (never matched to a ship) | public domain |
 
 `get_places.py --dry-run` says what it would download, `list` what is
 installed, `--build-only` rebuilds from what is already here, `--refresh`
@@ -1448,7 +1456,7 @@ docs/ARCHITECTURE.md, "Live race standings"):
 
 ## Natural hazards
 
-With **Hazards** on (key **Z**, the last switch on the left), natural
+With **Hazards** on (key **Z**, on the left under Races), natural
 hazards stand on the map, each kind with its own sign on a small diamond:
 yellow for minor, orange for serious, red for severe. Nothing is fetched
 until you switch it on; once on, it is on again the next time the app
@@ -1502,6 +1510,41 @@ the source switches below them still decide what is fetched. The choice is
 saved as `hazard_filter` in `settings.json` and kept between starts (a
 broken one is ignored: no filter). There is no earthquake magnitude choice:
 the sources' magnitude reaches the app only as words on the card.
+
+## Ports and airports
+
+With **Ports** on (key **O**) the ports stand on the map as rings, larger
+for larger ports, with their names; with **Airports** on (key **A**) the
+airports show as a small plane sign with their code, then their name as
+you zoom in, and the street map draws their grounds and runways. The
+largest show from far out, the smaller as you zoom in; a name that would
+overlap another is left out until there is room, and a ship's or plane's
+name gives way to it; point at a mark for its name and code. Ships and
+planes stay on top: a click near a ship still picks the ship. Both come
+from the place
+lists on your PC (**Settings, Data, Place lists**); nothing more is
+downloaded, and until the lists are there the switches say "no lists".
+
+**Click** a port or an airport for its card on the right:
+
+- **An airport**: where it is, its size and whether it has scheduled
+  flights, its elevation and codes, its runways (length, surface, lit or
+  closed), the planes within 20 km now (on the ground and low), and
+  **Arriving** and **Leaving**: the planes within 100 km whose planned
+  route ends or starts there. A plane's route is known only once its
+  details have been opened (the route look-up of adsb.fi), and it is the
+  flight number's usual route, which may be out of date; the card says how
+  many routes are known. There are no departure or arrival boards: no free
+  source offers them.
+- **A port**: where it is, its size, its port codes, the ships within 10 km
+  now (stopped and moving), the planes within 20 km now, and the ships on
+  the map whose own destination names this port.
+- Both: the cameras and news nearby when those layers are on, the weather
+  there when Weather is on, and buttons that open the airport's Wikipedia
+  page or website in your browser (only plain https addresses, opened by
+  the app).
+- A plane's details now show where its planned route goes ("Planned route,
+  may be out of date"); click it to fly there.
 
 ## Tests
 
@@ -1629,7 +1672,8 @@ each user's own key and come under Windy's terms.
   CC BY 4.0), [Wikidata](https://www.wikidata.org/) (port codes, CC0),
   [Natural Earth](https://www.naturalearthdata.com/) (ports and country
   outlines, public domain) and [OurAirports](https://ourairports.com/data/)
-  (airports, public domain), downloaded once by `tools\get_places.py`.
+  (airports and runways, public domain), downloaded once by `tools\get_places.py`;
+  the same lists draw the ports and airports on the map.
 - Market figures: Source: [U.S. Energy Information
   Administration](https://www.eia.gov/petroleum/) (oil, gas and fuel spot
   prices), each figure with its date, as EIA asks. Source: [European Central

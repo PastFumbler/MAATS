@@ -706,7 +706,7 @@ test("g: Data: the map pack, the place lists and their made-up download, the fol
   await until(async () => (await page.$$eval("#maps-list li", (rows) => rows.length)) === 5, "the Map library never came");
   assert.match(await text("#maps-others"), /^world-z5 · zoom 0 to \d+ · \d[\d.]* MB · not from the library$/);
   assert.equal(await text("#settings-places-state"), "Made-up lists (test data)");
-  assert.match(await text("#settings-places-about"), /^About 38 MB, once, from GeoNames/);
+  assert.match(await text("#settings-places-about"), /^About 42 MB, once, from GeoNames/);
   assert.equal(await text("#settings-folder"), "the folder named by MAATS_HOME");
   assert.ok(!(await text("#settings-panel")).includes(home), "the data folder's full path is shown");
   assert.deepEqual(await page.$$eval("#settings-caches li", (rows) => rows.map((li) => li.dataset.part)),

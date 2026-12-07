@@ -125,6 +125,8 @@ export function initDetails(): void {
   let raceShown = false;
   /** A natural hazard's card is on show in the panel (ui/hazardpanel.ts), in place of the ship or plane. */
   let hazardShown = false;
+  /** A port's or airport's card is on show in the panel (ui/infrapanel.ts), in place of the ship or plane. */
+  let infraShown = false;
   let selected: string | null = null;
   let detail: ObjectDetail | null = null;
   /** The photo of the object on show has been asked for: once per opening, not at every refresh. */
@@ -162,9 +164,9 @@ export function initDetails(): void {
    * whether the panel is open; with it on, the news side may keep it open too.
    */
   function arrange(): void {
-    // A camera, a race and a hazard never share the panel: choosing one closes the others.
-    panel.dataset.form = cameraShown ? "camera" : raceShown ? "race" : hazardShown ? "hazard" : "object";
-    setDetailsShown(cameraShown || raceShown || hazardShown || selected !== null);
+    // A camera, a race, a hazard and a port or airport never share the panel: choosing one closes the others.
+    panel.dataset.form = cameraShown ? "camera" : raceShown ? "race" : hazardShown ? "hazard" : infraShown ? "infra" : "object";
+    setDetailsShown(cameraShown || raceShown || hazardShown || infraShown || selected !== null);
   }
 
   /** The cameras the engine found near the object: each a button that shows that camera. */
@@ -330,6 +332,7 @@ export function initDetails(): void {
     if (cameraShown) bus.emit("camera:select", null);
     if (raceShown) bus.emit("race:select", null);
     if (hazardShown) bus.emit("hazard:select", null);
+    if (infraShown) bus.emit("infra:select", null);
     arrange();
     void refresh();
     refreshTimer = window.setInterval(() => void refresh(), REFRESH_MS);
@@ -355,6 +358,14 @@ export function initDetails(): void {
   watch("fleet:select", (selection) => {
     if (selection === null) close();
     else if (selection.id !== selected) open(selection.id);
+    else {
+      // The object already tracked, chosen again (a card's row, the map, the search): the panel
+      // goes back to it from the camera, race, hazard, port or airport on show (its details are still here).
+      if (cameraShown) bus.emit("camera:select", null);
+      if (raceShown) bus.emit("race:select", null);
+      if (hazardShown) bus.emit("hazard:select", null);
+      if (infraShown) bus.emit("infra:select", null);
+    }
   });
   watch("camera:select", (selection) => {
     cameraShown = selection !== null;
@@ -366,6 +377,10 @@ export function initDetails(): void {
   });
   watch("hazard:select", (selection) => {
     hazardShown = selection !== null;
+    arrange();
+  });
+  watch("infra:select", (selection) => {
+    infraShown = selection !== null;
     arrange();
   });
   nearList.addEventListener("click", (event) => {

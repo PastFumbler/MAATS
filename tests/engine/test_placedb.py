@@ -161,8 +161,9 @@ def test_the_fake_source_never_opens_the_real_file(home):
         assert {p.name for p in db.by_code("NLQTH")} == {"Port of Testhaven", "Testhaven"}
         rows = db._db.execute("SELECT COUNT(*) FROM place").fetchone()[0]
         # 26, the place search's 3 airports and 2 seas (its countries are boxes only), and the 6 places of
-        # "News for an area" (7 December 2026: 4 towns, a port and a sea near the 180 degree line and inland).
-        assert rows == 37
+        # "News for an area" (7 December 2026: 4 towns, a port and a sea near the 180 degree line and inland),
+        # and the 2 airports and 5 ports added for "Ports and airports on the map" (7 December 2026).
+        assert rows == 44
         assert db.has_boxes and db.has_airport_codes and set(db.country_boxes()) == {"FI", "NL", "GR", "FJ", "TO", "CZ"}
         assert {p.cc for p in db.by_name("BRINDLEMOUTH")} == {"GB", "US"}
         assert {p.id for p in db.by_name("HARJUVIK")} == {"g:9000002", "q:9000103"}   # "Harbour" off

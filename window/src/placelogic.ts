@@ -22,7 +22,8 @@ export interface PlaceShow {
   lat: number; lon: number; label: string; sure: boolean;
   zoom?: number;
   bbox?: [west: number, south: number, east: number, north: number];
-  from?: { id: string; km: number | null; hours: number | null; speed_kn: number };
+  /** `plane`: the line is from a plane to its planned airport ("Ports and airports on the map"). */
+  from?: { id: string; km: number | null; hours: number | null; speed_kn: number; plane?: boolean };
 }
 
 /** The zoom a place is shown at alone, unless the sender says otherwise. */
@@ -58,7 +59,7 @@ export function isPlaceShow(show: unknown): show is PlaceShow {
 export const LABEL_AT_MOST = 120;
 
 const CONFS = ["sure", "probably"] as const;
-const KINDS = ["port", "town", "country"] as const;
+const KINDS = ["port", "town", "country", "airport"] as const;
 const LISTS = ["full", "fake", "none"] as const;
 const TWO_WAYS = ["course", "unsure"] as const;
 
@@ -110,6 +111,7 @@ export function cleanDestination(raw: unknown): Destination | null {
     lists: (LISTS as readonly unknown[]).includes(d.lists) ? d.lists as Destination["lists"] : "none",
     partial: d.partial === true,
     two_way: (TWO_WAYS as readonly unknown[]).includes(d.two_way) ? d.two_way as Destination["two_way"] : null,
+    ...(d.planned === true ? { planned: true } : {}),
   };
 }
 
@@ -139,6 +141,10 @@ export const NOTE_MAYBE_A_CODE = "probably a port code";
 export const NOTE_HEADING = "a two-way route: the end the ship is heading for";
 /** A two-way text whose direction cannot be told. */
 export const NOTE_BETWEEN = "a two-way route: which way the ship is going is not clear";
+/** A plane's destination: the route held for its flight number ("Ports and airports on the map"). */
+export const NOTE_PLANNED = "planned route, may be out of date";
+/** A plane's destination that is not in the place lists, and the route gave no point. */
+export const NOTE_NO_POINT = "this airport's place is not known";
 
 /** What the Destination row of the details panel says. */
 export interface DestinationRow {
@@ -159,6 +165,18 @@ export interface DestinationRow {
 
 export function destinationRow(destination: Destination): DestinationRow {
   const { to, from } = destination;
+  if (destination.planned) {
+    // A plane's planned route: no text was sent, so there is no "as sent" line.
+    const go = isClickable(to);
+    return {
+      form: to.conf === null ? "unread" : go ? "go" : "read", probably: false,
+      words: to.label ?? to.text,
+      note: go ? NOTE_PLANNED : `${NOTE_PLANNED}; ${NOTE_NO_POINT}`, sent: null,
+      // (Where it came from is the plane's own Origin row, just above.)
+      from: null,
+      aria: go ? `Show ${placeWords(to)} on the map (the planned route, may be out of date)` : "",
+    };
+  }
   const fromLine = from === null ? null
     : from.conf === null ? { probably: false, words: from.text }
       : { probably: from.conf === "probably", words: from.label ?? from.text };
@@ -189,7 +207,7 @@ export function destinationRow(destination: Destination): DestinationRow {
   };
 }
 
-/** What a click on a ship's destination sends: null when it cannot be clicked. */
+/** What a click on a ship's (or a plane's planned) destination sends: null when it cannot be clicked. */
 export function placeShowFor(destination: Destination, shipId: string, speedKn: number): PlaceShow | null {
   const to = destination.to;
   if (!isClickable(to) || destination.two_way === "unsure") return null;
@@ -200,6 +218,7 @@ export function placeShowFor(destination: Destination, shipId: string, speedKn: 
       // A time to go only for a ship that moves.
       hours: speedKn >= 1 ? destination.hours : null,
       speed_kn: finite(speedKn) ? speedKn : 0,
+      ...(destination.planned ? { plane: true } : {}),
     },
   };
 }
@@ -231,6 +250,8 @@ export function timeWords(hours: number): string {
 
 /** The words that say the dashed line is no route. */
 export const NOT_A_ROUTE = "not the sea route";
+/** The same for a plane's line to its planned airport. */
+export const NOT_THE_FLIGHT_PATH = "not the flight path";
 
 /**
  * The words on the dashed line, one line each: how far in a straight line;
@@ -238,8 +259,8 @@ export const NOT_A_ROUTE = "not the sea route";
  * ship), roughly how long. (Lines, not a "·" between them: a middle dot is
  * lost at the size the map writes in.)
  */
-export function lineWords(km: number, hours: number | null, speedKn: number): string[] {
-  const lines = [`${kmWords(km)} in a straight line`, NOT_A_ROUTE];
+export function lineWords(km: number, hours: number | null, speedKn: number, plane = false): string[] {
+  const lines = [`${kmWords(km)} in a straight line`, plane ? NOT_THE_FLIGHT_PATH : NOT_A_ROUTE];
   if (hours !== null && speedKn >= 1) lines.push(`about ${timeWords(hours)} at ${speedKn.toFixed(1)} kn (rough, straight line)`);
   return lines;
 }

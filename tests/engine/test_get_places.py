@@ -83,8 +83,21 @@ def made_up_files() -> dict[str, bytes]:
         "ourairports/airports.csv": (
             'id,ident,type,name,latitude_deg,longitude_deg,elevation_ft,continent,iso_country,iso_region,'
             'municipality,scheduled_service,gps_code,iata_code,local_code,home_link,wikipedia_link,keywords\n'
-            '1,QQTA,medium_airport,Testhaven Airfield,51.90,4.40,0,EU,NL,NL-ZH,Testhaven,no,,qta,,,,\n'
-            '2,QQTB,closed,Old Field,51.0,4.0,0,EU,NL,NL-ZH,,no,,,,,,\n').encode(),
+            '1,QQTA,medium_airport,Testhaven Airfield,51.90,4.40,-12,EU,NL,NL-ZH,Testhaven,yes,,qta,,'
+            'https://www.testhaven-airfield.example/,https://en.wikipedia.org/wiki/Testhaven_Airfield,\n'
+            '2,QQTB,closed,Old Field,51.0,4.0,0,EU,NL,NL-ZH,,no,,,,,,\n'
+            '3,QQTC,small_airport,Test Strip,51.5,4.5,high,EU,NL,NL-ZH,,no,,,,http://test-strip.example/,'
+            'https://user@en.wikipedia.org/wiki/Test_Strip,\n').encode(),
+        # Runways (7 December 2026): one whole, one with a length that is no number, one of an
+        # airport not kept, one with no airport, one of no name and no length, one cut short.
+        "ourairports/runways.csv": (
+            'id,airport_ref,airport_ident,length_ft,width_ft,surface,lighted,closed,le_ident,he_ident\n'
+            '1,1,QQTA,6562,148,ASP,1,0,06,24\n'
+            '2,1,QQTA,long,,Grass,0,1,18,36\n'
+            '3,2,QQTB,3000,60,ASP,0,0,09,27\n'
+            '4,9,,1000,30,ASP,0,0,01,19\n'
+            '5,3,QQTC,,,,0,0,,\n'
+            '6,3,QQTC,2100\n').encode(),
         "ourairports/regions.csv": ('id,code,local_code,name,continent,iso_country,wikipedia_link,keywords\n'
                                     '1,NL-ZH,ZH,Test South Holland,EU,NL,,\n').encode(),
         "naturalearth/ne_10m_ports.geojson": json.dumps(ports).encode(),
@@ -230,7 +243,7 @@ def test_a_whole_run_downloads_politely_and_builds(tool, stand_in, home, capsys)
     assert not list(folder.rglob("*.part"))
     # Every file once; Wikidata: the port test and six parts; nothing else.
     gets = [r for r in stand_in.requests if r[0] == "GET"]
-    assert len(gets) == 15 and len({r[1] for r in gets}) == 9
+    assert len(gets) == 16 and len({r[1] for r in gets}) == 10
     assert [r[3] for r in gets if r[1] == "wikidata/sparql"] ==         ["", "ABC", "DE", "FG", "HIJKL", "MNOPQRS", "TUVWXYZ"]
     for _, where, agent, _ in gets:
         assert agent == (user_agent(with_address=True) if where == "wikidata/sparql" else user_agent())
@@ -250,9 +263,18 @@ def test_a_whole_run_downloads_politely_and_builds(tool, stand_in, home, capsys)
     assert places["n:9300004"][2] == "DE"         # its own town's country, not the nearer town's (DK)
     assert places["n:9300003"][:2] == ("sea", "Test Sea")
     assert places["a:QQTA"][:2] == ("airport", "Testhaven Airfield") and "a:QQTB" not in places
+    # Its facts and runways, for the airport card ("Ports and airports on the map"): an address
+    # only when it is plain https; a cell that is no number is left empty; a row cut short, alone.
+    assert sorted(db.execute("SELECT * FROM airport_info")) == [
+        ("a:QQTA", "medium_airport", "Testhaven", -12, 1, "https://en.wikipedia.org/wiki/Testhaven_Airfield",
+         "https://www.testhaven-airfield.example/"),
+        ("a:QQTC", "small_airport", None, None, 0, None, None)]
+    assert sorted(db.execute("SELECT * FROM runway"), key=repr) == sorted([
+        ("a:QQTA", "06/24", 6562, 148, "ASP", 1, 0), ("a:QQTA", "18/36", None, None, "Grass", 0, 1),
+        ("a:QQTC", None, 2100, None, None, 0, 0)], key=repr)
     # For the place search: an airport's codes (its four-letter ident as ICAO), a sea's box.
     assert sorted(db.execute("SELECT code, kind, place_id FROM airport_code")) == [
-        ("QQTA", "icao", "a:QQTA"), ("QTA", "iata", "a:QQTA")]
+        ("QQTA", "icao", "a:QQTA"), ("QQTC", "icao", "a:QQTC"), ("QTA", "iata", "a:QQTA")]
     assert list(db.execute("SELECT * FROM place_box")) == [("n:9300003", 1.0, 53.0, 5.0, 57.0)]
     keys = {row[0] for row in db.execute("SELECT key FROM name WHERE place_id = 'g:9100001'")}
     assert keys == {"TESTHAVEN", "TESTHAVN"}                     # other scripts are left out
@@ -398,7 +420,7 @@ def test_build_only_asks_nobody(tool, stand_in, home):
 
 def test_dry_run_asks_sizes_only_and_writes_nothing(tool, stand_in, home, capsys):
     assert tool.main(["--dry-run", "--base-url", stand_in.base]) == 0
-    assert [r[0] for r in stand_in.requests] == ["HEAD"] * 8          # Wikidata is not asked
+    assert [r[0] for r in stand_in.requests] == ["HEAD"] * 9          # Wikidata is not asked
     out = capsys.readouterr().out
     assert "would be fetched" in out and "SUCCESS: dry run only" in out
     assert not places_folder(home).exists() or not any(places_folder(home).rglob("*"))
@@ -513,3 +535,41 @@ def test_two_runs_at_once_the_second_stops(tool, stand_in, home, capsys):
     # Once the first has finished, a run goes ahead, and leaves no lock behind.
     assert tool.main(["--build-only"]) == 0
     assert not (folder / tool.LOCK_FILE).exists()
+
+
+@pytest.mark.parametrize("damage", [
+    b"7,1,QQTA,3000,60,AS\xffP,0,0,09,27\n",                           # a byte that is no UTF-8
+    b'7,1,QQTA,3000,60,"' + b"A" * (csv.field_size_limit() + 10) + b'",0,0,09,27\n'])   # a CSV error
+def test_a_runway_file_that_cannot_be_read_is_left_out_alone(tool, stand_in, home, capsys, damage):
+    """A damaged runways.csv (added 7 December 2026) costs the runways only:
+    the airports and their credit stay, and only that file is fetched again."""
+    stand_in.files["ourairports/runways.csv"] += damage
+    assert tool.main(["--base-url", stand_in.base]) == 0
+    out = capsys.readouterr().out
+    assert "runways.csv left out, it could not be read" in out
+    assert out.rstrip().endswith("SUCCESS, with gaps: run the tool again later for what is missing")
+    folder = places_folder(home)
+    meta = meta_of(folder / "places.sqlite")
+    assert meta["source:ourairports"].startswith("ok ") and "(without runways.csv)" in meta["source:ourairports"]
+    db = sqlite3.connect(folder / "places.sqlite")
+    try:
+        assert db.execute("SELECT COUNT(*) FROM runway").fetchone() == (0,)
+        assert db.execute("SELECT COUNT(*) FROM place WHERE kind = 'airport'").fetchone() == (2,)
+        assert db.execute("SELECT COUNT(*) FROM airport_info").fetchone() == (2,)
+    finally:
+        db.close()
+    raw = folder / "raw" / "ourairports"
+    assert {path.name for path in raw.iterdir() if path.stat().st_mtime == 0} == {"runways.csv"}
+    opened = open_real(folder)
+    try:
+        assert "ourairports" in [c["id"] for c in opened.credits()] and opened.runways_known is False
+    finally:
+        opened.close()
+    # The next run fetches that one file again, and nothing else.
+    stand_in.files["ourairports/runways.csv"] = stand_in.files["ourairports/runways.csv"].replace(damage, b"")
+    stand_in.requests.clear()
+    assert tool.main(["--base-url", stand_in.base]) == 0
+    assert {r[1] for r in stand_in.requests} == {"ourairports/runways.csv"}
+    assert capsys.readouterr().out.rstrip().endswith("SUCCESS")
+    assert meta_of(folder / "places.sqlite")["source:ourairports"].startswith("ok ") and \
+        "without" not in meta_of(folder / "places.sqlite")["source:ourairports"]

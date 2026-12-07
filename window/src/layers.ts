@@ -251,26 +251,36 @@ const LABEL_LOOK = {
   outlineWidth: 3,
 } as const;
 
+/** Where a name lies on the map's canvas, in pixels. */
+export interface NameBox { left: number; right: number; top: number; bottom: number }
+
+/** Where a ship's or plane's name is written, its object at `at` (as uncrowded reckons it). */
+export function labelBox(at: { x: number; y: number }, text: string, scale: number): NameBox {
+  const left = at.x + LABEL_OFFSET * scale;
+  const half = LABEL_HEIGHT_PIXELS * scale / 2;
+  return { left, right: left + text.length * LABEL_LETTER_PIXELS * scale, top: at.y - half, bottom: at.y + half };
+}
+
 /**
  * Leaves out the labels that would be written over another one: in a busy
  * port a pile of names is no name at all. The largest objects are named
  * first. `project` gives the pixel position of a [lon, lat]. At most `limit`
- * labels are kept. `scale` as in labelLayer.
+ * labels are kept. `scale` as in labelLayer. `blocked`: names already
+ * written under them (a port's or an airport's, "Ports and airports on the
+ * map"), which a ship's or plane's name gives way to.
  */
 export function uncrowded(rows: LabelRow[], limit: number, scale: number,
-  project: (lon: number, lat: number) => { x: number; y: number }): LabelRow[] {
+  project: (lon: number, lat: number) => { x: number; y: number }, blocked: readonly NameBox[] = []): LabelRow[] {
   const bySize = [...rows].sort((a, b) => b.store.cols.metres[b.slot]! - a.store.cols.metres[a.slot]!);
-  const taken: { left: number; right: number; y: number }[] = [];
+  const taken: NameBox[] = [...blocked];
   const kept: LabelRow[] = [];
   for (const row of bySize) {
     if (kept.length === limit) break;
     const pos = row.store.cols.pos;
-    const at = project(pos[2 * row.slot]!, pos[2 * row.slot + 1]!);
-    const left = at.x + LABEL_OFFSET * scale;
-    const right = left + row.text.length * LABEL_LETTER_PIXELS * scale;
-    if (taken.some((other) => Math.abs(other.y - at.y) < LABEL_HEIGHT_PIXELS * scale
-      && left < other.right && right > other.left)) continue;
-    taken.push({ left, right, y: at.y });
+    const box = labelBox(project(pos[2 * row.slot]!, pos[2 * row.slot + 1]!), row.text, scale);
+    if (taken.some((other) => box.top < other.bottom && box.bottom > other.top
+      && box.left < other.right && box.right > other.left)) continue;
+    taken.push(box);
     kept.push(row);
   }
   return kept;

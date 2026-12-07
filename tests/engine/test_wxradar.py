@@ -422,7 +422,7 @@ async def engine_with(aiohttp_client, dist, rainviewer):
 async def test_radar_is_the_eleventh_layer_and_its_route_serves_pictures(engine_with, rainviewer):
     client = await engine_with()
     state = await (await client.get("/api/state")).json()
-    assert list(state["layers"])[-1] == "radar" and state["layers"] == layers()
+    assert list(state["layers"])[-3] == "radar" and state["layers"] == layers()
     entry = [source for source in state["sources"] if source["id"] == "rainviewer"][0]
     assert entry["kind"] == "weather" and entry["state"] == "off" and entry["link"] == "https://www.rainviewer.com/"
     newest = FRAMES[-1]

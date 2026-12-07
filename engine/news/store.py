@@ -331,6 +331,30 @@ class NewsStore:
         return {"on": self.running, "bbox": list(bbox), "keywords": [keyword.wire() for keyword in keywords],
                 "lists": lists, "online": False, "total": len(found), "items": items, "pins": pins}
 
+    def near(self, lat: float, lon: float, km: float, names=(), most: int = 5) -> list[list]:
+        """The items held whose own position lies within `km` of a point, or
+        whose title names one of `names` (normalised, whole words), newest
+        first, as [id, title, km or None]: the port and airport card's "news
+        near" ("Ports and airports on the map"). Nothing is asked."""
+        if not self.running:
+            return []
+        from ..placedb import km_between, normalise
+        found = []
+        for item in self._sorted():
+            distance = None
+            if item.lat is not None and item.lon is not None:
+                distance = km_between(lat, lon, item.lat, item.lon)
+                if distance > km:
+                    distance = None
+            if distance is None:
+                title = f" {normalise(item.title or '')} "
+                if not any(name and f" {name} " in title for name in names):
+                    continue
+            found.append([item.id, item.title, None if distance is None else round(distance, 1)])
+            if len(found) >= most:
+                break
+        return found
+
     def get(self, item_id: str) -> dict | None:
         item = self._held(item_id)
         return item.full(self._read(item)) if item is not None else None

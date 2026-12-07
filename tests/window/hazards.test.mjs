@@ -223,7 +223,7 @@ after(async () => {
 
 test("a: Hazards is an eighth switch under Races, key Z, off at the start; nothing is asked; the toolbar fits at 1000 x 560", async () => {
   const order = await page.$$eval("#toolbar-left .tool", (all) => all.map((one) => one.dataset.layer));
-  assert.deepEqual(order, ["ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards"]);
+  assert.deepEqual(order, ["ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards", "ports", "airports"]);
   assert.equal(await attr(BUTTON, "aria-pressed"), "false");
   assert.equal(await text(`${BUTTON} .tool-value`), "off");
   assert.equal(await text(`${BUTTON} .tool-label`), "Hazards");

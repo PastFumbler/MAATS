@@ -64,7 +64,8 @@ test("a reading's point must be a real one, or it has none", () => {
 });
 
 test("strings or null; a kind of the three or null; a label not longer than it should be", () => {
-  const clean = cleanReading({ ...reading(), name: 7, country: { a: 1 }, kind: "airport", region: "" })!;
+  // ("airport" became a kind on 7 December 2026: a plane's planned destination, "Ports and airports on the map".)
+  const clean = cleanReading({ ...reading(), name: 7, country: { a: 1 }, kind: "harbour", region: "" })!;
   assert.deepEqual([clean.name, clean.country, clean.kind, clean.region], [null, null, null, null]);
   const long = cleanReading(reading({ label: "A".repeat(500) }))!;
   assert.equal(long.label!.length, LABEL_AT_MOST);

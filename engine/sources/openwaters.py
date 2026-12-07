@@ -1034,6 +1034,12 @@ class OpenWaters(Source):
         await self._fetch_more(ship)
         return self._fields(ship)
 
+    def destination_of(self, object_id: str) -> str | None:
+        """The Destination the ship sent, as held; nothing fetched."""
+        mmsi = int(object_id[2:]) if object_id[:2] == "s:" and object_id[2:].isdigit() else None
+        ship = self._ships.get(mmsi)
+        return ship.destination if ship is not None and ship.destination else None
+
     def facts(self, object_id: str) -> dict:
         """For the search: what the feed has sent about the ship, nothing fetched."""
         mmsi = int(object_id[2:]) if object_id[:2] == "s:" and object_id[2:].isdigit() else None

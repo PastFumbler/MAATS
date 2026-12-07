@@ -433,7 +433,7 @@ export class Places implements Underlay {
 
   private lineText(on: OnShow): string | null {
     if (!on.show.from || on.km === null) return null;
-    return lineWords(on.km, on.hours, on.show.from.speed_kn).join("\n");
+    return lineWords(on.km, on.hours, on.show.from.speed_kn, on.show.from.plane === true).join("\n");
   }
 
   /** The dashes from the ship to the place, worked out again only when the ship moved or the zoom changed. */

@@ -1,5 +1,5 @@
 // The card that appears beside the pointer while it is over a ship, a plane, a camera, a news circle,
-// a race marker or a natural hazard's symbol.
+// a race marker, a natural hazard's symbol, or a port or an airport.
 
 import { bus, type Events } from "../bus";
 import { KIND_WORDS, MODE_WORDS, sourceOfCamera } from "../camlogic";
@@ -72,7 +72,7 @@ export function initHoverCard(): void {
   /** Nothing else has the pointer: the card goes. */
   function hideUnlessHeld(): void {
     if (!bus.latest("fleet:hover") && !bus.latest("camera:hover") && !bus.latest("news:hover")
-      && !bus.latest("race:hover") && !bus.latest("hazard:hover")) card.hidden = true;
+      && !bus.latest("race:hover") && !bus.latest("hazard:hover") && !bus.latest("infra:hover")) card.hidden = true;
   }
 
   function fill(item: Item): void {
@@ -190,6 +190,21 @@ export function initHoverCard(): void {
     kind.textContent = words.kind;
     fillPairs(table, words.rows);
     foot.textContent = "Click for the card";
+    card.hidden = false;
+    place(hover.x, hover.y);
+  });
+  // A port or an airport: its name and code, even where its name is not drawn (no room, or not yet at
+  // this zoom) or lies under a ship ("Ports and airports on the map"). No request is made.
+  bus.on("infra:hover", (hover) => {
+    if (!hover) {
+      hideUnlessHeld();
+      return;
+    }
+    setIcon(hover.kind);
+    name.textContent = hover.name;
+    kind.textContent = hover.kind === "port" ? "Port" : "Airport";
+    fillPairs(table, hover.code ? [["Code", hover.code]] : [], { plainText: true });
+    foot.textContent = "Click for details";
     card.hidden = false;
     place(hover.x, hover.y);
   });

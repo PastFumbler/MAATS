@@ -249,23 +249,27 @@ test("a: the Filter button under Hazards opens the filters, every kind with its 
   await until(() => page.evaluate(() => document.activeElement?.matches('#hazard-filter-kinds input[data-kind="earthquake"]')),
     "the keyboard did not go to the first box");
   await closeSettings();
-  // The left toolbar still fits, one more row under Hazards, with the markets ribbon off and on. Its own
-  // height (a container query) chooses its steps: its switches side by side where the inside of the toolbar
-  // is 52rem high or less, every row a little lower at 32.5rem or less. The heights here are on either
-  // side of where that changes (measured: the lettering grows with the window's width, and the ribbon
-  // takes 2.1rem); "side by side" at 1366 x 768 with the ribbon on, which overflowed when the window's
-  // height chose (750 pixels), and one above the other there without the ribbon, as before.
+  // The left toolbar still fits, one more row under Hazards (and Ports and Airports under that: ten switches),
+  // with the markets ribbon off and on. Its own height (a container query) chooses its steps: its switches side
+  // by side where the inside of the toolbar is 62.75rem high or less, every row a little lower at 38.6rem or
+  // less, smaller signs and lettering at 32.6rem or less. The heights here are on either side of where that
+  // changes (measured: the lettering grows with the window's width up to 2960 wide, and the ribbon takes
+  // 2.1rem); "side by side" at 1366 x 768 with the ribbon on, which overflowed when the window's height chose
+  // (750 pixels), and the lowest toolbar there is, 3840 x 560 with the ribbon on, which scrolled before.
   const SIZES = [
     // [width, height, ribbon on, how the switches stand (null: either, at a switch-over)]
-    [1000, 560, false, "side by side"], [1280, 720, false, "side by side"], [1000, 745, false, "side by side"],
-    [1000, 750, false, null], [1000, 752, false, "one above the other"], [1366, 768, false, "one above the other"],
-    [1600, 784, false, null], [1600, 786, false, "one above the other"], [1920, 830, false, null],
-    [1920, 832, false, "one above the other"], [1920, 1080, false, "one above the other"],
-    [1000, 560, true, "side by side"], [1366, 768, true, "side by side"], [1366, 778, true, null],
-    [1366, 780, true, "one above the other"], [1600, 813, true, null], [1600, 815, true, "one above the other"],
-    [1920, 861, true, null], [1920, 863, true, "one above the other"], [1920, 560, true, "lower"],
-    [1920, 580, true, null], [1920, 582, true, "side by side"], [2560, 560, true, "lower"],
-    [1920, 1080, true, "one above the other"],
+    [1000, 560, false, "lower"], [1366, 576, false, null], [1366, 578, false, "side by side"],
+    [1280, 720, false, "side by side"], [1366, 768, false, "side by side"], [1366, 890, false, null],
+    [1366, 892, false, "one above the other"], [1366, 900, false, "one above the other"], [1920, 560, false, "lower"],
+    [1920, 637, false, null], [1920, 639, false, "side by side"], [1920, 985, false, null],
+    [1920, 987, false, "one above the other"], [1920, 1080, false, "one above the other"], [3840, 560, false, "smallest"],
+    [3840, 651, false, null], [3840, 653, false, "lower"],
+    [1000, 560, true, "lower"], [1366, 603, true, null], [1366, 605, true, "side by side"],
+    [1366, 768, true, "side by side"], [1366, 918, true, null], [1366, 920, true, "one above the other"],
+    [1920, 560, true, "smallest"], [1920, 581, true, null], [1920, 583, true, "lower"], [1920, 668, true, null],
+    [1920, 670, true, "side by side"], [1920, 1015, true, null], [1920, 1017, true, "one above the other"],
+    [1920, 1080, true, "one above the other"], [2560, 560, true, "smallest"], [2560, 646, true, null],
+    [2560, 648, true, "lower"], [3840, 560, true, "smallest"], [3840, 1300, true, "one above the other"],
   ];
   try {
     for (const [width, height, ribbon, expected] of SIZES) {
@@ -282,13 +286,14 @@ test("a: the Filter button under Hazards opens the filters, every kind with its 
         const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
         const tool = getComputedStyle(bar.querySelector(".tool"));
         const button = document.getElementById("hazard-filter-open").getBoundingClientRect();
-        // Every switch, Filter row and "3 more later" wholly inside the toolbar.
+        // Every switch, Filter row and "1 more later" wholly inside the toolbar.
         const rows = [...bar.children].map((row) => row.getBoundingClientRect()).filter((at) => at.height > 0);
         return {
           fits: bar.scrollHeight <= bar.clientHeight,
           rows: rows.every((at) => at.top >= edge.top - 0.5 && at.bottom <= edge.bottom + 0.5),
           button: button.height > 0,
-          stand: parseFloat(tool.paddingTop) < 0.2 * rem - 0.5 ? "lower"
+          stand: parseFloat(getComputedStyle(bar.querySelector(".tool .icon")).width) < 1.25 * rem - 0.5 ? "smallest"
+            : parseFloat(tool.paddingTop) < 0.2 * rem - 0.5 ? "lower"
             : tool.gridTemplateColumns.split(" ").length > 1 ? "side by side" : "one above the other",
         };
       });

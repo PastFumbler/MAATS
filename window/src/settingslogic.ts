@@ -429,7 +429,7 @@ export function placesWords(places: Places | undefined, part: StoragePart | unde
 }
 
 export const PLACES_WAITING_WORDS = "A newer download is waiting: it is used from the next start.";
-export const PLACES_ABOUT_WORDS = "About 38 MB, once, from GeoNames, Wikidata, OurAirports and Natural Earth. "
+export const PLACES_ABOUT_WORDS = "About 42 MB, once, from GeoNames, Wikidata, OurAirports and Natural Earth. "
   + "Takes a few minutes. Used from the next start of Planeteer - MAATS.";
 
 /** The line under the download button for a job: its progress, how it ended, or why it failed. */

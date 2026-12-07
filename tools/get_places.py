@@ -20,7 +20,7 @@ The lists and their terms (checked 2 December 2026):
   GeoNames cities1000 and its country and region names   CC BY 4.0: the credit "GeoNames" is shown
   Wikidata's port codes (UN/LOCODE, property P1937)        CC0
   Natural Earth ports, country outlines and seas            public domain
-  OurAirports airports and regions                          public domain
+  OurAirports airports, runways and regions                 public domain
 The UN's own code file is never fetched. The World Port Index is not asked:
 its site did not answer on 2 December 2026.
 """
@@ -67,6 +67,8 @@ FILES = (
     ("geonames", "admin1CodesASCII.txt", GEONAMES),
     ("ourairports", "airports.csv", OURAIRPORTS),
     ("ourairports", "regions.csv", OURAIRPORTS),
+    # The airports' runways, for the airport card ("Ports and airports on the map", 7 December 2026).
+    ("ourairports", "runways.csv", OURAIRPORTS),
     ("naturalearth", "ne_10m_ports.geojson", NATURALEARTH),
     ("naturalearth", "ne_50m_admin_0_countries.geojson", NATURALEARTH),
     ("naturalearth", "ne_10m_geography_marine_polys.geojson", NATURALEARTH),
@@ -368,6 +370,7 @@ class Builder:
         self.db = connection
         self.towns = {}              # (lat cell, lon cell) -> [(lat, lon, cc)], for the ports' countries
         self.counts = {}
+        self.unread = set()          # extra files left out because they could not be read (runways.csv)
 
     def _names(self, place_id, names, port=False):
         keys = []
@@ -529,6 +532,7 @@ class Builder:
                         self.db.execute("INSERT OR IGNORE INTO region VALUES (?, ?, ?)",
                                         (row["code"], row.get("iso_country") or None, row["name"]))
         sizes = {"large_airport": 3, "medium_airport": 2, "small_airport": 1, "seaplane_base": 1}
+        kept = set()
         with open(raw / "airports.csv", encoding="utf-8", newline="") as handle:
             for row in csv.DictReader(handle):
                 size = sizes.get(row.get("type"))
@@ -542,8 +546,90 @@ class Builder:
                 if added:
                     self.db.executemany("INSERT INTO airport_code VALUES (?, ?, ?)",
                                         [(code, kind, place_id) for kind, code in _airport_codes(row)])
+                    # Its facts for the airport card ("Ports and airports on the map").
+                    self.db.execute("INSERT OR IGNORE INTO airport_info VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                    (place_id, row.get("type"), _short(row.get("municipality")),
+                                     _whole(row.get("elevation_ft")),
+                                     int((row.get("scheduled_service") or "").strip().lower() == "yes"),
+                                     _https(row.get("wikipedia_link")), _https(row.get("home_link"))))
+                    kept.add(row["ident"])
                 self._names(place_id, [row["name"]])
                 self._count("airport")
+        runways = raw / "runways.csv"
+        if runways.is_file():
+            self.runways(runways, kept)
+
+    def runways(self, path, kept):
+        """The runways of the airports kept (added 7 December 2026, for the
+        airport card). A row that cannot be read is left out alone; a runway
+        of an airport not kept is left out. A file that cannot be read to its
+        end (a byte that is no UTF-8, a broken CSV) is left out whole, alone:
+        the airports stay, the source is "ok ... (without runways.csv)", and
+        only this file is marked old, so the next run fetches it again."""
+        rows = []
+        try:
+            with open(path, encoding="utf-8", newline="") as handle:
+                for row in csv.DictReader(handle):
+                    try:
+                        ident = (row.get("airport_ident") or "").strip()
+                        if ident not in kept:
+                            continue
+                        ends = [(row.get(key) or "").strip() for key in ("le_ident", "he_ident")]
+                        name = "/".join(end for end in ends if end)[:16] or None
+                        length = _whole(row.get("length_ft"))
+                        if name is None and length is None:     # nothing to show of it
+                            continue
+                        rows.append((f"a:{ident}", name, length, _whole(row.get("width_ft")),
+                                     _short(row.get("surface"), 40), int((row.get("lighted") or "").strip() == "1"),
+                                     int((row.get("closed") or "").strip() == "1")))
+                    except (AttributeError, TypeError, ValueError):
+                        continue
+        except (OSError, csv.Error, ValueError) as error:
+            say(f"  OurAirports: {path.name} left out, it could not be read ({error}); "
+                "it is downloaded again on the next run")
+            self.unread.add(path.name)
+            try:
+                os.utime(path, (0, 0))
+            except OSError:
+                pass
+            return
+        # Written only once the whole file has been read (the place file is
+        # built with journal_mode OFF, where a rollback cannot be counted on).
+        self.db.executemany("INSERT INTO runway VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
+        if rows:
+            self._count("runway", len(rows))
+
+
+def _whole(text):
+    """A whole number from a list's cell, or None (empty, not a number, absurd)."""
+    value = _number((text or "").strip() if isinstance(text, str) else text)
+    return int(round(value)) if value is not None and abs(value) < 1e6 else None
+
+
+def _short(text, most=80):
+    """A plain short text from a list's cell, or None."""
+    if not isinstance(text, str):
+        return None
+    text = " ".join(text.split())
+    return text[:most] or None
+
+
+def _https(text):
+    """An address from a list's cell when it is a plain https one (no
+    backslash, no name or password, no port), else None. Whether its host may
+    be opened is decided by the engine, again, before it opens it."""
+    if not isinstance(text, str):
+        return None
+    text = text.strip()
+    if not text or len(text) > 500 or "\\" in text or any(ord(c) < 33 or ord(c) > 126 for c in text):
+        return None
+    try:
+        parts = urllib.parse.urlsplit(text)
+    except ValueError:
+        return None
+    if parts.scheme != "https" or not parts.hostname or parts.netloc.lower() != parts.hostname:
+        return None
+    return text
 
 
 def _airport_codes(row):
@@ -655,7 +741,10 @@ def build(folder, failures):
                 stale(raw / source)
                 failures.setdefault(source, "a downloaded file could not be read")
                 continue
-            lacking = [name for src, name, _ in FILES if src == source and not (raw / src / name).is_file()]
+            lacking = [name for src, name, _ in FILES
+                       if src == source and (not (raw / src / name).is_file() or name in builder.unread)]
+            if any(name in builder.unread for src, name, _ in FILES if src == source):
+                failures.setdefault(source, f"{', '.join(sorted(builder.unread))} could not be read")
             status[source] = f"ok {file_date(main)}" + (f" (without {', '.join(lacking)})" if lacking else "")
         if not any(value.startswith("ok") for value in status.values()):
             connection.close()

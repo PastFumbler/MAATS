@@ -56,6 +56,7 @@ from .mapjob import MapJobs
 from .packs import file_response, is_reparse, list_packs, street_pack, terrain_pack
 from .photos import NOT_FOUND, make_photos
 from .hazards import ID_PATTERN as HAZARD_ID, make_hazards
+from . import infra
 from .lights import lights_answer
 from .placedb import none_state as no_places, open_places
 from .placejob import PlaceJobs
@@ -64,7 +65,7 @@ from .policy import WORKER_FILES, WORKER_POLICY, page_policy
 from .races import make_races
 from .races.base import ID_PATTERN as RACE_ID
 from .races.tracks import TRACK_WAIT_SECONDS, answer as track_answer
-from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_KIND, I_LAT, I_LON, I_NAME, I_PLANE_SHAPE, I_SPEED,
+from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_ID, I_KIND, I_LAT, I_LON, I_NAME, I_PLANE_SHAPE, I_SPEED,
                        I_TS, KIND_PLANE, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
                        NEWS_READ_MOST, PROTOCOL_VERSION, RACES_PUSH_SECONDS, HAZARDS_PUSH_SECONDS, plane_types,
                        STANDINGS_PUSH_SECONDS,
@@ -303,6 +304,9 @@ class Engine:
         self._describing: dict[str, asyncio.Task] = {}
         # What opens an address in the PC's own browser (the tests put their own here).
         self.open_in_browser = webbrowser.open
+        # Ports and airports: --source fake opens no place's page, it only notes the address.
+        self.places_open = source != "fake"
+        self.places_opened: list[str] = []
         self.layers = {layer: False for layer in LAYERS}
         # The search of the top strip: what the world holds, and one plane looked up remotely.
         # Places too, from the place lists on this PC; its index of notable places is
@@ -378,6 +382,8 @@ class Engine:
             web.get("/api/races/standings", self._get_race_standings),
             web.get("/api/races/{id}/track", self._get_race_track),
             web.get("/api/hazards", self._get_hazards),
+            web.get("/api/infra", self._get_infra),
+            web.get("/api/infra/{id}", self._get_infra_card),
             web.get("/api/search", self._get_search),
             web.get("/api/lights", self._get_lights),
             web.get("/packs/{path:.*}", self._pack_file),
@@ -645,6 +651,9 @@ class Engine:
             # Returns at once too: RainViewer's index is read in the background.
             await self.wxradar.switch(on)
             return
+        if layer in ("ports", "airports"):
+            # Nothing to start: their marks come from the place lists on this PC, per view.
+            return
         for source in self.sources:
             if source.kind != layer:
                 continue
@@ -714,8 +723,19 @@ class Engine:
 
     def _destination(self, item: list, fields: list) -> dict | None:
         """Where a ship says it is going, read (docs/ARCHITECTURE.md, "Places
-        and ship destinations"); None for a plane or a ship that says nothing.
-        Read from the lists on this PC only: nothing is asked online."""
+        and ship destinations"); for a plane, where the route its feed already
+        holds says it is going ("Ports and airports on the map", "planned");
+        None when it says nothing. Read from the lists on this PC only."""
+        if item[I_KIND] == KIND_PLANE:
+            source = next((s for s in self.sources if s.id == self.world.owner(item[I_ID])), None)
+            try:
+                if source is None or source.hidden(item[I_ID]):
+                    return None
+                return infra.plane_destination(self.places, source.route_of(item[I_ID]),
+                                               item[I_LAT], item[I_LON], item[I_SPEED])
+            except Exception:  # a broken place file must not cost the panel its other rows
+                log.exception("could not read the route of %s", item[I_ID])
+                return None
         raw = next((value for label, value in fields if label == "Destination"), None)
         if item[I_KIND] != KIND_SHIP or not isinstance(raw, str) or not raw:
             return None
@@ -888,8 +908,8 @@ class Engine:
         body = await self._json_object(request)
         camera_id, photo_of, news_id = body.get("camera"), body.get("photo"), body.get("news")
         folder, link, race_id = body.get("folder"), body.get("link"), body.get("race")
-        hazard_id = body.get("hazard")
-        named = [value for value in (camera_id, photo_of, news_id, folder, link, race_id, hazard_id)
+        hazard_id, place = body.get("hazard"), body.get("place")
+        named = [value for value in (camera_id, photo_of, news_id, folder, link, race_id, hazard_id, place)
                  if value is not None]
         if (len(named) != 1 or not isinstance(named[0], str)
                 or (folder is not None and folder != "data")
@@ -900,7 +920,10 @@ class Engine:
                           '{"news": "<id>"}, {"folder": "data"}, '
                           '{"link": "windy-keys" | "openwaters-token" | "openwaters-token-page" | "project" '
                           '| "release" | "map:<id>"}, '
-                          '{"race": "<id>"}, {"hazard": "<id>"}'}, status=400)
+                          '{"race": "<id>"}, {"hazard": "<id>"}, '
+                          '{"place": "wikipedia:<id>" | "site:<id>"}'}, status=400)
+        if place is not None:
+            return await self._open_place_page(place)
         if hazard_id is not None:
             return await self._open_hazard_page(hazard_id)
         if race_id is not None:
@@ -2009,6 +2032,92 @@ class Engine:
             await asyncio.to_thread(self.open_in_browser, address)
         except Exception:
             log.exception("could not open the browser for hazard %s", hazard_id)
+            return web.json_response({"error": "the browser could not be opened"}, status=500)
+        return web.Response(status=204)
+
+    # --------------------------------------------------------------- ports and airports
+
+    def _infra_on(self) -> tuple[bool, bool]:
+        return bool(self.layers["ports"]), bool(self.layers["airports"])
+
+    async def _get_infra(self, request: web.Request) -> web.Response:
+        """GET /api/infra?bbox=&zoom= (docs/ARCHITECTURE.md, "Ports and airports
+        on the map"): the marks of the layers that are on, inside the box, at
+        this zoom. Read from the place lists on this PC; nobody is asked."""
+        try:
+            bbox = [float(value) for value in request.query.get("bbox", "").split(",")]
+            zoom = float(request.query.get("zoom", ""))
+        except ValueError:
+            bbox, zoom = [], math.nan
+        problem = infra.bbox_problem(bbox, zoom)
+        if problem is not None:
+            return web.json_response({"error": problem}, status=400)
+        ports, airports = self._infra_on()
+        places = self.places
+        try:
+            answer = await asyncio.to_thread(infra.view, places, tuple(bbox), zoom, ports, airports)
+        except sqlite3.Error:
+            log.exception("the place file could not be read for the map's ports and airports")
+            answer = infra.view(None, tuple(bbox), zoom, ports, airports)
+            answer["lists"] = "broken"
+        return self._reply(answer)
+
+    async def _get_infra_card(self, request: web.Request) -> web.Response:
+        """GET /api/infra/<place id>: one port's or airport's card; 404 while its
+        layer is off, or for a place the lists do not hold."""
+        place_id = request.match_info["id"]
+        if not infra.PLACE_ID.match(place_id) or self.places is None:
+            raise web.HTTPNotFound()
+        ports, airports = self._infra_on()
+        if not (airports if place_id.startswith("a:") else ports):
+            raise web.HTTPNotFound()
+        card = infra.Card(self.places, self.world, {source.id: source for source in self.sources},
+                          self.destinations, dict(self.layers), cameras_near=self._cameras_near,
+                          news_near=self.news.near, weather=self._weather_at)
+        try:
+            # On the engine's own thread: the card reads the world, the cameras and the news as they are.
+            answer = card.answer(place_id)
+        except sqlite3.Error:
+            log.exception("the place file could not be read for the card of %s", place_id)
+            raise web.HTTPNotFound()
+        if answer is None or answer["kind"] != ("airport" if place_id.startswith("a:") else "port"):
+            raise web.HTTPNotFound()
+        return self._reply(answer)
+
+    def _cameras_near(self, lat: float, lon: float, km: float, most: int) -> list[list]:
+        return [[camera.id, camera.name, km_away, camera.mode] for camera, km_away in self.cameras.near(lat, lon, km, most)]
+
+    def _weather_at(self, lat: float, lon: float) -> dict:
+        """The weather of the view (one reading for the whole view, "Weather"),
+        given only while the layer is on and the place lies in that view."""
+        on = bool(self.layers["weather"])
+        in_view = False
+        if on and self._view:
+            west, south, east, north = self._view[0]
+            inside_lon = (west <= lon <= east) if west <= east else (lon >= west or lon <= east)
+            in_view = south <= lat <= north and (east - west >= 360 or inside_lon)
+        reading = self.weather.reading() if on and in_view else None
+        if reading is not None and reading.get("temp_c") is None:
+            reading = None
+        return {"on": on, "in_view": in_view, "reading": reading}
+
+    async def _open_place_page(self, place: str) -> web.Response:
+        """A port's or airport's Wikipedia page or official site: only the
+        address the place list gives, checked again (infra.link_ok: https
+        only, no backslash, name or port, a public host; Wikipedia only on
+        a wikipedia.org host), and only while that place's layer is on."""
+        which, _, place_id = place.partition(":")
+        on = self.layers["airports"] if place_id.startswith("a:") else self.layers["ports"]
+        address = infra.link_of(self.places, place_id, which) if on else None
+        if address is None:
+            return web.json_response({"error": "there is no page to open for this place"}, status=404)
+        if not self.places_open:
+            self.places_opened.append(address)     # --source fake: noted, never opened
+            return web.Response(status=204)
+        try:
+            await asyncio.to_thread(self.open_in_browser, address)
+        except Exception:
+            log.exception("could not open the browser for the place %s", place_id)
             return web.json_response({"error": "the browser could not be opened"}, status=500)
         return web.Response(status=204)
 

@@ -651,7 +651,7 @@ async def test_temperature_and_rain_are_the_eighth_and_ninth_layers(engine_with,
     noaa.publish(RUN, 9)
     client = await engine_with()
     state = await (await client.get("/api/state")).json()
-    assert list(state["layers"])[-4:] == ["temperature", "rain", "wind", "radar"] and state["layers"] == layers()
+    assert list(state["layers"])[-6:-2] == ["temperature", "rain", "wind", "radar"] and state["layers"] == layers()
     assert state["settings"]["wxmap_opacity"] == 60
     entry = [source for source in state["sources"] if source["id"] == "gfs"][0]
     assert entry["kind"] == "weather" and entry["state"] == "off" and entry["link"] == wxmaps.LINK

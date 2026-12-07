@@ -595,6 +595,12 @@ class Digitraffic(Source):
 
     # -- the details panel
 
+    def destination_of(self, object_id: str) -> str | None:
+        """The Destination the ship sent, as held; nothing fetched."""
+        mmsi = int(object_id[2:]) if object_id[:2] == "s:" and object_id[2:].isdecimal() else None
+        details = self._details.get(mmsi) if mmsi in self._ships else None
+        return details.destination if details is not None and details.destination else None
+
     def facts(self, object_id: str) -> dict:
         """For the search: what the ship has said about herself, nothing fetched."""
         mmsi = int(object_id[2:]) if object_id[:2] == "s:" and object_id[2:].isdecimal() else None

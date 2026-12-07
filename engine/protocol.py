@@ -42,9 +42,10 @@ CARRY_SECONDS = {KIND_SHIP: 180, KIND_PLANE: 60}
 # The switches of POST /api/layers. All off at start.
 # "temperature" and "rain" are the weather maps (docs/ARCHITECTURE.md, "Weather maps"); "wind" the moving
 # wind lines over them and "radar" the rain radar (round W2, the same section).
-# "hazards" is the natural hazards (docs/ARCHITECTURE.md, "Natural hazards").
+# "hazards" is the natural hazards (docs/ARCHITECTURE.md, "Natural hazards"); "ports" and "airports"
+# their names and marks from the place lists ("Ports and airports on the map").
 LAYERS = ("ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards", "temperature", "rain",
-          "wind", "radar")
+          "wind", "radar", "ports", "airports")
 
 # Nothing about cameras is sent while the map is zoomed out further than this.
 CAMERA_MIN_ZOOM = 9
@@ -77,16 +78,19 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # daynight: the Day and night switch, the night side shaded with city lights
 # (docs/ARCHITECTURE.md, "Day and night"). True or false only; only the page reads it.
 # hazards_on: the Hazards layer was on when last switched: the page switches it on again
-# at start (the one layer that is remembered; docs/ARCHITECTURE.md, "Natural hazards").
+# at start (remembered, as Ports and Airports are; docs/ARCHITECTURE.md, "Natural hazards").
 # hazards_off: the hazard sources the user switched off ([] = all on).
 # hazard_filter: which hazards the map shows and flashes ({} = every one; see "Hazard filters").
 # The window filters with it; the engine only keeps it.
+# ports_on, airports_on: the Ports and the Airports layer were on when last switched: the page switches
+# them on again at start, as Hazards (docs/ARCHITECTURE.md, "Ports and airports on the map").
 DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_on": [],
                     "news_alerts": True, "ship_filter": {}, "plane_filter": {}, "news_topics_off": [],
                     "terrain_contours": True, "terrain_tints": True, "wxmap_opacity": 60, "check_updates": True,
                     "tour_seen": False, "projection": "mercator", "daynight": False,
-                    "hazards_on": False, "hazards_off": [], "hazard_filter": {}}
+                    "hazards_on": False, "hazards_off": [], "hazard_filter": {},
+                    "ports_on": False, "airports_on": False}
 # "terrain" is accepted whatever is installed: the page falls back to "ops"
 # while no terrain map is there.
 MAP_STYLES = ("ops", "dark", "light", "neon", "terrain")

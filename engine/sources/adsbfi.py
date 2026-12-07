@@ -302,6 +302,7 @@ _NOT_AIRCRAFT = {"C1", "C2", "C3", "C4", "C5"}
 _NOT_AIRCRAFT_TYPES = {"TWR", "GND"}  # the feed's own type codes for towers and ground vehicles
 
 MILITARY_FLAG = 1  # bit of "dbFlags"; the others: 2 interesting, 4 privacy address, 8 blocked on request
+PRIVACY_FLAGS = 4 | 8   # hidden at the owner's request: never listed on a card
 
 
 def _number(raw: dict, key: str) -> float | None:
@@ -500,6 +501,21 @@ def _airport(place) -> str | None:
     if town and town.lower() not in name.lower():
         text += f", {town}"
     return text + (f", {country}" if country else "")
+
+
+def _route_end(place) -> dict | None:
+    """One end of an adsbdb route as the cards read it (Source.route_of), or None."""
+    if not isinstance(place, dict):
+        return None
+    iata, icao = _text(place, "iata_code").upper(), _text(place, "icao_code").upper()
+    lat, lon = _number(place, "latitude"), _number(place, "longitude")
+    end = {"iata": iata if re.fullmatch(r"[A-Z0-9]{3}", iata) else None,
+           "icao": icao if re.fullmatch(r"[A-Z0-9]{4}", icao) else None,
+           "name": _text(place, "name")[:80] or None, "town": _text(place, "municipality")[:80] or None,
+           "country": _text(place, "country_name")[:60] or None,
+           "lat": lat if lat is not None and -90 <= lat <= 90 else None,
+           "lon": lon if lon is not None and -180 <= lon <= 180 else None}
+    return end if end["iata"] or end["icao"] or end["name"] else None
 
 
 def rows(raw: dict, route: dict | None = None, military: bool = False) -> list[tuple[str, str]]:
@@ -1034,6 +1050,28 @@ class AdsbFi(Source):
         ] if isinstance(aircraft, list) else []
         listed = self._take(chosen, FOUND_KEEP_SECONDS, False, self._answer_time(data))
         return sorted(listed)
+
+    # ---- the ports and airports' cards (docs/ARCHITECTURE.md, "Ports and airports on the map")
+
+    def hidden(self, object_id: str) -> bool:
+        """The feed's own privacy mark (a privacy address, or blocked at the
+        owner's request): such a plane is never listed or counted on a card.
+        Only the mark the feed sends is used; nothing is looked up."""
+        plane = self._planes.get(object_id)
+        return plane is not None and bool(_flags(plane.raw) & PRIVACY_FLAGS)
+
+    def route_of(self, object_id: str) -> dict | None:
+        """The route already learnt for this plane's callsign (only when its
+        details were opened): nothing is asked for it."""
+        plane = self._planes.get(object_id)
+        if plane is None or plane.military:
+            return None
+        known = self._routes.get(_text(plane.raw, "flight").upper())
+        route = known[0] if known else None
+        if not isinstance(route, dict):
+            return None
+        ends = {which: _route_end(route.get(which)) for which in ("origin", "destination")}
+        return ends if any(ends.values()) else None
 
     # ---- the details panel
 

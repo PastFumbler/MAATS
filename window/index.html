@@ -47,6 +47,9 @@
     <symbol id="i-markets" viewBox="0 0 24 24"><path d="M3.5 19.5h17M4.5 15.5l4.5-5 3.5 3 6.5-8M15 5.5h4v4"/></symbol>
     <!-- A warning triangle: the Hazards switch and the hazard form (src/hazardglyphs.ts draws the map's own signs). -->
     <symbol id="i-hazards" viewBox="0 0 24 24"><path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 9.5v5M12 17.3v.2"/></symbol>
+    <!-- An anchor: the Ports switch and the port form. A plane over a runway: the Airports switch and the airport form. -->
+    <symbol id="i-port" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><path d="M12 7v13.5M8 10.5h8M4.5 13.5a7.5 7.5 0 0 0 15 0M4.5 13.5l-1.5 1.5M19.5 13.5l1.5 1.5"/></symbol>
+    <symbol id="i-airport" viewBox="0 0 24 24"><path d="M12 2.5c.7 0 1.1.8 1.1 2V7.6l5.9 3.7v1.6l-5.9-1.8v3.4l1.8 1.4v1.2L12 16.3l-2.9.8v-1.2l1.8-1.4v-3.4L5 12.9v-1.6l5.9-3.7V4.5c0-1.2.4-2 1.1-2z"/><path d="M3 21h18"/></symbol>
     <!-- A chequered flag on its pole: the Races switch, the race form (src/races.ts paints the map's own). -->
     <symbol id="i-races" viewBox="0 0 24 24"><path d="M5 21.5V3.5M5 4h14v9H5"/><path fill="currentColor" stroke="none" d="M5 4h3.5v3H5zM12 4h3.5v3H12zM8.5 7H12v3H8.5zM15.5 7H19v3h-3.5zM5 10h3.5v3H5zM12 10h3.5v3H12z"/></symbol>
     <!-- A magnifier: the search box in the top strip. -->
@@ -230,7 +233,7 @@
       <span class="tool-label">Races</span>
       <span class="tool-value">off</span>
     </button>
-    <!-- Natural hazards (src/hazards.ts): the one layer that is kept on for the next start. -->
+    <!-- Natural hazards (src/hazards.ts): kept on for the next start, as Ports and Airports are. -->
     <button type="button" class="tool" data-layer="hazards" aria-pressed="false"
             aria-keyshortcuts="Z" data-tip="Show or hide natural hazards: earthquakes, storms, fires, volcanoes, floods, ice, US tornado and flood warnings" data-keys="Z">
       <svg class="icon" aria-hidden="true"><use href="#i-hazards"/></svg>
@@ -244,8 +247,22 @@
       <svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg>
       <span id="hazard-filter-open-text">Filter</span>
     </button>
+    <!-- Ports and airports (src/infra.ts; docs/ARCHITECTURE.md, "Ports and airports on the map"): marks and names
+         from the place lists on this PC; kept on for the next start, as Hazards is. -->
+    <button type="button" class="tool" data-layer="ports" aria-pressed="false"
+            aria-keyshortcuts="O" data-tip="Show or hide ports: their names, and a card with the ships and planes near and the ships heading there" data-keys="O">
+      <svg class="icon" aria-hidden="true"><use href="#i-port"/></svg>
+      <span class="tool-label">Ports</span>
+      <span class="tool-value">off</span>
+    </button>
+    <button type="button" class="tool" data-layer="airports" aria-pressed="false"
+            aria-keyshortcuts="A" data-tip="Show or hide airports: outlines, runways, names, and a card with the planes arriving and leaving" data-keys="A">
+      <svg class="icon" aria-hidden="true"><use href="#i-airport"/></svg>
+      <span class="tool-label">Airports</span>
+      <span class="tool-value">off</span>
+    </button>
     <p class="later" tabindex="0"
-       data-tip="Not built yet: switches of their own for military aircraft, ports and airports.">3 more later</p>
+       data-tip="Not built yet: a switch of its own for military aircraft.">1 more later</p>
   </nav>
 
   <main id="map" aria-label="Map"></main>
@@ -260,8 +277,8 @@
   <!-- Shown over the empty map until a layer is switched on. -->
   <p id="start-hint" hidden>
     Nothing is shown yet. Switch on <b>Ships</b>, <b>Planes</b>, <b>Cameras</b>, <b>Weather</b>, <b>News</b>,
-    <b>Markets</b>, <b>Races</b> or <b>Hazards</b> on the left, or press <kbd>S</kbd>, <kbd>P</kbd>, <kbd>C</kbd>,
-    <kbd>W</kbd>, <kbd>N</kbd>, <kbd>M</kbd>, <kbd>R</kbd> or <kbd>Z</kbd>.
+    <b>Markets</b>, <b>Races</b>, <b>Hazards</b>, <b>Ports</b> or <b>Airports</b> on the left, or press <kbd>S</kbd>,
+    <kbd>P</kbd>, <kbd>C</kbd>, <kbd>W</kbd>, <kbd>N</kbd>, <kbd>M</kbd>, <kbd>R</kbd>, <kbd>Z</kbd>, <kbd>O</kbd> or <kbd>A</kbd>.
   </p>
 
   <!-- Over the bottom left corner of the map while Races is on and no race falls in the next 30 days
@@ -549,6 +566,71 @@
     <footer class="details-foot form-hazard">
       <button type="button" id="hazard-close" class="action" aria-keyshortcuts="Escape">
         <span>Close hazard</span> <kbd>Esc</kbd>
+      </button>
+    </footer>
+
+    <!-- The port and airport form; ui/infrapanel.ts fills it in, every word plain text (docs/ARCHITECTURE.md,
+         "Ports and airports on the map"). Its two link buttons have the engine open the page: the page holds no
+         address, only the host it will open. Every row of its lists is a button that selects that ship, plane,
+         camera or news item. -->
+    <header class="details-head form-infra">
+      <svg class="icon" aria-hidden="true"><use id="infra-icon" href="#i-port"/></svg>
+      <div>
+        <p class="section-label" id="infra-label">Port</p>
+        <h2 id="infra-title"></h2>
+        <p id="infra-kind"></p>
+      </div>
+    </header>
+    <p id="infra-notice" class="form-infra" role="status" hidden></p>
+    <div id="infra-form" class="details-body form-infra" tabindex="0" aria-label="Port or airport">
+      <p id="infra-where" hidden></p>
+      <dl id="infra-facts" class="pairs"></dl>
+      <section id="infra-runways-part" hidden>
+        <h3 class="section-label">Runways</h3>
+        <ul id="infra-runways" class="infra-plain"></ul>
+      </section>
+      <h3 class="section-label">Near now</h3>
+      <p id="infra-planes" class="infra-line" hidden></p>
+      <p id="infra-ships" class="infra-line"></p>
+      <section id="infra-heading-part" hidden>
+        <h3 class="section-label">Ships heading here</h3>
+        <p id="infra-heading-words" class="infra-line"></p>
+        <ul id="infra-heading" class="infra-rows"></ul>
+      </section>
+      <section id="infra-arriving-part" hidden>
+        <h3 class="section-label">Arriving</h3>
+        <p id="infra-arriving-words" class="infra-line"></p>
+        <ul id="infra-arriving" class="infra-rows"></ul>
+      </section>
+      <section id="infra-leaving-part" hidden>
+        <h3 class="section-label">Leaving</h3>
+        <p id="infra-leaving-words" class="infra-line"></p>
+        <ul id="infra-leaving" class="infra-rows"></ul>
+      </section>
+      <h3 class="section-label">Weather</h3>
+      <p id="infra-weather" class="infra-line"></p>
+      <section id="infra-cameras-part" hidden>
+        <h3 class="section-label">Cameras nearby</h3>
+        <ul id="infra-cameras" class="infra-rows"></ul>
+      </section>
+      <section id="infra-news-part" hidden>
+        <h3 class="section-label">News nearby</h3>
+        <ul id="infra-news" class="infra-rows"></ul>
+      </section>
+      <div id="infra-actions">
+        <button type="button" id="infra-wikipedia" class="action" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span id="infra-wikipedia-text">Wikipedia</span>
+        </button>
+        <button type="button" id="infra-site" class="action" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span id="infra-site-text">Official site</span>
+        </button>
+      </div>
+      <p id="infra-boards" class="infra-note" hidden></p>
+      <p id="infra-credit" class="infra-note"></p>
+    </div>
+    <footer class="details-foot form-infra">
+      <button type="button" id="infra-close" class="action" aria-keyshortcuts="Escape">
+        <span id="infra-close-text">Close port</span> <kbd>Esc</kbd>
       </button>
     </footer>
 

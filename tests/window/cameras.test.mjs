@@ -307,12 +307,13 @@ test("a: Cameras and Weather are switches like Ships and Planes, off at the star
   assert.equal(await page.getAttribute('#toolbar-left [data-layer="weather"]', "data-keys"), "W");
   assert.ok(await page.isVisible("#start-hint"));
   assert.match(await text("#start-hint"), /Cameras/);
-  // The eight switches (News is the fifth, Markets the sixth, Races the seventh, Hazards the eighth) look alike: same size, an icon each.
+  // The ten switches (News is the fifth, Markets the sixth, Races the seventh, Hazards the eighth, Ports and Airports
+  // the ninth and tenth) look alike: same size, an icon each.
   const boxes = await page.evaluate(() => [...document.querySelectorAll("#toolbar-left .tool")].map((tool) => {
     const box = tool.getBoundingClientRect();
     return [Math.round(box.width), Math.round(box.height), tool.querySelectorAll("svg.icon use").length];
   }));
-  assert.equal(boxes.length, 8);
+  assert.equal(boxes.length, 10);
   assert.ok(boxes.every((box) => String(box) === String(boxes[0])), `the switches differ: ${JSON.stringify(boxes)}`);
 
   // The weather readout is there, dim and empty.

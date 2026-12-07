@@ -62,6 +62,8 @@ engine/                 Python package
   destination.py        reads a ship's destination text into a place (same section); never online
   lights.py             the city lights of Day and night from the place lists, thinned once
                         (see "Day and night")
+  infra.py              the ports and airports on the map: the marks of a view, a place's
+                        card, the addresses it may open (see "Ports and airports on the map")
   news/                 the news that affects cargo (see "News"): store.py (the list in
                         memory), fetch.py (the one polite queue), feeds.py (RSS and Atom),
                         topics.py (tags), places.py (the headline matcher), sources/*.py
@@ -149,6 +151,9 @@ window/                 the page shown in the window
                         src/hazardfilterlogic.ts the hazard filters' rule and words, tested
                         without a browser; src/ui/hazardfilters.ts their button and block
                         (see "Hazard filters")
+  src/infra.ts          the ports and airports on the map: rings, plane signs, names and the
+                        airport outlines (see "Ports and airports on the map"); src/infralogic.ts
+                        their plain rules, tested without a browser; src/ui/infrapanel.ts the card
 
   src/updatelogic.ts    the plain rules of knowing about updates (checking the engine's
                         UPDATE, when the top strip's line shows, every sentence of it and of
@@ -186,6 +191,8 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         races.test.mjs (the race markers and the race form, in Tokyo time),
                         hazards.test.mjs (the natural hazards, see "Natural hazards"),
                         hazardfilters.test.mjs (the hazard filters, see "Hazard filters"),
+                        ports.test.mjs (the ports and airports, see "Ports and airports
+                        on the map"),
                         racestandings.test.mjs (the standings in the race form, see
                         "Live race standings"),
                         weathermaps.test.mjs (the weather maps, see "Weather maps"),
@@ -1126,6 +1133,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/races/<id>/track` | the outline of that race's track, or why there is none (see "Races", "Track outlines"); 404 for an id not in the list or while the layer is off |
 | `GET /api/races/standings` | `{"on": bool, "rev": n, "standings": [STANDINGS, ...]}`: the live standings and results the engine holds (see "Live race standings"); `{"on": false, "rev": 0, "standings": []}` while the Races layer is off |
 | `GET /api/hazards` | `{"on": bool, "rev": n, "hazards": [HAZARD, ...], "alerts": [HALERT, ...]}`: the natural hazards (see "Natural hazards"); `{"on": false, "rev": 0, "hazards": [], "alerts": []}` while the layer is off. Also `POST /api/open {"hazard": "<id>"}` (the engine opens that hazard's page) and, with `--source fake` only, `POST /api/test/hazards {"arrive": true}` |
+| `GET /api/infra?bbox=w,s,e,n&zoom=z`, `GET /api/infra/<id>` | the marks of the ports and airports in a view, and one place's card (see "Ports and airports on the map"); 400 for a box that cannot be read, 404 for a card while its layer is off. Also `POST /api/open {"place": "wikipedia:<id>" \| "site:<id>"}` (the engine opens that airport's page, checked again) |
 | `GET /api/wx`, `POST /api/wx/time`, `GET /wx/map/...`, `GET /api/wx/field/wind/...`, `GET /wx/radar/...` | the weather maps (see "Weather maps", "Routes", "Wind (round W2)" and "Radar (round W2)") |
 | `GET /api/lights` | `{"lists": "full" \| "fake" \| "none", "lights": [[lon, lat, people], ...]}`: the city lights of Day and night, from the place lists on this PC, worked out once and kept in memory; none without the place lists or without GeoNames towns in them; 404 for any query (see "Day and night") |
 | `GET /packs/<path>` | a file under the data folder's `packs/`, with correct `Range` support (206, `Accept-Ranges: bytes`, `Content-Range`), `Cache-Control: no-store` for `.pmtiles` |
@@ -1135,7 +1143,8 @@ Shapes:
 
 ```
 layers   = {"ships": false, "planes": false, "cameras": false, "weather": false, "news": false,
-            "markets": false, "races": false, "hazards": false, "temperature": false, "rain": false}
+            "markets": false, "races": false, "hazards": false, "temperature": false, "rain": false,
+            "ports": false, "airports": false}
 sources  = [{"id": "adsbfi", "label": "adsb.fi", "kind": "planes|ships|cameras|weather|news|markets|races|hazards",
              "state": "off|connecting|live|stale|error", "detail": "", "count": 0, "age": null,
              "credit": "adsb.fi", "link": "https://adsb.fi", "credit_detail": "Plane positions: ..."}]
@@ -1340,7 +1349,7 @@ be now:
 | Event | Sent by | Meaning |
 |---|---|---|
 | `state` | net | answer of `/api/state`, and every later `status` message merged in |
-| `layers:set` | ui | the user toggled a layer: any of `{ships, planes, cameras, weather, news, markets, races, hazards}` as booleans; net posts it (and saves `hazards_on` when Hazards is switched, see "Natural hazards") |
+| `layers:set` | ui | the user toggled a layer: any of `{ships, planes, cameras, weather, news, markets, races, hazards, ports, airports}` as booleans; net posts it (and saves `hazards_on`, `ports_on` or `airports_on` when that layer is switched, see "Natural hazards" and "Ports and airports on the map") |
 | `settings:set` | ui | a partial settings object to save (the camera source switches); net puts it |
 | `cameras:shown` | cameras | `{count, more, sources[]}`: the cameras in view, whether the engine held some back, and the ids of their sources |
 | `camera:hover` | cameras | `{id, x, y, kind, mode, name, count} | null` (pointer over a camera marker; `count` is how many cameras share its spot) |
@@ -1379,6 +1388,9 @@ be now:
 | `hazard:select` | hazards or ui | `{id, from: "map" | "alert"} | null`: show that hazard's card (from an alert the map flies there too); closes `camera:select` and `race:select` and is closed by them; never touches `fleet:select` |
 | `hazard:locate` | ui | `{id}`: the card's "Show on map" |
 | `hazard-filter:set` | ui (hazardfilters) | `{kindsOff, minSeverity}`, checked: the hazard filter in force, from the setting `hazard_filter` at the start and on every change; the hazards, the alert banner and the Hazards switch follow it (see "Hazard filters") |
+| `infra:select` | infra, ui | `{id, kind, name} | null`: show that port's or airport's card; closes the camera, race and hazard cards and is closed by them (see "Ports and airports on the map") |
+| `infra:hover` | infra | `{id, kind, name, code, x, y} | null`: pointer over a port or airport; the hover card shows its name and code |
+| `infra:shown` | infra | `{ports, airports, lists}`: the marks drawn of each, and the place lists' state |
 | `credits:open` | ui | `{open, group?}`: the credits panel was asked to open (at that group) or to close (see "The credits panel") |
 | `photo:shown` | ui (photo) | `{id, credit, licence, licence_link, source, page} | null`: the photo now on show in the details panel, or null |
 | `wxmaps` | net | the latest WXMAPS of the weather maps, checked by `cleanWx`; the empty one while both switches are off (see "Weather maps") |
@@ -6333,10 +6345,12 @@ outside the standard library and the project's own pinned packages.
 |---|---|---|---|---|---|
 | `geonames` | `cities1000.zip`, `countryInfo.txt`, `admin1CodesASCII.txt` | `https://download.geonames.org/export/dump/<file>` | 11,110,371 + 32,112 + 151,571 bytes | CC BY 4.0, "as is"; the credit "GeoNames" must be shown | towns and cities (172,233 on 2 December 2026; the readme still says about 130,000) with country and region; regions' names |
 | `wikidata` | `locode.csv` (the answers of the questions below, put together), and `locode.missing` while a part is missing | `https://query.wikidata.org/sparql` | 4.3 MB (measured 2 December 2026: 45,869 codes) | CC0 | port codes (UN/LOCODE, property P1937) with a name, a point and whether the item is a port |
-| `ourairports` | `airports.csv`, `regions.csv` | `https://davidmegginson.github.io/ourairports-data/<file>` | 12,767,386 + 485,265 bytes | public domain | airports (large, medium and small airports and seaplane bases; closed ones, heliports and balloon ports are left out; stored now, used by later rounds; never matched to a ship's destination) |
+| `ourairports` | `airports.csv`, `regions.csv`, `runways.csv` (added 7 December 2026) | `https://davidmegginson.github.io/ourairports-data/<file>` | 12,767,386 + 485,265 bytes, and about 4 MB | public domain | airports (large, medium and small airports and seaplane bases; closed ones, heliports and balloon ports are left out; never matched to a ship's destination); their facts and runways for the airport card (see "Ports and airports on the map") |
 | `naturalearth` | `ne_10m_ports.geojson`, `ne_50m_admin_0_countries.geojson`, `ne_10m_geography_marine_polys.geojson` | `https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/<file>` (pinned to the v5.1.2 tag) | 279,075 + 3,083,490 + 1,692,635 bytes | public domain, "No permission is needed" | 1,081 ports with a size rank; a box per country; seas (stored now for later rounds) |
 
-About 33.6 MB plus 4.3 MB from Wikidata in all, once (measured). NOT used: the World Port Index (its host
+About 33.6 MB plus 4.3 MB from Wikidata in all, once (measured 2 December
+2026), and since 7 December 2026 about 4 MB more for `runways.csv`: about
+42 MB in all. NOT used: the World Port Index (its host
 `msi.nga.mil` did not resolve on 2 December 2026; the tool does not ask it in
 this round and a later round adds it when it answers), and the UN's own
 UN/LOCODE file (its terms contradict themselves; never fetched, never
@@ -6737,8 +6751,16 @@ READING = {"text": "FI QKO",            the part of raw this reading is of, as t
            "id": "q:9000104" | null, "lat": 60.45 | null, "lon": 26.95 | null}
 ```
 
+(AMENDED 7 December 2026, "Ports and airports on the map": a plane has a
+destination too. `destination` is null for a plane only when it is hidden
+or no route of it is known; a plane's answer carries `"planned": true`
+(left out for a ship), its `two_way` is always null and it has no "as sent"
+text; READING's `kind` may also be `"airport"`.)
+
 `kind` is `port` when the point is a port item's, `town` when it is a
-town's, `country` for a country-only reading (no point). A reading is
+town's, `country` for a country-only reading (no point), and `airport` for
+the end of a plane's planned route (a plane's `from` is its departure
+airport). A reading is
 **clickable** when `conf` is not null and `lat` and `lon` are numbers.
 Nothing is asked online for it; the answer is not slower by more than a few
 milliseconds.
@@ -6847,7 +6869,7 @@ nothing in it is about ships except the optional `from`.
 
 | Event | Sent by | Meaning |
 |---|---|---|
-| `place:show` | ui (details, shortcuts, search: see "Place search"), map (places) | `{lat, lon, label, sure, zoom?, bbox?, from?: {id, km, hours, speed_kn}} \| null`. Non-null: show that place. `label` is the ping's words ("Koskela, Finland": `name, country`); `sure` false puts "probably" before them; `zoom` the zoom to fly to when the place is shown alone (default 10); `bbox` `[west, south, east, north]` to fit instead (later rounds: a country, a sea); `from` the ship the place belongs to: the dashed line is drawn from it, and `km`, `hours` and `speed_kn` (as in its record when it was clicked) label the line. Null: put the place away and, when it had a `from` that is still the selected object, go back to it |
+| `place:show` | ui (details, shortcuts, search: see "Place search"), map (places) | `{lat, lon, label, sure, zoom?, bbox?, from?: {id, km, hours, speed_kn, plane?}} \| null`. Non-null: show that place. `label` is the ping's words ("Koskela, Finland": `name, country`); `sure` false puts "probably" before them; `zoom` the zoom to fly to when the place is shown alone (default 10); `bbox` `[west, south, east, north]` to fit instead (later rounds: a country, a sea); `from` the ship, or the plane, the place belongs to: the dashed line is drawn from it, and `km`, `hours` and `speed_kn` (as in its record when it was clicked) label the line; `plane` true when the line runs from a plane to its planned airport (see "Ports and airports on the map"): its words say "not the flight path" instead of "not the sea route". Null: put the place away and, when it had a `from` that is still the selected object, go back to it |
 
 What the map side (`src/places.ts`, new) does with a non-null `place:show`:
 
@@ -8539,7 +8561,7 @@ MB, GB, TB, three significant figures, cut rather than rounded ("7.56 GB",
   `partial`, "Not downloaded. Ships' destinations show the port code's
   country only." when `none`, "Made-up lists (test data)" with `--source
   fake`, and "A newer download is waiting: it is used from the next start."
-  when storage says `waiting`. Under it: "About 38 MB, once, from GeoNames,
+  when storage says `waiting`. Under it: "About 42 MB, once, from GeoNames,
   Wikidata, OurAirports and Natural Earth. Takes a few minutes. Used from
   the next start of Planeteer - MAATS."
   - `#settings-places-get`: **"Download place lists"** when none, **"Update
@@ -9777,8 +9799,8 @@ first.
 
 | # | id | Points at | Title | What the card says |
 |---|---|---|---|---|
-| 1 | `welcome` | nothing: the card stands in the middle of the map | Welcome to Planeteer - MAATS | A live map of ships and planes, with cameras, weather, news, markets, motor races and natural hazards. This short tour shows where things are. Skip it at any time with Esc; it is in Settings, About if you want it again. |
-| 2 | `layers` | `#toolbar-left` | What to show | Switch ships, planes, cameras, weather, news, markets, races and hazards on or off here, or with the keys S, P, C, W, N, M, R and Z. Nothing is fetched from the internet until you switch a layer on. |
+| 1 | `welcome` | nothing: the card stands in the middle of the map | Welcome to Planeteer - MAATS | A live map of ships and planes, with cameras, weather, news, markets, motor races, natural hazards, ports and airports. This short tour shows where things are. Skip it at any time with Esc; it is in Settings, About if you want it again. |
+| 2 | `layers` | `#toolbar-left` | What to show | Switch ships, planes, cameras, weather, news, markets, races, hazards, ports and airports on or off here, or with the keys S, P, C, W, N, M, R, Z, O and A. Nothing is fetched from the internet until you switch a layer on. |
 | 3 | `search` | `#search` and, while it is open, `#search-box` (AMENDED 5 December 2026: the card then stands below the box and off its help line) | Search | Find a ship or plane by name, call sign or number, a place such as a port or a city, or a position such as 59.4, 24.7. Press / or Ctrl+F. Ships and planes are found while their layer is on. Places need the free place lists (Settings, Data). |
 | 4 | `tracking` | `#map` (the card stands inside it, at its top middle) | Follow a ship or plane | Click a ship or plane to track it: the map follows it and its details open on the right. Drag the map to look around; a Center button then takes you back (or press T). Esc stops tracking. |
 | 5 | `maps` | the looks' group, `#maps-open`, `#wxmaps-label` and its group, `#no-map` | Maps | Choose how the map looks here (keys 1 to 4; "1 to 5" while the Terrain look is in the toolbar: the number is counted from the looks shown). The Maps button opens the Map library, to download more maps (key L). Weather maps lay temperature or rain (forecast or radar) over the map, and moving wind (keys H, U and B). Day and night shades where it is night now, with city lights (key D). With no street map installed it says first: "No map is installed yet, so the map is blank. Download one in the Map library: it is used at once, no restart." and offers `#tour-maps` "Open the Map library" |
@@ -11486,7 +11508,9 @@ Settings (both in `engine/config.py` and `engine/protocol.py`):
   last switched: the page switches it on again when it starts (the page's
   `layers:set` saves it); if the link to the engine is down just then, as
   soon as it is back up. The only layer that is remembered; it was asked
-  for ("default off, and remembered").
+  for ("default off, and remembered"). (Since 7 December 2026 Ports and
+  Airports are remembered the same way, `ports_on` and `airports_on`: see
+  "Ports and airports on the map".)
 - `hazards_off`: the ids of the sources switched off, default `[]`. A list
   naming an unknown id, or one id twice, is refused (400); in a hand-edited
   settings.json such a list is ignored whole. A change takes effect at
@@ -11522,8 +11546,8 @@ running".
   left toolbar's switches sit side by side with their names when the
   toolbar itself is too low for them one above the other (its own height
   chooses, the markets ribbon and the size of the lettering included: see
-  "Hazard filters"), so all eight and the "3 more later" line fit from
-  1000 by 560 up.
+  "Hazard filters"), so all ten (Ports and Airports came after it) and the
+  "1 more later" line fit from 560 pixels high up, at every width.
 - **The symbols** (`src/hazards.ts`, `src/hazardglyphs.ts`): a diamond plate
   in the severity's colour with a dark rim, and on it, in the news symbols'
   dark ink, the glyph of the kind: the news symbols' own earthquake, storm,
@@ -11770,23 +11794,32 @@ hazard_filter = {"kinds_off": ["wildfire", "ice"], "min_severity": 2}
   window's (it was a window of 740 pixels high or less): `#toolbar-left`
   is a size container (`container: toolbar-left / size`; its width is the
   grid's `--bar` column and its height the map's row, so neither comes from
-  what is in it), and `@container toolbar-left (max-height: 52rem)` puts
-  each switch's sign beside its name, the value under both, where the
-  inside of the toolbar is 52rem high or less (one above the other they
-  measure 51.5rem with the three Filter rows and "3 more later"); a
-  second step, `(max-height: 32.5rem)` (side by side they measure
-  31.3rem), makes every row a little lower. The rem is the page's, which
-  grows with the window's width, and the markets ribbon's line comes off
-  the toolbar's height, so both count: side by side from 750 pixels high
-  down at 1366 wide without the ribbon, 778 with it, 830 and 861 at 1920;
-  the lower rows only below 581 pixels at 1920 with the ribbon, and at
-  2560 below 612 without it, 645 with it. (A window-height step at 750 pixels left the toolbar
-  overflowing with the ribbon on from 751 to 770 pixels high at 1366 wide,
-  1366 x 768 among them, and up to 852 at wider windows.) Measured at
-  every height from 560 to 1300 pixels, 1000 to 2560 wide, ribbon on and
-  off, Ships, Planes and Hazards on and off: it fits at every one. (Wider
-  than about 2600 pixels with the ribbon on, where the lettering is at its
-  largest, a window from 560 to 590 pixels high still scrolls it.)
+  what is in it). No rule for the left toolbar goes by the window's height
+  (the Filter rows' own step at 640 pixels went too; the container steps
+  make them lower). With the ten switches (Ports and Airports, 7 December
+  2026; measured again for them), the three Filter rows and "1 more later":
+  `@container toolbar-left (max-height: 62.75rem)` puts each switch's sign
+  beside its name, the value under both, where the inside of the toolbar
+  is 62.75rem high or less (one above the other they measure 62.3rem; with
+  eight switches it was 51.5rem and the step 52rem); a second step,
+  `(max-height: 38.6rem)` (side by side they measure 38.1rem), makes every
+  row a little lower (32.1rem); a third, `(max-height: 32.6rem)`, gives
+  smaller signs and lettering and the lowest rows (24.6rem), for the
+  lowest toolbar there is: 560 pixels high, 2960 wide or more (where the
+  lettering stops growing), with the ribbon on, 25.1rem inside. The rem is
+  the page's, which grows with the window's width, and the markets
+  ribbon's line comes off the toolbar's height, so both count: side by
+  side from 890 pixels high down at 1366 wide without the ribbon, 918 with
+  it, 985 and 1015 at 1920; the lower rows from 576 down at 1366 without
+  the ribbon, 603 with it, 637 and 668 at 1920; the smallest only in wide
+  windows: from 581 down at 1920 with the ribbon (never without it), at
+  2560 from 612 without it and 646 with it, at 2960 and wider from 651 and
+  686 (never at 1366 from 560 up). (A window-height step at 750 pixels left
+  the toolbar overflowing with the ribbon on from 751 to 770 pixels high
+  at 1366 wide, 1366 x 768 among them, and up to 852 at wider windows.)
+  Measured at every height from 560 to 1300 pixels, 1000 to 3840 wide,
+  ribbon on and off, Ships, Planes and Hazards on and off: it fits at
+  every one, "1 more later" in sight.
 - **The block**, in `#settings-hazards` after its first note:
   `button#hazard-filters-open` (`aria-expanded`, `aria-controls=
   "hazard-filters"`, `data-active`), whose `#hazard-filters-words` say
@@ -11842,7 +11875,7 @@ brings a severe earthquake for the alerts.
 scratch data folder of its own (a copy of the test map pack, deleted
 afterwards): the Filter button under the Hazards switch, greyed while off,
 opening the block with the mouse and with the keyboard, every kind with its
-sign and count, the left toolbar at 24 sizes from 1000 by 560 to 2560 by
+sign and count, the left toolbar at 36 sizes from 1000 by 560 to 3840 by
 560, with the markets ribbon off and on (1366 by 768 with the ribbon among
 them, and either side of each height where its steps change, whose step
 is checked too); unticking floods,
@@ -12401,6 +12434,286 @@ error. Only `POST /api/open` is answered inside it. Its screenshots go to
 - Frame times over the made-up fleet on this PC (1366 x 768): median 6.9 ms
   without the table and 6.9 ms with the live table open.
 
+## Ports and airports on the map
+
+Two layers, "ports" and "airports" (both off at start and remembered, keys
+**O** and **A**; round 19, 7 December 2026): the ports and airports of the
+place lists already on this PC, drawn on the map with their names, and a
+card for each in the details panel. Nothing new is fetched from outside:
+every mark comes from `places.sqlite` ("Places and ship destinations"),
+and a card's live part only from what the engine already holds (the ships
+and planes in memory, the routes a plane feed has already learnt, the
+cameras and news held, the weather of the view).
+
+### What the lists give
+
+`tools/get_places.py` now also fetches OurAirports' `runways.csv`
+(`https://davidmegginson.github.io/ourairports-data/runways.csv`, about
+4 MB, public domain), and builds two more tables (no new schema, as
+`place_box` and `airport_code`; a file built before has neither and is
+still used, its cards just say less):
+
+| Table | Columns | Meaning |
+|---|---|---|
+| `airport_info` | `place_id TEXT PRIMARY KEY, type TEXT, town TEXT, elevation_ft INTEGER, scheduled INTEGER, wikipedia TEXT, home TEXT` | one row per airport kept: OurAirports' `type`, `municipality`, `elevation_ft`, `scheduled_service` (1 for "yes"), `wikipedia_link` and `home_link` (each kept only when a plain https address: no backslash, no name or password, no port; else null) |
+| `runway` | `place_id TEXT, name TEXT, length_ft INTEGER, width_ft INTEGER, surface TEXT, lighted INTEGER, closed INTEGER` (index on `place_id`) | the runways of the airports kept; `name` is both ends' idents ("04L/22R"); a row of an airport not kept, or with neither name nor length, is left out; a row that cannot be read is left out alone; a file that cannot be read to its end (a byte that is no UTF-8, a broken CSV) is left out whole and alone: no runway is kept, the airports stay, the source reads "ok DATE (without runways.csv)", and only that file is marked old, so that the next run fetches it again |
+
+`PlaceDB.runways_known` is true only when the file has the `runway` table
+and `runways.csv` was not missing at the build: otherwise an airport's
+card says nothing of runways rather than "none". A file built before has
+no index on `airport_code (place_id)` either, and the engine opens it read
+only: the codes of a view's airports are read in a few queries (500 ids at
+a time), not one per mark. The Settings line now
+reads "About 42 MB, once, ..." (it was 38).
+
+### The marks (`engine/infra.py`, `GET /api/infra`)
+
+| Route | Answer |
+|---|---|
+| `GET /api/infra?bbox=w,s,e,n&zoom=z` | `{"ports": bool, "airports": bool, "lists": "full" \| "fake" \| "none" \| "broken", "zoom": z, "marks": [MARK, ...], "more": bool}`; no marks while both layers are off or the lists are not on this PC; 400 for a box or zoom that cannot be read (west may be greater than east across the 180 degree line); "broken" when the file could not be read. Lists with a part missing are not a value of their own here: they show as `partial` in `/api/state` `places` |
+| `GET /api/infra/<id>` | the card of that port or airport (below); 404 when its layer is off or the id is not a located port or airport. Ids: `a:`, `n:`, `q:` and `g:` ids only, at most 40 plain characters |
+| `POST /api/open {"place": "wikipedia:<id>" \| "site:<id>"}` | the engine opens the airport's Wikipedia page or its own site, the address taken again from the place list and checked again (`link_of`): https only, no name or password, no port, a plain public host, Wikipedia only under `*.wikipedia.org`, and the cameras' host rules. Refused (404) when that place's layer is off, the id is unknown or there is no such address. With `--source fake` the address is noted, never opened |
+
+```
+MARK = {"id": "a:EFHK", "kind": "airport" | "port", "lat": 60.3, "lon": 24.9,
+        "size": "large" | "medium" | "small" | "very small", "rank": 3,
+        "code": "HEL" | null, "name": "...", "mark_from": 4, "name_from": 7}
+```
+
+`size` is in words ("very small" only for ports); `rank` runs from 3
+(large) to 0 (very small).
+
+**What shows at which zoom** (decided):
+
+| Place | Mark from zoom | Name from zoom |
+|---|---|---|
+| Large airport | 4 | 7 |
+| Medium airport | 7 | 9 |
+| Small airport with scheduled flights | 9 | 10 |
+| Large port (Natural Earth size 7 or more, size = 11 - scalerank) | 4 | 5 |
+| Medium port (5 or 6) | 6 | 7 |
+| Small port (4) | 8 | 9 |
+| Very small port, or a coded port with no rank | 9 | 10 |
+
+Small airports without scheduled flights, heliports, seaplane bases off the
+lists and closed airports are never drawn. An airport's mark carries its
+code (IATA, else ICAO) from its mark's zoom; its full name later. A
+Wikidata port within 3 km of a ranked Natural Earth port is the same port,
+drawn once, and lends it its code. At most 300 marks per answer: the larger
+first, then spread over a grid of the box so that one crowded coast does
+not take them all; `more` says some were held back, and the page asks
+again closer in.
+
+### The cards (`GET /api/infra/<id>`)
+
+Both kinds: `id, kind, name, lat, lon, title` (the name and its codes),
+`codes, where` ("Town, Region, Country": an airport's own town, else the
+nearest GeoNames town within 30 km), `size` (in words), `facts` ([label,
+words] pairs), `ships` (`{on, km: 10, count, stopped, moving}`: the ships
+held within 10 km, stopped below 0.5 knots), `cameras_near` (up to 5
+within 10 km, only while Cameras is on, else null), `news_near` (up to 5
+within 50 km or naming the place, only while News is on, else null),
+`weather` (`{on, in_view, reading}`: the readout of the view, given only
+while Weather is on and the place is in the view), `links` (the host of
+each address the engine would open, or null), `boards`, `lists` and
+`credits`.
+
+- **An airport**: its size and whether it has scheduled flights, its
+  elevation in feet and metres, its codes; its runways (at most 12: name,
+  length and width in metres, surface in words, lit, closed), null when
+  the lists do not say; `planes` (`{on, km: 20, count, ground, low}`:
+  the planes within 20 km, on the ground and below 3,000 ft); `arriving`
+  and `leaving` (`{on, km: 100, near, known, count, rows}`, rows `[id,
+  name, the other end in words, km, altitude]`, at most 30, nearest
+  first): the planes within 100 km whose feed already holds a route to or
+  from this airport (by IATA or ICAO code). `boards`: "Departure and
+  arrival boards are not available from free sources." Credits:
+  "Airport data: OurAirports (public domain)".
+- **A port**: its size class in words, its port codes (its own and those
+  of coded places within 5 km), who lists it; `planes` as an airport's
+  (the planes within 20 km, on the ground and low; the ask named "ships and
+  planes nearby" for both kinds of card); `heading`: the ships held
+  whose own Destination text reads, by the rules of "Places and ship
+  destinations", as this port (its reading is the port or lies within
+  10 km of it); a cheap test on the text's codes and words comes first, so
+  most ships are never read. Credits: "Port data: Natural Earth (public
+  domain), Wikidata (CC0)".
+- "Town names: GeoNames (CC BY 4.0)" is added when a GeoNames town named
+  the place; with `--source fake` the one credit is "Test data: made up by
+  Planeteer - MAATS, from nobody."
+
+**Hidden planes** (a plane its feed marks as hidden at its owner's request,
+adsb.fi's `dbFlags` 4 or 8; one made-up plane in twenty with `--source
+fake`) are never counted, listed, or given a route here or in their own
+destination row.
+
+**Sources** (`engine/sources/base.py`): three new hooks, each without
+fetching anything: `destination_of(id)` (a ship's own Destination text:
+Digitraffic, Open Waters, the made-up fleet), `route_of(id)` (a plane's
+route as the feed holds it: adsb.fi from the routes its details already
+looked up, the made-up fleet from its own) and `hidden(id)`.
+
+### A plane's destination
+
+A plane's destination row (`destination` in `GET /api/object/<id>`) now shows the
+airport its route is planned to, when its feed holds one
+(`infra.plane_destination`): kind `airport`, the distance and time left
+at its speed, `planned: true`, never a "two-way" or "as sent" line; its
+"from" is the departure airport. Under it: "Planned route, may be out of
+date" (the route databases keep a flight number's usual route, which a
+given day's flight may not fly), and the line drawn to it is said not to
+be the flight path (`place:show` `from.plane: true`). A click on it flies there, as a ship's destination
+does. In live mode a route is known only
+after that plane's details were opened once (adsb.fi's route look-up);
+the card says so plainly ("... by their planned route (of 12 with a known route)", or "No route is known for the
+  14 planes within 100 km: a plane's route is read when its details are opened, and not every flight has one.").
+
+### The window
+
+- **The switches.** The ninth and tenth switches of the left toolbar,
+  under Hazards: "Ports" (an anchor, key **O**, tip "Show or hide ports:
+  their names, and a card with the ships and planes near and the ships
+  heading there") and
+  "Airports" (a plane over a runway, key **A**, tip "Show or hide airports:
+  outlines, runways, names, and a card with the planes arriving and
+  leaving"); the value is the number of marks drawn, "zoom in" below zoom
+  4, "no lists" or "unreadable". The line under them now says "1 more
+  later". The toolbar's own height still chooses its steps (see "Hazard
+  filters", measured again for ten): names beside the switches where the
+  inside of the toolbar is 62.75rem high or less (a window of 890 pixels
+  at 1366 wide without the ribbon, 985 at 1920), every row lower at 38.6rem,
+  and smaller signs and lettering at 32.6rem, so that all ten and the line
+  under them fit from 560 pixels high up at every width, the ribbon on or
+  off.
+- **Not downloaded yet**: with no place lists, a switch says "no lists",
+  and the map notes once "Port and airport lists not downloaded yet.
+  Download them in Settings, Data, Place lists."
+- **The marks** (`src/infra.ts`, an underlay of the fleet's deck.gl
+  overlay, as the cameras): a port is a ring sized by its class with a
+  dark rim; an airport a small plane sign from a canvas atlas; their names
+  are SDF text. Ships and planes are drawn above them and win the pointer
+  (`fleetFirst`), and they share `fleet.ts`'s one picking pass. Why not
+  MapLibre symbols: those cannot lie under deck.gl's canvas, so a click on
+  a port's name could never reach a ship moored in front of it.
+- **Names** are given room when the map comes to rest, never per frame
+  (`chooseLabels` in `src/infralogic.ts`): the larger places first; a name
+  never overlaps another name, nor the mark of a place as large or larger;
+  an airport whose name has no room keeps its code; a name with no room is
+  left out, its mark stays. While the camera follows a ship or plane the
+  map never rests (its `moveend` comes every frame): the names are then
+  placed again only with the `view` event (at most four times a second),
+  and when the marks and words chosen are the ones drawn already the drawn
+  rows are kept, so deck.gl builds nothing again. A ship's or plane's name
+  that would cross a port's or airport's name is left out (`fleet.ts` asks
+  each underlay's `nameBoxes()`, worked out again from where the map puts
+  them, each time it places its own names, twice a second), so the place's
+  name stays readable in a busy harbour; the ships' marks still lie on top.
+- **Pointing** at a mark shows the hover card with its name, "Port" or
+  "Airport", its code, and "Click for details" (`infra:hover`), also where
+  its name is not drawn.
+- **Asking**: for the view plus a quarter on each side, again only when
+  the view leaves the box asked for, on a new whole zoom, or when the last
+  answer said `more`. Nothing below zoom 4. At most one ask every 400 ms,
+  and one waiting is never put off again (while the camera follows, the
+  view changes four times a second: a wait begun anew each time never
+  ended, and the marks along the way never came). After a failed ask it is
+  tried again after 10 s, sooner when the view moves.
+- **Airport outlines and runways** (Airports on): three MapLibre layers on
+  the street map's own source (`basemap`), added to every style
+  (`addToEveryStyle`): `infra-aerodrome-fill` and `infra-aerodrome-line`
+  (land of kind `aerodrome`, from zoom 6) and `infra-runways` (roads of
+  kind_detail `runway`, from zoom 8), in a tone taken from the style's
+  land colour, before `hazardAreasBefore` (under the borders and place
+  names). Each style is built with the Airports switch as the engine last
+  said it, so they show after a new start or a reload with Airports
+  remembered; a switch while a style is still loading is set once its
+  layers are there. Ports have no outline: the lists hold no port areas.
+- **The card** (`src/ui/infrapanel.ts`, the details panel's form `infra`):
+  sign, title, kind; where; the facts; runways; planes and ships near (or
+  "Switch Planes on to see ..." when off); Arriving and Leaving, or
+  "Ships heading here" for a port, each row a button that selects that
+  ship or plane (the one already tracked too: the panel goes back to it,
+  as it does when that ship or plane is chosen again on the map or in
+  the search, from a camera, race or hazard card as well); a row's facts
+  wrap onto more lines rather than lose the distance and altitude at
+  their end; when a list is filled again the keyboard stays on the same
+  row, else on the row now in its place, else on the card; the weather when Weather is on; cameras and news near,
+  each a button; **Wikipedia** and **Website**, which the engine opens;
+  the boards sentence; the credits. Every text is put in with
+  `textContent`. It is asked again every 10 seconds and when a layer
+  changes; it closes when its layer goes off, with Esc, or when another
+  form takes the panel.
+- **Across the 180 degree line and on the globe**: the engine's box may
+  have west greater than east; deck.gl draws the marks on each world copy;
+  on the ball what lies behind it is neither drawn nor picked.
+
+**Where it lies**: the outlines lie with the hazard outlines, under the
+borders and place names; the marks lie in deck.gl's canvas above the
+hazards and under the news, the cameras, the ships and planes. The ring of
+the place on its card is drawn above the ships.
+
+### Settings
+
+- `ports_on`, `airports_on`: true or false, default false. The layer was
+  on when last switched; the page switches it on again at start, as
+  Hazards (`hazards_on` is no longer the only layer remembered).
+
+### Bus events
+
+| Event | Sent by | Meaning |
+|---|---|---|
+| `infra:select` | infra, ui | `{id, kind, name} | null`: show that place's card; it closes the camera, race and hazard cards, and they close it |
+| `infra:hover` | infra | `{id, kind, name, code, x, y} | null`: pointer over a mark; the hover card shows its name and code |
+| `infra:shown` | infra | `{ports, airports, lists}`: how many marks of each are drawn, and the lists' state, for the switches |
+
+For tests the page has `window.__maats.infra`: `on()`, `lists()`,
+`marks()` (each drawn, with where it is on the page and whether its name
+shows), `held()`, `outlines()` (a promise: the outline layers in the map
+and where they lie), `asked()` (the requests made), `rebuilt()` (how often
+the drawn rows were built anew) and `nameBoxes()` (where the names drawn
+lie); `window.__maats.fleet.labelBoxes()` gives where the ships' and
+planes' names lie.
+
+### `--source fake` and `--source none`
+
+The made-up place list has five airports (Harjuvik Testfield Airport
+`QQHV`/`QHX`, large, where the made-up fleet's Helsinki flights land and
+leave; Testhaven, Koskela Field, Ulvak at 179.78 E and Sedna Cove Airstrip
+at 179.70 W, the last two across the 180 degree line) and five Natural
+Earth ports of every size. The addresses of three airports are made
+unfit on purpose (a host only like Wikipedia's, http, a name and password,
+a port, a backslash) and are never offered. With `--source none` the lists are "none".
+
+### Files
+
+| Part | Files |
+|---|---|
+| Engine | `engine/infra.py` (new); `engine/app.py` (routes, open, the plane's destination); `engine/placedb.py` (`airport_info`, `runway`, `runways_known`); `engine/news/store.py` (`near`); `engine/sources/` (`base.py`, `adsbfi.py`, `digitraffic.py`, `openwaters.py`, `fake.py`); `engine/protocol.py`, `engine/config.py`; `engine/data/fake_places.json`; `tools/get_places.py` (`runways.csv`) |
+| Window | `src/infra.ts` (the map), `src/infralogic.ts` (checking, the zoom rule, names' room, words; tested without a browser in `src/infralogic.test.ts`), `src/ui/infrapanel.ts` (the card); changed: `protocol.ts`, `api.ts`, `bus.ts`, `net.ts`, `main.ts`, `placelogic.ts`, `places.ts`, `settingslogic.ts`, `tourlogic.ts`, `ui/details.ts`, `ui/index.ts`, `ui/layers.ts`, `ui/shortcuts.ts`, `ui/hovercard.ts`, `fleet.ts` and `layers.ts` (the ships' names give way), `index.html`, `styles.css` |
+| Tests | `tests/engine/test_infra.py` (the zoom rule, the box across the 180 degree line, the 300 cap and spreading, links, the cards' counts, Arriving and Leaving, hidden planes, ships heading there, the routes and settings, the lists not there, the codes of a view read in a few queries from a file built before this round, each source's credit); `tests/engine/test_get_places.py` (`runways.csv`, `airport_info`, a damaged `runways.csv` left out alone); `tests/window/ports.test.mjs` |
+
+### Tests
+
+`ports.test.mjs` runs against the engine with `--source fake` in a scratch
+data folder of its own (a copy of the test map pack, deleted afterwards):
+the two switches, O and A, nothing asked while off, under Hazards and its
+Filter row, the toolbar at 1000 by 560, 1366 by 768 and 3840 by 560 among
+others; ports by zoom and remembered over a new start;
+airports, their codes and names, and the outlines under the names and
+borders; the airport card (facts, runways, planes, Arriving and Leaving,
+the engine opening its pages, its rows within the card, the keyboard kept
+on a row when the list is filled again, the tracked plane's row giving
+the panel back to it); the hover card on a mark without its name; the port
+card, its planes line and its rows selecting their ships; the outlines
+after a reload with Airports remembered; asking on while the camera
+follows a ship, the drawn rows kept meanwhile; the ships' names giving way
+to a port's name; the 180 degree line and the globe; the frame times with and without
+the two layers, at rest and panning; and switched off, everything gone, no
+page-policy violation, nothing leaving this PC, no page error. Nothing is
+staged in it: `POST /api/open` goes to the engine, whose made-up lists
+note the address and open nothing. Its screenshots go to
+`tests/artifacts/ports/`.
+
 ## Rendering rules
 
 - Ships and planes are deck.gl layers over MapLibre (`MapLibreOverlay`), fed
@@ -12651,6 +12964,13 @@ error. Only `POST /api/open` is answered inside it. Its screenshots go to
   times (see "Hazard filters", "Tests"). Nothing is staged in it. It
   listens for `securitypolicyviolation` events. Its screenshots go to
   `tests/artifacts/hazardfilters/`.
+  `ports.test.mjs` runs against the engine with `--source fake` (its
+  made-up place list and fleet) in a scratch data folder of its own: the
+  Ports and Airports switches, the marks by zoom, the names' room, the
+  airport outlines, both cards, the 180 degree line, the globe and the
+  frame times (see "Ports and airports on the map", "Tests"). Nothing is
+  staged in it. It listens for `securitypolicyviolation` events. Its
+  screenshots go to `tests/artifacts/ports/`.
   `areanews.test.mjs` runs against the engine with `--source fake` (its
   made-up news of two areas and the made-up place list) in a scratch data
   folder of its own: the button "Look for news in this area" on the flat

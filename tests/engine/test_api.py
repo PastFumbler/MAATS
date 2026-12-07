@@ -239,10 +239,12 @@ async def test_object_detail(start):
         # What the map draws it as ("Plane shapes"): a plane's own, nothing for a ship.
         assert detail["shape"] == (item[16] if item is plane else None)
         # A ship's destination, read beside its plain row (about one ship in
-        # five has none); a plane's is not read in this round.
+        # five has none); a plane's is its planned route, when its feed holds one
+        # ("Ports and airports on the map").
         rows = dict(detail["fields"])
         if item is plane:
-            assert detail["destination"] is None and rows["Destination"]
+            assert rows["Destination"]
+            assert detail["destination"] is None or detail["destination"]["planned"] is True
         elif "Destination" in rows:
             assert detail["destination"]["raw"] == rows["Destination"]
             assert detail["destination"]["lists"] == "fake"
@@ -358,15 +360,27 @@ async def test_the_fixed_ships_say_where_they_are_going(start):
     assert eclair["raw"] == "FOR ORDERS" and eclair["to"]["conf"] is None and eclair["km"] is None
 
 
-async def test_a_plane_has_no_destination_reading(start):
+async def test_a_planes_destination_is_its_planned_route(start):
+    """A plane's destination is the airport its held route names, marked
+    "planned" (the route was filed for its flight number and may be out of
+    date); a plane without a held route has none ("Ports and airports on the map")."""
     client = await start(source="fake")
     ws = await open_ws(client)
     await client.post("/api/layers", json={"planes": True})
-    plane = (await next_message(ws, "upd"))["items"][0]
-    detail = await (await client.get(f"/api/object/{plane[0]}")).json()
+    planes = (await next_message(ws, "upd"))["items"]
     await ws.close()
-    assert detail["destination"] is None
-    assert any(label == "Destination" for label, _ in detail["fields"])
+    seen = 0
+    for plane in planes[:12]:
+        detail = await (await client.get(f"/api/object/{plane[0]}")).json()
+        assert any(label == "Destination" for label, _ in detail["fields"])
+        destination = detail["destination"]
+        if destination is None:
+            continue
+        seen += 1
+        assert destination["planned"] is True and destination["two_way"] is None
+        assert destination["to"]["kind"] == "airport" and destination["to"]["conf"] == "sure"
+        assert destination["to"]["label"].startswith(destination["raw"] + " - ")
+    assert seen >= 1
 
 
 async def test_a_two_way_destination_is_read_with_the_ships_course(start):

@@ -12,7 +12,8 @@ import type { Judge } from "./filterlogic";
 import { compilePlaneFilter, passesPlane } from "./planefilterlogic";
 import type { PlaneJudge } from "./planefilterlogic";
 import { centerShows, dblclickZoom, isHandKey, stoppedOnTheWay } from "./followlogic";
-import { labelLayer, LABELS_FROM_ZOOM, selectionWarmUpLayers, StoreLayers, uncrowded, warmUpLayers } from "./layers";
+import { labelBox, labelLayer, LABELS_FROM_ZOOM, selectionWarmUpLayers, StoreLayers, uncrowded, warmUpLayers } from "./layers";
+import type { NameBox } from "./layers";
 import type { LabelRow } from "./layers";
 import { drawnProjection, mapTone, nearSide, viewBox } from "./map";
 import type { Tone } from "./map";
@@ -90,6 +91,8 @@ export interface Underlay {
   /** The pointer is over one of its objects (x, y in page pixels), or null: it has left. */
   hover(info: PickingInfo | null, pageX: number, pageY: number): void;
   click(info: PickingInfo): void;
+  /** Names it has written on the map (canvas pixels, worked out now): the ships' and planes' names give way to them. */
+  nameBoxes?(): NameBox[];
 }
 
 export class Fleet implements FleetSink {
@@ -842,8 +845,19 @@ export class Fleet implements FleetSink {
         if (text) rows.push({ store, slot, text });
       }
     }
-    this.labels = uncrowded(rows, LABELS_AT_MOST, scale, (lon, lat) => this.map.project([lon, lat]));
+    // A port's or an airport's name is not written over ("Ports and airports on the map").
+    const blocked = this.underlays.flatMap((underlay) => underlay.nameBoxes?.() ?? []);
+    this.labels = uncrowded(rows, LABELS_AT_MOST, scale, (lon, lat) => this.map.project([lon, lat]), blocked);
     return this.labels;
+  }
+
+  /** For tests and the console: where the ships' and planes' names drawn now lie (canvas pixels). */
+  labelBoxes(): (NameBox & { text: string })[] {
+    const scale = mapScale();
+    return this.labels.map((row) => {
+      const pos = row.store.cols.pos;
+      return { ...labelBox(this.map.project([pos[2 * row.slot]!, pos[2 * row.slot + 1]!]), row.text, scale), text: row.text };
+    });
   }
 
   private announceCounts(time: number): void {

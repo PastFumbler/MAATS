@@ -321,20 +321,21 @@ kbd {
   .toolbar .swatch { height: 1.55rem; }
 }
 
-/* Where the left toolbar is too low for its eight switches one above the
+/* Where the left toolbar is too low for its ten switches one above the
    other, each puts its sign beside its name, with the value under both. The
    toolbar's own height decides (a container query), so the ribbon's line and
    the size of the lettering (which grows with the window's width) count:
-   one above the other, the switches, the three Filter rows and "3 more
-   later" measure 51.5rem inside the toolbar (measured, at every width), so
-   from 52rem inside down they go side by side (then 31.3rem inside). That
-   is a window of 750 pixels high or less at 1366 wide without the ribbon,
-   778 with it; 830 and 861 at 1920. (Before, the window's height chose, at
-   750 pixels: with the ribbon on the toolbar overflowed from 751 to 770
-   pixels high at 1366 wide, 1366 x 768 among them, and wider windows from
-   751 up to as much as 852.) The rem here is the page's own (it grows with
-   the window's width), as everywhere in a container query. */
-@container toolbar-left (max-height: 52rem) {
+   one above the other, the ten switches, the three Filter rows and "1 more
+   later" measure 62.3rem inside the toolbar (measured, at every width), so
+   from 62.75rem inside down they go side by side (then 38.1rem inside). That
+   is a window of 890 pixels high or less at 1366 wide without the ribbon,
+   918 with it; 985 and 1015 at 1920. (With eight switches this step began
+   at 52rem: 750 pixels at 1366 wide.) The rem here is the page's own (it
+   grows with the window's width), as everywhere in a container query; no
+   rule for this toolbar goes by the window's height (the one for every
+   switch just above, at 640 pixels, is outweighed by these wherever it
+   applies: there the toolbar is always under 62.75rem inside). */
+@container toolbar-left (max-height: 62.75rem) {
   #toolbar-left .tool {
     grid-template-columns: auto auto; justify-content: center; align-items: center;
     column-gap: 0.3rem; row-gap: 0; padding: 0.32rem 0.15rem 0.26rem;
@@ -342,18 +343,36 @@ kbd {
   #toolbar-left .tool .icon { width: 1.3rem; height: 1.3rem; }
   #toolbar-left .tool .tool-value { grid-column: 1 / -1; line-height: 1.1rem; }
 }
-/* Where not even that fits (32.5rem inside: a window of 580 pixels high or
-   less at 1920 wide with the ribbon on, where the lettering is larger):
-   every row a little lower, so that all of it still fits without scrolling
-   (about 27.1rem inside), with the ribbon on, from 560 pixels high up to
-   2560 wide. (The Filter rows' selector outweighs their own low-window step
-   further down, which would put back a larger gap under each.) */
-@container toolbar-left (max-height: 32.5rem) {
+/* Where not even that fits (38.6rem inside: a window of 576 pixels high or
+   less at 1366 wide without the ribbon, 603 with it; 637 and 668 at 1920):
+   every row a little lower (then 32.1rem inside). (The Filter rows' selector
+   names the toolbar too, so that it outweighs their own rule further down.) */
+@container toolbar-left (max-height: 38.6rem) {
   #toolbar-left .section-label { padding: 0.05rem 0 0.15rem; }
   #toolbar-left .tool { padding: 0.15rem 0.15rem 0.1rem; }
   #toolbar-left .tool .tool-value { line-height: 1rem; }
   #toolbar-left :is(#ship-filter-open, #plane-filter-open, #hazard-filter-open) { padding: 0.08rem 0.2rem; margin-bottom: 0.15rem; }
   #toolbar-left .later { padding: 0.15rem 0.2rem 0.1rem; }
+}
+/* And where not even that fits (32.6rem inside): smaller signs and
+   lettering, every row as low as it can be (then 24.6rem inside), so that
+   all of it still fits without scrolling in the lowest toolbar there is: a
+   window of 560 pixels high and 2960 or more wide (where the lettering
+   stops growing) with the ribbon on, 25.1rem inside. Only wide windows
+   come to this: at 1920 wide, 581 pixels high or less with the ribbon on
+   (never without it); at 1366 wide, never from 560 pixels up. */
+@container toolbar-left (max-height: 32.6rem) {
+  #toolbar-left .section-label { padding: 0 0 0.05rem; line-height: 1.1; }
+  #toolbar-left .tool { column-gap: 0.25rem; padding: 0.06rem 0.15rem 0.04rem; }
+  #toolbar-left .tool .icon { width: 1rem; height: 1rem; }
+  #toolbar-left .tool .tool-label { font-size: 0.85rem; line-height: 1; }
+  #toolbar-left .tool .tool-value { line-height: 0.85rem; }
+  #toolbar-left .tool[aria-pressed="true"] .tool-value { font-size: 0.85rem; }
+  #toolbar-left :is(#ship-filter-open, #plane-filter-open, #hazard-filter-open) {
+    padding: 0.03rem 0.2rem; margin-bottom: 0.1rem; font-size: 0.72rem; line-height: 1.1;
+  }
+  #toolbar-left :is(#ship-filter-open, #plane-filter-open, #hazard-filter-open) .icon { width: 0.8rem; height: 0.8rem; }
+  #toolbar-left .later { padding: 0.05rem 0.2rem 0; line-height: 1.1; }
 }
 
 /* What is not built yet: one quiet line at the foot of each toolbar. */
@@ -1136,12 +1155,14 @@ kbd {
 #details-photo-credit a { color: var(--focus); text-underline-offset: 0.2em; }
 #details-photo-credit b { font-weight: 400; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.13em; margin-right: 0.4rem; }
 
-/* One panel, four forms: a ship or plane, a camera, a race marker's races, or a natural hazard. */
+/* One panel, five forms: a ship or plane, a camera, a race marker's races, a natural hazard, or a port or airport. */
 #details[data-form="object"] .form-camera, #details[data-form="camera"] .form-object { display: none; }
 #details:not([data-form="race"]) .form-race, #details[data-form="race"] .form-object,
 #details[data-form="race"] .form-camera { display: none; }
 #details:not([data-form="hazard"]) .form-hazard, #details[data-form="hazard"] .form-object,
 #details[data-form="hazard"] .form-camera { display: none; }
+#details:not([data-form="infra"]) .form-infra, #details[data-form="infra"] .form-object,
+#details[data-form="infra"] .form-camera { display: none; }
 
 /* Cameras near what is tracked: each line is a button that shows that camera. */
 #details-near { list-style: none; display: grid; gap: 0.3rem; }
@@ -1366,6 +1387,24 @@ kbd {
 #hazard-credit, #hazard-note { margin-top: 0.7rem; font-size: 0.85rem; color: var(--dim); overflow-wrap: anywhere; }
 #hazard-credit a { color: var(--focus); text-underline-offset: 0.2em; }
 
+/* The port and airport form (ui/infrapanel.ts): plain lines, lists of buttons, two link buttons. */
+#infra-where { font-weight: 500; overflow-wrap: anywhere; }
+#infra-facts { margin-top: 0.6rem; }
+#infra-facts dd { overflow-wrap: anywhere; }
+#infra-form .section-label { margin-top: 0.9rem; }
+.infra-line { margin-top: 0.25rem; overflow-wrap: anywhere; }
+.infra-line.is-quiet { color: var(--dim); }
+.infra-plain { list-style: none; display: grid; gap: 0.15rem; margin-top: 0.25rem; }
+.infra-plain .is-closed { color: var(--dim); text-decoration: line-through; }
+/* One column as wide as the card (a grid's own column grows to its widest row); the facts wrap onto
+   more lines rather than lose the distance and the altitude at their end; a long name keeps half. */
+.infra-rows { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.3rem; margin-top: 0.4rem; }
+.infra-rows .near-name { flex: 0 0 auto; max-width: 50%; }
+.infra-rows .near-facts { flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: right; }
+#infra-actions { display: grid; gap: 0.4rem; margin-top: 1rem; }
+#infra-actions .action span { overflow-wrap: anywhere; }
+.infra-note { margin-top: 0.7rem; font-size: 0.85rem; color: var(--dim); overflow-wrap: anywhere; }
+
 /* "No race in the next 30 days. Next: ..." over the bottom left corner of the map. */
 #races-note {
   grid-area: 2 / 2; z-index: 2; align-self: end; justify-self: start;
@@ -1436,7 +1475,8 @@ kbd {
 #details[data-tab="news"] .form-object, #details[data-tab="news"] .form-camera,
 #details[data-has="false"] .form-object, #details[data-has="false"] .form-camera,
 #details[data-tab="news"] .form-race, #details[data-has="false"] .form-race,
-#details[data-tab="news"] .form-hazard, #details[data-has="false"] .form-hazard { display: none; }
+#details[data-tab="news"] .form-hazard, #details[data-has="false"] .form-hazard,
+#details[data-tab="news"] .form-infra, #details[data-has="false"] .form-infra { display: none; }
 
 #dock-tabs { flex: none; display: flex; background: var(--ink); border-bottom: 1px solid var(--line); }
 #dock-tabs [role="tab"] {
@@ -1950,7 +1990,8 @@ kbd {
 /* ---------- the ship filter (ui/filters.ts) ---------- */
 
 /* The Filter button: one compact row straight under the Ships switch, so that
-   no switch is pushed out of sight in a low window. Amber while a filter is set. */
+   no switch is pushed out of sight in a low window. Amber while a filter is set.
+   (Lower still in a low left toolbar: its container steps, under "toolbars".) */
 #ship-filter-open, #plane-filter-open, #hazard-filter-open {
   display: flex; align-items: center; justify-content: center; gap: 0.3rem;
   width: calc(100% - 0.8rem); margin: 0 0.4rem 0.3rem; padding: 0.16rem 0.2rem;
@@ -1965,9 +2006,6 @@ kbd {
 #ship-filter-open[data-active="true"], #plane-filter-open[data-active="true"],
 #hazard-filter-open[data-active="true"] { border-color: rgba(255, 184, 77, 0.6); color: var(--accent); }
 #ship-filter-open:disabled, #plane-filter-open:disabled, #hazard-filter-open:disabled { border-color: transparent; color: var(--faint); cursor: default; }
-@media (max-height: 640px) {
-  #ship-filter-open, #plane-filter-open, #hazard-filter-open { padding: 0.08rem 0.2rem; margin-bottom: 0.2rem; }
-}
 
 /* The panel: over the map beside the left toolbar, at its top; never wider
    than 22rem nor taller than the map (its list scrolls inside). It lies in

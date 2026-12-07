@@ -67,8 +67,11 @@ let followed: string | null = null;
 export function startNet(fleet: FleetSink): Promise<void> {
   bus.on("layers:set", (patch) => {
     setLayers(patch);
-    // The Hazards switch is the one layer kept for the next start (docs/ARCHITECTURE.md, "Natural hazards").
+    // The Hazards switch is kept for the next start (docs/ARCHITECTURE.md, "Natural hazards").
     if (typeof patch.hazards === "boolean") saveSettings({ hazards_on: patch.hazards });
+    // Ports and Airports are kept the same way (docs/ARCHITECTURE.md, "Ports and airports on the map").
+    if (typeof patch.ports === "boolean") saveSettings({ ports_on: patch.ports });
+    if (typeof patch.airports === "boolean") saveSettings({ airports_on: patch.airports });
   });
   bus.on("style:set", saveStyle);
   bus.on("settings:set", saveSettings);
@@ -316,12 +319,18 @@ async function refreshState(): Promise<void> {
 /**
  * The Hazards layer was on when last switched: on again, once, as the page
  * starts. Done only once the switch was really sent: with the link down it
- * is tried again when the link is back.
+ * is tried again when the link is back. The Ports and Airports layers the
+ * same way, in the same one switch.
  */
 function restoreHazards(): void {
   if (hazardsRestored || !state) return;
-  if (state.settings.hazards_on !== true || state.layers.hazards === true) hazardsRestored = true;
-  else hazardsRestored = setLayers({ hazards: true });
+  const settings = state.settings;
+  const patch: Partial<Layers> = {};
+  if (settings.hazards_on === true && state.layers.hazards !== true) patch.hazards = true;
+  if (settings.ports_on === true && state.layers.ports !== true) patch.ports = true;
+  if (settings.airports_on === true && state.layers.airports !== true) patch.airports = true;
+  if (Object.keys(patch).length === 0) hazardsRestored = true;
+  else hazardsRestored = setLayers(patch);
 }
 
 /** Switches layers. False when nothing could be sent (the link is down). */
