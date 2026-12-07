@@ -71,6 +71,10 @@ engine/                 Python package
                         memory), eia.py, fx.py, fed.py (one file per service), fake.py.
                         It shares the news's polite queue and its one reader of the
                         Brent page
+  hazards/              the natural hazards (see "Natural hazards"): base.py (what a
+                        hazard and a source are), store.py (the list in memory, the
+                        alerts), usgs.py, eonet.py, nws.py (one file per service),
+                        fake.py. It shares the news's polite queue
   protocol.py           wire constants shared with the window (see below)
   world.py              the live picture: every ship and plane currently known
   packs.py              installed map packs: listing and byte-range serving
@@ -138,6 +142,10 @@ window/                 the page shown in the window
   src/daynight.ts       the night side and the city lights on the map (see "Day and night");
                         src/sunlogic.ts where the sun is and how dark the night is, tested
                         without a browser
+  src/hazards.ts        the natural hazards on the map: symbols, storm tracks and the
+                        warnings' outlines (see "Natural hazards"); src/hazardglyphs.ts their
+                        symbols; src/hazardlogic.ts their plain rules (checking, words, the
+                        zoom rule), tested without a browser; src/ui/hazardpanel.ts the card
 
   src/updatelogic.ts    the plain rules of knowing about updates (checking the engine's
                         UPDATE, when the top strip's line shows, every sentence of it and of
@@ -173,6 +181,7 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         filters.test.mjs (the ship filter, against the engine's own made-up
                         facts; also measures 20,000 ships),
                         races.test.mjs (the race markers and the race form, in Tokyo time),
+                        hazards.test.mjs (the natural hazards, see "Natural hazards"),
                         weathermaps.test.mjs (the weather maps, see "Weather maps"),
                         update.test.mjs (the update line and Settings > About's Updates,
                         against the engine's made-up 9.9.9; Update and its notes with
@@ -1108,6 +1117,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/markets/history/<id>?range=1m\|3m\|1y\|5y` | the past of one market figure, for its chart (see "Markets", "History and the chart"); 400 for another range, 404 for an id that is not one of the ten figures, 409 while the Markets layer is off, 502 or 503 as said there |
 | `GET /api/races` | `{"on": bool, "rev": n, "races": [RACE, ...], "next": {...} \| null}`: the motor races of the next 30 days (see "Races"); `{"on": false, "rev": 0, "races": [], "next": null}` while the layer is off |
 | `GET /api/races/<id>/track` | the outline of that race's track, or why there is none (see "Races", "Track outlines"); 404 for an id not in the list or while the layer is off |
+| `GET /api/hazards` | `{"on": bool, "rev": n, "hazards": [HAZARD, ...], "alerts": [HALERT, ...]}`: the natural hazards (see "Natural hazards"); `{"on": false, "rev": 0, "hazards": [], "alerts": []}` while the layer is off. Also `POST /api/open {"hazard": "<id>"}` (the engine opens that hazard's page) and, with `--source fake` only, `POST /api/test/hazards {"arrive": true}` |
 | `GET /api/wx`, `POST /api/wx/time`, `GET /wx/map/...`, `GET /api/wx/field/wind/...`, `GET /wx/radar/...` | the weather maps (see "Weather maps", "Routes", "Wind (round W2)" and "Radar (round W2)") |
 | `GET /api/lights` | `{"lists": "full" \| "fake" \| "none", "lights": [[lon, lat, people], ...]}`: the city lights of Day and night, from the place lists on this PC, worked out once and kept in memory; none without the place lists or without GeoNames towns in them; 404 for any query (see "Day and night") |
 | `GET /packs/<path>` | a file under the data folder's `packs/`, with correct `Range` support (206, `Accept-Ranges: bytes`, `Content-Range`), `Cache-Control: no-store` for `.pmtiles` |
@@ -1117,8 +1127,8 @@ Shapes:
 
 ```
 layers   = {"ships": false, "planes": false, "cameras": false, "weather": false, "news": false,
-            "markets": false, "races": false, "temperature": false, "rain": false}
-sources  = [{"id": "adsbfi", "label": "adsb.fi", "kind": "planes|ships|cameras|weather|news|markets|races",
+            "markets": false, "races": false, "hazards": false, "temperature": false, "rain": false}
+sources  = [{"id": "adsbfi", "label": "adsb.fi", "kind": "planes|ships|cameras|weather|news|markets|races|hazards",
              "state": "off|connecting|live|stale|error", "detail": "", "count": 0, "age": null,
              "credit": "adsb.fi", "link": "https://adsb.fi", "credit_detail": "Plane positions: ..."}]
 packs    = [{"id": "world-z10", "file": "world-z10.pmtiles", "kind": "basemap",
@@ -1206,6 +1216,11 @@ Engine to window:
                                                        when a race changes (at most every 5 seconds),
                                                        when the Races layer is switched, and after
                                                        "status", "news" and "markets" (see "Races")
+{"t": "hazards", "rev": n, "hazards": [HAZARD, ...], "alerts": [HALERT, ...]}
+                                                       when the natural hazards change (at most every
+                                                       5 seconds), when the Hazards layer is switched,
+                                                       and after "status" to a window that connects
+                                                       while it is on (see "Natural hazards")
 {"t": "wxmaps", ...WXMAPS}                            the weather maps (see "Weather maps")
 {"t": "markets", "rev": n, "figures": [FIGURE, ...]}   when a market figure changes (at most every
                                                        5 seconds), when the Markets layer is
@@ -1310,7 +1325,7 @@ be now:
 | Event | Sent by | Meaning |
 |---|---|---|
 | `state` | net | answer of `/api/state`, and every later `status` message merged in |
-| `layers:set` | ui | the user toggled a layer: any of `{ships, planes, cameras, weather, news, markets, races}` as booleans; net posts it |
+| `layers:set` | ui | the user toggled a layer: any of `{ships, planes, cameras, weather, news, markets, races, hazards}` as booleans; net posts it (and saves `hazards_on` when Hazards is switched, see "Natural hazards") |
 | `settings:set` | ui | a partial settings object to save (the camera source switches); net puts it |
 | `cameras:shown` | cameras | `{count, more, sources[]}`: the cameras in view, whether the engine held some back, and the ids of their sources |
 | `camera:hover` | cameras | `{id, x, y, kind, mode, name, count} | null` (pointer over a camera marker; `count` is how many cameras share its spot) |
@@ -1342,6 +1357,10 @@ be now:
 | `race:hover` | races | `{key, ids, x, y} | null`: pointer over a race marker (`ids`: its races, the one shown first) |
 | `race:select` | races or ui | `{ids} | null`: a race marker was clicked: show its races in the details panel's race form; null closes the form. It never touches `fleet:select`; the map moves only to show the track's outline when one is found (tracks.ts lets the camera go, as "Show on map" does; see "Races", "Track outlines"); it closes `camera:select` (and is closed by it) |
 | `race:track` | tracks | `{id, state, words, source} | null`: the track asked for the race form (`state` "loading", "found", "none", "rally" or "failed"; `words` the form's line), or null when it is put away (see "Races", "Track outlines") |
+| `hazards` | net | `{rev, hazards, alerts}`: the body of the latest `hazards` message (or the answer of `/api/hazards`), already checked; `rev` 0 and empty while the layer is off (see "Natural hazards", "Bus events") |
+| `hazard:hover` | hazards | `{id, x, y} | null`: pointer over a hazard's symbol |
+| `hazard:select` | hazards or ui | `{id, from: "map" | "alert"} | null`: show that hazard's card (from an alert the map flies there too); closes `camera:select` and `race:select` and is closed by them; never touches `fleet:select` |
+| `hazard:locate` | ui | `{id}`: the card's "Show on map" |
 | `credits:open` | ui | `{open, group?}`: the credits panel was asked to open (at that group) or to close (see "The credits panel") |
 | `photo:shown` | ui (photo) | `{id, credit, licence, licence_link, source, page} | null`: the photo now on show in the details panel, or null |
 | `wxmaps` | net | the latest WXMAPS of the weather maps, checked by `cleanWx`; the empty one while both switches are off (see "Weather maps") |
@@ -1361,7 +1380,8 @@ toolbars), `#toolbar-left`, `#toolbar-right`, `#strip-top`, `#strip-bottom`,
 `#hover-card`, `#details` (the docked panel, on the right, hidden until
 something is selected; `#details-credit` at its foot), `#source-notes` (over the top left corner of the map:
 one line per running source that has a `detail` to show). `#details` has three
-forms, `data-form="object"`, `"camera"` or `"race"` (parts marked `.form-object`,
+forms (four since 7 December 2026: `"hazard"`, `.form-hazard`, see "Natural
+hazards"), `data-form="object"`, `"camera"` or `"race"` (parts marked `.form-object`,
 `.form-camera` and `.form-race`; the race form is described in "Races", "The
 window"; the camera form's elements are `#camera-title`, `#camera-views`
 (the cameras that share the spot, as buttons), `#camera-stage` (the picture's
@@ -1405,7 +1425,8 @@ line over the map says "Fetching the camera lists: 22 of 25 are in", and the
 Cameras switch reads "loading" instead of 0. It has one "Markets" light for
 all markets sources together, in the same way (see "Markets", "The window"),
 and one "Races" light for all races sources, whose word for sources that
-answer is "answering", never "live" (see "Races", "The window").
+answer is "answering", never "live" (see "Races", "The window"), and one
+"Hazards" light for all hazard sources (see "Natural hazards").
 
 Three credits must be in sight for as long as their data is, so they stand in
 `#credits-kept`, which never scrolls and gives way to nothing: the map's
@@ -1419,7 +1440,7 @@ the colour, and "Engine connected" is only its sign), and the "Test data"
 badge goes, whole, before a light loses a letter; from 1250 px down the shape
 alone says the state.
 
-For tests the page sets `window.__maats = {map, fleet, cameras, news, markets, races, bus, ready}`
+For tests the page sets `window.__maats = {map, fleet, cameras, news, markets, races, bus, ready}` (later rounds added more, among them `hazards`, see "Natural hazards")
 where `ready` is a promise that resolves when the first map style has loaded
 and `cameras.list()` gives the markers on the map. The cameras are drawn in
 the fleet's deck.gl overlay through `Fleet.addUnderlay()` (the `Underlay`
@@ -4875,6 +4896,7 @@ widths and scrolled out of sight. They now live in a panel.
   | `news` | News | while the layer is on: first the official sources and data that hold items (as `creditedNews` picks them), each with its `credit_detail`; then "Headlines from:" and the publishers that hold items, each by name and linked to its home page |
   | `markets` | Markets | while the layer is on: each markets status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link` |
 | `races` | Races | while the layer is on: each races status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link` (see "Races") |
+| `hazards` | Hazards | while the layer is on: each hazards status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link` (see "Natural hazards") |
 
   A group whose sources are made-up (ids starting with `fake`) has the one
   line "Test data: made up by Planeteer - MAATS, from nobody." (`data-source` the fake
@@ -8138,7 +8160,8 @@ which carries on underneath). The style of the credits panel: dark,
   `#settings-tab-<id>` with `data-section` `display`, `ships`, `news`,
   `cameras`, `keys`, `data`, `about`; arrow keys move between tabs. The row
   wraps onto a second line when it does not fit, never scrolls sideways and
-  never cuts a word.
+  never cuts a word. (AMENDED 7 December 2026: a tab **Hazards**,
+  `hazards`, after News; see "Natural hazards".)
 - One `role="tabpanel"` per tab, `#settings-<id>`, only the one in front
   shown; it scrolls inside the sheet. The header and the tabs stay put.
 - Every switch is a `button role="switch" aria-checked`, as in the camera
@@ -9606,8 +9629,8 @@ first.
 
 | # | id | Points at | Title | What the card says |
 |---|---|---|---|---|
-| 1 | `welcome` | nothing: the card stands in the middle of the map | Welcome to Planeteer - MAATS | A live map of ships and planes, with cameras, weather, news, markets and motor races. This short tour shows where things are. Skip it at any time with Esc; it is in Settings, About if you want it again. |
-| 2 | `layers` | `#toolbar-left` | What to show | Switch ships, planes, cameras, weather, news, markets and races on or off here, or with the keys S, P, C, W, N, M and R. Nothing is fetched from the internet until you switch a layer on. |
+| 1 | `welcome` | nothing: the card stands in the middle of the map | Welcome to Planeteer - MAATS | A live map of ships and planes, with cameras, weather, news, markets, motor races and natural hazards. This short tour shows where things are. Skip it at any time with Esc; it is in Settings, About if you want it again. |
+| 2 | `layers` | `#toolbar-left` | What to show | Switch ships, planes, cameras, weather, news, markets, races and hazards on or off here, or with the keys S, P, C, W, N, M, R and Z. Nothing is fetched from the internet until you switch a layer on. |
 | 3 | `search` | `#search` and, while it is open, `#search-box` (AMENDED 5 December 2026: the card then stands below the box and off its help line) | Search | Find a ship or plane by name, call sign or number, a place such as a port or a city, or a position such as 59.4, 24.7. Press / or Ctrl+F. Ships and planes are found while their layer is on. Places need the free place lists (Settings, Data). |
 | 4 | `tracking` | `#map` (the card stands inside it, at its top middle) | Follow a ship or plane | Click a ship or plane to track it: the map follows it and its details open on the right. Drag the map to look around; a Center button then takes you back (or press T). Esc stops tracking. |
 | 5 | `maps` | the looks' group, `#maps-open`, `#wxmaps-label` and its group, `#no-map` | Maps | Choose how the map looks here (keys 1 to 4; "1 to 5" while the Terrain look is in the toolbar: the number is counted from the looks shown). The Maps button opens the Map library, to download more maps (key L). Weather maps lay temperature or rain (forecast or radar) over the map, and moving wind (keys H, U and B). Day and night shades where it is night now, with city lights (key D). With no street map installed it says first: "No map is installed yet, so the map is blank. Download one in the Map library: it is used at once, no restart." and offers `#tour-maps` "Open the Map library" |
@@ -11009,6 +11032,10 @@ are added to every style the map builds, `addToEveryStyle`):
 6. everything deck.gl draws (on its own canvas over the map's): the wind,
    ships, planes, cameras, news, races, trails and labels.
 
+(AMENDED 7 December 2026: the warnings' outlines of "Natural hazards",
+`hazard-areas-fill` and `hazard-areas-line`, lie between 4 and 5, and the
+hazards' symbols among what deck.gl draws.)
+
 Our two go directly before `wxmap` when it is there, else before the first
 border or place name (`wxBeforeLayer`); the weather maps go before the first
 symbol, so whichever comes first, the order is the same.
@@ -11117,6 +11144,340 @@ only after a failure).
   Neon looks the night side and its dusk look like Google Earth's; on
   Operations and Dark the night is subtle (the map is dark already) and the
   city lights carry it.
+
+## Natural hazards
+
+The layer "hazards" (off at start, key Z; round W3, 7 December 2026):
+earthquakes, wildfires, storms and cyclones, volcanoes, floods and
+icebergs around the world, and tornado and flood warnings in the United
+States, each with its own symbol on the map and a card in the side panel.
+A big new one flashes on the alert banner like serious news. Free, no key,
+no sign-up; nobody is asked anything until the layer is switched on.
+
+What it is not: a warning service. The light's tooltip says so ("Not a
+warning service: for safety, follow your local authorities."), and nothing
+here makes a sound or takes the keyboard.
+
+### The sources (`engine/hazards/`)
+
+One file per service; each is its own status entry (kind `hazards`) with
+its own switch in Settings (`hazards_off`). All go through the news's one
+polite queue (`engine/news/fetch.py`): https only, redirects only to the
+source's own hosts (`hosts`), an answer cut off at a size, one request at a
+time across news, markets and hazards. Each is asked only while the layer
+is on; switching the layer off and on brings no request forward (the pacing
+lives on the source). A failed round waits its period, then twice as long
+each time, up to an hour (or what a 429 or 503 asked for, if longer), and
+the light says why in plain words. An answer is read record by record: one
+record of an unexpected shape (a list where a word should be, a number
+that is not one) is left out alone, and the rest of the answer stands.
+What a source holds stays in memory only, at most 400 hazards a source and
+600 in all. Nothing is written to disk.
+
+| Source (`id`) | Asked | Every | Terms (read on 6 December 2026) | Credit |
+|---|---|---|---|---|
+| USGS earthquakes (`usgs-quakes`) | `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson` (magnitude 2.5 and up, past day; `If-Modified-Since`) and `.../significant_week.geojson` (the significant ones of the week) | 5 minutes; the week's list 30 minutes | "USGS-authored or produced data and information are considered to be in the U.S. Public Domain"; the credit asked for is "U.S. Geological Survey" (usgs.gov, "Copyrights and Credits") | "USGS"; in the credits panel "Earthquakes: U.S. Geological Survey (public domain). Automatic figures may change. Credit: U.S. Geological Survey." |
+| NASA EONET (`nasa-eonet`) | `https://eonet.gsfc.nasa.gov/api/v3/events?status=open&category=severeStorms,volcanoes,floods,seaLakeIce` and `...?status=open&category=wildfires&days=14` | 30 minutes | the EONET v3 documentation states no terms of use; NASA's data are open; each event names its own sources (JTWC, NHC, the Smithsonian's volcano programme, InciWeb, the US National Ice Center and others), which the card credits; its rate limit is 60 requests an hour, and this asks 4 | "NASA EONET, from <the event's sources>"; in the credits panel "Wildfires, storms, volcanoes, floods and ice: NASA's Earth Observatory Natural Event Tracker (EONET), with each event's own sources named on its card." |
+| US Weather Service warnings (`nws-alerts`) | `https://api.weather.gov/alerts/active?event=Tornado%20Warning,Flash%20Flood%20Warning,Flood%20Warning` (`Accept: application/geo+json`, `If-None-Match`) | 2 minutes | "All of the information presented via the API is intended to be open data, free to use for any purpose"; "A User Agent is required to identify your application" (weather.gov, "API Web Service") | "US National Weather Service"; in the credits panel "Tornado and flood warnings in the United States: the National Weather Service (api.weather.gov), open data, free to use for any purpose." |
+
+The User-Agent is the engine's plain one, `MAATS/<version> (desktop
+tracker)`, except for the Weather Service, which requires one that
+identifies the application: it gets `MAATS/<version> (<PROJECT_URL>)`, the
+project's public address, as Open Waters does (see "The real feeds"). Never
+a personal address. Answers are cut off at 2 MB (USGS), 4 MB (EONET) and
+6 MB (the Weather Service).
+
+**GDACS is not a source.** Its robots file asks programs to stay away, so
+this layer never asks it anything, and a link to GDACS in an EONET event is
+never opened (it is not on the list of pages a card may open). The News
+layer's own GDACS source is a separate matter, off by default (see "News").
+
+**USGS.** Every feature of type "earthquake" with a point; other types
+(quarry blasts, explosions) are left out. The day's list and the week's
+significant ones are joined by the USGS id. Facts: the magnitude with its
+type, the depth, PAGER's damage estimate when there is one, and USGS's
+tsunami mark (the fact "Tsunami mark: Set: a large earthquake at sea. It
+does not say that a tsunami happened"), which does not raise the severity:
+USGS says it "does not indicate if a tsunami actually did or will exist". The page the card opens
+is the event's own page on `earthquake.usgs.gov`.
+
+**EONET.** Asked on 6 December 2026, every open event of the five kinds at
+once was 5 MB, nearly all of it 7,000 wildfires the fire services never
+closed; so the wildfires are asked apart, for the past 14 days only. Left
+out: prescribed burns ("Prescribed Fire", "RX"), a wildfire not seen for 14
+days, an iceberg not seen for a year. The symbol stands at the event's
+latest point; a storm also gets its last 40 points as a track. The page the
+card opens is the event's first source page on a host on the engine's
+short list (`LINK_HOSTS`: the agencies EONET names, such as the Hurricane
+Center, InciWeb and the Smithsonian's volcano programme), or none.
+
+**The Weather Service.** Only Tornado Warnings, Flash Flood Warnings and
+Flood Warnings, each with its polygon (a warning without one is left out).
+Decided, and why:
+
+- **Severe Thunderstorm Warnings are not asked.** On a spring afternoon
+  there can be hundreds; they would bury the tornadoes and floods the
+  layer is for. A tornado that a thunderstorm warning mentions is not a
+  Tornado Warning; the Weather Service issues one when there is one.
+- **Watches are not asked.** Asked once, the tornado watches came with no
+  polygon (they name counties), and a watch is not a warning.
+- Only `status` "Actual" (never "Test" or "Exercise"); a "Cancel" message
+  is left out.
+- A warning keeps one id through its updates: the office, kind and number
+  of its VTEC code with the year it was sent (`h:nws-alerts:KBMX-TO-W-0052-2026`).
+- It leaves the map at its `ends`, or its `expires` when it has no end,
+  even before the next answer (the store looks at the clock every 30
+  seconds).
+- Polygons are thinned to at most 300 points a ring, 8 rings and 1,200
+  points a warning. The symbol stands in the middle of the ring with the
+  most points.
+- The page the card opens is the Weather Service's forecast page for that
+  point (`https://forecast.weather.gov/MapClick.php?lat=..&lon=..`).
+
+### Severity and alerts
+
+Every hazard has a severity, 1 (minor, yellow), 2 (serious, orange) or 3
+(severe, red): the news symbols' three colours. Thresholds:
+
+| Kind | 3, severe | 2, serious | 1, minor | Flashes as an alert |
+|---|---|---|---|---|
+| Earthquake (USGS) | magnitude 7.0 or more, or a PAGER estimate of orange or red | magnitude 6.0 or more, or PAGER yellow | the rest (2.5 and up) | severity 2 or 3 |
+| Storm or cyclone (EONET) | 96 knots or more (category 3 and up) | 64 knots or more (hurricane strength) | the rest | severity 2 or 3 |
+| Wildfire (EONET) | 100,000 acres or more | 10,000 acres or more | the rest, or no size | never |
+| Volcano, flood (EONET) | | always | | never |
+| Ice (EONET) | | | always | never |
+| Tornado Warning (Weather Service) | always | | | always |
+| Flash Flood Warning (Weather Service) | a "catastrophic" damage threat (a flash flood emergency) | otherwise | | only a flash flood emergency |
+| Flood Warning (Weather Service) | | | always | never |
+
+How an alert comes (`engine/hazards/store.py`): a source's first answer
+after the layer comes on (or after the source is switched on again) only
+fills the map, and so does what it still holds from before when it is not
+due to be asked again yet (but not when the source is failing and that
+answer is more than one period old: then its next real answer is the one
+that only fills). After that, a hazard marked `alert` that the
+store has not alerted about before is listed as an alert if its own time
+is at most 6 hours old; the list keeps each alert for 10 minutes (at most
+50). The ids alerted about are kept for 7 days (at most 5,000) across the
+layer going off and on, so nothing flashes twice. The page then treats
+them as it treats news alerts ("Alerts"): once each, through
+`alertlogic.ts`, with the bell and the setting `news_alerts` ("Flash a
+banner when serious news arrives") switching them off too. A hazard's alert
+has the Hazards sign on the banner, opens the hazard's card (and the map
+eases there) instead of the News tab, and is not counted on the News tab.
+Only while the Hazards layer is on.
+
+### The HAZARD
+
+```
+HAZARD = {"id": "h:usgs-quakes:us7000abcd", "kind": "earthquake", "source_id": "usgs-quakes",
+          "title": "M 6.1 earthquake", "severity": 2, "lat": 38.1, "lon": 142.9,
+          "time": 1796173583.4, "until": null, "place": "48 km SSW of Somewhere",
+          "facts": [["Magnitude", "6.1 (mww)"], ["Depth", "24 km"]],
+          "site": "earthquake.usgs.gov", "credit": "USGS", "credit_link": "https://earthquake.usgs.gov/",
+          "area": null, "track": null, "alert": true}
+HALERT = [id, severity, kind, "title: place", credit, time, seen, lat, lon]
+```
+
+- `id` is `h:<source id>:<the source's own id>` (`^h:[a-z0-9-]{1,24}:[A-Za-z0-9._-]{1,64}$`).
+- `kind` is one of `earthquake`, `tornado`, `flood`, `storm`, `wildfire`,
+  `volcano`, `ice`.
+- `time` is when it happened (an earthquake), was last reported (an EONET
+  event) or was issued (a warning); `until` when a warning ends, or null.
+- `facts` are at most 8 `[label, value]` lines of plain text (a value at
+  most 160 characters); `title` at most 80, `place` at most 120.
+- `site` is only the host of the page the card opens; the address itself
+  stays in the engine (`POST /api/open {"hazard": id}`). An address from a
+  feed is kept only when it is a plain https address on that source's list
+  of hosts: no backslash, no name or password before the host, no port (a
+  browser could read the host of such an address otherwise than the check
+  does). What is kept is built again from the parts the check read, and it
+  is checked again, against its `site`, before it is opened.
+- `area` is a warning's outline: rings of `[lon, lat]`, whose longitudes
+  run on past 180 (179, 181) when it crosses the 180 degree line; `track` a
+  storm's last points, the same way. Both null otherwise.
+- Every text is plain (markup and control characters taken out); every
+  number is checked for being finite and in range. The page checks it all
+  again (`cleanHazard` in `src/hazardlogic.ts`). A longitude given up to a
+  whole turn past the 180 degree line (190, -200) is written back within it
+  (-170, 160); one further out leaves the point out.
+
+### Routes, message, status, settings
+
+| Route | Meaning |
+|---|---|
+| `GET /api/hazards` | `{"on": bool, "rev": n, "hazards": [HAZARD, ...], "alerts": [HALERT, ...]}`, the gravest and newest first; `{"on": false, "rev": 0, "hazards": [], "alerts": []}` while the layer is off |
+| `POST /api/open` with `{"hazard": "<id>"}` | the ENGINE opens that hazard's page (the address it read from the feed and checked) in the PC's browser; 204; 404 while the layer is off, for an id it does not hold or one without a page. With `--source fake` it notes the address and opens nothing |
+| `POST /api/test/hazards` | `--source fake` only (404 otherwise): `{"arrive": true}` makes one strong made-up earthquake arrive now (an alert); 409 while the layer is off or before the made-up hazards are in; 400 for any other body |
+
+The websocket message, at most every 5 seconds (`HAZARDS_PUSH_SECONDS`)
+when the list changes, at once when the layer is switched, and after
+"status" to a window that connects while it is on:
+
+```
+{"t": "hazards", "rev": n, "hazards": [HAZARD, ...], "alerts": [HALERT, ...]}
+```
+
+With the layer off it is `{"t": "hazards", "rev": 0, "hazards": [],
+"alerts": []}`.
+
+Status entries: one per source, `kind: "hazards"`, with the usual `state`,
+`detail`, `count` and `age`, and `enabled` (false when switched off in
+Settings). The bottom strip shows them as ONE light, "Hazards", like the
+news's: "16 from 3 of 3 sources" and the names in its tooltip. With an
+eighth light the strip ran out of room beside the three credits that never
+give way (1000 to 1600 pixels wide, with cameras and the weather on), so
+the lights' fitting (`fitLights` in `src/ui/bottomstrip.ts`) has a fifth
+step: after the short names, the lights of what is switched off go (the
+toolbar says it is off).
+
+Settings (both in `engine/config.py` and `engine/protocol.py`):
+
+- `hazards_on`: true or false, default false. The Hazards layer was on when
+  last switched: the page switches it on again when it starts (the page's
+  `layers:set` saves it); if the link to the engine is down just then, as
+  soon as it is back up. The only layer that is remembered; it was asked
+  for ("default off, and remembered").
+- `hazards_off`: the ids of the sources switched off, default `[]`. A list
+  naming an unknown id, or one id twice, is refused (400); in a hand-edited
+  settings.json such a list is ignored whole. A change takes effect at
+  once, layer on or off; a source switched on again fills the map first.
+
+### `--source fake` and `--source none`
+
+`--source fake` has one source, `fake-hazards` ("Test hazards", credited
+"Made-up hazards"), with 16 made-up hazards of every kind, the same at
+every start (counted from the moment the layer first comes on): among them
+a severe earthquake off Honshu, a typhoon whose track crosses the 180
+degree line, an earthquake at 179.9 E, a volcano at 179.4 W and an iceberg
+at 179.5 E, a tornado warning over Birmingham, Alabama, a flash flood
+warning over Houston and a flood warning in the Aleutians whose outline
+spans the 180 degree line. Their pages are under `https://hazards.example/`,
+and are never opened. `POST /api/test/hazards {"arrive": true}` brings a
+new one (see above). `--source none` has no source: the layer can be
+switched on and shows nothing, and Settings says "No hazard sources are
+running".
+
+### The window
+
+- **The switch.** The eighth switch of the left toolbar, under Races:
+  "Hazards", a warning triangle, key **Z** (H, the first letter, is the
+  temperature map's), tip "Show or hide
+  natural hazards: earthquakes, storms, fires, volcanoes, floods, ice, US
+  tornado and flood warnings". Its value is the count, or "loading". The
+  left toolbar's switches sit side by side with their names from 740
+  pixels high down (it was 700), so all eight and the "3 more later" line
+  fit from 1000 by 560 up.
+- **The symbols** (`src/hazards.ts`, `src/hazardglyphs.ts`): a diamond plate
+  in the severity's colour with a dark rim, and on it, in the news symbols'
+  dark ink, the glyph of the kind: the news symbols' own earthquake, storm,
+  flood, wildfire and volcano, and two drawn for the hazards, a tornado
+  (a funnel) and ice (an iceberg at the water line). Painted once into an
+  atlas of their own. The least severe are drawn first, so the worst lie on
+  top. A storm's track is a thin line in its colour with a dark edge.
+- **What shows at which zoom**: the news pins' rule ("News on the map", 1,
+  `choosePins`): far out, a symbol too near one already kept is thinned, the
+  most severe and newest kept first; close in, every one. The hazard on its
+  card, the one just shown and those on the alert banner always show.
+- **Warnings' outlines** are a MapLibre GeoJSON source `hazard-areas` with
+  two layers, `hazard-areas-fill` (the severity's colour at 0.16 opacity) and
+  `hazard-areas-line` (thin, 1 to 1.6 pixels), added to every style the map
+  builds (`addToEveryStyle`).
+- **The hover card** names it, its kind and severity ("Tornado warning,
+  severe"), the place, and when it happened or was last reported
+  ("Happened: 2 h ago"), or for a warning in force when it ends ("Until:
+  Ends in 25 min (14:30)").
+- **The card** (`src/ui/hazardpanel.ts`, the details panel's form
+  `hazard`): the sign, the title, the kind and severity, the place, then
+  the facts: how serious, the time in the PC's own time zone ("Happened",
+  "Last reported" or "Issued"), "Ends in 25 min (14:30)" for a warning, and
+  the source's facts, as plain words (a fact that looks like a web address
+  is never made a link); who it comes from ("Source: USGS", linked to the
+  service); **Show on map** (the map lets go of what it follows, flies there
+  and marks the spot for six seconds, as the news's "Show on map" does) and
+  **Open on <site>**, which the engine opens. A hazard takes the panel from
+  a camera or a race, and gives it up to them; Esc closes it; it closes
+  when its hazard leaves the list or the layer goes off.
+- **Across the 180 degree line**: the flat map draws its world copies, and
+  deck.gl draws the symbols on each; tracks and outlines run on past 180
+  (the engine unwraps them), so a typhoon's track and the Aleutian outline
+  are unbroken.
+- **On the globe**: symbols and tracks behind the ball are neither drawn nor
+  picked (`FAR_SIDE`, `billboard`), as the news circles; the outlines lie
+  on the ball as MapLibre draws them.
+- **Settings**, tab **Hazards** (after News): what flashes as an alert, then
+  one row and switch per source (`#settings-hazards-list`), whether the
+  layer is on or off.
+- **Credits**: a group "Hazards" (after Races) with each source in use and
+  its `credit_detail`.
+
+**Where it lies** (decided): from the bottom up,
+
+1. the base map;
+2. Day and night's night side and lights;
+3. the weather colours (`wxmap`);
+4. `hazard-areas-fill`, then `hazard-areas-line`: over the weather colours
+   and the night side, so that a warning is never hidden by them;
+5. the borders and place names (the outlines go before the first symbol
+   layer or `boundaries` line, `hazardAreasBefore` in `src/wxlogic.ts`; the
+   weather colours now go before the outlines when they are there,
+   `wxBeforeLayer`);
+6. deck.gl's canvas: the wind, the outline of a chosen race's track, the
+   race markers, then the hazards (tracks, symbols), then the news, the
+   cameras and the place on show, then the ships and planes. The ring of the hazard
+   on its card and the "Show on map" mark are drawn above the ships.
+
+### Bus events
+
+| Event | Sent by | Meaning |
+|---|---|---|
+| `hazards` | net | `{rev, hazards, alerts}`: the body of the latest `hazards` message (or the answer of `/api/hazards`), already checked (`cleanHazards`, `cleanHazardAlerts`); `rev` 0 and empty while the layer is off (net sends that itself the moment the layer goes off) |
+| `hazard:hover` | hazards | `{id, x, y} | null`: pointer over a symbol |
+| `hazard:select` | hazards, ui (alerts) | `{id, from: "map" | "alert"} | null`: show that hazard's card; from an alert the map also flies there. It never touches `fleet:select`; it closes `camera:select` and `race:select` (and is closed by them) |
+| `hazard:locate` | ui (the card) | `{id}`: Show on map |
+
+For tests the page has `window.__maats.hazards`: `hazards()`, `spots()`
+(each symbol drawn, with where it is on the page), `detail()` (the zoom
+rule's figures), `areas()` (a promise: what the map itself holds of the
+outlines, its source, its two layers and the features the source gives
+back, and where they lie among the map's layers), `tracks()`, `marked()`
+and `atlasDraws()`.
+
+### Files
+
+| Part | Files |
+|---|---|
+| Engine | `engine/hazards/` (`__init__.py`, `base.py`, `store.py`, `usgs.py`, `eonet.py`, `nws.py`, `fake.py`); `engine/app.py` (routes, message, layer, settings, open); `engine/protocol.py` (layer, settings, `HAZARDS_PUSH_SECONDS`); `engine/config.py` (`hazards_on`, `hazards_off`) |
+| Window | `src/hazards.ts` (the map), `src/hazardglyphs.ts` (the symbols), `src/hazardlogic.ts` (checking, words, the zoom rule, tested without a browser in `src/hazardlogic.test.ts`), `src/ui/hazardpanel.ts` (the card); changed: `protocol.ts`, `api.ts`, `bus.ts`, `net.ts`, `main.ts`, `wxlogic.ts`, `newsglyphs.ts`, `alertlogic.ts`, `creditlogic.ts`, `settingslogic.ts`, `tourlogic.ts`, `ui/alerts.ts`, `ui/bottomstrip.ts`, `ui/details.ts`, `ui/hovercard.ts`, `ui/index.ts`, `ui/kit.ts` (`fillPairs` with `plainText`), `ui/layers.ts`, `ui/newstabs.ts`, `ui/settings.ts`, `ui/shortcuts.ts`, `index.html`, `styles.css` |
+| Tests | `tests/engine/test_hazards.py` (each feed against stand-in answers: what is read, left out and bounded; one odd record left out alone; a link kept only when plain; the intervals, back-off and size limits against a stand-in server on 127.0.0.1; alerts once and never from a first answer, nor from what a source held; the 180 degree line; the routes, message, settings and the made-up hazards); `tests/window/hazards.test.mjs` |
+
+### Tests
+
+`hazards.test.mjs` runs against the engine with `--source fake` in a
+scratch data folder of its own (a copy of the test map pack, deleted
+afterwards): the eighth switch, Z, nothing asked while off and the toolbar
+at four sizes from 1000 by 560; on and off remembered over a new start of
+the page; every kind held; each symbol drawn where the map puts it
+(picked) in its severity's colour (its pixels); the zoom rule far out and
+close in; the outlines under the names and borders and over the rain map,
+filled and outlined; the hover card, the card, the source's page and Show
+on map; the 180 degree line (symbols, the typhoon's track by its pixels,
+the Aleutian outline on both sides); the globe (nothing picked through the
+ball); an alert flashing once, opening its card, and never with the alerts
+switched off, nor again after the layer goes off and on (even when a
+message lists it again); a fact like a web address shown as words; a source's switch in Settings; the frame times with the
+made-up fleet, Hazards off and on, at rest and panning (at most 2 ms more);
+no page-policy violation, nothing leaving the PC, no error. Only listened
+to, never staged. Its screenshots go to `tests/artifacts/hazards/`.
+
+### Built and tried (7 December 2026, round W3)
+
+Each service was asked once or twice on 6 December 2026, with the
+User-Agents above, to see the formats and read the terms (the figures are
+in each file's top comment): USGS 44 earthquakes in 31.5 kB; EONET 2
+storms, 32 volcanoes, 34 ice areas and no flood in 122 kB, the wildfires
+apart; the Weather Service 41 warnings in 321 kB, every one with its
+polygon.
 
 ## Rendering rules
 
@@ -11344,6 +11705,14 @@ only after a failure).
   It listens for `securitypolicyviolation` events, notes every blob: or
   data: address the page makes and how often it asks for the lights. Its
   screenshots go to `tests/artifacts/daynight/`.
+  `hazards.test.mjs` runs against the engine with `--source fake` (its
+  made-up hazards) in a scratch data folder of its own (a copy of the test
+  map pack, deleted afterwards): the Hazards switch, the symbols, the zoom
+  rule, the warnings' outlines, the card and "Show on map", the 180 degree
+  line, the globe, an alert flashing once, the Settings switches and the
+  frame times (see "Natural hazards", "Tests"). Nothing is staged in it.
+  It listens for `securitypolicyviolation` events. Its screenshots go to
+  `tests/artifacts/hazards/`.
 - The real feeds themselves are checked by hand (`npm run live-window`, or a
   throwaway script): pictures of real positions stay in `tests/artifacts/`.
 

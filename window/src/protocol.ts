@@ -88,6 +88,8 @@ export interface Layers {
   ships: boolean; planes: boolean; cameras: boolean; weather: boolean; news: boolean; markets: boolean;
   /** The seventh switch ("Races"). An engine older than the races does not send it: read as off. */
   races: boolean;
+  /** The natural hazards (docs/ARCHITECTURE.md, "Natural hazards"). An older engine does not send it: off. */
+  hazards?: boolean;
   /** The weather maps (docs/ARCHITECTURE.md, "Weather maps"): one at a time. An older engine does not send them. */
   temperature?: boolean; rain?: boolean;
   /**
@@ -98,13 +100,14 @@ export interface Layers {
 }
 
 export interface SourceStatus {
-  id: string; label: string; kind: "ships" | "planes" | "cameras" | "weather" | "news" | "markets" | "races";
+  id: string; label: string;
+  kind: "ships" | "planes" | "cameras" | "weather" | "news" | "markets" | "races" | "hazards";
   /** "stale" (camera lists only): an older list is shown because the last fetch failed. */
   state: "off" | "connecting" | "live" | "stale" | "error";
   detail: string; count: number; age: number | null;
   /** The credit the feed's terms ask for: a few words, where they link to, the full wording. */
   credit: string; link: string; credit_detail: string;
-  /** Camera sources only: why the last fetch failed, the licence note, and the two switches. */
+  /** Camera sources only: why the last fetch failed, the licence note, and the two switches (`enabled`: news and hazard sources too). */
   error?: string | null; licence?: string; default_on?: boolean; enabled?: boolean;
   /**
    * News sources only: true for a source that starts off because its terms allow personal use only;
@@ -223,6 +226,13 @@ export interface Settings {
    * Default false; an older engine does not send it (off).
    */
   daynight?: boolean;
+  /**
+   * The Hazards layer was on when last switched: the page switches it on again at start
+   * (docs/ARCHITECTURE.md, "Natural hazards"). Default false.
+   */
+  hazards_on?: boolean;
+  /** Hazard source ids switched off (the Settings panel's Hazards tab). Default []. */
+  hazards_off?: string[];
   /** Ask GitHub once a day whether a newer version is published. Default true. */
   check_updates?: boolean;
   /** Camera source ids: opt-in sources switched on, and default sources switched off. */
@@ -709,6 +719,35 @@ export interface RacesList { on: boolean; rev: number; races: Race[]; next: Race
 /** The body of the "races" message: the whole list, every time. */
 export interface RacesBrief { rev: number; races: Race[]; next: RaceNext | null; }
 
+// ---------------------------------------------------------------- hazards
+// See docs/ARCHITECTURE.md, "Natural hazards". Everything here came from a
+// feed: plain text only. Untrusted: check with cleanHazards (hazardlogic.ts).
+
+export type HazardKind = "earthquake" | "tornado" | "flood" | "storm" | "wildfire" | "volcano" | "ice";
+
+/**
+ * One natural hazard on the map. `time`: when it happened or was last reported (Unix seconds);
+ * `until`: when a warning ends (null: no end given). `site`: the host of the page the open route
+ * opens, or null when there is none. `area`: outlines [[lon, lat], ...] (warnings only; longitudes
+ * may run past 180 across the 180 degree line); `track`: a storm's latest points, the same way.
+ */
+export interface Hazard {
+  id: string; kind: HazardKind; source_id: string; title: string; severity: 1 | 2 | 3;
+  lat: number; lon: number; time: number; until: number | null; place: string | null;
+  facts: [label: string, value: string][]; site: string | null; credit: string; credit_link: string | null;
+  area: [number, number][][] | null; track: [number, number][] | null; alert: boolean;
+}
+
+/** A hazard serious enough to flash, that arrived while the layer was on ("Natural hazards", "Alerts"). */
+export type HazardAlert = [id: string, severity: 1 | 2 | 3, kind: HazardKind, title: string, source: string,
+  time: number, seen: number, lat: number, lon: number];
+
+/** Answer of GET /api/hazards. */
+export interface HazardsList { on: boolean; rev: number; hazards: Hazard[]; alerts: HazardAlert[]; }
+
+/** The body of the "hazards" message: the whole list, every time. */
+export interface HazardsBrief { rev: number; hazards: Hazard[]; alerts: HazardAlert[]; }
+
 /** What the engine found of a race's track ("Races", "Track outlines"). */
 export type RaceTrackState = "found" | "none" | "rally" | "failed";
 
@@ -796,6 +835,7 @@ export type FromEngine =
   | ({ t: "news" } & NewsBrief)
   | ({ t: "markets" } & MarketsBrief)
   | ({ t: "races" } & RacesBrief)
+  | ({ t: "hazards" } & HazardsBrief)
   // The weather maps (docs/ARCHITECTURE.md, "Weather maps"): checked by cleanWx before anything uses it.
   | ({ t: "wxmaps" } & Record<string, unknown>)
   // After a map was installed or removed: what is in the packs folder now (docs/ARCHITECTURE.md, "Map library").

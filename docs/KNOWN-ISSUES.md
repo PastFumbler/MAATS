@@ -4564,6 +4564,44 @@ in docs/ARCHITECTURE.md, "Day and night".
   (Temperature, Rain's forecast or Wind): with the radar alone, which
   shows its newest picture, the night is that of now.
 
+## Natural hazards (7 December 2026)
+
+Earthquakes, storms, wildfires, volcanoes, floods, ice and US tornado and
+flood warnings on the map (round W3). Details in docs/ARCHITECTURE.md,
+"Natural hazards".
+
+- **Tried against the real services only by hand, once each, on 6 December
+  2026**, to read their formats and terms; the tests use stand-in answers
+  and the made-up hazards. The real window with the real feeds has not
+  been looked at for a day (`npm run live-window` does not switch Hazards
+  on yet).
+- **Not a warning service.** Warnings come every 2 minutes at best, and an
+  earthquake shows a few minutes after it happens; USGS's automatic
+  figures (magnitude, place) change in the first hour. Said in the light's
+  tooltip.
+- **Severe thunderstorm warnings and watches are left out** on purpose
+  (see the architecture); a tornado only "possible" in a thunderstorm
+  warning is not shown.
+- **Outside the United States there are no warnings,** only EONET's events,
+  which come late (EONET gathers them from other services, sometimes a day
+  later) and say little: a flood or a volcano has no size, so all are
+  "serious"; ice is always "minor".
+- **EONET's wildfires come mostly from North American fire services**;
+  big fires elsewhere show only when EONET lists them.
+- **A storm's track is its last 40 reported points**, not its forecast
+  path; the forecast cone is not drawn.
+- **The symbol of a warning stands in the middle of its largest outline**
+  (the one with the most points), which for an odd shape can lie just
+  outside it.
+- **Hazards is the one layer remembered over a start** (the owner asked for
+  "default off, and remembered"); the others still start off.
+- **The left toolbar now sits its switches side by side from 740 pixels
+  high** (700 before), so that the eighth fits; at 700 to 740 pixels the
+  switches sit side by side and are a little smaller than before.
+- **In a narrow window the bottom strip drops the lights of layers that are
+  off** (when even the short names do not fit beside the credits); the
+  toolbar still says they are off, and their sources are in Settings.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

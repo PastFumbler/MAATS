@@ -2,7 +2,7 @@
 // GIVEN file: both the map side and the interface side use these; keep the signatures.
 
 import type {
-  CameraDetail, CameraList, KeyName, Layers, LinkId, MarketHistory, MarketsList, NewsItem, NewsList, ObjectDetail, Photo,
+  CameraDetail, CameraList, HazardsList, KeyName, Layers, LinkId, MarketHistory, MarketsList, NewsItem, NewsList, ObjectDetail, Photo,
   RacesList, Settings, State, Weather,
 } from "./protocol";
 
@@ -83,6 +83,7 @@ export const api = {
    * message. Untrusted: check with cleanRaces and cleanNext.
    */
   getRaces: () => call<RacesList>("GET", "/api/races"),
+  getHazards: () => call<HazardsList>("GET", "/api/hazards"),
   /** The weather maps (docs/ARCHITECTURE.md, "Weather maps"): checked by cleanWx before use. */
   getWx: () => call<unknown>("GET", "/api/wx"),
   /** The step the weather maps show, in hours after "now" (0 to 48, steps of 3). */
@@ -92,6 +93,7 @@ export const api = {
    * PC's browser. Only the race's id is sent: the window never holds the address.
    */
   openRace: (id: string) => call<void>("POST", "/api/open", { race: id }),
+  openHazard: (id: string) => call<void>("POST", "/api/open", { hazard: id }),
   /**
    * The outline of a race's track, or why there is none (docs/ARCHITECTURE.md,
    * "Races", "Track outlines"). The first time it may take a while (the engine

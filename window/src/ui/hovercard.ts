@@ -1,12 +1,15 @@
-// The card that appears beside the pointer while it is over a ship, a plane, a camera or a news circle.
+// The card that appears beside the pointer while it is over a ship, a plane, a camera, a news circle,
+// a race marker or a natural hazard's symbol.
 
 import { bus, type Events } from "../bus";
 import { KIND_WORDS, MODE_WORDS, sourceOfCamera } from "../camlogic";
+import { hazardSignSvg } from "../hazardglyphs";
+import { hoverWords } from "../hazardlogic";
 import { NEWS_KIND_WORDS, SEVERITY_WORDS } from "../newslogic";
 import { pinSignSvg, symbolPrefix } from "../newsglyphs";
 import { hoverShapeRow } from "../planeshapelogic";
 import { engineNow } from "../clock";
-import { I, KIND_PLANE, type Item, type NewsSymbol, type Race } from "../protocol";
+import { I, KIND_PLANE, type HazardKind, type Item, type NewsSymbol, type Race } from "../protocol";
 import { tagOf, whenWords, whereWords } from "../raceslogic";
 import { ago, className, count, course, kindIcon, kindName, NO_VALUE, secondsSince, speed } from "./format";
 import { byId, el, fillPairs, icon } from "./kit";
@@ -44,19 +47,32 @@ export function initHoverCard(): void {
   const foot = el("p", "card-foot", "Click to track");
   card.append(head, table, foot);
 
-  /** `iconName`: one of index.html's icons, or "sign:<symbol>" for a news circle's own sign ("News symbols"). */
+  /**
+   * `iconName`: one of index.html's icons, "sign:<symbol>" for a news circle's own sign ("News symbols"),
+   * or "hazard:<kind>" for a natural hazard's ("Natural hazards").
+   */
   function setIcon(iconName: string): void {
     // A headline needs its lines; everything else on the card is one line each.
     const news = iconName.startsWith("sign:") || iconName === "sinking";
+    const hazard = iconName.startsWith("hazard:");
     card.classList.toggle("is-news", news);
+    card.classList.toggle("is-hazard", hazard);
     card.classList.toggle("is-sinking", iconName === "sinking");
-    if (!news) {
+    if (!news && !hazard) {
       delete card.dataset.severity;
       delete card.dataset.symbol;
     }
     if (iconName === shownIcon) return;
-    head.replaceChildren(iconName.startsWith("sign:") ? pinSignSvg(iconName.slice(5) as NewsSymbol) : icon(iconName), text);
+    const sign = iconName.startsWith("sign:") ? pinSignSvg(iconName.slice(5) as NewsSymbol)
+      : hazard ? hazardSignSvg(iconName.slice(7) as HazardKind) : icon(iconName);
+    head.replaceChildren(sign, text);
     shownIcon = iconName;
+  }
+
+  /** Nothing else has the pointer: the card goes. */
+  function hideUnlessHeld(): void {
+    if (!bus.latest("fleet:hover") && !bus.latest("camera:hover") && !bus.latest("news:hover")
+      && !bus.latest("race:hover") && !bus.latest("hazard:hover")) card.hidden = true;
   }
 
   function fill(item: Item): void {
@@ -100,7 +116,7 @@ export function initHoverCard(): void {
   bus.on("camera:hover", (hover) => {
     if (!hover) {
       // A ship or plane (or a news circle) may have taken the card over meanwhile.
-      if (!bus.latest("fleet:hover") && !bus.latest("news:hover") && !bus.latest("race:hover")) card.hidden = true;
+      hideUnlessHeld();
       return;
     }
     setIcon("camera");
@@ -118,7 +134,7 @@ export function initHoverCard(): void {
   bus.on("news:hover", (hover) => {
     if (!hover) {
       // A ship, a plane or a camera may have taken the card over meanwhile.
-      if (!bus.latest("fleet:hover") && !bus.latest("camera:hover") && !bus.latest("race:hover")) card.hidden = true;
+      hideUnlessHeld();
       return;
     }
     setIcon(hover.sinking ? "sinking" : `sign:${hover.symbol}`);
@@ -139,7 +155,7 @@ export function initHoverCard(): void {
   // time), and for a marker several series share, one line per series. No request is made.
   bus.on("race:hover", (hover) => {
     if (!hover) {
-      if (!bus.latest("fleet:hover") && !bus.latest("camera:hover") && !bus.latest("news:hover")) card.hidden = true;
+      hideUnlessHeld();
       return;
     }
     const held = bus.latest("races")?.races ?? [];
@@ -155,6 +171,25 @@ export function initHoverCard(): void {
       ...races.slice(1).map((race): [string, string] => [race.tag, `${race.name}. ${whenWords(race, now)}`]),
     ]);
     foot.textContent = races.length > 1 ? "Click for these races" : "Click for the race";
+    card.hidden = false;
+    place(hover.x, hover.y);
+  });
+  // A natural hazard: what it is and how serious, its title, where and when. No request is made.
+  bus.on("hazard:hover", (hover) => {
+    if (!hover) {
+      hideUnlessHeld();
+      return;
+    }
+    const hazard = bus.latest("hazards")?.hazards.find((one) => one.id === hover.id);
+    if (!hazard) return;
+    setIcon(`hazard:${hazard.kind}`);
+    card.dataset.severity = String(hazard.severity);
+    delete card.dataset.symbol;
+    const words = hoverWords(hazard, engineNow());
+    name.textContent = hazard.title;
+    kind.textContent = words.kind;
+    fillPairs(table, words.rows);
+    foot.textContent = "Click for the card";
     card.hidden = false;
     place(hover.x, hover.y);
   });

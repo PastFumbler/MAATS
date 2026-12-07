@@ -32,6 +32,17 @@ test("nothing of the first message after the layer went on flashes; what comes l
   assert.deepEqual(fresh.take([alert(6)]).map((one) => one[0]), [id(6)]);
 });
 
+test("a restart keeps what was seen: an earlier alert listed again after it never flashes", () => {
+  const book = new AlertBook();
+  book.take([alert(1)]);
+  book.take([alert(2), alert(1)]);
+  book.restart();
+  assert.deepEqual(book.take([]), [], "the first message after the restart primes");
+  assert.deepEqual(book.take([alert(2), alert(1)]), [], "the earlier alerts are still remembered");
+  assert.equal(book.remembered, 2);
+  assert.deepEqual(book.take([alert(3), alert(2)]).map((one) => one[0]), [id(3)]);
+});
+
 test("one banner gathers the alerts, newest first, and lets them go", () => {
   let banner = bannerAdd(emptyBanner(), [alert(1)], 1000);
   banner = bannerAdd(banner, [alert(3), alert(2), alert(1)], 2000);

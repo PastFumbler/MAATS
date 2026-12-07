@@ -282,7 +282,7 @@ test("b: the tabs, in their order, with the arrow keys; a click on the map leave
   assert.deepEqual(await page.$$eval("#settings-tabs [role=tab]", (tabs) => tabs.map((tab) => [tab.textContent.trim(),
     tab.dataset.section, tab.getAttribute("aria-controls")])), [
     ["Display", "display", "settings-display"], ["Ships", "ships", "settings-ships"], ["News", "news", "settings-news"],
-    ["Cameras", "cameras", "settings-cameras"], ["Your keys", "keys", "settings-keys"], ["Data", "data", "settings-data"],
+    ["Hazards", "hazards", "settings-hazards"], ["Cameras", "cameras", "settings-cameras"], ["Your keys", "keys", "settings-keys"], ["Data", "data", "settings-data"],
     ["About", "about", "settings-about"]]);
   await page.focus("#settings-tab-display");
   await page.keyboard.press("ArrowRight");
@@ -780,7 +780,7 @@ test("i: the sheet fits at 1920 x 1080, 1366 x 768 and 1000 x 700, with the ribb
         if (((await p.getAttribute(markets, "aria-pressed")) === "true") !== ribbon) await p.click(markets);
         await p.waitForFunction((on) => !document.getElementById("markets").hidden === on, ribbon);
         if (!(await p.isVisible("#settings-panel"))) await p.click("#settings-open");
-        for (const section of ["display", "ships", "news", "cameras", "keys", "data", "about"]) {
+        for (const section of ["display", "ships", "news", "hazards", "cameras", "keys", "data", "about"]) {
           await p.click(`#settings-tab-${section}`);
           await sleep(section === "keys" || section === "data" ? 400 : 120);
           const seen = await p.evaluate((section) => {

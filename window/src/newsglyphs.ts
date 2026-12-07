@@ -177,8 +177,11 @@ export const ATLAS_MAPPING: AtlasMapping = atlasLayout().mapping;
 let atlas: string | null = null;
 let draws = 0;
 
-/** Paints one glyph, white, into a 2D context whose box is 24 units (the caller has scaled it). */
-function paint(context: CanvasRenderingContext2D, parts: readonly GlyphPart[]): void {
+/**
+ * Paints one glyph, white, into a 2D context whose box is 24 units (the caller has scaled it).
+ * (The natural hazards' atlas is painted with it too: hazardglyphs.ts.)
+ */
+export function paint(context: CanvasRenderingContext2D, parts: readonly GlyphPart[]): void {
   context.fillStyle = context.strokeStyle = "#fff";
   context.lineJoin = context.lineCap = "round";
   for (const part of parts) {
@@ -226,7 +229,12 @@ export function glyphAtlasDraws(): number {
 const SVG = "http://www.w3.org/2000/svg";
 
 function parts(group: SVGElement, symbol: NewsSymbol): void {
-  for (const part of GLYPHS[symbol] ?? GLYPHS.other) {
+  drawParts(group, GLYPHS[symbol] ?? GLYPHS.other);
+}
+
+/** A glyph's parts as paths of an SVG group, in the colour of the text around it (hazardglyphs.ts uses it too). */
+export function drawParts(group: SVGElement, glyph: readonly GlyphPart[]): void {
+  for (const part of glyph) {
     const path = document.createElementNS(SVG, "path");
     path.setAttribute("d", part.d);
     if (part.fill) {

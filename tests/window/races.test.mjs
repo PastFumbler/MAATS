@@ -222,7 +222,7 @@ after(async () => {
 
 test("a: Races is a seventh switch directly under Markets, key R, off at the start; nothing is asked for", async () => {
   const order = await page.$$eval("#toolbar-left .tool", (all) => all.map((one) => one.dataset.layer));
-  assert.deepEqual(order, ["ships", "planes", "cameras", "weather", "news", "markets", "races"]);
+  assert.deepEqual(order, ["ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards"]);
   assert.equal(await attr(BUTTON, "aria-pressed"), "false");
   assert.equal(await text(`${BUTTON} .tool-value`), "off");
   assert.equal(await text(`${BUTTON} .tool-label`), "Races");
@@ -240,7 +240,7 @@ test("a: Races is a seventh switch directly under Markets, key R, off at the sta
   // At 768 pixels high the whole switch is in sight without scrolling the toolbar.
   const bar = await page.locator("#toolbar-left").boundingBox();
   assert.ok(boxes[6][3] <= bar.y + bar.height, `the Races switch ends at ${boxes[6][3]}, the toolbar at ${bar.y + bar.height}`);
-  assert.match(await text("#start-hint"), /Races .*R\./);
+  assert.match(await text("#start-hint"), /Races or Hazards .*R or Z\./);
   // One light in the bottom strip, off, saying what the times are.
   assert.equal(await attr('#sources li[data-source="races"]', "data-state"), "off");
   assert.match(await attr('#sources li[data-source="races"]', "data-tip"),

@@ -6,7 +6,7 @@ import type { CameraGroupView } from "./camgrouplogic";
 import type { CreditGroupName, PhotoShown } from "./creditlogic";
 import type { PlaceShow } from "./placelogic";
 import type {
-  AltitudeBand, CameraKind, CameraMode, Item, Layers, MapJob, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag,
+  AltitudeBand, CameraKind, CameraMode, HazardsBrief, Item, Layers, MapJob, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag,
   PlaneFilter, PlaneKind, Projection, RacesBrief, RaceTrack, Settings, ShipFilter, State, StormName, UpdateState, Weather,
 } from "./protocol";
 import type { TrackLineState } from "./tracklogic";
@@ -204,6 +204,21 @@ export interface Events {
    * (`words`); null when it is put away. See docs/ARCHITECTURE.md, "Races", "Track outlines".
    */
   "race:track": { id: string; state: TrackLineState; words: string; source: RaceTrack["source"] } | null;
+  /**
+   * The body of the latest "hazards" message, already checked (cleanHazards, cleanHazardAlerts);
+   * rev 0, no hazards and no alerts while the layer is off (docs/ARCHITECTURE.md, "Natural hazards").
+   */
+  "hazards": HazardsBrief;
+  /** Pointer over a hazard's symbol (x, y in page pixels), or null. */
+  "hazard:hover": { id: string; x: number; y: number } | null;
+  /**
+   * A hazard was chosen (on the map, or on the alert banner): show its card in the
+   * details panel, or null to close the card. Nothing is tracked; chosen on the
+   * banner, the map eases to it.
+   */
+  "hazard:select": { id: string; from: "map" | "alert" } | null;
+  /** The card's "Show on map": the map flies to the hazard and marks it for six seconds. */
+  "hazard:locate": { id: string };
   /** The credits panel was asked to open (scrolled to that group when one is named) or to close. */
   "credits:open": { open: boolean; group?: CreditGroupName };
   /** The photo now on show in the details panel, or null when there is none. */

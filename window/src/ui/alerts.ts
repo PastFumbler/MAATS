@@ -1,7 +1,10 @@
 // The alert banner at the top of the map: a NEW serious news item (orange or
 // red), and every sinking ship, that arrives while the app is open and the
-// News layer is on. The rules are in docs/ARCHITECTURE.md, "Alerts"; which
-// alerts are new, and how long the banner stays, is worked out in alertlogic.ts.
+// News layer is on; and a NEW big natural hazard (docs/ARCHITECTURE.md,
+// "Natural hazards", "Alerts") while the Hazards layer is on. The rules are in
+// docs/ARCHITECTURE.md, "Alerts"; which alerts are new, and how long the
+// banner stays, is worked out in alertlogic.ts. A hazard's alert opens its
+// card, not the News tab, and is not counted on the News tab.
 //
 // It draws the eye and then keeps quiet: three slow flashes of its colour
 // (about three seconds; a steady thicker edge instead for those who asked for
@@ -18,6 +21,7 @@ import {
 import type { Banner } from "../alertlogic";
 import { bus } from "../bus";
 import { engineNow } from "../clock";
+import { asBannerAlert } from "../hazardlogic";
 import { newsAge } from "../newslogic";
 import type { NewsAlert } from "../protocol";
 import { byId, el, icon } from "./kit";
@@ -33,9 +37,12 @@ export function dismissAlerts(): void {
   dismiss();
 }
 
-/** The glyph of an alert: the sinking sign, or the severity's ping. */
+/** A natural hazard's alert (its id is "h:..."), not a news item's. */
+const isHazard = (id: string | undefined): boolean => id?.startsWith("h:") === true;
+
+/** The glyph of an alert: the sinking sign, the hazards' warning sign, or the severity's ping. */
 function glyphOf(alert: NewsAlert): SVGSVGElement {
-  const sign = icon(alert[ALERT.sinking] ? "sinking" : "ping");
+  const sign = icon(alert[ALERT.sinking] ? "sinking" : isHazard(alert[ALERT.id]) ? "hazards" : "ping");
   sign.classList.add("alert-glyph");
   return sign;
 }
@@ -53,6 +60,12 @@ export function initAlerts(): void {
   const list = byId<HTMLUListElement>("alert-list");
 
   const book = new AlertBook();
+  /** The same for the natural hazards' alerts: their own messages, their own layer. */
+  const hazardBook = new AlertBook();
+  /** The ids each list of the engine holds now: an alert that has left both goes from the banner. */
+  let newsHeld = new Set<string>();
+  let hazardHeld = new Set<string>();
+  let hazardsOn = false;
   let banner: Banner = emptyBanner();
   /** Alerts that came since the News tab was last in front: the tab and the handle count them. */
   let unseen: NewsAlert[] = [];
@@ -96,13 +109,15 @@ export function initAlerts(): void {
     region.dataset.sinking = String(look.sinking);
     region.dataset.count = String(look.count);
     const one = alerts.length === 1 ? alerts[0]! : null;
-    glyph.setAttribute("href", `#i-${(one ? one[ALERT.sinking] : look.sinking) ? "sinking" : "ping"}`);
+    const sinking = one ? one[ALERT.sinking] : look.sinking;
+    glyph.setAttribute("href", `#i-${sinking ? "sinking" : one && isHazard(one[ALERT.id]) ? "hazards" : "ping"}`);
     if (one) {
       title.textContent = one[ALERT.title];
       meta.textContent = `${one[ALERT.source]} · ${ageOf(one)}`;
       meta.hidden = false;
       open.dataset.news = one[ALERT.id];
-      open.setAttribute("aria-label", `${one[ALERT.title]}. ${one[ALERT.source]}. Open in the News tab`);
+      open.setAttribute("aria-label", `${one[ALERT.title]}. ${one[ALERT.source]}. `
+        + (isHazard(one[ALERT.id]) ? "Open its card" : "Open in the News tab"));
       expanded = false;
     } else {
       title.textContent = countWords(alerts.length);
@@ -142,10 +157,12 @@ export function initAlerts(): void {
     }
   }
 
-  /** A "news" message: which of its alerts are new, and which have left the engine's list. */
-  function take(alerts: readonly NewsAlert[]): void {
-    const fresh = book.take(alerts);
-    const held = new Set(alerts.map((alert) => alert[ALERT.id]));
+  /** A "news" or "hazards" message: which of its alerts are new, and which have left the engine's lists. */
+  function take(alerts: readonly NewsAlert[], from: "news" | "hazards"): void {
+    const fresh = (from === "news" ? book : hazardBook).take(alerts);
+    const ids = new Set(alerts.map((alert) => alert[ALERT.id]));
+    if (from === "news") newsHeld = ids;
+    else hazardHeld = ids;
     const before = banner;
     // The engine lists an alert for 10 minutes only. A severe or sinking one stays on show
     // (and counted on the News tab) until the owner dismisses it or opens the News tab,
@@ -153,9 +170,10 @@ export function initAlerts(): void {
     const staying = new Set(banner.alerts
       .filter((alert) => alert[ALERT.severity] >= 3 || alert[ALERT.sinking])
       .map((alert) => alert[ALERT.id]));
-    banner = bannerDrop(banner, (id) => !held.has(id) && !staying.has(id));
+    banner = bannerDrop(banner, (id) => !newsHeld.has(id) && !hazardHeld.has(id) && !staying.has(id));
     if (fresh.length) {
-      if (!newsInFront()) {
+      // (A hazard's alert is not news: the News tab does not count it.)
+      if (from === "news" && !newsInFront()) {
         const counted = new Set(unseen.map((alert) => alert[ALERT.id]));
         unseen = [...fresh.filter((alert) => !counted.has(alert[ALERT.id])), ...unseen];
       }
@@ -169,9 +187,13 @@ export function initAlerts(): void {
     tellTabs();
   }
 
-  function clearAll(): void {
-    banner = emptyBanner();
-    unseen = [];
+  /** One layer went off: its alerts go from the banner (the other's stay); the news's from the tab too. */
+  function clearOf(from: "news" | "hazards"): void {
+    banner = bannerDrop(banner, (id) => isHazard(id) === (from === "hazards"));
+    if (from === "news") {
+      unseen = [];
+      newsHeld = new Set();
+    } else hazardHeld = new Set();
     render();
     tellTabs();
   }
@@ -190,12 +212,18 @@ export function initAlerts(): void {
     banner = bannerDrop(banner, (one) => one === alert[ALERT.id]);
     render();
     // As a choice in the list: the News tab comes to the front on that item; whatever is tracked stays tracked.
-    bus.emit("news:select", { id: alert[ALERT.id], from: "alert" });
+    // A natural hazard's alert opens its card instead, and the map eases to it.
+    if (isHazard(alert[ALERT.id])) bus.emit("hazard:select", { id: alert[ALERT.id], from: "alert" });
+    else bus.emit("news:select", { id: alert[ALERT.id], from: "alert" });
   }
 
   bus.on("news", (brief) => {
     if (!layerOn || !linkUp) return;
-    take(brief.alerts);
+    take(brief.alerts, "news");
+  });
+  bus.on("hazards", (brief) => {
+    if (!hazardsOn || !linkUp) return;
+    take(brief.alerts.map(asBannerAlert), "hazards");
   });
   bus.on("state", (state) => {
     const on = state.layers.news === true;
@@ -203,7 +231,13 @@ export function initAlerts(): void {
       layerOn = on;
       // On: the next message only primes; off: nothing of the news is kept.
       book.restart();
-      if (!on) clearAll();
+      if (!on) clearOf("news");
+    }
+    const hazards = state.layers.hazards === true;
+    if (hazards !== hazardsOn) {
+      hazardsOn = hazards;
+      hazardBook.restart();
+      if (!hazards) clearOf("hazards");
     }
     // Alerts switched off: a banner on show is put away (the tab still counts).
     if (!alertsOn() && banner.alerts.length) {
@@ -213,7 +247,10 @@ export function initAlerts(): void {
   });
   bus.on("net:link", ({ up }) => {
     // Back after the link was down: what the engine lists now may have come meanwhile, unseen; it only primes.
-    if (up && !linkUp) book.restart();
+    if (up && !linkUp) {
+      book.restart();
+      hazardBook.restart();
+    }
     linkUp = up;
   });
   // The News tab in front: everything there is seen.

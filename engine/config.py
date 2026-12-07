@@ -65,7 +65,8 @@ def _problem(key: str, value) -> str | None:
         return None if ok else "chart must be a short lower-case id"
     if key == "units":
         return None if value in UNITS else f"units must be one of {', '.join(UNITS)}"
-    if key in ("news_alerts", "terrain_contours", "terrain_tints", "check_updates", "tour_seen", "daynight"):
+    if key in ("news_alerts", "terrain_contours", "terrain_tints", "check_updates", "tour_seen", "daynight",
+               "hazards_on"):
         return None if isinstance(value, bool) else f"{key} must be true or false"
     if key == "wxmap_opacity":
         ok = isinstance(value, int) and not isinstance(value, bool) and 20 <= value <= 100
@@ -87,6 +88,17 @@ def _problem(key: str, value) -> str | None:
         unknown = sorted(set(value) - news_source_ids())
         if unknown:
             return f"{key}: unknown news source {unknown[0][:40]!r}"
+        return None
+    if key == "hazards_off":
+        # The hazard sources switched off (docs/ARCHITECTURE.md, "Natural hazards").
+        if not isinstance(value, list) or not all(isinstance(name, str) for name in value):
+            return "hazards_off must be a list of hazard source ids"
+        if len(set(value)) != len(value):
+            return "hazards_off names a hazard source twice"
+        from .hazards import ALL_SOURCE_IDS
+        unknown = sorted(set(value) - ALL_SOURCE_IDS)
+        if unknown:
+            return f"hazards_off: unknown hazard source {unknown[0][:40]!r}"
         return None
     if key == "ship_filter":
         # Replaced whole by a PUT; nothing inside it is merged (docs/ARCHITECTURE.md, "Ship filters").

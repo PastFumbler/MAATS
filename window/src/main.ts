@@ -10,6 +10,8 @@ import type { ContourStats } from "./contours";
 import { DayNight } from "./daynight";
 import type { DayNightProbe } from "./daynight";
 import { Fleet } from "./fleet";
+import { Hazards } from "./hazards";
+import type { HazardsProbe } from "./hazards";
 import type { Horizon } from "./globelogic";
 import { drawnProjection, horizon, nearSide, startMap } from "./map";
 import type { Projection } from "./protocol";
@@ -48,6 +50,12 @@ declare global {
       races: Pick<RacesProbe, "races" | "spots" | "moving" | "stillGreen"> & { note: () => string | null };
       /** The outline of the chosen race's track ("Races", "Track outlines"): what was asked and found, or null. */
       tracks: TracksProbe;
+      /**
+       * The natural hazards ("Natural hazards"): those held, the symbols drawn (with where they are), which
+       * show at this zoom, the warnings' outlines and where they lie among the map's layers, the storm
+       * tracks drawn, the spot marked by "Show on map", and how often the symbols' atlas was painted.
+       */
+      hazards: HazardsProbe;
       /** The Terrain look's contour lines ("Terrain"): how many tiles were made, how long they took, and where. */
       contours: () => ContourStats;
       /** The weather map drawn ("Weather maps"): its layer, tiles, the layer above it, opacity; or null. */
@@ -75,9 +83,10 @@ const wxmaps = new WxMapLayer(map);
 // Day and night: the night side and the city lights, layers of the map's style too, under the weather colours.
 const daynight = new DayNight(map);
 const fleet = new Fleet(map);
-// The race markers, the news circles and the cameras are drawn in the fleet's
-// overlay, underneath it: the race markers lowest, then the circles, so that a
-// news circle, a camera, a ship or a plane wins the pointer.
+// The race markers, the natural hazards, the news circles and the cameras are
+// drawn in the fleet's overlay, underneath it: the race markers lowest, then
+// the hazards, then the circles, so that a news circle, a camera, a ship or a
+// plane wins the pointer. (The warnings' outlines are in the map's own style.)
 // ("Show on map" lets go of what the camera follows: the news is lent the fleet.)
 // The wind's moving lines lie lowest of all, under everything else of the overlay;
 // then the outline of a chosen race's track, under the race markers.
@@ -87,6 +96,8 @@ const tracks = new RaceTracks(map, fleet);
 fleet.addUnderlay(tracks);
 const races = new Races(map);
 fleet.addUnderlay(races);
+const hazards = new Hazards(map, fleet);
+fleet.addUnderlay(hazards);
 const news = new News(map, fleet);
 fleet.addUnderlay(news);
 const cameras = new Cameras(map);
@@ -99,6 +110,7 @@ void startNet(fleet).then(stateTried);
 window.__maats = {
   map, fleet, cameras, news, places, bus, ready, markets: { ...marketsProbe, chart: chartProbe },
   tracks: { shown: () => tracks.shown() },
+  hazards: hazards.probe(),
   contours: contourStats,
   wxmaps: () => wxmaps.probe(),
   wind: () => wind.probe(),

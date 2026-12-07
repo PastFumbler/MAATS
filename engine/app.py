@@ -4,7 +4,7 @@ Besides the feeds of ships and planes it holds the camera store
 (engine/cameras, layer "cameras"), the weather readout (weather.py, layer
 "weather"), the news (engine/news, layer "news"), the market figures
 (engine/markets, layer "markets"), the motor races (engine/races, layer
-"races"), the weather maps (wxmaps.py, layers "temperature", "rain" and
+"races"), the natural hazards (engine/hazards, layer "hazards"), the weather maps (wxmaps.py, layers "temperature", "rain" and
 "wind"; wxradar.py, layer "radar"),
 the photo look-up for the details
 panel (photos.py), the search of the top strip (search.py) and the city
@@ -54,6 +54,7 @@ from . import mapcatalog
 from .mapjob import MapJobs
 from .packs import file_response, is_reparse, list_packs, street_pack, terrain_pack
 from .photos import NOT_FOUND, make_photos
+from .hazards import ID_PATTERN as HAZARD_ID, make_hazards
 from .lights import lights_answer
 from .placedb import none_state as no_places, open_places
 from .placejob import PlaceJobs
@@ -64,7 +65,8 @@ from .races.base import ID_PATTERN as RACE_ID
 from .races.tracks import TRACK_WAIT_SECONDS, answer as track_answer
 from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_KIND, I_LAT, I_LON, I_NAME, I_PLANE_SHAPE, I_SPEED,
                        I_TS, KIND_PLANE, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
-                       NEWS_READ_MOST, PROTOCOL_VERSION, RACES_PUSH_SECONDS, plane_types, ship_types)
+                       NEWS_READ_MOST, PROTOCOL_VERSION, RACES_PUSH_SECONDS, HAZARDS_PUSH_SECONDS, plane_types,
+                       ship_types)
 from .search import LIMIT_DEFAULT, LIMIT_MAX, Q_MAX, Search
 from .sources import make_sources, planefacts
 from .sources.fake import fake_airline_names
@@ -284,6 +286,12 @@ class Engine:
         self.races.on_change = self._races_changed
         self._races_sent = 0.0                       # when the "races" message last went out
         self._races_waiting = False
+        # Natural hazards: asked for only while their layer is on, through the same polite queue.
+        # The fake's open route opens nothing.
+        self.hazards = make_hazards(source, self.news, switched_off=self.settings.values["hazards_off"])
+        self.hazards.on_change = self._hazards_changed
+        self._hazards_sent = 0.0                     # when the "hazards" message last went out
+        self._hazards_waiting = False
         # Descriptions being made right now, by object id: the details and the
         # photo of one object are asked for together and share one of them.
         self._describing: dict[str, asyncio.Task] = {}
@@ -361,6 +369,7 @@ class Engine:
             web.get("/api/markets/history/{id}", self._get_market_history),
             web.get("/api/races", self._get_races),
             web.get("/api/races/{id}/track", self._get_race_track),
+            web.get("/api/hazards", self._get_hazards),
             web.get("/api/search", self._get_search),
             web.get("/api/lights", self._get_lights),
             web.get("/packs/{path:.*}", self._pack_file),
@@ -372,6 +381,7 @@ class Engine:
             app.add_routes([web.post("/api/test/news", self._post_test_news),
                             web.post("/api/test/markets-history", self._post_test_market_history),
                             web.post("/api/test/races", self._post_test_races),
+                            web.post("/api/test/hazards", self._post_test_hazards),
                             web.post("/api/test/update", self._post_test_update)])
         app.cleanup_ctx.append(self._lifetime)
         app.on_shutdown.append(self._close_down)
@@ -399,6 +409,7 @@ class Engine:
         await self.markets.stop()
         await self.markets.history.stop()
         await self.races.stop()
+        await self.hazards.stop()
         await self.photos.stop()
         await self.search.close()
         await self.place_jobs.stop()
@@ -513,7 +524,7 @@ class Engine:
         slow = self.cameras.status() + ([self.weather.status()] if self.weather.listed else [])
         slow += [self.wxmaps.status()] if self.wxmaps.listed else []
         slow += [self.wxradar.status()] if self.wxradar.listed else []
-        slow += self.news.status() + self.markets.status() + self.races.status()
+        slow += self.news.status() + self.markets.status() + self.races.status() + self.hazards.status()
         for entry in slow:
             # Camera lists are hours old, the weather, the news and the markets minutes: say the
             # age in whole minutes, or the status would be sent again every second.
@@ -563,6 +574,7 @@ class Engine:
             news_switched = "news" in wanted and self.layers["news"] != wanted["news"]
             markets_switched = "markets" in wanted and self.layers["markets"] != wanted["markets"]
             races_switched = "races" in wanted and self.layers["races"] != wanted["races"]
+            hazards_switched = "hazards" in wanted and self.layers["hazards"] != wanted["hazards"]
             wx_switched = any(layer in wanted and self.layers[layer] != wanted[layer]
                               for layer in (*WX_FIELDS, "radar"))
             # A weather map switched off goes last: Temperature to Rain in one request then never passes
@@ -579,6 +591,8 @@ class Engine:
                 await self._send_markets()
             if races_switched:
                 await self._send_races()
+            if hazards_switched:
+                await self._send_hazards()
             if wx_switched:
                 await self._send({"t": "wxmaps", **self._wx_answer()})
             return self._reply(self.layers)
@@ -609,6 +623,10 @@ class Engine:
         if layer == "races":
             # start() returns at once: the calendars are read in the background.
             await (self.races.start() if on else self.races.stop())
+            return
+        if layer == "hazards":
+            # start() returns at once: the feeds are asked in the background, one at a time.
+            await (self.hazards.start() if on else self.hazards.stop())
             return
         if layer in WX_FIELDS:
             # Returns at once: the forecast is fetched in the background, one field at a time.
@@ -650,6 +668,9 @@ class Engine:
         if "news_off" in patch or "news_on" in patch:
             self.news.set_switches(values["news_off"], values["news_on"])
             self.markets.poke()         # "oil" switched off or on there: who asks the Brent page changes
+            self._status_changed()
+        if "hazards_off" in patch:
+            self.hazards.set_switches(values["hazards_off"])
             self._status_changed()
         if "check_updates" in patch:
             self.updates.set_on(values["check_updates"])
@@ -858,7 +879,9 @@ class Engine:
         body = await self._json_object(request)
         camera_id, photo_of, news_id = body.get("camera"), body.get("photo"), body.get("news")
         folder, link, race_id = body.get("folder"), body.get("link"), body.get("race")
-        named = [value for value in (camera_id, photo_of, news_id, folder, link, race_id) if value is not None]
+        hazard_id = body.get("hazard")
+        named = [value for value in (camera_id, photo_of, news_id, folder, link, race_id, hazard_id)
+                 if value is not None]
         if (len(named) != 1 or not isinstance(named[0], str)
                 or (folder is not None and folder != "data")
                 or (link is not None and link not in LINKS and link != RELEASE_LINK
@@ -868,7 +891,9 @@ class Engine:
                           '{"news": "<id>"}, {"folder": "data"}, '
                           '{"link": "windy-keys" | "openwaters-token" | "openwaters-token-page" | "project" '
                           '| "release" | "map:<id>"}, '
-                          '{"race": "<id>"}'}, status=400)
+                          '{"race": "<id>"}, {"hazard": "<id>"}'}, status=400)
+        if hazard_id is not None:
+            return await self._open_hazard_page(hazard_id)
         if race_id is not None:
             return await self._open_race_stream(race_id)
         if photo_of is not None:
@@ -1926,6 +1951,65 @@ class Engine:
         self.races.set_empty(empty)
         return self._reply({"empty": empty})
 
+    # --------------------------------------------------------------- hazards
+
+    async def _get_hazards(self, request: web.Request) -> web.Response:
+        """The natural hazards on the map (docs/ARCHITECTURE.md, "Natural
+        hazards"). As if there were none while the layer is off."""
+        return self._reply(self.hazards.listing())
+
+    async def _open_hazard_page(self, hazard_id: str) -> web.Response:
+        """A hazard's page at its source: only while the layer is on and the
+        hazard is on the map; the address the engine read from the feed (or
+        built, for a warning: the Weather Service's forecast page of the
+        place), never one from the page. The made-up hazards open nothing."""
+        address = self.hazards.open_address(hazard_id) if HAZARD_ID.match(hazard_id) else None
+        if address is None or not self.layers["hazards"]:
+            return web.json_response({"error": "there is no page to open for this hazard"}, status=404)
+        if not self.hazards.opens:
+            self.hazards.opened.append(address)     # --source fake: noted, never opened
+            return web.Response(status=204)
+        try:
+            await asyncio.to_thread(self.open_in_browser, address)
+        except Exception:
+            log.exception("could not open the browser for hazard %s", hazard_id)
+            return web.json_response({"error": "the browser could not be opened"}, status=500)
+        return web.Response(status=204)
+
+    async def _post_test_hazards(self, request: web.Request) -> web.Response:
+        """--source fake only: one strong made-up earthquake arrives now (an alert)."""
+        body = await self._json_object(request)
+        if body != {"arrive": True}:
+            return web.json_response({"error": 'wanted: {"arrive": true}'}, status=400)
+        if not self.layers["hazards"]:
+            return web.json_response({"error": "the Hazards layer is off"}, status=409)
+        record = self.hazards.arrive()
+        if record is None:
+            return web.json_response({"error": "the made-up hazards have not come in yet"}, status=409)
+        return self._reply({"id": record["id"]})
+
+    def _hazards_changed(self) -> None:
+        """The hazards store's on_change: tell the windows, but at most every 5 seconds."""
+        if self._hazards_waiting:
+            return
+        self._hazards_waiting = True
+        self._soon(self._send_hazards_when_due())
+
+    async def _send_hazards_when_due(self) -> None:
+        try:
+            wait = self._hazards_sent + HAZARDS_PUSH_SECONDS - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+        finally:
+            self._hazards_waiting = False
+        if self.layers["hazards"]:
+            await self._send_hazards()
+
+    async def _send_hazards(self) -> None:
+        """The "hazards" message: the counter, the whole list and the alerts."""
+        self._hazards_sent = time.monotonic()
+        await self._send(self.hazards.message())
+
     async def _post_test_update(self, request: web.Request) -> web.Response:
         """--source fake only: the engine plays an installed copy (so that the window tests see
         the Update button; its job is made up and installs nothing), or this copy again;
@@ -2073,6 +2157,8 @@ class Engine:
                 await ws.send_str(self._text(self.markets.message()))
             if self.layers["races"]:
                 await ws.send_str(self._text(self.races.message()))
+            if self.layers["hazards"]:
+                await ws.send_str(self._text(self.hazards.message()))
             if self.wxmaps.on or self.wxradar.on:
                 await ws.send_str(self._text({"t": "wxmaps", **self._wx_answer()}))
             await ws.send_str(self._text({"t": "update", **self.updates.answer()}))

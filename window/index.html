@@ -45,6 +45,8 @@
     <symbol id="i-center" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></symbol>
     <!-- A price going its way: the Markets switch and the ribbon's own sign. -->
     <symbol id="i-markets" viewBox="0 0 24 24"><path d="M3.5 19.5h17M4.5 15.5l4.5-5 3.5 3 6.5-8M15 5.5h4v4"/></symbol>
+    <!-- A warning triangle: the Hazards switch and the hazard form (src/hazardglyphs.ts draws the map's own signs). -->
+    <symbol id="i-hazards" viewBox="0 0 24 24"><path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 9.5v5M12 17.3v.2"/></symbol>
     <!-- A chequered flag on its pole: the Races switch, the race form (src/races.ts paints the map's own). -->
     <symbol id="i-races" viewBox="0 0 24 24"><path d="M5 21.5V3.5M5 4h14v9H5"/><path fill="currentColor" stroke="none" d="M5 4h3.5v3H5zM12 4h3.5v3H12zM8.5 7H12v3H8.5zM15.5 7H19v3h-3.5zM5 10h3.5v3H5zM12 10h3.5v3H12z"/></symbol>
     <!-- A magnifier: the search box in the top strip. -->
@@ -228,8 +230,15 @@
       <span class="tool-label">Races</span>
       <span class="tool-value">off</span>
     </button>
+    <!-- Natural hazards (src/hazards.ts): the one layer that is kept on for the next start. -->
+    <button type="button" class="tool" data-layer="hazards" aria-pressed="false"
+            aria-keyshortcuts="Z" data-tip="Show or hide natural hazards: earthquakes, storms, fires, volcanoes, floods, ice, US tornado and flood warnings" data-keys="Z">
+      <svg class="icon" aria-hidden="true"><use href="#i-hazards"/></svg>
+      <span class="tool-label">Hazards</span>
+      <span class="tool-value">off</span>
+    </button>
     <p class="later" tabindex="0"
-       data-tip="Not built yet: switches of their own for military aircraft, emergencies, ports and airports.">4 more later</p>
+       data-tip="Not built yet: switches of their own for military aircraft, ports and airports.">3 more later</p>
   </nav>
 
   <main id="map" aria-label="Map"></main>
@@ -244,8 +253,8 @@
   <!-- Shown over the empty map until a layer is switched on. -->
   <p id="start-hint" hidden>
     Nothing is shown yet. Switch on <b>Ships</b>, <b>Planes</b>, <b>Cameras</b>, <b>Weather</b>, <b>News</b>,
-    <b>Markets</b> or <b>Races</b> on the left, or press <kbd>S</kbd>, <kbd>P</kbd>, <kbd>C</kbd>, <kbd>W</kbd>,
-    <kbd>N</kbd>, <kbd>M</kbd> or <kbd>R</kbd>.
+    <b>Markets</b>, <b>Races</b> or <b>Hazards</b> on the left, or press <kbd>S</kbd>, <kbd>P</kbd>, <kbd>C</kbd>,
+    <kbd>W</kbd>, <kbd>N</kbd>, <kbd>M</kbd>, <kbd>R</kbd> or <kbd>Z</kbd>.
   </p>
 
   <!-- Over the bottom left corner of the map while Races is on and no race falls in the next 30 days
@@ -494,6 +503,37 @@
     <footer class="details-foot form-race">
       <button type="button" id="race-close" class="action" aria-keyshortcuts="Escape">
         <span>Close race</span> <kbd>Esc</kbd>
+      </button>
+    </footer>
+
+    <!-- The hazard form; ui/hazardpanel.ts fills it in, every word plain text. Its open button has the engine
+         open the source's page (the page holds no address); "Show on map" flies there and marks the spot. -->
+    <header class="details-head form-hazard">
+      <span id="hazard-sign" class="hazard-sign-box" data-severity="1"></span>
+      <div>
+        <p class="section-label">Natural hazard</p>
+        <h2 id="hazard-title"></h2>
+        <p id="hazard-kind"></p>
+      </div>
+    </header>
+    <p id="hazard-notice" class="form-hazard" role="status" hidden></p>
+    <div id="hazard-form" class="details-body form-hazard" tabindex="0" aria-label="Natural hazard">
+      <p id="hazard-place" hidden></p>
+      <dl id="hazard-facts" class="pairs"></dl>
+      <div id="hazard-actions">
+        <button type="button" id="hazard-locate" class="action">
+          <svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg><span>Show on map</span>
+        </button>
+        <button type="button" id="hazard-open" class="action" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span id="hazard-open-text">Open the source's page</span>
+        </button>
+      </div>
+      <p id="hazard-credit"></p>
+      <p id="hazard-note">Shown for awareness only. For your safety, follow your local authorities' warnings.</p>
+    </div>
+    <footer class="details-foot form-hazard">
+      <button type="button" id="hazard-close" class="action" aria-keyshortcuts="Escape">
+        <span>Close hazard</span> <kbd>Esc</kbd>
       </button>
     </footer>
 
@@ -748,6 +788,8 @@
               aria-selected="false" tabindex="-1">Ships</button>
       <button type="button" role="tab" id="settings-tab-news" data-section="news" aria-controls="settings-news"
               aria-selected="false" tabindex="-1">News</button>
+      <button type="button" role="tab" id="settings-tab-hazards" data-section="hazards" aria-controls="settings-hazards"
+              aria-selected="false" tabindex="-1">Hazards</button>
       <button type="button" role="tab" id="settings-tab-cameras" data-section="cameras" aria-controls="settings-cameras"
               aria-selected="false" tabindex="-1">Cameras</button>
       <button type="button" role="tab" id="settings-tab-keys" data-section="keys" aria-controls="settings-keys"
@@ -854,6 +896,21 @@
       <p id="settings-news-layer" class="settings-note is-lit" hidden>News is off: no source is asked until you switch it on.</p>
       <p id="settings-news-none" class="settings-note" hidden>No news sources are running (--source none).</p>
       <div id="settings-news-list"></div>
+    </div>
+
+    <!-- The natural hazards' sources (ui/settings.ts, renderHazards): the setting hazards_off. -->
+    <div id="settings-hazards" class="settings-section" role="tabpanel" aria-labelledby="settings-tab-hazards" tabindex="0" hidden>
+      <p class="settings-note">Earthquakes, storms, wildfires, volcanoes, floods and ice around the world, and tornado
+        and flood warnings in the United States. Once you switch Hazards on, it is on again the next time the app opens.</p>
+      <h3 class="settings-head">Alerts</h3>
+      <p class="settings-note">A big hazard flashes on the alert banner, once: an earthquake of magnitude 6 or more (or
+        one USGS expects to do damage), a storm with winds of 64 knots or more, a tornado warning, or a flash flood
+        emergency in the United States. The switch "Flash a banner when serious news arrives" under News covers them too.</p>
+      <h3 class="settings-head">Sources</h3>
+      <p class="settings-note">Each switch takes effect at once, whether Hazards is on or off.</p>
+      <p id="settings-hazards-layer" class="settings-note is-lit" hidden>Hazards is off: no source is asked until you switch it on.</p>
+      <p id="settings-hazards-none" class="settings-note" hidden>No hazard sources are running (--source none).</p>
+      <ul id="settings-hazards-list" class="settings-rows"></ul>
     </div>
 
     <div id="settings-cameras" class="settings-section" role="tabpanel" aria-labelledby="settings-tab-cameras" tabindex="0" hidden>

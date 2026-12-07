@@ -53,7 +53,7 @@ def start(aiohttp_client, dist):
 def layers(**on):
     """The layers object of the contract: every switch off but the ones named."""
     return {"ships": False, "planes": False, "cameras": False, "weather": False, "news": False,
-            "markets": False, "races": False, "temperature": False, "rain": False, "wind": False,
+            "markets": False, "races": False, "hazards": False, "temperature": False, "rain": False, "wind": False,
             "radar": False, **on}
 
 
@@ -61,7 +61,8 @@ ALL_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                 "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_on": [],
                 "news_alerts": True, "ship_filter": {}, "plane_filter": {}, "news_topics_off": [],
                 "terrain_contours": True, "terrain_tints": True, "wxmap_opacity": 60, "check_updates": True,
-                "tour_seen": False, "projection": "mercator", "daynight": False}
+                "tour_seen": False, "projection": "mercator", "daynight": False,
+                "hazards_on": False, "hazards_off": []}
 
 
 async def open_ws(client):

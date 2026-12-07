@@ -31,7 +31,7 @@ import type { KeyName, KeyRow, PlacesJob, Settings, SourceStatus, Storage } from
 import {
   cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanStorage, fileCount, filterStateWords, isSection, jobWords, KEY_PLACES,
   keyStateWords, newsGroups, PLACES_ABOUT_WORDS, PLACES_WAITING_WORDS, placesWords, RELOAD_AFTER_MS,
-  RELOAD_MARK, RELOAD_VIEW, SAID_FOR_MS, saveWaits, SECTIONS, switchNews, TEST_EVERY_MS, viewNote, waitFromSentence,
+  RELOAD_MARK, RELOAD_VIEW, SAID_FOR_MS, saveWaits, SECTIONS, switchNews, switchNewsSource, TEST_EVERY_MS, viewNote, waitFromSentence,
   waitWords, WINDY_SAVED_WORDS, windowsSize,
 } from "../settingslogic";
 import type { KeyPlace, NewsSourceRow, Section } from "../settingslogic";
@@ -218,6 +218,9 @@ export function initSettings(): void {
   const newsNone = byId("settings-news-none");
   const newsLayer = byId("settings-news-layer");
   const newsTopics = byId("settings-news-topics");
+  const hazardsList = byId("settings-hazards-list");
+  const hazardsNone = byId("settings-hazards-none");
+  const hazardsLayer = byId("settings-hazards-layer");
   // Cameras
   const cameraList = byId("settings-camera-list");
   const camerasNone = byId("settings-cameras-none");
@@ -257,6 +260,7 @@ export function initSettings(): void {
   /** News and camera switches whose change is on its way: their wished position, by source id. */
   const newsWished = new Map<string, boolean>();
   const cameraWished = new Map<string, boolean>();
+  const hazardsWished = new Map<string, boolean>();
   let storage: Storage | null = null;
   let job: PlacesJob | null = null;
   let jobTimer = 0;
@@ -469,6 +473,51 @@ export function initSettings(): void {
       .finally(() => {
         newsWished.delete(id);
         renderNews();
+      });
+  });
+
+  // ---------------------------------------------------------------- Hazards
+
+  function updateHazardRow(li: HTMLElement, source: SourceStatus): void {
+    setText(li.querySelector<HTMLElement>(".setting-name")!, source.label);
+    li.dataset.state = source.state;
+    const counted = source.state === "live" || source.state === "stale";
+    const facts = [counted ? `${count(source.count)} on the map` : "",
+      counted && source.age !== null ? `answered ${ago(source.age)}` : ""].filter(Boolean).join(", ");
+    setLight(li.querySelector<HTMLElement>(".setting-light")!, source.state, facts);
+    const flip = li.querySelector<HTMLButtonElement>(".setting-switch")!;
+    const wished = hazardsWished.get(source.id);
+    setSwitch(flip, wished ?? source.enabled !== false);
+    flip.disabled = wished !== undefined;
+    const note = li.querySelector<HTMLElement>(".setting-note")!;
+    const words = [source.detail && source.state !== "off" ? source.detail : "", source.credit_detail].filter(Boolean).join(" ");
+    setText(note, words);
+    note.hidden = words === "";
+  }
+
+  function renderHazards(): void {
+    const state = bus.latest("state");
+    const sources = state?.sources.filter((source) => source.kind === "hazards") ?? [];
+    hazardsNone.hidden = sources.length > 0 || !state;
+    hazardsLayer.hidden = !(state !== undefined && state.layers.hazards !== true && sources.length > 0);
+    syncRows(hazardsList, sources, "data-source", (source) => source.id, (source) => makeSourceRow(source.label),
+      updateHazardRow);
+  }
+
+  hazardsList.addEventListener("click", (event) => {
+    const flip = event.target instanceof Element ? event.target.closest<HTMLButtonElement>(".setting-switch") : null;
+    const li = flip?.closest<HTMLElement>("li[data-source]");
+    const id = li?.dataset.source;
+    const state = bus.latest("state");
+    if (!flip || !li || !id || !state || hazardsWished.has(id)) return;
+    const on = flip.getAttribute("aria-checked") !== "true";
+    hazardsWished.set(id, on);
+    renderHazards();
+    void saveNow({ hazards_off: switchNewsSource(state.settings.hazards_off, id, on) },
+      li.querySelector<HTMLElement>(".setting-said")!)
+      .finally(() => {
+        hazardsWished.delete(id);
+        renderHazards();
       });
   });
 
@@ -961,6 +1010,7 @@ export function initSettings(): void {
     if (section === "display") renderDisplay();
     else if (section === "ships") renderShips();
     else if (section === "news") renderNews();
+    else if (section === "hazards") renderHazards();
     else if (section === "cameras") renderCameras();
     else if (section === "data") renderData();
     else if (section === "about") renderAbout();

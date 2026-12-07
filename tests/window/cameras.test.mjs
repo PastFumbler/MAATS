@@ -307,12 +307,12 @@ test("a: Cameras and Weather are switches like Ships and Planes, off at the star
   assert.equal(await page.getAttribute('#toolbar-left [data-layer="weather"]', "data-keys"), "W");
   assert.ok(await page.isVisible("#start-hint"));
   assert.match(await text("#start-hint"), /Cameras/);
-  // The seven switches (News is the fifth, Markets the sixth, Races the seventh) look alike: same size, an icon each.
+  // The eight switches (News is the fifth, Markets the sixth, Races the seventh, Hazards the eighth) look alike: same size, an icon each.
   const boxes = await page.evaluate(() => [...document.querySelectorAll("#toolbar-left .tool")].map((tool) => {
     const box = tool.getBoundingClientRect();
     return [Math.round(box.width), Math.round(box.height), tool.querySelectorAll("svg.icon use").length];
   }));
-  assert.equal(boxes.length, 7);
+  assert.equal(boxes.length, 8);
   assert.ok(boxes.every((box) => String(box) === String(boxes[0])), `the switches differ: ${JSON.stringify(boxes)}`);
 
   // The weather readout is there, dim and empty.
@@ -323,7 +323,7 @@ test("a: Cameras and Weather are switches like Ships and Planes, off at the star
   assert.deepEqual([stub.asked.cameras.length, stub.asked.camera.length, stub.asked.weather], [0, 0, 0]);
   // 27 camera sources are one light in the strip, not 27.
   assert.equal(await page.locator('#sources li[data-source="cameras"]').count(), 1);
-  assert.ok(await page.locator("#sources li").count() <= 7);
+  assert.ok(await page.locator("#sources li").count() <= 8);   // (one more since Hazards)
   assert.match(await text('#sources li[data-source="cameras"]'), /Cameras\s*off\s*27 sources/);
   await save("a-start");
   nothingLeftThisPc();
@@ -968,11 +968,14 @@ test("m: with everything on, the strips still fit in a small window", async () =
         toolbarFits: bar.scrollHeight <= bar.clientHeight,
         creditsInside: box("#credits").right <= box("#strip-bottom").right + 0.5
           && box("#credits").left >= box("#sources").right - 0.5,
-        // Every light keeps at least its shape, and none lies over its neighbour.
-        lights: [...document.querySelectorAll("#sources li")].map((li) => li.getBoundingClientRect())
+        // Every light keeps at least its shape, and none lies over its neighbour. (Where even that does not
+        // fit, the lights of what is off go: styles.css, step 5.)
+        lights: [...document.querySelectorAll("#sources li")].filter((li) => getComputedStyle(li).display !== "none")
+          .map((li) => li.getBoundingClientRect())
           .every((li, index, all) => li.width >= 30 && (index === 0 || li.left >= all[index - 1].right - 0.5)),
         // ... and none runs into the credits that follow them.
-        lightsEnd: [...document.querySelectorAll("#sources li")].at(-1).getBoundingClientRect().right
+        lightsEnd: [...document.querySelectorAll("#sources li")].filter((li) => getComputedStyle(li).display !== "none")
+          .at(-1).getBoundingClientRect().right
           <= box("#credits-kept").left + 0.5,
       };
     });

@@ -140,6 +140,15 @@ What works today:
   flag for the sessions in your own time, the outline of the track on the
   map where one is known, and, where the series streams for free on its own
   YouTube channel, a button that opens it in your browser (see "Races").
+- **Hazards** (off until you press **Z**; remembered once switched on)
+  shows natural hazards on the map: earthquakes (USGS), wildfires, storms
+  and cyclones, volcanoes, floods and icebergs (NASA EONET), and tornado
+  and flood warnings in the United States (US Weather Service), each kind
+  with its own symbol in the colour of how serious it is, and the
+  warnings' areas outlined. Click one for its card. A big new one (an
+  earthquake of magnitude 6 or more, a hurricane-strength storm, a tornado
+  warning, a flash flood emergency) flashes on the alert banner, once (see
+  "Natural hazards").
 - The bottom strip shows the state of each feed and the credits that must
   stay in sight (the map's, the weather's, Windy's). The **Credits** button
   at its right end opens a panel that lists everybody whose data is on show
@@ -285,7 +294,7 @@ ship or plane you looked at, and it is told the app's name and the project's
 public address, nothing about you. **C** shows cameras (zoom in to
 see them) and **W** the weather readout; **H** and **U** the temperature and rain maps, **B** the wind. **1 2 3 4** choose the map style
 (**5** is Terrain, once a terrain map is installed), **G** switches between the globe and the flat map,
-**D** shades the night side (Day and night),
+**D** shades the night side (Day and night), **Z** shows natural hazards,
 **/** (or Ctrl+F) opens the search: a ship by its name, IMO or MMSI number
 or call sign ("IMO 1111117" works as well as the bare number), a plane by
 its callsign, registration or ICAO address. Only what is sending its
@@ -396,7 +405,7 @@ keeps working underneath: ships move, the tracking and the details panel
 carry on, and you can still drag the map. The gear, **,**, **Ctrl+,**, the
 cross or **Esc** close it. Opening it contacts nothing: a service is asked
 only when you press **Test**, **Test and save**, **Download place
-lists** or a map's **Download**. It has seven tabs:
+lists** or a map's **Download**. It has eight tabs:
 
 - **Display**: the map style (the toolbar's looks; Terrain is listed always,
   and says where to get it until a terrain map is installed), the Terrain
@@ -412,6 +421,8 @@ lists** or a map's **Download**. It has seven tabs:
   alerts, chokepoints and the oil price. GDACS, the EIA articles and the
   Panama Canal Authority's feed start off (see "News"); you can switch them
   on here.
+- **Hazards**: what flashes as an alert, and one switch per hazard source
+  (USGS, NASA EONET, the US Weather Service).
 - **Cameras**: one switch per camera source, with its licence.
 - **Your keys**: your own Windy webcams key and Open Waters token (below).
 - **Data**: the **Map library** (see "Maps": download, cancel and remove
@@ -491,6 +502,7 @@ full path holds your Windows user name.
 | Rain radar | [RainViewer](https://www.rainviewer.com/) ("Weather data by RainViewer") | Rain and snow seen by weather radars in the last minutes, where there are radars |
 | News | 12 trade publishers' feeds (and the Panama Canal Authority's, off until you switch it on), GDACS, USGS, NOAA, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
 | Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
+| Hazards | [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), [NASA EONET](https://eonet.gsfc.nasa.gov/) (wildfires, storms, volcanoes, floods, ice) and the [US National Weather Service](https://www.weather.gov/documentation/services-web-api) (tornado and flood warnings) | Earthquakes of magnitude 2.5 and up and natural events world-wide; warnings in the United States |
 | Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes, ports, airports, seas and country outlines, for reading ships' destinations and for the place search; nothing is asked online while the app runs |
 
 All of them are free, and all but Windy need no key and no sign-up. They are
@@ -1371,6 +1383,41 @@ switch it on. No key, no sign-up, no account.
   for weeks; a line over the map then names the next race Planeteer - MAATS
   knows of.
 
+## Natural hazards
+
+With **Hazards** on (key **Z**, the last switch on the left), natural
+hazards stand on the map, each kind with its own sign on a small diamond:
+yellow for minor, orange for serious, red for severe. Nothing is fetched
+until you switch it on; once on, it is on again the next time the app
+opens, until you switch it off. No key, no sign-up, no account. It is not
+a warning service: for your safety, follow your local authorities.
+
+| Kind | Where it comes from | How often |
+|---|---|---|
+| Earthquakes, magnitude 2.5 and up in the past day, and the week's significant ones | [USGS](https://earthquake.usgs.gov/) (public domain; credit: U.S. Geological Survey) | every 5 minutes |
+| Wildfires (the past 14 days), storms and cyclones (with their track), volcanoes, floods, icebergs and sea ice | [NASA EONET](https://eonet.gsfc.nasa.gov/), with each event's own source named (hurricane centres, InciWeb, the Smithsonian's volcano programme, the US National Ice Center and others) | every 30 minutes |
+| Tornado warnings, flash flood warnings and flood warnings in the United States, with their areas outlined | the [US National Weather Service](https://www.weather.gov/) (open data, free to use for any purpose) | every 2 minutes |
+
+- **Point at a sign** for what it is, where and when; **click** it for its
+  card on the right: how serious, when it happened or was issued (in your
+  PC's time), when a warning ends, the facts the source gives (magnitude
+  and depth, wind speed, burnt area, the counties warned), who it comes
+  from, **Show on map**, and a button that opens the source's own page in
+  your browser.
+- **Alerts.** A big new hazard flashes on the banner at the top of the map,
+  once, like serious news: an earthquake of magnitude 6 or more (or one
+  USGS expects to do damage), a storm with winds of 64 knots or more, a
+  tornado warning, or a flash flood emergency. What is already there when
+  you switch Hazards on never flashes. The news alert switch ("Flash a
+  banner when serious news arrives", or the bell) covers them too.
+- **Far out, crowded signs are thinned** as the news pins are, the most
+  serious kept; zoom in to see every one.
+- **Left out on purpose:** severe thunderstorm warnings (there can be
+  hundreds on a spring afternoon), watches (they have no area), planned
+  burns, and wildfires and icebergs not reported for a while. GDACS is not
+  asked at all.
+- **Settings, Hazards** has one switch per source.
+
 ## Tests
 
 ```powershell
@@ -1558,6 +1605,14 @@ each user's own key and come under Windy's terms.
   Conflict Zone Information Bulletin (not for flight planning); US airport status
   by the [FAA](https://nasstatus.faa.gov/); oil and fuel articles by the
   [U.S. Energy Information Administration](https://www.eia.gov/todayinenergy/).
+- Natural hazards: earthquakes by the [U.S. Geological
+  Survey](https://earthquake.usgs.gov/) (public domain); wildfires, storms,
+  volcanoes, floods and ice by [NASA's Earth Observatory Natural Event
+  Tracker (EONET)](https://eonet.gsfc.nasa.gov/), each event with its own
+  sources named on its card; tornado and flood warnings by the [US National
+  Weather Service](https://www.weather.gov/) (api.weather.gov, open data).
+  Planeteer - MAATS is not endorsed by any of them, and its wording of their
+  figures is not an official product.
 - Webcams provided by [Windy.com](https://www.windy.com/)
   ([add a webcam](https://www.windy.com/webcams/add)), only when you use your
   own Windy key.

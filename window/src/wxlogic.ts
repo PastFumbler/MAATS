@@ -258,10 +258,21 @@ export function rainChoice(view: RainView): WxSwitches {
 
 /**
  * Where the colour map goes in a style: directly before its first symbol
- * layer or border line, so that place names and borders are drawn over it.
- * Undefined: on top (a style with neither, such as the empty one).
+ * layer or border line, so that place names and borders are drawn over it;
+ * and under the natural hazards' warning outlines when they are there
+ * (hazards.ts). Undefined: on top (a style with none of them, such as the empty one).
  */
 export function wxBeforeLayer(layers: readonly { id: string; type: string }[]): string | undefined {
+  return layers.find((layer) => /^hazard-areas/.test(layer.id) || layer.type === "symbol"
+    || (layer.type === "line" && /^boundaries/.test(layer.id)))?.id;
+}
+
+/**
+ * Where the natural hazards' warning outlines go (docs/ARCHITECTURE.md,
+ * "Natural hazards"): directly before the first symbol layer or border line,
+ * so above the weather colours and the night side, under the names and borders.
+ */
+export function hazardAreasBefore(layers: readonly { id: string; type: string }[]): string | undefined {
   return layers.find((layer) => layer.type === "symbol"
     || (layer.type === "line" && /^boundaries/.test(layer.id)))?.id;
 }

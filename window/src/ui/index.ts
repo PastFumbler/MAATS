@@ -18,6 +18,7 @@ import { initMarketChart } from "./marketchart";
 import { initNewsPanel } from "./newspanel";
 import { initNewsTabs } from "./newstabs";
 import { initNewsTopics } from "./newstopics";
+import { initHazardPanel } from "./hazardpanel";
 import { initRacePanel } from "./racepanel";
 import { initRibbon } from "./ribbon";
 import { initSearch } from "./search";
@@ -53,6 +54,8 @@ export function initUi(): void {
   initCameraPanel();
   // After the details: it tells them when a race is on show.
   initRacePanel();
+  // After the details too: it tells them when a natural hazard's card is on show.
+  initHazardPanel();
   initCenterButton();
   // The topics before the panels that show them: they start from the settings.
   initNewsTopics();

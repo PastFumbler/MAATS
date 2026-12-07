@@ -123,6 +123,8 @@ export function initDetails(): void {
   let cameraShown = false;
   /** A race marker's races are on show in the panel (ui/racepanel.ts), in place of the ship or plane. */
   let raceShown = false;
+  /** A natural hazard's card is on show in the panel (ui/hazardpanel.ts), in place of the ship or plane. */
+  let hazardShown = false;
   let selected: string | null = null;
   let detail: ObjectDetail | null = null;
   /** The photo of the object on show has been asked for: once per opening, not at every refresh. */
@@ -160,9 +162,9 @@ export function initDetails(): void {
    * whether the panel is open; with it on, the news side may keep it open too.
    */
   function arrange(): void {
-    // A camera and a race never share the panel: choosing one closes the other.
-    panel.dataset.form = cameraShown ? "camera" : raceShown ? "race" : "object";
-    setDetailsShown(cameraShown || raceShown || selected !== null);
+    // A camera, a race and a hazard never share the panel: choosing one closes the others.
+    panel.dataset.form = cameraShown ? "camera" : raceShown ? "race" : hazardShown ? "hazard" : "object";
+    setDetailsShown(cameraShown || raceShown || hazardShown || selected !== null);
   }
 
   /** The cameras the engine found near the object: each a button that shows that camera. */
@@ -327,6 +329,7 @@ export function initDetails(): void {
     // Another object was chosen: it takes the panel from the camera that was on show.
     if (cameraShown) bus.emit("camera:select", null);
     if (raceShown) bus.emit("race:select", null);
+    if (hazardShown) bus.emit("hazard:select", null);
     arrange();
     void refresh();
     refreshTimer = window.setInterval(() => void refresh(), REFRESH_MS);
@@ -359,6 +362,10 @@ export function initDetails(): void {
   });
   watch("race:select", (selection) => {
     raceShown = selection !== null;
+    arrange();
+  });
+  watch("hazard:select", (selection) => {
+    hazardShown = selection !== null;
     arrange();
   });
   nearList.addEventListener("click", (event) => {

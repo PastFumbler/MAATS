@@ -15,7 +15,7 @@ import type {
   KeyAnswer, KeyName, KeyRow, KeyTest, LinkId, Pack, PlacesJob, Places, ShipFilter, SourceStatus, Storage, StoragePart,
 } from "./protocol";
 
-export const SECTIONS = ["display", "ships", "news", "cameras", "keys", "data", "about"] as const;
+export const SECTIONS = ["display", "ships", "news", "hazards", "cameras", "keys", "data", "about"] as const;
 export type Section = typeof SECTIONS[number];
 
 export function isSection(value: unknown): value is Section {

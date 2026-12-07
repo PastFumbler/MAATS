@@ -73,14 +73,22 @@ export function fillProse(target: HTMLElement, text: string): void {
     : document.createTextNode(part))));
 }
 
-/** Fills a label-and-value table (a <dl class="pairs">). */
-export function fillPairs(list: HTMLElement, rows: readonly (readonly [string, string])[]): void {
+/**
+ * Fills a label-and-value table (a <dl class="pairs">). A value that is a web
+ * address becomes a link, unless `plainText`: then every value is plain words
+ * (for text read from a feed, which must never become something to click).
+ */
+export function fillPairs(
+  list: HTMLElement, rows: readonly (readonly [string, string])[], { plainText = false } = {},
+): void {
   // Left alone when nothing changed: the details panel asks again every few
   // seconds, and rebuilding the table would drop a text selection or a focused link.
   const key = JSON.stringify(rows);
   if (list.dataset.rows === key && list.childElementCount > 0) return;
   list.dataset.rows = key;
-  list.replaceChildren(...rows.flatMap(([label, value]) => [el("dt", "", label), valueCell(value)]));
+  list.replaceChildren(...rows.flatMap(([label, value]) => [
+    el("dt", "", label), plainText ? el("dd", "", value) : valueCell(value),
+  ]));
 }
 
 /**

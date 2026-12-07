@@ -65,7 +65,8 @@ async def test_races_is_the_seventh_layer_and_off_at_start(start):
     client = await start(source="fake")
     state = await (await client.get("/api/state")).json()
     assert state["layers"] == layers() and list(state["layers"]) == [
-        "ships", "planes", "cameras", "weather", "news", "markets", "races", "temperature", "rain", "wind", "radar"]
+        "ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards", "temperature", "rain",
+        "wind", "radar"]
     assert "races" not in json.dumps(state["settings"])                 # no setting this round
     assert await listing(client) == OFF
     assert await races_on(client) == layers(races=True)

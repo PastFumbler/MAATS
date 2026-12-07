@@ -25,6 +25,7 @@
 import { bus } from "../bus";
 import { summariseCameras, switchCameraSource } from "../camlogic";
 import { COPERNICUS_WORDS, MAPTERHORN_LINK, TERRAIN_SOURCES_WORDS, TERRAIN_STRIP_WORDS } from "../creditlogic";
+import { HAZARDS_TIP } from "../hazardlogic";
 import { summariseMarkets } from "../marketlogic";
 import { summariseNews } from "../newslogic";
 import { RACES_ANSWERING, RACES_TIP } from "../raceslogic";
@@ -47,8 +48,8 @@ const OWN_WORDS: Record<string, string> = {
 };
 /** Weather sources whose credit stands on their own card over the map (ui/wxcard.ts), not in the strip. */
 const CREDITED_ON_CARD = new Set(["gfs", "fake-gfs", "rainviewer", "fake-rainviewer"]);
-/** How far the lights have given way, from 0 (everything shown) to this (short names). */
-const FIT_LEVELS = 4;
+/** How far the lights have given way, from 0 (everything shown) to this (short names, and no light of what is off). */
+const FIT_LEVELS = 5;
 
 function sourceLight(source: SourceStatus, short: string): HTMLLIElement {
   const item = el("li");
@@ -167,7 +168,33 @@ function marketsLight(sources: SourceStatus[], figures: number): HTMLLIElement {
 
 const racesOf = (state: State): SourceStatus[] => state.sources.filter((source) => source.kind === "races");
 /** Sources that are not of one kind among many, each with a light of its own. */
-const SHARED_KINDS: readonly SourceStatus["kind"][] = ["cameras", "news", "markets", "races"];
+const SHARED_KINDS: readonly SourceStatus["kind"][] = ["cameras", "news", "markets", "races", "hazards"];
+const hazardsOf = (state: State): SourceStatus[] => state.sources.filter((source) => source.kind === "hazards");
+
+/** The one light the natural hazards' sources share: how many hazards from how many of them. */
+function hazardsLight(sources: SourceStatus[], hazards: number): HTMLLIElement {
+  const sum = summariseNews(sources);
+  const item = el("li");
+  item.dataset.state = sum.state;
+  item.dataset.source = "hazards";
+  item.tabIndex = 0;
+  item.append(icon(`state-${sum.state}`), el("span", "source-label", "Hazards"),
+    el("span", "source-state", STATE_WORDS[sum.state]));
+  const facts = sum.used ? [`${count(hazards)} from ${sum.answered} of ${sourcesWord(sum.used)}`] : [sourcesWord(sum.total)];
+  if (sum.loading) facts.push(`${sum.loading} still loading`);
+  item.append(el("span", "source-detail", facts.join(", ")));
+  const quiet = sources.filter((source) => source.state === "error" || source.state === "stale");
+  const told = sum.used
+    ? `${hazards === 1 ? "1 hazard" : `${count(hazards)} hazards`} from ${sum.answered} of ${sourcesWord(sum.used)}: `
+      + sum.names.join(", ")
+      + (sum.loading ? `. ${sum.loading} ${sum.loading === 1 ? "has" : "have"} not answered yet` : "")
+      + (quiet.length ? `. ${quiet.map((source) =>
+        (source.detail ? `${source.label}: ${source.detail.replace(/\.$/, "")}` : `${source.label} is not answering`)).join(". ")}` : "")
+      + `. ${HAZARDS_TIP}`
+    : `${sum.total === 1 ? "1 hazard source" : `${sum.total} hazard sources`}, not in use while Hazards is off. ${HAZARDS_TIP}`;
+  setTip(item, told.endsWith(".") ? told : `${told}.`);
+  return item;
+}
 
 /** The one light all races sources share: how many races from how many of them, and that none of it is live timing. */
 function racesLight(sources: SourceStatus[], races: number): HTMLLIElement {
@@ -287,6 +314,11 @@ function notes(state: State): HTMLElement[] {
       lines.push(line("races-failing", "Races", "No race calendar could be read. Planeteer - MAATS keeps trying", true));
     }
   }
+  if (state.layers.hazards) {
+    if (summariseNews(hazardsOf(state)).state === "error") {
+      lines.push(line("hazards-failing", "Hazards", "No hazards source answered. Planeteer - MAATS keeps trying", true));
+    }
+  }
   return lines;
 }
 
@@ -395,6 +427,10 @@ export function initBottomStrip(): void {
     }
     const races = racesOf(state);
     if (races.length) lights.push(racesLight(races, state.layers.races ? bus.latest("races")?.races.length ?? 0 : 0));
+    const hazards = hazardsOf(state);
+    if (hazards.length) {
+      lights.push(hazardsLight(hazards, state.layers.hazards ? bus.latest("hazards")?.hazards.length ?? 0 : 0));
+    }
     // A rebuilt list must not take the keyboard away from the switch just pressed.
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.switch : undefined;
     const lightFocused = document.activeElement instanceof HTMLElement
@@ -484,6 +520,7 @@ export function initBottomStrip(): void {
   bus.on("news", render);
   bus.on("markets", render);
   bus.on("races", render);
+  bus.on("hazards", render);
 
   watch("net:link", ({ up }) => {
     link.dataset.link = up ? "up" : "down";

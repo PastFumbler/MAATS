@@ -328,12 +328,12 @@ test("a: Markets is a sixth switch, off at the start; the ribbon takes no room a
   assert.equal(await text(`${button} .tool-value`), "off");
   assert.equal(await attr(button, "data-keys"), "M");
   assert.equal(await attr(button, "data-tip"), "Show or hide oil prices and the dollar, in a ribbon at the bottom");
-  // Seven switches that look alike (Races came after it): same size, an icon each.
+  // Eight switches that look alike (Races and Hazards came after it): same size, an icon each.
   const boxes = await page.evaluate(() => [...document.querySelectorAll("#toolbar-left .tool")].map((tool) => {
     const box = tool.getBoundingClientRect();
     return [Math.round(box.width), Math.round(box.height), tool.querySelectorAll("svg.icon use").length];
   }));
-  assert.equal(boxes.length, 7);
+  assert.equal(boxes.length, 8);
   assert.ok(boxes.every((box) => String(box) === String(boxes[0])), `the switches differ: ${JSON.stringify(boxes)}`);
   assert.equal(await page.locator("#i-markets").count(), 1);
 
@@ -636,7 +636,7 @@ test("f: the keyboard reaches every figure: the ticker waits, the figure comes i
   await until(moving, "the ticker is not moving");
   // From the Markets switch, Tab leads on through the page into the ribbon; here the first figure is focused directly, as Tab would.
   await page.focus('#toolbar-left [data-layer="markets"]');
-  await page.keyboard.press("Tab");   // the Races switch (then the "4 more later" line)
+  await page.keyboard.press("Tab");   // the Races switch (then Hazards and the "3 more later" line)
   for (let presses = 0; presses < 40; presses++) {
     if (await page.evaluate(() => document.activeElement?.matches?.("#markets-track button.market") ?? false)) break;
     await page.keyboard.press("Tab");
@@ -772,9 +772,12 @@ test("h: readable at 1600, 1366 and 1000 px wide; the map and its controls are n
           const at = box("#credits-button");
           return at.width > 30 && at.right <= window.innerWidth + 0.5 && top(document.getElementById("credits-button"));
         })(),
-        lights: [...document.querySelectorAll("#sources li")].map((li) => li.getBoundingClientRect())
+        // (Where even the short names do not fit, the lights of what is off go: styles.css, step 5.)
+        lights: [...document.querySelectorAll("#sources li")].filter((li) => getComputedStyle(li).display !== "none")
+          .map((li) => li.getBoundingClientRect())
           .every((li, index, all) => li.width >= 30 && (index === 0 || li.left >= all[index - 1].right - 0.5)),
-        lightsEnd: [...document.querySelectorAll("#sources li")].at(-1).getBoundingClientRect().right
+        lightsEnd: [...document.querySelectorAll("#sources li")].filter((li) => getComputedStyle(li).display !== "none")
+          .at(-1).getBoundingClientRect().right
           <= box("#credits-kept").left + 0.5,
         // The badge is in sight whole, or not at all: never cut in half.
         badge: (() => {
@@ -1328,7 +1331,7 @@ test("t: the lights give up figures and state words before any letter of a name,
     // The rule: while any light still shows a figure or the word "live", no name is cut.
     const cut = now.all.filter((light) => light.cut).map((light) => light.id);
     const extras = now.all.filter((light) => light.detail || light.state === "live" || light.state === "answering");
-    assert.ok(cut.length === 0 || (extras.length === 0 && now.fit === 4),
+    assert.ok(cut.length === 0 || (extras.length === 0 && now.fit >= 4),
       `at ${width} px the names ${cut} are cut while ${extras.map((light) => light.id)} still show extras (step ${now.fit})`);
     // The full name is always one hover away.
     assert.ok(now.all.every((light) => light.tip.length > 0));

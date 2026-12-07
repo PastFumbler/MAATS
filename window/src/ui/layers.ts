@@ -1,8 +1,9 @@
 // Left toolbar, "what to show": the Ships, Planes, Cameras, Weather, News,
-// Markets and Races switches, and the hint over the empty map.
+// Markets, Races and Hazards switches, and the hint over the empty map.
 
 import { bus } from "../bus";
 import { summariseCameras } from "../camlogic";
+import { switchWords as hazardSwitchWords } from "../hazardlogic";
 import { switchWords } from "../marketlogic";
 import { CAMERAS_FROM_ZOOM } from "../protocol";
 import type { Layers } from "../protocol";
@@ -13,7 +14,7 @@ import { byId, watch } from "./kit";
 
 /** The left toolbar's switches (the weather maps are in the right toolbar, ui/wxcard.ts). */
 type LayerName = Exclude<keyof Layers, "temperature" | "rain" | "wind" | "radar">;
-const LAYER_NAMES: readonly LayerName[] = ["ships", "planes", "cameras", "weather", "news", "markets", "races"];
+const LAYER_NAMES: readonly LayerName[] = ["ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards"];
 
 /** Asks for a layer to be flipped. The switch itself moves when net.ts publishes the new state. */
 export function toggleLayer(name: LayerName): void {
@@ -54,6 +55,10 @@ export function initLayers(): void {
         // "1 now" while a session is scheduled to be running, else how many races are on the map.
         return raceSwitchWords(bus.latest("races")?.races ?? [], bus.latest("state")?.sources ?? []);
       }
+      if (name === "hazards") {
+        // How many hazards are on the map; "loading" while the sources are on their first answer.
+        return hazardSwitchWords(bus.latest("hazards")?.hazards ?? [], bus.latest("state")?.sources ?? []);
+      }
       if (name !== "cameras") return count(counts?.[name] ?? 0);
       // Cameras are only drawn close in; the number is of those in view.
       if ((bus.latest("view")?.zoom ?? 0) < CAMERAS_FROM_ZOOM) return "zoom in";
@@ -80,4 +85,5 @@ export function initLayers(): void {
   watch("news", render);
   watch("markets", render);
   watch("races", render);
+  watch("hazards", render);
 }

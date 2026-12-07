@@ -15,6 +15,8 @@ export const FLASH_MS = 3000;
 export const ALERT_QUIET_MS = 2 * 60 * 1000;
 /** The list under a banner of several shows at most this many rows, then "and N more". */
 export const LIST_AT_MOST = 5;
+/** An AlertBook remembers at most this many ids; the oldest are forgotten first (the engine never lists one twice). */
+export const SEEN_AT_MOST = 2000;
 
 const A = { id: 0, severity: 1, kind: 2, title: 3, source: 4, published: 5, seen: 6, sinking: 7, lat: 8, lon: 9 } as const;
 export { A as ALERT };
@@ -23,6 +25,11 @@ export { A as ALERT };
 export class AlertBook {
   private readonly seen = new Set<string>();
   private primed = false;
+
+  /** How many ids it remembers (for the tests). */
+  get remembered(): number {
+    return this.seen.size;
+  }
 
   /** The layer went on, the page loaded or the link came back: the next message's alerts are only remembered. */
   restart(): void {
@@ -35,7 +42,15 @@ export class AlertBook {
    */
   take(alerts: readonly NewsAlert[]): NewsAlert[] {
     const fresh = this.primed ? alerts.filter((alert) => !this.seen.has(alert[A.id])) : [];
-    for (const alert of alerts) this.seen.add(alert[A.id]);
+    for (const alert of alerts) {
+      // Seen again: it moves to the newest end, so that what the engine still lists is never forgotten.
+      this.seen.delete(alert[A.id]);
+      this.seen.add(alert[A.id]);
+    }
+    for (const id of this.seen) {
+      if (this.seen.size <= SEEN_AT_MOST) break;
+      this.seen.delete(id);
+    }
     this.primed = true;
     return fresh;
   }

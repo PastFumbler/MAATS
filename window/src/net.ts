@@ -5,6 +5,7 @@ import { api } from "./api";
 import { bus } from "./bus";
 import { syncClock } from "./clock";
 import { cleanPacks } from "./maplibrarylogic";
+import { cleanHazardAlerts, cleanHazards } from "./hazardlogic";
 import { cleanFigures } from "./marketlogic";
 import { cleanAlerts, cleanSinkings } from "./newslogic";
 import { cleanNext, cleanRaces } from "./raceslogic";
@@ -41,6 +42,11 @@ let statusDuringRequest: Status | undefined;
 let layerQueue: Promise<unknown> = Promise.resolve();
 let layerRequests = 0;
 let layersWished: Partial<Layers> = {};
+/**
+ * The remembered Hazards switch has been put back (once, when the page first
+ * read the state; if the link was down then, when it is back up).
+ */
+let hazardsRestored = false;
 
 let socket: WebSocket | undefined;
 let retryMs = RETRY_FIRST_MS;
@@ -58,7 +64,11 @@ let followed: string | null = null;
  * read the state has finished, whether or not it worked.
  */
 export function startNet(fleet: FleetSink): Promise<void> {
-  bus.on("layers:set", setLayers);
+  bus.on("layers:set", (patch) => {
+    setLayers(patch);
+    // The Hazards switch is the one layer kept for the next start (docs/ARCHITECTURE.md, "Natural hazards").
+    if (typeof patch.hazards === "boolean") saveSettings({ hazards_on: patch.hazards });
+  });
   bus.on("style:set", saveStyle);
   bus.on("settings:set", saveSettings);
   // The flat map or the ball, kept for the next start (docs/ARCHITECTURE.md, "Globe").
@@ -115,6 +125,30 @@ function publishRaces(rev: number, races: unknown, next: unknown): void {
   bus.emit("races", {
     rev: Number.isFinite(rev) && rev > 0 ? Math.floor(rev) : 0, races: cleanRaces(races), next: cleanNext(next),
   });
+}
+
+/** Tells the map, the card and the banner what hazards the engine holds; rev 0 and nothing while the layer is off. */
+function publishHazards(rev: number, hazards: unknown, alerts: unknown): void {
+  bus.emit("hazards", {
+    rev: Number.isFinite(rev) && rev > 0 ? Math.floor(rev) : 0, hazards: cleanHazards(hazards),
+    alerts: cleanHazardAlerts(alerts),
+  });
+}
+
+/** Asks for the hazards, as askRaces does: the safety net for a window that was not listening. */
+function askHazards(): void {
+  window.setTimeout(() => void layerQueue.then(async () => {
+    if (state?.layers.hazards !== true) return;
+    try {
+      const answer = await api.getHazards();
+      const held = bus.latest("hazards")?.rev ?? 0;
+      if (state?.layers.hazards === true && answer.on === true && answer.rev >= held) {
+        publishHazards(answer.rev, answer.hazards, answer.alerts);
+      }
+    } catch (error) {
+      console.warn("could not read the hazards", error);
+    }
+  }), 0);
 }
 
 /**
@@ -180,6 +214,7 @@ function publish(next: State): void {
   const newsWas = state?.layers.news === true;
   const marketsWas = state?.layers.markets === true;
   const racesWas = state?.layers.races === true;
+  const hazardsWas = state?.layers.hazards === true;
   state = next;
   bus.emit("state", next);
   // Off: the circles and the count go at once, without waiting for the engine to say so.
@@ -192,6 +227,10 @@ function publish(next: State): void {
   const racesIs = next.layers.races === true;
   if (racesWas && !racesIs && bus.latest("races")?.rev !== 0) publishRaces(0, [], null);
   if (racesIs && !racesWas) askRaces();
+  // The hazards the same way.
+  const hazardsIs = next.layers.hazards === true;
+  if (hazardsWas && !hazardsIs && bus.latest("hazards")?.rev !== 0) publishHazards(0, [], []);
+  if (hazardsIs && !hazardsWas) askHazards();
   // The weather maps the same way: off, the colours, the wind and the card go at once.
   const wxIs = wxAny(next.layers);
   const wxHeld = bus.latest("wxmaps");
@@ -246,6 +285,7 @@ async function refreshState(): Promise<void> {
     // (Read through a cast: the compiler cannot see that a message may have set it meanwhile.)
     const latest = { ...fresh, ...(statusDuringRequest as Status | undefined) };
     publish({ ...latest, layers: { ...latest.layers, ...layersWished } });
+    restoreHazards();
     // The "update" message that comes with every connection is the newer word; this is the first.
     const update = cleanUpdate(fresh.update);
     if (update && !bus.latest("update")) bus.emit("update", update);
@@ -254,9 +294,21 @@ async function refreshState(): Promise<void> {
   }
 }
 
-function setLayers(patch: Partial<Layers>): void {
+/**
+ * The Hazards layer was on when last switched: on again, once, as the page
+ * starts. Done only once the switch was really sent: with the link down it
+ * is tried again when the link is back.
+ */
+function restoreHazards(): void {
+  if (hazardsRestored || !state) return;
+  if (state.settings.hazards_on !== true || state.layers.hazards === true) hazardsRestored = true;
+  else hazardsRestored = setLayers({ hazards: true });
+}
+
+/** Switches layers. False when nothing could be sent (the link is down). */
+function setLayers(patch: Partial<Layers>): boolean {
   // With the engine gone nothing can be switched, and the strip says why.
-  if (!state || bus.latest("net:link")?.up === false) return;
+  if (!state || bus.latest("net:link")?.up === false) return false;
   const before = state.layers;
   const request = ++layerRequests;
   layersWished = { ...layersWished, ...patch };
@@ -280,6 +332,7 @@ function setLayers(patch: Partial<Layers>): void {
       if (state === published && state) publish({ ...state, layers: before });
     },
   );
+  return true;
 }
 
 function saveStyle(style: Settings["map_style"]): void {
@@ -295,6 +348,8 @@ function connect(fleet: FleetSink): void {
   ws.onopen = () => {
     retryMs = RETRY_FIRST_MS;
     bus.emit("net:link", { up: true });
+    // The remembered Hazards switch, if the link was down when the page first read the state.
+    restoreHazards();
     if (wasConnected) {
       // The engine sends the whole picture to a new connection, so start
       // clean rather than keep objects that left while the link was down.
@@ -304,6 +359,7 @@ function connect(fleet: FleetSink): void {
       if (state?.layers.weather) void refreshWeather();
       if (state?.layers.markets) askMarkets();
       if (state?.layers.races) askRaces();
+      if (state?.layers.hazards) askHazards();
       if (wxAny(state?.layers)) askWx();
     }
     wasConnected = true;
@@ -367,6 +423,11 @@ function receive(message: FromEngine, fleet: FleetSink): void {
       // The whole list, every time; one still on its way when the layer went off is dropped.
       if (state !== undefined && state.layers.races !== true) break;
       publishRaces(message.rev, message.races, message.next);
+      break;
+    case "hazards":
+      // The same: the whole list and the alerts, every time.
+      if (state !== undefined && state.layers.hazards !== true) break;
+      publishHazards(message.rev, message.hazards, message.alerts);
       break;
     case "wxmaps":
       publishWx(message);
