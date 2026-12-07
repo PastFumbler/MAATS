@@ -275,12 +275,15 @@ kbd {
   background: linear-gradient(180deg, var(--line-lit), var(--line) 60%);
 }
 #toolbar-left::after { right: 0; }
-/* The left toolbar's own height (between the top strip and the ribbon, or the bottom strip while the
-   ribbon is hidden) chooses its compact steps below, not the window's. Its
-   width is the grid's --bar column and its height the map's row, so the size
-   containment this needs takes neither from what is in it. */
+/* Each toolbar's own height (between the top strip and the ribbon, or the
+   bottom strip while the ribbon is hidden) chooses its compact steps, not
+   the window's: the left one's just below, the right one's further down
+   (after the Maps button's). Each is as wide as the grid's --bar column and
+   as high as the map's row, so the size containment this needs takes
+   neither from what is in it. */
 #toolbar-left { container: toolbar-left / size; }
 #toolbar-right::after { left: 0; }
+#toolbar-right { container: toolbar-right / size; }
 
 .toolbar .section-label { padding: 0.2rem 0 0.3rem; text-align: center; }
 .toolbar hr { width: 55%; margin: 0.5rem auto; border: 0; border-top: 1px solid var(--line); }
@@ -314,13 +317,6 @@ kbd {
 .tool[aria-disabled="true"]:hover { background: none; color: var(--faint); }
 .tool[aria-disabled="true"] .swatch { opacity: 0.35; }
 
-/* In a low window the six switches sit a little closer, so that none is pushed out of sight. */
-@media (max-height: 640px) {
-  .tool { padding: 0.38rem 0.2rem 0.28rem; }
-  .tool .icon { width: 1.55rem; height: 1.55rem; }
-  .toolbar .swatch { height: 1.55rem; }
-}
-
 /* Where the left toolbar is too low for its ten switches one above the
    other, each puts its sign beside its name, with the value under both. The
    toolbar's own height decides (a container query), so the ribbon's line and
@@ -332,9 +328,7 @@ kbd {
    918 with it; 985 and 1015 at 1920. (With eight switches this step began
    at 52rem: 750 pixels at 1366 wide.) The rem here is the page's own (it
    grows with the window's width), as everywhere in a container query; no
-   rule for this toolbar goes by the window's height (the one for every
-   switch just above, at 640 pixels, is outweighed by these wherever it
-   applies: there the toolbar is always under 62.75rem inside). */
+   rule for either toolbar goes by the window's height. */
 @container toolbar-left (max-height: 62.75rem) {
   #toolbar-left .tool {
     grid-template-columns: auto auto; justify-content: center; align-items: center;
@@ -433,10 +427,21 @@ kbd {
 #maps-busy[hidden] { display: none; }
 @keyframes maps-busy { 50% { opacity: 0.45; } }
 
-/* Round 17d (docs/ARCHITECTURE.md, "Day and night"): with the Day and night button under the Globe, the
-   right toolbar no longer fitted a window of 768 pixels or less. Up to 820 pixels high, the Globe, Day and
-   night and Maps buttons put their sign beside their words (Day and night's on two short lines). */
-@media (max-height: 820px) {
+/* The right toolbar's steps. Like the left toolbar's, they go by the
+   toolbar's own height (a container query), so the ribbon's line and the
+   size of the lettering (which grows with the window's width) count, and the
+   rem is the page's own. Up to version 0.3.8 they went by the window's
+   height (820 and 640 pixels), and in wide windows, or with the ribbon on,
+   the toolbar was then taller than its room: the Settings gear at its foot
+   was partly cut off (at 1600 x 700, or 1920 wide and less than about 850
+   pixels high). Measured at every width with the most it can hold (the
+   Terrain look, or "No map installed" under the weather maps), everything
+   one above the other takes 56.7rem inside the toolbar. So from 57.1rem
+   inside down, the Globe, Day and night and Maps buttons put their sign
+   beside their words (Day and night's on two short lines; then 49.6rem
+   inside). That is a window of 817 pixels high or less at 1366 wide without
+   the ribbon, 844 with it; 904 and 934 at 1920. */
+@container toolbar-right (max-height: 57.1rem) {
   #maps-open, #globe-toggle, #daynight-toggle {
     grid-template-columns: auto auto; justify-content: center; align-items: center;
     column-gap: 0.45rem; padding: 0.28rem 0.15rem 0.22rem;
@@ -447,40 +452,86 @@ kbd {
   /* "Weather maps" on one line (it took two). */
   #toolbar-right .section-label { white-space: nowrap; letter-spacing: 0.05em; }
 }
-
-/* In a low window (down to 1000 x 560) the Maps button made the right toolbar
-   scroll: there, the Maps button and the "No map installed" note put their sign
-   beside their words, and the looks' swatches and the line are a little lower,
-   so that five looks, Maps, both weather maps and the gear fit without scrolling. */
-@media (max-height: 640px) {
-  /* (The Globe button too, since 5 December 2026: docs/ARCHITECTURE.md, "Globe".) */
-  /* (And the Day and night button since round 17d, all three a little lower: docs/ARCHITECTURE.md, "Day and night".) */
-  #maps-open, #globe-toggle, #daynight-toggle {
-    grid-template-columns: auto auto; justify-content: center; align-items: center;
-    column-gap: 0.45rem; padding: 0.22rem 0.15rem 0.18rem;
-  }
-  #maps-open .icon, #globe-toggle .icon, #daynight-toggle .icon { width: 1.3rem; height: 1.3rem; }
-  #daynight-toggle { column-gap: 0.35rem; }
+/* Where not even that fits (50rem inside: 724 pixels high or less at 1366
+   wide without the ribbon, 752 with it; 802 and 832 at 1920): the "No map
+   installed" note puts its sign beside its words too, and the looks, the
+   weather switches, the headings, the line, the "later" line and the gear
+   sit a little closer (then 37.3rem inside). ("Temperature" is too long to
+   go beside its sign.) */
+@container toolbar-right (max-height: 50rem) {
+  #maps-open, #globe-toggle, #daynight-toggle { padding: 0.22rem 0.15rem 0.18rem; }
   #daynight-toggle .tool-label { font-size: 0.84rem; }
   /* The dot and its dark ring stay clear of the word beside the sign. */
   #maps-busy { right: -0.2rem; }
-  #toolbar-right .swatch { height: 1.35rem; }
-  /* (0.35rem until round 17d: with Day and night and no map installed the bar was 1 pixel too tall.) */
   #toolbar-right hr { margin: 0.28rem auto; }
-  /* With the Globe button the headings and the "later" line sit a little closer too. */
   #toolbar-right .section-label { padding: 0.1rem 0 0.2rem; }
   #toolbar-right .later { padding-top: 0.2rem; }
-  /* The looks and the three weather switches (since round W2, with Wind) a little lower, so that
-     the gear keeps its room with the Terrain look too ("Temperature" is too long to go beside its sign). */
   #toolbar-right [data-style] { padding: 0.3rem 0.2rem 0.2rem; }
   #toolbar-right [data-style] .swatch { height: 1.2rem; }
   #toolbar-right [data-wxmap] { gap: 0; padding: 0.22rem 0.2rem 0.14rem; }
   #toolbar-right [data-wxmap] .icon { width: 1.3rem; height: 1.3rem; }
   #toolbar-right [data-style] .tool-label, #toolbar-right [data-wxmap] .tool-label { font-size: 0.84rem; }
+  #toolbar-right #settings-open { padding: 0.38rem 0.2rem 0.28rem; }
+  #toolbar-right #settings-open .icon { width: 1.45rem; height: 1.45rem; }
   #no-map-open {
     grid-template-columns: auto auto; align-items: center; column-gap: 0.25rem;
     padding: 0.3rem 0.25rem; text-align: left;
   }
+}
+/* Where not even that fits (37.75rem inside: 565 pixels high or less at
+   1366 wide without the ribbon, 592 with it; 625 and 655 at 1920): lower
+   swatches, every row closer, and the gear's sign beside its word (then
+   29.6rem inside). */
+@container toolbar-right (max-height: 37.75rem) {
+  #toolbar-right .section-label { padding: 0.05rem 0 0.15rem; }
+  #toolbar-right [data-style] { padding: 0.15rem 0.2rem 0.1rem; }
+  #toolbar-right [data-style] .swatch { height: 0.95rem; margin-bottom: 0.1rem; }
+  #toolbar-right [data-style] .swatch .icon { width: 0.9rem; height: 0.9rem; }
+  #toolbar-right [data-style] .tool-label, #toolbar-right [data-wxmap] .tool-label { line-height: 1.05; }
+  #maps-open, #globe-toggle, #daynight-toggle { padding: 0.15rem 0.15rem 0.1rem; }
+  #toolbar-right [data-wxmap] { padding: 0.15rem 0.2rem 0.1rem; }
+  #toolbar-right [data-wxmap] .icon { width: 1.1rem; height: 1.1rem; }
+  #toolbar-right hr { margin: 0.2rem auto; }
+  #toolbar-right .later { padding: 0.15rem 0.2rem 0.1rem; }
+  #toolbar-right #settings-open {
+    grid-template-columns: auto auto; justify-content: center; align-items: center;
+    column-gap: 0.45rem; padding: 0.2rem 0.15rem 0.15rem;
+  }
+  #toolbar-right #settings-open .icon { width: 1.3rem; height: 1.3rem; }
+  #no-map-open { padding: 0.2rem 0.25rem; line-height: 1.1; }
+}
+/* And where not even that fits (30rem inside): smaller signs and
+   lettering, every row as low as it can be (then 24.1rem inside), so that
+   all of it still fits without scrolling in the lowest toolbar there is: a
+   window of 560 pixels high and 2960 or more wide (where the lettering stops
+   growing) with the ribbon on, 25.1rem inside. Only wide windows come to
+   this: at 2560 wide, 604 pixels high or less with the ribbon on, 571
+   without; at 1920 wide or less, never from 560 pixels up. */
+@container toolbar-right (max-height: 30rem) {
+  #toolbar-right .section-label { padding: 0 0 0.05rem; line-height: 1.1; }
+  #toolbar-right [data-style] { padding: 0.06rem 0.2rem 0.04rem; }
+  #toolbar-right [data-style] .swatch { height: 0.85rem; margin-bottom: 0.08rem; }
+  #toolbar-right [data-style] .swatch .icon { width: 0.8rem; height: 0.8rem; }
+  #toolbar-right [data-style] .tool-label, #toolbar-right [data-wxmap] .tool-label { font-size: 0.8rem; line-height: 1; }
+  #maps-open, #globe-toggle, #daynight-toggle { column-gap: 0.3rem; padding: 0.06rem 0.15rem 0.04rem; }
+  #maps-open .icon, #globe-toggle .icon, #daynight-toggle .icon { width: 1rem; height: 1rem; }
+  #toolbar-right :is(#maps-open, #globe-toggle, #daynight-toggle) .tool-label { font-size: 0.8rem; line-height: 1; }
+  #toolbar-right [data-wxmap] { padding: 0.06rem 0.2rem 0.04rem; }
+  #toolbar-right [data-wxmap] .icon { width: 1rem; height: 1rem; }
+  #toolbar-right hr { margin: 0.15rem auto; }
+  #toolbar-right .later { padding: 0.05rem 0.2rem 0; line-height: 1.1; }
+  #toolbar-right #settings-open { column-gap: 0.3rem; margin-top: 0.1rem; padding: 0.06rem 0.15rem 0.04rem; }
+  #toolbar-right #settings-open .icon { width: 1rem; height: 1rem; }
+  #toolbar-right #settings-open .tool-label { font-size: 0.8rem; line-height: 1; }
+  #no-map-open { padding: 0.1rem 0.25rem; }
+  #no-map .icon { width: 0.95rem; height: 0.95rem; }
+  /* The download dot a little smaller and nearer its sign, so that it stays
+     inside the low Maps button and its dark ring clear of the word. */
+  #maps-busy { top: 0; right: -0.1rem; width: 0.5rem; height: 0.5rem; }
+  /* The lit bar of what is on (and of the gear while Settings is open), as
+     low as these rows. */
+  #toolbar-right .tool[aria-pressed="true"]::before,
+  #toolbar-right #settings-open[aria-expanded="true"]::before { top: 0.15rem; bottom: 0.15rem; }
 }
 
 /* ---------- start hint ---------- */
@@ -2156,8 +2207,9 @@ kbd {
 
 /* ---------- the Settings panel (ui/settings.ts) ---------- */
 
-/* The gear: the last thing in the right toolbar, under "4 more later" (which
-   keeps margin-top: auto, so the gear sits at the very foot). */
+/* The gear: the last thing in the right toolbar, under the "later" line
+   (which keeps margin-top: auto, so the gear sits at the very foot). In a low
+   toolbar it is smaller: the right toolbar's steps, under "toolbars". */
 #settings-open { margin-top: 0.15rem; }
 #settings-open .icon { width: 1.6rem; height: 1.6rem; }
 #settings-open[aria-expanded="true"] { color: var(--text); background: var(--panel-raised); }
@@ -2166,9 +2218,6 @@ kbd {
   background: var(--accent); box-shadow: 0 0 0.7rem rgba(255, 184, 77, 0.55);
 }
 #settings-open[aria-expanded="true"] > .icon { color: var(--accent); }
-@media (max-height: 640px) {
-  #settings-open .icon { width: 1.45rem; height: 1.45rem; }
-}
 
 /* The sheet: over the right of the map (and the details panel, which carries on
    underneath), from under the top strip to the ribbon or the bottom strip. The

@@ -71,6 +71,39 @@ async function until(happened, complaint, ms = 10000) {
   }
 }
 
+/**
+ * Waits until the card and the ring stand still: the same place and size,
+ * frame after frame, for STILL_FRAMES frames running. The ring slides for
+ * 180 ms after every change, and the card is placed again whenever the
+ * window, a panel or the card's own words change; a fixed pause was
+ * sometimes too short on a busy PC. `also` names more boxes that must stand
+ * still too (the search box while its list comes).
+ */
+const STILL_FRAMES = 6;
+async function settled(on = page, also = []) {
+  const still = await on.evaluate(({ frames, also }) => new Promise((resolve) => {
+    const where = () => ["#tour", "#tour-ring", ...also].map((selector) => {
+      const node = document.querySelector(selector);
+      if (!node || !node.checkVisibility()) return "-";
+      const r = node.getBoundingClientRect();
+      return `${r.left},${r.top},${r.width},${r.height}`;
+    }).join(" ");
+    const end = performance.now() + 5000;
+    let last = where();
+    let same = 0;
+    const look = () => {
+      const now = where();
+      same = now === last ? same + 1 : 0;
+      last = now;
+      if (same >= frames) resolve(true);
+      else if (performance.now() > end) resolve(last);
+      else requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  }), { frames: STILL_FRAMES, also });
+  assert.equal(still, true, `the tour's card and ring were still moving after 5 seconds: ${still}`);
+}
+
 /** Sets tour_seen in the engine as the page would (the test's way to start afresh). */
 const setSeen = (value, on = page) => on.evaluate(async (value) => (await fetch("/api/settings", {
   method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tour_seen: value }),
@@ -148,7 +181,7 @@ async function walk(size, name, on = page) {
   for (let index = 0; index < STEPS.length; index++) {
     if (index > 0) await on.click("#tour-next");
     await until(async () => (await stepOf(on)) === STEPS[index], `step ${STEPS[index]} did not come`);
-    await sleep(250);    // the ring slides for 180 ms
+    await settled(on);
     await checkStep(index, size, on);
     await shot(on, FOLDER, `${name}-${index + 1}-${STEPS[index]}`);
   }
@@ -205,16 +238,16 @@ test("b: every step points at a visible control and never covers it, at 1366 x 7
   await walk(BIG, "1366x768");
   // The same at the smallest window, walked back with Back first, then forward again.
   await page.setViewportSize(SMALL);
-  await sleep(300);
+  await settled();
   for (let index = STEPS.length - 1; index >= 0; index--) {
     if (index < STEPS.length - 1) await page.click("#tour-back");
     await until(async () => (await stepOf()) === STEPS[index], `step ${STEPS[index]} did not come back`);
-    await sleep(250);
+    await settled();
     await checkStep(index, SMALL);
   }
   await walk(SMALL, "1000x560");
   await page.setViewportSize(BIG);
-  await sleep(300);
+  await settled();
   await checkStep(7, BIG);
 });
 
@@ -227,13 +260,17 @@ test("c: the last step's buttons send only their ids; Open Your keys ends the to
   assert.match(lines, /Open Waters token: adds more ships at once\. No account needed: on the token page, copy the long token that starts with ak1\., then paste it in Settings, Your keys, and press Test and save\./);
   assert.match(lines, /Windy webcams key: adds Windy's cameras\. Make a free account at api\.windy\.com\/keys/);
   opened.length = 0;
+  await settled();
   await page.click("#tour-openwaters");
   await until(async () => (await text("#tour-said")) === "Opened in your browser.", "no word after opening the page");
+  // The card has grown by that line and is placed again.
+  await settled();
   await page.click("#tour-windy");
   await until(async () => opened.length === 2, "the Windy button sent nothing");
   assert.deepEqual(opened, [{ link: "openwaters-token-page" }, { link: "windy-keys" }]);
   assert.ok(await tourShown(), "a link button closed the tour");
   assert.equal(await tourSeen(), false);
+  await settled();
   await page.click("#tour-keys");
   await page.waitForSelector("#tour", { state: "hidden" });
   assert.ok(await page.isHidden("#tour-ring"));
@@ -249,7 +286,9 @@ test("d: Skip tour ends it, it is saved as seen, and it does not come back after
   await page.reload();
   await page.evaluate(() => window.__maats.ready);
   await page.waitForSelector("#tour", { state: "visible", timeout: 5000 });
+  await settled();
   await page.click("#tour-next");
+  await settled();
   await page.click("#tour-skip");
   await page.waitForSelector("#tour", { state: "hidden" });
   assert.ok(await page.isHidden("#tour-ring"));
@@ -397,16 +436,19 @@ test("i: a fresh install without a map: the Maps step says so first and opens th
     try {
       await small.waitForSelector("#no-map", { state: "visible" });
       await small.waitForSelector("#tour", { state: "visible", timeout: 5000 });
-      for (let index = 1; index <= 4; index++) await small.click("#tour-next");
+      for (let index = 1; index <= 4; index++) {
+        await settled(small);
+        await small.click("#tour-next");
+      }
       assert.equal(await stepOf(small), "maps");
-      await sleep(250);
+      await settled(small);
       const seen = await checkStep(4, SMALL, small);
       assert.ok(seen.targets.some((target) => target.id === "no-map"), "the ring does not take in the no-map note");
       assert.equal(await small.textContent("#tour-words p:first-child"), NO_MAP);
       assert.equal(await text("#tour-maps", small), "Open the Map library");
       await shot(small, FOLDER, "i-no-map-1000x560");
       await small.setViewportSize(BIG);
-      await sleep(300);
+      await settled(small);
       await checkStep(4, BIG, small);
       await shot(small, FOLDER, "i-no-map-1366x768");
       await small.click("#tour-maps");
@@ -437,7 +479,8 @@ const boxOf = (selector, on = page) => on.evaluate((selector) => {
 
 /** The card stands inside the window, off its ring and off the open panel (or box) `selector`. */
 async function checkOff(selector, size, name) {
-  await sleep(300);    // placed again on the panel's change; the ring slides for 180 ms
+  // Placed again on the panel's change; the ring slides for 180 ms.
+  await settled(page, [selector]);
   const seen = await facts();
   const panel = await boxOf(selector);
   const where = `${seen.step} with ${selector} open at ${size.width} x ${size.height}: ${JSON.stringify({ seen, panel })}`;
@@ -456,18 +499,24 @@ test("k: a panel or the search box opened during the tour: the card stands off i
   await page.reload();
   await page.evaluate(() => window.__maats.ready);
   await page.waitForSelector("#tour", { state: "visible", timeout: 5000 });
+  await settled();
+  /** Next, once the card stands still (a click on a card still being placed can miss it). */
+  const nextStep = async () => {
+    await settled();
+    await page.click("#tour-next");
+  };
   for (const size of [BIG, SMALL]) {
     await page.setViewportSize(size);
-    await sleep(300);
+    await settled();
     // Step 3: the search opened as the card says; the ring takes the box in, the card stands off it.
-    while ((await stepOf()) !== "search") await page.click("#tour-next");
+    while ((await stepOf()) !== "search") await nextStep();
     assert.match(await text("#tour-words"), /Ships and planes are found while their layer is on\. Places need the free place lists \(Settings, Data\)\./);
     // By the keyboard, from the card, as a keyboard user would.
     await page.focus("#tour-next");
     await page.keyboard.press("/");
     await page.waitForSelector("#search-box", { state: "visible" });
     await page.fill("#search-input", "tallinn");
-    await sleep(600);
+    await sleep(600);    // the search answers (then checkOff waits for the box, ring and card to stand still)
     const withSearch = await checkOff("#search-box", size, "3-search-open");
     const box = await boxOf("#search-box");
     assert.ok(withSearch.ring.left <= box.left + 0.5 && withSearch.ring.top <= Math.max(0, box.top) + 0.5
@@ -480,7 +529,7 @@ test("k: a panel or the search box opened during the tour: the card stands off i
     assert.ok(await tourShown(), "Esc in the search box ended the tour");
     assert.equal(await focusId(), "tour-next");
     // Step 5: the Maps button opens the Map library; the card stands off it and the shade goes.
-    while ((await stepOf()) !== "maps") await page.click("#tour-next");
+    while ((await stepOf()) !== "maps") await nextStep();
     const looks = await page.evaluate(() => [...document.querySelectorAll(
       '#toolbar-right [aria-labelledby="style-label"] [data-style]')].filter((node) => node.checkVisibility()).length);
     assert.match(await text("#tour-words"), new RegExp(`\\(keys 1 to ${looks}\\)`));
@@ -491,10 +540,10 @@ test("k: a panel or the search box opened during the tour: the card stands off i
     assert.equal(await page.getAttribute("#tour-ring", "data-plain"), "true", "the shade still darkens the open panel");
     await page.click("#settings-close");
     await page.waitForSelector("#settings-panel", { state: "hidden" });
-    await sleep(100);
-    assert.equal(await page.getAttribute("#tour-ring", "data-plain"), "false");
+    await until(async () => (await page.getAttribute("#tour-ring", "data-plain")) === "false",
+      "the shade did not come back when the Map library closed");
     // Step 6: the ship filter opened (Ships on first, as the card says).
-    await page.click("#tour-next");
+    await nextStep();
     assert.equal(await stepOf(), "filters");
     await page.click('#toolbar-left [data-layer="ships"]');
     await until(async () => !(await page.isDisabled("#ship-filter-open")), "the ship filter stayed greyed");
@@ -506,21 +555,24 @@ test("k: a panel or the search box opened during the tour: the card stands off i
     await page.click('#toolbar-left [data-layer="ships"]');
     await until(async () => (await engineState()).layers.ships === false, "Ships stayed on");
     // Steps 7 and 8: the gear opens Settings; the card stands off it on both.
-    await page.click("#tour-next");
+    await nextStep();
     assert.equal(await stepOf(), "settings");
     await page.click("#settings-open");
     await until(async () => (await page.getAttribute("#settings-panel", "data-open")) === "true", "Settings did not open");
     await checkOff("#settings-panel", size, "7-settings-open");
-    await page.click("#tour-next");
+    await nextStep();
     assert.equal(await stepOf(), "keys");
     await checkOff("#settings-panel", size, "8-settings-open");
     await page.click("#settings-close");
     await page.waitForSelector("#settings-panel", { state: "hidden" });
     // Back to the start for the next size.
-    while ((await stepOf()) !== "welcome") await page.click("#tour-back");
+    while ((await stepOf()) !== "welcome") {
+      await settled();
+      await page.click("#tour-back");
+    }
   }
   await page.setViewportSize(BIG);
-  await sleep(300);
+  await settled();
   // Ended by the keyboard on the first open (nothing had the keyboard before): it goes to the Ships switch.
   await page.focus("#tour-next");
   await page.keyboard.press("Escape");

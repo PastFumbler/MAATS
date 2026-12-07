@@ -193,6 +193,8 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         hazardfilters.test.mjs (the hazard filters, see "Hazard filters"),
                         ports.test.mjs (the ports and airports, see "Ports and airports
                         on the map"),
+                        toolbars.test.mjs (the right toolbar fits at every window size,
+                        see "The right toolbar's steps"),
                         racestandings.test.mjs (the standings in the race form, see
                         "Live race standings"),
                         weathermaps.test.mjs (the weather maps, see "Weather maps"),
@@ -8263,9 +8265,12 @@ The owner accepted every recommendation of the plan (2 December 2026,
   Planeteer - MAATS, in the sprite) over the label "Settings";
   `aria-controls="settings-panel"`, `aria-expanded`, `aria-keyshortcuts=",
   Control+,"`, `data-keys=","`, `data-tip="Settings: display, news and
-  camera sources, your own keys, the data on this PC"`. In a window lower
-  than 640 px the toolbar scrolls and the gear is reached by scrolling or
-  with the key.
+  camera sources, your own keys, the data on this PC"`. (AMENDED 7
+  December 2026: it said "In a window lower than 640 px the toolbar
+  scrolls and the gear is reached by scrolling or with the key". The
+  toolbar no longer scrolls: from 560 pixels high up, at every width and
+  with the ribbon on, the gear is wholly in sight; see "The right
+  toolbar's steps".)
 - **`,`** opens or closes the panel. **`Ctrl+,`** does the same, and is let
   through the shortcut handler's "no Ctrl" rule as `Ctrl+F` is; pressed
   while typing in a text box it only OPENS the panel (it never closes it,
@@ -9750,6 +9755,97 @@ on the right toolbar, under map styles". Built the same day
   gear. Checked in `mapsbutton.test.mjs` c, f and g. A download is only
   ever started from the Map library, so the page always hears of it.
 
+## The right toolbar's steps
+
+Added 7 December 2026, after version 0.3.8. The right toolbar (the map
+looks, Globe, Day and night, Maps, the weather maps, the "later" line and
+the Settings gear at its foot) chose its compact steps by the window's
+height (820 and 640 pixels). But the page's rem grows with the window's
+width, and the markets ribbon's line comes off the toolbar's height, so in
+wide windows, and with the ribbon on, the toolbar was taller than its room
+and the gear at its foot was partly cut off. Measured before the change
+(every 10 pixels from 560 to 1440 high, and every pixel at 1000 and 1366
+wide), it was cut in bands, worst just above each of the two old steps.
+With four looks and the ribbon on, the gear was cut at 1600 wide up to
+about 710 pixels high (1600 x 700 among them), at 1920 up to about 850 and
+at 3840 up to about 1010; with five looks (a terrain map installed) or "No
+map installed", up to about 870, 920 and 1090. At 1366 wide (every pixel)
+it was cut with five looks from 641 to 708 pixels high without the ribbon,
+and from 560 to 582, 641 to 735 and 821 to 827 with it; with the note from
+641 to 718, and 560 to 585, 641 to 745 and 821 to 837; even with four looks
+from 641 to 654, and 641 to 681. At 1366 x 768 it fitted.
+
+- **A size container, as the left toolbar.** `#toolbar-right` is a size
+  container (`container: toolbar-right / size`); its width is the grid's
+  `--bar` column and its height the map's row, so neither comes from what
+  is in it. Its steps are `@container toolbar-right (max-height: ...)`
+  rules in `styles.css`. No rule for either toolbar goes by the window's
+  height any more: the window-height rule for every switch at 640 pixels
+  (on the left the left toolbar's own steps always outweighed it; on the
+  right it decided only the gear's padding) and the gear's own at 640
+  pixels went, and what they did is in the steps.
+- **Measured** in headless Edge at every height from 560 to 1440 pixels,
+  1000 to 3840 wide, ribbon off and on, with the most the toolbar can hold
+  (five looks, or four looks and "No map installed"; the taller of the two
+  counts), in rem inside the toolbar: everything one above the other takes
+  56.7rem; with the first step 49.6rem; the second 37.3rem; the third
+  29.6rem; the fourth 24.1rem. The lowest toolbar there is (560 pixels
+  high, 2960 wide or more, where the lettering stops growing, with the
+  ribbon on) is 25.1rem inside.
+- **The steps**, each from where the one before no longer fits (with about
+  0.4rem to spare), and the window heights where each is in use (that
+  height or lower):
+
+  | Inside the toolbar | What changes | 1366 wide, ribbon off / on | 1920 wide, ribbon off / on |
+  |---|---|---|---|
+  | 57.1rem or less | Globe, Day and night and Maps put their sign beside their words (Day and night's on two short lines); "Weather maps" on one line | 817 / 844 px | 904 / 934 px |
+  | 50rem or less | "No map installed" puts its sign beside its words; the looks, the weather switches, the headings, the line, the "later" line and the gear sit a little closer (the sizes of the old 640 pixel rules) | 724 / 752 px | 802 / 832 px |
+  | 37.75rem or less | lower swatches, every row closer, the gear's sign beside its word | 565 / 592 px | 625 / 655 px |
+  | 30rem or less | smaller signs and lettering, every row as low as it can be, the Maps button's download dot smaller, the lit bar of what is on (and of the gear while Settings is open) shorter | never from 560 px | never from 560 px |
+
+  The last step is only for wide, low windows: at 2560 wide from 571
+  pixels high down without the ribbon and 604 with it, at 3840 from 606
+  and 642. "Temperature" is still too long to go beside its sign, so the
+  weather switches keep the sign above the name at every step.
+- **Roomy where there is room:** at 1920 x 1080 and 1366 x 900, ribbon off
+  or on, everything stands one above the other, as before.
+- **Checked afterwards** at every height from 560 to 1440 pixels, one pixel
+  at a time, at 1000, 1280, 1366, 1600, 1920, 2560 and 3840 wide, ribbon
+  off and on, with four looks, five, and four with "No map installed":
+  everything fits at every one, nothing scrolls, and the gear and the
+  "later" line are wholly in sight above the ribbon. The left toolbar is
+  unchanged: its steps begin at the same heights as before.
+- **Not counted:** the line under the Maps button that says something
+  once, for 8 seconds (`#style-said`): that the chosen look's map is
+  missing, that the terrain map looks damaged, that contour lines cannot be
+  drawn, or that the port and airport lists are not downloaded yet. Each
+  step leaves only about 0.4rem to spare, much less than the line takes,
+  so while it shows the toolbar scrolls at many sizes and the gear is
+  partly cut off. Measured every 10 pixels from 560 to 1440 high, at 1000,
+  1366, 1920, 2560 and 3840 wide, ribbon off and on: with four looks, the
+  missing-map line makes it scroll at about one height in nine, by up to
+  50 pixels, and the lists' line (the longest) at nearly half of them, by
+  up to 140 pixels; with five looks or "No map installed", by up to 100 and
+  190 pixels. Before these steps it was worse almost everywhere (at 1366
+  and 1920 wide the lists' line made it scroll by up to 340 pixels), apart
+  from a few heights where a step now begins a little lower, such as 1366 x
+  820 without the ribbon. The gear can still be reached by scrolling or
+  with the key `,`, and the line goes after 8 seconds.
+- **Tests:** `tests/window/toolbars.test.mjs` (new, in `test:window`): two
+  engines with `--source fake` in scratch data folders, one with a copy of
+  the test map and the made-up terrain map (five looks), one empty (no
+  map: the note). On both, the right toolbar on both sides of every step's
+  edge (1000, 1366, 1600, 1920, 2560 and 3840 wide, ribbon off and on) and
+  at 1366 x 570, 1366 x 660, 1600 x 700, 1920 x 800 and 3840 x 560 with
+  the ribbon on (where the gear was cut before; with the old stylesheet in
+  its place, a and b fail at each of them, c at the first):
+  nothing scrolls; every row, sign, swatch and name wholly in sight and in
+  its row; the gear and the "later" line in sight above the ribbon with
+  nothing over them; the toolbar's own size the grid's. Roomy at 1366 x 900
+  and 1920 x 1080; the left toolbar fits at 1000, 1920 and 3840 by 560 with
+  the ribbon on. Nothing is staged in it. Screenshots go to
+  `tests/artifacts/toolbars/`.
+
 ## The first-open tour
 
 The owner asked on 4 December 2026: "Add a little first open tutorial to
@@ -9916,7 +10012,10 @@ a panel is open, Esc in the search box closes only the search, the Maps
 step names the looks shown, and the keyboard lands on Ships when the
 first-open tour ends). `src/tourlogic.test.ts` also places the card with
 Settings or the filter open at both sizes. Screenshots to
-`tests/artifacts/tour/`.
+`tests/artifacts/tour/`. (AMENDED 7 December 2026: before it measures the
+card and the ring, or clicks a button on the card, `tour.test.mjs` waits
+until both stand still, the same place and size for six frames running,
+in place of a fixed pause; b, c, d and k sometimes failed on a busy PC.)
 
 **Built and tried (4 December 2026).** Built to this section; nothing in
 it had to change. Also: the step 1 card has no shade round it (there is no
@@ -12971,6 +13070,12 @@ note the address and open nothing. Its screenshots go to
   frame times (see "Ports and airports on the map", "Tests"). Nothing is
   staged in it. It listens for `securitypolicyviolation` events. Its
   screenshots go to `tests/artifacts/ports/`.
+  `toolbars.test.mjs` runs against two engines with `--source fake`, in
+  scratch data folders of their own (one with the test map and the made-up
+  terrain map, one empty): the right toolbar fits whole, the gear and the
+  "later" line in sight above the ribbon, on both sides of every step's
+  edge (see "The right toolbar's steps", "Tests"). Nothing is staged in
+  it. Its screenshots go to `tests/artifacts/toolbars/`.
   `areanews.test.mjs` runs against the engine with `--source fake` (its
   made-up news of two areas and the made-up place list) in a scratch data
   folder of its own: the button "Look for news in this area" on the flat
