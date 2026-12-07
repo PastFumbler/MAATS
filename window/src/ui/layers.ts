@@ -3,6 +3,7 @@
 
 import { bus } from "../bus";
 import { summariseCameras } from "../camlogic";
+import { isFiltering, NO_HAZARD_FILTER, passingCount } from "../hazardfilterlogic";
 import { switchWords as hazardSwitchWords } from "../hazardlogic";
 import { switchWords } from "../marketlogic";
 import { CAMERAS_FROM_ZOOM } from "../protocol";
@@ -33,6 +34,7 @@ export function initLayers(): void {
     button.addEventListener("click", () => toggleLayer(name));
     return { name, button, value };
   });
+  const hazardsButton = buttons.find((one) => one.name === "hazards")!.button;
 
   function render(): void {
     const layers = bus.latest("state")?.layers;
@@ -56,8 +58,12 @@ export function initLayers(): void {
         return raceSwitchWords(bus.latest("races")?.races ?? [], bus.latest("state")?.sources ?? []);
       }
       if (name === "hazards") {
-        // How many hazards are on the map; "loading" while the sources are on their first answer.
-        return hazardSwitchWords(bus.latest("hazards")?.hazards ?? [], bus.latest("state")?.sources ?? []);
+        // How many hazards are on the map; "loading" while the sources are on their first answer;
+        // "12 of 16" while the hazard filter leaves some out ("Hazard filters").
+        const held = bus.latest("hazards")?.hazards ?? [];
+        const filter = bus.latest("hazard-filter:set") ?? NO_HAZARD_FILTER;
+        return hazardSwitchWords(held, bus.latest("state")?.sources ?? [],
+          isFiltering(filter) ? passingCount(held, filter) : null);
       }
       if (name !== "cameras") return count(counts?.[name] ?? 0);
       // Cameras are only drawn close in; the number is of those in view.
@@ -74,6 +80,9 @@ export function initLayers(): void {
       const text = on ? told(name) : "off";
       if (value.textContent !== text) value.textContent = text;
     }
+    // The Hazards switch says when the hazard filter is set, whether the layer is on or off.
+    const filtered = String(isFiltering(bus.latest("hazard-filter:set") ?? NO_HAZARD_FILTER));
+    if (hazardsButton.dataset.filtered !== filtered) hazardsButton.dataset.filtered = filtered;
     // A weather map, the wind or the radar (right toolbar) is something shown too.
     hint.hidden = !layers || LAYER_NAMES.some((name) => layers[name]) || wxAny(layers);
   }
@@ -86,4 +95,5 @@ export function initLayers(): void {
   watch("markets", render);
   watch("races", render);
   watch("hazards", render);
+  watch("hazard-filter:set", render);
 }

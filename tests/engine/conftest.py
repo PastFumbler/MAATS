@@ -62,7 +62,7 @@ ALL_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                 "news_alerts": True, "ship_filter": {}, "plane_filter": {}, "news_topics_off": [],
                 "terrain_contours": True, "terrain_tints": True, "wxmap_opacity": 60, "check_updates": True,
                 "tour_seen": False, "projection": "mercator", "daynight": False,
-                "hazards_on": False, "hazards_off": []}
+                "hazards_on": False, "hazards_off": [], "hazard_filter": {}}
 
 
 async def open_ws(client):

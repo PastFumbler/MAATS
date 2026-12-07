@@ -4,6 +4,7 @@
 
 import type { CameraGroupView } from "./camgrouplogic";
 import type { CreditGroupName, PhotoShown } from "./creditlogic";
+import type { HazardFilter } from "./hazardfilterlogic";
 import type { NewsArea } from "./newslogic";
 import type { PlaceShow } from "./placelogic";
 import type {
@@ -234,6 +235,12 @@ export interface Events {
   "hazard:select": { id: string; from: "map" | "alert" } | null;
   /** The card's "Show on map": the map flies to the hazard and marks it for six seconds. */
   "hazard:locate": { id: string };
+  /**
+   * The hazard filter in force from now on (docs/ARCHITECTURE.md, "Hazard filters"), already checked: sent once at
+   * the start from the settings and on every change (by ui/hazardfilters.ts, which owns it and saves it). The map,
+   * the alert banner, the Hazards switch and the Settings panel listen.
+   */
+  "hazard-filter:set": HazardFilter;
   /** The credits panel was asked to open (scrolled to that group when one is named) or to close. */
   "credits:open": { open: boolean; group?: CreditGroupName };
   /** The photo now on show in the details panel, or null when there is none. */

@@ -14,8 +14,11 @@
 //
 // What shows when: the news pins' rule (hazardlogic.ts, chooseHazards),
 // worked out again when the map comes to rest, never per frame. The outlines
-// show at every zoom. Nothing moves: no ring, no pulse. The alerts flash on
-// the alert banner instead (ui/alerts.ts).
+// show at every zoom. Only the hazards that pass the hazard filter
+// (hazardfilterlogic.ts; docs/ARCHITECTURE.md, "Hazard filters") take part:
+// they are picked out when a message arrives and when the filter changes,
+// never per frame; the one open on its card always does. Nothing moves: no
+// ring, no pulse. The alerts flash on the alert banner instead (ui/alerts.ts).
 //
 // What it costs: the symbols are three icon layers handed to the graphics
 // card when the hazards or the choice change; the outlines one GeoJSON
@@ -29,6 +32,8 @@ import { bus } from "./bus";
 import { inBox } from "./camlogic";
 import type { Underlay } from "./fleet";
 import { FAR_SIDE } from "./globe";
+import { filterHazards, isFiltering, NO_HAZARD_FILTER } from "./hazardfilterlogic";
+import type { HazardFilter } from "./hazardfilterlogic";
 import { HAZARD_ATLAS_MAPPING, hazardAtlas, hazardAtlasDraws } from "./hazardglyphs";
 import { chooseHazards, cleanHazards } from "./hazardlogic";
 import { addToEveryStyle, nearSide, viewBox } from "./map";
@@ -89,7 +94,10 @@ export interface HazardFleet {
 
 /** What the hazards offer tests and the console (window.__maats.hazards). */
 export interface HazardsProbe {
+  /** Every hazard held, whatever the filter says. */
   hazards(): Hazard[];
+  /** The hazard filter at work: how many are held, how many take part (the one open on its card included), which. */
+  filtered(): { held: number; shown: number; ids: string[] };
   spots(): { id: string; kind: HazardKind; severity: number; lat: number; lon: number; x: number; y: number }[];
   detail(): { zoom: number; budget: number; inView: number; shown: number; thinned: number };
   /** What the map itself holds of the outlines (not the page's own copy). */
@@ -103,7 +111,10 @@ export interface HazardsProbe {
 export class Hazards implements Underlay {
   readonly aboveAlways = true;
   private on = false;
+  /** Every hazard held (checked), and those that pass the filter (with the one open on its card): `list`. */
+  private all: Hazard[] = [];
   private list: Hazard[] = [];
+  private filter: HazardFilter = bus.latest("hazard-filter:set") ?? NO_HAZARD_FILTER;
   private shown: Hazard[] = [];
   /** The order they are drawn in: the least severe first, so that the worst lies on top. */
   private drawn: Hazard[] = [];
@@ -139,9 +150,16 @@ export class Hazards implements Underlay {
       this.setList(on ? bus.latest("hazards")?.hazards ?? [] : []);
     });
     bus.on("hazards", (brief) => this.setList(this.on ? brief.hazards : []));
+    bus.on("hazard-filter:set", (filter) => {
+      this.filter = filter;
+      this.applyFilter();
+    });
     bus.on("hazard:select", (selection) => {
+      const was = this.selected;
       this.selected = selection?.id ?? null;
       this.chooseNow = true;
+      // The hazard open on its card stays whatever the filter says; closed, it is judged again.
+      if (was !== this.selected && isFiltering(this.filter)) this.applyFilter();
       if (selection && selection.from === "alert") this.showOnMap(selection.id, true);
     });
     bus.on("hazard:locate", ({ id }) => this.locate(id));
@@ -263,7 +281,8 @@ export class Hazards implements Underlay {
 
   probe(): HazardsProbe {
     return {
-      hazards: () => [...this.list],
+      hazards: () => [...this.all],
+      filtered: () => ({ held: this.all.length, shown: this.list.length, ids: this.list.map((hazard) => hazard.id) }),
       spots: () => {
         if (!this.on) return [];
         this.chooseIfDue(this.map.getZoom());
@@ -314,7 +333,13 @@ export class Hazards implements Underlay {
   // Inside.
 
   private setList(raw: unknown): void {
-    this.list = cleanHazards(raw);
+    this.all = cleanHazards(raw);
+    this.applyFilter();
+  }
+
+  /** The hazards that take part: those that pass the filter, and the one open on its card. */
+  private applyFilter(): void {
+    this.list = [...filterHazards(this.all, this.filter, this.selected)];
     const key = this.list.map((hazard) => `${hazard.id}/${hazard.severity}`).join("|");
     if (key !== this.listKey) this.fresh = true;
     this.listKey = key;

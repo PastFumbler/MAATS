@@ -235,6 +235,11 @@ export interface Settings {
   hazards_on?: boolean;
   /** Hazard source ids switched off (the Settings panel's Hazards tab). Default []. */
   hazards_off?: string[];
+  /**
+   * Which hazards the map shows and flashes (docs/ARCHITECTURE.md, "Hazard filters"): the kinds unticked and
+   * the least severity shown. Default {} (every hazard); an older engine does not send it. Untrusted: cleanHazardFilter.
+   */
+  hazard_filter?: HazardFilterSetting;
   /** Ask GitHub once a day whether a newer version is published. Default true. */
   check_updates?: boolean;
   /** Camera source ids: opt-in sources switched on, and default sources switched off. */
@@ -794,6 +799,13 @@ export interface Hazard {
 /** A hazard serious enough to flash, that arrived while the layer was on ("Natural hazards", "Alerts"). */
 export type HazardAlert = [id: string, severity: 1 | 2 | 3, kind: HazardKind, title: string, source: string,
   time: number, seen: number, lat: number, lon: number];
+
+/**
+ * The setting `hazard_filter` (docs/ARCHITECTURE.md, "Hazard filters"): the kinds the user UNticked (so that a
+ * kind added later is shown) and the least severity shown (1 every hazard, 2 serious and up, 3 severe only).
+ * A key left out filters nothing; {} is no filter.
+ */
+export interface HazardFilterSetting { kinds_off?: HazardKind[]; min_severity?: 1 | 2 | 3; }
 
 /** Answer of GET /api/hazards. */
 export interface HazardsList { on: boolean; rev: number; hazards: Hazard[]; alerts: HazardAlert[]; }

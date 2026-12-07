@@ -237,6 +237,13 @@
       <span class="tool-label">Hazards</span>
       <span class="tool-value">off</span>
     </button>
+    <!-- Which hazards to show (ui/hazardfilters.ts): opens Settings on its Hazards tab, the filters unfolded.
+         Disabled while Hazards is off. -->
+    <button type="button" id="hazard-filter-open" class="filter-open" data-active="false" aria-controls="hazard-filters"
+            data-tip="Choose which hazards to show: kind and how serious" disabled>
+      <svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg>
+      <span id="hazard-filter-open-text">Filter</span>
+    </button>
     <p class="later" tabindex="0"
        data-tip="Not built yet: switches of their own for military aircraft, ports and airports.">3 more later</p>
   </nav>
@@ -920,6 +927,22 @@
     <div id="settings-hazards" class="settings-section" role="tabpanel" aria-labelledby="settings-tab-hazards" tabindex="0" hidden>
       <p class="settings-note">Earthquakes, storms, wildfires, volcanoes, floods and ice around the world, and tornado
         and flood warnings in the United States. Once you switch Hazards on, it is on again the next time the app opens.</p>
+      <!-- The hazard filters (ui/hazardfilters.ts; the setting hazard_filter), folded away until asked for. -->
+      <button type="button" id="hazard-filters-open" aria-expanded="false" aria-controls="hazard-filters" data-active="false">
+        <svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg><span id="hazard-filters-words">Filters: all hazards</span>
+      </button>
+      <div id="hazard-filters" role="group" aria-label="Hazards shown on the map" hidden>
+        <p class="settings-note">Which hazards the map shows and flashes. Sources (below) decide what is fetched at all.</p>
+        <h4 class="hazard-filter-head">Kinds</h4>
+        <div id="hazard-filter-kinds" role="group" aria-label="Kinds of hazard shown"></div>
+        <h4 class="hazard-filter-head" id="hazard-filter-severity-label">How serious</h4>
+        <div id="hazard-filter-severity" role="radiogroup" aria-labelledby="hazard-filter-severity-label">
+          <button type="button" role="radio" data-severity="1" aria-checked="true">All</button>
+          <button type="button" role="radio" data-severity="2" aria-checked="false" tabindex="-1">Serious and up</button>
+          <button type="button" role="radio" data-severity="3" aria-checked="false" tabindex="-1">Severe only</button>
+        </div>
+        <p id="hazard-filter-summary" role="status"></p>
+      </div>
       <h3 class="settings-head">Alerts</h3>
       <p class="settings-note">A big hazard flashes on the alert banner, once: an earthquake of magnitude 6 or more (or
         one USGS expects to do damage), a storm with winds of 64 knots or more, a tornado warning, or a flash flood

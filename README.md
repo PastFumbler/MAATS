@@ -151,7 +151,9 @@ What works today:
   warnings' areas outlined. Click one for its card. A big new one (an
   earthquake of magnitude 6 or more, a hurricane-strength storm, a tornado
   warning, a flash flood emergency) flashes on the alert banner, once (see
-  "Natural hazards").
+  "Natural hazards"). The **Filter** button under the Hazards switch
+  chooses which kinds show and how serious they must be (see "Hazard
+  filters").
 - The bottom strip shows the state of each feed and the credits that must
   stay in sight (the map's, the weather's, Windy's). The **Credits** button
   at its right end opens a panel that lists everybody whose data is on show
@@ -426,7 +428,8 @@ lists** or a map's **Download**. It has eight tabs:
   terms allow personal use only) and UKMTO (its host turns the app away)
   start off (see "News"); you can switch
   them on here.
-- **Hazards**: what flashes as an alert, and one switch per hazard source
+- **Hazards**: the hazard filters (folded until you open them; see "Hazard
+  filters"), what flashes as an alert, and one switch per hazard source
   (USGS, NASA EONET, the US Weather Service).
 - **Cameras**: one switch per camera source, with its licence.
 - **Your keys**: your own Windy webcams key and Open Waters token (below).
@@ -1477,6 +1480,28 @@ a warning service: for your safety, follow your local authorities.
   burns, and wildfires and icebergs not reported for a while. GDACS is not
   asked at all.
 - **Settings, Hazards** has one switch per source.
+
+## Hazard filters
+
+The **Filter** button straight under the Hazards switch (greyed while
+Hazards is off) opens **Settings, Hazards** with its **Filters** unfolded:
+
+- **Kinds**: a tick box for each kind (earthquakes, tornado warnings, floods
+  and flood warnings, storms, wildfires, volcanoes, icebergs and sea ice),
+  each with its sign and how many are held, and **All** and **None**. All
+  are ticked at first.
+- **How serious**: **All**, **Serious and up** (orange and red) or **Severe
+  only** (red).
+
+A change shows on the map at once. A hazard you filtered out is not drawn
+(nor its track or outline), cannot be pointed at or clicked, is not counted
+on the Hazards switch (which then says "12 of 16") and does not flash on the
+alert banner, not even later when you let it back in. The one whose card is
+open stays until you close the card. The filters only choose what you see:
+the source switches below them still decide what is fetched. The choice is
+saved as `hazard_filter` in `settings.json` and kept between starts (a
+broken one is ignored: no filter). There is no earthquake magnitude choice:
+the sources' magnitude reaches the app only as words on the card.
 
 ## Tests
 

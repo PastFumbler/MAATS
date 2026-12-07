@@ -145,7 +145,10 @@ window/                 the page shown in the window
   src/hazards.ts        the natural hazards on the map: symbols, storm tracks and the
                         warnings' outlines (see "Natural hazards"); src/hazardglyphs.ts their
                         symbols; src/hazardlogic.ts their plain rules (checking, words, the
-                        zoom rule), tested without a browser; src/ui/hazardpanel.ts the card
+                        zoom rule), tested without a browser; src/ui/hazardpanel.ts the card;
+                        src/hazardfilterlogic.ts the hazard filters' rule and words, tested
+                        without a browser; src/ui/hazardfilters.ts their button and block
+                        (see "Hazard filters")
 
   src/updatelogic.ts    the plain rules of knowing about updates (checking the engine's
                         UPDATE, when the top strip's line shows, every sentence of it and of
@@ -182,6 +185,7 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         facts; also measures 20,000 ships),
                         races.test.mjs (the race markers and the race form, in Tokyo time),
                         hazards.test.mjs (the natural hazards, see "Natural hazards"),
+                        hazardfilters.test.mjs (the hazard filters, see "Hazard filters"),
                         racestandings.test.mjs (the standings in the race form, see
                         "Live race standings"),
                         weathermaps.test.mjs (the weather maps, see "Weather maps"),
@@ -1374,6 +1378,7 @@ be now:
 | `hazard:hover` | hazards | `{id, x, y} | null`: pointer over a hazard's symbol |
 | `hazard:select` | hazards or ui | `{id, from: "map" | "alert"} | null`: show that hazard's card (from an alert the map flies there too); closes `camera:select` and `race:select` and is closed by them; never touches `fleet:select` |
 | `hazard:locate` | ui | `{id}`: the card's "Show on map" |
+| `hazard-filter:set` | ui (hazardfilters) | `{kindsOff, minSeverity}`, checked: the hazard filter in force, from the setting `hazard_filter` at the start and on every change; the hazards, the alert banner and the Hazards switch follow it (see "Hazard filters") |
 | `credits:open` | ui | `{open, group?}`: the credits panel was asked to open (at that group) or to close (see "The credits panel") |
 | `photo:shown` | ui (photo) | `{id, credit, licence, licence_link, source, page} | null`: the photo now on show in the details panel, or null |
 | `wxmaps` | net | the latest WXMAPS of the weather maps, checked by `cleanWx`; the empty one while both switches are off (see "Weather maps") |
@@ -11408,7 +11413,8 @@ them as it treats news alerts ("Alerts"): once each, through
 banner when serious news arrives") switching them off too. A hazard's alert
 has the Hazards sign on the banner, opens the hazard's card (and the map
 eases there) instead of the News tab, and is not counted on the News tab.
-Only while the Hazards layer is on.
+Only while the Hazards layer is on, and only for a hazard that passes the
+hazard filter (AMENDED 7 December 2026, see "Hazard filters").
 
 ### The HAZARD
 
@@ -11485,6 +11491,9 @@ Settings (both in `engine/config.py` and `engine/protocol.py`):
   naming an unknown id, or one id twice, is refused (400); in a hand-edited
   settings.json such a list is ignored whole. A change takes effect at
   once, layer on or off; a source switched on again fills the map first.
+- `hazard_filter`: which hazards the map shows and flashes, default `{}`;
+  `{"kinds_off": [...], "min_severity": 1 | 2 | 3}`, checked by
+  `hazard_filter_problem` (added 7 December 2026, see "Hazard filters").
 
 ### `--source fake` and `--source none`
 
@@ -11507,10 +11516,14 @@ running".
   "Hazards", a warning triangle, key **Z** (H, the first letter, is the
   temperature map's), tip "Show or hide
   natural hazards: earthquakes, storms, fires, volcanoes, floods, ice, US
-  tornado and flood warnings". Its value is the count, or "loading". The
-  left toolbar's switches sit side by side with their names from 740
-  pixels high down (it was 700), so all eight and the "3 more later" line
-  fit from 1000 by 560 up.
+  tornado and flood warnings". Its value is the count, or "loading"; while
+  a hazard filter is set, "12 of 16" (AMENDED 7 December 2026, see "Hazard
+  filters", which also put a compact Filter button under it). The
+  left toolbar's switches sit side by side with their names when the
+  toolbar itself is too low for them one above the other (its own height
+  chooses, the markets ribbon and the size of the lettering included: see
+  "Hazard filters"), so all eight and the "3 more later" line fit from
+  1000 by 560 up.
 - **The symbols** (`src/hazards.ts`, `src/hazardglyphs.ts`): a diamond plate
   in the severity's colour with a dark rim, and on it, in the news symbols'
   dark ink, the glyph of the kind: the news symbols' own earthquake, storm,
@@ -11548,9 +11561,11 @@ running".
 - **On the globe**: symbols and tracks behind the ball are neither drawn nor
   picked (`FAR_SIDE`, `billboard`), as the news circles; the outlines lie
   on the ball as MapLibre draws them.
-- **Settings**, tab **Hazards** (after News): what flashes as an alert, then
-  one row and switch per source (`#settings-hazards-list`), whether the
-  layer is on or off.
+- **Settings**, tab **Hazards** (after News): the folded hazard filters
+  (`#hazard-filters-open`, `#hazard-filters`; see "Hazard filters"), what
+  flashes as an alert, then one row and switch per source
+  (`#settings-hazards-list`; its light says "16 held"), whether the layer
+  is on or off.
 - **Credits**: a group "Hazards" (after Races) with each source in use and
   its `credit_detail`.
 
@@ -11578,6 +11593,7 @@ running".
 | `hazard:hover` | hazards | `{id, x, y} | null`: pointer over a symbol |
 | `hazard:select` | hazards, ui (alerts) | `{id, from: "map" | "alert"} | null`: show that hazard's card; from an alert the map also flies there. It never touches `fleet:select`; it closes `camera:select` and `race:select` (and is closed by them) |
 | `hazard:locate` | ui (the card) | `{id}`: Show on map |
+| `hazard-filter:set` | ui (hazardfilters) | `{kindsOff, minSeverity}`: the hazard filter in force (see "Hazard filters") |
 
 For tests the page has `window.__maats.hazards`: `hazards()`, `spots()`
 (each symbol drawn, with where it is on the page), `detail()` (the zoom
@@ -11591,7 +11607,7 @@ and `atlasDraws()`.
 | Part | Files |
 |---|---|
 | Engine | `engine/hazards/` (`__init__.py`, `base.py`, `store.py`, `usgs.py`, `eonet.py`, `nws.py`, `fake.py`); `engine/app.py` (routes, message, layer, settings, open); `engine/protocol.py` (layer, settings, `HAZARDS_PUSH_SECONDS`); `engine/config.py` (`hazards_on`, `hazards_off`) |
-| Window | `src/hazards.ts` (the map), `src/hazardglyphs.ts` (the symbols), `src/hazardlogic.ts` (checking, words, the zoom rule, tested without a browser in `src/hazardlogic.test.ts`), `src/ui/hazardpanel.ts` (the card); changed: `protocol.ts`, `api.ts`, `bus.ts`, `net.ts`, `main.ts`, `wxlogic.ts`, `newsglyphs.ts`, `alertlogic.ts`, `creditlogic.ts`, `settingslogic.ts`, `tourlogic.ts`, `ui/alerts.ts`, `ui/bottomstrip.ts`, `ui/details.ts`, `ui/hovercard.ts`, `ui/index.ts`, `ui/kit.ts` (`fillPairs` with `plainText`), `ui/layers.ts`, `ui/newstabs.ts`, `ui/settings.ts`, `ui/shortcuts.ts`, `index.html`, `styles.css` |
+| Window | `src/hazards.ts` (the map), `src/hazardglyphs.ts` (the symbols), `src/hazardlogic.ts` (checking, words, the zoom rule, tested without a browser in `src/hazardlogic.test.ts`), `src/ui/hazardpanel.ts` (the card); changed: `protocol.ts`, `api.ts`, `bus.ts`, `net.ts`, `main.ts`, `wxlogic.ts`, `newsglyphs.ts`, `alertlogic.ts`, `creditlogic.ts`, `settingslogic.ts`, `tourlogic.ts`, `ui/alerts.ts`, `ui/bottomstrip.ts`, `ui/details.ts`, `ui/hovercard.ts`, `ui/index.ts`, `ui/kit.ts` (`fillPairs` with `plainText`), `ui/layers.ts`, `ui/newstabs.ts`, `ui/settings.ts`, `ui/shortcuts.ts`, `index.html`, `styles.css`; the filters: see "Hazard filters", "Files" |
 | Tests | `tests/engine/test_hazards.py` (each feed against stand-in answers: what is read, left out and bounded; one odd record left out alone; a link kept only when plain; the intervals, back-off and size limits against a stand-in server on 127.0.0.1; alerts once and never from a first answer, nor from what a source held; the 180 degree line; the routes, message, settings and the made-up hazards); `tests/window/hazards.test.mjs` |
 
 ### Tests
@@ -11621,6 +11637,236 @@ in each file's top comment): USGS 44 earthquakes in 31.5 kB; EONET 2
 storms, 32 volcanoes, 34 ice areas and no flood in 122 kB, the wildfires
 apart; the Weather Service 41 warnings in 321 kB, every one with its
 polygon.
+
+## Hazard filters
+
+The owner asked (7 December 2026): "add filters for hazards". Decided by
+the lead (the owner's standing "go with your recommendations") and built the
+same day: a tick box per kind, how serious a hazard must be, remembered
+between starts. Everything "Natural hazards" says holds unless this section
+says otherwise; where the two disagree (the Hazards switch's value, what
+flashes, the Settings tab, bus events, element ids), this section is right.
+
+### What can be chosen
+
+- **Kind**: one tick box per kind the app knows (`HAZARD_KINDS`, the seven of
+  `engine/hazards/base.py`, `KINDS`), in that order: Earthquakes, Tornado
+  warnings, Floods and flood warnings, Storms, Wildfires, Volcanoes, Icebergs
+  and sea ice. EONET's floods and the Weather Service's Flood and Flash Flood
+  Warnings are one kind, `flood`, so they share a box ("Floods and flood
+  warnings"); there is no separate "flood warning" kind to tick. Each box
+  shows the kind's sign (the map's glyph on a plain grey plate: the box is
+  about the kind, not a severity) and how many hazards of that kind are held,
+  whatever the filter says (greyed at 0, so a choice can be made before one
+  comes). "All" and "None" beside them. All are ticked at first.
+- **How serious**: "All" (severity 1 and up, the default), "Serious and up"
+  (2 and up) or "Severe only" (3).
+- **The rule**: a hazard passes when its kind is ticked AND its severity is
+  at least the one chosen (`passes` in `src/hazardfilterlogic.ts`).
+- **Not built: an earthquake's least magnitude.** The HAZARD carries the
+  magnitude only as words, in its title ("M 7.2 earthquake") and its facts
+  (`["Magnitude", "7.2 (mww)"]`), never as a number. Reading it back out of
+  the words would lean on the feeds' wording, so it was left out (decided).
+  To add it later, the engine would send the magnitude as a number of its
+  own in the HAZARD.
+
+### Where, and why (decided)
+
+A folded "Filters" block at the top of Settings > Hazards, the news topics'
+pattern ("News on the map", 2), reached from a compact **Filter** button
+straight under the Hazards switch, as the ships' and planes' Filter buttons
+stand under theirs. Not a third side of the Filter panel (`#ship-filter`),
+because that panel does not take one cleanly:
+
+1. every choice there is an only-or-except list of values counted by the
+   fleet store (`ship-filter:counts`), with a find box, a coverage line and,
+   for types, a tree; "How serious" is one choice of three, not a list;
+2. its counts, its "Filtered: N of M" line over the map, its Clear and its
+   F key are made for what `fleet.ts` holds; the hazards are held by
+   `hazards.ts`;
+3. seven boxes and three choices fit in a few lines: tabs and a panel of
+   their own would be heavier than what they hold.
+
+The Settings sheet is not modal and stands over the right of the map only:
+the map stays in sight and follows every tick at once.
+
+### What a filter does
+
+- **In the window, never per frame.** The hazards that pass are picked out
+  (`filterHazards`, in `Hazards.applyFilter` in `src/hazards.ts`) when a
+  `hazards` message arrives, when the filter changes and when the card opens
+  or closes; the zoom rule, the symbols, the tracks and the outlines then
+  work on those only. The engine keeps polling, holding and sending every
+  hazard as before. The per-source switches (`hazards_off`) stay as they
+  are, apart from the filter: they decide what is fetched at all, the filter
+  what is shown.
+- **A hazard that does not pass** has no symbol, no track and no outline
+  (the outlines' source is given only those that pass; with none, the source
+  and its two layers leave the map), cannot be pointed at or clicked (it is
+  not in the data of the layers that are picked), is not counted on the
+  Hazards switch, and does not flash.
+- **The hazard open on its card stays**, drawn whatever the filter (and the
+  zoom) says, as the news item open stays ("News on the map", 2). It is
+  judged again when the card closes. It is not counted on the switch.
+- **Alerts** (`src/ui/alerts.ts`): an alert of the engine flashes only when
+  its hazard passes the filter in force when it arrives. It is remembered as
+  seen all the same, so a hazard left out never flashes later, when the
+  filter lets it in. An alert on the banner whose hazard a change of the
+  filter leaves out goes from the banner. The news's alerts are not touched.
+  The banner keeps each hazard alert's kind and severity while the engine
+  lists it or the banner shows it (`nextHazardFacts`) and judges by them
+  with `alertPasses`, both in `src/hazardfilterlogic.ts` and tested there:
+  it has no rule of its own.
+- **The Hazards switch** says "12 of 16" (those that pass, of those held)
+  while a filter is set, and carries `data-filtered="true"` (on or off);
+  without a filter it says the count, as before. The Filter button under it
+  carries `data-active="true"` and says "Filter on".
+- **Unchanged**: the bottom strip's Hazards light ("16 from 1 of 1 source")
+  counts what the sources sent; in Settings each source's row now says "16
+  held" (it said "16 on the map", which a filter can make untrue); the
+  credits; the engine's alerts and routes.
+
+### The setting `hazard_filter`
+
+One more key of `settings` (`GET /api/state`, `PUT /api/settings`), default
+`{}` (no filter), saved in `settings.json`, remembered between starts:
+
+```
+hazard_filter = {"kinds_off": ["wildfire", "ice"], "min_severity": 2}
+```
+
+- Both keys are optional; a key left out filters nothing. `kinds_off` lists
+  the kinds the user UNticked, so a kind added in a later version is shown.
+  `min_severity` is 1, 2 or 3.
+- **Checked in the engine** (`hazard_filter_problem(value)` in
+  `engine/protocol.py`, called from `config.py`): an object with no keys
+  but `kinds_off` and `min_severity`; `kinds_off` a list of at most seven
+  entries, each one of the kinds, none twice; `min_severity` a whole number
+  1 to 3 (never true or false, never 2.0). `PUT /api/settings` answers 400
+  with the reason (starting `hazard_filter`) for anything else and changes
+  nothing; a `hazard_filter` in `settings.json` that fails is ignored at
+  start (no filter), as for every other key. A `PUT` replaces it whole. The
+  engine filters nothing with it.
+- **What the window writes**: only what filters (`settingOf`): `{}` with
+  every kind ticked and "All"; the kinds in their own order. It checks what
+  it reads again (`cleanHazardFilter`): anything malformed is no filter.
+- **Saving**, as `ship_filter` and `news_topics_off`: `settings:set` 500 ms
+  after the last change (the map follows every change at once), and at once
+  on `pagehide` with `api.saveSettingsOnLeave` when a save is waiting. A
+  state that brings another value (another window) is taken in, unless a
+  change of this one is waiting or was made in the last 3 seconds.
+
+### The window
+
+- **The Filter button.** `button#hazard-filter-open.filter-open` in
+  `#toolbar-left`, straight under the Hazards switch, the ships' compact
+  row: the icon `#i-filter` and `#hazard-filter-open-text`, "Filter" or
+  "Filter on"; `data-active`; `aria-controls="hazard-filters"`; tip "Choose
+  which hazards to show: kind and how serious". While Hazards is off it is
+  `disabled`, tip "Switch on Hazards to filter them". A press opens Settings
+  on its Hazards tab with the block unfolded and in view; pressed with the
+  keyboard, the keyboard goes to the first tick box. It has no key of its
+  own. The left toolbar's steps are now chosen by its own height, not the
+  window's (it was a window of 740 pixels high or less): `#toolbar-left`
+  is a size container (`container: toolbar-left / size`; its width is the
+  grid's `--bar` column and its height the map's row, so neither comes from
+  what is in it), and `@container toolbar-left (max-height: 52rem)` puts
+  each switch's sign beside its name, the value under both, where the
+  inside of the toolbar is 52rem high or less (one above the other they
+  measure 51.5rem with the three Filter rows and "3 more later"); a
+  second step, `(max-height: 32.5rem)` (side by side they measure
+  31.3rem), makes every row a little lower. The rem is the page's, which
+  grows with the window's width, and the markets ribbon's line comes off
+  the toolbar's height, so both count: side by side from 750 pixels high
+  down at 1366 wide without the ribbon, 778 with it, 830 and 861 at 1920;
+  the lower rows only below 581 pixels at 1920 with the ribbon, and at
+  2560 below 612 without it, 645 with it. (A window-height step at 750 pixels left the toolbar
+  overflowing with the ribbon on from 751 to 770 pixels high at 1366 wide,
+  1366 x 768 among them, and up to 852 at wider windows.) Measured at
+  every height from 560 to 1300 pixels, 1000 to 2560 wide, ribbon on and
+  off, Ships, Planes and Hazards on and off: it fits at every one. (Wider
+  than about 2600 pixels with the ribbon on, where the lettering is at its
+  largest, a window from 560 to 590 pixels high still scrolls it.)
+- **The block**, in `#settings-hazards` after its first note:
+  `button#hazard-filters-open` (`aria-expanded`, `aria-controls=
+  "hazard-filters"`, `data-active`), whose `#hazard-filters-words` say
+  "Filters: all hazards", "Filters: 5 of 7 kinds", "Filters: serious and
+  up", "Filters: 6 of 7 kinds, severe only" or "Filters: no kind ticked";
+  folded at first, its own press folds and unfolds it. Under it
+  `#hazard-filters` (`role="group"`, `aria-label="Hazards shown on the
+  map"`): the line "Which hazards the map shows and flashes. Sources (below)
+  decide what is fetched at all."; "Kinds", `#hazard-filter-kinds`: seven
+  `label.news-topic.hazard-kind[data-kind]`, each with an
+  `input[type=checkbox][data-kind]`, the sign (`svg.hazard-sign`, from
+  `hazardSignSvg`), `.news-topic-name` and `.news-topic-count`, then
+  `button[data-kinds="all"]` "All" and `button[data-kinds="none"]` "None"
+  (each `disabled` when it would change nothing; when the one the keyboard
+  is on becomes `disabled`, pressed or changed from another window, the
+  keyboard goes to the other, so it is never left nowhere); "How serious",
+  `#hazard-filter-severity` (`role="radiogroup"`): three
+  `button[role="radio"][data-severity="1|2|3"]`, "All", "Serious and up",
+  "Severe only" (Left, Right, Up and Down move the choice);
+  `#hazard-filter-summary` (`role="status"`): "Showing every hazard held:
+  16" or "Showing 9 of 16 hazards". Every word is put in with
+  `textContent`.
+- **For tests** `window.__maats.hazards` gains `filtered()`: `{held, shown,
+  ids}`, the hazards that take part (those that pass, and the one open on
+  its card); `hazards()` stays every hazard held.
+
+### Bus event (added to `bus.ts`)
+
+| Event | Sent by | Meaning |
+|---|---|---|
+| `hazard-filter:set` | ui (hazardfilters) | `HazardFilter` (`{kindsOff, minSeverity}`), already checked: the filter in force from now on. Sent once at the start (no filter), then from `settings.hazard_filter` of the first `state`, then on every change. The map side (`hazards.ts`), the alert banner, the Hazards switch and the block listen |
+
+### `--source fake`
+
+Nothing new: its 16 made-up hazards are of every kind and every severity
+(earthquakes 4, floods 3, storms, wildfires, volcanoes and ice 2 each, a
+tornado warning 1; 4 severe, 5 serious, 7 minor), two have a storm track (one
+severe, one minor) and three a warning's outline (one of each severity), so
+every choice changes what is drawn; `POST /api/test/hazards {"arrive": true}`
+brings a severe earthquake for the alerts.
+
+### Files
+
+| Part | Files |
+|---|---|
+| Engine | `engine/protocol.py` (`hazard_filter` in `DEFAULT_SETTINGS`, `HAZARD_FILTER_KEYS`, `HAZARD_SEVERITIES`, `hazard_filter_problem`), `engine/config.py` |
+| Window | new: `src/hazardfilterlogic.ts` (the rule, the alert banner's facts and their rule, the setting checked and written, the counts and words; tested without a browser in `src/hazardfilterlogic.test.ts`), `src/ui/hazardfilters.ts` (the state, the saving, the button and the block); changed: `protocol.ts` (`HazardFilterSetting`), `bus.ts`, `hazardlogic.ts` (`switchWords` takes how many pass), `hazards.ts`, `ui/alerts.ts`, `ui/layers.ts`, `ui/settings.ts` ("held"), `ui/index.ts`, `index.html`, `styles.css`, `package.json` (`test:window`) |
+| Tests | `tests/engine/test_hazard_filter.py` (new: the check, saved and read back, a refused PUT changes nothing, a bad value in `settings.json` ignored, the engine filters nothing); `tests/engine/conftest.py` and `tests/engine/test_world.py` (the settings' keys); `src/hazardfilterlogic.test.ts`; `tests/window/hazardfilters.test.mjs` (new) |
+
+### Tests
+
+`hazardfilters.test.mjs` runs against the engine with `--source fake` in a
+scratch data folder of its own (a copy of the test map pack, deleted
+afterwards): the Filter button under the Hazards switch, greyed while off,
+opening the block with the mouse and with the keyboard, every kind with its
+sign and count, the left toolbar at 24 sizes from 1000 by 560 to 2560 by
+560, with the markets ribbon off and on (1366 by 768 with the ribbon among
+them, and either side of each height where its steps change, whose step
+is checked too); unticking floods,
+storms and tornado warnings (their symbols, tracks and outlines gone, the
+switch "13 of 16", then "11 of 16", then "10 of 16", nothing picked or
+hovered where they lie) and ticking them back; None, then All, with the
+mouse, then with Enter and Space, the keyboard going each time to the other
+button of the pair; "Serious and up" and "Severe only", with a kind
+unticked too, and the arrow keys; an earthquake left out arriving without a
+flash, and not flashing when let in later, one let in flashing, and one on
+the banner leaving it when the filter changes; the earthquake open on its
+card staying, and going when the card closes; the setting saved, kept over a
+reload, and a change made just before the reload not lost; the globe and the
+flat map across the 180 degree line; the frame times with the made-up fleet
+with a filter and without (at most 2 ms more, at rest and panning; four
+rounds, the order turned round each time, the better of each side kept); no
+page-policy violation, nothing leaving the PC, no error. Nothing is staged
+in it. Its screenshots go to `tests/artifacts/hazardfilters/`.
+
+### Built and tried (7 December 2026)
+
+With the made-up fleet (more than 2,500 ships and 1,000 planes) and the
+made-up hazards, at 1366 by 768: frames at rest 6.9 ms median with and
+without a filter; panning 6.9 to 7.0 ms median either way.
 
 ## News for an area
 
@@ -12396,6 +12642,15 @@ error. Only `POST /api/open` is answered inside it. Its screenshots go to
   frame times (see "Natural hazards", "Tests"). Nothing is staged in it.
   It listens for `securitypolicyviolation` events. Its screenshots go to
   `tests/artifacts/hazards/`.
+  `hazardfilters.test.mjs` runs against the engine with `--source fake`
+  (its made-up hazards of every kind and severity) in a scratch data
+  folder of its own: the Filter button and the folded block, kinds
+  unticked and ticked (symbols, outlines, tracks, picking, the count),
+  None and All, how serious, what flashes, the card that stays, the
+  setting over a reload, the globe and the 180 degree line, and the frame
+  times (see "Hazard filters", "Tests"). Nothing is staged in it. It
+  listens for `securitypolicyviolation` events. Its screenshots go to
+  `tests/artifacts/hazardfilters/`.
   `areanews.test.mjs` runs against the engine with `--source fake` (its
   made-up news of two areas and the made-up place list) in a scratch data
   folder of its own: the button "Look for news in this area" on the flat

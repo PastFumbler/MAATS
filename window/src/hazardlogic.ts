@@ -253,10 +253,14 @@ export function hoverWords(hazard: Hazard, now: number, zone?: string): { kind: 
 
 const hazardsOf = (sources: readonly SourceStatus[]): SourceStatus[] => sources.filter((source) => source.kind === "hazards");
 
-/** What the Hazards switch says while on: how many are on the map, or "loading" before the first answers. */
-export function switchWords(hazards: readonly Hazard[], sources: readonly SourceStatus[]): string {
+/**
+ * What the Hazards switch says while on: how many are on the map, or "loading" before the first answers.
+ * `shown`: while a hazard filter is set, how many pass it ("12 of 16"; docs/ARCHITECTURE.md, "Hazard
+ * filters"); null with no filter.
+ */
+export function switchWords(hazards: readonly Hazard[], sources: readonly SourceStatus[], shown: number | null = null): string {
   if (hazards.length === 0 && hazardsOf(sources).some((source) => source.state === "connecting")) return "loading";
-  return String(hazards.length);
+  return shown === null ? String(hazards.length) : `${shown} of ${hazards.length}`;
 }
 
 /** What the Hazards light's tooltip always says. */

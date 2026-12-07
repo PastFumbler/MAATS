@@ -4,7 +4,10 @@
 // "Natural hazards", "Alerts") while the Hazards layer is on. The rules are in
 // docs/ARCHITECTURE.md, "Alerts"; which alerts are new, and how long the
 // banner stays, is worked out in alertlogic.ts. A hazard's alert opens its
-// card, not the News tab, and is not counted on the News tab.
+// card, not the News tab, and is not counted on the News tab. A hazard that
+// the hazard filter leaves out ("Hazard filters") never flashes, not even
+// later when the filter lets it in; one on show leaves the banner when the
+// filter changes to leave it out.
 //
 // It draws the eye and then keeps quiet: three slow flashes of its colour
 // (about three seconds; a steady thicker edge instead for those who asked for
@@ -21,6 +24,8 @@ import {
 import type { Banner } from "../alertlogic";
 import { bus } from "../bus";
 import { engineNow } from "../clock";
+import { alertPasses, NO_HAZARD_FILTER, nextHazardFacts } from "../hazardfilterlogic";
+import type { HazardFacts } from "../hazardfilterlogic";
 import { asBannerAlert } from "../hazardlogic";
 import { newsAge } from "../newslogic";
 import type { NewsAlert } from "../protocol";
@@ -65,6 +70,8 @@ export function initAlerts(): void {
   /** The ids each list of the engine holds now: an alert that has left both goes from the banner. */
   let newsHeld = new Set<string>();
   let hazardHeld = new Set<string>();
+  /** The kind and severity of each hazard alert the engine lists or the banner holds (the filter judges by them). */
+  let hazardFacts: HazardFacts = new Map();
   let hazardsOn = false;
   let banner: Banner = emptyBanner();
   /** Alerts that came since the News tab was last in front: the tab and the handle count them. */
@@ -157,9 +164,12 @@ export function initAlerts(): void {
     }
   }
 
-  /** A "news" or "hazards" message: which of its alerts are new, and which have left the engine's lists. */
-  function take(alerts: readonly NewsAlert[], from: "news" | "hazards"): void {
-    const fresh = (from === "news" ? book : hazardBook).take(alerts);
+  /**
+   * A "news" or "hazards" message: which of its alerts are new, and which have left the engine's lists.
+   * `may`: whether a new one may flash (the hazard filter's say); every one is remembered as seen all the same.
+   */
+  function take(alerts: readonly NewsAlert[], from: "news" | "hazards", may: (id: string) => boolean = () => true): void {
+    const fresh = (from === "news" ? book : hazardBook).take(alerts).filter((alert) => may(alert[ALERT.id]));
     const ids = new Set(alerts.map((alert) => alert[ALERT.id]));
     if (from === "news") newsHeld = ids;
     else hazardHeld = ids;
@@ -221,9 +231,23 @@ export function initAlerts(): void {
     if (!layerOn || !linkUp) return;
     take(brief.alerts, "news");
   });
+  const hazardFilter = () => bus.latest("hazard-filter:set") ?? NO_HAZARD_FILTER;
   bus.on("hazards", (brief) => {
     if (!hazardsOn || !linkUp) return;
-    take(brief.alerts.map(asBannerAlert), "hazards");
+    hazardFacts = nextHazardFacts(hazardFacts, new Set(banner.alerts.map((alert) => alert[ALERT.id])), brief.alerts);
+    const filter = hazardFilter();
+    take(brief.alerts.map(asBannerAlert), "hazards", (id) => alertPasses(filter, hazardFacts.get(id)));
+  });
+  // The hazard filter changed: an alert on show whose hazard it now leaves out goes from the banner.
+  // (A news item's alert, or one whose facts are not known, stays.)
+  bus.on("hazard-filter:set", (filter) => {
+    const next = bannerDrop(banner, (id) => {
+      const facts = isHazard(id) ? hazardFacts.get(id) : undefined;
+      return facts !== undefined && !alertPasses(filter, facts);
+    });
+    if (next === banner) return;
+    banner = next;
+    render();
   });
   bus.on("state", (state) => {
     const on = state.layers.news === true;

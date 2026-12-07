@@ -482,7 +482,8 @@ export function initSettings(): void {
     setText(li.querySelector<HTMLElement>(".setting-name")!, source.label);
     li.dataset.state = source.state;
     const counted = source.state === "live" || source.state === "stale";
-    const facts = [counted ? `${count(source.count)} on the map` : "",
+    // "held", not "on the map": the hazard filter may leave some of them out ("Hazard filters").
+    const facts = [counted ? `${count(source.count)} held` : "",
       counted && source.age !== null ? `answered ${ago(source.age)}` : ""].filter(Boolean).join(", ");
     setLight(li.querySelector<HTMLElement>(".setting-light")!, source.state, facts);
     const flip = li.querySelector<HTMLButtonElement>(".setting-switch")!;

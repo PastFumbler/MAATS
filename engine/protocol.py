@@ -79,12 +79,14 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # hazards_on: the Hazards layer was on when last switched: the page switches it on again
 # at start (the one layer that is remembered; docs/ARCHITECTURE.md, "Natural hazards").
 # hazards_off: the hazard sources the user switched off ([] = all on).
+# hazard_filter: which hazards the map shows and flashes ({} = every one; see "Hazard filters").
+# The window filters with it; the engine only keeps it.
 DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_on": [],
                     "news_alerts": True, "ship_filter": {}, "plane_filter": {}, "news_topics_off": [],
                     "terrain_contours": True, "terrain_tints": True, "wxmap_opacity": 60, "check_updates": True,
                     "tour_seen": False, "projection": "mercator", "daynight": False,
-                    "hazards_on": False, "hazards_off": []}
+                    "hazards_on": False, "hazards_off": [], "hazard_filter": {}}
 # "terrain" is accepted whatever is installed: the page falls back to "ops"
 # while no terrain map is there.
 MAP_STYLES = ("ops", "dark", "light", "neon", "terrain")
@@ -273,6 +275,42 @@ def news_topics_problem(value) -> str | None:
             return f"news_topics_off: unknown topic {str(entry)[:40]!r} (one of {', '.join(TAG_IDS)})"
     if len(set(value)) != len(value):
         return "news_topics_off names a topic twice"
+    return None
+
+
+# ------------------------------------------------------------- hazard filter
+# docs/ARCHITECTURE.md, "Hazard filters". The kinds are those of engine/hazards/base.py (KINDS).
+HAZARD_FILTER_KEYS = ("kinds_off", "min_severity")
+HAZARD_SEVERITIES = (1, 2, 3)
+
+
+def hazard_filter_problem(value) -> str | None:
+    """Why a `hazard_filter` setting cannot be accepted, or None if it can: an
+    object with no keys but `kinds_off` (the hazard kinds the user unticked,
+    each a known kind, none twice) and `min_severity` (1, 2 or 3: every
+    hazard, serious and up, severe only). Both are optional; {} filters
+    nothing. A kind is listed when it is OFF, so a kind added later is shown."""
+    from .hazards.base import KINDS     # here, not above: protocol.py imports no source code at load
+    if not isinstance(value, dict):
+        return "hazard_filter must be an object"
+    for key in value:
+        if key not in HAZARD_FILTER_KEYS:
+            return f"hazard_filter: unknown key {str(key)[:40]!r} (only {', '.join(HAZARD_FILTER_KEYS)})"
+    if "kinds_off" in value:
+        kinds = value["kinds_off"]
+        if not isinstance(kinds, list):
+            return "hazard_filter.kinds_off must be a list of hazard kinds"
+        if len(kinds) > len(KINDS):
+            return f"hazard_filter.kinds_off lists more than {len(KINDS)} kinds"
+        for entry in kinds:
+            if not isinstance(entry, str) or entry not in KINDS:
+                return f"hazard_filter.kinds_off: unknown kind {str(entry)[:40]!r} (one of {', '.join(KINDS)})"
+        if len(set(kinds)) != len(kinds):
+            return "hazard_filter.kinds_off names a kind twice"
+    if "min_severity" in value:
+        severity = value["min_severity"]
+        if isinstance(severity, bool) or not isinstance(severity, int) or severity not in HAZARD_SEVERITIES:
+            return "hazard_filter.min_severity must be 1, 2 or 3"
     return None
 
 # News (docs/ARCHITECTURE.md, "News"). The tags and their order are in

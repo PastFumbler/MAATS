@@ -19,6 +19,7 @@ import { initMarketChart } from "./marketchart";
 import { initNewsPanel } from "./newspanel";
 import { initNewsTabs } from "./newstabs";
 import { initNewsTopics } from "./newstopics";
+import { initHazardFilters } from "./hazardfilters";
 import { initHazardPanel } from "./hazardpanel";
 import { initRacePanel } from "./racepanel";
 import { initRibbon } from "./ribbon";
@@ -67,6 +68,8 @@ export function initUi(): void {
   initAlerts();
   // After the ship filter and the credits panel: Settings closes them when it opens.
   initSettings();
+  // After Settings: its Hazards tab holds the folded filters, and the toolbar's Filter button opens it there.
+  initHazardFilters();
   // After Settings: it opens the panel at the Map library.
   initMapsButton();
   // The update line of the top strip and the Updates part of Settings > About.
