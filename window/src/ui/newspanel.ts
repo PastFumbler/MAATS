@@ -18,9 +18,11 @@ import { api } from "../api";
 import { bus } from "../bus";
 import { engineNow } from "../clock";
 import {
-  cleanItem, cleanOil, cleanPins, cleanRows, countTags, dayWords, filterRows, isNewsId, kindWords, matesOf, newsAge,
-  oilWords, placeWords, SEVERITY_WORDS, TAG_LABELS, dockView, topicsWords, topRows,
+  areaCountWords, areaSearchedWords, areaWhyWords, cleanItem, cleanOil, cleanPins, cleanRows, countTags, dayWords,
+  filterRows, isNewsId, kindWords, matesOf, newsAge, oilWords, placeWords, SEVERITY_WORDS, TAG_LABELS, dockView,
+  topicsWords, topRows,
 } from "../newslogic";
+import type { NewsArea } from "../newslogic";
 import { glyphSvg, LEGEND_NOTES, NEWS_SYMBOLS, pinSignSvg, SYMBOL_NAMES, symbolPrefix, symbolWords } from "../newsglyphs";
 import { NEWS_TAGS } from "../protocol";
 import type { NewsItem, NewsList, NewsRow, NewsSymbol, NewsTag, Oil, StormName } from "../protocol";
@@ -152,6 +154,10 @@ export function initNewsPanel(): void {
   const alertsSwitch = byId<HTMLButtonElement>("newspanel-alerts");
   const symbolsOpen = byId<HTMLButtonElement>("newspanel-symbols-open");
   const legend = byId("newspanel-symbols");
+  const areaBlock = byId("newspanel-area");
+  const areaCount = byId("newspanel-area-count");
+  const areaWords = byId("newspanel-area-words");
+  const areaBack = byId<HTMLButtonElement>("newspanel-area-back");
 
   // The legend ("News symbols"): made once, folded away under its button (index.html's key icon).
   legend.replaceChildren(...legendOf());
@@ -179,6 +185,15 @@ export function initNewsPanel(): void {
   const readHere = new Map<string, number>();
   /** What the filters, the list and the oil line say right now: each is rebuilt only when that changes. */
   let filtersKey = "", listKey = "", oilKey = "";
+  /**
+   * "Look for news in this area" (ui/areanews.ts): while it holds an answer the
+   * list shows that area's items, each with why, under a line saying what was
+   * looked for and the way back. The topics and "On the map only" still apply.
+   */
+  let area: NewsArea | null = null;
+  /** Of the area's items: why each is there, and where its circle stands. */
+  let areaWhy = new Map<string, string>();
+  let areaSpot = new Map<string, [number, number]>();
 
   const wantedRev = (): number => bus.latest("news")?.rev ?? 0;
 
@@ -251,6 +266,12 @@ export function initNewsPanel(): void {
   /** Read: the engine says so, or this window marked it at a severity at least its own. */
   const isRead = (row: NewsRow): boolean => row.read || (readHere.get(row.id) ?? -1) >= row.severity;
 
+  /** Where "Show on map" takes the map for a row: its own position, else (an area's item) its circle. */
+  function spotOf(row: NewsRow): [number, number] | null {
+    if (row.lat !== null && row.lon !== null) return [row.lat, row.lon];
+    return area ? areaSpot.get(row.id) ?? null : null;
+  }
+
   function rowOf(row: NewsRow): HTMLLIElement {
     const line = el("li", "news-line");
     const read = isRead(row);
@@ -265,13 +286,15 @@ export function initNewsPanel(): void {
     choose.append(el("span", "news-title", row.title));
     choose.dataset.symbol = row.symbol;
     if (row.ping) choose.append(pinSign(row.severity, row.sinking, read, row.symbol, row.storm_name));
+    const why = area ? areaWhy.get(row.id) : undefined;
+    if (why) choose.append(el("span", "news-why", why));
     const facts = el("span", "news-facts");
     // The topics follow the publisher and the age on the same line where there is room.
     facts.append(el("span", "news-source", sourceWords(row)), ageSpan(row.published), tagChips(row));
     choose.append(facts);
     line.append(choose);
     // "Show on map": beside the row, never inside it (a button holds no button).
-    if (row.lat !== null && row.lon !== null) {
+    if (spotOf(row) !== null) {
       const find = el("button", "news-locate");
       find.type = "button";
       find.dataset.locate = row.id;
@@ -322,13 +345,14 @@ export function initNewsPanel(): void {
   function showList(): void {
     showFilters();
     const off = topicsOff();
-    const shown = filterRows(rows, off, onMapOnly);
-    // Over the list whenever "On the map only" is off, from what the topics let through.
-    const top = !onMapOnly ? topRows(filterRows(rows, off, false)) : [];
+    const from = area ? area.rows.map((one) => one.row) : rows;
+    const shown = filterRows(from, off, onMapOnly);
+    // Over the list whenever "On the map only" is off, from what the topics let through; not over an area's items.
+    const top = !onMapOnly && !area ? topRows(filterRows(rows, off, false)) : [];
     // Rebuilt only when what it says has changed: the keyboard's place in it survives a new list.
     const key = JSON.stringify([top.map((row) => [row.id, row.title, row.severity, row.published, row.sinking, isRead(row),
       row.symbol, row.storm_name]),
-      shown, shown.map(isRead)]);
+      shown, shown.map(isRead), area ? area.bbox : null]);
     if (listKey !== key) {
       listKey = key;
       const active = document.activeElement instanceof HTMLElement && list.contains(document.activeElement)
@@ -348,7 +372,8 @@ export function initNewsPanel(): void {
     const fetching = bus.latest("state")?.sources
       .some((source) => source.kind === "news" && source.state === "connecting") ?? false;
     let words = "Nothing matches these filters";
-    if (!loaded) words = failed ? "The engine did not answer. Trying again" : "Fetching the news";
+    if (area) words = area.rows.length === 0 ? "Nothing in the news held names this area" : words;
+    else if (!loaded) words = failed ? "The engine did not answer. Trying again" : "Fetching the news";
     else if (rows.length === 0) words = fetching ? "Fetching the news" : "No news at the moment";
     if (empty.textContent !== words) empty.textContent = words;
   }
@@ -565,7 +590,7 @@ export function initNewsPanel(): void {
     open.disabled = false;
     body.scrollTop = 0;
     // The row is shown at once; a circle's own title when the list has not been read yet.
-    const row = rows.find((one) => one.id === id);
+    const row = rows.find((one) => one.id === id) ?? area?.rows.find((one) => one.row.id === id)?.row;
     const pin = bus.latest("news")?.pins.find((one) => Array.isArray(one) && one[0] === id);
     if (row) fillItem(row);
     else {
@@ -628,6 +653,7 @@ export function initNewsPanel(): void {
    */
   function markRead(id: string): void {
     const severity = rows.find((row) => row.id === id)?.severity
+      ?? area?.rows.find((one) => one.row.id === id)?.row.severity
       ?? cleanPins(bus.latest("news")?.pins).find((pin) => pin[0] === id)?.[3]
       ?? bus.latest("news")?.sinkings.find((sink) => sink[0] === id)?.[3]
       ?? (shownId === id && shownSeverity >= 0 ? shownSeverity : undefined);
@@ -705,8 +731,10 @@ export function initNewsPanel(): void {
     // "Show on map" beside a row: the map flies there; the list stays as it is.
     const find = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-locate]") : null;
     if (find) {
-      const row = rows.find((one) => one.id === find.dataset.locate);
-      if (row && row.lat !== null && row.lon !== null) bus.emit("news:locate", { id: row.id, lat: row.lat, lon: row.lon });
+      const id = find.dataset.locate;
+      const row = rows.find((one) => one.id === id) ?? area?.rows.find((one) => one.row.id === id)?.row;
+      const spot = row ? spotOf(row) : null;
+      if (row && spot) bus.emit("news:locate", { id: row.id, lat: spot[0], lon: spot[1] });
       return;
     }
     const chosen = event.target instanceof Element
@@ -732,6 +760,31 @@ export function initNewsPanel(): void {
     list.scrollTop = 0;
   });
   back.addEventListener("click", () => bus.emit("news:select", null));
+
+  // ---------------------------------------------------------------- an area's news
+
+  /** The line over an area's items: how many, what was looked for, and the way back. */
+  function showArea(): void {
+    areaBlock.hidden = area === null;
+    if (!area) return;
+    areaCount.textContent = areaCountWords(area.rows.length);
+    areaWords.textContent = areaSearchedWords(area);
+  }
+  bus.on("news:area", (next) => {
+    area = next;
+    areaWhy = new Map((next?.rows ?? []).map((one) => [one.row.id, areaWhyWords(one.why, one.inView)]));
+    areaSpot = new Map((next?.pins ?? []).map((pin) => [pin[0], [pin[1], pin[2]] as [number, number]]));
+    byId("newspanel-title").textContent = next ? "News for this area" : "What affects cargo";
+    list.setAttribute("aria-label", next ? "News for this area, newest first" : "News, newest first");
+    showArea();
+    showList();
+    list.scrollTop = 0;
+  });
+  areaBack.addEventListener("click", () => {
+    bus.emit("news:area", null);
+    // The button has gone from under the keyboard: to the list's first row, else the topics button.
+    (list.querySelector<HTMLElement>("[data-news], [data-top]") ?? topicsOpen).focus({ preventScroll: true });
+  });
   ship.addEventListener("click", () => {
     if (!shipOf || ship.disabled) return;
     bus.emit("search:go", { id: shipOf.id, kind: 0, lat: shipOf.lat, lon: shipOf.lon });

@@ -240,7 +240,10 @@ export interface NewsSourceRow {
   id: string; name: string;
   /** On: not in `news_off`; for an opt-in source, also in `news_on`. */
   on: boolean;
-  /** Starts off (its terms allow personal use only): its switch saves `news_on`. */
+  /**
+   * Starts off (its terms allow personal use only, give none, or its host refuses
+   * the app): its switch saves `news_on`.
+   */
   optIn: boolean;
   state: SourceStatus["state"];
   age: number | null;
@@ -256,8 +259,16 @@ const GROUP_HEADINGS: Record<NewsGroupId, string> = {
 const GROUP_NOTES: Partial<Record<NewsGroupId, string>> = {
   press: "Planeteer - MAATS shows only the headline and a link to the article. JOC, MarineLink, Seatrade, "
     + "STAT Times, OilPrice.com and the Panama Canal Authority allow personal use only. "
-    + "The Panama Canal Authority starts off: switching it on is your choice.",
+    + "The Panama Canal Authority starts off: switching it on is your choice. "
+    + "Seven feeds whose terms say the same start off too: Railway Gazette International, RailFreight.com, "
+    + "RailwayPRO, Transport Topics, Logistics Manager, The Waterways Journal and Offshore Engineer. "
+    + "Six feeds whose terms could not be found start off as well: Baird Maritime, Global Trade Magazine, "
+    + "DC Velocity, Land Line, CargoForwarder Global and Payload Asia.",
 };
+/** Feeds added on 7 December 2026: personal use only by their terms, or no terms to be found. */
+const PERSONAL_USE = "Off at first: its terms allow personal use only.";
+const NO_TERMS = "Off at first: its terms could not be found. Its robots file lets programs read its feed; "
+  + "switching it on is your choice.";
 
 /** The official services, in the panel's order, with their plain names. */
 const OFFICIAL: readonly (readonly [string, string])[] = [
@@ -279,6 +290,11 @@ const NOTES: Record<string, string> = {
   easa: "The EU air safety agency's advice to airlines on war-zone airspace. Bulletins that name only a "
     + "country are in the list without a place on the map.",
   "press-pancanal": "Off at first: its terms allow personal use only. Asked at most once an hour.",
+  "press-railway-gazette": PERSONAL_USE, "press-railfreight": PERSONAL_USE, "press-railwaypro": PERSONAL_USE,
+  "press-transport-topics": PERSONAL_USE, "press-logistics-manager": PERSONAL_USE,
+  "press-waterways-journal": PERSONAL_USE, "press-offshore-engineer": PERSONAL_USE,
+  "press-baird": NO_TERMS, "press-global-trade": NO_TERMS, "press-dc-velocity": NO_TERMS, "press-land-line": NO_TERMS,
+  "press-cargoforwarder": NO_TERMS, "press-payload-asia": NO_TERMS,
   oil: "The Markets ribbon has its own Brent figure and keeps it; to hide the ribbon, switch Markets off.",
 };
 

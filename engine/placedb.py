@@ -358,6 +358,16 @@ class PlaceDB:
             "SELECT cc, lat, lon FROM place WHERE kind = 'town' AND id >= 'g:' AND id < 'g;' "
             "AND cc IS NOT NULL AND lat IS NOT NULL AND lon IS NOT NULL").fetchall())
 
+    def area_facts(self, bbox, city_people: int, cities: int, ports: int) -> dict:
+        """What the lists hold inside a box (west, south, east, north; west
+        greater than east spans the 180 degree line), for the news of an area
+        (docs/ARCHITECTURE.md, "News for an area"): its GeoNames towns grouped
+        by country and region (count, people, and the biggest town's point),
+        the biggest towns of `city_people` or more, the ports, every sea, the
+        country boxes and the regions' names. Read apart (it runs in a thread)."""
+        return self._apart(lambda connection: _area_facts(connection, bbox, city_people, cities, ports,
+                                                          self.has_boxes))
+
     def _apart(self, read):
         """`read(connection)` with a connection of its own to this file, so that
         it can run in a thread while the engine's connection is in use. The
@@ -369,6 +379,65 @@ class PlaceDB:
             return read(connection)
         finally:
             connection.close()
+
+
+def lon_ranges(west: float, east: float) -> list[tuple[float, float]]:
+    """A box's longitudes as one or two plain ranges (two across the 180 degree line)."""
+    if east - west >= 360.0:
+        return [(-180.0, 180.0)]
+    if west <= east:
+        return [(west, east)]
+    return [(west, 180.0), (-180.0, east)]
+
+
+_TOWN_IN_BOX = ("kind = 'town' AND id >= 'g:' AND id < 'g;' AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?")
+
+
+def _area_facts(connection: sqlite3.Connection, bbox, city_people: int, cities: int, ports: int,
+                has_boxes: bool) -> dict:
+    west, south, east, north = bbox
+    groups: dict[tuple[str | None, str | None], list] = {}
+    biggest: list[tuple] = []
+    found_ports: list[tuple] = []
+    for low, high in lon_ranges(west, east):
+        box = (south, north, low, high)
+        # (SQLite gives the other columns of the row that holds the MAX: the biggest town's point.)
+        for cc, region, count, people, most, lat, lon in connection.execute(
+                f"SELECT cc, region, COUNT(*), SUM(COALESCE(size, 0)), MAX(COALESCE(size, 0)), lat, lon "
+                f"FROM place WHERE {_TOWN_IN_BOX} GROUP BY cc, region", box):
+            held = groups.get((cc, region))
+            if held is None:
+                groups[(cc, region)] = [count, people, most, lat, lon]
+            else:
+                held[0] += count
+                held[1] += people
+                if most > held[2]:
+                    held[2:] = [most, lat, lon]
+        biggest += connection.execute(
+            f"SELECT id, name, cc, region, lat, lon, size FROM place WHERE {_TOWN_IN_BOX} AND size >= ? "
+            "AND name IS NOT NULL ORDER BY size DESC, id LIMIT ?", (*box, city_people, cities)).fetchall()
+        found_ports += connection.execute(
+            "SELECT id, name, cc, lat, lon, size FROM place WHERE kind = 'port' AND port = 1 "
+            "AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? AND name IS NOT NULL "
+            "ORDER BY COALESCE(size, 0) DESC, id LIMIT ?", (*box, ports)).fetchall()
+    biggest.sort(key=lambda row: (-row[6], row[0]))
+    found_ports.sort(key=lambda row: (-(row[5] or 0), row[0]))
+    codes = sorted({region for _cc, region in groups if region})
+    names: dict[str, str] = {}
+    for start in range(0, len(codes), 500):
+        chunk = codes[start:start + 500]
+        marks = ", ".join("?" * len(chunk))
+        names.update(connection.execute(f"SELECT code, name FROM region WHERE code IN ({marks}) "
+                                        "AND name IS NOT NULL", chunk).fetchall())
+    box_join = "LEFT JOIN place_box b ON b.place_id = p.id" if has_boxes else ""
+    box_columns = "b.west, b.south, b.east, b.north" if has_boxes else "NULL, NULL, NULL, NULL"
+    seas = connection.execute(f"SELECT p.id, p.name, p.lat, p.lon, {box_columns} FROM place p {box_join} "
+                              "WHERE p.kind = 'sea' AND p.name IS NOT NULL").fetchall()
+    countries = {row[0]: tuple(row[1:]) for row in connection.execute(
+        "SELECT cc, west, south, east, north FROM country WHERE west IS NOT NULL AND south IS NOT NULL "
+        "AND east IS NOT NULL AND north IS NOT NULL")}
+    return {"groups": groups, "cities": biggest[:cities], "ports": found_ports[:ports], "seas": seas,
+            "countries": countries, "regions": names}
 
 
 # ------------------------------------------------------------- the files
@@ -451,10 +520,14 @@ def open_fake() -> PlaceDB:
             # Only a country's box ("Place search"): it is no place of the place table.
             boxes[row["cc"]] = tuple(row["box"])
             continue
+        if row["kind"] == "region":
+            # Only a region's name, by its code ("News for an area"): no place of the place table either.
+            connection.execute("INSERT INTO region VALUES (?, ?, ?)", (row["code"], row["cc"], row["name"]))
+            continue
         port = bool(row.get("port"))
-        connection.execute("INSERT INTO place VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, 'fake')",
-                           (row["id"], row["kind"], row["name"], row.get("cc"), row["lat"], row["lon"],
-                            int(port), row.get("size")))
+        connection.execute("INSERT INTO place VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'fake')",
+                           (row["id"], row["kind"], row["name"], row.get("cc"), row.get("region"), row["lat"],
+                            row["lon"], int(port), row.get("size")))
         connection.executemany("INSERT INTO name VALUES (?, ?)",
                                [(key, row["id"]) for key in name_keys(row["name"], port)])
         if row.get("code"):

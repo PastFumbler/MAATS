@@ -245,7 +245,7 @@ async def test_made_up_items_arrive_and_alert(start, monkeypatch):
                    "n:fake-press:00000000e004", "n:fake-press:00000000e005"]
     assert all(re.match(r"^n:[a-z0-9-]+:[0-9a-f]{12}$", item_id) for item_id in ids)
     message = await next_message(ws, "news", timeout=8)
-    assert (message["rev"], message["total"]) == (2, 25)
+    assert (message["rev"], message["total"]) == (2, 29)
     # Newest arrival first; same moment: by id. The notice (severity 1) does not alert.
     assert sorted(alert[0] for alert in message["alerts"]) == sorted(ids[1:])
     alerts = {alert[0]: alert for alert in message["alerts"]}

@@ -47,6 +47,7 @@ from .markets import RANGES as MARKET_RANGES, make_markets
 from .markets.base import BY_ID as MARKET_FIGURES
 from .markets.fake import TEST_MODES as MARKET_TEST_MODES
 from .news import make_news
+from .news.area import area_keywords, bbox_problem
 from .news.fake import CROWD_MOST as NEWS_CROWD_MOST, TEST_KINDS as NEWS_TEST_KINDS
 from .news.model import ID_PATTERN as NEWS_ID, TAG_IDS as NEWS_TAGS
 from .news.readmarks import ReadMarks
@@ -365,6 +366,7 @@ class Engine:
             web.get("/api/news", self._get_news),
             web.get("/api/news/{id}", self._get_news_item),
             web.post("/api/news/read", self._post_news_read),
+            web.post("/api/news/area", self._post_news_area),
             web.get("/api/markets", self._get_markets),
             web.get("/api/markets/history/{id}", self._get_market_history),
             web.get("/api/races", self._get_races),
@@ -1802,6 +1804,28 @@ class Engine:
                 or len(set(ids)) != len(ids)):
             return self._reply({"error": f'wanted: {{"ids": [1 to {NEWS_READ_MOST} different news ids]}}'}, 400)
         return self._reply({"read": self.news.mark_read(ids)})
+
+    async def _post_news_area(self, request: web.Request) -> web.Response:
+        """The "Look for news in this area" button (docs/ARCHITECTURE.md, "News
+        for an area"): the names of what lies in the box, from the place lists
+        on this PC (made in a thread), matched against the news held. Nobody
+        is asked: 409 while the News layer is off."""
+        body = await self._json_object(request)
+        bbox = body.get("bbox")
+        problem = "wanted: {\"bbox\": [west, south, east, north]}" if set(body) != {"bbox"} else bbox_problem(bbox)
+        if problem is not None:
+            return web.json_response({"error": problem}, status=400)
+        if not self.layers["news"]:
+            return web.json_response({"error": "the News layer is off"}, status=409)
+        bbox = [float(value) for value in bbox]
+        try:
+            keywords = await asyncio.to_thread(area_keywords, bbox, self.places)
+            lists = "none" if self.places is None else self.places.lists
+        except sqlite3.Error as error:
+            log.warning("news for an area: the place lists could not be read (%s); built-in list only", error)
+            keywords = await asyncio.to_thread(area_keywords, bbox, None)
+            lists = "none"
+        return self._reply(self.news.area(bbox, keywords, lists))
 
     async def _post_test_news(self, request: web.Request) -> web.Response:
         """--source fake only: made-up items that arrive now ("Alerts"), or a

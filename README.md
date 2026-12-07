@@ -418,9 +418,10 @@ lists** or a map's **Download**. It has eight tabs:
 - **News**: the alerts switch (the same as the bell in the News panel), the
   topics shown in the list and on the map (the same tick boxes as the News
   panel's), and one switch per news source, in four groups: trade press, official
-  alerts, chokepoints and the oil price. GDACS, the EIA articles and the
-  Panama Canal Authority's feed start off (see "News"); you can switch them
-  on here.
+  alerts, chokepoints and the oil price. GDACS, the EIA articles, the
+  Panama Canal Authority's feed and thirteen feeds of 7 December 2026
+  (seven whose terms allow personal use only, six whose terms could not be
+  found) start off (see "News"); you can switch them on here.
 - **Hazards**: what flashes as an alert, and one switch per hazard source
   (USGS, NASA EONET, the US Weather Service).
 - **Cameras**: one switch per camera source, with its licence.
@@ -500,7 +501,7 @@ full path holds your Windows user name.
 | Weather | [Open-Meteo](https://open-meteo.com/) | The area in view |
 | Weather maps | [NOAA GFS](https://registry.opendata.aws/noaa-gfs-bdp-pds/) on AWS Open Data | Temperature, rain and wind forecasts of the whole world, now to 48 hours ahead |
 | Rain radar | [RainViewer](https://www.rainviewer.com/) ("Weather data by RainViewer") | Rain and snow seen by weather radars in the last minutes, where there are radars |
-| News | 12 trade publishers' feeds (and the Panama Canal Authority's, off until you switch it on), GDACS, USGS, NOAA, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
+| News | 18 trade and official feeds (among them the UK's three accident investigation branches and the European Maritime Safety Agency; 14 more, the Panama Canal Authority's, seven rail, road, logistics, waterways and offshore publishers' and six whose terms could not be found, off until you switch them on), GDACS, USGS, NOAA, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
 | Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
 | Hazards | [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), [NASA EONET](https://eonet.gsfc.nasa.gov/) (wildfires, storms, volcanoes, floods, ice) and the [US National Weather Service](https://www.weather.gov/documentation/services-web-api) (tornado and flood warnings) | Earthquakes of magnitude 2.5 and up and natural events world-wide; warnings in the United States |
 | Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes, ports, airports, seas and country outlines, for reading ships' destinations and for the place search; nothing is asked online while the app runs |
@@ -993,6 +994,18 @@ There are three kinds of item, and the difference matters:
   items a month and asks programs to wait between visits). The Journal of
   Commerce, MarineLink, Seatrade, STAT Times and OilPrice.com also say
   "personal use" in their terms; they stay on, as before.
+  **More feeds (7 December 2026)**, to fill the thinner topics: the UK's
+  Marine, Air and Rail Accident Investigation Branches (GOV.UK, Open
+  Government Licence), the European Maritime Safety Agency, Ports Europe
+  and LNG Prime, on from the start; Railway Gazette International,
+  RailFreight.com, RailwayPRO, Transport Topics, Logistics Manager, The
+  Waterways Journal and Offshore Engineer, **off until you switch them
+  on**: their terms allow personal use only; and Baird Maritime, Global
+  Trade Magazine, DC Velocity, Land Line, CargoForwarder Global and Payload
+  Asia, **off until you switch them on** too: no terms page granting or
+  refusing use could be found. Each was
+  checked by hand, one by one, before it was added (the details are in
+  `docs/ARCHITECTURE.md`, "More news sources (7 December 2026)").
 - **Official alerts**, which may be shown in full and carry their own
   position: disaster alerts from GDACS (orange and red, still running; off until you
   switch it on, see below),
@@ -1182,6 +1195,16 @@ The honest limits:
   the Atlantic and the eastern Pacific (elsewhere they come through GDACS).
   Strikes, attacks and closures anywhere else reach Planeteer - MAATS only as press
   headlines: no public feed of strikes or port closures exists.
+- **Look for news in this area.** Zoomed in (zoom 4 or more, about a few
+  countries across), a button **Look for news in this area** shows at the
+  top of the map. Press it and the News tab lists the news Planeteer - MAATS
+  already holds that names a country, region, larger town, port or sea in
+  view (taken from the place lists on your PC), or that stands in view on
+  the map, each with the names it holds; the map shows just those circles.
+  **Back to all news** (or closing the news) returns to the usual list. It
+  works on the flat map, on the globe and across the 180 degree line. It
+  does not search the publishers' websites: none of them clearly allows a
+  program to, so only what the feeds already brought in is searched.
 - **Nothing is kept.** The news lives in memory only, at most 300 items and a
   week of press. Close Planeteer - MAATS and it is gone; the next start fills it again
   in about a minute.
@@ -1580,7 +1603,30 @@ each user's own key and come under Windy's terms.
   Insight](https://www.marineinsight.com/), [Air Cargo
   News](https://www.aircargonews.net/), [STAT
   Times](https://www.stattimes.com/), [OilPrice.com](https://oilprice.com/)
-  and [The Loadstar](https://theloadstar.com/). The headlines and articles
+  and [The Loadstar](https://theloadstar.com/); since 7 December 2026 also
+  the [Marine Accident Investigation
+  Branch](https://www.gov.uk/government/organisations/marine-accident-investigation-branch),
+  the [Air Accidents Investigation
+  Branch](https://www.gov.uk/government/organisations/air-accidents-investigation-branch)
+  and the [Rail Accident Investigation
+  Branch](https://www.gov.uk/government/organisations/rail-accident-investigation-branch)
+  (GOV.UK; contains public sector information licensed under the Open
+  Government Licence v3.0), the [European Maritime Safety
+  Agency](https://www.emsa.europa.eu/), [Baird
+  Maritime](https://www.bairdmaritime.com/), [Ports
+  Europe](https://www.portseurope.com/), [LNG Prime](https://lngprime.com/),
+  [Global Trade Magazine](https://www.globaltrademag.com/), [DC
+  Velocity](https://www.dcvelocity.com/), [Land
+  Line](https://landline.media/), [CargoForwarder
+  Global](https://cargoforwarder.eu/), [Payload
+  Asia](https://payloadasia.com/), [Railway Gazette
+  International](https://www.railwaygazette.com/),
+  [RailFreight.com](https://www.railfreight.com/),
+  [RailwayPRO](https://www.railwaypro.com/), [Transport
+  Topics](https://www.ttnews.com/), [Logistics
+  Manager](https://www.logisticsmanager.com/), [The Waterways
+  Journal](https://www.waterwaysjournal.net/) and [Offshore
+  Engineer](https://www.oedigital.com/). The headlines and articles
   are theirs; Planeteer - MAATS shows the headline and sends you to them.
 - Chokepoint counts: Source: International Monetary Fund,
   [PortWatch](https://portwatch.imf.org/). The averages and the comparison

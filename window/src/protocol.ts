@@ -506,6 +506,18 @@ export type NewsPin = [id: string, lat: number, lon: number, severity: 1 | 2 | 3
 /** The daily Brent price. `link` may be null only for the engine's made-up price. */
 export interface Oil { brent: number; previous: number | null; date: string; credit: string; link: string | null; }
 
+/**
+ * Answer of POST /api/news/area ("News for an area"): the items held that name
+ * a place of the box, or lie in it, each row with `area`; and one circle per
+ * item. Checked by cleanArea before use. `online` is always false: nothing is
+ * searched for on the internet.
+ */
+export interface NewsAreaAnswer {
+  on: boolean; bbox: [number, number, number, number]; keywords: { name: string; kind: string }[];
+  lists: "full" | "fake" | "none"; online: false; total: number;
+  items: (NewsRow & { area: { why: string[]; in_view: boolean; at: string } })[]; pins: NewsPin[];
+}
+
 /** Answer of GET /api/news. */
 export interface NewsList {
   on: boolean; rev: number; total: number; items: NewsRow[];

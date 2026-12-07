@@ -2,7 +2,8 @@
 // GIVEN file: both the map side and the interface side use these; keep the signatures.
 
 import type {
-  CameraDetail, CameraList, HazardsList, KeyName, Layers, LinkId, MarketHistory, MarketsList, NewsItem, NewsList, ObjectDetail, Photo,
+  CameraDetail, CameraList, HazardsList, KeyName, Layers, LinkId, MarketHistory, MarketsList, NewsAreaAnswer, NewsItem, NewsList,
+  ObjectDetail, Photo,
   RacesList, Settings, State, Weather,
 } from "./protocol";
 
@@ -72,6 +73,11 @@ export const api = {
   openNews: (id: string) => call<void>("POST", "/api/open", { news: id }),
   /** Tells the engine these items were read (their view was opened and closed). Answers the ids it marked. */
   markNewsRead: (ids: string[]) => call<{ read: string[] }>("POST", "/api/news/read", { ids }),
+  /**
+   * "Look for news in this area": the news held that names a place of the box
+   * [west, south, east, north] or lies in it. Untrusted: check with cleanArea.
+   */
+  findAreaNews: (bbox: [number, number, number, number]) => call<NewsAreaAnswer>("POST", "/api/news/area", { bbox }),
   /**
    * The market figures the engine holds. The engine sends them by itself whenever
    * they change; this is for a window that missed the message. Untrusted: check with cleanFigures.

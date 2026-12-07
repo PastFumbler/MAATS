@@ -235,6 +235,9 @@ def write_list(path: Path, *, new_tables: bool = True, extra=(), regions=()):
         if row["kind"] == "country":
             db.execute("INSERT INTO country VALUES (?, ?, ?, ?, ?)", (row["cc"], *row["box"]))
             continue
+        if row["kind"] == "region":
+            db.execute("INSERT INTO region VALUES (?, ?, ?)", (row["code"], row["cc"], row["name"]))
+            continue
         port = bool(row.get("port"))
         db.execute("INSERT INTO place VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'test')",
                    (row["id"], row["kind"], row["name"], row.get("cc"), row.get("region"), row["lat"], row["lon"],

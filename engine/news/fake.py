@@ -1,8 +1,10 @@
-"""The made-up news of --source fake: twenty fixed items, seven of them
+"""The made-up news of --source fake: twenty-four fixed items, seven of them
 circles on the map and four sinking-ship markers, and an oil price. Nobody
 is contacted. Every one of the twelve topics has at least one item (a7, b4
 and b5 were added on 4 December 2026: before them Closure, Conflict and
-security and Other always showed 0 in test mode).
+security and Other always showed 0 in test mode). a8 to ab (7 December
+2026) are found by the "Look for news in this area" button: they name
+places of the made-up place list near the 180 degree line and inland.
 
 The list is exactly the tables in docs/ARCHITECTURE.md ("News" and "Sinking
 ships", "--source fake"): complete the moment the layer is switched on, then
@@ -49,6 +51,18 @@ PRESS = (
     # A headline no topic word fits: "Other".
     ("a7", "Example Lines names a new chief executive", "Example Freight Wire",
      "freight.example.org", 3 * DAY, ("other",), 0, None, ()),
+    # For "News for an area" (7 December 2026): no position, found only by
+    # the names they hold. Two areas: one across the 180 degree line (Fiji
+    # and Tonga, with the made-up town Navutoka) and one inland (the made-up
+    # region Brodsko Uplands and its town Brodvice, in Czechia).
+    ("a8", "Navutoka port extends its hours as cyclone season nears", "Example Shipping Daily",
+     "news.example.com", 26 * HOUR, ("port",), 0, None, ()),
+    ("a9", "Ferry services between Fiji and Tonga cut back after engine failures", "Example Freight Wire",
+     "freight.example.org", 30 * HOUR, ("accident",), 1, None, ()),
+    ("aa", "Truck drivers block the ring road around Brodvice", "Example Freight Wire",
+     "freight.example.org", 36 * HOUR, ("strike",), 2, None, ()),
+    ("ab", "Rail freight through the Brodsko Uplands slowed by track works", "Example Shipping Daily",
+     "news.example.com", 40 * HOUR, ("other",), 0, None, ()),
 )
 # (id ending, title, age, tag, severity, lat, lon, place, has a page, text)
 ALERTS = (

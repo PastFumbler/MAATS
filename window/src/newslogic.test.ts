@@ -720,3 +720,91 @@ test("nothing pops while nothing changes: the same pins, zoom and view give the 
   const two = choosePins([...pins], 3.3, EUROPE).shown.map((pin) => pin[0]);
   assert.deepEqual(one, two);
 });
+
+// ---------------------------------------------------------------- news for an area
+
+import {
+  AREA_MIN_ZOOM, AREA_SPAN_LAT, AREA_SPAN_LON, andWords, areaBox, areaButtonShown, areaCountWords, areaSearchedWords,
+  areaWhyWords, cleanArea,
+} from "./newslogic";
+
+test("the area button shows only with the News layer on and from zoom 4", () => {
+  assert.equal(AREA_MIN_ZOOM, 4);
+  assert.equal(areaButtonShown(true, 4), true);
+  assert.equal(areaButtonShown(true, 9.5), true);
+  assert.equal(areaButtonShown(true, 3.99), false);
+  assert.equal(areaButtonShown(false, 8), false);
+  assert.equal(areaButtonShown(true, Number.NaN), false);
+});
+
+test("the box asked about is the view's, cut around its middle to the engine's widest", () => {
+  assert.deepEqual(areaBox([10, 40, 30, 55], [20, 47.5]), [10, 40, 30, 55]);
+  // Across the 180 degree line: west greater than east, kept so.
+  assert.deepEqual(areaBox([170, -26, -170, -10], [180, -18]), [170, -26, -170, -10]);
+  // Wider than the engine takes: cut around the middle, still across the line when the middle is near it.
+  const wide = areaBox([-180, -60, 180, 60], [175, 0])!;
+  const span = wide[2] >= wide[0] ? wide[2] - wide[0] : wide[2] + 360 - wide[0];
+  assert.ok(span < AREA_SPAN_LON && span > AREA_SPAN_LON - 0.1, String(span));
+  assert.ok(wide[0] > wide[2]);
+  assert.ok(wide[3] - wide[1] < AREA_SPAN_LAT && wide[3] - wide[1] > AREA_SPAN_LAT - 0.1);
+  // Near a pole the cut box stays in the world.
+  const north = areaBox([-20, 0, 20, 90], [0, 85])!;
+  assert.ok(north[3] <= 90 && north[1] >= -90 && north[3] - north[1] < AREA_SPAN_LAT);
+  assert.equal(areaBox([1, 2, 3], [0, 0]), null);
+  assert.equal(areaBox([1, 2, 3, Number.NaN], [0, 0]), null);
+});
+
+const AREA_ROW = {
+  id: "n:fake-press:0000000000a9", kind: "press", title: "Ferry services between Testland and Exampleland cut back",
+  source: "Example Freight Wire", source_id: "fake-press", also: [], published: 1000, data_date: null,
+  tags: ["accident"], severity: 1, lat: null, lon: null, place: null, located: null, ping: false,
+  link_site: "freight.example.org", sinking: false, placement: null, ship_id: null, ship_name: null, ship_ts: null,
+  read: false, symbol: "collision", storm_name: null,
+};
+
+test("an area's answer is checked: rows with why, circles only for its own items, never an address", () => {
+  const area = cleanArea({
+    on: true, bbox: [170, -26, -170, -10], lists: "fake", online: false, total: 3,
+    keywords: [{ name: "Testland", kind: "country" }, { name: "Bad", kind: "planet" }, { name: "", kind: "city" },
+      { name: "Port of Testhaven", kind: "port" }],
+    items: [
+      { ...AREA_ROW, area: { why: ["Testland", "Exampleland", "Thirdland", "Fourthland"], in_view: false, at: "Testland" },
+        link: "https://freight.example.org/secret" },
+      { ...AREA_ROW, id: "n:fake-alerts:0000000000b1", kind: "alert", lat: -19, lon: -178.5, located: "source",
+        area: { why: [], in_view: true, at: "own" } },
+      { ...AREA_ROW, id: "not an id" },
+    ],
+    pins: [
+      ["n:fake-press:0000000000a9", -17.8, 177.4, 1, "press", "Ferry services", ["accident"], false, "collision", null],
+      ["n:fake-press:000000000999", -17.8, 177.4, 1, "press", "Not one of the items", ["accident"], false, "collision", null],
+      ["n:fake-alerts:0000000000b1", -19, -178.5, 0, "alert", "Warning", ["sinking"], false, "sinking", null],
+    ],
+  })!;
+  assert.deepEqual(area.bbox, [170, -26, -170, -10]);
+  assert.deepEqual(area.keywords.map((one) => one.name), ["Testland", "Port of Testhaven"]);
+  assert.equal(area.lists, "fake");
+  assert.deepEqual(area.rows.map((one) => one.row.id), ["n:fake-press:0000000000a9", "n:fake-alerts:0000000000b1"]);
+  assert.deepEqual(area.rows[0]!.why, ["Testland", "Exampleland", "Thirdland"]);
+  assert.equal(area.rows[1]!.inView, true);
+  // Its circle makes the row "on the map"; a sinking item keeps its own marker (no circle here).
+  assert.equal(area.rows[0]!.row.ping, true);
+  assert.deepEqual(area.pins.map((pin) => pin[0]), ["n:fake-press:0000000000a9"]);
+  assert.ok(!JSON.stringify(area).includes("secret"));
+  assert.equal(cleanArea({ on: false, bbox: [0, 0, 1, 1], items: [], pins: [] }), null);
+  assert.equal(cleanArea({ on: true, bbox: [0, 0, 1], items: [], pins: [] }), null);
+  assert.equal(cleanArea("nothing"), null);
+});
+
+test("the words of an area's answer", () => {
+  assert.equal(andWords([]), "");
+  assert.equal(andWords(["Fiji"]), "Fiji");
+  assert.equal(andWords(["Fiji", "Tonga", "Samoa"]), "Fiji, Tonga and Samoa");
+  assert.equal(areaWhyWords(["Fiji", "Tonga"], false), "Names Fiji and Tonga");
+  assert.equal(areaWhyWords([], true), "On the map in this area");
+  assert.equal(areaCountWords(0), "No news held names this area");
+  assert.equal(areaCountWords(1), "1 item for this area");
+  assert.equal(areaCountWords(12), "12 items for this area");
+  assert.equal(areaSearchedWords({ keywords: [{ name: "Fiji", kind: "country" }, { name: "Suva", kind: "city" }], lists: "full" }),
+    "Looked for: Fiji, Suva");
+  assert.match(areaSearchedWords({ keywords: [], lists: "none" }), /built-in list/);
+});

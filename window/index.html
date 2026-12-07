@@ -405,6 +405,14 @@
     <kbd>T</kbd>
   </button>
 
+  <!-- At the top middle of the map while the News layer is on and the map is zoomed in (zoom 4 or more): lists the
+       news held that names a place of the view, and shows it on the map (ui/areanews.ts; docs/ARCHITECTURE.md,
+       "News for an area"). -->
+  <button type="button" id="area-news" hidden>
+    <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+    <span id="area-news-words" aria-live="polite">Look for news in this area</span>
+  </button>
+
   <aside id="details" aria-label="Details of what you are tracking, and the news" data-form="object"
          data-tab="details" data-has="false" hidden>
     <!-- Only while the News layer is on: with it off the panel is as it always was. -->
@@ -579,6 +587,16 @@
           </button>
           <div id="newspanel-filters" role="group" aria-label="Topics shown in the list and on the map" hidden></div>
           <div id="newspanel-symbols" role="group" aria-label="What the symbols on the map mean" hidden></div>
+        </div>
+        <!-- Only after "Look for news in this area" (ui/areanews.ts): the list then holds that area's news,
+             and this says what was looked for and leads back to all of it. -->
+        <div id="newspanel-area" hidden>
+          <p id="newspanel-area-count" role="status"></p>
+          <p id="newspanel-area-words"></p>
+          <button type="button" id="newspanel-area-back">
+            <svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>
+            <span>Back to all news</span>
+          </button>
         </div>
         <p id="newspanel-empty" role="status">Fetching the news</p>
         <ul id="newspanel-list" aria-label="News, newest first"></ul>

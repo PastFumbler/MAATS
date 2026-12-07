@@ -1,5 +1,6 @@
 """The sources added on 4 December 2026 (UKMTO, EASA, the Panama Canal
-Authority's feed), against stand-ins on this PC.
+Authority's feed) and the nineteen press feeds added on 7 December 2026,
+against stand-ins on this PC.
 
 No network: every service is played by a small server on 127.0.0.1 that
 answers in the shape of the real one. Every incident, place, ship, bulletin
@@ -382,7 +383,7 @@ def test_the_panama_canal_feed_is_an_opt_in_press_feed_asked_hourly():
     row = next(feed for feed in FEEDS if feed[0] == "press-pancanal")
     assert row == ("press-pancanal", "Panama Canal Authority", "https://pancanal.com/en/feed/",
                    ("pancanal.com",), ("pancanal.com", "www.pancanal.com"), "https://pancanal.com/")
-    assert "press-pancanal" in LIVE_IDS and OPT_IN_IDS == ("ukmto", "press-pancanal")
+    assert "press-pancanal" in LIVE_IDS and OPT_IN_IDS[:2] == ("ukmto", "press-pancanal")
     assert PERIODS == {"press-pancanal": 3600.0}
     feed = next(source for source in live_sources() if source.id == "press-pancanal")
     assert (feed.period, feed.opt_in, feed.kind, feed.keeps) == (3600.0, True, "press", "add")
@@ -446,3 +447,91 @@ async def test_the_panama_feed_is_asked_once_an_hour_by_the_store(service, fetch
 async def _pause():
     import asyncio
     await asyncio.sleep(0.02)
+
+
+# ------------------------------------------------ the feeds of 7 December 2026
+
+NEW_FEEDS = ("press-maib", "press-aaib", "press-raib", "press-emsa", "press-baird", "press-ports-europe",
+             "press-lng-prime", "press-global-trade", "press-dc-velocity", "press-land-line", "press-cargoforwarder",
+             "press-payload-asia", "press-railway-gazette", "press-railfreight", "press-railwaypro",
+             "press-transport-topics", "press-logistics-manager", "press-waterways-journal",
+             "press-offshore-engineer")
+# Opt-in: their terms allow personal use only, or (the last six) no terms page was found.
+NEW_OPT_IN = ("press-railway-gazette", "press-railfreight", "press-railwaypro", "press-transport-topics",
+              "press-logistics-manager", "press-waterways-journal", "press-offshore-engineer",
+              "press-baird", "press-global-trade", "press-dc-velocity", "press-land-line", "press-cargoforwarder",
+              "press-payload-asia")
+
+
+def atom(*entries) -> bytes:
+    """GOV.UK's organisation feeds are Atom, with a summary that must not be kept."""
+    body = "".join(
+        f'<entry><id>tag:www.gov.uk,2005:/{n}</id><updated>{iso(when)}</updated>'
+        f'<link rel="alternate" type="text/html" href="{link}"/><title>{title}</title>'
+        "<summary>SUMMARY THAT MUST NOT BE KEPT</summary></entry>"
+        for n, (title, link, when) in enumerate(entries))
+    return ('<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom">'
+            f"<id>https://www.gov.uk/x</id><title>Test</title><updated>{iso(NOW)}</updated>{body}</feed>").encode()
+
+
+def test_the_new_feeds_have_their_own_ids_tight_hosts_and_the_right_switches():
+    rows = {feed[0]: feed for feed in FEEDS}
+    assert len(FEEDS) == 32 and len(LIVE_IDS) == 42 and len(set(LIVE_IDS)) == 42
+    assert set(NEW_FEEDS) <= set(rows) and set(NEW_FEEDS) <= set(LIVE_IDS)
+    assert set(OPT_IN_IDS) == {"ukmto", "press-pancanal", *NEW_OPT_IN}
+    for source_id in NEW_FEEDS:
+        _id, name, url, hosts, link_hosts, home = rows[source_id]
+        host = url.split("/")[2]
+        assert url.startswith("https://") and home.startswith("https://") and name
+        assert hosts == (host,), source_id                      # only the feed's own host is asked
+        assert link_hosts[0] == host and len(link_hosts) <= 2  # its articles: its own site only
+        assert all(not other.startswith("*") and "." in other for other in link_hosts)
+    sources = {source.id: source for source in press_feeds()}
+    for source_id in NEW_FEEDS:
+        source = sources[source_id]
+        assert (source.kind, source.period, source.opt_in) == ("press", 900, source_id in NEW_OPT_IN)
+    assert {source_id for source_id in NEW_FEEDS if sources[source_id].air} == {
+        "press-aaib", "press-cargoforwarder", "press-payload-asia"}
+
+
+def test_a_gov_uk_atom_feed_keeps_headline_and_link_only():
+    feed = next(source for source in press_feeds() if source.id == "press-maib")
+    items = feed.read(atom(
+        ("Collision between a test tanker and a test barge in the Testland Strait",
+         "https://www.gov.uk/maib-reports/collision-test", NOW - HOUR),
+        ("A made-up page elsewhere", "https://www.gov.uk.evil.example/x", NOW - HOUR),
+        ("Plain http is not kept", "http://www.gov.uk/maib-reports/plain", NOW - HOUR)), NOW)
+    (item,) = items
+    assert item.title.startswith("Collision between") and "accident" in item.tags
+    assert item.link == "https://www.gov.uk/maib-reports/collision-test" and item.link_site == "www.gov.uk"
+    assert item.text is None and "MUST NOT" not in json.dumps(item.full())
+    assert item.source == "Marine Accident Investigation Branch (GOV.UK)"
+    # The Open Government Licence's attribution goes with its credit.
+    assert feed.credit_detail.endswith("Contains public sector information licensed under the Open Government "
+                                       "Licence v3.0.")
+
+
+@pytest.mark.parametrize("source_id, home", [
+    ("press-emsa", "https://www.emsa.europa.eu/newsroom/latest-news/item/1-test.html"),
+    ("press-railway-gazette", "https://www.railwaygazette.com/freight/test-story/1.article"),
+    ("press-waterways-journal", "https://www.waterwaysjournal.net/2026/12/07/test-story/"),
+    ("press-offshore-engineer", "https://www.oedigital.com/news/1-test-story"),
+    ("press-cargoforwarder", "https://cargoforwarder.eu/2026/12/07/test-story/"),
+])
+def test_a_new_rss_feed_keeps_only_links_on_its_own_site(source_id, home):
+    feed = next(source for source in press_feeds() if source.id == source_id)
+    items = feed.read(rss(("Made-up headline about test cargo", home, NOW - HOUR),
+                          ("A link off its site", "https://evil.example.net/x", NOW - HOUR),
+                          ("A broken link", "https://" + home.split("/")[2] + "https%3A//x", NOW - HOUR)), NOW)
+    assert [one.title for one in items] == ["Made-up headline about test cargo"]
+    assert items[0].text is None and "MUST NOT" not in json.dumps(items[0].full())
+
+
+def test_an_air_cargo_feed_does_not_put_its_headline_at_a_seaport():
+    story = ("Freighter capacity grows at the Port of Rotterdam", "/2026/12/07/rotterdam/", NOW - HOUR)
+    sea = next(source for source in press_feeds() if source.id == "press-ports-europe")
+    air = next(source for source in press_feeds() if source.id == "press-cargoforwarder")
+    (at_sea,) = sea.read(rss((story[0], "https://www.portseurope.com" + story[1], story[2])), NOW)
+    (in_air,) = air.read(rss((story[0], "https://cargoforwarder.eu" + story[1], story[2])), NOW)
+    assert at_sea.place == "Port of Rotterdam" and at_sea.lat is not None
+    assert in_air.place is None and in_air.lat is None

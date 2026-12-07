@@ -160,11 +160,14 @@ def test_the_fake_source_never_opens_the_real_file(home):
         assert db.by_code("FIQLB") == []                       # the real file's code is not there
         assert {p.name for p in db.by_code("NLQTH")} == {"Port of Testhaven", "Testhaven"}
         rows = db._db.execute("SELECT COUNT(*) FROM place").fetchone()[0]
-        assert rows == 31          # 26, and the place search's 3 airports and 2 seas (its countries are boxes only)
-        assert db.has_boxes and db.has_airport_codes and set(db.country_boxes()) == {"FI", "NL", "GR"}
+        # 26, the place search's 3 airports and 2 seas (its countries are boxes only), and the 6 places of
+        # "News for an area" (7 December 2026: 4 towns, a port and a sea near the 180 degree line and inland).
+        assert rows == 37
+        assert db.has_boxes and db.has_airport_codes and set(db.country_boxes()) == {"FI", "NL", "GR", "FJ", "TO", "CZ"}
         assert {p.cc for p in db.by_name("BRINDLEMOUTH")} == {"GB", "US"}
         assert {p.id for p in db.by_name("HARJUVIK")} == {"g:9000002", "q:9000103"}   # "Harbour" off
-        assert db._db.execute("SELECT COUNT(*) FROM region").fetchone()[0] == 0
+        # One made-up region, for "News for an area": its name is a keyword of the view.
+        assert db._db.execute("SELECT code, cc, name FROM region").fetchall() == [("CZ.88", "CZ", "Brodsko Uplands")]
     finally:
         db.close()
 

@@ -62,7 +62,10 @@ const SINKING_ON_MAP = [D(1), D(5), D(2), D(3)];
 /** Every row "on the map". */
 const ON_MAP_ROWS = [...ON_MAP, ...SINKING_ON_MAP];
 /** Newest first, ties by id: the order of the list. */
-const ORDER = [P(1), A(1), D(1), P(2), D(5), A(2), P(3), P(4), D(2), A(3), P(5), P(6), D(3), D(4), C(1), C(2), C(3),
+const ORDER = [P(1), A(1), D(1), P(2), D(5), A(2), P(3), P(4), D(2), A(3), P(5), P(6), D(3), D(4),
+  // 7 December 2026: the made-up news of two areas, found by "Look for news in this area" (in the list only).
+  P(8), P(9), P("a"), P("b"),
+  C(1), C(2), C(3),
   // 4 December 2026: one item each for Other, Conflict and security, and Closure (the oldest, in the list only).
   P(7), A(4), A(5)];
 const TOTAL = String(ORDER.length);
@@ -136,6 +139,15 @@ function fakeItems(start) {
       { ...sinking, placement: "source" }),
     // 4 December 2026: every topic has an item (these three have no position).
     press(P(7), "Example Lines names a new chief executive", "Example Freight Wire", 3 * DAY, ["other"], "freight.example.org"),
+    // 7 December 2026: found by the names they hold ("News for an area"); no position.
+    press(P(8), "Navutoka port extends its hours as cyclone season nears", "Example Shipping Daily", 26 * HOUR, ["port"],
+      "news.example.com", { symbol: "port" }),
+    press(P(9), "Ferry services between Fiji and Tonga cut back after engine failures", "Example Freight Wire", 30 * HOUR,
+      ["accident"], "freight.example.org", { severity: 1, symbol: "collision" }),
+    press(P("a"), "Truck drivers block the ring road around Brodvice", "Example Freight Wire", 36 * HOUR, ["strike"],
+      "freight.example.org", { severity: 2, symbol: "strike" }),
+    press(P("b"), "Rail freight through the Brodsko Uplands slowed by track works", "Example Shipping Daily", 40 * HOUR,
+      ["other"], "news.example.com", { symbol: "other" }),
     alert(A(4), "Security report: suspicious approach to a cargo ship in the Gulf of Testland", 4 * DAY, ["security"], 1,
       null, null, null, null, "This is made-up test data: a small boat approached a cargo ship.",
       { located: null, ping: false, symbol: "piracy" }),
@@ -544,7 +556,7 @@ test("c: a press story is its headline, its publisher and its age; signs in a he
     tags: [...row.querySelectorAll(".news-tag")].map((tag) => tag.textContent),
     all: row.textContent,
   })));
-  assert.equal(press.length, 11);
+  assert.equal(press.length, 15);
   const expected = Object.fromEntries(fakeItems(0).filter((item) => item.kind === "press").map((item) => [item.id, item]));
   for (const row of press) {
     const item = expected[row.id];
@@ -583,7 +595,7 @@ test("d: the list can be filtered by topics (tick boxes) and by what is on the m
   // Every topic has an item in the made-up news (4 December 2026: Closure, Conflict and security and Other
   // were 0 before, which is what the owner saw in test mode). A topic with nothing in it stays, greyed, so
   // that it can be chosen before such news comes: newslogic.test.ts checks that rule.
-  for (const [tag, words] of [["closure", "Closure 1"], ["security", "Conflict and security 1"], ["other", "Other 1"]]) {
+  for (const [tag, words] of [["closure", "Closure 1"], ["security", "Conflict and security 1"], ["other", "Other 2"]]) {
     assert.equal(await text(`#newspanel-filters label[data-tag="${tag}"]`), words);
     assert.notEqual(await attr(`#newspanel-filters label[data-tag="${tag}"]`, "data-empty"), "true", tag);
   }
@@ -593,11 +605,12 @@ test("d: the list can be filtered by topics (tick boxes) and by what is on the m
   assert.equal(await text("#newspanel-empty"), "Nothing matches these filters");
   assert.equal(await text("#newspanel-topics-words"), "Topics: none");
   await page.check('#newspanel-filters input[data-tag="strike"]');
-  await listShows([P(1)]);
+  // (Since 7 December 2026 the made-up news has a second strike, "aa", for "News for an area".)
+  await listShows([P(1), P("a")]);
   assert.equal(await text("#newspanel-topics-words"), "Topics: 1 of 12");
   await page.check('#newspanel-filters input[data-tag="chokepoint"]');
   // Any tag ticked shows the item: P(3) is tagged chokepoint and accident.
-  await listShows([P(1), P(3), C(1), C(2), C(3)]);
+  await listShows([P(1), P(3), P("a"), C(1), C(2), C(3)]);
   // The block of the most serious stands over what the topics let through.
   assert.deepEqual(await topIds(), [C(3), C(1)]);
   await save("d-filter-topic", page.locator("#details"));

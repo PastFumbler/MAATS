@@ -301,6 +301,8 @@ def test_the_made_up_news_has_the_contracts_symbols():
         "d4": ("sinking", None), "d5": ("sinking", None),
         # 4 December 2026: one item for each topic that had none.
         "a7": ("other", None), "b4": ("piracy", None), "b5": ("closure", None),
+        # 7 December 2026: the made-up news of two areas ("News for an area").
+        "a8": ("port", None), "a9": ("collision", None), "aa": ("strike", None), "ab": ("other", None),
     }
 
 

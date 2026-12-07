@@ -1113,6 +1113,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/weather` | the weather reading (shape below); every value null while unknown or the layer is off |
 | `GET /api/news` | the news list, newest first, with the optional filters `bbox`, `tag`, `map` and `limit` (see "News", "Routes"); as if there were nothing while the layer is off |
 | `GET /api/news/<id>` | one news item in full (see "News"); 404 when unknown or the layer is off |
+| `POST /api/news/area` | body `{"bbox": [west, south, east, north]}`: the news held that names a place of the box or lies in it, with the keywords looked for and one circle per item (see "News for an area"); 400 for another body, a box too wide, or one whose west and east are equal, 409 while the News layer is off |
 | `GET /api/markets` | `{"on": bool, "rev": n, "figures": [FIGURE, ...]}`: the market figures in their fixed order (see "Markets"); `{"on": false, "rev": 0, "figures": []}` while the layer is off |
 | `GET /api/markets/history/<id>?range=1m\|3m\|1y\|5y` | the past of one market figure, for its chart (see "Markets", "History and the chart"); 400 for another range, 404 for an id that is not one of the ten figures, 409 while the Markets layer is off, 502 or 503 as said there |
 | `GET /api/races` | `{"on": bool, "rev": n, "races": [RACE, ...], "next": {...} \| null}`: the motor races of the next 30 days (see "Races"); `{"on": false, "rev": 0, "races": [], "next": null}` while the layer is off |
@@ -1350,6 +1351,7 @@ be now:
 | `news` | net | `{rev, total, pins, oil}`: the body of the latest `news` message; total 0 and no pins while the news layer is off (net sends that itself the moment the layer goes off, and drops a message that arrives after it) |
 | `news:hover` | news | `{id, x, y, title, severity, kind, count} | null` (pointer over a news circle; `count` is how many items share the spot) |
 | `news:select` | news or ui | `{id, from: "map" | "list", mates?: [id, ...]} | null` (show that item in the News tab; null closes the item view; `mates` are the other items of the circle that was clicked). It never touches `fleet:select` or `camera:select` |
+| `news:area` | ui (areanews, newspanel) | `NewsArea \| null`: the answer of 'Look for news in this area', or null to end it (see "News for an area") |
 | `markets` | net | `{rev, figures}`: the body of the latest `markets` message, already checked; `rev` 0 and no figures while the markets layer is off (see "Markets", "The window") |
 | `market:select` | ui | `{id} | null`: the figure whose card is pinned open on the ribbon, or null. It touches nothing else |
 | `market:chart` | ui (ribbon, chart) | `{id} | null`: open the chart of that figure's past, or close it (see "Markets", "History and the chart"). It touches nothing else |
@@ -2570,6 +2572,7 @@ source's file and may be tuned, but the meaning of 0 to
 |---|---|
 | `GET /api/news` | `{"on": bool, "rev": n, "total": n, "items": [ROW, ...], "tags": [[id, label, count], ...], "oil": OIL or null}`. `items` newest first by `published` (ties by `id`). Optional, all combinable: `bbox=w,s,e,n` (only items with a position inside the box; west greater than east spans the 180 degree line), `tag=<id>` (only items carrying that tag), `map=1` (only items with `ping` true), `limit=n` (1 to 300, default 300). `total` is how many items are held before any filter; `tags` always lists all eleven tags in the fixed order with the count of held items carrying each, whatever the filter. While the layer is off: `{"on": false, "rev": 0, "total": 0, "items": [], "tags": [the eleven, each with 0], "oil": null}`. 400 for a malformed `bbox`, an unknown `tag`, or a `map` or `limit` that is not as described |
 | `GET /api/news/<id>` | the full item (shape above). 404 when the id is unknown or the layer is off |
+| `POST /api/news/area` | ADDED 7 December 2026: the items held that name a place of a box, or lie in it (see "News for an area") |
 | `POST /api/open` | gains a third form, `{"news": "<id>"}`. The body must hold exactly one of `camera`, `photo` and `news` (400 otherwise, with the wanted forms in the error). The ENGINE opens the page it holds for that item in the PC's default browser; 204. 404 when the id is unknown, the layer is off, or the item has no page (`link_site` null); 500 if the browser could not be started |
 | `POST /api/layers` | the body may now also hold `"news": bool`; the answer has all five keys |
 
@@ -2621,6 +2624,9 @@ show, with a plain `detail` line and when it tries again). `credit`, `link`
 and `credit_detail` carry what the service asks to be shown; for a press
 feed they are the publisher's name, its home page, and "Headlines from
 <name>. Planeteer - MAATS shows the headline and links to the article."
+(AMENDED, 7 December 2026: for `press-maib`, `press-aaib` and `press-raib`
+it goes on " Contains public sector information licensed under the Open
+Government Licence v3.0.")
 
 Source ids with `--source live` (one may be left out on what is found,
 and KNOWN-ISSUES then says so; none is added that news.md does not
@@ -2632,16 +2638,21 @@ allow): press feeds `press-gcaptain`, `press-splash247`,
 `portwatch` (chokepoints); `oil` (Brent, from the EIA's own page). All
 twenty are built and none was left out (see "What was found"). (AMENDED,
 4 December 2026: twenty-three, with `ukmto`, `easa` and the press feed
-`press-pancanal`; see "More sources (4 December 2026)".)
+`press-pancanal`; see "More sources (4 December 2026)". AMENDED again,
+7 December 2026: forty-two, with nineteen more press feeds; see "More news
+sources (7 December 2026)".)
 
 (ADDED, 4 December 2026) Every news status entry also carries `opt_in`:
 true for a source that starts off because its terms allow personal use
-only (or, since 4 December 2026, because its host refuses the app: UKMTO),
+only (or, since 4 December 2026, because its host refuses the app: UKMTO;
+or, since 7 December 2026, because no terms page was found),
 and is on only while the user has switched it on (`news_on`, below);
 false for every other source. The window reads it to know which setting a
 switch saves; it keeps no list of its own. The opt-in sources
 (`OPT_IN_IDS` in `engine/news/sources/__init__.py`) are, today, only
-`press-pancanal`. The five older press feeds whose terms also say personal
+`press-pancanal` (AMENDED, 7 December 2026: and `ukmto`, the seven
+personal-use feeds of "More news sources (7 December 2026)", and the six
+feeds of that day without a terms page). The five older press feeds whose terms also say personal
 use (JOC, MarineLink, Seatrade, STAT Times, OilPrice.com) stay on by
 default, as before: the owner chose to keep them so.
 
@@ -2957,6 +2968,88 @@ What answered on 4 December 2026 (one request each, the plain name):
 | EASA | 200, `application/json`, 2 kB compressed, `{"conflict_zones": [...]}` with 34 bulletins, 16 `Active`, 7 of the 16 with a point (a capital or a city); `ETag` and `Last-Modified` |
 | Panama Canal Authority | 200, RSS 2.0, 12 items, 16 kB compressed; `ETag` and `Last-Modified`; robots `Crawl-delay: 10`, nothing disallowed |
 
+### More news sources (7 December 2026)
+
+Asked by the owner: "doubles the number of news sources (only free sources
+that allow it, checked one by one), filling the thin categories". Nineteen
+press-style feeds were added (23 sources before, 42 now), chosen for the
+topics that had few items: accident investigations, rail, road, inland
+waterways, offshore and LNG, air cargo and warehousing. Each is one more row
+of `FEEDS` in `engine/news/sources/press.py`, read like every press feed
+(headline, link and time; never the text, never a summary), with its own
+id, status entry and switch in Settings, News, and `hosts` and `link_hosts`
+of its own site only. None needs a key or a sign-up.
+
+Each candidate was fetched ONCE with the plain name (`MAATS/0.3.3 (desktop
+tracker)`), with its robots file, and its terms page was read where it has
+one. A feed whose terms allow personal use only starts off (`opt_in`,
+`news_on` above), as the Panama Canal Authority's does; one whose terms are
+silent and whose robots file allows it starts on (KNOWN-ISSUES, "News for an
+area and more sources"); one whose terms forbid automated use, or that
+needs a key, is left out. (AMENDED, 7 December 2026, at review: one without
+a terms page starts off too, under the owner's rule "only free sources that
+allow it"; see the note under the table.)
+
+| id | Label | Feed | Terms (as read on 7 December 2026) | Decision |
+|---|---|---|---|---|
+| `press-maib` | Marine Accident Investigation Branch (GOV.UK) | `https://www.gov.uk/government/organisations/marine-accident-investigation-branch.atom` | GOV.UK: "Most content on GOV.UK is subject to Crown copyright protection and is published under the Open Government Licence (OGL)"; "We make most of the content on GOV.UK available through feeds for other websites and applications to use." Robots: only `/*/print$` and `/search/all*` disallowed | on; its `credit_detail` adds "Contains public sector information licensed under the Open Government Licence v3.0." (so do AAIB and RAIB) |
+| `press-aaib` | Air Accidents Investigation Branch (GOV.UK) | `https://www.gov.uk/government/organisations/air-accidents-investigation-branch.atom` | as MAIB (GOV.UK) | on; air (a city means its airport) |
+| `press-raib` | Rail Accident Investigation Branch (GOV.UK) | `https://www.gov.uk/government/organisations/rail-accident-investigation-branch.atom` | as MAIB (GOV.UK) | on |
+| `press-emsa` | European Maritime Safety Agency | `https://www.emsa.europa.eu/newsroom/latest-news.feed?type=rss` | "Reproduction is authorised, provided the source is acknowledged, save where otherwise stated." Robots: the feed is not disallowed | on |
+| `press-baird` | Baird Maritime | `https://www.bairdmaritime.com/stories.rss` | no terms page found; robots `Allow: /` | OFF (opt-in) |
+| `press-ports-europe` | Ports Europe | `https://www.portseurope.com/feed/` | its terms of use and disclaimer hold no limit on linking or reuse; robots: content signals `search=yes, ai-train=no` (MAATS trains nothing) | on |
+| `press-lng-prime` | LNG Prime | `https://lngprime.com/feed/` | "Requests to reproduce any material should be addressed to our newsdesk." (MAATS reproduces nothing: headline and a link); robots: nothing disallowed | on |
+| `press-global-trade` | Global Trade Magazine | `https://www.globaltrademag.com/feed/` | no terms page found; robots: nothing disallowed | OFF (opt-in) |
+| `press-dc-velocity` | DC Velocity | `https://www.dcvelocity.com/feeds/feed.rss` | no terms page found; robots: only `/core/*`, `/r/*`, `/mnt/*` disallowed | OFF (opt-in) |
+| `press-land-line` | Land Line | `https://landline.media/feed/` | no terms page found; robots: nothing disallowed | OFF (opt-in) |
+| `press-cargoforwarder` | CargoForwarder Global | `https://cargoforwarder.eu/feed/` | no terms page found; robots: nothing disallowed | OFF (opt-in); air |
+| `press-payload-asia` | Payload Asia | `https://payloadasia.com/feed/` | no terms page found; robots `Crawl-delay: 10` (asked every 15 minutes at most) | OFF (opt-in); air |
+| `press-railway-gazette` | Railway Gazette International | `https://www.railwaygazette.com/feed/` | "grants you a non-exclusive licence to access and use the Materials for your personal purposes." "You may not reproduce or distribute any part of the content for commercial purposes." | OFF (opt-in) |
+| `press-railfreight` | RailFreight.com | `https://www.railfreight.com/feed/` | the same publisher as Railway Gazette, the same terms | OFF (opt-in) |
+| `press-railwaypro` | RailwayPRO | `https://www.railwaypro.com/wp/feed/` | "Siteowner grants you a non-exclusive licence to access and use the content for your personal purposes." | OFF (opt-in) |
+| `press-transport-topics` | Transport Topics | `https://www.ttnews.com/rss.xml` | "You may access, browse, and use the Site ... for your own personal non-commercial use" | OFF (opt-in) |
+| `press-logistics-manager` | Logistics Manager | `https://www.logisticsmanager.com/feed/` | "non-exclusive licence to access and use the content of this web site for your personal purposes." | OFF (opt-in) |
+| `press-waterways-journal` | The Waterways Journal | `https://www.waterwaysjournal.net/feed/` | "permission to download one copy of the materials for personal, non-commercial transitory use."; robots `Crawl-delay: 3` | OFF (opt-in) |
+| `press-offshore-engineer` | Offshore Engineer | `https://www.oedigital.com/news/latest?format=feed` | "You agree not to use this Newsletter or its content for any commercial use, without the prior written consent" | OFF (opt-in) |
+
+(AMENDED, 7 December 2026, at review: the six feeds with no terms page,
+Baird Maritime, Global Trade Magazine, DC Velocity, Land Line,
+CargoForwarder Global and Payload Asia, were first on; they now start OFF
+(opt-in, in `OPT_IN` of `press.py`) like the personal-use ones, under the
+owner's rule "only free sources that allow it": no page granting or
+refusing use was found, so they wait for the owner to switch them on in
+Settings. gCaptain, Splash247, The Maritime Executive and Air Cargo News,
+also without a terms page, have been on since 2 December 2026. So 13 of
+the 19 start off, and 28 of the 42 sources start on.)
+
+Every one answered 200 to its one request, RSS or Atom, 3 to 30 items,
+every link https on its own site (one EMSA item whose link was broken was
+dropped by the host rule, as it should be); the sizes and validators are in
+the comment at the top of `press.py`. Every feed is asked at most every 15
+minutes, which keeps well within the crawl delays asked for.
+
+Left out (each checked once on 7 December 2026):
+
+| Candidate | Why |
+|---|---|
+| AeroTime | its terms forbid "any software or other automated means to access and gather information in the Site without express written permission" |
+| Rigzone | its terms forbid any "robot, spider, site search/retrieval application" |
+| Trucking Info | its terms: "not authorized to reproduce, distribute, ... download, store, or transmit any material" |
+| Port Strategy | its terms forbid storing "any part or extract in any public or private electronic retrieval system" |
+| Offshore Technology, Ship Technology, Railway Technology, Airport Technology | their terms forbid "any systematic or automated data collection activities, including scraping" |
+| NTSB, Motor Transport, Riviera | their feeds declare XML entities, which the safe reader refuses |
+| ATSB | the newest item of its feed is months old |
+| Rail Business Daily, Inbound Logistics | one item from 2022; an empty feed |
+| Maritime Professional | the same publisher and stories as MarineLink: a duplicate |
+| GOV.UK MCA and ORR | guidance and statistics, little news |
+| Railway Journal, Railway Age, Marine Log, Air Cargo World, Energy Voice, Trains, Trucknews, Logistics Business, TSB Canada | 403 to the plain request |
+| Professional Mariner | 401 |
+| Progressive Railroading, Ship & Bunker, AJOT, International Airport Review, the FAA newsroom feed, TAIC | 404 at the feed's address |
+| ShipInsight | its certificate failed |
+
+GDELT, Google News and Bing News stay out for good, and nothing of this
+asks GDACS anything.
+
 ### `--source fake` and `--source none`
 
 `none`: the layer can be switched on and nothing happens: no status
@@ -2992,6 +3085,10 @@ real one (the tests put a recorder in place of the browser).
 | `n:fake-press:0000000000a7` | press | Example Lines names a new chief executive | Example Freight Wire | 3 days | other | 0 | none | no | freight.example.org |
 | `n:fake-alerts:0000000000b4` | alert | Security report: suspicious approach to a cargo ship in the Gulf of Testland | Test alerts | 4 days | security | 1 | none | no | null |
 | `n:fake-alerts:0000000000b5` | alert | Notice: Testhaven anchorage closed to all traffic | Test alerts | 5 days | closure | 1 | none | no | null |
+| `n:fake-press:0000000000a8` | press | Navutoka port extends its hours as cyclone season nears | Example Shipping Daily | 26 h | port | 0 | none | no | news.example.com |
+| `n:fake-press:0000000000a9` | press | Ferry services between Fiji and Tonga cut back after engine failures | Example Freight Wire | 30 h | accident | 1 | none | no | freight.example.org |
+| `n:fake-press:0000000000aa` | press | Truck drivers block the ring road around Brodvice | Example Freight Wire | 36 h | strike | 2 | none | no | freight.example.org |
+| `n:fake-press:0000000000ab` | press | Rail freight through the Brodsko Uplands slowed by track works | Example Shipping Daily | 40 h | other | 0 | none | no | news.example.com |
 
 (ADDED, 4 December 2026: a7, b4 and b5. Before them the made-up news had
 nothing tagged `closure`, `security` or `other`, so those three topics
@@ -3002,6 +3099,15 @@ data."; credit "Test alerts (made-up data)". With them `total` is 20 and
 the tag counts are sinking 5, strike 1, closure 1, port 2, chokepoint 4,
 weather 2, security 1, accident 7, oil 1, trade 1, air 1, other 1: every
 topic has at least one item.)
+
+(ADDED, 7 December 2026: a8 to ab, for "News for an area". They have no
+position and change no pin; they name places of the made-up place list in
+two areas, by the 180 degree line (Navutoka, Fiji, Tonga) and inland
+(Brodvice, the Brodsko Uplands), and only the button "Look for news in this
+area" puts them on the map. Their symbols: a8 `port`, a9 `collision`, aa
+`strike`, ab `other`. With them `total` is 24 and the tag counts are
+sinking 5, strike 2, closure 1, port 3, chokepoint 4, weather 2, security 1,
+accident 8, oil 1, trade 1, air 1, other 2.)
 
 So: `total` 12; seven pins (a1, a3, b1, b2, b3, c1, c3), in `pins` newest
 first; one item of every severity on the map (1: a1, a3, b3; 2: b2, c1;
@@ -8235,7 +8341,19 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
     Panama Canal Authority allow personal use only. The Panama Canal
     Authority starts off: switching it on is your choice." The
     `press-pancanal` row carries the line "Off at first: its terms allow
-    personal use only. Asked at most once an hour.")
+    personal use only. Asked at most once an hour." AMENDED, 7 December
+    2026: the note goes on "Seven feeds whose terms say the same start off
+    too: Railway Gazette International, RailFreight.com, RailwayPRO,
+    Transport Topics, Logistics Manager, The Waterways Journal and Offshore
+    Engineer."; each of those rows carries "Off at first: its terms allow
+    personal use only.", and each new feed without a terms page "Its terms
+    could not be found; its robots file lets programs read its feed."
+    AMENDED again, 7 December 2026, at review: the note goes on "Six feeds
+    whose terms could not be found start off as well: Baird Maritime,
+    Global Trade Magazine, DC Velocity, Land Line, CargoForwarder Global
+    and Payload Asia.", and their rows now carry "Off at first: its terms
+    could not be found. Its robots file lets programs read its feed;
+    switching it on is your choice.")
   - **Official alerts** (`fake-alerts`): `usgs` "USGS earthquakes", `nhc`
     "NOAA hurricane centre", `nga` "NGA navigation warnings", (ADDED
     4 December 2026) `ukmto` "UKMTO shipping security reports", `easa`
@@ -11479,6 +11597,236 @@ storms, 32 volcanoes, 34 ice areas and no flood in 122 kB, the wildfires
 apart; the Weather Service 41 warnings in 321 kB, every one with its
 polygon.
 
+## News for an area
+
+Asked by the owner on 7 December 2026: "When you zoom into an area, a 'Look
+for news in this area' button appears. It searches the news sources with
+keywords for that area (the country, region, cities, ports and seas in
+view, from the place lists) and shows what it finds in the News list and as
+pings on the map."
+
+### What it does
+
+- **The button** `#area-news`, "Look for news in this area", stands at the
+  top middle of the map while the News layer is on and the map is at zoom
+  4 or more (`AREA_MIN_ZOOM` in `newslogic.ts`), on the flat map and on the
+  globe alike. At zoom 4 a window 1920 pixels wide shows about 85 degrees of
+  longitude: a few countries, not a continent. The alert banner, when one
+  flashes, stands over it for its while. Nothing is asked before it is
+  pressed, and never with the News layer off.
+- **Pressed**, the page sends the view's box (`view` on the bus; west
+  greater than east when it spans the 180 degree line), cut around the
+  middle of the view to at most 150 by 85 degrees (`areaBox`), to
+  `POST /api/news/area`. The engine works out the names of what lies in the
+  box (the KEYWORDS) from the place lists on this PC, and matches the news
+  it ALREADY HOLDS against them, in memory. It asks nobody: no publisher's
+  search is used (see "Why no search feeds" below).
+- **The answer** opens the News tab in "area" mode: the title says "News
+  for this area", a block over the list says how many items were found,
+  what was looked for ("Looked for: Fiji, Tonga, Vatoa Passage, Navutoka,
+  Port of Navutoka") and has the button "Back to all news". Each row shows,
+  under its headline, why it is there ("Names Fiji and Tonga", or "On the
+  map in this area" for an item whose own position lies in the view), then
+  publisher, age and topics as always. The topics and "On the map only"
+  still apply; "Most serious on the map" is not shown over an area's items.
+  "Show on map" beside a row takes the map to the item's circle.
+- **On the map** the area's circles stand instead of the usual ones (the
+  same circles, colours and symbols as "News on the map" and "News
+  symbols"): one per item, at its own position when that lies in the view,
+  else at the most precise place it names (a town or port before a sea,
+  a sea before a region, a region before a country). The sinking markers
+  stay as they are: a sinking ship's item keeps its own marker and has no
+  circle here.
+- **The way back**: "Back to all news" (the keyboard goes to the list),
+  closing the news side (its close button or Esc), or switching the News
+  layer off; a new press of the button replaces the answer. Nothing of it is
+  kept anywhere: it lives in the page until then. A search still on its way
+  when the area's news ends in one of these ways is dropped: its answer
+  never shows (nor opens the news side again), and the button is itself
+  again at once.
+
+The answer's block is `#newspanel-area` (`#newspanel-area-count`,
+`role="status"`; `#newspanel-area-words`; the button
+`#newspanel-area-back`); the button's words are `#area-news-words`, a live
+region (`aria-live="polite"`), so "Looking for news in this area" and a
+failure ("The engine did not answer. Try again", for 4 seconds) are said
+aloud. While a search is on its way the button has `aria-busy="true"` and
+`aria-disabled="true"` (dimmed, not `disabled`, so the keyboard stays on
+it), and pressing it again does nothing.
+
+What is shown of a press story is still only its headline, its publisher,
+its age and the button that has the ENGINE open the article: the page never
+holds an address, and no article text, excerpt or summary is read or shown.
+
+### The keywords (`engine/news/area.py`)
+
+Only from the place lists on this PC ("Places and ship destinations"): the
+downloaded lists when there are some (the made-up list with `--source
+fake`), and always the built-in list `engine/data/places.json`. Worked out
+in a thread for each press (5 to 190 ms on the full lists), at most 32 in
+all, most important first:
+
+| Kind | From | At most | Taken when | Ranked by |
+|---|---|---|---|---|
+| country | the countries of the lists | 8 | a town of it lies in the view, or at least a quarter of its box does (an island state in the sea; the two pieces of a box across the 180 degree line count together) | first of all; among them, the people of their towns in view |
+| sea | the seas, straits and channels of the lists and of the built-in list | 6 | its point or part of its box lies in the view | after the countries; nearness to the middle of the view |
+| region | the regions (first-level divisions) | 6 | a town of it lies in the view; not a name made only of words like "Western", "District", "Province" | after the seas; the people of its towns in view |
+| port | the ports of the built-in list (and its cargo airports), then those of the lists | 6 | in the view | built-in ones by nearness to the middle; the lists' by size |
+| city | the towns | 8 | in the view, with at least 250,000 people (view wider than 40 degrees), 100,000 (wider than 12) or 20,000 | people |
+
+A keyword's point (where an item that names only it is pinged) always lies
+inside the view: a country's or region's largest town in view, else the
+middle of its overlap with the view. The ways of writing a keyword
+("forms") are its name (and, for the built-in list, its other names there), accents folded
+("Göteborg" is "Goteborg"), brackets dropped ("Ho Chi Minh City (HCMC)"); a
+port is also found by its town's name ("Port of Navutoka" by "Navutoka")
+unless a keyword ranked higher has that form already. A few countries have
+other common names (`COUNTRY_ALIASES`: "UK", "U.S.", "UAE", "Czechia",
+"Holland"...); a form of fewer than four letters counts only exactly as
+written ("US", never "us"). Left out: a single word that is also an
+ordinary word or a first name (`COMMON_WORDS`: "Mobile", "Split", "Hull",
+"Darwin", "Victoria", "Reading", "Nice", "Said"...; their longer names
+still count); a country whose name is a word ("Chad", "Turkey", "China")
+counts only with its capital.
+
+### The matching
+
+Whole words, whatever the case and the accents, in the headline and the
+place of every item held and shown (a source switched off is not matched;
+an official item's text is looked at in its first 600 characters, a press
+story's never: it has none). A name does not count when it is part of
+something else:
+
+- part of a longer word ("Fijiana", "Antifiji") or of a longer place name
+  ("South Sudan" is not Sudan: North, South, Upper, Saint, San, Fort, Lake,
+  Cape and the like before a one-word name, `PART_BEFORE`). "New", "Great",
+  "Old" and "Little" are also ordinary words: before a one-word name they
+  make it part of a longer one only in a headline in sentence case and not
+  as its first word ("New Fiji Rules Hit Exporters" and "New Fiji rules hit
+  exporters" name Fiji), except "New" before a name it makes another place
+  of (`NEW_PLACES`: "New York" is never York, nor "New Mexico" Mexico);
+- part of a compound after a hyphen: "Trans-", "Pan-", "Non-", "Ex-",
+  "Sub-", "Saint-" or "St-" ("Trans-Tonga Line"). Any other hyphen before a
+  name is no bar: "China-US talks" names the US, "Fiji-Tonga cable" Tonga;
+- an adjective of a country (an alias such as "Indian", "French", "German",
+  "British", "Dutch") before a word that makes it another place
+  (`ADJECTIVE_NOT`: "Indian Ocean" is not India, "French Polynesia" not
+  France, "German Bight" not Germany; also Sea, Gulf, Guiana, Riviera,
+  Columbia, Antilles, Harbor and a few more);
+- a ship's or company's name: "MSC Fiji", "Maersk Tonga", "MV ..." before
+  it; "Fiji Express", "Tonga Maru", "Tonga II" after it (`SHIP_AFTER`);
+  "Spirit of Tonga"; a name in quotes ('Fiji Star'). The words after it
+  that are also ordinary words ("Tonga Star", "Fiji Leader", "Queen",
+  "Highway"..., `SHIP_AFTER_PLAIN`) count only in a headline in sentence
+  case: in a headline in Title Case, where at least 80 % of the words
+  (small ones like "of" and "in" aside) begin with a capital, every word
+  has one ("Fiji Leader Calls Snap Election" names Fiji, "Texas Highway
+  Crash" Texas). A quote counts only when it closes after one to three
+  words with a capital ('Fiji Star' does; '"Fiji will reopen," minister
+  says' names Fiji), and an apostrophe after a letter is no quote
+  ("Dockers' Brodvice blockade" names Brodvice);
+- a flag or an owner ("Fiji-flagged", "Tonga-registered", "-owned"): the
+  ship may be anywhere.
+
+Each rule looks only at the line the name is in: the headline, the place
+and an official item's text are matched as lines of their own, so a quote
+that ends a headline does not reach the place under it.
+
+An item is in the answer when it names at least one keyword, or when its
+own position lies in the box. At most 100, newest first; with each, the
+keywords it names (at most 3, in the order it names them).
+
+### Why no search feeds
+
+No publisher's search is asked. Of the sources in use, none says in its
+terms that a program may send it search queries, and the robots files of
+several forbid exactly that (Port Strategy `Disallow: /*?s=`, Offshore
+Technology `Disallow: /?s=*`, gCaptain `Disallow: /?*`); the others' terms
+speak of personal use or say nothing. So the button matches only the news
+the engine already holds (from every source switched on), and says so in
+KNOWN-ISSUES. GDELT, Google News, Bing News and GDACS have no part in it.
+
+### Route
+
+| Route | Meaning |
+|---|---|
+| `POST /api/news/area` | body exactly `{"bbox": [west, south, east, north]}` (numbers, none larger than 360 either way; west greater than east spans the 180 degree line; west and east not equal; at most 150 by 85 degrees). Answer `{"on": true, "bbox": [...], "keywords": [{"name", "kind"}, ...], "lists": "full" \| "fake" \| "none", "online": false, "total": n, "items": [ROW + "area", ...], "pins": [PIN, ...]}`: `items` newest first, each a ROW of `GET /api/news` with `"area": {"why": [names], "in_view": bool, "at": "own" or the keyword it is pinged at}`; `pins` one per item, in the shape of the "news" message's pins, at its spot in the view. `lists` says where the keywords came from ("none": the built-in list only). 400 for any other body or a box that is not as described (the error says why); 409 while the News layer is off |
+
+No address is in the answer (a ROW holds only `link_site`), and nothing of
+it is written to disk.
+
+### Bus event (added to `bus.ts`)
+
+| Event | Payload | Sent by | Heard by |
+|---|---|---|---|
+| `news:area` | `NewsArea` (`newslogic.ts`, checked by `cleanArea`): `{bbox, keywords, lists, rows: [{row, why, inView}], pins}`, or null to end it | `ui/areanews.ts` (the button; null when the news side closes or the layer goes off), `ui/newspanel.ts` (null: "Back to all news") | `ui/newspanel.ts` (the list), `news.ts` (the circles), `ui/areanews.ts` (null: a search on its way is dropped and the button is itself again) |
+
+`window.__maats.news.area()` tells the tests whether the circles are an
+area's and how many.
+
+### `--source fake` and `--source none`
+
+`fake`: the made-up place list (`engine/data/fake_places.json`) holds two
+areas, and four made-up press items (a8 to ab, "News", `--source fake`)
+name their places:
+
+| Area | Places of the made-up list | Items |
+|---|---|---|
+| by the 180 degree line | the countries Fiji (`FJ`) and Tonga (`TO`) as boxes, the towns Navutoka (Fiji, 150,000 people) and Ulavai (Tonga), the port "Port of Navutoka", the sea "Vatoa Passage" (its box spans the 180 degree line) | a8 "Navutoka port extends its hours as cyclone season nears", a9 "Ferry services between Fiji and Tonga cut back after engine failures" |
+| inland | the country Czech Republic (`CZ`) as a box, the region "Brodsko Uplands" (`CZ.88`), its towns Brodvice (120,000) and Malinov | aa "Truck drivers block the ring road around Brodvice", ab "Rail freight through the Brodsko Uplands slowed by track works" |
+
+A box round Fiji (170, -26, -170, -10) gives the keywords Fiji, Tonga,
+Vatoa Passage, Navutoka and Port of Navutoka, and the items a8 (names
+Navutoka) and a9 (names Fiji and Tonga). A box round Brodvice gives Czech
+Republic, Brodsko Uplands, Brodvice, Malinov, and the items aa and ab.
+
+`none`: the button works and finds nothing (no news is held); the keywords
+come from the downloaded lists if there are some, else the built-in list.
+
+### Files
+
+`engine/news/area.py` (keywords, matching), `engine/placedb.py`
+(`area_facts`, `lon_ranges`), `engine/news/store.py` (`area`),
+`engine/app.py` (the route), `window/src/ui/areanews.ts` (the button),
+`window/src/ui/newspanel.ts` and `window/src/news.ts` (area mode),
+`window/src/newslogic.ts` (`areaBox`, `cleanArea`, the words).
+
+### Tests
+
+- `tests/engine/test_news_area.py`: the box rules (a box of no width, a
+  number too large to be a float); the keywords of both made-up areas,
+  without the place lists, capped by kind and in all; the share of a
+  country's box across the 180 degree line (both pieces); common words,
+  short names, accents and brackets; whole words only, short aliases
+  exactly as written, countries that are words, ships, companies and flags
+  named after a place, a one-word name inside a longer one ("New York"
+  in Title Case too), a name after a hyphen, adjectives of another place,
+  headlines in Title Case, quotes (a quotation, a plural possessive, a
+  quote on another line); the order and the cap of the results; an official item's text looked at, a
+  press story's never; the route (409 with the layer off, 400 for every
+  wrong body, both made-up areas, an item found by its own position, a
+  source switched off, `--source none`), and no address in any answer.
+- `tests/engine/test_news_more_sources.py`: the nineteen feeds' ids, tight
+  hosts, switches and air rule; a GOV.UK Atom sample and RSS samples of
+  five of them (only links on the feed's own site, never a text).
+- `src/newslogic.test.ts`: the zoom rule, the box (across the 180 degree
+  line, cut to the engine's widest, near a pole), `cleanArea` (no address
+  kept, circles only for the answer's own items, none for a sinking item)
+  and the words.
+- `tests/window/areanews.test.mjs`, against the engine with `--source
+  fake` in a scratch data folder of its own: the button shows and hides
+  with the zoom and the layer and asks nothing before it is pressed; pressed
+  on the flat map across the 180 degree line, inland, and on the globe; the
+  list with why, the circles, "Show on map" (on the globe, a box across
+  the 180 degree line and that answer, not the one before); the way back;
+  closing the news side and the layer switched off take it all away; a
+  late answer (held back on purpose) after "Back to all news" or after
+  the news side was closed is dropped, and while busy the button keeps the
+  keyboard and its words are a live region; the frame times
+  over the made-up fleet (at most 2 ms more with an area's circles, at rest
+  and panning); no page-policy violation, nothing leaving the PC, only boxes
+  sent. Screenshots go to `tests/artifacts/areanews/`.
+
 ## Rendering rules
 
 - Ships and planes are deck.gl layers over MapLibre (`MapLibreOverlay`), fed
@@ -11540,7 +11888,10 @@ polygon.
   the tags, the place matcher, RSS and Atom; `test_news_sources.py`: every
   source and the polite queue against a stand-in on this PC;
   `test_news_more_sources.py`: UKMTO, EASA and the Panama Canal feed of
-  4 December 2026, against a stand-in, every incident and bulletin made up;
+  4 December 2026, and the nineteen feeds of 7 December 2026, against a
+  stand-in, every incident, bulletin and headline made up;
+  `test_news_area.py`: "News for an area", its keywords, its matching and
+  its route, with the made-up place list;
   `test_news_store.py`: pacing, back-off, one story once, the ceiling, the
   opt-in switch (`news_on`);
   `test_news_api.py`: the routes and the websocket with the made-up news;
@@ -11713,6 +12064,14 @@ polygon.
   frame times (see "Natural hazards", "Tests"). Nothing is staged in it.
   It listens for `securitypolicyviolation` events. Its screenshots go to
   `tests/artifacts/hazards/`.
+  `areanews.test.mjs` runs against the engine with `--source fake` (its
+  made-up news of two areas and the made-up place list) in a scratch data
+  folder of its own: the button "Look for news in this area" on the flat
+  map across the 180 degree line, inland and on the globe, the list and the
+  circles, the way back, and the frame times (see "News for an area",
+  "Tests"). Nothing is staged in it. It listens for
+  `securitypolicyviolation` events. Its screenshots go to
+  `tests/artifacts/areanews/`.
 - The real feeds themselves are checked by hand (`npm run live-window`, or a
   throwaway script): pictures of real positions stay in `tests/artifacts/`.
 

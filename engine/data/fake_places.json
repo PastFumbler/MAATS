@@ -30,7 +30,17 @@
  {"id": "a:QQ12", "kind": "airport", "name": "Koskela Field", "cc": "FI", "lat": 60.50, "lon": 26.80, "size": 1},
  {"id": "n:9000301", "kind": "sea", "name": "Gulf of Testland", "lat": 59.9, "lon": 26.0, "box": [22.5, 59.2, 30.3, 60.8]},
  {"id": "n:9000302", "kind": "sea", "name": "Strait of Quellsund", "lat": 36.0, "lon": -5.6},
+ {"id": "g:9000014", "kind": "town", "name": "Navutoka", "cc": "FJ", "lat": -17.80, "lon": 177.42, "size": 150000},
+ {"id": "q:9000110", "kind": "port", "name": "Port of Navutoka", "cc": "FJ", "lat": -17.61, "lon": 177.44, "port": 1, "code": "FJQNV"},
+ {"id": "g:9000015", "kind": "town", "name": "Ulavai", "cc": "TO", "lat": -21.14, "lon": -175.20, "size": 30000},
+ {"id": "n:9000303", "kind": "sea", "name": "Vatoa Passage", "lat": -18.8, "lon": 179.6, "box": [178.5, -20.5, -178.8, -17.0]},
+ {"id": "r:CZ.88", "kind": "region", "code": "CZ.88", "cc": "CZ", "name": "Brodsko Uplands"},
+ {"id": "g:9000016", "kind": "town", "name": "Brodvice", "cc": "CZ", "region": "CZ.88", "lat": 49.95, "lon": 15.27, "size": 120000},
+ {"id": "g:9000017", "kind": "town", "name": "Malinov", "cc": "CZ", "region": "CZ.88", "lat": 50.10, "lon": 14.70, "size": 30000},
  {"id": "c:FI", "kind": "country", "name": "Finland", "cc": "FI", "box": [20.6, 59.8, 31.6, 70.1]},
  {"id": "c:NL", "kind": "country", "name": "Netherlands", "cc": "NL", "box": [3.3, 50.8, 7.2, 53.5]},
- {"id": "c:GR", "kind": "country", "name": "Greece", "cc": "GR", "box": [19.4, 34.8, 28.2, 41.7]}
+ {"id": "c:GR", "kind": "country", "name": "Greece", "cc": "GR", "box": [19.4, 34.8, 28.2, 41.7]},
+ {"id": "c:FJ", "kind": "country", "name": "Fiji", "cc": "FJ", "box": [177.0, -21.0, -178.0, -12.4]},
+ {"id": "c:TO", "kind": "country", "name": "Tonga", "cc": "TO", "box": [-176.3, -22.4, -173.7, -15.5]},
+ {"id": "c:CZ", "kind": "country", "name": "Czech Republic", "cc": "CZ", "box": [12.1, 48.5, 18.9, 51.1]}
 ]

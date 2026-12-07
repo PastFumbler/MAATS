@@ -807,3 +807,136 @@ export function creditedNews(sources: readonly SourceStatus[]): SourceStatus[] {
   return sources.filter((source) => source.kind === "news" && source.state !== "off" && source.count > 0
     && !!source.credit && !source.id.startsWith("press-"));
 }
+
+// ---------------------------------------------------------------- news for an area
+
+/**
+ * "Look for news in this area" (docs/ARCHITECTURE.md, "News for an area"):
+ * the button shows from this zoom on, on the flat map and on the globe
+ * alike. At zoom 4 a window 1920 pixels wide shows about 85 degrees of
+ * longitude: a few countries, not a continent.
+ */
+export const AREA_MIN_ZOOM = 4;
+/** The widest box the engine takes (engine/news/area.py, SPAN_LON_MAX and SPAN_LAT_MAX): a wider view is cut to it around its middle. */
+export const AREA_SPAN_LON = 150;
+export const AREA_SPAN_LAT = 85;
+export const AREA_KEYWORDS_AT_MOST = 32;
+export const AREA_ROWS_AT_MOST = 100;
+export const AREA_WHY_AT_MOST = 3;
+const AREA_KEYWORD_KINDS: readonly string[] = ["country", "region", "city", "port", "airport", "sea"];
+const AREA_LISTS: readonly string[] = ["full", "fake", "none"];
+
+/** The button shows: the News layer is on and the map is zoomed in far enough. */
+export function areaButtonShown(layerOn: boolean, zoom: number): boolean {
+  return layerOn && Number.isFinite(zoom) && zoom >= AREA_MIN_ZOOM;
+}
+
+const wrapDegrees = (lon: number): number => ((((lon + 180) % 360) + 360) % 360) - 180;
+const round3 = (value: number): number => Math.round(value * 1000) / 1000;
+
+/**
+ * The box asked about: the view's (west greater than east when it spans the
+ * 180 degree line), cut around the middle of the view to the widest box the
+ * engine takes. Null for a view that is not one.
+ */
+export function areaBox(bbox: readonly number[], center: readonly number[]): [number, number, number, number] | null {
+  if (bbox.length !== 4 || center.length !== 2 || ![...bbox, ...center].every(Number.isFinite)) return null;
+  let [west, south, east, north] = bbox as [number, number, number, number];
+  const [middleLon, middleLat] = center as [number, number];
+  const span = east >= west ? east - west : east + 360 - west;
+  // (A hair inside the limits, so that rounding never makes the box too wide for the engine.)
+  const halfLon = (AREA_SPAN_LON - 0.01) / 2, halfLat = (AREA_SPAN_LAT - 0.01) / 2;
+  if (span > AREA_SPAN_LON - 0.01 || span <= 0) {
+    west = wrapDegrees(middleLon - halfLon);
+    east = wrapDegrees(middleLon + halfLon);
+  }
+  south = Math.max(-90, south);
+  north = Math.min(90, north);
+  if (north - south > AREA_SPAN_LAT - 0.01) {
+    const middle = Math.min(90 - halfLat, Math.max(-90 + halfLat, middleLat));
+    south = middle - halfLat;
+    north = middle + halfLat;
+  }
+  const box: [number, number, number, number] = [round3(west === 180 ? -180 : west), round3(south), round3(east), round3(north)];
+  return box[1] < box[3] ? box : null;
+}
+
+export interface AreaKeyword { name: string; kind: string }
+
+/** One item the button found, with why: the names of the view it holds, or its own position in the view. */
+export interface AreaRow { row: NewsRow; why: string[]; inView: boolean }
+
+export interface NewsArea {
+  bbox: [number, number, number, number];
+  /** The names searched for, most important first. */
+  keywords: AreaKeyword[];
+  /** Which place lists they came from: the downloaded ones, the made-up ones, or the built-in list only. */
+  lists: "full" | "fake" | "none";
+  rows: AreaRow[];
+  /** One circle per item found, at its own position in the view or at the place it names. */
+  pins: NewsPin[];
+}
+
+/**
+ * The answer of POST /api/news/area, cleaned; null when it is not one (or the
+ * layer was off). A sinking ship's item keeps its own marker: no circle here.
+ */
+export function cleanArea(raw: unknown): NewsArea | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const answer = raw as Record<string, unknown>;
+  if (answer.on !== true || !Array.isArray(answer.bbox) || answer.bbox.length !== 4
+    || !answer.bbox.every((value) => typeof value === "number" && Number.isFinite(value))) return null;
+  const keywords: AreaKeyword[] = [];
+  for (const one of Array.isArray(answer.keywords) ? answer.keywords.slice(0, AREA_KEYWORDS_AT_MOST) : []) {
+    const keyword = one as Record<string, unknown> | null;
+    const name = line(keyword?.name, 80);
+    if (name && AREA_KEYWORD_KINDS.includes(keyword?.kind as string)) keywords.push({ name, kind: keyword!.kind as string });
+  }
+  const rows: AreaRow[] = [];
+  const seen = new Set<string>();
+  for (const one of Array.isArray(answer.items) ? answer.items.slice(0, AREA_ROWS_AT_MOST) : []) {
+    const row = cleanRow(one);
+    if (!row || seen.has(row.id)) continue;
+    seen.add(row.id);
+    const area = (one as Record<string, unknown>).area as Record<string, unknown> | undefined;
+    const why = (Array.isArray(area?.why) ? area!.why : []).map((name) => line(name, 80)).filter(Boolean)
+      .slice(0, AREA_WHY_AT_MOST);
+    rows.push({ row, why, inView: area?.in_view === true });
+  }
+  const pins = cleanPins(answer.pins).filter((pin) => seen.has(pin[0]) && pin[8] !== "sinking");
+  // An item with a circle here is "on the map" while the area's answer is on show ("On the map only" keeps it).
+  const circled = new Set(pins.map((pin) => pin[0]));
+  for (const one of rows) if (circled.has(one.row.id)) one.row = { ...one.row, ping: true };
+  return {
+    bbox: answer.bbox as [number, number, number, number],
+    keywords, rows, pins,
+    lists: AREA_LISTS.includes(answer.lists as string) ? answer.lists as NewsArea["lists"] : "none",
+  };
+}
+
+/** "A, B and C": a list of names in words. */
+export function andWords(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** The line over the results: what was looked for. */
+export function areaSearchedWords(area: Pick<NewsArea, "keywords" | "lists">): string {
+  if (area.keywords.length === 0) {
+    return area.lists === "none" ? "No place of the built-in list lies in this area: only news placed on the map here is shown."
+      : "No named place lies in this area: only news placed on the map here is shown.";
+  }
+  return `Looked for: ${area.keywords.map((keyword) => keyword.name).join(", ")}`;
+}
+
+/** How many were found, in words. */
+export function areaCountWords(count: number): string {
+  if (count === 0) return "No news held names this area";
+  return count === 1 ? "1 item for this area" : `${count} items for this area`;
+}
+
+/** Why an item is in the results, under its headline. */
+export function areaWhyWords(why: readonly string[], inView: boolean): string {
+  if (why.length) return `Names ${andWords(why)}`;
+  return inView ? "On the map in this area" : "";
+}

@@ -65,6 +65,12 @@ when it is dealt with.
   `tools/get_pack.py` already did. Still to do once: `npm ci`, `npm run
   build` and `npm test` on a clean copy (only the engine tests were tried
   on a clean copy); the installer round does this.
+- **Six new feeds with no terms page start off** (Baird Maritime, Global
+  Trade Magazine, DC Velocity, Land Line, CargoForwarder Global, Payload
+  Asia): no page granting or refusing use was found, so they wait for the
+  owner to switch them on in Settings. gCaptain, Splash247, The Maritime
+  Executive and Air Cargo News, also without a terms page, have been on
+  since 2 December 2026.
 
 ## The real feeds: limits that are not faults
 
@@ -4601,6 +4607,60 @@ flood warnings on the map (round W3). Details in docs/ARCHITECTURE.md,
 - **In a narrow window the bottom strip drops the lights of layers that are
   off** (when even the short names do not fit beside the credits); the
   toolbar still says they are off, and their sources are in Settings.
+
+## News for an area and more sources (7 December 2026)
+
+The button "Look for news in this area" and nineteen more news feeds
+(round 17n). Details in docs/ARCHITECTURE.md, "News for an area" and "More
+news sources (7 December 2026)".
+
+- **No publisher's search is asked.** The button only looks through the
+  news the engine already holds (from every source switched on), against
+  the names of the places in view. None of the sources says in its terms
+  that a program may send it searches, and the robots files of several
+  forbid exactly that (Port Strategy, Offshore Technology, gCaptain), so
+  the second half of the request (searching the feeds themselves) was not
+  built. An area with little in the news of the last days finds little.
+- **The names come only from the place lists.** Without the downloaded
+  place lists only the built-in ports, seas, straits and cargo airports are
+  looked for (no countries, regions or towns); the answer says so ("only
+  news placed on the map here is shown" when nothing is named). Names in
+  other languages than the lists' are not looked for.
+- **Matching is by words, not meaning.** A headline that names a place
+  only in passing ("rates from Fiji to Asia") is found; one about a place
+  under a name the lists do not hold is not. Ship and company names made
+  of a place name are left out by rules (a word before or after, quotes,
+  "-flagged"); one written without any of those marks still counts.
+  Words that are both ship-name words and ordinary words ("Star",
+  "Leader", "Queen", "Highway") bar a ship's name only in headlines in
+  sentence case, so in a headline in Title Case "Tonga Star Rescued"
+  counts as Tonga; and an adjective of a country before a place that is
+  not on the short list of other places ("Indian Ocean", "French
+  Polynesia", "German Bight"...) counts as the country.
+  Single-word names that are ordinary words ("Mobile", "Split", "Reading")
+  count only in a longer form ("Port of Mobile").
+- **An item found by name is pinged at the place it names,** inside the
+  view: a country or region at its largest town in view, not at where the
+  story happened. Two items naming the same place share one circle.
+- **A sinking ship's item found by the button has no circle of its own**:
+  it keeps its sinking marker (if it has a place).
+- **Six of the new feeds have no terms page that could be found** (Baird
+  Maritime, Global Trade Magazine, DC Velocity, Land Line, CargoForwarder
+  Global, Payload Asia). Their robots files let programs read the feed,
+  and only the headline and a link would be shown, but under the owner's
+  rule "only free sources that allow it" they start off (see "To decide or
+  do before the first push"); each row in Settings says its terms could
+  not be found, and the owner may switch them on.
+- **Seven new feeds say personal use only** (Railway Gazette International,
+  RailFreight.com, RailwayPRO, Transport Topics, Logistics Manager, The
+  Waterways Journal, Offshore Engineer): they start off, like the Panama
+  Canal Authority's.
+- **Each new feed was fetched once, on 7 December 2026, to check it**; the
+  tests use made-up samples. The real window with all 42 sources on has not
+  been looked at for a day. Baird Maritime's feed held only 3 items.
+- **Frame times** with an area's circles over the made-up fleet, on this
+  PC (1366 x 768): at rest 6.9 ms median against 6.9 ms with the usual
+  circles, panning 7.0 ms against 7.0 ms.
 
 ## Behaviour
 

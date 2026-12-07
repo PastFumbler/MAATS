@@ -40,6 +40,7 @@ import time
 
 from ..cameras.base import Busy, SourceError
 from ..protocol import I_KIND, I_LAT, I_LON, I_NAME, I_TS, KIND_SHIP
+from .area import find_in_area
 from .base import NewsSource, link_allowed
 from .fetch import Fetcher
 from .model import CEILING, PINS_MAX, TAGS, NewsItem
@@ -311,6 +312,24 @@ class NewsStore:
                 "items": [item.row(self._read(item)) for item in chosen[:limit]],
                 "tags": [[tag_id, label, counts[tag_id]] for tag_id, label in TAGS],
                 "oil": self.oil()}
+
+    def area(self, bbox, keywords, lists: str = "none") -> dict:
+        """POST /api/news/area (docs/ARCHITECTURE.md, "News for an area"): the
+        items held that name one of the keywords of the view, or whose own
+        position lies in it, newest first; each with the keywords it named,
+        and one pin per item at its own position in the view or at the most
+        precise place it named. Nobody is asked: only what is held is matched."""
+        found = find_in_area(self._visible(), keywords, bbox) if self.running else []
+        items, pins = [], []
+        for one in found:
+            read = self._read(one.item)
+            items.append({**one.item.row(read), "area": {"why": list(one.why), "in_view": one.in_view,
+                                                         "at": one.at}})
+            pin = one.item.pin(read)
+            pin[1], pin[2] = one.lat, one.lon
+            pins.append(pin)
+        return {"on": self.running, "bbox": list(bbox), "keywords": [keyword.wire() for keyword in keywords],
+                "lists": lists, "online": False, "total": len(found), "items": items, "pins": pins}
 
     def get(self, item_id: str) -> dict | None:
         item = self._held(item_id)

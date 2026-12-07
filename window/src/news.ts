@@ -137,6 +137,8 @@ export class News implements Underlay {
   private on = false;
   /** Every pin the engine sent, checked. */
   private pinList: NewsPin[] = [];
+  /** The circles of "Look for news in this area" while its answer is on show, else null. */
+  private areaPins: NewsPin[] | null = null;
   /** The pins that show at the zoom they were chosen for ("News on the map", 1). */
   private shownPins: NewsPin[] = [];
   /** The topics unticked now. */
@@ -191,14 +193,20 @@ export class News implements Underlay {
       this.on = on;
       if (!on) this.switchOff();
       else {
-        this.setPins(bus.latest("news")?.pins ?? []);
+        this.setPins(this.areaPins ?? bus.latest("news")?.pins ?? []);
         this.setSinkings(bus.latest("news")?.sinkings ?? []);
       }
     });
     bus.on("news", (brief) => {
       if (!this.on) return;
-      this.setPins(brief.pins);
+      this.setPins(this.areaPins ?? brief.pins);
       this.setSinkings(brief.sinkings);
+    });
+    // "Look for news in this area": its circles stand instead of the usual ones until the way back
+    // (docs/ARCHITECTURE.md, "News for an area"). The sinking markers stay as they are.
+    bus.on("news:area", (area) => {
+      this.areaPins = area ? area.pins : null;
+      if (this.on) this.setPins(this.areaPins ?? bus.latest("news")?.pins ?? []);
     });
     bus.on("news:select", (selection) => {
       const before = this.selected;
@@ -472,6 +480,11 @@ export class News implements Underlay {
     return this.pinList;
   }
 
+  /** Whether the circles are those of "Look for news in this area", and how many it gave. */
+  area(): { active: boolean; pins: number } {
+    return { active: this.areaPins !== null, pins: this.areaPins?.length ?? 0 };
+  }
+
   /** The circles really drawn right now, with where each is on the page. */
   spots(): {
     id: string; ids: string[]; lat: number; lon: number; severity: number; read: boolean; symbol: NewsSymbol;
@@ -631,6 +644,7 @@ export class News implements Underlay {
   }
 
   private switchOff(): void {
+    this.areaPins = null;
     this.setPins([]);
     this.setSinkings([]);
     this.selected = this.closed = null;

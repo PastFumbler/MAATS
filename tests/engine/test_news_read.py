@@ -132,7 +132,7 @@ async def test_news_topics_off_is_saved_and_a_bad_one_means_all_ticked(start, ho
     assert (await (await again.get("/api/state")).json())["settings"]["news_topics_off"] == ["trade", "oil"]
     # The engine filters nothing with it: the list and the pins are whole.
     await again.post("/api/layers", json={"news": True})
-    assert (await (await again.get("/api/news")).json())["total"] == 20
+    assert (await (await again.get("/api/news")).json())["total"] == 24
     # A hand-edited value that fails is ignored at the start: every topic ticked.
     stored = json.loads((home / "settings.json").read_text(encoding="utf-8"))
     (home / "settings.json").write_text(json.dumps({**stored, "news_topics_off": ["wars"]}), encoding="utf-8")
@@ -248,7 +248,7 @@ async def test_the_crowd(start):
     ids = (await answer.json())["ids"]
     assert len(ids) == 150 and ids[0] == "n:fake-press:0000000c0001" and ids[-1] == "n:fake-press:0000000c0096"
     message = await next_message(ws, "news", timeout=8)
-    assert message["total"] == 170 and len(message["pins"]) == 157 and message["alerts"] == []
+    assert message["total"] == 174 and len(message["pins"]) == 157 and message["alerts"] == []
     crowd = [pin for pin in message["pins"] if pin[0].startswith("n:fake-press:0000000c")]
     assert {pin[3] for pin in crowd} == {1, 2, 3}
     assert all(-90 <= pin[1] <= 90 and -180 <= pin[2] <= 180 for pin in crowd)
@@ -257,5 +257,5 @@ async def test_the_crowd(start):
     again = await (await client.post("/api/test/news", json={"crowd": 10})).json()
     assert again["ids"] == ids[:10]
     await asyncio.sleep(0)
-    assert (await (await client.get("/api/news")).json())["total"] == 30
+    assert (await (await client.get("/api/news")).json())["total"] == 34
     await ws.close()

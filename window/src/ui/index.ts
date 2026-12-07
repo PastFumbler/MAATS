@@ -3,6 +3,7 @@
 // Settings panel through net.ts's saveSettingsNow, to say "Saved" once the engine has).
 
 import { initAlerts } from "./alerts";
+import { initAreaNews } from "./areanews";
 import { initBottomStrip } from "./bottomstrip";
 import { initCameraPanel } from "./camerapanel";
 import { initCameraGroups } from "./camgroups";
@@ -60,6 +61,8 @@ export function initUi(): void {
   // The topics before the panels that show them: they start from the settings.
   initNewsTopics();
   initNewsPanel();
+  // After the News panel: it lists what the button finds.
+  initAreaNews();
   // After the tabs: the banner asks them whether the News tab is in front.
   initAlerts();
   // After the ship filter and the credits panel: Settings closes them when it opens.

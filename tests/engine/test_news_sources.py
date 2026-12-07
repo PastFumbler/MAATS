@@ -195,8 +195,13 @@ def test_the_live_sources_are_the_ones_the_contract_names():
         "press-air-cargo-news", "press-stat-times", "press-oilprice", "press-loadstar",
         "gdacs", "usgs", "nhc", "nga", "faa", "eia", "portwatch", "oil",
         # 4 December 2026: two official sources and one opt-in press feed.
-        "ukmto", "easa", "press-pancanal"}
-    assert len(LIVE_IDS) == 23
+        "ukmto", "easa", "press-pancanal",
+        # 7 December 2026: nineteen press feeds, thirteen of them opt-in ("More news sources").
+        "press-maib", "press-aaib", "press-raib", "press-emsa", "press-baird", "press-ports-europe",
+        "press-lng-prime", "press-global-trade", "press-dc-velocity", "press-land-line", "press-cargoforwarder",
+        "press-payload-asia", "press-railway-gazette", "press-railfreight", "press-railwaypro",
+        "press-transport-topics", "press-logistics-manager", "press-waterways-journal", "press-offshore-engineer"}
+    assert len(LIVE_IDS) == 42
     for source in sources:
         assert source.hosts and all("*" not in host for host in source.hosts)
         assert source.link == "" or source.link.startswith("https://")
@@ -209,14 +214,20 @@ def test_the_live_sources_are_the_ones_the_contract_names():
     assert by_id["nga"].period == by_id["eia"].period == 6 * 3600
     assert by_id["ukmto"].period == 1800 and by_id["easa"].period == 12 * 3600
     assert by_id["press-pancanal"].period == 3600            # Crawl-delay 10, a few items a month
-    # Only the NEW personal-use feed starts off; the five older ones stay on, as the owner chose.
-    assert [source.id for source in sources if source.opt_in] == ["ukmto", "press-pancanal"] == list(OPT_IN_IDS)
+    # Only the NEW personal-use feeds, and the new ones without a terms page, start off; the five older
+    # personal-use ones stay on, as the owner chose.
+    assert [source.id for source in sources if source.opt_in] == [
+        "ukmto", "press-pancanal", "press-baird", "press-global-trade", "press-dc-velocity", "press-land-line",
+        "press-cargoforwarder", "press-payload-asia", "press-railway-gazette", "press-railfreight",
+        "press-railwaypro", "press-transport-topics", "press-logistics-manager", "press-waterways-journal",
+        "press-offshore-engineer"] == list(OPT_IN_IDS)
     for kept_on in ("press-joc", "press-marinelink", "press-seatrade", "press-stat-times", "press-oilprice",
                     "press-marine-insight"):
         assert by_id[kept_on].opt_in is False and by_id[kept_on].period == 900
     # Left out for good.
     everything = " ".join(host for source in sources for host in (*source.hosts, *source.link_hosts))
-    for banned in ("gdelt", "google", "bing", "freightwaves", "hellenic", "aircargoweek", "yahoo"):
+    for banned in ("gdelt", "google", "bing", "freightwaves", "hellenic", "aircargoweek", "yahoo",
+                   "aerotime", "rigzone", "truckinginfo", "portstrategy", "offshore-technology", "ship-technology"):
         assert banned not in everything
 
 

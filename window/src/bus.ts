@@ -4,6 +4,7 @@
 
 import type { CameraGroupView } from "./camgrouplogic";
 import type { CreditGroupName, PhotoShown } from "./creditlogic";
+import type { NewsArea } from "./newslogic";
 import type { PlaceShow } from "./placelogic";
 import type {
   AltitudeBand, CameraKind, CameraMode, HazardsBrief, Item, Layers, MapJob, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag,
@@ -170,6 +171,13 @@ export interface Events {
   "news:locate": { id: string; lat: number; lon: number };
   /** That item's view was closed: it is read, at that severity (its circle stops pulsing at once). */
   "news:read": { id: string; severity: number };
+  /**
+   * The answer of "Look for news in this area", checked (ui/areanews.ts sends
+   * it): the News list shows its items and the map its circles instead of the
+   * usual ones, until null (the way back, the news side closed, the layer off).
+   * See docs/ARCHITECTURE.md, "News for an area".
+   */
+  "news:area": NewsArea | null;
   /** Alerts not yet seen in the News tab, for the tab and the handle (ui/alerts.ts). */
   "news:alerts": { unseen: number; severity: 0 | 2 | 3; sinking: boolean };
   /** Take the map to this object and track it (from the search box or a sinking item). Only the map side acts on it. */

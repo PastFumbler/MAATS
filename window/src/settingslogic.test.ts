@@ -180,7 +180,10 @@ test("the sources of 4 December 2026: UKMTO and EASA with their notes, and the o
   assert.match(notes["press-pancanal"]!, /^Off at first: its terms allow personal use only\./);
   assert.equal(press.note, "Planeteer - MAATS shows only the headline and a link to the article. JOC, MarineLink, "
     + "Seatrade, STAT Times, OilPrice.com and the Panama Canal Authority allow personal use only. "
-    + "The Panama Canal Authority starts off: switching it on is your choice.");
+    + "The Panama Canal Authority starts off: switching it on is your choice. Seven feeds whose terms say the same "
+    + "start off too: Railway Gazette International, RailFreight.com, RailwayPRO, Transport Topics, Logistics Manager, "
+    + "The Waterways Journal and Offshore Engineer. Six feeds whose terms could not be found start off as well: "
+    + "Baird Maritime, Global Trade Magazine, DC Velocity, Land Line, CargoForwarder Global and Payload Asia.");
   // Named in news_on: on. news_off wins over news_on.
   const on = (newsOff: string[], newsOn: string[]) =>
     newsGroups(live, newsOff, newsOn).find((group) => group.id === "press")!.rows.find((row) => row.optIn)!.on;
