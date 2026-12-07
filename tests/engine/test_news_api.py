@@ -159,12 +159,11 @@ async def test_nothing_of_the_news_is_contacted_or_made_until_the_layer_is_on(di
         assert all(entry["kind"] == "news" for entry in engine.news.status())
         # EIA's article feed and GDACS start switched off (their robots files), and so do the opt-in
         # ones: UKMTO (its host refuses the app), the Panama Canal Authority and seven feeds of
-        # 7 December 2026 (their terms allow personal use only), and six more of that day (no terms
-        # page found); every other source starts on.
+        # 7 December 2026 (their terms allow personal use only); every other source starts on, the six
+        # feeds of that day without a terms page too (the owner's choice).
         opt_in = {"press-pancanal", "ukmto", "press-railway-gazette", "press-railfreight", "press-railwaypro",
                   "press-transport-topics", "press-logistics-manager", "press-waterways-journal",
-                  "press-offshore-engineer", "press-baird", "press-global-trade", "press-dc-velocity",
-                  "press-land-line", "press-cargoforwarder", "press-payload-asia"}
+                  "press-offshore-engineer"}
         assert {entry["id"] for entry in engine.news.status() if not entry["enabled"]} == {"eia", "gdacs", *opt_in}
         assert {entry["id"] for entry in engine.news.status() if entry["opt_in"]} == opt_in
     finally:

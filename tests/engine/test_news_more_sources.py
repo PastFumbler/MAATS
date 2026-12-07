@@ -456,11 +456,12 @@ NEW_FEEDS = ("press-maib", "press-aaib", "press-raib", "press-emsa", "press-bair
              "press-payload-asia", "press-railway-gazette", "press-railfreight", "press-railwaypro",
              "press-transport-topics", "press-logistics-manager", "press-waterways-journal",
              "press-offshore-engineer")
-# Opt-in: their terms allow personal use only, or (the last six) no terms page was found.
+# Opt-in: their terms allow personal use only.
 NEW_OPT_IN = ("press-railway-gazette", "press-railfreight", "press-railwaypro", "press-transport-topics",
-              "press-logistics-manager", "press-waterways-journal", "press-offshore-engineer",
-              "press-baird", "press-global-trade", "press-dc-velocity", "press-land-line", "press-cargoforwarder",
-              "press-payload-asia")
+              "press-logistics-manager", "press-waterways-journal", "press-offshore-engineer")
+# No terms page was found: on from the start, by the owner's choice (7 December 2026).
+NO_TERMS = ("press-baird", "press-global-trade", "press-dc-velocity", "press-land-line", "press-cargoforwarder",
+            "press-payload-asia")
 
 
 def atom(*entries) -> bytes:
@@ -479,6 +480,7 @@ def test_the_new_feeds_have_their_own_ids_tight_hosts_and_the_right_switches():
     assert len(FEEDS) == 32 and len(LIVE_IDS) == 42 and len(set(LIVE_IDS)) == 42
     assert set(NEW_FEEDS) <= set(rows) and set(NEW_FEEDS) <= set(LIVE_IDS)
     assert set(OPT_IN_IDS) == {"ukmto", "press-pancanal", *NEW_OPT_IN}
+    assert not set(NO_TERMS) & set(OPT_IN_IDS) and set(NO_TERMS) <= set(NEW_FEEDS)
     for source_id in NEW_FEEDS:
         _id, name, url, hosts, link_hosts, home = rows[source_id]
         host = url.split("/")[2]

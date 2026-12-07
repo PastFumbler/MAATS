@@ -53,8 +53,9 @@ when it is dealt with.
   stay on by default** (JOC, MarineLink, Seatrade, STAT Times,
   OilPrice.com; see "News: decisions and their reasons"). The owner chose
   to keep them on. Only a NEW source whose terms allow personal use only
-  starts off (today the Panama Canal Authority's feed; see "More news
-  sources (4 December 2026)"); the switch for that (`news_on`) works also
+  starts off (today the Panama Canal Authority's feed and the seven
+  personal-use feeds of 7 December 2026; see "More news sources
+  (4 December 2026)" and "News for an area and more sources"); the switch for that (`news_on`) works also
   for a user who already has a `settings.json`.
 - **Two-way ferry texts use the ship's course** ("EEVAN<>FIHEL": the end
   the ship heads for). Keep, or always show "between ... and ..." instead.
@@ -65,12 +66,6 @@ when it is dealt with.
   `tools/get_pack.py` already did. Still to do once: `npm ci`, `npm run
   build` and `npm test` on a clean copy (only the engine tests were tried
   on a clean copy); the installer round does this.
-- **Six new feeds with no terms page start off** (Baird Maritime, Global
-  Trade Magazine, DC Velocity, Land Line, CargoForwarder Global, Payload
-  Asia): no page granting or refusing use was found, so they wait for the
-  owner to switch them on in Settings. gCaptain, Splash247, The Maritime
-  Executive and Air Cargo News, also without a terms page, have been on
-  since 2 December 2026.
 
 ## The real feeds: limits that are not faults
 
@@ -4647,10 +4642,10 @@ news sources (7 December 2026)".
 - **Six of the new feeds have no terms page that could be found** (Baird
   Maritime, Global Trade Magazine, DC Velocity, Land Line, CargoForwarder
   Global, Payload Asia). Their robots files let programs read the feed,
-  and only the headline and a link would be shown, but under the owner's
-  rule "only free sources that allow it" they start off (see "To decide or
-  do before the first push"); each row in Settings says its terms could
-  not be found, and the owner may switch them on.
+  and only the headline and a link are shown. They start on, by the
+  owner's choice (7 December 2026), like gCaptain, Splash247, The Maritime
+  Executive and Air Cargo News, also without a terms page and on since
+  2 December 2026; each row in Settings says its terms could not be found.
 - **Seven new feeds say personal use only** (Railway Gazette International,
   RailFreight.com, RailwayPRO, Transport Topics, Logistics Manager, The
   Waterways Journal, Offshore Engineer): they start off, like the Panama

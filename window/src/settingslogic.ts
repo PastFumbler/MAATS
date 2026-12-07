@@ -241,7 +241,7 @@ export interface NewsSourceRow {
   /** On: not in `news_off`; for an opt-in source, also in `news_on`. */
   on: boolean;
   /**
-   * Starts off (its terms allow personal use only, give none, or its host refuses
+   * Starts off (its terms allow personal use only, or its host refuses
    * the app): its switch saves `news_on`.
    */
   optIn: boolean;
@@ -261,14 +261,11 @@ const GROUP_NOTES: Partial<Record<NewsGroupId, string>> = {
     + "STAT Times, OilPrice.com and the Panama Canal Authority allow personal use only. "
     + "The Panama Canal Authority starts off: switching it on is your choice. "
     + "Seven feeds whose terms say the same start off too: Railway Gazette International, RailFreight.com, "
-    + "RailwayPRO, Transport Topics, Logistics Manager, The Waterways Journal and Offshore Engineer. "
-    + "Six feeds whose terms could not be found start off as well: Baird Maritime, Global Trade Magazine, "
-    + "DC Velocity, Land Line, CargoForwarder Global and Payload Asia.",
+    + "RailwayPRO, Transport Topics, Logistics Manager, The Waterways Journal and Offshore Engineer.",
 };
 /** Feeds added on 7 December 2026: personal use only by their terms, or no terms to be found. */
 const PERSONAL_USE = "Off at first: its terms allow personal use only.";
-const NO_TERMS = "Off at first: its terms could not be found. Its robots file lets programs read its feed; "
-  + "switching it on is your choice.";
+const NO_TERMS = "Its terms could not be found; its robots file lets programs read its feed.";
 
 /** The official services, in the panel's order, with their plain names. */
 const OFFICIAL: readonly (readonly [string, string])[] = [

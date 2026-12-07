@@ -422,9 +422,10 @@ lists** or a map's **Download**. It has eight tabs:
   topics shown in the list and on the map (the same tick boxes as the News
   panel's), and one switch per news source, in four groups: trade press, official
   alerts, chokepoints and the oil price. GDACS, the EIA articles, the
-  Panama Canal Authority's feed and thirteen feeds of 7 December 2026
-  (seven whose terms allow personal use only, six whose terms could not be
-  found) start off (see "News"); you can switch them on here.
+  Panama Canal Authority's feed, seven feeds of 7 December 2026 (their
+  terms allow personal use only) and UKMTO (its host turns the app away)
+  start off (see "News"); you can switch
+  them on here.
 - **Hazards**: what flashes as an alert, and one switch per hazard source
   (USGS, NASA EONET, the US Weather Service).
 - **Cameras**: one switch per camera source, with its licence.
@@ -504,7 +505,7 @@ full path holds your Windows user name.
 | Weather | [Open-Meteo](https://open-meteo.com/) | The area in view |
 | Weather maps | [NOAA GFS](https://registry.opendata.aws/noaa-gfs-bdp-pds/) on AWS Open Data | Temperature, rain and wind forecasts of the whole world, now to 48 hours ahead |
 | Rain radar | [RainViewer](https://www.rainviewer.com/) ("Weather data by RainViewer") | Rain and snow seen by weather radars in the last minutes, where there are radars |
-| News | 18 trade and official feeds (among them the UK's three accident investigation branches and the European Maritime Safety Agency; 14 more, the Panama Canal Authority's, seven rail, road, logistics, waterways and offshore publishers' and six whose terms could not be found, off until you switch them on), GDACS, USGS, NOAA, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
+| News | 24 trade and official feeds (among them the UK's three accident investigation branches and the European Maritime Safety Agency; 8 more, the Panama Canal Authority's and seven rail, road, logistics, waterways and offshore publishers', off until you switch them on), GDACS, USGS, NOAA, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
 | Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
 | Race results | [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) (CC BY-NC-SA 4.0), asked only after an F1 race or sprint has finished, every 10 minutes until the result is in | F1 race and sprint results; no series has live timing that may be shown (see "Races", "Standings and results") |
 | Hazards | [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), [NASA EONET](https://eonet.gsfc.nasa.gov/) (wildfires, storms, volcanoes, floods, ice) and the [US National Weather Service](https://www.weather.gov/documentation/services-web-api) (tornado and flood warnings) | Earthquakes of magnitude 2.5 and up and natural events world-wide; warnings in the United States |
@@ -1006,9 +1007,10 @@ There are three kinds of item, and the difference matters:
   Waterways Journal and Offshore Engineer, **off until you switch them
   on**: their terms allow personal use only; and Baird Maritime, Global
   Trade Magazine, DC Velocity, Land Line, CargoForwarder Global and Payload
-  Asia, **off until you switch them on** too: no terms page granting or
-  refusing use could be found. Each was
-  checked by hand, one by one, before it was added (the details are in
+  Asia, on from the start: no terms page granting or refusing use could be
+  found, and the owner chose to have them on, like gCaptain, Splash247,
+  The Maritime Executive and Air Cargo News, which have none either. Each
+  was checked by hand, one by one, before it was added (the details are in
   `docs/ARCHITECTURE.md`, "More news sources (7 December 2026)").
 - **Official alerts**, which may be shown in full and carry their own
   position: disaster alerts from GDACS (orange and red, still running; off until you

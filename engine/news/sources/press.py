@@ -70,14 +70,14 @@ dropped by the host rule, as it should be):
     press-aaib                 Atom    20      11 kB   none
     press-raib                 Atom    20      12 kB   none
     press-emsa                 RSS     10      13 kB   Last-Modified
-    press-baird                RSS      3      10 kB   none                   (opt-in)
+    press-baird                RSS      3      10 kB   none
     press-ports-europe         RSS     10      22 kB   ETag + Last-Modified
     press-lng-prime            RSS     10      22 kB   none
-    press-global-trade         RSS     10     142 kB   ETag + Last-Modified   (opt-in)
-    press-dc-velocity          RSS     30     110 kB   none                   (opt-in)
-    press-land-line            RSS     10      12 kB   ETag + Last-Modified   (opt-in)
-    press-cargoforwarder       RSS     10      68 kB   ETag                   (opt-in)
-    press-payload-asia         RSS     10      15 kB   Last-Modified          (opt-in)
+    press-global-trade         RSS     10     142 kB   ETag + Last-Modified
+    press-dc-velocity          RSS     30     110 kB   none
+    press-land-line            RSS     10      12 kB   ETag + Last-Modified
+    press-cargoforwarder       RSS     10      68 kB   ETag
+    press-payload-asia         RSS     10      15 kB   Last-Modified
     press-railway-gazette      RSS     12      97 kB   none                   (opt-in)
     press-railfreight          RSS     10      69 kB   none                   (opt-in)
     press-railwaypro           RSS     30      40 kB   none                   (opt-in)
@@ -86,15 +86,16 @@ dropped by the host rule, as it should be):
     press-waterways-journal    RSS     10     104 kB   ETag + Last-Modified   (opt-in)
     press-offshore-engineer    RSS     15      12 kB   none                   (opt-in)
 
-Thirteen are marked opt-in and start off like the Panama Canal Authority's:
-the seven rail, road, waterways and offshore feeds say personal use in their
-terms, and for six (Baird Maritime, Global Trade Magazine, DC Velocity, Land
+Seven are marked opt-in and start off like the Panama Canal Authority's:
+the rail, road, waterways and offshore feeds say personal use in their
+terms. For six (Baird Maritime, Global Trade Magazine, DC Velocity, Land
 Line, CargoForwarder Global and Payload Asia) no page granting or refusing
-use was found, so they wait for the owner to switch them on in Settings (the
-rule "only free sources that allow it"). Payload Asia's robots file asks
-"Crawl-delay: 10", the Waterways Journal's 3 and the two ProMedia sites' 1:
-every feed is asked at most every 15 minutes, well apart. A city in the
-headlines of the AAIB, CargoForwarder Global and Payload Asia means its
+use was found; the owner chose on 7 December 2026 to start them on, like
+gCaptain, Splash247, The Maritime Executive and Air Cargo News, which have
+no terms page either and have been on since 2 December 2026. Payload
+Asia's robots file asks "Crawl-delay: 10", the Waterways Journal's 3 and the
+two ProMedia sites' 1: every feed is asked at most every 15 minutes, well
+apart. A city in the headlines of the AAIB, CargoForwarder Global and Payload Asia means its
 airport (AIR below).
 
 Left out on their terms (news.md): Air Cargo Week, FreightWaves, Hellenic
@@ -205,12 +206,10 @@ FEEDS = (
 
 # The feeds asked less often than every 15 minutes: id -> seconds.
 PERIODS = {"press-pancanal": 3600.0}
-# The feeds that start off: a NEW source whose terms allow personal use only, or (7 December 2026) that
-# has no terms page granting or refusing use.
+# The feeds that start off: a NEW source whose terms allow personal use only. A feed with no terms page
+# starts on (the owner's choice, 7 December 2026).
 OPT_IN = ("press-pancanal", "press-railway-gazette", "press-railfreight", "press-railwaypro",
-          "press-transport-topics", "press-logistics-manager", "press-waterways-journal", "press-offshore-engineer",
-          "press-baird", "press-global-trade", "press-dc-velocity", "press-land-line", "press-cargoforwarder",
-          "press-payload-asia")
+          "press-transport-topics", "press-logistics-manager", "press-waterways-journal", "press-offshore-engineer")
 
 AIR = ("press-air-cargo-news", "press-stat-times", "press-aaib", "press-cargoforwarder", "press-payload-asia")
 

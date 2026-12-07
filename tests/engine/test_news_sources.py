@@ -196,7 +196,7 @@ def test_the_live_sources_are_the_ones_the_contract_names():
         "gdacs", "usgs", "nhc", "nga", "faa", "eia", "portwatch", "oil",
         # 4 December 2026: two official sources and one opt-in press feed.
         "ukmto", "easa", "press-pancanal",
-        # 7 December 2026: nineteen press feeds, thirteen of them opt-in ("More news sources").
+        # 7 December 2026: nineteen press feeds, seven of them opt-in ("More news sources").
         "press-maib", "press-aaib", "press-raib", "press-emsa", "press-baird", "press-ports-europe",
         "press-lng-prime", "press-global-trade", "press-dc-velocity", "press-land-line", "press-cargoforwarder",
         "press-payload-asia", "press-railway-gazette", "press-railfreight", "press-railwaypro",
@@ -214,15 +214,15 @@ def test_the_live_sources_are_the_ones_the_contract_names():
     assert by_id["nga"].period == by_id["eia"].period == 6 * 3600
     assert by_id["ukmto"].period == 1800 and by_id["easa"].period == 12 * 3600
     assert by_id["press-pancanal"].period == 3600            # Crawl-delay 10, a few items a month
-    # Only the NEW personal-use feeds, and the new ones without a terms page, start off; the five older
-    # personal-use ones stay on, as the owner chose.
+    # Only the NEW personal-use feeds start off; the five older personal-use ones stay on, and so do the
+    # new ones without a terms page, as the owner chose.
     assert [source.id for source in sources if source.opt_in] == [
-        "ukmto", "press-pancanal", "press-baird", "press-global-trade", "press-dc-velocity", "press-land-line",
-        "press-cargoforwarder", "press-payload-asia", "press-railway-gazette", "press-railfreight",
+        "ukmto", "press-pancanal", "press-railway-gazette", "press-railfreight",
         "press-railwaypro", "press-transport-topics", "press-logistics-manager", "press-waterways-journal",
         "press-offshore-engineer"] == list(OPT_IN_IDS)
     for kept_on in ("press-joc", "press-marinelink", "press-seatrade", "press-stat-times", "press-oilprice",
-                    "press-marine-insight"):
+                    "press-marine-insight", "press-baird", "press-global-trade", "press-dc-velocity",
+                    "press-land-line", "press-cargoforwarder", "press-payload-asia"):
         assert by_id[kept_on].opt_in is False and by_id[kept_on].period == 900
     # Left out for good.
     everything = " ".join(host for source in sources for host in (*source.hosts, *source.link_hosts))

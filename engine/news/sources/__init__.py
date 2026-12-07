@@ -23,8 +23,8 @@ def live_sources() -> list[NewsSource]:
             *press_feeds()]
 
 
-# The sources that start off because their terms allow personal use only, give
-# none, or the host refuses the app: on only while the user has switched them
-# on (the setting `news_on`). A press
+# The sources that start off because their terms allow personal use only, or the
+# host refuses the app: on only while the user has switched them on (the
+# setting `news_on`). A press
 # feed is opt-in through press.OPT_IN, an official source by `opt_in = True`.
 OPT_IN_IDS = tuple(source.id for source in live_sources() if source.opt_in)

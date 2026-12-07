@@ -2655,15 +2655,14 @@ sources (7 December 2026)".)
 
 (ADDED, 4 December 2026) Every news status entry also carries `opt_in`:
 true for a source that starts off because its terms allow personal use
-only (or, since 4 December 2026, because its host refuses the app: UKMTO;
-or, since 7 December 2026, because no terms page was found),
+only (or, since 4 December 2026, because its host refuses the app: UKMTO),
 and is on only while the user has switched it on (`news_on`, below);
 false for every other source. The window reads it to know which setting a
 switch saves; it keeps no list of its own. The opt-in sources
 (`OPT_IN_IDS` in `engine/news/sources/__init__.py`) are, today, only
-`press-pancanal` (AMENDED, 7 December 2026: and `ukmto`, the seven
-personal-use feeds of "More news sources (7 December 2026)", and the six
-feeds of that day without a terms page). The five older press feeds whose terms also say personal
+`press-pancanal` (AMENDED, 7 December 2026: and `ukmto` and the seven
+personal-use feeds of "More news sources (7 December 2026)"; the six feeds
+of that day without a terms page start on, by the owner's choice). The five older press feeds whose terms also say personal
 use (JOC, MarineLink, Seatrade, STAT Times, OilPrice.com) stay on by
 default, as before: the owner chose to keep them so.
 
@@ -2998,8 +2997,8 @@ one. A feed whose terms allow personal use only starts off (`opt_in`,
 silent and whose robots file allows it starts on (KNOWN-ISSUES, "News for an
 area and more sources"); one whose terms forbid automated use, or that
 needs a key, is left out. (AMENDED, 7 December 2026, at review: one without
-a terms page starts off too, under the owner's rule "only free sources that
-allow it"; see the note under the table.)
+a terms page was made to start off too; AMENDED again the same day: the
+owner chose to start them on; see the note under the table.)
 
 | id | Label | Feed | Terms (as read on 7 December 2026) | Decision |
 |---|---|---|---|---|
@@ -3007,14 +3006,14 @@ allow it"; see the note under the table.)
 | `press-aaib` | Air Accidents Investigation Branch (GOV.UK) | `https://www.gov.uk/government/organisations/air-accidents-investigation-branch.atom` | as MAIB (GOV.UK) | on; air (a city means its airport) |
 | `press-raib` | Rail Accident Investigation Branch (GOV.UK) | `https://www.gov.uk/government/organisations/rail-accident-investigation-branch.atom` | as MAIB (GOV.UK) | on |
 | `press-emsa` | European Maritime Safety Agency | `https://www.emsa.europa.eu/newsroom/latest-news.feed?type=rss` | "Reproduction is authorised, provided the source is acknowledged, save where otherwise stated." Robots: the feed is not disallowed | on |
-| `press-baird` | Baird Maritime | `https://www.bairdmaritime.com/stories.rss` | no terms page found; robots `Allow: /` | OFF (opt-in) |
+| `press-baird` | Baird Maritime | `https://www.bairdmaritime.com/stories.rss` | no terms page found; robots `Allow: /` | on |
 | `press-ports-europe` | Ports Europe | `https://www.portseurope.com/feed/` | its terms of use and disclaimer hold no limit on linking or reuse; robots: content signals `search=yes, ai-train=no` (MAATS trains nothing) | on |
 | `press-lng-prime` | LNG Prime | `https://lngprime.com/feed/` | "Requests to reproduce any material should be addressed to our newsdesk." (MAATS reproduces nothing: headline and a link); robots: nothing disallowed | on |
-| `press-global-trade` | Global Trade Magazine | `https://www.globaltrademag.com/feed/` | no terms page found; robots: nothing disallowed | OFF (opt-in) |
-| `press-dc-velocity` | DC Velocity | `https://www.dcvelocity.com/feeds/feed.rss` | no terms page found; robots: only `/core/*`, `/r/*`, `/mnt/*` disallowed | OFF (opt-in) |
-| `press-land-line` | Land Line | `https://landline.media/feed/` | no terms page found; robots: nothing disallowed | OFF (opt-in) |
-| `press-cargoforwarder` | CargoForwarder Global | `https://cargoforwarder.eu/feed/` | no terms page found; robots: nothing disallowed | OFF (opt-in); air |
-| `press-payload-asia` | Payload Asia | `https://payloadasia.com/feed/` | no terms page found; robots `Crawl-delay: 10` (asked every 15 minutes at most) | OFF (opt-in); air |
+| `press-global-trade` | Global Trade Magazine | `https://www.globaltrademag.com/feed/` | no terms page found; robots: nothing disallowed | on |
+| `press-dc-velocity` | DC Velocity | `https://www.dcvelocity.com/feeds/feed.rss` | no terms page found; robots: only `/core/*`, `/r/*`, `/mnt/*` disallowed | on |
+| `press-land-line` | Land Line | `https://landline.media/feed/` | no terms page found; robots: nothing disallowed | on |
+| `press-cargoforwarder` | CargoForwarder Global | `https://cargoforwarder.eu/feed/` | no terms page found; robots: nothing disallowed | on; air |
+| `press-payload-asia` | Payload Asia | `https://payloadasia.com/feed/` | no terms page found; robots `Crawl-delay: 10` (asked every 15 minutes at most) | on; air |
 | `press-railway-gazette` | Railway Gazette International | `https://www.railwaygazette.com/feed/` | "grants you a non-exclusive licence to access and use the Materials for your personal purposes." "You may not reproduce or distribute any part of the content for commercial purposes." | OFF (opt-in) |
 | `press-railfreight` | RailFreight.com | `https://www.railfreight.com/feed/` | the same publisher as Railway Gazette, the same terms | OFF (opt-in) |
 | `press-railwaypro` | RailwayPRO | `https://www.railwaypro.com/wp/feed/` | "Siteowner grants you a non-exclusive licence to access and use the content for your personal purposes." | OFF (opt-in) |
@@ -3023,15 +3022,16 @@ allow it"; see the note under the table.)
 | `press-waterways-journal` | The Waterways Journal | `https://www.waterwaysjournal.net/feed/` | "permission to download one copy of the materials for personal, non-commercial transitory use."; robots `Crawl-delay: 3` | OFF (opt-in) |
 | `press-offshore-engineer` | Offshore Engineer | `https://www.oedigital.com/news/latest?format=feed` | "You agree not to use this Newsletter or its content for any commercial use, without the prior written consent" | OFF (opt-in) |
 
-(AMENDED, 7 December 2026, at review: the six feeds with no terms page,
-Baird Maritime, Global Trade Magazine, DC Velocity, Land Line,
-CargoForwarder Global and Payload Asia, were first on; they now start OFF
-(opt-in, in `OPT_IN` of `press.py`) like the personal-use ones, under the
-owner's rule "only free sources that allow it": no page granting or
-refusing use was found, so they wait for the owner to switch them on in
-Settings. gCaptain, Splash247, The Maritime Executive and Air Cargo News,
-also without a terms page, have been on since 2 December 2026. So 13 of
-the 19 start off, and 28 of the 42 sources start on.)
+(AMENDED, 7 December 2026: the owner chose to start them on. The six
+feeds with no terms page, Baird Maritime, Global Trade Magazine, DC
+Velocity, Land Line, CargoForwarder Global and Payload Asia, were made
+opt-in at review, under the rule "only free sources that allow it", because
+no page granting or refusing use was found; the owner then chose to have
+them on from the start, like gCaptain, Splash247, The Maritime Executive and
+Air Cargo News, also without a terms page and on since 2 December 2026.
+They are not in `OPT_IN` of `press.py`. So 7 of the 19 start off, and 31 of
+the 42 sources start on: all but the nine opt-in ones (`ukmto`,
+`press-pancanal` and the seven personal-use feeds), `eia` and `gdacs`.)
 
 Every one answered 200 to its one request, RSS or Atom, 3 to 30 items,
 every link https on its own site (one EMSA item whose link was broken was
@@ -8375,7 +8375,10 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
     Global Trade Magazine, DC Velocity, Land Line, CargoForwarder Global
     and Payload Asia.", and their rows now carry "Off at first: its terms
     could not be found. Its robots file lets programs read its feed;
-    switching it on is your choice.")
+    switching it on is your choice." AMENDED, 7 December 2026: the owner
+    chose to start those six on; that sentence is gone from the note, and
+    their rows carry "Its terms could not be found; its robots file lets
+    programs read its feed." again.)
   - **Official alerts** (`fake-alerts`): `usgs` "USGS earthquakes", `nhc`
     "NOAA hurricane centre", `nga` "NGA navigation warnings", (ADDED
     4 December 2026) `ukmto` "UKMTO shipping security reports", `easa`

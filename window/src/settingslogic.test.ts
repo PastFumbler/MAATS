@@ -182,14 +182,21 @@ test("the sources of 4 December 2026: UKMTO and EASA with their notes, and the o
     + "Seatrade, STAT Times, OilPrice.com and the Panama Canal Authority allow personal use only. "
     + "The Panama Canal Authority starts off: switching it on is your choice. Seven feeds whose terms say the same "
     + "start off too: Railway Gazette International, RailFreight.com, RailwayPRO, Transport Topics, Logistics Manager, "
-    + "The Waterways Journal and Offshore Engineer. Six feeds whose terms could not be found start off as well: "
-    + "Baird Maritime, Global Trade Magazine, DC Velocity, Land Line, CargoForwarder Global and Payload Asia.");
+    + "The Waterways Journal and Offshore Engineer.");
   // Named in news_on: on. news_off wins over news_on.
   const on = (newsOff: string[], newsOn: string[]) =>
     newsGroups(live, newsOff, newsOn).find((group) => group.id === "press")!.rows.find((row) => row.optIn)!.on;
   assert.equal(on([], ["press-pancanal"]), true);
   assert.equal(on(["press-pancanal"], ["press-pancanal"]), false);
   assert.equal(on([], []), false, "taking it out of news_off is not enough");
+});
+
+test("the six feeds of 7 December 2026 without a terms page start on, with their note", () => {
+  const live: SourceStatus[] = [source("press-baird", "Baird Maritime"), source("press-payload-asia", "Payload Asia")];
+  const press = newsGroups(live, ["eia", "gdacs"], []).find((group) => group.id === "press")!;
+  const note = "Its terms could not be found; its robots file lets programs read its feed.";
+  assert.deepEqual(press.rows.map((row) => [row.id, row.on, row.optIn, row.note]), [
+    ["press-baird", true, false, note], ["press-payload-asia", true, false, note]]);
 });
 
 test("an opt-in row's switch writes news_on, never news_off; the others write news_off", () => {
