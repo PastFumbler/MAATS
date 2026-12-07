@@ -9,6 +9,7 @@ import { cleanHazardAlerts, cleanHazards } from "./hazardlogic";
 import { cleanFigures } from "./marketlogic";
 import { cleanAlerts, cleanSinkings } from "./newslogic";
 import { cleanNext, cleanRaces } from "./raceslogic";
+import { cleanStandings } from "./standingslogic";
 import { cleanWx, NO_RADAR, NO_WX, olderWx, wxAny, wxForecastOn } from "./wxlogic";
 import { cleanUpdate } from "./updatelogic";
 import { PROTOCOL_VERSION } from "./protocol";
@@ -127,6 +128,16 @@ function publishRaces(rev: number, races: unknown, next: unknown): void {
   });
 }
 
+/**
+ * Tells the race form what live standings and results the engine holds ("Live race standings");
+ * rev 0 and none while the layer is off.
+ */
+function publishStandings(rev: number, standings: unknown): void {
+  bus.emit("races:standings", {
+    rev: Number.isFinite(rev) && rev > 0 ? Math.floor(rev) : 0, standings: cleanStandings(standings),
+  });
+}
+
 /** Tells the map, the card and the banner what hazards the engine holds; rev 0 and nothing while the layer is off. */
 function publishHazards(rev: number, hazards: unknown, alerts: unknown): void {
   bus.emit("hazards", {
@@ -163,6 +174,12 @@ function askRaces(): void {
       const held = bus.latest("races")?.rev ?? 0;
       if (state?.layers.races === true && answer.on === true && answer.rev >= held) {
         publishRaces(answer.rev, answer.races, answer.next);
+      }
+      // Their standings the same way: never older than what a message has already brought.
+      const standings = await api.getRaceStandings();
+      const heldTables = bus.latest("races:standings")?.rev ?? 0;
+      if (state?.layers.races === true && standings.on === true && standings.rev >= heldTables) {
+        publishStandings(standings.rev, standings.standings);
       }
     } catch (error) {
       console.warn("could not read the races", error);
@@ -226,6 +243,8 @@ function publish(next: State): void {
   // The races the same way: off, the markers and the note go at once.
   const racesIs = next.layers.races === true;
   if (racesWas && !racesIs && bus.latest("races")?.rev !== 0) publishRaces(0, [], null);
+  // Their standings too: off, every table goes at once.
+  if (racesWas && !racesIs && (bus.latest("races:standings")?.rev ?? 0) !== 0) publishStandings(0, []);
   if (racesIs && !racesWas) askRaces();
   // The hazards the same way.
   const hazardsIs = next.layers.hazards === true;
@@ -423,6 +442,11 @@ function receive(message: FromEngine, fleet: FleetSink): void {
       // The whole list, every time; one still on its way when the layer went off is dropped.
       if (state !== undefined && state.layers.races !== true) break;
       publishRaces(message.rev, message.races, message.next);
+      break;
+    case "standings":
+      // Every table, every time; one still on its way when the layer went off is dropped.
+      if (state !== undefined && state.layers.races !== true) break;
+      publishStandings(message.rev, message.standings);
       break;
     case "hazards":
       // The same: the whole list and the alerts, every time.

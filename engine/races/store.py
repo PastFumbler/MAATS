@@ -9,6 +9,7 @@ address for the open route.
     store.message()                       # the websocket message "races"
     store.status()                        # one entry per source for the `sources` list
     store.stream_address(race_id)         # what POST /api/open {"race"} opens, or None
+    store.standings                       # the live standings and results (standings.Standings)
     await store.stop()                    # the layer was switched off
 
 Nothing is fetched until start(), and every request stops with stop(). What
@@ -27,6 +28,7 @@ from ..cameras.base import SourceError
 from ..news.fetch import Fetcher
 from ..news.store import _minutes
 from .base import LOOK_AHEAD, RACES_MOST, SERIES, Event, RaceSource, race_record
+from .standings import Standings
 from .streams import address_ok, address_of
 from .tracks import answer as track_answer
 
@@ -56,8 +58,10 @@ class RacesStore:
 
     def __init__(self, sources: list[RaceSource], channels: dict | None = None,
                  channels_problem: str = "", channels_left_out: int = 0, youtube_entry: bool = False,
-                 fetcher: Fetcher | None = None, clock=time.time, tracks=None):
+                 fetcher: Fetcher | None = None, clock=time.time, tracks=None, standings: Standings | None = None):
         self.sources = list(sources)
+        # The live standings and the results after the finish ("Live race standings"); none: "none" for every race.
+        self.standings = standings if standings is not None else Standings([], clock=clock)
         # The track outlines (tracks.TrackFinder, fake.FakeTracks), or None: no outline, ever.
         self.tracks = tracks
         self.channels = dict(channels or {})          # series id -> streams.Channel
@@ -96,8 +100,10 @@ class RacesStore:
         self._shown = self._picture(now)
         self.rev += 1                       # from nothing to what is held: a change a window can see
         self._task = asyncio.create_task(self._run())
+        self.standings.start(self)          # asks only for a race on now or just finished
 
     async def stop(self) -> None:
+        await self.standings.stop()
         task, self._task = self._task, None
         if task is not None:
             task.cancel()
@@ -185,7 +191,7 @@ class RacesStore:
         outlines = self.tracks.status(self.running) if self.tracks is not None else None
         if outlines is not None:
             entries.append(outlines)
-        return entries
+        return entries + self.standings.status(self.running)
 
     # ---------------------------------------------------------------- inside
 
@@ -198,7 +204,8 @@ class RacesStore:
         for source_id, event in self.events():
             if event.series not in SERIES:
                 continue
-            record = race_record(source_id, event, now, self.channels.get(event.series))
+            record = race_record(source_id, event, now, self.channels.get(event.series),
+                                 self.standings.timing(event.series, source_id))
             if record is not None:
                 races.append(record)
             elif event.status != "cancelled" and event.start > now + LOOK_AHEAD:

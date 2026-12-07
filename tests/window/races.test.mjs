@@ -244,7 +244,7 @@ test("a: Races is a seventh switch directly under Markets, key R, off at the sta
   // One light in the bottom strip, off, saying what the times are.
   assert.equal(await attr('#sources li[data-source="races"]', "data-state"), "off");
   assert.match(await attr('#sources li[data-source="races"]', "data-tip"),
-    /not in use while Races is off\. Race times are published schedules\. Nothing here is a live timing feed\./);
+    /not in use while Races is off\. Race times are published schedules\. Standings show only where a series' timing may be shown\./);
   await sleep(500);
   assert.equal(heard.asked.races, 0, "the races were asked for before the layer was switched on");
   assert.deepEqual(await spots(), []);

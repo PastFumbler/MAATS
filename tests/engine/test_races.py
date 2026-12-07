@@ -31,7 +31,7 @@ HOUR, MINUTE = 3600.0, 60.0
 LOCAL = ("127.0.0.1",)
 RACE_KEYS = {"id", "series", "tag", "series_name", "kind", "name", "place", "country", "lat", "lon",
              "located", "first_day", "last_day", "start", "end", "sessions", "status", "state", "on_now",
-             "stream", "credit", "credit_link", "source_id", "read_at", "checked"}
+             "stream", "timing", "credit", "credit_link", "source_id", "read_at", "checked"}
 
 
 def at(text: str) -> float:
@@ -345,6 +345,9 @@ def test_the_race_record():
     record = race_record("sportstimes", event, at("2026-12-06T13:30:00"), channel)
     assert set(record) == RACE_KEYS
     assert record["id"] == "r:sportstimes:f1-2026-23"
+    assert record["timing"] == "none"                       # no standings source given
+    assert race_record("sportstimes", event, at("2026-12-06T13:30:00"), channel, "result")["timing"] == "result"
+    assert race_record("sportstimes", event, at("2026-12-06T13:30:00"), channel, "odd")["timing"] == "none"
     assert (record["tag"], record["series_name"], record["kind"]) == ("F1", "Formula 1", "circuit")
     assert (record["state"], record["on_now"]) == ("now", "Race")
     assert record["stream"] == {"channel": "GT World", "free": "races", "open": True, "blocked_in": "USA",
@@ -862,12 +865,14 @@ async def test_the_live_store_is_made_and_contacts_nobody(home):
     from engine.news import make_news
     news = make_news("live")
     races = make_races("live", news)
-    assert [source.id for source in races.sources] + ["youtube-races", "race-tracks"] == list(LIVE_IDS)
+    assert [source.id for source in races.sources] + ["youtube-races", "race-tracks"] + [
+        source.id for source in races.standings.sources] == list(LIVE_IDS)
     assert races.fetcher is news.fetcher and not races.running
     entries = races.status()
     assert [(entry["id"], entry["state"], entry["count"], entry["age"], entry["kind"]) for entry in entries] == [
         ("sportstimes", "off", 0, None, "races"), ("races-typed", "off", 0, None, "races"),
-        ("youtube-races", "off", 0, None, "races"), ("race-tracks", "off", 0, None, "races")]
+        ("youtube-races", "off", 0, None, "races"), ("race-tracks", "off", 0, None, "races"),
+        ("jolpica-f1", "off", 0, None, "races")]
     # The track outlines go to the data folder, never the repository; nothing of them is read yet.
     assert races.tracks.folder == home / "races" / "tracks" and races.tracks.f1 is None
     assert not (home / "races").exists()

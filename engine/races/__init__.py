@@ -15,7 +15,12 @@ length. docs/ARCHITECTURE.md ("Races") is the contract.
     races.message()              # the websocket message "races"
     races.stream_address(id)     # what POST /api/open {"race": id} opens, or None
     await races.track(id)        # GET /api/races/<id>/track: the outline (engine/races/tracks.py)
+    races.standings.listing()    # GET /api/races/standings (engine/races/standings.py)
     await races.stop()           # the layer was switched off
+
+Where a series' timing may be read (docs/ARCHITECTURE.md, "Live race
+standings"), the race card shows its standings: today only F1's results
+after the finish, from the Jolpica F1 API (jolpica.py).
 
 No key, no sign-up. The engine never asks YouTube anything.
 """
@@ -26,17 +31,19 @@ from ..config import data_home
 from .base import SERIES, STATES, Event, RaceSource, Session
 from .fake import FakeRaces
 from .handlist import TypedCalendar
+from .jolpica import JolpicaResults
 from .sportstimes import SportsTimes
+from .standings import Standings, StandingsSource
 from .store import OFF_MESSAGE, RacesStore, off_listing
 from .streams import read_channels
 from .tracks import TrackFinder
 
 log = logging.getLogger(__name__)
 
-LIVE_IDS = ("sportstimes", "races-typed", "youtube-races", "race-tracks")
+LIVE_IDS = ("sportstimes", "races-typed", "youtube-races", "race-tracks", "jolpica-f1")
 
-__all__ = ["LIVE_IDS", "OFF_MESSAGE", "SERIES", "STATES", "Event", "FakeRaces", "RaceSource", "RacesStore",
-           "Session", "SportsTimes", "TrackFinder", "TypedCalendar", "make_races", "off_listing"]
+__all__ = ["LIVE_IDS", "OFF_MESSAGE", "SERIES", "STATES", "Event", "FakeRaces", "JolpicaResults", "RaceSource", "RacesStore",
+           "Session", "SportsTimes", "Standings", "StandingsSource", "TrackFinder", "TypedCalendar", "make_races", "off_listing"]
 
 
 def make_races(choice: str, news) -> RacesStore:
@@ -58,5 +65,6 @@ def make_races(choice: str, news) -> RacesStore:
             log.warning("the YouTube channels of the series could not be read: %s", error)
         return RacesStore([automatic, typed], channels=channels, channels_problem=problem,
                           channels_left_out=len(problems), youtube_entry=True, fetcher=news.fetcher,
-                          tracks=TrackFinder(data_home() / "races" / "tracks"))
+                          tracks=TrackFinder(data_home() / "races" / "tracks"),
+                          standings=Standings([JolpicaResults()]))
     return RacesStore([], fetcher=news.fetcher)

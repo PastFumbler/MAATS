@@ -4,7 +4,7 @@
 import type {
   CameraDetail, CameraList, HazardsList, KeyName, Layers, LinkId, MarketHistory, MarketsList, NewsAreaAnswer, NewsItem, NewsList,
   ObjectDetail, Photo,
-  RacesList, Settings, State, Weather,
+  RacesList, Settings, StandingsList, State, Weather,
 } from "./protocol";
 
 /** A refusal of the engine's: its status, and the plain sentence it gave (null when it gave none). */
@@ -89,6 +89,11 @@ export const api = {
    * message. Untrusted: check with cleanRaces and cleanNext.
    */
   getRaces: () => call<RacesList>("GET", "/api/races"),
+  /**
+   * The live standings and results the engine holds (docs/ARCHITECTURE.md, "Live race standings"),
+   * for a window that missed the "standings" message. Untrusted: check with cleanStandings.
+   */
+  getRaceStandings: () => call<StandingsList>("GET", "/api/races/standings"),
   getHazards: () => call<HazardsList>("GET", "/api/hazards"),
   /** The weather maps (docs/ARCHITECTURE.md, "Weather maps"): checked by cleanWx before use. */
   getWx: () => call<unknown>("GET", "/api/wx"),

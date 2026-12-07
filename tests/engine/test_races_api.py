@@ -24,7 +24,7 @@ OFF = {"on": False, "rev": 0, "races": [], "next": None}
 OFF_MESSAGE = {"t": "races", "rev": 0, "races": [], "next": None}
 RACE_KEYS = {"id", "series", "tag", "series_name", "kind", "name", "place", "country", "lat", "lon",
              "located", "first_day", "last_day", "start", "end", "sessions", "status", "state", "on_now",
-             "stream", "credit", "credit_link", "source_id", "read_at", "checked"}
+             "stream", "timing", "credit", "credit_link", "source_id", "read_at", "checked"}
 # own id -> (series, name, lat, lon, state, status, stream: None | (channel, free, open, blocked_in))
 TABLE = {
     "done-fe": ("fe", "Test E-Prix", -33.9, 151.2, "done", "confirmed", ("Formula E", "practice", False, None)),
@@ -91,11 +91,12 @@ async def test_nothing_of_the_races_is_contacted_or_read_until_the_layer_is_on(d
         assert all(source.requests == 0 for source in engine.races.sources)
         assert engine.news.fetcher.requests == 0 and engine.news.fetcher._session is None
         assert [(entry["id"], entry["state"]) for entry in engine.races.status()] == [
-            ("sportstimes", "off"), ("races-typed", "off"), ("youtube-races", "off"), ("race-tracks", "off")]
+            ("sportstimes", "off"), ("races-typed", "off"), ("youtube-races", "off"), ("race-tracks", "off"),
+            ("jolpica-f1", "off")]
         assert not (home / "races").exists()
         # The page fetches nothing itself: its policy names none of the races' hosts.
         policy = app_module.page_policy(1234, engine.cameras.page_policy(), engine.photos.picture_sources())
-        assert "githubusercontent" not in policy
+        assert "githubusercontent" not in policy and "jolpi" not in policy
     finally:
         await engine.races.stop()
         await engine.news.stop()
@@ -124,6 +125,8 @@ async def test_the_made_up_races_are_exactly_the_contracts_table(start):
         assert (race["credit"], race["credit_link"], race["source_id"], race["read_at"], race["checked"]) == (
             "Test races (made-up data)", None, "fake-races", None, None)
         assert race["country"] == "Testland" and race["located"] == "circuit"
+        # The made-up timing covers the made-up F1 and Formula E races ("Live race standings").
+        assert race["timing"] == ("live" if race["series"] in ("f1", "fe") else "none"), race["id"]
         assert len(race["sessions"]) <= 15
     by_id = {race["id"].split(":")[2]: race for race in answer["races"]}
     gp = by_id["now-gp"]
@@ -196,11 +199,12 @@ async def test_the_races_message_carries_the_whole_list(start):
     assert message["rev"] == 1 and message["races"] == (await listing(client))["races"]
     assert message["next"] == (await listing(client))["next"]
 
-    # A window that connects while news, markets and races are on gets it after all three.
+    # A window that connects while news, markets and races are on gets it after all three,
+    # and the race standings right after it ("Live race standings").
     await client.post("/api/layers", json={"news": True, "markets": True})
     second = await open_ws(client)
-    kinds = [json.loads(await second.receive_str())["t"] for _ in range(5)]
-    assert kinds == ["hello", "status", "news", "markets", "races"]
+    kinds = [json.loads(await second.receive_str())["t"] for _ in range(6)]
+    assert kinds == ["hello", "status", "news", "markets", "races", "standings"]
     await second.close()
 
     await client.post("/api/layers", json={"races": False, "news": False, "markets": False})

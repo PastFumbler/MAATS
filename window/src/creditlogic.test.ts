@@ -199,6 +199,16 @@ test("races: each source in use, in its full words, only while the layer is on; 
   assert.equal(find(groupsOf({}, sources), "races"), undefined);
   const fake = find(groupsOf({ races: true }, [source("fake-races", "races", { credit: "" })]), "races");
   assert.deepEqual(lines(fake).map((line) => line.words), [TEST_DATA_WORDS]);
+  // The results' licence is named and linked (https only); a calendar without one has neither.
+  const results = (link: string) => lines(find(groupsOf({ races: true }, [
+    source("example-results", "races", { licence: "CC BY-NC-SA 4.0", licence_link: link }),
+    source("example-calendar", "races"),
+  ]), "races")).map((line) => [line.source, line.licence, line.licenceLink]);
+  assert.deepEqual(results("https://licences.example.org/by-nc-sa/4.0/"), [
+    ["example-results", "CC BY-NC-SA 4.0", "https://licences.example.org/by-nc-sa/4.0/"],
+    ["example-calendar", undefined, undefined],
+  ]);
+  assert.deepEqual(results("http://licences.example.org/by-nc-sa/4.0/")[0], ["example-results", "CC BY-NC-SA 4.0", null]);
 });
 
 test("the photo on show: its credit, its licence, and the way to its page", () => {

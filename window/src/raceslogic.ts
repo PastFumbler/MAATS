@@ -9,7 +9,7 @@
 
 import { isHttps } from "./newslogic";
 import type {
-  Race, RaceNext, RaceSession, RaceState, RaceStatus, RaceStream, SourceStatus,
+  Race, RaceNext, RaceSession, RaceState, RaceStatus, RaceStream, RaceTiming, SourceStatus,
 } from "./protocol";
 
 /** At most this many races are taken from one answer. */
@@ -30,6 +30,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const STATES: readonly RaceState[] = ["upcoming", "weekend", "now", "done"];
 const STATUSES: readonly RaceStatus[] = ["confirmed", "provisional", "tbc", "cancelled"];
 const SESSION_KINDS: readonly RaceSession["kind"][] = ["practice", "qualifying", "race"];
+const TIMINGS: readonly RaceTiming[] = ["live", "result", "none"];
 
 /** One plain line: control characters out, white space folded, at most `atMost` characters. */
 function line(value: unknown, atMost: number): string {
@@ -106,6 +107,8 @@ export function cleanRace(raw: unknown): Race | null {
       const stream = cleanStream(row.stream);
       return stream && status === "cancelled" ? { ...stream, open: false } : stream;
     })(),
+    // An engine older than the standings sends none: no live timing.
+    timing: TIMINGS.includes(row.timing as RaceTiming) ? row.timing as RaceTiming : "none",
     credit: line(row.credit, 240),
     credit_link: isHttps(row.credit_link) ? row.credit_link : null,
     source_id: typeof row.source_id === "string" && SOURCE_ID.test(row.source_id) ? row.source_id : row.id.split(":")[1]!,
@@ -453,4 +456,4 @@ export function switchWords(races: readonly Race[], sources: readonly SourceStat
 /** The Races light's word for sources that answer: published schedules, never "live". */
 export const RACES_ANSWERING = "answering";
 /** What the Races light's tooltip always says. */
-export const RACES_TIP = "Race times are published schedules. Nothing here is a live timing feed.";
+export const RACES_TIP = "Race times are published schedules. Standings show only where a series' timing may be shown.";

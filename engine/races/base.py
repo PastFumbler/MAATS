@@ -248,10 +248,15 @@ def state_of(event: Event, now: float) -> str | None:
     return "upcoming"
 
 
-def race_record(source_id: str, event: Event, now: float, stream) -> dict | None:
+TIMINGS = ("live", "result", "none")
+
+
+def race_record(source_id: str, event: Event, now: float, stream, timing: str = "none") -> dict | None:
     """The RACE of the contract, made afresh for every answer and message;
     None when the event is not sent at this moment. `stream` is the
-    channel of the event's series (streams.Channel) or None."""
+    channel of the event's series (streams.Channel) or None; `timing` what
+    the race card can show of its standings (docs/ARCHITECTURE.md, "Live
+    race standings"): "live", "result" or "none"."""
     state = state_of(event, now)
     if state is None:
         return None
@@ -274,6 +279,7 @@ def race_record(source_id: str, event: Event, now: float, stream) -> dict | None
         "status": event.status, "state": state,
         "on_now": running.name if running is not None else None,
         "stream": offered,
+        "timing": timing if timing in TIMINGS else "none",
         "credit": event.credit, "credit_link": event.credit_link,
         "source_id": source_id, "read_at": event.read_at, "checked": event.checked,
     }

@@ -4662,6 +4662,60 @@ news sources (7 December 2026)".
   PC (1366 x 768): at rest 6.9 ms median against 6.9 ms with the usual
   circles, panning 7.0 ms against 7.0 ms.
 
+## Live race standings (7 December 2026)
+
+Standings in the race card where a series' timing may be shown (round
+17r). Details, with each series' terms quoted, in docs/ARCHITECTURE.md,
+"Live race standings".
+
+- **No series has live timing that may be shown.** Each was checked on 7
+  December 2026 for a source that is free, needs no key or account, and
+  whose terms or robots rules let a program read it; none was found for
+  live timing. **Series with no allowed source at all** (schedule and
+  stream button only; the card says "No live timing that may be shown
+  here."): F2, F3, F1 Academy, Formula E, IndyCar, MotoGP, NASCAR Cup,
+  WEC, IMSA, GT World Challenge Europe and America, the Intercontinental
+  GT Challenge, the GT4 European Series and WRC.
+- **F1 has its result only, after the finish,** from the Jolpica F1 API
+  (free for non-commercial use, data under CC BY-NC-SA 4.0). Its live
+  timing is not shown: F1's own is for personal use only, and OpenF1's
+  live data is paid. When Jolpica publishes a result is up to its
+  volunteers; the card says "The result shows here once it is published"
+  until then, for up to two days.
+- **Non-commercial data.** The Jolpica licence (CC BY-NC-SA 4.0) does not
+  allow selling the data; if Planeteer - MAATS were ever sold, this source
+  would have to go or be licensed (as for adsb.fi, Open Waters and the
+  others named in the README's "Licence").
+- **The result follows the calendar's session times.** It is first asked
+  for when the race's published time is over (start plus its usual
+  length); a long red flag only means a few more questions that answer
+  "not in yet". Only races and sprints, never qualifying.
+- **A Jolpica round is found by its day, not its number.** The calendar
+  and Jolpica may number a season differently (after a race is called off,
+  say), so the season's list of races is asked for once and kept in memory
+  for a day (an hour when a race could not be found in it): one more
+  question a season, through the same polite queue. The round is the one
+  whose race falls on the calendar's days (one day either side). If none
+  does, no result is asked for and the race status says so, naming the race
+  ("its 2026 list has no race on the days of Abu Dhabi Grand Prix"); the
+  answer's own season, round and day are still checked, and a wrong one is
+  refused rather than showing another race's result.
+- **The credit says what was changed.** CC BY-NC-SA 4.0 asks for the
+  licence's address and for changes to be indicated: the line under a
+  result reads "Result: Jolpica F1 API (CC BY-NC-SA 4.0); gaps of lapped
+  cars shown as laps", the licence linked to its page, and the credits
+  panel names and links the licence too.
+- **The live table is tried only with made-up data** (`--source fake`); the
+  real Jolpica service was asked once, by hand, for the Abu Dhabi result of
+  6 December 2026, and the reader was tried on that answer.
+- **The table is tall** (about 30 pixels a car, the team under each name):
+  a 20-car result pushes the sessions below it down the panel, which
+  scrolls. A long name or team ends in an ellipsis in the narrow side
+  panel; the pointer on it shows it whole in its tooltip. Why a car is out
+  takes a second line instead.
+- **Frame times** over the made-up fleet on this PC (1366 x 768): median
+  6.9 ms without the table and 6.9 ms with the live table open.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

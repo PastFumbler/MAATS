@@ -196,7 +196,10 @@ function hazardsLight(sources: SourceStatus[], hazards: number): HTMLLIElement {
   return item;
 }
 
-/** The one light all races sources share: how many races from how many of them, and that none of it is live timing. */
+/**
+ * The one light all races sources share: how many races from how many of them, that race times are
+ * published schedules, and that standings show only where a series' timing may be shown.
+ */
 function racesLight(sources: SourceStatus[], races: number): HTMLLIElement {
   const sum = summariseNews(sources);
   const item = el("li");

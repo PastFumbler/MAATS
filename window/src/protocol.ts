@@ -109,6 +109,8 @@ export interface SourceStatus {
   credit: string; link: string; credit_detail: string;
   /** Camera sources only: why the last fetch failed, the licence note, and the two switches (`enabled`: news and hazard sources too). */
   error?: string | null; licence?: string; default_on?: boolean; enabled?: boolean;
+  /** Race results (`jolpica-f1`) only, with `licence`: where the licence is written out (https). */
+  licence_link?: string | null;
   /**
    * News sources only: true for a source that starts off because its terms allow personal use only;
    * it is on only while named in `news_on` (docs/ARCHITECTURE.md, "Status entries and settings").
@@ -679,6 +681,7 @@ export interface MarketHistory {
 
 export type RaceState = "upcoming" | "weekend" | "now" | "done";
 export type RaceStatus = "confirmed" | "provisional" | "tbc" | "cancelled";
+export type RaceTiming = "live" | "result" | "none";
 
 /** One session of a race weekend. `start` in Unix seconds; `minutes`: its usual length. */
 export interface RaceSession { name: string; kind: "practice" | "qualifying" | "race"; start: number; minutes: number; }
@@ -712,6 +715,12 @@ export interface Race {
   /** The name of the session scheduled to be running now, or null. */
   on_now: string | null;
   stream: RaceStream | null;
+  /**
+   * What the race card can show of its standings ("Live race standings"): "live" (a live table while a
+   * session is on, and the result after the finish), "result" (only the result after the finish), or
+   * "none" (no live timing that may be shown here).
+   */
+  timing: RaceTiming;
   credit: string; credit_link: string | null;
   source_id: string;
   /** When the automatic calendar was last read (null for a typed event); `checked`: a typed event's checked day. */
@@ -730,6 +739,38 @@ export interface RacesList { on: boolean; rev: number; races: Race[]; next: Race
 
 /** The body of the "races" message: the whole list, every time. */
 export interface RacesBrief { rev: number; races: Race[]; next: RaceNext | null; }
+
+// ---------------------------------------------------------------- race standings
+// See docs/ARCHITECTURE.md, "Live race standings". Every word came from a
+// timing or results source by way of the engine: plain text only.
+// Untrusted: check with cleanStandings (standingslogic.ts).
+
+/**
+ * One row of a table. `number`: the car's number, where given; `gap`: to the leader, as the source
+ * writes it ("+1.234", "+1 Lap", "Leader", the winner's time); `status`: why a car is out ("Retired").
+ */
+export interface StandingsRow {
+  pos: number; number: string | null; driver: string; team: string | null; gap: string | null;
+  laps: number | null; status: string | null;
+}
+
+/**
+ * The table of one race (STANDINGS): `kind` "live" while its session is on, "ended" once that session
+ * is over and before its result is in, "final" for the result. `updated`: when the engine last read
+ * it (Unix seconds). Under it: `credit` (linked to `credit_link`), then the data's `licence` in
+ * brackets (linked to `licence_link`), then what was `changes`d in the data ("" where there is none).
+ */
+export interface RaceStandings {
+  race: string; session: string; kind: "live" | "ended" | "final"; laps: number | null;
+  rows: StandingsRow[]; updated: number; source_id: string; credit: string; credit_link: string | null;
+  licence: string; licence_link: string | null; changes: string;
+}
+
+/** Answer of GET /api/races/standings. */
+export interface StandingsList { on: boolean; rev: number; standings: RaceStandings[]; }
+
+/** The body of the "standings" message: every table the engine holds, every time. */
+export interface StandingsBrief { rev: number; standings: RaceStandings[]; }
 
 // ---------------------------------------------------------------- hazards
 // See docs/ARCHITECTURE.md, "Natural hazards". Everything here came from a
@@ -847,6 +888,7 @@ export type FromEngine =
   | ({ t: "news" } & NewsBrief)
   | ({ t: "markets" } & MarketsBrief)
   | ({ t: "races" } & RacesBrief)
+  | ({ t: "standings" } & StandingsBrief)
   | ({ t: "hazards" } & HazardsBrief)
   // The weather maps (docs/ARCHITECTURE.md, "Weather maps"): checked by cleanWx before anything uses it.
   | ({ t: "wxmaps" } & Record<string, unknown>)

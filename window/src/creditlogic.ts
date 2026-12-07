@@ -199,8 +199,18 @@ export function creditGroups({ state, camerasInView, photo, look }: CreditsInput
   }
 
   if (layers.markets) add("markets", rowsOf(used("markets"), full));
-  // The race calendars, the typed list and YouTube, each in its own full words (the MIT notice word for word).
-  if (layers.races) add("races", rowsOf(used("races"), full));
+  // The race calendars, the typed list and YouTube, each in its own full words (the MIT notice word for word);
+  // the F1 results with their licence, linked to where it is written out (CC BY-NC-SA asks for its address).
+  if (layers.races) {
+    add("races", rowsOf(used("races"), (source) => {
+      const made = full(source);
+      if (made && source.licence) {
+        made.licence = source.licence;
+        made.licenceLink = isHttps(source.licence_link) ? source.licence_link : null;
+      }
+      return made;
+    }));
+  }
   // The natural hazards' services, each in its own words (each event's own sources are named on its card).
   if (layers.hazards) add("hazards", rowsOf(used("hazards"), full));
   // The place lists read the ships' destinations: credited while the Ships layer is on.

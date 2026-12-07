@@ -67,6 +67,7 @@ from .races.tracks import TRACK_WAIT_SECONDS, answer as track_answer
 from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_KIND, I_LAT, I_LON, I_NAME, I_PLANE_SHAPE, I_SPEED,
                        I_TS, KIND_PLANE, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
                        NEWS_READ_MOST, PROTOCOL_VERSION, RACES_PUSH_SECONDS, HAZARDS_PUSH_SECONDS, plane_types,
+                       STANDINGS_PUSH_SECONDS,
                        ship_types)
 from .search import LIMIT_DEFAULT, LIMIT_MAX, Q_MAX, Search
 from .sources import make_sources, planefacts
@@ -287,6 +288,10 @@ class Engine:
         self.races.on_change = self._races_changed
         self._races_sent = 0.0                       # when the "races" message last went out
         self._races_waiting = False
+        # Their live standings and results ("Live race standings"): asked only while the layer is on.
+        self.races.standings.on_change = self._standings_changed
+        self._standings_sent = 0.0                   # when the "standings" message last went out
+        self._standings_waiting = False
         # Natural hazards: asked for only while their layer is on, through the same polite queue.
         # The fake's open route opens nothing.
         self.hazards = make_hazards(source, self.news, switched_off=self.settings.values["hazards_off"])
@@ -370,6 +375,7 @@ class Engine:
             web.get("/api/markets", self._get_markets),
             web.get("/api/markets/history/{id}", self._get_market_history),
             web.get("/api/races", self._get_races),
+            web.get("/api/races/standings", self._get_race_standings),
             web.get("/api/races/{id}/track", self._get_race_track),
             web.get("/api/hazards", self._get_hazards),
             web.get("/api/search", self._get_search),
@@ -593,6 +599,7 @@ class Engine:
                 await self._send_markets()
             if races_switched:
                 await self._send_races()
+                await self._send_standings()
             if hazards_switched:
                 await self._send_hazards()
             if wx_switched:
@@ -1929,6 +1936,11 @@ class Engine:
         "Races"). As if there were none while the layer is off."""
         return self._reply(self.races.listing())
 
+    async def _get_race_standings(self, request: web.Request) -> web.Response:
+        """The live standings and results the engine holds (docs/ARCHITECTURE.md,
+        "Live race standings"). As if there were none while the layer is off."""
+        return self._reply(self.races.standings.listing())
+
     async def _get_race_track(self, request: web.Request) -> web.Response:
         """The outline of a race's track (docs/ARCHITECTURE.md, "Races",
         "Track outlines"): only while the layer is on and the race is in the
@@ -2073,6 +2085,28 @@ class Engine:
         self._races_sent = time.monotonic()
         await self._send(self.races.message())
 
+    def _standings_changed(self) -> None:
+        """The standings' on_change: tell the windows, but at most every 2 seconds."""
+        if self._standings_waiting:
+            return
+        self._standings_waiting = True
+        self._soon(self._send_standings_when_due())
+
+    async def _send_standings_when_due(self) -> None:
+        try:
+            wait = self._standings_sent + STANDINGS_PUSH_SECONDS - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+        finally:
+            self._standings_waiting = False
+        if self.layers["races"]:
+            await self._send_standings()
+
+    async def _send_standings(self) -> None:
+        """The "standings" message: the counter and every table held."""
+        self._standings_sent = time.monotonic()
+        await self._send(self.races.standings.message())
+
     # ------------------------------------------------------- knowing about updates
     # docs/ARCHITECTURE.md, "Installing", "Knowing about updates". Behind the
     # panel's rules, like the routes of the Settings panel.
@@ -2181,6 +2215,7 @@ class Engine:
                 await ws.send_str(self._text(self.markets.message()))
             if self.layers["races"]:
                 await ws.send_str(self._text(self.races.message()))
+                await ws.send_str(self._text(self.races.standings.message()))
             if self.layers["hazards"]:
                 await ws.send_str(self._text(self.hazards.message()))
             if self.wxmaps.on or self.wxradar.on:

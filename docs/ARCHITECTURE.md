@@ -182,6 +182,8 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         facts; also measures 20,000 ships),
                         races.test.mjs (the race markers and the race form, in Tokyo time),
                         hazards.test.mjs (the natural hazards, see "Natural hazards"),
+                        racestandings.test.mjs (the standings in the race form, see
+                        "Live race standings"),
                         weathermaps.test.mjs (the weather maps, see "Weather maps"),
                         update.test.mjs (the update line and Settings > About's Updates,
                         against the engine's made-up 9.9.9; Update and its notes with
@@ -1118,6 +1120,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/markets/history/<id>?range=1m\|3m\|1y\|5y` | the past of one market figure, for its chart (see "Markets", "History and the chart"); 400 for another range, 404 for an id that is not one of the ten figures, 409 while the Markets layer is off, 502 or 503 as said there |
 | `GET /api/races` | `{"on": bool, "rev": n, "races": [RACE, ...], "next": {...} \| null}`: the motor races of the next 30 days (see "Races"); `{"on": false, "rev": 0, "races": [], "next": null}` while the layer is off |
 | `GET /api/races/<id>/track` | the outline of that race's track, or why there is none (see "Races", "Track outlines"); 404 for an id not in the list or while the layer is off |
+| `GET /api/races/standings` | `{"on": bool, "rev": n, "standings": [STANDINGS, ...]}`: the live standings and results the engine holds (see "Live race standings"); `{"on": false, "rev": 0, "standings": []}` while the Races layer is off |
 | `GET /api/hazards` | `{"on": bool, "rev": n, "hazards": [HAZARD, ...], "alerts": [HALERT, ...]}`: the natural hazards (see "Natural hazards"); `{"on": false, "rev": 0, "hazards": [], "alerts": []}` while the layer is off. Also `POST /api/open {"hazard": "<id>"}` (the engine opens that hazard's page) and, with `--source fake` only, `POST /api/test/hazards {"arrive": true}` |
 | `GET /api/wx`, `POST /api/wx/time`, `GET /wx/map/...`, `GET /api/wx/field/wind/...`, `GET /wx/radar/...` | the weather maps (see "Weather maps", "Routes", "Wind (round W2)" and "Radar (round W2)") |
 | `GET /api/lights` | `{"lists": "full" \| "fake" \| "none", "lights": [[lon, lat, people], ...]}`: the city lights of Day and night, from the place lists on this PC, worked out once and kept in memory; none without the place lists or without GeoNames towns in them; 404 for any query (see "Day and night") |
@@ -1132,6 +1135,8 @@ layers   = {"ships": false, "planes": false, "cameras": false, "weather": false,
 sources  = [{"id": "adsbfi", "label": "adsb.fi", "kind": "planes|ships|cameras|weather|news|markets|races|hazards",
              "state": "off|connecting|live|stale|error", "detail": "", "count": 0, "age": null,
              "credit": "adsb.fi", "link": "https://adsb.fi", "credit_detail": "Plane positions: ..."}]
+           (no new kind for the race standings: their source `jolpica-f1` is of kind `races`,
+           see "Live race standings")
 packs    = [{"id": "world-z10", "file": "world-z10.pmtiles", "kind": "basemap",
              "minzoom": 0, "maxzoom": 10, "bytes": 3830000000}]
 settings = {"map_style": "ops", "chart": "none", "units": "metric",
@@ -1217,6 +1222,11 @@ Engine to window:
                                                        when a race changes (at most every 5 seconds),
                                                        when the Races layer is switched, and after
                                                        "status", "news" and "markets" (see "Races")
+{"t": "standings", "rev": n, "standings": [STANDINGS, ...]}
+                                                       when a race's table changes or is read again
+                                                       (at most every 2 seconds), when the Races
+                                                       layer is switched, and right after "races"
+                                                       (see "Live race standings")
 {"t": "hazards", "rev": n, "hazards": [HAZARD, ...], "alerts": [HALERT, ...]}
                                                        when the natural hazards change (at most every
                                                        5 seconds), when the Hazards layer is switched,
@@ -1358,6 +1368,7 @@ be now:
 | `races` | net | `{rev, races, next}`: the body of the latest `races` message (or the answer of `/api/races`), already checked (`cleanRaces`, `cleanNext`); `rev` 0, no races and `next` null while the races layer is off (net sends that itself the moment the layer goes off, and drops a message that arrives after it) (see "Races", "The window") |
 | `race:hover` | races | `{key, ids, x, y} | null`: pointer over a race marker (`ids`: its races, the one shown first) |
 | `race:select` | races or ui | `{ids} | null`: a race marker was clicked: show its races in the details panel's race form; null closes the form. It never touches `fleet:select`; the map moves only to show the track's outline when one is found (tracks.ts lets the camera go, as "Show on map" does; see "Races", "Track outlines"); it closes `camera:select` (and is closed by it) |
+| `races:standings` | net | `{rev, standings}`: the body of the latest `standings` message (or the answer of `/api/races/standings`), already checked (`cleanStandings`); `rev` 0 and none while the races layer is off (net sends that itself the moment the layer goes off, and drops a message that arrives after it) (see "Live race standings") |
 | `race:track` | tracks | `{id, state, words, source} | null`: the track asked for the race form (`state` "loading", "found", "none", "rally" or "failed"; `words` the form's line), or null when it is put away (see "Races", "Track outlines") |
 | `hazards` | net | `{rev, hazards, alerts}`: the body of the latest `hazards` message (or the answer of `/api/hazards`), already checked; `rev` 0 and empty while the layer is off (see "Natural hazards", "Bus events") |
 | `hazard:hover` | hazards | `{id, x, y} | null`: pointer over a hazard's symbol |
@@ -4171,6 +4182,9 @@ right and the older text is brought in line.
 - **"Scheduled now", never "live".** No free service may be used to say a
   race is running. A session counts as on from its published start for its
   usual length (the table below). A red flag or a delay does not show.
+  (7 December 2026: the race card may show standings where a series'
+  timing may be read, see "Live race standings"; the "now" still comes
+  from the published times.)
 - **No key, no sign-up, no account.** The engine never asks YouTube
   anything (YouTube's terms forbid automated access); YouTube is reached
   only when the user clicks the Watch button, in the user's own browser.
@@ -4218,6 +4232,7 @@ RACE = {"id": "r:sportstimes:f1-2026-23", "series": "f1", "tag": "F1", "series_n
         "on_now": "Race" | null,
         "stream": {"channel": "GT World", "free": "races|practice", "open": true,
                    "blocked_in": "USA" | null, "site": "www.youtube.com"} | null,
+        "timing": "live|result|none",
         "credit": "Calendar: f1calendar.com data (MIT licence)",
         "credit_link": "https://github.com/sportstimes/f1" | null,
         "source_id": "sportstimes", "read_at": 1764700000.0 | null,
@@ -4240,6 +4255,7 @@ RACE = {"id": "r:sportstimes:f1-2026-23", "series": "f1", "tag": "F1", "series_n
 | `on_now` | the name of the session scheduled to be running now (the latest started when two overlap), or null |
 | `stream` | present whenever the series' channel streams something free (`free` "races" or "practice"), so that the panel can say what will be there; null otherwise. `open` is true only while `state` is `weekend` or `now` and `status` is not `cancelled`: only then does `POST /api/open` open it. `blocked_in` names the main countries where the channel is known to be blocked, in plain words. It never holds an address |
 | `credit`, `credit_link` | the source line, plain text, ready to show: automatic "Calendar: f1calendar.com data (MIT licence)" with `https://github.com/sportstimes/f1`; typed "Dates typed by Planeteer - MAATS from fiawec.com, checked 3 Dec 2026" (the host of the row's page and its checked day) with the row's page; made-up "Test races (made-up data)" with null |
+| `timing` | (ADDED, 7 December 2026) what the race card can show of its standings: `live`, `result` or `none` (see "Live race standings") |
 | `source_id` | the id of the status entry it comes from |
 | `read_at` | when the automatic file it comes from was last answered by the service (200 or 304), Unix seconds; null for typed and made-up rows |
 | `checked` | a typed row's checked day; null otherwise |
@@ -4317,6 +4333,7 @@ Kind `races`, the same keys as every entry. With `--source live`:
 | `races-typed` | Race calendar typed by Planeteer - MAATS | Series calendars | (empty) | Race dates typed by Planeteer - MAATS from each series' own published calendar; each event names its page and the day it was checked. |
 | `youtube-races` | YouTube channels of the series | YouTube | `https://www.youtube.com/t/terms` | Streams open on YouTube, on each series' own channel. Planeteer - MAATS never asks YouTube anything. |
 | `race-tracks` | Track outlines | f1-circuits, OpenStreetMap | `https://github.com/bacinger/f1-circuits` | see "Track outlines" below |
+| `jolpica-f1` | F1 results (Jolpica F1 API) | Jolpica F1 API | `https://github.com/jolpica/jolpica-f1` | (ADDED, 7 December 2026) see "Live race standings" |
 
 - `count`: the races from that source in the list at this moment (for
   `youtube-races`: the races whose `stream` is not null).
@@ -4632,10 +4649,15 @@ Files: `src/raceslogic.ts` (all the reckoning, no page; tested by
   entry that is not `off` and has a `credit`, its `credit_detail`, linked to
   its `link`; for the made-up races the usual "Test data: made up by
   Planeteer - MAATS, from nobody." The MIT notice of the calendar data is
-  word for word in `sportstimes`' `credit_detail`.
+  word for word in `sportstimes`' `credit_detail`. Since 7 December 2026
+  also `jolpica-f1`'s line, naming the CC BY-NC-SA 4.0 licence of the F1
+  results, with "Licence: CC BY-NC-SA 4.0" linked to the licence's page (see
+  "Live race standings").
 - **The bottom strip**: one "Races" light (`li[data-source="races"]`), its
   state word "answering", not "live"; its tooltip says "Race times are
-  published schedules. Nothing here is a live timing feed."
+  published schedules. Standings show only where a series' timing may be
+  shown." (AMENDED, 7 December 2026: it said "Nothing here is a live timing
+  feed." until the race standings; see "Live race standings".)
 
 ### Joined and tried (3 December 2026)
 
@@ -11827,6 +11849,309 @@ come from the downloaded lists if there are some, else the built-in list.
   and panning); no page-policy violation, nothing leaving the PC, only boxes
   sent. Screenshots go to `tests/artifacts/areanews/`.
 
+## Live race standings
+
+The owner asked (round 17r): "Where a free, allowed live source exists, a
+race that is on shows its live standings in the race card: position,
+driver/car, gap and laps, refreshed every few seconds, plus the latest
+result after the finish. [...] series with no allowed source keep the
+schedule and the stream link only, and say so." This section is the
+contract; where it and "Races" disagree (the RACE, the status entries, the
+light's tooltip), this section is right.
+
+- **What the check found (7 December 2026, table below): no series has a
+  live timing source that is free, needs no key, sign-up or account, and
+  whose terms or robots rules let a program read it.** One source may be
+  read for a result after the finish: the Jolpica F1 API, for F1's races
+  and sprints. So today F1's race card shows the final result of its latest
+  race or sprint; every other series keeps its schedule and stream button,
+  and its card says "No live timing that may be shown here."
+- **The live half is built all the same**, for the made-up timing of
+  `--source fake` and for any source allowed later (one file, a
+  `StandingsSource` with `live = True`): a live table asked for every 5
+  seconds while a session is scheduled on, kept in memory, sent to the
+  windows at most every 2 seconds.
+- **Asked only while the Races layer is on, and only for a race on now or
+  just finished.** Nothing is asked for a race further away, nothing while
+  the layer is off, nothing for a race that already has its result.
+- **In memory only.** Nothing of it is written to disk. Held tables stay in
+  memory while the layer is off (so that off and on again asks nobody
+  sooner), but none of it is given out.
+- **The page fetches nothing itself.** `engine/policy.py` does not change.
+  Every word reaches the page with `textContent` only.
+- **"Scheduled now" stays.** The green "NOW" of the marker and the form
+  still comes from the published times. "Live standings" is written only
+  over a table a live source sent.
+
+### The sources and their terms (checked on 7 December 2026)
+
+Each candidate was fetched at most twice, with the engine's plain
+User-Agent, to see its format; its terms and robots file were read. "None"
+means the series keeps its schedule and stream button, and the card says so.
+
+| Series | Looked at | Terms or robots rules (quoted) | Outcome |
+|---|---|---|---|
+| F1 | Jolpica F1 API, `https://api.jolpi.ca/ergast/f1/<year>/<round>/results/` and `/sprint/` (the successor of the Ergast API) | `github.com/jolpica/jolpica-f1/blob/main/TERMS.md` ("Last updated: December 5, 2026"): "The API is freely available for **non-commercial use**."; "The data is licensed under Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)."; reselling or repackaging it for paid access is forbidden. `docs/rate_limits.md`: "Burst Limit: `4 requests per second`", "Sustained Limit: `500 requests per hour`". `api.jolpi.ca/robots.txt`: `User-agent: *` `Allow: /` (AI training crawlers are refused, which this is not). Answers carry `Cache-Control: max-age=600` | **Used** (`jolpica-f1`): F1 race and sprint results after the finish; no live timing. Planeteer - MAATS is free and sells nothing; the credit names the licence |
+| F1 | OpenF1, `https://api.openf1.org/v1/...` | `openf1.org`: "Licensed under CC BY-NC-SA 4.0"; "intended for educational purposes, personal learning projects, research, and non-commercial fan engagement"; live data is the paid Sponsor tier ("Live data during sessions with REST, MQTT, and WebSocket", 9.90 euros a month): "Data is considered live from 30 minutes before a session starts until 30 minutes after it ends"; historical data needs "No API keys, no credit cards, and no signup" | **Not used**: the live data costs money; its free results come 30 minutes after a session and need three questions (session, result, drivers) for what Jolpica gives in one |
+| F1 | F1's own timing (`livetiming.formula1.com`, `formula1.com` results) | formula1.com "Legal Notices": "all materials on this Site, including, but not limited to live timing data, historical race data" are protected; "The material and content provided on the Site is for your personal, non-commercial use only"; users may not "modify, copy, reproduce, republish, upload, frame, post, transmit or distribute by any means" without "prior written consent". `livetiming.formula1.com/robots.txt` answered 403; its feed is undocumented | **Not used** |
+| F2, F3, F1 Academy | the series' own sites and apps; Jolpica and OpenF1 | no open timing or results service was found; Jolpica and OpenF1 cover F1 only; the series' timing is that of their own apps, undocumented | **None** |
+| Formula E | `fiaformulae.com` | robots.txt: `User-Agent: *` `Disallow: /api/`; its results come from the site's own undocumented service | **None** |
+| IndyCar | `indycar.com` | Terms of Use (effective 10 September 2025): a user may not "use an automatic device (such as a robot or spider) or manual process to copy or "scrape" the Services"; "you may not use, reproduce, duplicate, distribute, create derivative works based upon" its content without written consent | **None** |
+| MotoGP | `motogp.com` | Legal notice: "You are only authorised to use Our Channels for personal purposes."; "You are not permitted to provide, copy, exchange, modify, sell or transmit any Content"; "the Content may not be downloaded" unless expressly authorised | **None** |
+| NASCAR Cup | NASCAR's live feed (`cf.nascar.com/live/feeds/live-feed.json`, undocumented) | `cf.nascar.com/robots.txt` answered 403; the "NASCAR Digital Media Network Terms of Use" page answered 403, so no permission could be read; NASCAR licenses its timing and scoring to data companies | **None** |
+| WEC | `fiawec.com`; its timing by Al Kamel Systems (`fiawec.alkamelsystems.com`) | no published terms or service for programs; the site's legal notice could not be read (404); Al Kamel's pages state no permission | **None** |
+| IMSA | `imsa.com`; its timing by Al Kamel Systems | `imsa.com/terms-of-use/` answered 403, so no permission could be read; no documented open service | **None** |
+| GT World Challenge Europe and America, Intercontinental GT Challenge, GT4 European Series | SRO's sites and their live timing | "© SRO Motorsports Group. All Rights Reserved."; no terms allowing reuse were found; the timing pages are undocumented | **None** |
+| WRC | `wrc.com` and its results service | `www.wrc.com/robots.txt` answered 403; WRC Promoter gives competitors its timing data "solely for internal and private purposes"; the results service is undocumented | **None** |
+| Any | Wikipedia and Wikidata, for a result after the finish | free to reuse (CC BY-SA, CC0), and their programming interfaces allow programs; but a race's result is typed in by hand hours or days later, in tables whose shape differs from article to article (reading them would be page scraping), and Wikidata's race items mostly hold no result | **Not used** |
+
+No private or undocumented app service was taken apart, no page whose
+robots rules or terms forbid it was read, and no key, sign-up or account
+was used.
+
+### What a race card shows (`timing`)
+
+The RACE gains one key, `timing`, worked out by the engine from the
+standings sources it has (`Standings.timing(series, calendar source)`):
+
+| `timing` | Meaning | Today |
+|---|---|---|
+| `live` | a live table while a session is scheduled on, and the result after the finish | `--source fake`: the made-up F1 and Formula E races |
+| `result` | only the result after the finish | F1 rounds of the automatic calendars (`r:sportstimes:f1-...`) |
+| `none` | no timing that may be shown here | every other series, and F1 from any other calendar |
+
+The race form, under each race's heading (`.race-timing[data-race][data-timing][data-kind]`):
+
+| Case | What it says |
+|---|---|
+| a table is held | the table (below) |
+| `none` | `.race-notiming` "No live timing that may be shown here." |
+| `result`, before or during the race | "No live timing that may be shown here. The result shows here after the race." |
+| `result` or `live`, finished, result not in yet | "... The result shows here once it is published." (`live`: without the first sentence) |
+| `live`, a session on, no table yet | "Waiting for the live timing." |
+| `live`, no session on | "Live standings show here while a session is on." |
+| cancelled | nothing |
+
+### The STANDINGS
+
+```
+STANDINGS = {"race": "r:sportstimes:f1-2026-23", "session": "Race", "kind": "live|ended|final",
+             "laps": 58 | null,
+             "rows": [{"pos": 1, "number": "3" | null, "driver": "...", "team": "..." | null,
+                       "gap": "+1.672" | "Leader" | "+1 Lap" | "Retired" | "1:27:36.635" | null,
+                       "laps": 58 | null, "status": "Retired" | null}, ...],
+             "updated": 1765040000.0, "source_id": "jolpica-f1",
+             "credit": "Result: Jolpica F1 API",
+             "credit_link": "https://github.com/jolpica/jolpica-f1" | null,
+             "licence": "CC BY-NC-SA 4.0" | "",
+             "licence_link": "https://creativecommons.org/licenses/by-nc-sa/4.0/" | null,
+             "changes": "gaps of lapped cars shown as laps" | ""}
+```
+
+| Key | Meaning |
+|---|---|
+| `race` | the RACE's id |
+| `session` | the session the table is of ("Race", "Sprint"), plain text, at most 40 |
+| `kind` | `live` while its session is scheduled on; `ended` once that session is over and before its result is in (the last live table, kept); `final` the result |
+| `laps` | the leader's laps (a live table: the lap the leader is on), or null |
+| `rows` | in order of position, each position once, at most 60. `pos` 1 to 99 and `driver` (plain, at most 48) are needed: a row without them is left out ALONE, never the table. `number` letters and digits, at most 4; `team` plain, at most 48; `gap` plain, at most 20 (the gap to the leader as the source writes it; the winner's time in a result; "+N Lap(s)" for a car laps down; why a car is out); `laps` 0 to 2000; `status` why a car is out (a classified car, or one laps down, has none) |
+| `updated` | when the engine last read it (Unix seconds) |
+| `credit`, `credit_link` | the line under the table, ready to show; the link only when https |
+| `licence`, `licence_link`, `changes` | (ADDED in review, 7 December 2026) the data's licence, shown in brackets after the credit and linked to where it is written out (https only), and what Planeteer - MAATS changed in the data, after a semicolon; "" (the link null) where a source has none. The window shows "Result: Jolpica F1 API (CC BY-NC-SA 4.0); gaps of lapped cars shown as laps", the source and the licence each a link: CC BY-NC-SA 4.0 section 3(a)(1) asks for the licence's address (C) and for changes to be indicated (B) |
+
+A table with no row that can be read is not kept. Rows past 60 are dropped.
+
+### The engine (`engine/races/standings.py`, `jolpica.py`; the fake in `fake.py`)
+
+- **The keeper** (`Standings`) belongs to the races store: started after
+  the store's own start, stopped before its own stop. Once a second it
+  looks at the races on show and asks, through the news's one polite queue
+  (`news.fetcher`: one request at a time, 2 seconds apart, https only, the
+  source's own hosts only, `engine.user_agent()`, no cookies):
+  - **live**: for a race whose `state` is `now`, with a source that is
+    `live`: the session on now, at most every 5 seconds (`LIVE_SECONDS`);
+  - **result**: for a race (not cancelled) whose latest session of kind
+    `race` has ended (by its published start and usual length) within the
+    last 48 hours (`RESULT_FOR`, the time a race stays `done`), with a
+    source that gives `results`, until its `final` is held: every 10
+    minutes (`RESULT_SECONDS`), every hour once the session ended more than
+    6 hours ago. Once the final result of a session is held, that session
+    is never asked about again.
+- **A held table stays** while its race is in the list and its last race
+  ended at most 48 hours ago (`RESULT_FOR`), and goes with it (with the
+  race's note of when it is next due); the next session's table takes its
+  place. A live table whose session is no longer on becomes `ended` until
+  the result comes.
+- **A failure** of a source pauses that source: a live source 30 seconds,
+  doubling up to 15 minutes; a results source 15 minutes, doubling up to 6
+  hours; after a 429 or 503 at least as long as the service's
+  `Retry-After` asks (up to 6 hours). The pacing lives on the source
+  object: switching the layer off and on brings no question forward. The
+  failures in a row are counted up to 1000 and the doubling stops at 2 to
+  the 20th (the pause is capped long before), so the pause can never
+  overflow; should it still not be worked out, the longest pause is taken,
+  never none.
+- **Jolpica** (`jolpica-f1`): only for a RACE `r:sportstimes:f1-<year>-<round>`
+  and its sessions "Race" (`/results/`) and "Sprint" (`/sprint/`). The
+  calendar and Jolpica may number a season's rounds differently (after a
+  race is called off, say), so the round is found by its DAY (AMENDED in
+  review, 7 December 2026; it was the calendar's number): the season's list
+  `https://api.jolpi.ca/ergast/f1/<year>/races/?format=json&limit=100` is
+  asked for once and kept in memory (`SEASON_FOR`, a day; `SEASON_MISSED_FOR`,
+  an hour, when a race could not be found in it), and the round is the one
+  whose race falls on the calendar's days (one day either side; of two, the
+  nearer the last day). Then
+  `https://api.jolpi.ca/ergast/f1/<year>/<round>/results/?format=json&limit=60`,
+  at most 256 kB each, both through the same polite queue. No race of the
+  list on those days: no result is asked for, and the source fails with
+  "its 2026 list has no race on the days of <race name>" (its status
+  `error`, the usual pause). An answer without races, or without results,
+  means "not in yet". An answer for another season or round, or whose race
+  is not on the calendar's days, is refused. A car laps down is written
+  "+1 Lap" (Jolpica gives such a car a time that is not a gap to the
+  winner). At most 11 questions in the first hour after a race (one of them
+  the season's list, once a day), against a limit of 500 an hour.
+- **Logs** name the source and the reason; rows left out are counted in
+  one line per table.
+
+### Route, message, status entries
+
+| Route | Meaning |
+|---|---|
+| `GET /api/races/standings` | `{"on": bool, "rev": n, "standings": [STANDINGS, ...]}` (ordered by race id); `{"on": false, "rev": 0, "standings": []}` while the layer is off. Signed in like every route |
+
+```
+{"t": "standings", "rev": n, "standings": [STANDINGS, ...]}
+```
+
+The message carries every table held (a few at most). It goes to every
+window when a table came, changed, was read again or went, at most every 2
+seconds (`STANDINGS_PUSH_SECONDS`); right after the `races` message to a
+window that connects while the layer is on; and once, at once, when the
+layer is switched on or off (off: `{"t": "standings", "rev": 0,
+"standings": []}`). `rev` grows with every change and every switching-on.
+
+Status entries, kind `races`, one per listed standings source:
+
+| `id` | `label` | `credit` | `link` | `credit_detail` |
+|---|---|---|---|---|
+| `jolpica-f1` | F1 results (Jolpica F1 API) | Jolpica F1 API | `https://github.com/jolpica/jolpica-f1` | F1 race and sprint results: Jolpica F1 API (api.jolpi.ca), the data under the CC BY-NC-SA 4.0 licence, used without charge and not for sale; the gaps of lapped cars are shown as laps. Asked only after a race has finished. |
+
+A standings source with a licence adds two keys to its entry (ADDED in
+review, 7 December 2026): `licence` ("CC BY-NC-SA 4.0") and `licence_link`
+(`https://creativecommons.org/licenses/by-nc-sa/4.0/`, or null when not
+https). The other races entries do not have them.
+
+`state`: `off` while the layer is off; `live` while it is on and the
+source is not in trouble (`detail` "Asked only after an F1 race or sprint
+has finished" until it has been asked once; it is never `connecting`, so
+the Races switch never says "loading" for it); `stale` (it failed, and a
+table of it is held) or `error` (it failed, none held), `detail` "Jolpica
+F1 API: the service asked us to slow down; trying again in 2 h". `count`:
+the tables of it held; `age`: seconds since it last answered, or null.
+
+The credits panel's Races group lists it like every races entry (its
+`credit_detail`, linked to its `link`), with "Licence: CC BY-NC-SA 4.0"
+linked to the licence's page; the table's own line names and links the
+licence too. The Races light's tooltip now ends "Race times are published
+schedules. Standings show only where a series' timing may be shown."
+
+### `--source fake` and `--source none`
+
+`none`: no standings source; every race's `timing` is `none` (there are no
+races either); the route answers `{"on": true, "rev": 1, "standings": []}`
+with the layer on.
+
+`fake`: nobody is contacted. `FakeStandings` (`fake-standings`, no status
+entry of its own: the `fake-races` entry covers it, so the credits show the
+usual "Test data" line) serves the made-up F1 and Formula E races
+(`timing` `live`); every other made-up race is `none`.
+
+| Race | Table |
+|---|---|
+| `now-gp` (Race on now) | `live`: 20 made-up cars ("Test Driver A", "Test Team Red" ...; the third car's name is 48 letters long, as long as a name may be, "Test Driver Christabel Wolfeschlegel-Steinhausen", its team 48 too, "Test Team Blue Endurance Motorsport Works Racing", to try the narrow columns), the leader "Leader", gaps "+0.400" ..., the last two "+1 Lap"; the lap counted from the session's start (90 seconds a lap). Every 5 seconds (`FAKE_STEP`) two neighbours change places and every gap moves |
+| `done-fe` (finished a day ago) | `final`: 22 made-up cars (the long name and team among them), 36 laps, the winner "45:12.345", one car "+1 Lap", the last two out: "Retired" and "Suspension failure" |
+
+The credit under both tables is "Test standings (made-up data)", with no link.
+
+### The window
+
+Files: `src/standingslogic.ts` (checking with `cleanStandings`, the words;
+tested by `src/standingslogic.test.ts`), the table in `src/ui/racepanel.ts`,
+and small parts of `protocol.ts`, `raceslogic.ts` (`timing`, the tooltip),
+`api.ts`, `bus.ts`, `net.ts` and `styles.css`.
+
+- **What arrives is checked once more**: the race id's pattern, a known
+  `kind`, a finite `updated`; each row as in the table above, a bad row
+  left out alone; each race once, at most 200 tables and 60 rows; the
+  credit's link only when https.
+- **The bus**: `races:standings` `{rev, standings}` from net (the message,
+  or the route asked with the races as the safety net); `rev` 0 and empty
+  the moment the layer goes off, and a message arriving after that is
+  dropped.
+- **The table** (`table.race-standings`, columns Pos, No., Driver (the
+  team in small letters under the name), Gap (or why the car is out), Laps;
+  `tr[data-pos]`, `tr[data-out="true"]` for a car that is out, dimmed): a
+  heading `.timing-label[data-kind]` "Live standings" (green), "Final
+  result" or "Last standings before the finish", then `.timing-session`
+  ("Race, lap 14"; "Race, 36 laps"); under it `.timing-foot` with
+  `.timing-stamp` "Updated 4 s ago" ("just now", seconds to 2 minutes, then
+  minutes, then hours) and the source's line: the credit, the licence in
+  brackets and what was changed after a semicolon ("Result: Jolpica F1 API
+  (CC BY-NC-SA 4.0); gaps of lapped cars shown as laps"), the credit and
+  the licence each a link when https, opened like every credit link (in
+  the PC's own browser). Fixed columns: the side panel never scrolls
+  sideways; a long name or team (`.st-name`, `.st-team`) or a long gap
+  ends in an ellipsis, and carries its whole words as its tooltip
+  (`data-tip`, the app's own tooltip; quiet, `data-tip-quiet`, while the
+  words show whole); a Gap that holds why a car is out rather than a time
+  (`td.st-gap[data-reason="true"]`, `gapIsReason`) takes a second line
+  instead of being cut. About 30 px a row.
+- **Updating**: only the races' `.race-timing` boxes are looked at again
+  when a `races:standings` event comes; a box is built again only when what
+  it shows changed (the reading time aside), so the rest of the form, the
+  keyboard and the scroll stay put; when a box is built again while the
+  keyboard is on its credit's link, the same link (by its address) takes
+  the keyboard back, without scrolling. The stamp's words are put right every
+  second while the form is open. Nothing is worked out per frame.
+
+### Files
+
+| Part | Files |
+|---|---|
+| Engine | `engine/races/standings.py` (new: the keeper, the rows, `StandingsSource`), `engine/races/jolpica.py` (new), `engine/races/fake.py` (`FakeStandings`), `engine/races/base.py` (`timing` in the RACE), `engine/races/store.py`, `engine/races/__init__.py`; `engine/app.py` (route, message, push); `engine/protocol.py` (`STANDINGS_PUSH_SECONDS`) |
+| Window | `src/standingslogic.ts` (new, with `src/standingslogic.test.ts`), `src/ui/racepanel.ts`, `src/protocol.ts`, `src/raceslogic.ts`, `src/api.ts`, `src/bus.ts`, `src/net.ts`, `styles.css`; `src/creditlogic.ts` (the results' licence in the credits panel, tested in `src/creditlogic.test.ts`) |
+| Tests | `tests/engine/test_race_standings.py` (new: rows read one at a time and capped; Jolpica's answers, made up in its shape: read, not in yet, another race or day refused, not its shape refused; its one address per race or sprint and nothing for qualifying, live or another calendar; https and its own host only; the 256 kB cap; a 429 with `Retry-After` and the doubling; asking only while the layer is on and only a race on now or just finished; the result asked until it is in, then never again; hourly later; `ended`; a live source's 30 seconds doubling; the route, the message and the made-up standings; added in review: the season's list read race by race, the round found by its day when the calendar says 22 and Jolpica 21, no race on the days a status problem naming the race, the season's list kept a day, the result neither asked for nor kept after 48 hours, the due times going with their race, 5000 failures in a row without an overflow); `tests/engine/test_races.py` and `test_races_api.py` (the `timing` key, the `jolpica-f1` entry, the message order); `tests/window/racestandings.test.mjs` (new), `tests/window/races.test.mjs` (the light's tooltip) |
+
+### Tests
+
+`racestandings.test.mjs` runs against the engine with `--source fake` in a
+scratch data folder of its own (a copy of the test map pack, deleted
+afterwards): the live table of the made-up F1 race (20 rows, its heading,
+lap and age) changing with the engine's without the form being built
+again; the final result of the made-up E-Prix with the cars that are out
+marked; "No live timing that may be shown here." for the F2, GT3, NASCAR
+and WRC races and nothing for the cancelled one; the form at 1000 pixels
+wide, for the live table and the result: no cell whose words run out of
+it, no table wider than its list, the 48-letter name cut and every cut
+name, team or gap carrying its whole words as its tooltip (shown by the
+pointer; none on a name shown whole), "Suspension failure" on two lines;
+the layer switched off (the form,
+every table and the messages gone, a late message dropped); the frame
+times over the made-up fleet with the live table open and without it (at
+most 2 ms more); no page-policy violation, nothing leaving the PC, no
+error. Only `POST /api/open` is answered inside it. Its screenshots go to
+`tests/artifacts/racestandings/`.
+
+### Built and tried (7 December 2026, round 17r)
+
+- Jolpica was asked once for the latest result (13 kB: Abu Dhabi, 6
+  December 2026, 22 cars, 58 laps); the reader was tried on it (6 cars
+  "Lapped" with a time that is no gap: hence "+N Lap"). Nothing else was
+  asked of any series' service beyond its robots file and terms page.
+- Frame times over the made-up fleet on this PC (1366 x 768): median 6.9 ms
+  without the table and 6.9 ms with the live table open.
+
 ## Rendering rules
 
 - Ships and planes are deck.gl layers over MapLibre (`MapLibreOverlay`), fed
@@ -11901,7 +12226,11 @@ come from the downloaded lists if there are some, else the built-in list.
   sources and the store against a stand-in on this PC, and the Brent page
   shared with the news; `test_markets_api.py`: the route, the sixth layer
   and the websocket with the made-up figures; every number in them is made
-  up), the page's policy, and that a made-up key shows up in
+  up), the race standings (`test_race_standings.py`: the rows, the Jolpica
+  F1 results against a stand-in on this PC, the pacing and the rule of
+  asking only while the layer is on and a race is on now or just finished;
+  every driver and team in it is made up, see "Live race standings"),
+  the page's policy, and that a made-up key shows up in
   no answer, message, log line or file. Installing (see "Installing"):
   `test_install.py` (the version in one place, `engine/install.py` against
   stand-in program folders and a stand-in registry, `run.py` without a
@@ -12072,6 +12401,14 @@ come from the downloaded lists if there are some, else the built-in list.
   "Tests"). Nothing is staged in it. It listens for
   `securitypolicyviolation` events. Its screenshots go to
   `tests/artifacts/areanews/`.
+  `racestandings.test.mjs` runs against the engine with `--source fake`
+  (its made-up live table and final result) in a scratch data folder of
+  its own: the live table changing, the final result, the line of a series
+  with no timing that may be shown, the form at 1000 pixels, the layer
+  switched off, and the frame times (see "Live race standings", "Tests").
+  Only `POST /api/open` is answered inside it. It listens for
+  `securitypolicyviolation` events. Its screenshots go to
+  `tests/artifacts/racestandings/`.
 - The real feeds themselves are checked by hand (`npm run live-window`, or a
   throwaway script): pictures of real positions stay in `tests/artifacts/`.
 

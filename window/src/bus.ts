@@ -8,7 +8,8 @@ import type { NewsArea } from "./newslogic";
 import type { PlaceShow } from "./placelogic";
 import type {
   AltitudeBand, CameraKind, CameraMode, HazardsBrief, Item, Layers, MapJob, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag,
-  PlaneFilter, PlaneKind, Projection, RacesBrief, RaceTrack, Settings, ShipFilter, State, StormName, UpdateState, Weather,
+  PlaneFilter, PlaneKind, Projection, RacesBrief, RaceTrack, Settings, ShipFilter, StandingsBrief, State, StormName,
+  UpdateState, Weather,
 } from "./protocol";
 import type { TrackLineState } from "./tracklogic";
 import type { WxMaps } from "./wxlogic";
@@ -198,6 +199,12 @@ export interface Events {
    * no races and no `next` while the layer is off (docs/ARCHITECTURE.md, "Races").
    */
   "races": RacesBrief;
+  /**
+   * The body of the latest "standings" message, already checked (cleanStandings): every live table
+   * and result the engine holds; rev 0 and none while the layer is off (docs/ARCHITECTURE.md,
+   * "Live race standings"). The race form shows the tables of its races.
+   */
+  "races:standings": StandingsBrief;
   /** Pointer over a race marker (x, y in page pixels; ids: its races, the one shown first), or null. */
   "race:hover": { key: string; ids: string[]; x: number; y: number } | null;
   /**

@@ -293,6 +293,8 @@ MARKETS_PUSH_SECONDS = 5.0      # the "markets" message goes out at most this of
 # Races (docs/ARCHITECTURE.md, "Races"). The series, the states and the
 # session words are in engine/races/base.py.
 RACES_PUSH_SECONDS = 5.0        # the "races" message goes out at most this often
+# docs/ARCHITECTURE.md, "Live race standings": engine/races/standings.py.
+STANDINGS_PUSH_SECONDS = 2.0    # the "standings" message goes out at most this often
 
 # Natural hazards (docs/ARCHITECTURE.md, "Natural hazards"). The kinds, the
 # HAZARD and the sources are in engine/hazards; a HALERT is

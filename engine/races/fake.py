@@ -6,13 +6,16 @@ from the moment the engine started, so that the states hold for at least 60
 minutes of a test run. The series are real ids, so the tags and the stream
 rules are the real ones (the real youtube_channels.json). The open route
 opens nothing with these: the address it would open is only noted
-(`opened`), for the tests.
+(`opened`), for the tests. The made-up F1 race on now has a made-up live
+table that changes every 5 seconds, and the made-up E-Prix that finished a
+day ago a made-up final result (FakeStandings).
 """
 
 import math
 import time
 
 from .base import DAY, Event, RaceSource, Session, utc_day
+from .standings import Standings, StandingsSource
 from .store import RacesStore
 from .streams import read_channels
 from .tracks import answer
@@ -154,6 +157,92 @@ class FakeRaceSource(RaceSource):
         return None
 
 
+# ------------------------------------------------------- the made-up standings
+
+FAKE_STEP = 5.0                     # the made-up live table changes this often
+LAP_SECONDS = 90.0
+# The third car has a name as long as a name may be (48) and a long team, to try the table's narrow columns.
+DRIVERS = (*(f"Test Driver {letter}" for letter in "AB"), "Test Driver Christabel Wolfeschlegel-Steinhausen",
+           *(f"Test Driver {letter}" for letter in "DEFGHIJKLMNOPQRSTUV"))
+TEAMS = ("Test Team Red", "Test Team Blue Endurance Motorsport Works Racing", "Test Team Green", "Test Team Gold",
+         "Test Team Grey", "Test Team White", "Test Team Black", "Test Team Orange", "Test Team Violet", "Test Team Teal",
+         "Test Team Rose")
+NUMBERS = ("1", "4", "7", "10", "12", "16", "18", "22", "23", "27", "31", "33", "44", "55", "63", "77",
+           "81", "87", "88", "99", "5", "6")
+
+
+def fake_live(started: float, now: float, session_start: float, cars: int = 20) -> dict:
+    """The made-up live table: every FAKE_STEP seconds two neighbours change
+    places and every gap moves; the last two cars are a lap down."""
+    step = int(max(0.0, now - started) // FAKE_STEP)
+    order = list(range(cars))
+    swap = step % (cars - 1)
+    order[swap], order[swap + 1] = order[swap + 1], order[swap]
+    laps = max(1, int(max(0.0, now - session_start) // LAP_SECONDS) + 1)
+    rows, gap = [], 0.0
+    for place, car in enumerate(order, 1):
+        lapped = place > cars - 2
+        if place == 1:
+            words = "Leader"
+        elif lapped:
+            words = "+1 Lap"
+        else:
+            gap += 0.4 + ((car * 37 + step * 13) % 50) / 10.0
+            words = f"+{gap:.3f}"
+        rows.append({"pos": place, "number": NUMBERS[car], "driver": DRIVERS[car], "team": TEAMS[car // 2],
+                     "gap": words, "laps": laps - 1 if lapped else laps, "status": None})
+    return {"kind": "live", "laps": laps, "rows": rows}
+
+
+def fake_final(cars: int = 22, laps: int = 36) -> dict:
+    """The made-up final result: a winner's time, gaps, one car a lap down and
+    two out, the last with a long reason."""
+    rows, gap = [], 0.0
+    for place in range(1, cars + 1):
+        car = (place * 7) % cars
+        row = {"pos": place, "number": NUMBERS[car], "driver": DRIVERS[car], "team": TEAMS[car // 2],
+               "laps": laps, "status": None}
+        if place == 1:
+            row["gap"] = "45:12.345"
+        elif place == cars - 2:
+            row.update(gap="+1 Lap", laps=laps - 1)
+        elif place > cars - 2:
+            reason = "Retired" if place < cars else "Suspension failure"
+            row.update(gap=reason, laps=laps - 9 * (place - cars + 3), status=reason)
+        else:
+            gap += 0.3 + (place * 41 % 37) / 10.0
+            row["gap"] = f"+{gap:.3f}"
+        rows.append(row)
+    return {"kind": "final", "laps": laps, "rows": rows}
+
+
+class FakeStandings(StandingsSource):
+    """The made-up timing of --source fake: a live table for the made-up F1
+    race on now, and a final result for it and for the made-up E-Prix that
+    finished a day ago. Nobody is ever asked."""
+
+    id, label = "fake-standings", "Test standings"
+    table_credit = "Test standings (made-up data)"
+    listed = False                          # the "Test races" entry covers them
+    live = True
+    results = True
+
+    def __init__(self, started: float):
+        super().__init__()
+        self.started = started
+
+    def serves(self, series: str, source_id: str) -> bool:
+        return source_id == "fake-races" and series in ("f1", "fe")
+
+    def every(self, mode: str, since_end: float) -> float:
+        return FAKE_STEP if mode == "live" else 60.0
+
+    async def ask(self, fetcher, race: dict, session: dict, mode: str, now: float) -> dict:
+        if mode == "live":
+            return fake_live(self.started, now, session["start"])
+        return fake_final(20 if race["series"] == "f1" else 22)
+
+
 class FakeRaces(RacesStore):
     opens = False                           # the open route opens nothing with made-up races
 
@@ -161,5 +250,5 @@ class FakeRaces(RacesStore):
         self.started = started if started is not None else clock()
         channels, _ = read_channels()
         super().__init__([FakeRaceSource(self.started)], channels=channels, fetcher=fetcher, clock=clock,
-                         tracks=FakeTracks())
+                         tracks=FakeTracks(), standings=Standings([FakeStandings(self.started)], clock=clock))
         self.opened: list[str] = []         # the addresses the open route would have opened

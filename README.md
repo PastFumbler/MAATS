@@ -140,6 +140,9 @@ What works today:
   flag for the sessions in your own time, the outline of the track on the
   map where one is known, and, where the series streams for free on its own
   YouTube channel, a button that opens it in your browser (see "Races").
+  After an F1 race or sprint, its card shows the final result; no series
+  has live timing that may be shown, and every card without a table says
+  so (see "Races", "Standings and results").
 - **Hazards** (off until you press **Z**; remembered once switched on)
   shows natural hazards on the map: earthquakes (USGS), wildfires, storms
   and cyclones, volcanoes, floods and icebergs (NASA EONET), and tornado
@@ -503,6 +506,7 @@ full path holds your Windows user name.
 | Rain radar | [RainViewer](https://www.rainviewer.com/) ("Weather data by RainViewer") | Rain and snow seen by weather radars in the last minutes, where there are radars |
 | News | 18 trade and official feeds (among them the UK's three accident investigation branches and the European Maritime Safety Agency; 14 more, the Panama Canal Authority's, seven rail, road, logistics, waterways and offshore publishers' and six whose terms could not be found, off until you switch them on), GDACS, USGS, NOAA, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
 | Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
+| Race results | [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) (CC BY-NC-SA 4.0), asked only after an F1 race or sprint has finished, every 10 minutes until the result is in | F1 race and sprint results; no series has live timing that may be shown (see "Races", "Standings and results") |
 | Hazards | [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), [NASA EONET](https://eonet.gsfc.nasa.gov/) (wildfires, storms, volcanoes, floods, ice) and the [US National Weather Service](https://www.weather.gov/documentation/services-web-api) (tornado and flood warnings) | Earthquakes of magnitude 2.5 and up and natural events world-wide; warnings in the United States |
 | Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes, ports, airports, seas and country outlines, for reading ships' destinations and for the place search; nothing is asked online while the app runs |
 
@@ -1406,6 +1410,37 @@ switch it on. No key, no sign-up, no account.
   for weeks; a line over the map then names the next race Planeteer - MAATS
   knows of.
 
+### Standings and results
+
+The race panel shows a race's standings where a series' timing may be read
+by a program for free, without a key or an account, under its terms. Each
+series was checked on 7 December 2026 (the table and the quotes are in
+docs/ARCHITECTURE.md, "Live race standings"):
+
+| Series | What the race panel shows | Why |
+|---|---|---|
+| F1 | the final result of its latest race or sprint, for two days after it: position, number, driver and team, gap, laps; no live table | the [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) is free for non-commercial use (data under CC BY-NC-SA 4.0) but has no live timing; F1's own live timing is for personal use only, and OpenF1's live data costs money |
+| F2, F3, F1 Academy, Formula E, IndyCar, MotoGP, NASCAR, WEC, IMSA, GT World Challenge Europe and America, Intercontinental GT Challenge, GT4 European Series, WRC | "No live timing that may be shown here." | no free source whose terms let a program read it: forbidden to programs (IndyCar, MotoGP, Formula E's own service), or no terms that could be read or that give permission (the others) |
+
+- **Only while Races is on, and only after the finish.** The result is
+  asked for when the race's published time is over, every 10 minutes until
+  it is in (hourly after six hours), then never again. Nothing is kept on
+  disk.
+- **The right race, found by its day.** The season's list of races is
+  asked for once a day, and the result is that of the race held on the
+  calendar's days, even where the two number the rounds differently. If no
+  race of the list falls on those days, the race status says so, naming the
+  race.
+- **The credit under the result** reads "Result: Jolpica F1 API (CC
+  BY-NC-SA 4.0); gaps of lapped cars shown as laps": the source and the
+  licence are links, and the last words say what was changed (Jolpica
+  gives a lapped car a time that is no gap to the winner). A long name,
+  team or reason cut short shows whole in its tooltip.
+- **Live tables are ready** for a series whose timing may be shown one
+  day: they refresh every 5 seconds while a session is on, say how old
+  they are ("Updated 4 s ago"), and turn into the "Final result" after the
+  finish. With `--source fake` a made-up F1 race shows one.
+
 ## Natural hazards
 
 With **Hazards** on (key **Z**, the last switch on the left), natural
@@ -1528,8 +1563,8 @@ only. The data Planeteer - MAATS shows belongs to its sources and comes under th
 terms, which the app follows and the credits below name. Several of them
 allow only personal or non-commercial use: adsb.fi (planes), Open Waters
 (ships, "personal use"), Open-Meteo (weather), RainViewer (rain radar,
-"personal and small-scale use") and ALERTCalifornia's cameras
-(CC BY-NC-ND). Anyone who builds on this code for a commercial purpose needs
+"personal and small-scale use"), ALERTCalifornia's cameras
+(CC BY-NC-ND) and the Jolpica F1 API (F1 results, CC BY-NC-SA 4.0). Anyone who builds on this code for a commercial purpose needs
 other data sources or the services' own permission. Windy's cameras need
 each user's own key and come under Windy's terms.
 
@@ -1584,6 +1619,11 @@ each user's own key and come under Windy's terms.
   licence, Copyright (c) 2021 Andrew Yates, Si Jobling, Andy Higgs. Race
   dates of the other series typed by Planeteer - MAATS from each series' own
   published calendar. Streams open on YouTube, on each series' own channel.
+- F1 race and sprint results: [Jolpica F1
+  API](https://github.com/jolpica/jolpica-f1) (api.jolpi.ca), the data under
+  [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/),
+  used without charge and not for sale; the gaps of lapped cars are shown
+  as laps.
 - Track outlines of the Formula 1 circuits: f1-circuits
   ([github.com/bacinger/f1-circuits](https://github.com/bacinger/f1-circuits)),
   MIT licence, Copyright (c) 2019-2025 Tomislav Bacinger (its full licence
