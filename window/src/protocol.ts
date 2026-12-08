@@ -717,7 +717,8 @@ export interface MarketHistory {
   from: string; to: string;
   state: "ok" | "partial" | "none";
   stale: boolean;
-  via: "eia-page" | "ecb-file" | "frankfurter" | "fed-ddp" | "seen" | "fake" | "none";
+  /** "fed-ddp": a dollar-index history kept from before December 2026 (the Fed's retired download). */
+  via: "eia-page" | "ecb-file" | "frankfurter" | "fed-page" | "fed-ddp" | "seen" | "fake" | "none";
   checked: number | null;
   note: string | null;
   credit: string; credit_link: string | null;

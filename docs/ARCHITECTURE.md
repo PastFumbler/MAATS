@@ -3997,7 +3997,7 @@ what came back is kept anywhere):
 | `brent`, `wti`, `natgas`, `diesel`, `jet` | the five `/dnav/` pages the ribbon already reads (`link_of` in `eia.py`) | Brent's: 200, `text/html`, 453,879 bytes (47 kB gzipped on the wire), the whole page on one line. 2,054 rows of a week each, `<td class='B6'>&nbsp;&nbsp;2026 Nov-23 to Nov-27</td>` and five `<td class='B3'>` cells Monday to Friday (empty: no figure), from the week of 18 May 1987 to the week of 23 November 2026, oldest first. `ETag` and `Last-Modified` (25 November); asked again with both `If-None-Match` and `If-Modified-Since`: 304 (with `If-None-Match` alone and Brotli offered, a plain client got 200; the engine's queue sends both and offers gzip and deflate only). The ribbon's `read_prices` reads only the last 40,000 bytes, about three and a half years |
 | `usd-eur`, `usd-gbp`, `usd-jpy`, `usd-cny` | `https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.zip` | 200, `application/zip`, 644 kB, no `ETag`, `Last-Modified` (it moved to 14:56:53 GMT while being checked: the day's rates come at about 16:00 Central European time); asked again with `If-Modified-Since`: 304. One member, `eurofxref-hist.csv`, 1,935,926 bytes, ASCII, LF line ends: the heading `Date,USD,JPY,BGN,CYP,...,ZAR,` (41 currencies, some long gone, and a comma at the end), then one row per working day, NEWEST first, 7,148 days from 4 January 1999 to 1 December 2026; `N/A` where a currency has no rate that day. 1,281 days in the last five years, none without a USD or CNY rate. The plain `eurofxref-hist.xml` is 8,236,840 bytes (962 kB gzipped): over the queue's hard limit of 8 MB (counted unpacked), so it is not used |
 | (the same four, stand-by) | `https://api.frankfurter.dev/v1/<from>..?base=USD&symbols=EUR,GBP,JPY,CNY` | asked from 25 November 2021: 200, `application/json`, 88,164 bytes (19 kB on the wire), a weak `ETag`, `cache-control: public, max-age=86400`; `{"amount":1.0,"base":"USD","start_date":"2021-11-25","end_date":"2026-12-01","rates":{"2021-11-25":{"CNY":...,"EUR":...,"GBP":...,"JPY":...},...}}`, 1,285 days, every working day (not thinned out). Over the ribbon's 64 kB cap for the stand-by |
-| `usd-index` | the Fed's Data Download Program: `https://www.federalreserve.gov/datadownload/Output.aspx?rel=H10&series=122e3bcb627e8e53f1bf72a1a09cfb81&lastobs=&from=&to=&filetype=csv&label=include&layout=seriescolumn&type=package` (the package "H.10 Statistical Release - Daily Indexes" offered on `.../datadownload/Choose.aspx?rel=H10`) | 200, `text/csv`, `Content-Disposition: attachment; filename=FRB_H10.csv`, 203,151 bytes, CRLF line ends and none after the last row; no key, no cookie needed (the site sets two; none was sent). Six rows of heading, each starting with its name in quotes: `"Series Description"`, `"Unit:"`, `"Multiplier:"`, `"Currency:"`, `"Unique Identifier:"`, `"Time Period","JRXWTFB_N.B","JRXWTFN_N.B","JRXWTFO_N.B"`; then `2026-11-27,123.9881,...,...` per weekday, OLDEST first, 5,455 days from 2 January 2006 to 27 November 2026, 215 of them `ND` (no figure); 1,303 days in the last five years. The column `JRXWTFB_N.B` is the broad index: its figures for 16 to 27 November are those of the H.10 page, to the last digit. Its "Unit:" row says `Index:_1997_Jan_100`, which is an old label (the page and the figures say January 2006 = 100): it is not read. `Last-Modified` is the moment of the request and there is no `ETag`, so it cannot be asked "only if changed". `lastobs=10` answered (795 bytes); `from=11/01/2021&to=12/02/2026` and `lastobs=1320` each answered 200, `text/html`, empty: so the whole package is asked for |
+| `usd-index` | the H.10 release's page of the daily broad index: `https://www.federalreserve.gov/releases/h10/summary/jrxwtfb_nb.htm` (linked from `.../releases/h10/summary/default.htm`, "Nominal Indexes", "Broad Dollar Index", "Daily") | checked on 8 December 2026, as `MAATS-research (desktop tracker)`: 200, `text/html`, gzipped on the wire (49,914 bytes; 900,135 bytes unpacked, about 43 kB more a year); no key, no cookie needed (the site sets two; none was sent). A site banner on one line of 2,222 characters, then `<div class="dates">Release Date: Monday, December 07, 2026     </div>`, `<h5 class="tablehead">Nominal Broad Dollar Index - Daily Index ...</h5>` and one table: its heading (`<th scope=col>Date</th><th scope=col>Rate</th>`, without `<tr>`), then per weekday `<tr><th id="r1" headers="a1"> 4-DEC-26 </th><td headers="a2 a1 r1">            124.5892   ...   </td></tr>` (one tag per line, the cell padded with spaces), OLDEST first, 5,460 days from 2 January 2006 to 4 December 2026, 215 of them `ND` (no figure). The day is D-MON-YY, a two-digit year. On every one of the 5,460 days the figure is, to the last digit, that of the Data Download Program's CSV the chart read before (below), asked again the same day for this comparison: it too held 5,460 days, to 4 December, with `ND` on the same days. `Last-Modified` (the release: Mondays, about 21:15 GMT) and no `ETag`; asked again with `If-Modified-Since`: 304, 0 bytes. No rate rules are published for the release pages, and there is no `robots.txt` (404). **Why this page (changed on 8 December 2026):** the Fed removes the Data Download Program's preformatted packages, and every bookmarked DDP address with them, on 31 March 2027, and the DDP pages on 1 July 2027 (its "DDP retirement" questions and answers, and the banner of the H.10 pages). Until then the chart read the package "H.10 Statistical Release - Daily Indexes", `https://www.federalreserve.gov/datadownload/Output.aspx?rel=H10&series=122e3bcb627e8e53f1bf72a1a09cfb81&lastobs=&from=&to=&filetype=csv&label=include&layout=seriescolumn&type=package` (203 kB of CSV, the column `JRXWTFB_N.B`; it could not be asked "only if changed"). What the Board names as remaining is FRED (another organisation, whose downloads need an account and whose API needs a key: it stays out) and the XML file on each release's page. This page is a plain page of the release, not of the DDP. Should it ever go, the route the Board promises to keep is that XML file, `https://www.federalreserve.gov/releases/h10/data/FRB_h10_xml.zip`: 200, `application/x-zip-compressed`, 2,091,051 bytes, `ETag` and `Last-Modified` (304 to either); its member `H10_data.xml` is 27 MB of SDMX "compact" XML with 87 series, the broad index being `SERIES_NAME="JRXWTFB_N.B"`, `<frb:Obs OBS_STATUS="A" OBS_VALUE="101.4155" TIME_PERIOD="2006-01-02" />`, and `OBS_STATUS="ND" OBS_VALUE="-9999"` for no figure (its figures too are those of the CSV; reading it would need the ZIP guards of `fx.py` and a reader of that one series) |
 
 **The route.**
 
@@ -4014,7 +4014,7 @@ HISTORY = {"id": "brent", "range": "1y", "short": "Brent",
            "first": "2021-11-17" | null, "last": "2026-11-24" | null,
            "from": "2025-11-23", "to": "2026-11-24",
            "state": "ok|partial|none", "stale": false,
-           "via": "eia-page|ecb-file|frankfurter|fed-ddp|seen|fake|none",
+           "via": "eia-page|ecb-file|frankfurter|fed-page|fed-ddp|seen|fake|none",
            "checked": 1796223243.0 | null,
            "note": "..." | null,
            "credit": "Source: U.S. Energy Information Administration (24 Nov 2026)",
@@ -4031,7 +4031,7 @@ HISTORY = {"id": "brent", "range": "1y", "short": "Brent",
 | `from`, `to` | the days the range covers: `to` is `last` (today on the engine's clock in UTC when there is none) and `from` is `to` minus the range's days (`1m` 31, `3m` 92, `1y` 366, `5y` 1,827), both counted in |
 | `state` | `ok`: the points reach back to `from`; `partial`: there are points, but `first` lies after `from` (or they are only the days seen, `via` `seen`); `none`: no points at all |
 | `stale` | true when the source was due and could not be asked or its answer could not be used, and an older copy from the disk is answered (`note` then says so and when it was fetched) |
-| `via` | where the points came from: the EIA page, the ECB's file, Frankfurter (the stand-by), the Fed's download, `seen` (only the days the engine kept itself, see "The dollar index's fallback"), `fake`, or `none` |
+| `via` | where the points came from: the EIA page, the ECB's file, Frankfurter (the stand-by), the Fed's page of the daily index (`fed-page`), the Fed's retired Data Download Program (`fed-ddp`: only a file kept on a PC before December 2026, until the page's first good answer), `seen` (only the days the engine kept itself, see "The dollar index's fallback"), `fake`, or `none` |
 | `checked` | when the source last answered (Unix seconds; a 304 counts), or null |
 | `note` | one plain sentence, or null: "Fetched through Frankfurter (frankfurter.dev)."; "Only the days Planeteer - MAATS has kept itself: the Federal Reserve's history download did not answer."; "Could not reach <source> just now; this is the history kept on this PC from 1 Dec 2026." (`<source>` is the source's short credit without what follows in brackets: "U.S. EIA", "ECB", "Federal Reserve"; the date is that of `checked`); "<source> answered, but its newest history could not be used (<why>); this is the history kept on this PC from 1 Dec 2026." (the service answered, with something refused); "ECB answered, but its newest history of USD/JPY did not look right; this is the older history kept on this PC." (one rate refused, see "What is believed"); "The newest history is still being fetched; this is the history kept on this PC from 1 Dec 2026."; "No market sources are running, so there is no history." (`--source none`); "Made-up history: only the last 40 days." (fake `jet`) |
 | `credit`, `credit_link`, `source`, `source_id` | the figure's own, word for word, so the chart says what the card says. EIA's `credit` carries the date of the last point, which is the figure's date (see "The last point is the ribbon's"). With `--source fake`: "Test markets (made-up data)", null, "Test markets", `fake-markets` |
@@ -4044,7 +4044,7 @@ rules; each reader lives with its source):
 | `eia-brent`, `eia-wti`, `eia-natgas`, `eia-diesel`, `eia-jet` | one each | the figure's own page (`link_of`) | `read_all_prices` in `oil.py`, over the WHOLE page (the ribbon's `read_prices` still reads only the tail), 4,000 rows of a week at most | 1 MB (unpacked) | `If-None-Match` and `If-Modified-Since` |
 | `ecb-fx` | the four rates | `eurofxref-hist.zip` | `read_ecb_history` in `fx.py`: exactly one member, named `eurofxref-hist.csv`, stored or deflated, not encrypted; only its first 4 MB are ever unpacked (read with a limit; the size the ZIP declares is neither trusted nor needed: the newest days come first, so five years lie in its first 600 kB and the file may grow past 4 MB without harm); the columns found by their names in the heading (`Date`, `USD`, `GBP`, `JPY`, `CNY`; the euro is the base); at most 10,000 rows; recalculated per dollar exactly as `read_ecb` does | 2 MB | `If-Modified-Since` |
 | (`ecb-fx`, stand-by) | the four rates | Frankfurter's time series from the oldest day kept (1,861 days back), ONLY when the ECB cannot be reached at all (the ribbon's rule: `unreachable`, not a 429, a 503 or any other answer) | `read_standby` | 512 kB | not asked; the ECB is tried first again at the next ask |
-| `fed-dollar` | `usd-index` | the Data Download Program address above | `read_ddp` in `fed.py`: the row whose first cell is `"Time Period"` names the columns; the column `JRXWTFB_N.B` is taken and no other; `ND` is no figure; at most 10,000 rows | 1 MB | cannot be (see above): the whole file, at most once a day |
+| `fed-dollar` | `usd-index` | the page of the daily index above | `read_daily_page` in `fed.py`: only after the heading "Nominal Broad Dollar Index - Daily" (the page of another index or of another frequency is refused), only inside the first `<table>` after it, up to its `</table>`; one row per `<tr>`, of at most 1,000 characters (a longer one refuses the page; the page's lines are not limited, its banner being 2,222 characters); the day `D-MON-YY` read as 20YY (19YY from 69 on, as C's `%y`); `ND` or an empty cell is no figure; a row of cells whose day cannot be read, or whose cell is no plain number, counts against the page (see "What is believed"); at most the newest 10,000 rows | 2 MB (unpacked) | `If-Modified-Since` (and `If-None-Match` should it ever send an `ETag`), only when what is held came from this page (`via` `fed-page`) |
 
 - **The last point is the ribbon's.** While the markets store holds the
   figure, its reading (value on `date`, previous value on `previous_date`)
@@ -4058,15 +4058,15 @@ rules; each reader lives with its source):
   `decimals + 2`, a rate of 0.92114979 was sent as 0.92115, which the
   window writes "0.9212" while the card, rounding once, says "0.9211"). The
   file keeps the reading as it came.
-- **The dollar index's fallback.** If the Fed's download does not answer,
-  answers something that is not this CSV (an empty page, as seen above for
-  other parameters, or no `JRXWTFB_N.B` column), the answer is the days
+- **The dollar index's fallback.** If the Fed's page does not answer, or
+  answers something that is not its table (an empty page, the page of
+  another index, no row of the index), the answer is the days
   already in the history file plus the ribbon's reading: `via` `seen`,
   `state` `partial`, and the note "Only the days Planeteer - MAATS has kept
   itself: the Federal Reserve's history download did not answer." It is
   asked again at the next ask after the back-off below. This holds only
   while no download of the Fed's is kept: once one is, a failure is
-  answered as for any other source (the kept copy, `via` `fed-ddp`,
+  answered as for any other source (the kept copy, `via` `fed-page`,
   `stale` true, the "Could not reach" note). The days kept are the
   ribbon's dollar-index figures, each written into `fed-dollar.json` as it
   comes in (the store calls `history.took(source)` after every good round;
@@ -4097,7 +4097,7 @@ rules; each reader lives with its source):
 - One file per history file of the table: `<data folder>\markets\history\<name>.json`
   (`data_home()` in `engine/config.py`: `%LOCALAPPDATA%\MAATS`, or
   `MAATS_HOME`, which every test sets). Never anything in the repository.
-- `{"v": 1, "name": "ecb-fx", "via": "ecb-file|frankfurter|eia-page|fed-ddp|seen",
+- `{"v": 1, "name": "ecb-fx", "via": "ecb-file|frankfurter|eia-page|fed-page|fed-ddp|seen",
   "checked": 1796223243.0, "etag": "..." | null, "modified": "..." | null,
   "series": {"usd-eur": [["2021-11-17", 0.8812], ...], ...}}`, UTF-8,
   points oldest first, values as the source gave them (the exchange rates
@@ -4105,7 +4105,10 @@ rules; each reader lives with its source):
   swapped in (`.json.tmp`, then `os.replace`), so a crash never leaves half
   a file. A file that cannot be read, is of another `v`, or fails the
   checks below is as if it were not there, and is replaced at the next
-  good answer.
+  good answer. `fed-ddp` is the Fed's Data Download Program, where the
+  dollar index's history came from until December 2026: a file kept from
+  then is still read and answered, is asked for again when due without
+  its validator, and becomes `fed-page` at the page's first good answer.
 - Only days from 1,861 days before today (UTC; five years and 35 days) on
   are kept; older ones are dropped at every write. At most 2,000 points per
   figure. All files together stay under 1 MB (about 300 kB when checked
@@ -4309,7 +4312,7 @@ figures:
 
 | Side | Files |
 |---|---|
-| Engine | `engine/markets/history.py` (new: the history files, freshness, back-off, one fetch per file, the overlay of the ribbon's reading, the cut-off and the believability rules, the answer), `engine/markets/eia.py` (the history of the four pages, the handing over of a body), `engine/news/sources/oil.py` (`read_prices` able to read the whole page; the handing over of Brent's body; nothing else of it changes), `engine/markets/fx.py` (`read_ecb_history`, the stand-by's history), `engine/markets/fed.py` (`read_ddp`, the address), `engine/markets/fake.py` (the made-up series, `jet` in part, the test modes), `engine/markets/base.py` and `__init__.py` where they need to, `engine/markets/store.py` (giving the history the readings it holds), `engine/app.py` (the two routes); tests `tests/engine/test_markets_history.py` (new: each reader on made-up bytes in the shapes recorded above, the limits, hostile data, the disk, once a day, the back-off, one fetch for two asks, the handing over, the fake series) and `tests/engine/test_markets_history_api.py` (new: the route with `--source fake` and `none`, and live against stand-ins for the services on 127.0.0.1, every price made up) |
+| Engine | `engine/markets/history.py` (new: the history files, freshness, back-off, one fetch per file, the overlay of the ribbon's reading, the cut-off and the believability rules, the answer), `engine/markets/eia.py` (the history of the four pages, the handing over of a body), `engine/news/sources/oil.py` (`read_prices` able to read the whole page; the handing over of Brent's body; nothing else of it changes), `engine/markets/fx.py` (`read_ecb_history`, the stand-by's history), `engine/markets/fed.py` (`read_daily_page`, the address; `read_ddp` and the Data Download Program's address until December 2026), `engine/markets/fake.py` (the made-up series, `jet` in part, the test modes), `engine/markets/base.py` and `__init__.py` where they need to, `engine/markets/store.py` (giving the history the readings it holds), `engine/app.py` (the two routes); tests `tests/engine/test_markets_history.py` (new: each reader on made-up bytes in the shapes recorded above, the limits, hostile data, the disk, once a day, the back-off, one fetch for two asks, the handing over, the fake series) and `tests/engine/test_markets_history_api.py` (new: the route with `--source fake` and `none`, and live against stand-ins for the services on 127.0.0.1, every price made up) |
 | Window | `window/index.html` (`#market-card-foot`, `#market-card-chart`, `#market-chart` and its parts, `#i-chart`), `window/styles.css`, `src/ui/ribbon.ts` (the button, Tab into the card, a press in the panel not being "elsewhere"), `src/ui/marketchart.ts` (new: the panel and the SVG), `src/chartlogic.ts` and its test (new), `src/bus.ts`, `src/protocol.ts`, `src/api.ts`, `src/ui/shortcuts.ts` (Esc), `src/main.ts` and `src/ui/index.ts` (the probe, starting the panel); tests `tests/window/markets.test.mjs` (or a new `tests/window/charts.test.mjs` added to `test:window`) against `--source fake`, using the test route for slow and failing answers, at 1920x1080, 1366x768 and 1000 px wide, screenshots to `tests/artifacts/charts/`, and `tests/window/harness.mjs` where it needs to know the new file |
 
 README and KNOWN-ISSUES are brought in line with this part, and so are the
@@ -4340,6 +4343,22 @@ of their points were refused), the exact count was not taken. The ECB's ZIP and 
 engine's own client when asked again "only if changed". The seven files came
 to 301 kB. The stand-by (Frankfurter) was not asked live this time; its
 answer's shape is the one recorded above.
+
+**Changed on 8 December 2026: the dollar index's history from the H.10
+page.** The Fed removes the Data Download Program's packages and addresses
+on 31 March 2027 (see the `usd-index` row of "What each service offers"),
+so the chart now reads the release's own page of the daily broad index
+(`read_daily_page` in `fed.py`, `via` `fed-page`), asked "only if changed"
+(`If-Modified-Since`). The address, the reader, the download cap (2 MB
+unpacked: the page is 900 kB unpacked) and the validators changed; the
+pacing (only when a chart asks, at most once a day, the same back-off), the
+checks, the fallback to the days seen, the words and the host did not. No
+key, no sign-up, no new host; FRED stays out. Read once from the real page
+(one request, as `MAATS-research (desktop tracker)`; the copy was read in a
+scratch folder and not kept): 5,245 figures (5,460 rows, 215 `ND`), none
+refused by the checks, 1,271 kept for five years and a month. A file kept
+from the download (`fed-ddp`) is still read and answered, and is replaced
+at the page's first good answer.
 
 **As built, the window side (2 December 2026).** Built to the text above
 in `src/ui/marketchart.ts` (the panel and the SVG), `src/chartlogic.ts`

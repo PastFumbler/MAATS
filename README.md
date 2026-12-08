@@ -1329,10 +1329,10 @@ What to know about them:
   months, 1 year or 5 years, with the same source and date as the card. The
   past prices come from the same three services (EIA's own history page of
   each price, the European Central Bank's history file, and the Federal
-  Reserve's data download): no new service, no key. They are fetched only
-  when you first open a chart, and then at most once a day; the oil and
-  fuel charts reuse the EIA page the ribbon has already fetched, so they
-  usually cost no download of their own. Click a figure
+  Reserve's page of the daily dollar index): no new service, no key.
+  They are fetched only when you first open a chart, and then at most
+  once a day; the oil and fuel charts reuse the EIA page the ribbon has
+  already fetched, so they usually cost no download of their own. Click a figure
   on the ribbon to keep its card open, then **Chart**. Move the pointer
   along the line (or, with the line selected, use the arrow keys, Home and
   End) to read the price of any day. Under the line: the last price, the
@@ -1349,7 +1349,7 @@ What to know about them:
   at once the next time and the services are not asked again that day.
   Once you have opened the dollar index's chart, each new dollar index
   figure the ribbon shows is also written there, so that the chart still
-  has something to show if the Federal Reserve's download stops working.
+  has something to show if the Federal Reserve's page stops working.
   Deleting that folder is harmless: it is fetched again when a chart asks.
 - **Not there, because nobody offers them free and with permission:** a
   same-day oil price, bunker (ship fuel) prices, and freight indexes such as

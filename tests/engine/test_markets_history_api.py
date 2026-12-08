@@ -13,7 +13,7 @@ from engine.app import Engine
 from engine.markets import RANGES, SPECS
 from engine.markets.history import NOTE_NONE
 from test_markets import EIA_PATHS, ECB_PATH, FED_PATH, LOCAL, serve_all, service  # noqa: F401
-from test_markets_history import (ECB_HIST_PATH, FED_DDP_PATH, HISTORY_KEYS, STANDBY_PATH,
+from test_markets_history import (ECB_HIST_PATH, FED_PAGE_PATH, HISTORY_KEYS, STANDBY_PATH,
                                   serve_history)
 
 FAKE_CREDIT = "Test markets (made-up data)"
@@ -150,7 +150,7 @@ def point_at(engine, service) -> None:
     ecb.standby_url = service.base + STANDBY_PATH + "{since}..?base=USD&symbols=EUR,GBP,JPY,CNY"
     ecb.history_url = service.base + ECB_HIST_PATH
     fed.url = service.base + FED_PATH
-    fed.history_url = service.base + FED_DDP_PATH + "?rel=H10&filetype=csv"
+    fed.history_url = service.base + FED_PAGE_PATH
 
 
 async def test_live_the_history_is_asked_only_when_a_chart_is_and_kept_in_the_data_folder(start, service, home):
@@ -166,14 +166,14 @@ async def test_live_the_history_is_asked_only_when_a_chart_is_and_kept_in_the_da
     async with asyncio.timeout(10):
         while len(await figures()) < 10:
             await asyncio.sleep(0.05)
-    assert ECB_HIST_PATH not in service.paths() and FED_DDP_PATH not in service.paths()
+    assert ECB_HIST_PATH not in service.paths() and FED_PAGE_PATH not in service.paths()
     assert not (home / "markets").exists()                               # nothing kept until a chart is asked
     shown = {made["id"]: made for made in await figures()}
     # Brent's chart reads the whole page the ribbon received a moment ago: EIA is not asked again.
     # The ECB's and the Fed's history files are other files: each is asked once.
     for figure_id, file_name, path, more in (("brent", "eia-brent", EIA_PATHS["brent"], 0),
                                              ("usd-gbp", "ecb-fx", ECB_HIST_PATH, 1),
-                                             ("usd-index", "fed-dollar", FED_DDP_PATH, 1)):
+                                             ("usd-index", "fed-dollar", FED_PAGE_PATH, 1)):
         asked = service.paths().count(path)
         status, answer = await history(client, figure_id, "1y")
         assert status == 200, answer

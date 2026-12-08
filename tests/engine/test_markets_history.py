@@ -24,7 +24,7 @@ from engine.markets import History
 from engine.markets import history as history_module
 from engine.markets.base import BY_ID, Reading, figure
 from engine.markets.fake import FAKE_DAYS, made_up_history
-from engine.markets.fed import read_ddp
+from engine.markets.fed import HISTORY_URL, read_daily_page
 from engine.markets.fx import STANDBY_NOTE, read_ecb_history, read_standby
 from engine.markets.history import (KEEP_DAYS, MAX_POINTS, NOTE_SEEN, RANGES, answer_of, believe,
                                     cut_off)
@@ -34,7 +34,7 @@ from test_markets import (EIA_PATHS, NOW, TODAY, Clock, fetcher, local_markets, 
 
 DAY = 24 * 3600.0
 ECB_HIST_PATH = "/stats/eurofxref/eurofxref-hist.zip"
-FED_DDP_PATH = "/datadownload/Output.aspx"
+FED_PAGE_PATH = "/releases/h10/summary/jrxwtfb_nb.htm"
 STANDBY_PATH = "/v1/"
 HISTORY_KEYS = {"id", "range", "short", "name", "unit", "decimals", "points", "first", "last", "from",
                 "to", "state", "stale", "via", "checked", "note", "credit", "credit_link", "source",
@@ -107,33 +107,58 @@ def zipped(text, name="eurofxref-hist.csv", more=(), method=zipfile.ZIP_DEFLATED
 
 ECB_ZIP = zipped(ecb_csv(ecb_rows()))
 
-FED_HEAD = [
-    '"Series Description","Nominal Broad Dollar Index","Nominal Advanced Foreign Economies Dollar Index",'
-    '"Nominal Emerging Market Economies Dollar Index"',
-    '"Unit:","Index:_1997_Jan_100","Index:_1997_Jan_100","Index:_1997_Jan_100"',
-    '"Multiplier:","1","1","1"',
-    '"Currency:","NA","NA","NA"',
-    '"Unique Identifier:","H10/H10/JRXWTFB_N.B","H10/H10/JRXWTFN_N.B","H10/H10/JRXWTFO_N.B"',
-    '"Time Period","JRXWTFB_N.B","JRXWTFN_N.B","JRXWTFO_N.B"']
+FED_HEADING = "Nominal Broad Dollar Index - Daily Index"
+FED_STAMP = "Mon, 30 Nov 2026 21:15:13 GMT"
+FED_MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 
 
-def fed_csv(end=date(2026, 11, 27), days=1400, nd=("2026-11-26",), head=FED_HEAD) -> bytes:
-    """The Data Download Program's CSV: six rows of heading, then the weekdays
-    OLDEST first, CRLF, and no line end after the last row."""
-    rows, day, n = [], end, 0
-    while n < days:
-        if day.weekday() < 5:
-            if day.isoformat() in nd:
-                rows.append(f"{day},ND,ND,ND")
-            else:
-                rows.append(f"{day},{120 + 3 * math.sin(n / 40):.4f},{116 + math.sin(n / 9):.4f},"
-                            f"{133 + math.sin(n / 7):.4f}")
-            n += 1
-        day -= timedelta(days=1)
-    return "\r\n".join(head + rows[::-1]).encode()
+def fed_row(day: str, cell: str) -> str:
+    """One row of the Fed's page of the daily index, as the real page writes it."""
+    return (f'<tr>\n<th id="r1" headers="a1"> {day} </th>\n'
+            f'<td headers="a2 a1 r1">            {cell}{" " * 50}</td>\n</tr>\n')
 
 
-FED_CSV = fed_csv()
+def fed_daily_page(rows=None, end=date(2026, 11, 27), days=1400, nd=("2026-11-26",),
+                   heading=FED_HEADING) -> bytes:
+    """The H.10 release's page of the daily broad index: a site banner on one
+    line far longer than a row, the release date, the table's heading, a
+    heading row without <tr>, then one row per weekday OLDEST first, the day
+    written D-MON-YY ("ND": no figure). `rows` (day, cell) replaces the
+    made-up weekdays."""
+    if rows is None:
+        made, day, n = [], end, 0
+        while n < days:
+            if day.weekday() < 5:
+                words = f"{day.day}-{FED_MONTHS[day.month - 1]}-{day.year % 100:02d}"
+                made.append((words, "ND" if day.isoformat() in nd else f"{120 + 3 * math.sin(n / 40):.4f}"))
+                n += 1
+            day -= timedelta(days=1)
+        rows = made[::-1]
+    banner = '<div class="banner">' + "On March 31, 2027, ... " * 120 + "</div>"
+    return ("\n<!DOCTYPE html>\n<html lang=\"en\">\n<body>\n" + banner + "\n"
+            + '<div class="dates">Release Date: Monday, November 30, 2026     </div>\n'
+            + f'<h5 class="tablehead">{heading}                                        </h5>\n'
+            + '<span class="tableunit">(Higher levels indicate\nU.S. dollar appreciation)</span>\n'
+            + '<div data-table-popout="" class="data-table">\n'
+            + f'<table class="pubtables" data-sticky-columns="1" title="{heading}">\n'
+            + "<thead>\n<th scope=col>Date</th>\n<th scope=col>Rate</th>\n</thead>\n"
+            + "".join(fed_row(day, cell) for day, cell in rows)
+            + "</table>\n</div>\n<script>var x = 1;</script>\n</body>\n</html>\n").encode()
+
+
+FED_PAGE = fed_daily_page()
+
+
+def fed_answer(body: bytes = FED_PAGE, stamp: str = FED_STAMP):
+    """The Fed's page: gzipped when asked for, "not modified" to its own
+    Last-Modified, no ETag (as recorded on 8 December 2026)."""
+    def page(request):
+        if request.headers.get("If-Modified-Since") == stamp:
+            return web.Response(status=304)
+        answer = web.Response(body=body, content_type="text/html", headers={"Last-Modified": stamp})
+        answer.enable_compression()
+        return answer
+    return page
 
 
 def standby_answer(start=date(2021, 10, 20), end=date(2026, 12, 1)) -> bytes:
@@ -178,7 +203,7 @@ def serve_history(service) -> None:
         last = (f"{level + 0.1:.{places}f}", f"{level + 0.2:.{places}f}", "", "", "")
         service.answers[path] = tagged(eia_history_page(last=last, level=level, places=places), f'"{name}-h"')
     service.answers[ECB_HIST_PATH] = modified_since(ECB_ZIP)
-    service.answers[FED_DDP_PATH] = every_time(FED_CSV)
+    service.answers[FED_PAGE_PATH] = fed_answer()
 
 
 def history_for(service, fetcher, folder, clock):
@@ -188,7 +213,7 @@ def history_for(service, fetcher, folder, clock):
     eia, ecb, fed = store.sources
     ecb.history_url = service.base + ECB_HIST_PATH
     ecb.standby_url = service.base + STANDBY_PATH + "{since}..?base=USD&symbols=EUR,GBP,JPY,CNY"
-    fed.history_url = service.base + FED_DDP_PATH + "?rel=H10&filetype=csv&type=package"
+    fed.history_url = service.base + FED_PAGE_PATH
     return store, History(store, folder, clock=clock)
 
 
@@ -255,30 +280,53 @@ def test_the_stand_by_gives_five_years_when_asked_for_them():
     assert len(read_standby(standby_answer())["usd-eur"]) == 120        # the ribbon's own limit stands
 
 
-def test_the_fed_download_gives_the_broad_column_by_its_name():
-    rows = read_ddp(FED_CSV)
+def test_the_fed_page_gives_the_daily_broad_index_oldest_first():
+    assert HISTORY_URL == "https://www.federalreserve.gov/releases/h10/summary/jrxwtfb_nb.htm"
+    assert max(len(line) for line in FED_PAGE.split(b"\n")) > 2000     # the banner: no limit per line
+    rows = read_daily_page(FED_PAGE)
     assert rows[0][0] < rows[-1][0] == "2026-11-27"                     # oldest first
+    assert len(rows) == 1399                                            # 1,400 weekdays, one of them ND
     assert "2026-11-26" not in {day for day, _ in rows}                 # ND: no figure
-    assert all(110 < value < 130 for _, value in rows)                  # the broad column, not the others
-    # The columns in another order: still found by name.
-    moved = [line.replace('"JRXWTFB_N.B","JRXWTFN_N.B"', '"JRXWTFN_N.B","JRXWTFB_N.B"')
-             for line in FED_HEAD]
-    swapped = read_ddp(b"\r\n".join(
-        [line.encode() for line in moved]
-        + [b"2026-11-27,116.5000,123.9881,133.1282"]))
-    assert swapped == [("2026-11-27", 123.9881)]
+    assert all(116 < value < 124 for _, value in rows)
+    # The two-digit year, a one-digit day, an empty cell, and the order of the page kept as it is.
+    assert read_daily_page(fed_daily_page([("2-JAN-06", "101.4155"), ("3-JAN-06", "  "),
+                                           ("4-JAN-06", "100.7558"), ("31-DEC-25", "120.0000")])) == [
+        ("2006-01-02", 101.4155), ("2006-01-04", 100.7558), ("2025-12-31", 120.0)]
+    # A heading row with <tr> is no row of figures; &nbsp; around a figure is only a space.
+    page = fed_daily_page([("27-NOV-26", "&nbsp;123.9881&nbsp;")]).replace(
+        b"<thead>", b"<thead><tr><th scope=col>Date</th><th scope=col>Rate</th></tr>")
+    assert read_daily_page(page) == [("2026-11-27", 123.9881)]
+
+
+def test_the_rows_of_the_fed_page_that_cannot_be_read_are_told_for_the_history_to_count():
+    rows = read_daily_page(fed_daily_page([
+        ("25-NOV-26", "123.5000"),
+        ("26-NOV-26", "9e2"),                        # no plain number
+        ("31-FEB-26", "123.0000"),                   # no such day
+        ("27-XYZ-26", "123.0000"),                   # no such month
+        ("2026-11-27", "123.9881"),                  # a day written otherwise
+        ("30-NOV-26", "123.7000")]))
+    assert rows == [("2026-11-25", 123.5), ("2026-11-26", None), ("", None), ("", None), ("", None),
+                    ("2026-11-30", 123.7)]
+    # Too many of them, and the history refuses the page as it refused the download before.
+    spoilt = [("", None)] * 10 + read_daily_page(FED_PAGE)[-60:]
+    with pytest.raises(SourceError, match="does not look like"):
+        believe(BY_ID["usd-index"], spoilt, TODAY)
 
 
 @pytest.mark.parametrize("body, why", [
-    (b"", "not the table"),                                             # the empty page seen for other addresses
+    (b"", "not the table"),                                             # an empty page
     (b"<html><body>Sorry</body></html>", "not the table"),
-    (b"\r\n".join(line.encode() for line in FED_HEAD[:-1]) + b'\r\n"Time Period","JRXWTFN_N.B"\r\n2026-11-27,1',
-     "no column"),
-    (b"\r\n".join(line.encode() for line in FED_HEAD) + b"\r\n2026-11-27," + b"1" * 3000, "far longer"),
+    (fed_daily_page(heading="Nominal Advanced Foreign Economies Dollar Index - Daily Index"), "not the table"),
+    (fed_daily_page(heading="Nominal Broad Dollar Index - Monthly Index"), "not the table"),
+    (FED_PAGE.replace(b"<table", b"<div"), "not the table"),            # the heading, but no table
+    (FED_PAGE.replace(b"</table>", b""), "not the table"),              # a table without its end
+    (fed_daily_page([]), "no row"),
+    (fed_daily_page([("27-NOV-26", "123.9881")]).replace(b"</tr>", b"x" * 3000 + b"</tr>"), "far longer"),
 ])
-def test_a_fed_download_that_is_not_the_table_is_refused(body, why):
+def test_a_fed_page_that_is_not_the_table_is_refused(body, why):
     with pytest.raises(SourceError, match=why):
-        read_ddp(body)
+        read_daily_page(body)
 
 
 # --------------------------------------------------------------- the checks
@@ -657,7 +705,7 @@ async def test_one_exchange_rate_refused_costs_that_rate_only(service, fetcher, 
 async def test_the_dollar_index_seen_is_kept_as_the_ribbon_brings_it(service, fetcher, folder):
     # Found in review: the fallback kept only the days on which its chart was opened.
     serve_history(service)
-    service.answers[FED_DDP_PATH] = every_time(b"", "text/html")         # the Fed's download does not answer
+    service.answers[FED_PAGE_PATH] = every_time(b"", "text/html")        # the Fed's page does not answer
     clock = Clock()
     store, history = history_for(service, fetcher, folder, clock)
     store.history = history
@@ -713,23 +761,68 @@ async def test_the_ecb_answering_badly_is_not_a_reason_for_the_stand_by(service,
     assert service.paths() == [ECB_HIST_PATH]
 
 
-async def test_the_dollar_index_comes_from_the_feds_download(service, fetcher, folder):
+async def test_the_dollar_index_comes_from_the_feds_page(service, fetcher, folder):
     serve_history(service)
-    store, history = history_for(service, fetcher, folder, Clock())
+    clock = Clock()
+    store, history = history_for(service, fetcher, folder, clock)
     store.sources[2].readings["usd-index"] = Reading(119.9881, "2026-11-27", 120.0404, "2026-11-25")
     status, answer = await history.answer("usd-index", "3m")
     assert status == 200
-    assert (answer["via"], answer["state"], answer["last"]) == ("fed-ddp", "ok", "2026-11-27")
+    assert (answer["via"], answer["state"], answer["last"]) == ("fed-page", "ok", "2026-11-27")
     assert answer["points"][-1] == ["2026-11-27", 119.99]                # the figure as the card shows it
     assert answer["points"][-2][1] == 120.04
     assert answer["credit"] == "Source: Board of Governors of the Federal Reserve System (H.10)."
-    assert service.seen[0].query["filetype"] == "csv"
-    assert "If-Modified-Since" not in service.seen[0].headers           # it cannot be asked "only if changed"
+    (request,) = service.seen
+    assert request.path == FED_PAGE_PATH and not request.query
+    assert request.headers["Accept"] == "text/html" and "gzip" in request.headers["Accept-Encoding"]
+    assert "If-Modified-Since" not in request.headers and "If-None-Match" not in request.headers
+    stored = json.loads((folder / "fed-dollar.json").read_text(encoding="utf-8"))
+    assert (stored["via"], stored["modified"], stored["etag"]) == ("fed-page", FED_STAMP, None)
+    # Not asked again the same day.
+    clock.now += 3600
+    await history.answer("usd-index", "1y")
+    assert len(service.seen) == 1
+    # A day later: asked "only if changed", and the 304 keeps what is held, fresh for another day.
+    clock.now += DAY
+    status, again = await history.answer("usd-index", "3m")
+    assert len(service.seen) == 2 and service.seen[1].headers["If-Modified-Since"] == FED_STAMP
+    assert status == 200 and again["points"] == answer["points"] and again["checked"] == clock.now
+    assert (again["via"], again["stale"], again["note"]) == ("fed-page", False, None)
+    # The weekly release: the page changes, and the chart has the new days.
+    service.answers[FED_PAGE_PATH] = fed_answer(fed_daily_page(end=date(2026, 12, 4)),
+                                                "Mon, 07 Dec 2026 21:15:13 GMT")
+    clock.now += DAY
+    store.sources[2].readings.clear()
+    status, newer = await history.answer("usd-index", "3m")
+    assert len(service.seen) == 3 and newer["last"] == "2026-12-04"
+    stored = json.loads((folder / "fed-dollar.json").read_text(encoding="utf-8"))
+    assert stored["modified"] == "Mon, 07 Dec 2026 21:15:13 GMT"
 
 
-async def test_without_the_feds_download_the_chart_shows_the_days_seen(service, fetcher, folder):
+async def test_a_dollar_index_kept_from_the_feds_old_download_is_still_used(service, fetcher, folder):
+    # Kept on a PC before December 2026, when the chart read the Data Download Program.
     serve_history(service)
-    service.answers[FED_DDP_PATH] = every_time(b"", "text/html")         # the empty page seen on 2 December
+    clock = Clock()
+    points = [[day, value] for day, value in believe(BY_ID["usd-index"], read_daily_page(FED_PAGE), TODAY)]
+    folder.mkdir(parents=True)
+    (folder / "fed-dollar.json").write_text(json.dumps({
+        "v": 1, "name": "fed-dollar", "via": "fed-ddp", "checked": clock.now - 3600, "etag": None,
+        "modified": "Tue, 01 Dec 2026 10:00:00 GMT", "series": {"usd-index": points}}), encoding="utf-8")
+    store, history = history_for(service, fetcher, folder, clock)
+    status, answer = await history.answer("usd-index", "1y")
+    assert (status, answer["via"], answer["state"], answer["stale"]) == (200, "fed-ddp", "ok", False)
+    assert service.seen == []                                            # fresh: nobody asked
+    # Due a day later: the page is asked as for the first time (no validator of the old download).
+    clock.now += DAY
+    status, answer = await history.answer("usd-index", "1y")
+    (request,) = service.seen
+    assert "If-Modified-Since" not in request.headers
+    assert (status, answer["via"], answer["state"]) == (200, "fed-page", "ok")
+
+
+async def test_without_the_feds_page_the_chart_shows_the_days_seen(service, fetcher, folder):
+    serve_history(service)
+    service.answers[FED_PAGE_PATH] = every_time(b"", "text/html")        # an empty page
     clock = Clock()
     store, history = history_for(service, fetcher, folder, clock)
     fed = store.sources[2]
@@ -746,11 +839,11 @@ async def test_without_the_feds_download_the_chart_shows_the_days_seen(service, 
     assert [day for day, _ in answer["points"]] == ["2026-11-19", "2026-11-20", "2026-11-25", "2026-11-27"]
     stored = json.loads((folder / "fed-dollar.json").read_text(encoding="utf-8"))
     assert stored["via"] == "seen" and len(stored["series"]["usd-index"]) == 4
-    # The download answers again: its history replaces the days seen.
-    service.answers[FED_DDP_PATH] = every_time(FED_CSV)
+    # The page answers again: its history replaces the days seen.
+    service.answers[FED_PAGE_PATH] = fed_answer()
     clock.now += 7 * 3600
     status, answer = await history.answer("usd-index", "1y")
-    assert (answer["via"], answer["state"], answer["note"]) == ("fed-ddp", "ok", None)
+    assert (answer["via"], answer["state"], answer["note"]) == ("fed-page", "ok", None)
 
 
 async def test_an_eia_page_the_ribbon_received_is_handed_to_a_history_already_kept(service, fetcher, folder):
@@ -808,18 +901,18 @@ async def test_an_eia_page_the_ribbon_received_is_handed_to_a_history_already_ke
 async def test_an_ask_waits_45_seconds_at_most_and_the_fetch_goes_on(service, fetcher, folder, monkeypatch):
     monkeypatch.setattr(history_module, "WAIT_SECONDS", 0.2)
     serve_history(service)
-    body = FED_CSV
+    body = FED_PAGE
 
     async def slow(request):
         await asyncio.sleep(0.8)
-        return web.Response(body=body, content_type="text/csv")
-    service.answers[FED_DDP_PATH] = slow
+        return web.Response(body=body, content_type="text/html")
+    service.answers[FED_PAGE_PATH] = slow
     store, history = history_for(service, fetcher, folder, Clock())
     status, answer = await history.answer("usd-index", "1y")
     assert (status, answer) == (503, {"error": "The history is still being fetched; try again in a moment"})
     await until(lambda: history.files["fed-dollar"].task is None)
     status, answer = await history.answer("usd-index", "1y")
-    assert status == 200 and answer["via"] == "fed-ddp" and len(service.seen) == 1
+    assert status == 200 and answer["via"] == "fed-page" and len(service.seen) == 1
 
 
 async def test_the_layer_going_off_does_not_cut_a_history_fetch(service, fetcher, folder):

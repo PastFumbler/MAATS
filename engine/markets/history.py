@@ -13,7 +13,8 @@ SAME polite queue (no key, no new host):
     ecb-fx (the four exchange rates)      the ECB's eurofxref-hist.zip (read_ecb_history in fx.py);
                                           Frankfurter's time series only when the ECB cannot
                                           be reached at all, as for the figures
-    fed-dollar (the dollar index)         the Fed's Data Download Program (read_ddp in fed.py)
+    fed-dollar (the dollar index)         the H.10 release's page of the daily broad index
+                                          (read_daily_page in fed.py)
 
 - Asked only when a chart asks, never at start nor when the layer comes on,
   and then at most once a day per file (a 304 counts as an answer). Two
@@ -42,7 +43,7 @@ SAME polite queue (no key, no new host):
   page is only held in memory (Kept.offered), and the first chart of that
   figure the same day reads it instead of asking EIA. Neither asks anybody;
   only the first chart makes a file.
-- The dollar index's fallback: when the Fed's download does not answer (or
+- The dollar index's fallback: when the Fed's page does not answer (or
   answers something that is not its table) and no download of it is kept,
   the chart shows the days Planeteer - MAATS has seen itself, and says so.
   Those days are the ribbon's dollar-index figures, written into the file
@@ -84,7 +85,11 @@ MAX_DROPPED = 0.05                  # of an answer's points that may fail the ch
 MIN_POINTS = 20                     # left after the checks, at least
 FILE_MAX_BYTES = 1024 * 1024        # a file on disk larger than this is not read
 VERSION = 1
-VIAS = ("eia-page", "ecb-file", "frankfurter", "fed-ddp", "seen")
+# "fed-ddp": the Fed's Data Download Program, read until December 2026 (retired
+# on 31 March 2027); a file kept from then is still read, and replaced at the
+# next good answer of the page ("fed-page").
+VIAS = ("eia-page", "ecb-file", "frankfurter", "fed-page", "fed-ddp", "seen")
+DOWNLOADED = ("eia-page", "ecb-file", "frankfurter", "fed-page", "fed-ddp")
 
 FILES = {
     "eia-brent": ("brent",), "eia-wti": ("wti",), "eia-natgas": ("natgas",),
@@ -273,7 +278,7 @@ class Kept:
 
     def downloaded(self) -> bool:
         """Does it hold a history its service gave (not only the days seen)?"""
-        return self.via in ("eia-page", "ecb-file", "frankfurter", "fed-ddp") and bool(self.series)
+        return self.via in DOWNLOADED and bool(self.series)
 
 
 class History:
@@ -506,15 +511,18 @@ class History:
 
     async def _ask_fed(self, kept: Kept, fetcher) -> None:
         source = self._source("fed-dollar")
-        answer = await fetcher.get(source.history_url, source.hosts, max_bytes=fed.HISTORY_MAX_BYTES,
-                                   accept="text/csv")
+        # "Only if changed" only when what is held came from this page itself.
+        mine = kept.via == "fed-page"
+        answer = await fetcher.get(source.history_url, source.hosts, etag=kept.etag if mine else None,
+                                   modified=kept.modified if mine else None,
+                                   max_bytes=fed.HISTORY_MAX_BYTES, accept="text/html")
         kept.reached = True
         now = self._clock()
-        if not answer.changed:              # (never asked "only if changed"; a 304 would be odd)
+        if not answer.changed:
             self._answered(kept, now)
             return
-        series = {"usd-index": believe(BY_ID["usd-index"], fed.read_ddp(answer.body), today_of(now))}
-        self._keep(kept, series, "fed-ddp", None, None, now)
+        series = {"usd-index": believe(BY_ID["usd-index"], fed.read_daily_page(answer.body), today_of(now))}
+        self._keep(kept, series, "fed-page", answer.etag, answer.modified, now)
 
     def _answered(self, kept: Kept, now: float) -> None:
         """A 304: what is held stands, and is fresh for another day."""

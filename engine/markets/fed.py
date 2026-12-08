@@ -30,28 +30,40 @@ never guesses a figure. The same goes for a figure that cannot be believed
 before it): the source then says which of those it was.
 
 THE CHART (engine/markets/history.py) reads the index's whole history from
-the Fed's Data Download Program (no key, no cookie; checked on 2 December
-2026), at most once a day and only when a chart asks:
+the H.10 release's own page of the daily broad index (no key, no cookie;
+checked on 8 December 2026), at most once a day and only when a chart asks:
 
-    GET https://www.federalreserve.gov/datadownload/Output.aspx?rel=H10&series=
-        122e3bcb627e8e53f1bf72a1a09cfb81&lastobs=&from=&to=&filetype=csv&label=include
-        &layout=seriescolumn&type=package
-    -> CSV (203 kB), six rows of heading, then one row per weekday since
-       2 January 2006, OLDEST first:
+    GET https://www.federalreserve.gov/releases/h10/summary/jrxwtfb_nb.htm
+    -> a web page (900 kB, 50 kB gzipped on the wire; about 43 kB more a
+       year) with one table, one row per weekday since 2 January 2006,
+       OLDEST first:
 
-       "Series Description","Nominal Broad Dollar Index",...
-       "Unit:","Index:_1997_Jan_100",...           (an old label: not read)
-       ...
-       "Time Period","JRXWTFB_N.B","JRXWTFN_N.B","JRXWTFO_N.B"
-       2026-11-26,ND,ND,ND                         ("ND": no figure that day)
-       2026-11-27,123.9881,116.7645,133.1282
+       <div class="dates">Release Date: Monday, December 07, 2026     </div>
+       <h5 class="tablehead">Nominal Broad Dollar Index - Daily Index   </h5>
+       <table class="pubtables" ...><thead><th scope=col>Date</th>...</thead>
+       <tr>
+       <th id="r1" headers="a1"> 26-NOV-26 </th>
+       <td headers="a2 a1 r1">                  ND        </td>   ("ND": no figure that day)
+       </tr>
 
-It sends no ETag and a Last-Modified of the moment asked, so it cannot be
-asked "only if changed": the whole file, once a day at most. Narrower
-addresses (from=..&to=.., lastobs=1320) answered an empty page.
+The day is D-MON-YY: a two-digit year, read as 20YY up to 68 and 19YY from
+69 on (as C's %y does; the table starts in 2006). It sends Last-Modified and
+no ETag, and answers 304 to If-Modified-Since: asked "only if changed".
+
+Why this page: the Fed retires the Data Download Program's preformatted
+packages, and every bookmarked DDP address with them, on 31 March 2027
+(the DDP pages themselves go on 1 July 2027). The chart read such a package
+(datadownload/Output.aspx?rel=H10...&filetype=csv) until December 2026. The
+Board's notice names FRED (another organisation, whose downloads need an
+account and a key) and the XML file on the release's page as what remains;
+this page is a plain page of the release, not of the DDP, and its figures
+were those of the DDP's file to the last digit on all 5,460 days (both read
+on 8 December 2026, the file then also ending on 4 December). Should it
+ever go, the route the Board promises to keep is that XML file,
+releases/h10/data/FRB_h10_xml.zip (2 MB, 27 MB unpacked, the series
+JRXWTFB_N.B, "ND" written as -9999).
 """
 
-import csv
 import re
 from collections import deque
 from datetime import date, datetime, timezone
@@ -64,13 +76,10 @@ URL = "https://www.federalreserve.gov/releases/h10/current/default.htm"
 MAX_BYTES = 512 * 1024              # the page was 86 kB on the day it was read
 MAX_COLUMNS = 10
 # The chart's history (engine/markets/history.py).
-HISTORY_URL = ("https://www.federalreserve.gov/datadownload/Output.aspx?rel=H10"
-               "&series=122e3bcb627e8e53f1bf72a1a09cfb81&lastobs=&from=&to=&filetype=csv"
-               "&label=include&layout=seriescolumn&type=package")
-HISTORY_COLUMN = "JRXWTFB_N.B"              # the broad index; the file has two others
-HISTORY_MAX_BYTES = 1024 * 1024             # 203 kB on 2 December 2026
-HISTORY_MAX_ROWS = 10_000                   # the newest rows read, at most (5,455 then)
-HISTORY_LINE = 2000                         # characters in one line, at most
+HISTORY_URL = "https://www.federalreserve.gov/releases/h10/summary/jrxwtfb_nb.htm"
+HISTORY_MAX_BYTES = 2 * 1024 * 1024         # counted unpacked: 900 kB on 8 December 2026
+HISTORY_MAX_ROWS = 10_000                   # the newest rows read, at most (5,460 then)
+HISTORY_ROW = 1000                          # characters in one row of the table, at most (about 140)
 
 _MONTHS = {name: number for number, name in enumerate(
     ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), start=1)}
@@ -81,6 +90,12 @@ _COLUMN = re.compile(r"<th[^<>]{0,80}>\s*([A-Z][a-z]{2})[a-z]{0,6}\.?\s+(\d{1,2}
 _ROW = re.compile(r"<th[^<>]{0,120}>[^<>]{0,20}\bBROAD\b[^<>]{0,60}</th>\s*"
                   r"<td[^<>]{0,80}>[^<>]{0,30}</td>((?:\s*<td[^<>]{0,80}>[^<>]{0,30}</td>){1,10})")
 _CELL = re.compile(r"<td[^<>]{0,80}>([^<>]{0,30})</td>")
+# The history's page: its heading, the start and end of its table, and a row.
+_DAILY_HEADING = re.compile(r"<h5[^<>]{0,80}>\s*Nominal Broad Dollar Index\s*-\s*Daily\b")
+_TABLE = re.compile(r"<table\b")
+_ROW_START = re.compile(r"<tr\b")
+_DAY_ROW = re.compile(r"<th[^<>]{0,80}>\s*(\d{1,2})-([A-Za-z]{3})-(\d{2})\s*</th>\s*"
+                      r"<td[^<>]{0,80}>([^<>]{0,120})</td>")
 
 
 def read_index(body: bytes) -> list[tuple[str, float]]:
@@ -113,38 +128,46 @@ def read_index(body: bytes) -> list[tuple[str, float]]:
     return rows
 
 
-def read_ddp(body: bytes) -> list[tuple[str, float | None]]:
-    """(day, index or None) for every day of the Data Download Program's CSV
-    that has something in the broad index's column, in the file's order
-    (oldest first), at most its newest HISTORY_MAX_ROWS rows. None is a cell
-    that is not a plain number (the history counts it against the file);
-    "ND" or an empty cell gives nothing. Raises SourceError when the answer
-    is not this table (an empty page, no row "Time Period", no column
-    JRXWTFB_N.B) or has a line far longer than a row."""
-    text = body.decode("utf-8-sig", "replace")
-    lines = text.splitlines()
-    if any(len(line) > HISTORY_LINE for line in lines):
-        raise SourceError("the download has a line far longer than a row of figures")
-    column = None
+def read_daily_page(body: bytes) -> list[tuple[str, float | None]]:
+    """(day, index or None) for every row of the daily broad index's page
+    that has something in it, in the page's order (oldest first), at most
+    its newest HISTORY_MAX_ROWS rows. ("", None) is a row that cannot be
+    read and None a cell that is not a plain number: the history counts
+    both against the page. "ND" or an empty cell gives nothing. Raises
+    SourceError when the answer is not this table (an empty page, another
+    page of the release such as that of another index, no table under the
+    heading) or has a row far longer than a row of figures."""
+    text = body.decode("ascii", "replace")
+    heading = _DAILY_HEADING.search(text)
+    table = _TABLE.search(text, heading.end()) if heading else None
+    end = text.find("</table>", table.end()) if table else -1
+    if end < 0:
+        raise SourceError("the page is not the table of the dollar index")
     rows: deque = deque(maxlen=HISTORY_MAX_ROWS)
-    for cells in csv.reader(lines):
-        if not cells:
-            continue
-        if column is None:
-            if cells[0].strip() == "Time Period":
-                names = [cell.strip() for cell in cells]
-                if HISTORY_COLUMN not in names:
-                    raise SourceError("the download has no column for the broad index")
-                column = names.index(HISTORY_COLUMN)
-            continue
-        if len(cells) <= column:
-            continue
-        cell = cells[column].strip()
+    found = False
+    for part in _ROW_START.split(text[table.end():end])[1:]:
+        if len(part) > HISTORY_ROW:
+            raise SourceError("the page has a row far longer than a row of figures")
+        row = _DAY_ROW.search(part)
+        if row is None:
+            if "<td" in part:
+                rows.append(("", None))     # a row of figures that cannot be read
+                found = True
+            continue                        # a row of headings
+        found = True
+        day, month, year, cell = row.groups()
+        cell = cell.replace("&nbsp;", " ").strip()
         if cell in ("", "ND"):
             continue
-        rows.append((cells[0].strip(), read_number(cell)))
-    if column is None:
-        raise SourceError("the download is not the table of the dollar index")
+        try:
+            short = int(year)
+            on = date(2000 + short if short < 69 else 1900 + short, _MONTHS[month.lower()], int(day))
+        except (KeyError, ValueError):
+            rows.append(("", None))         # no such day
+            continue
+        rows.append((on.isoformat(), read_number(cell)))
+    if not found:
+        raise SourceError("the page has no row of the dollar index")
     return list(rows)
 
 
