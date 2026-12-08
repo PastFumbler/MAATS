@@ -69,6 +69,8 @@
     <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M5 7.5h14M5 16.5h14M12 3.5c-2.6 2.4-3.9 5.2-3.9 8.5s1.3 6.1 3.9 8.5M12 3.5c2.6 2.4 3.9 5.2 3.9 8.5s-1.3 6.1-3.9 8.5"/></symbol>
     <!-- The earth half lit: the Day and night switch (docs/ARCHITECTURE.md, "Day and night"). -->
     <symbol id="i-daynight" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></symbol>
+    <!-- A crescent: the Moon's card beside the globe (docs/ARCHITECTURE.md, "Sky and spin"). -->
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M15.2 3.9a8.5 8.5 0 1 0 4.9 12.2A7 7 0 0 1 15.2 3.9z" fill="currentColor"/></symbol>
     <!-- A gear: the Settings panel. -->
     <symbol id="i-gear" viewBox="0 0 24 24"><path d="M10.14 5.05L10.5 2.52h3l.36 2.53 1.74.71 2.04-1.53 2.13 2.13-1.53 2.04.71 1.74 2.53.36v3l-2.53.36-.71 1.74 1.53 2.04-2.13 2.13-2.04-1.53-1.74.71-.36 2.53h-3l-.36-2.53-1.74-.71-2.04 1.53-2.13-2.13 1.53-2.04-.71-1.74-2.53-.36v-3l2.53-.36.71-1.74-1.53-2.04 2.13-2.13 2.04 1.53z"/><circle cx="12" cy="12" r="3.1"/></symbol>
     <!-- A newer version: an arrow down into a tray (ui/update.ts). -->
@@ -969,6 +971,20 @@
         </li>
       </ul>
       <p id="settings-terrain-note" class="settings-note">For the Terrain look. Each switch takes effect at once.</p>
+
+      <!-- Spin: the globe turns slowly by itself (ui/settings.ts, spin.ts; docs/ARCHITECTURE.md, "Sky and spin"). -->
+      <h3 class="settings-head" id="settings-globe-label">Globe</h3>
+      <ul id="settings-globe" class="settings-rows" aria-labelledby="settings-globe-label">
+        <li class="setting-row">
+          <span class="setting-name" id="settings-spin-label">Spin the globe slowly</span>
+          <button type="button" role="switch" id="settings-spin" class="setting-switch" aria-checked="false"
+                  aria-labelledby="settings-spin-label" aria-describedby="settings-spin-words settings-spin-said"><span
+                  class="switch-track" aria-hidden="true"></span><span class="switch-word">Off</span></button>
+          <p class="setting-said" role="status"></p>
+        </li>
+      </ul>
+      <p id="settings-spin-words" class="settings-note"></p>
+      <p id="settings-spin-said" class="settings-note" role="status"></p>
 
       <h3 class="settings-head" id="settings-units-label">Units</h3>
       <div id="settings-units" role="radiogroup" aria-labelledby="settings-units-label">

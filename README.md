@@ -119,6 +119,14 @@ What works today:
   85 degrees): the forecast's average temperature, and rain only where most
   of the cap is wet; the forecast fades into it from 80 degrees. The flat
   map's weather maps are unchanged.
+- **The sky round the globe:** behind the ball, the bright stars (about
+  1,450, to magnitude 4.9) at their true places, turning with the earth,
+  and the Moon as a plain grey sphere in the direction it really is now,
+  lit from the Sun's side and drawn much nearer than it is so that it fits
+  on the screen; point at it for where it is overhead. All worked out on
+  this PC. **Spin** (Settings, Display, "Spin the globe slowly"; off until
+  you switch it on, then remembered) turns the globe slowly eastward, about
+  once in four minutes (see "Sky and spin").
 - **Day and night** (right toolbar, under Globe, or **D**) shades the side
   of the world where it is night now, like Google Earth: a deep blue-black
   night, a soft dusk along the line between day and night, and city
@@ -428,7 +436,8 @@ lists** or a map's **Download**. It has eight tabs:
 
 - **Display**: the map style (the toolbar's looks; Terrain is listed always,
   and says where to get it until a terrain map is installed), the Terrain
-  look's two switches (**Contour lines**, **Height colours**), and the units:
+  look's two switches (**Contour lines**, **Height colours**), the Globe's
+  switch (**Spin the globe slowly**, see "Sky and spin"), and the units:
   metric, nautical or imperial. For now the units change only the weather
   readout in the top strip and the weather maps' legend; speeds of ships and
   planes are always in knots.
@@ -1013,6 +1022,36 @@ daylight and which is in night, as Google Earth does:
   the ships, planes and everything else drawn on the map. It works on the
   flat map (across the 180 degree line too) and on the globe.
 - Nothing is downloaded for it: the sun's place is worked out on this PC.
+
+## Sky and spin
+
+On the globe (not the flat map), zoomed out far enough for space to show
+round the ball:
+
+- **Stars:** the 1,446 brightest stars (to magnitude 4.9), each at its true
+  place in the sky, bigger and brighter by its brightness, a little fainter
+  on the lighter looks. They turn with the earth: the sky makes one turn in
+  23 hours 56 minutes, and they move with the ball when you drag or turn
+  it. They are always behind the earth, never over it, the ships or the
+  panels.
+- **The Moon:** a plain grey sphere in the direction it really is from the
+  earth's centre now, lit on the side facing the Sun, but drawn much nearer
+  than it is (otherwise it would show only when straight behind the
+  earth). Point at it (or click it) for a small card: "The Moon is overhead
+  at 25.85 S, 164.67 E" and its true distance. The card needs a pointer:
+  the keyboard does not reach it.
+- **Spin:** Settings, Display, under "Globe": **Spin the globe slowly**
+  (off until you switch it on, then remembered). The globe turns eastward
+  as the earth does, about once in four minutes zoomed out, slower closer
+  in. It stops the moment you press, move the pointer, scroll or use a key
+  on the map, while anything else moves the map (a flight to a news item,
+  a search), while a ship or plane is selected, and while the window is
+  hidden or minimised; it goes on after five seconds of rest. If Windows is
+  set to show less motion it never turns, and the switch says so; if this
+  PC draws the map too slowly while it turns, it stops and says that.
+- Nothing is downloaded for it: the stars come with the app, and the
+  Moon's and the Sun's places and the turning of the earth are worked out
+  on this PC.
 
 ## News
 
@@ -1846,6 +1885,14 @@ you to agree once, before the first stream plays.
   GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all
   rights reserved. The contour lines are the project's own code, worked out
   from those heights on the PC.
+- Stars of the globe's sky: [HYG Database](https://codeberg.org/astronexus/hyg)
+  v4.4 by Astronexus,
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); reduced to
+  the stars of magnitude 4.9 and brighter, with position and brightness
+  only (`window/src/hygstars.ts`, which alone is under CC BY-SA 4.0; see
+  `window/licences/hyg-database.txt`). HYG is built largely from ESA's
+  Hipparcos catalogue. The Moon's place: the Astronomical Almanac's
+  low-precision formulas, worked out on this PC.
 - Drawn with [MapLibre GL JS](https://maplibre.org), [deck.gl](https://deck.gl)
   and [PMTiles](https://github.com/protomaps/PMTiles); shown in a window by
   [pywebview](https://pywebview.flowrl.com); served by

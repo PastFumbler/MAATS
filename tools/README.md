@@ -173,3 +173,24 @@ Edge; nothing is downloaded. The window, the taskbar, the Start menu entry
 and the page's icon all use the file. The release build makes it itself;
 run it once in a developer copy to see the icon on the window too. Any
 other `.ico` can take its place (`make_release.py --icon <file.ico>`).
+
+## make_stars.py
+
+Makes `window/src/hygstars.ts`, the bright stars of the globe's sky
+(docs/ARCHITECTURE.md, "Sky and spin"), from the HYG Database v4.4 by
+Astronexus (CC BY-SA 4.0). Only for the people who keep the repository: the
+app never runs it and never fetches the catalogue. Download
+`hyg_v44.csv.gz` by hand from
+https://codeberg.org/astronexus/hyg/media/branch/main/data/hyg/CURRENT/hyg_v44.csv.gz,
+then:
+
+```
+.venv\Scripts\python.exe tools\make_stars.py <path of hyg_v44.csv.gz>
+```
+
+It keeps the stars of magnitude 4.9 and brighter (the Sun left out), with
+only their J2000 right ascension and declination and their magnitude,
+brightest first. The file it writes is under CC BY-SA 4.0
+(`window/licences/hyg-database.txt`); look at the difference before keeping
+it. Python standard library only; the last line is `SUCCESS` or
+`FAILED: <reason>`.

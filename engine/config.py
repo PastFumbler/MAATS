@@ -66,7 +66,7 @@ def _problem(key: str, value) -> str | None:
     if key == "units":
         return None if value in UNITS else f"units must be one of {', '.join(UNITS)}"
     if key in ("news_alerts", "terrain_contours", "terrain_tints", "check_updates", "tour_seen", "daynight",
-               "hazards_on", "ports_on", "airports_on", "youtube_note_ok"):
+               "globe_spin", "hazards_on", "ports_on", "airports_on", "youtube_note_ok"):
         return None if isinstance(value, bool) else f"{key} must be true or false"
     if key == "wxmap_opacity":
         ok = isinstance(value, int) and not isinstance(value, bool) and 20 <= value <= 100

@@ -123,6 +123,8 @@ export function initCreditsPanel(): void {
       camerasInView: state.layers.cameras ? bus.latest("cameras:shown")?.sources ?? [] : [],
       photo: bus.latest("photo:shown") ?? null,
       look: bus.latest("map:look")?.style,
+      // The globe's stars are credited while the ball is drawn ("Sky and spin").
+      globe: map.dataset.projection === "globe",
     });
     const key = `${unfolded}${creditsKey(groups)}`;
     if (key === shown) return;

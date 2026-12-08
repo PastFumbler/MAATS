@@ -1373,6 +1373,8 @@ be now:
 | `style:set` | ui | the user chose a map style id; map applies it, net saves the setting |
 | `daynight:set` | ui (mapbar, the key D) | `boolean`: Day and night on or off; daynight follows it, net saves the setting `daynight` (see "Day and night") |
 | `daynight:shown` | daynight | `{on, ms, follows: "now" \| "weather", lights: "on" \| "none" \| "loading" \| "failed"}`: what Day and night draws now; the switch's tooltip and the weather card's line follow it |
+| `spin:shown` | spin | `{state}`: what Spin does now, `"turning"` or why not (`"off"`, `"reduced-motion"`, `"slow"`, `"flat"`, `"hidden"`, `"following"`, `"resting"`); the Settings switch's line follows it (see "Sky and spin") |
+| `moon:hover` | sky | `{x, y, lat, lon, km} \| null`: the pointer on the Moon beside the globe (or a click on it), with the point on the earth under it and its true distance; the hover card shows it (see "Sky and spin") |
 | `projection:set` | ui (mapbar, the key G) | `"mercator" | "globe"`: the flat map or the ball; map applies it, net saves the setting `projection`, wxmaps switches to the globe's own weather tiles or back (see "Globe") |
 | `map:look` | map | `{ style, wanted, fellBack }`: the look the map draws now, each time it builds its style; `fellBack` when the chosen look's map is missing and Operations is drawn (see "Terrain"); the toolbar, Settings and the credits follow it |
 | `map:note` | map, contours | `{ words }`: a short line about the map for the toolbar's `#style-said`, said once by its sender: the terrain map looks damaged, or contour lines cannot be drawn (see "Terrain") |
@@ -8619,6 +8621,8 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
   four are disabled and the line reads "No map installed: see Data".
   (AMENDED 4 December 2026: a fifth choice, Terrain, and the Terrain
   switches; see "Terrain".)
+  (AMENDED 8 December 2026: under Terrain, the group `#settings-globe`
+  "Globe" with the switch "Spin the globe slowly"; see "Sky and spin".)
 - **Units**: three choices in `#settings-units` (`data-units`): "Metric
   (km/h, °C)", "Nautical (knots, °C)", "Imperial (mph, °F)", saved as
   `units`. Under them, `#settings-units-note`: "For now this changes only
@@ -11694,6 +11698,241 @@ only after a failure).
   Neon looks the night side and its dusk look like Google Earth's; on
   Operations and Dark the night is subtle (the map is dark already) and the
   city lights carry it.
+
+## Sky and spin
+
+Added 8 December 2026 (step 19G; the owner asked for "a Spin switch that
+turns the globe slowly", "a starry sky: real bright stars at their true
+places in the sky, turning with the Earth" and "the Moon as a plain grey
+sphere in the direction it really is right now, worked out on this PC"). On
+the ball only: the flat map is as before. `src/skylogic.ts` and
+`src/spinlogic.ts` hold everything that is worked out (tested without a
+browser), `src/sky.ts` draws the sky, `src/spin.ts` turns the globe, and
+`src/hygstars.ts` is the star list.
+
+### The stars
+
+- **The list:** the 1,446 stars of visual magnitude 4.9 and brighter of the
+  HYG Database v4.4 by Astronexus (codeberg.org/astronexus/hyg), the Sun
+  left out, with only their J2000 right ascension and declination (degrees,
+  to 0.001) and magnitude (to 0.01), brightest first: three numbers a star
+  in `src/hygstars.ts` (31 KB), part of the page's own code, so nothing is
+  fetched. Made by `tools/make_stars.py` from the catalogue downloaded by
+  hand (the app never runs it).
+- **Its licence:** CC BY-SA 4.0. That file alone is under it (its header
+  says so, and `window/licences/hyg-database.txt` says who made it, where
+  it comes from, the licence and its address, and what was changed); the
+  rest of the app keeps its own licence. The release's
+  THIRD-PARTY-LICENSES.txt carries that notice (`build.mjs`). While the
+  ball is drawn, the credits panel's Map group has the line "Stars: HYG
+  Database v4.4 by Astronexus. Reduced to the stars of magnitude 4.9 and
+  brighter, with position and brightness only.", linked to the source, with
+  "Licence: CC BY-SA 4.0" linked to the licence (`starsCreditLine` in
+  `creditlogic.ts`). The other bright star lists were not taken: the Yale
+  Bright Star Catalogue's terms are unclear (two official pages disagree)
+  and ESA's Hipparcos is for non-commercial use only. HYG is itself built
+  largely from Hipparcos; the README says so.
+- **Their places:** once a page (again after 30 days) each star is brought
+  from J2000 to the equinox of the date (`precess`, Meeus eq. 21.2 and
+  21.4; left as they were they would be 0.35 degree out in 2026) and made a
+  unit vector (`starField`). A star stands straight overhead where its
+  right ascension equals the local sidereal time, so over longitude
+  right ascension - GMST (`gmst`: IAU 1982, Meeus eq. 12.4). The sky turns
+  west over the earth by 360.9856 degrees a day.
+- **Drawn:** the view the map draws is turned into the sky frame
+  (`skyView`): the point in the middle of the window stands under right
+  ascension longitude + GMST; the camera looks straight at the earth's
+  centre through it (the map is never tilted), from (radius + distance) /
+  radius earth radii, the radius and distance of `horizonOf` ("Globe"), so
+  the focal length is (0.5 / tan(fov / 2)) x the map's height. A star
+  (a direction, no parallax) lands at middle + focal x (its parts along the
+  window's right and up) / its depth (`projectStar`); the bearing turns the
+  window's right and up as MapLibre's does. Because the view is turned by
+  sidereal time and nothing else, the stars move with the ball when it is
+  dragged, turned or spun.
+- **Size and brightness by magnitude:** six groups (`STAR_GROUPS`), from a
+  disc 2.8 pixels across at full strength (the ten brightest) to a square
+  of 1 pixel at 40 %, a cool white. On the lighter spaces round the ball
+  (Light 70 %, Neon and Terrain 80 %) they are fainter.
+
+### The Moon
+
+- **Where:** `moonAt` is the Astronomical Almanac's low-precision Moon
+  (section D): ecliptic longitude, latitude and parallax from a few terms,
+  turned into right ascension and declination of the date, and the distance
+  6378.14 km / sin(parallax). Checked against JPL Horizons over 2020 to 2040
+  (3,002 times): median 0.09 degree, worst 0.36; the distance within about
+  400 km. The point under it (`subLunar`, the card's words) is latitude =
+  declination, longitude = right ascension - GMST, east positive, as the
+  point under the sun. Time is the PC's clock (as Day and night's), looked
+  at every 20 seconds while the sky is drawn.
+- **How:** a plain grey sphere in its true direction from the earth's
+  centre, but at 2.5 earth radii (`MOON_DISTANCE_RADII`; at its true 60
+  radii it would be on the screen only when straight behind the earth) and
+  0.1 earth radius across (`MOON_SIZE_RADII`, about 20 pixels of radius at
+  world zoom; its true size at that distance would be a dot). Seen from the
+  camera at that place (`moonDrawn`: the camera is 5 to 6 earth radii out
+  at world zoom, under 2.5 from about zoom 3.5, when a Moon behind the
+  camera is not drawn). It is lit from the Sun's side: the Sun's place is
+  the point under the sun (`subsolar`, "Day and night") turned into the
+  sky; the lit part is the half disc towards the Sun and the half ellipse
+  of the line between its day and night, as wide as the cosine of the angle
+  Sun - Moon - camera. Dark side `#34363b`, lit side `#b8b8b3`.
+- **Its card:** the pointer on the Moon (or a click or tap on it), where
+  the Moon is not behind the ball and the pointer is not on the ball's disc
+  (there it is over the earth and what is tracked on it, even where the
+  Moon's disc reaches behind the earth's edge; `onMoon`), shows the hover
+  card: "The Moon", "The
+  Moon is overhead at 25.85 S, 164.67 E" (the search box's way of writing
+  a position, `positionWords`), its true distance ("Distance 402,500 km",
+  to 100 km) and "Drawn much nearer than it is, so that it fits on the
+  screen". No place name: the page has no place lookup of its own, and
+  the point is most often over the sea. Bus `moon:hover`, sent again only
+  when the pointer moves or the sky's time moves on, not on every frame
+  while the Moon slides under a resting pointer.
+- **Pointer only:** the keyboard does not reach the Moon's card (the sky is
+  a picture behind the map, `aria-hidden`, with no keyboard stop), and its
+  place and distance are not said anywhere else. A known limit.
+- Where its direction faces the viewer it lies between the camera and the
+  ball and is hidden by the ball (it is drawn under the map, as the stars).
+
+### Where the sky lies, and when it is drawn
+
+- **One 2D canvas `#sky`, the first child of `#map`:** under the map's
+  canvas (whose ball is opaque: whatever lies behind it is hidden, and its
+  air glows over the stars at the edge) and under deck.gl's (ships, planes,
+  labels, rings), `pointer-events: none`, `aria-hidden`. So nothing of the
+  sky is ever drawn over the earth, over what the app tracks, or over a
+  panel. Stars inside the ball's disc on the screen (`disc`: focal /
+  sqrt(k^2 - 1) for a camera k earth radii out) are not even drawn. The
+  space round the ball is still the look's own dark of `styles.css`.
+- **Only on the ball, and only where space shows:** on the flat map, at
+  zoom 12 and beyond, and wherever the ball's disc covers the whole window
+  (from about zoom 4.5 at 1366 x 768), the canvas is hidden
+  (`display: none`) and nothing is worked out.
+- **With the map's own frames:** drawn on MapLibre's `render` (and on a
+  resize or a change of look), only when the view (middle, zoom, bearing,
+  size, pixel ratio, look) or the sky's time changed; the sky's time moves
+  on every 20 seconds (0.08 degree: under half a pixel at world zoom) while
+  it is drawn. A frame projects the 1,446 unit vectors with a few sums each,
+  six paths and six fills: nothing is made per star. The canvas is the
+  map's size times the pixel ratio.
+
+### Spin
+
+- **The switch:** Settings, Display, under the heading "Globe": "Spin the
+  globe slowly" (`#settings-spin`, `role="switch"`, saved at once as the
+  setting `globe_spin`, with "Saved" beside it), and under it what it does
+  (`#settings-spin-words`: "On the globe: about one turn in four minutes,
+  eastward as the earth turns. It stops while you use the map, follow a
+  ship or plane, or the window is hidden, and goes on after a few seconds
+  of rest.") and, when it is not plain to see, why the globe stays still
+  (`#settings-spin-said`, `spinNote`). Off at first. It is not on the right
+  toolbar: that is full (see "The right toolbar's steps").
+- **How fast, which way:** at world zoom one turn in 240 seconds, 1.5
+  degrees of longitude a second; closer in never more than 10 pixels a
+  second at the middle of the window (`spinDegreesPerSecond`; the middle
+  moves 512 x 2^zoom / 360 pixels a degree at any latitude). Eastward as the
+  earth: the ground moves right, the middle of the map comes to lie further
+  west (`spunLongitude`). The latitude, zoom and bearing are left alone. A
+  step at most every 33 ms (`map.jumpTo` of the middle, about 30 a second:
+  0.2 to 0.3 pixel a step).
+- **When (`spinState`, the first that holds):** `reduced-motion` (Windows
+  asks for less motion: it never turns, said even while switched off),
+  `off`, `slow`, `flat` (the flat map, or zoom 12 and beyond), `hidden`
+  (the page is hidden, or the engine said the window was minimised:
+  `window:minimised`, heeded only while switched on; there is no word when
+  it comes back, so the window getting the focus, the page shown again, the
+  pointer on the map, or switching Spin on ends it), `following` (a ship or plane is selected: following wins),
+  `resting` (the user touched the map less than 5 seconds ago), `turning`.
+- **Never fighting the user:** a pointer pressed or moved on the map, the
+  wheel, a key on the map or the page (not typing in a panel), and any move
+  of the map that is not Spin's own (a drag, a zoom, the arrow keys,
+  MapLibre's glide after a drag, a flight from News, Hazards, the search
+  box or "Show on map", the camera following something) stop it at once
+  and start a rest of 5 seconds (`REST_MS`); it goes on only when the rest
+  is over with nothing new. Its own steps are told apart from all others by
+  a flag set around its `jumpTo`. A touch while it already rests only moves
+  the rest's start on: the one timer pending works out, when it comes, how
+  much rest is left (a moving pointer is not a new timer 60 times a second).
+- **Too slow a PC:** the first 90 frames while it turns are watched, as the
+  wind's are; a median frame over 34 ms stops it for the page's life, and
+  the switch says "Stopped: this PC drew the map too slowly while it
+  turned. It tries again when the app is opened again."
+- **Cost:** switched off it adds nothing: no listener, no timer, no frame.
+  While it turns the map is drawn again about 30 times a second (as while a
+  ship is followed); `moveend` comes with each step, so the Ports and
+  Airports names are placed from the `view` event (4 a second) while it
+  turns, and News and Hazards choose which pins and symbols show at most
+  once a second (`FOLLOW_CHOOSE_MS`; else they would wait for the map to
+  rest, and the part of the world turning into view would have none), as
+  while following (`spinning()` in `spin.ts`).
+- **The engine hears of the view at most every 15 seconds while it turns**
+  (`SPIN_VIEW_INTERVAL_MS` in `net.ts`), and at once (the usual twice a
+  second) when it stops. Told twice a second, the planes' feed would plan
+  its circles afresh each time: the middle moves 0.75 degree, about 45
+  nautical miles, in half a second at world zoom, more than a circle may
+  move and keep its times (`SAME_CIRCLE_SHARE`, see "The real feeds"), so
+  every circle would be "never asked", the middle one asked again and again
+  as fast as adsb.fi allows, the others and the world lists (military,
+  emergencies) never. Every 15 seconds, each new flower of seven circles is
+  asked in about 8 seconds and the world lists keep their turn.
+- `window.__maats.spin()` gives `{state, steps, reducedMotion, slow,
+  listening}`.
+
+### Settings and bus
+
+- Setting `globe_spin` (bool, default false; `engine/protocol.py`,
+  `engine/config.py`: anything but true or false is refused with 400
+  "globe_spin must be true or false", and a hand-edited value keeps the
+  default). Only the page reads it.
+- Bus `spin:shown` (spin) and `moon:hover` (sky): see "The window's
+  internal contract".
+- `window.__maats.sky`: `probe()` (drawn or not, the stars drawn, the
+  disc's radius, the time and sidereal time, the Moon as drawn with the
+  point under it) and `clock(ms | null)` (a test's clock).
+
+### Tests
+
+- Window unit tests (`src/skylogic.test.ts`): sidereal time against Meeus's
+  examples 12.a and 12.b and J2000 (to 0.0001 degree); the Moon against
+  JPL Horizons at five moments and Meeus's example 47.a (within 0.4
+  degree), its distance; the point under the Moon on 8 December 2026 at
+  00:00 UTC; precession against Meeus's example 21.b (0.0001 degree); the
+  star list (1,446 stars, brightest first, every one in the sky); the star
+  field's groups; a star straight behind the earth in the middle of the
+  window at any bearing; the bearing's direction; the stars turning with
+  the earth; the disc against the near-side rule; the Moon beside the ball,
+  hidden behind it, its phase, pointing at it (not on the ball's disc where
+  it reaches behind the earth's edge), and behind the camera close in. `src/spinlogic.test.ts`: the speed at each zoom (never over 10 pixels
+  a second), eastward, across 180, the states in order, the frames watched,
+  the words. `src/creditlogic.test.ts`: the stars' credit on the ball only.
+- Engine (`tests/engine/test_spin_settings.py`): the setting's default,
+  saved and kept, refused, an old or hand-edited settings file.
+  `tests/engine/test_adsbfi.py`: a spinning globe's views (one every 15
+  seconds, 22.5 degrees apart at world zoom) get every circle of every
+  flower asked, and the world lists too.
+- Window (`tests/window/sky.test.mjs`, `--source fake`, a scratch data
+  folder, the sky's clock set by the test): Spin off at first and listening
+  to nothing; switched on it turns eastward at about 1.5 degrees a second,
+  remembered over a reload; a drag, the wheel, a key and a flight stop it
+  and it goes on after the rest; a click on a plane tracks it and Spin
+  waits while it is selected; the minimised word stops it until the window
+  has the focus again, and an old minimise from while it was off is not
+  heeded; less motion keeps it still and the switch says so; the flat map
+  and back; the page hidden and shown again (a stand-in `document.hidden`);
+  it turns under a pointer resting on the map; while it turns the engine is
+  told of the view once in 15 seconds at the most (the views noted on their
+  way out) and at once when it stops, and News and Hazards choose again;
+  the stars only on the ball, the earth's disc the same to the pixel with
+  and without the sky, nothing on the sky's own canvas inside the disc (but
+  the Moon behind the earth), the disc where MapLibre's own projection and
+  the ball's pixels put its edge, Sirius where a formula of the test's own
+  puts it;
+  gone when the ball fills the window; the Moon grey, beside the ball, its
+  card's words, gone off it, none behind the ball; the credit; no page
+  error, no policy violation, nothing leaving this PC. Screenshots to
+  `tests/artifacts/sky/`.
 
 ## Natural hazards
 

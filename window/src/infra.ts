@@ -54,6 +54,7 @@ import type { Ink } from "./palette";
 import { RIM_COLOUR } from "./palette";
 import type { InfraMark, InfraView } from "./protocol";
 import { mapScale } from "./scale";
+import { spinning } from "./spin";
 import { SOURCE } from "./styles/street";
 import { hazardAreasBefore } from "./wxlogic";
 
@@ -264,8 +265,8 @@ export class Infra implements Underlay {
       this.chosenRow = [];
     });
     map.on("move", () => { if (this.hovered) this.hover(null, 0, 0); });
-    // While the camera follows, moveend comes every frame: the view event (above) places the names then.
-    map.on("moveend", () => { if (!this.fleet?.following) this.choose(); });
+    // While the camera follows, or the globe spins, moveend comes every frame: the view event (above) places the names then.
+    map.on("moveend", () => { if (!this.fleet?.following && !spinning()) this.choose(); });
   }
 
   // What fleet.ts asks for (see Underlay).

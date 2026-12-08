@@ -43,6 +43,7 @@ import { PLACE_PING_MS, placePingAt } from "./placelogic";
 import type { Hazard, HazardKind } from "./protocol";
 import { mapScale } from "./scale";
 import { ringLayer } from "./selection";
+import { spinning } from "./spin";
 import { hazardAreasBefore } from "./wxlogic";
 
 type Rgba = [number, number, number, number];
@@ -60,6 +61,7 @@ const TRACK_WIDTH = 1.6;
 const TRACK_EDGE_WIDTH = 3.6;
 const ZOOM_STEP = 0.05;
 const SETTLE_MS = 150;
+/** Which symbols show is worked out again at most this often while the map keeps moving (following, or the globe spinning). */
 const FOLLOW_CHOOSE_MS = 1000;
 const EASE_MS = 900;
 const ALERT_ZOOM_AT_LEAST = 5;
@@ -100,6 +102,8 @@ export interface HazardsProbe {
   filtered(): { held: number; shown: number; ids: string[] };
   spots(): { id: string; kind: HazardKind; severity: number; lat: number; lon: number; x: number; y: number }[];
   detail(): { zoom: number; budget: number; inView: number; shown: number; thinned: number };
+  /** When which symbols show was last worked out (performance.now()), without working it out. */
+  choiceAt(): number;
   /** What the map itself holds of the outlines (not the page's own copy). */
   areas(): Promise<{ source: boolean; fillLayer: boolean; lineLayer: boolean; features: number; fill: number;
     line: number; firstName: number; firstBorder: number; wx: number; dayNight: number } | null>;
@@ -301,6 +305,7 @@ export class Hazards implements Underlay {
         if (this.on) this.chooseIfDue(this.map.getZoom());
         return { ...this.lastChoice };
       },
+      choiceAt: () => this.chosenAt,
       areas: async () => {
         try {
           const { map } = this;
@@ -366,7 +371,7 @@ export class Hazards implements Underlay {
     const now = performance.now();
     const still = now - this.movedAt >= SETTLE_MS;
     const due = this.chooseNow || (this.settling && still)
-      || (!still && this.fleet.following && now - this.chosenAt >= FOLLOW_CHOOSE_MS)
+      || (!still && (this.fleet.following || spinning()) && now - this.chosenAt >= FOLLOW_CHOOSE_MS)
       || (still && Math.abs(zoom - this.lastZoom) >= ZOOM_STEP);
     if (!due) return;
     this.chooseNow = false;

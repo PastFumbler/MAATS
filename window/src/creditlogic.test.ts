@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  CREDIT_GROUPS, creditGroups, creditsKey, FOLD_ABOVE, isCreditGroup, placeRows, siteWords, TEST_DATA_WORDS, wordsAndLinks,
+  CREDIT_GROUPS, creditGroups, creditsKey, FOLD_ABOVE, isCreditGroup, placeRows, siteWords, STARS_LICENCE_LINK, STARS_LINK,
+  STARS_WORDS, TEST_DATA_WORDS, wordsAndLinks,
 } from "./creditlogic";
 import type { CreditGroup, CreditLine, PhotoShown } from "./creditlogic";
 import type { Layers, Places, SourceStatus } from "./protocol";
@@ -277,4 +278,20 @@ test("places: the made-up list says so in one line; odd credits are left out, ne
   assert.deepEqual(odd, [{ source: "plain", words: "Plain Names", link: null, linkWords: "" }]);
   assert.deepEqual(placeRows(null), []);
   assert.deepEqual(placeRows({ lists: "full", built: null, credits: "x" } as unknown as Places), []);
+});
+
+test("the globe's stars are credited in the Map group while the ball is drawn, as CC BY-SA 4.0 asks", () => {
+  const flat = creditGroups({ state: { layers: OFF, sources: [] }, camerasInView: [], photo: null });
+  assert.equal(lines(flat.find((group) => group.name === "map")).some((line) => line.source === "hyg"), false);
+  const ball = creditGroups({ state: { layers: OFF, sources: [] }, camerasInView: [], photo: null, globe: true });
+  const stars = lines(ball.find((group) => group.name === "map")).find((line) => line.source === "hyg");
+  assert.ok(stars, "no credit for the stars on the globe");
+  // Who made it and where it comes from, what was changed, the licence and where it is written.
+  assert.match(STARS_WORDS, /HYG Database v4\.4 by Astronexus/);
+  assert.match(STARS_WORDS, /Reduced to/);
+  assert.equal(stars.words, STARS_WORDS);
+  assert.equal(stars.link, STARS_LINK);
+  assert.equal(stars.licence, "CC BY-SA 4.0");
+  assert.equal(stars.licenceLink, STARS_LICENCE_LINK);
+  assert.match(STARS_LICENCE_LINK, /^https:\/\/creativecommons\.org\/licenses\/by-sa\/4\.0\/$/);
 });

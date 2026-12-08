@@ -51,6 +51,7 @@ import { PLACE_PING_MS, placePingAt } from "./placelogic";
 import type { NewsPin, NewsSink, NewsSymbol, NewsTag, StormName } from "./protocol";
 import { mapScale } from "./scale";
 import { ringLayer } from "./selection";
+import { spinning } from "./spin";
 
 /** The dot is about 12 pixels across: a little larger than a plane's. */
 /** (16 pixels across since "News symbols": room for the glyph of what happened.) */
@@ -89,7 +90,7 @@ const MARK_EDGE: [number, number, number, number] = [6, 10, 16, 200];
 const READ_DOT_ALPHA = 191;
 /** Which pins show is worked out again this long after the map came to rest... */
 const SETTLE_MS = 150;
-/** ... and at most this often while the camera keeps the map moving by following a ship or plane. */
+/** ... and at most this often while the map keeps moving: the camera following a ship or plane, or the globe spinning. */
 const FOLLOW_CHOOSE_MS = 1000;
 
 /** The sinking marker: its disc, the glyph on it, the ring, and the unseen disc the pointer finds. */
@@ -552,6 +553,11 @@ export class News implements Underlay {
     return { ...this.lastChoice, always: [...this.lastChoice.always] };
   }
 
+  /** When which pins show was last worked out (performance.now()); the tests watch it while the globe spins. */
+  choiceAt(): number {
+    return this.chosenAt;
+  }
+
   /** The spot marked after "Show on map" (until: when the marking ends, performance.now()), or null. */
   marked(): { id: string; lat: number; lon: number; until: number | null } | null {
     const mark = this.marking;
@@ -685,14 +691,15 @@ export class News implements Underlay {
    * Which pins show is worked out again only when something changed (the
    * pins, the topics, the item open), when the map has come to rest after a
    * move or a zoom, and at most once a second while the camera keeps it
-   * moving by following something. Never per frame: nothing pops in or out
-   * while the map sits still.
+   * moving by following something or the globe spins (spin.ts), so that the
+   * part of the world turning into view gets its pins. Never per frame:
+   * nothing pops in or out while the map sits still.
    */
   private chooseIfDue(zoom: number, scale: number): void {
     const now = performance.now();
     const still = now - this.movedAt >= SETTLE_MS;
     const due = this.chooseNow || (this.settling && still)
-      || (!still && this.fleet.following && now - this.chosenAt >= FOLLOW_CHOOSE_MS);
+      || (!still && (this.fleet.following || spinning()) && now - this.chosenAt >= FOLLOW_CHOOSE_MS);
     if (!due) return;
     this.chooseNow = false;
     if (still) this.settling = false;

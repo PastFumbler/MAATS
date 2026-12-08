@@ -12,6 +12,7 @@ import type {
   PlaneFilter, PlaneKind, Projection, RacesBrief, RaceTrack, Settings, ShipFilter, StandingsBrief, State, StormName,
   UpdateState, Weather,
 } from "./protocol";
+import type { SpinState } from "./spinlogic";
 import type { TrackLineState } from "./tracklogic";
 import type { WxMaps } from "./wxlogic";
 
@@ -40,6 +41,16 @@ export interface Events {
    * time, and whether there are city lights ("none": no place lists on this PC; "loading": on their way).
    */
   "daynight:shown": { on: boolean; ms: number; follows: "now" | "weather"; lights: "on" | "none" | "loading" | "failed" };
+  /**
+   * What Spin does now (spin.ts; docs/ARCHITECTURE.md, "Sky and spin"), whenever it changes: turning, or why
+   * not ("off", "reduced-motion", "slow", "flat", "hidden", "following", "resting"). The Settings switch's line follows it.
+   */
+  "spin:shown": { state: SpinState };
+  /**
+   * Pointer over the Moon drawn beside the globe, or a click on it (x, y in page pixels; the point on the
+   * earth where it is overhead and its true distance), or null when it leaves (sky.ts; "Sky and spin").
+   */
+  "moon:hover": { x: number; y: number; lat: number; lon: number; km: number } | null;
   /**
    * The look the map draws now (map.ts), every time it builds its style: `wanted` is
    * the look chosen; `fellBack` is true when the chosen look needs a map that is not

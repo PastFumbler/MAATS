@@ -35,6 +35,7 @@ import {
   waitWords, WINDY_SAVED_WORDS, windowsSize,
 } from "../settingslogic";
 import type { KeyPlace, NewsSourceRow, Section } from "../settingslogic";
+import { SPIN_WORDS, spinNote } from "../spinlogic";
 import { closeCredits } from "./creditspanel";
 import { closeShipFilter, openShipFilter } from "./filters";
 import { ago, count } from "./format";
@@ -206,6 +207,9 @@ export function initSettings(): void {
   const contoursSwitch = byId<HTMLButtonElement>("settings-contours");
   const tintsSwitch = byId<HTMLButtonElement>("settings-tints");
   byId("settings-style-terrain-note").textContent = GET_TERRAIN_WORDS;
+  const spinSwitch = byId<HTMLButtonElement>("settings-spin");
+  byId("settings-spin-words").textContent = SPIN_WORDS;
+  const spinSaid = byId("settings-spin-said");
   const unitsGroup = byId("settings-units");
   const unitButtons = [...unitsGroup.querySelectorAll<HTMLButtonElement>("button[data-units]")];
   const unitsSaid = byId("settings-units-said");
@@ -323,6 +327,7 @@ export function initSettings(): void {
     terrainMissing.hidden = !installed || styleAvailable("terrain");
     setSwitch(contoursSwitch, state?.settings.terrain_contours !== false);
     setSwitch(tintsSwitch, state?.settings.terrain_tints !== false);
+    setSwitch(spinSwitch, state?.settings.globe_spin === true);
     const units = state?.settings.units ?? "metric";
     for (const button of unitButtons) button.setAttribute("aria-checked", String(button.dataset.units === units));
     if (styleWished !== null && state?.settings.map_style === styleWished) {
@@ -377,6 +382,17 @@ export function initSettings(): void {
       void saveNow({ [key]: !on } as Partial<Settings>, said).then(renderDisplay);
     });
   }
+  // Spin (docs/ARCHITECTURE.md, "Sky and spin"): saved at once, spin.ts follows the state; the line under it
+  // says plainly why the globe stays still when that is not plain to see (less motion asked for, too slow a PC).
+  const spinFlipSaid = spinSwitch.parentElement!.querySelector<HTMLElement>(".setting-said")!;
+  spinSwitch.addEventListener("click", () => {
+    const on = bus.latest("state")?.settings.globe_spin === true;
+    setSwitch(spinSwitch, !on);
+    void saveNow({ globe_spin: !on }, spinFlipSaid).then(renderDisplay);
+  });
+  const sayWhySpinStill = (): void => setText(spinSaid, spinNote(bus.latest("spin:shown")?.state ?? "off"));
+  bus.on("spin:shown", sayWhySpinStill);
+  sayWhySpinStill();
   terrainGet.addEventListener("click", (event) => openImpl("data", event.detail === 0));
   // Said once, beside the looks too, when the chosen look's map is missing (ui/mapbar.ts says it in the toolbar).
   let fallbackSaid = false;

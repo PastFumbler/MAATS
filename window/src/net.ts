@@ -9,6 +9,7 @@ import { cleanHazardAlerts, cleanHazards } from "./hazardlogic";
 import { cleanFigures } from "./marketlogic";
 import { cleanAlerts, cleanSinkings } from "./newslogic";
 import { cleanNext, cleanRaces } from "./raceslogic";
+import { spinning } from "./spin";
 import { cleanStandings } from "./standingslogic";
 import { cleanWx, NO_RADAR, NO_WX, olderWx, wxAny, wxForecastOn } from "./wxlogic";
 import { cleanUpdate } from "./updatelogic";
@@ -26,6 +27,14 @@ export interface FleetSink {
 const RETRY_FIRST_MS = 250;
 const RETRY_LONGEST_MS = 4000;
 const VIEW_INTERVAL_MS = 500;
+/**
+ * While the globe spins by itself (spin.ts) the view changes every step: the
+ * engine is told at most this often (docs/ARCHITECTURE.md, "Sky and spin").
+ * Told twice a second, the planes' feed would plan its circles afresh each
+ * time (the middle moves 40 nautical miles in half a second at world zoom)
+ * and ask the middle one again and again, and the others never.
+ */
+const SPIN_VIEW_INTERVAL_MS = 15_000;
 const WEATHER_ASK_MS = 5 * 60 * 1000;
 
 type Status = Pick<State, "layers" | "sources">;
@@ -85,6 +94,13 @@ export function startNet(fleet: FleetSink): Promise<void> {
   bus.on("view", ({ bbox, zoom, center }) => {
     view = { t: "view", bbox, zoom, center };
     viewUnsent = true;
+    scheduleView();
+  });
+  // Spin stopped (or started): the view waiting is sent at the usual pace from now on.
+  bus.on("spin:shown", () => {
+    if (!viewUnsent || viewTimer === undefined) return;
+    window.clearTimeout(viewTimer);
+    viewTimer = undefined;
     scheduleView();
   });
   bus.on("fleet:select", (selection) => {
@@ -490,10 +506,10 @@ function send(message: ToEngine): boolean {
   return true;
 }
 
-/** Sends the latest view, but never more than twice a second. */
+/** Sends the latest view, but never more than twice a second (every 15 seconds while the globe spins). */
 function scheduleView(): void {
   if (!viewUnsent || viewTimer !== undefined) return;
-  const wait = Math.max(0, viewSentAt + VIEW_INTERVAL_MS - performance.now());
+  const wait = Math.max(0, viewSentAt + (spinning() ? SPIN_VIEW_INTERVAL_MS : VIEW_INTERVAL_MS) - performance.now());
   viewTimer = window.setTimeout(() => {
     viewTimer = undefined;
     // If the link is down the view stays unsent until it is back.

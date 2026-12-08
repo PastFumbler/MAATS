@@ -257,6 +257,11 @@ export interface Settings {
    */
   daynight?: boolean;
   /**
+   * Spin: the globe turns slowly by itself while the map is left alone (docs/ARCHITECTURE.md, "Sky and spin").
+   * Default false; an older engine does not send it (off).
+   */
+  globe_spin?: boolean;
+  /**
    * The Hazards layer was on when last switched: the page switches it on again at start
    * (docs/ARCHITECTURE.md, "Natural hazards"). Default false.
    */

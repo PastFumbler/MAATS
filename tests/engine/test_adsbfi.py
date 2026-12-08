@@ -735,6 +735,34 @@ async def test_a_view_that_drifts_with_a_followed_plane_is_not_asked_afresh_each
         await source.stop()
 
 
+async def test_a_spinning_globe_s_views_get_every_circle_and_the_world_lists_asked(fast):
+    """While the globe spins by itself the window tells the engine of the view
+    only every 15 seconds (net.ts), each time 22.5 degrees further west at
+    world zoom: a new flower of seven circles each time. Every circle of every
+    flower is asked, and the world lists still get their turn in between.
+    (Told twice a second, 0.75 degree apart, the middle circle alone would be
+    asked, again and again.) Here 15 seconds is 0.625: the tests' clock runs
+    24 times faster."""
+    world, net = World(), Net()
+    source = AdsbFi(world, fetch=net)
+    middles = [20.0, -2.5, -25.0, -47.5, -70.0]
+    source.set_view(WORLD[0], 1.0, (30.0, middles[0]))
+    await source.start()
+    try:
+        for lon in middles[1:]:
+            await asyncio.sleep(0.625)
+            source.set_view(WORLD[0], 1.0, (30.0, lon))
+        await asyncio.sleep(0.625)
+        flowers = net.urls("/dist/250")
+        for lon in middles:
+            assert any(f"/lat/30.0/lon/{lon}/" in url for url in flowers), lon
+        # Seven circles a flower, each asked once at least.
+        assert len(set(flowers)) >= 7 * len(middles)
+        assert net.urls("/v2/mil") and net.urls("/v2/sqk/")
+    finally:
+        await source.stop()
+
+
 async def test_zoomed_right_out_the_planes_last_looked_at_stay_live(fast, monkeypatch):
     """Fully zoomed out, the map's middle is forced onto the equator, where
     nothing flies. The circles stay round the place last looked at closely,

@@ -1,0 +1,19 @@
+The bright stars of the globe's sky (window/src/hygstars.ts)
+=============================================================
+
+Source:   HYG Database, version 4.4, by Astronexus
+          https://codeberg.org/astronexus/hyg
+Licence:  Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+          https://creativecommons.org/licenses/by-sa/4.0/
+          (the full legal code: https://creativecommons.org/licenses/by-sa/4.0/legalcode)
+
+Changes:  reduced to the 1446 stars of visual magnitude 4.9 and brighter (the
+          Sun left out), keeping only each star's right ascension and
+          declination (J2000, degrees, rounded to 0.001) and its magnitude
+          (rounded to 0.01), brightest first; made by tools/make_stars.py.
+
+The file window/src/hygstars.ts, and only that file, is shared under the same
+licence, CC BY-SA 4.0. The rest of Planeteer - MAATS keeps its own licence.
+
+The HYG Database is built largely from ESA's Hipparcos catalogue, among others
+(see its own pages).

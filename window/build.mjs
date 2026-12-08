@@ -130,7 +130,10 @@ async function writeLicenses(dist, metafiles) {
     throw new Error(`no licence text for ${missing.join(", ")}: add the project's licence to window/licences/ ` +
       "and name it in LICENCE_TEXTS (build.mjs)");
   }
-  const head = "The page of Planeteer - MAATS is built from these packages, each under its own licence.\n\n";
+  // Data in the page's own code with a licence of its own: the globe's stars (src/hygstars.ts, CC BY-SA 4.0).
+  const stars = (await readFile(join(here, "licences", "hyg-database.txt"), "utf8")).trim();
+  sections.push(`HYG Database v4.4, the globe's stars (CC BY-SA 4.0)\n${"-".repeat(72)}\n${stars}\n\n`);
+  const head = "The page of Planeteer - MAATS is built from these packages and this data, each under its own licence.\n\n";
   await writeFile(join(dist, LICENSES_FILE), head + sections.join("\n"));
 }
 

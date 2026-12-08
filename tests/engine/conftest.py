@@ -61,7 +61,7 @@ ALL_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                 "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_on": [],
                 "news_alerts": True, "ship_filter": {}, "plane_filter": {}, "news_topics_off": [],
                 "terrain_contours": True, "terrain_tints": True, "wxmap_opacity": 60, "check_updates": True,
-                "tour_seen": False, "projection": "mercator", "daynight": False,
+                "tour_seen": False, "projection": "mercator", "daynight": False, "globe_spin": False,
                 "hazards_on": False, "hazards_off": [], "hazard_filter": {},
                 "ports_on": False, "airports_on": False, "youtube_note_ok": False}
 

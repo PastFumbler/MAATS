@@ -121,18 +121,36 @@ export function terrainCreditLines(): CreditLine[] {
   ];
 }
 
+/**
+ * The globe's stars (docs/ARCHITECTURE.md, "Sky and spin"), as CC BY-SA 4.0 asks: who made them, where they
+ * come from, the licence and its address, and what was changed. In the Map group while the globe is drawn.
+ */
+export const STARS_LINK = "https://codeberg.org/astronexus/hyg";
+export const STARS_LICENCE_LINK = "https://creativecommons.org/licenses/by-sa/4.0/";
+export const STARS_WORDS = "Stars: HYG Database v4.4 by Astronexus. Reduced to the stars of magnitude 4.9 and brighter, "
+  + "with position and brightness only.";
+
+export function starsCreditLine(): CreditLine {
+  return {
+    source: "hyg", words: STARS_WORDS, link: STARS_LINK, linkWords: "codeberg.org/astronexus/hyg",
+    licence: "CC BY-SA 4.0", licenceLink: STARS_LICENCE_LINK,
+  };
+}
+
 export interface CreditsInput {
   /** `places` (the place lists that read the ships' destinations) is optional: an older engine does not send it. */
   state: Pick<State, "layers" | "sources"> & { places?: Places | null };
   /** The look the map draws now ("map:look"); Terrain adds its own credits. Optional: before the map says. */
   look?: State["settings"]["map_style"];
+  /** The map is drawn as the ball: its stars add their credit. */
+  globe?: boolean;
   /** The ids of the camera sources whose cameras are on the map now. */
   camerasInView: readonly string[];
   photo: PhotoShown | null;
 }
 
 /** The groups that have something to say, in the fixed order. */
-export function creditGroups({ state, camerasInView, photo, look }: CreditsInput): CreditGroup[] {
+export function creditGroups({ state, camerasInView, photo, look, globe }: CreditsInput): CreditGroup[] {
   const { layers, sources } = state;
   const groups: CreditGroup[] = [];
   const add = (name: CreditGroupName, rows: (CreditLine | CreditHead)[]): void => {
@@ -147,6 +165,7 @@ export function creditGroups({ state, camerasInView, photo, look }: CreditsInput
       link: "https://www.openstreetmap.org/copyright", linkWords: "openstreetmap.org/copyright" },
     { source: "protomaps", words: "Protomaps", link: "https://protomaps.com/", linkWords: "protomaps.com" },
     ...(look === "terrain" ? terrainCreditLines() : []),
+    ...(globe ? [starsCreditLine()] : []),
   ]);
   add("ships", rowsOf(used("ships"), full));
   add("planes", rowsOf(used("planes"), full));
