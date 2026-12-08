@@ -23,6 +23,12 @@
 // What it costs: the symbols are three icon layers handed to the graphics
 // card when the hazards or the choice change; the outlines one GeoJSON
 // source set again only when the hazards change.
+//
+// Symbols that lie too close to other symbols, news circles or sinking
+// markers to be told apart are drawn as one group marker instead
+// (markergroups.ts; docs/ARCHITECTURE.md, "Hazards and news close together:
+// groups"): this layer hands over the symbols it shows, and leaves out those
+// the groups hold. Their storm tracks and outlines stay.
 
 import type { Layer, PickingInfo } from "@deck.gl/core";
 import { IconLayer, PathLayer, ScatterplotLayer } from "@deck.gl/layers";
@@ -37,6 +43,9 @@ import type { HazardFilter } from "./hazardfilterlogic";
 import { HAZARD_ATLAS_MAPPING, hazardAtlas, hazardAtlasDraws } from "./hazardglyphs";
 import { chooseHazards, cleanHazards } from "./hazardlogic";
 import { addToEveryStyle, nearSide, viewBox } from "./map";
+import { hazardWhat, markerKey } from "./markergrouplogic";
+import type { MarkerItem } from "./markergrouplogic";
+import type { MarkerGrouping } from "./markergroups";
 import { NEWS_CHOSEN_RIM, NEWS_COLOURS, NEWS_GLYPH_INK, RIM_COLOUR } from "./palette";
 import type { Ink } from "./palette";
 import { PLACE_PING_MS, placePingAt } from "./placelogic";
@@ -83,10 +92,41 @@ export const AREA_LINE = "hazard-areas-line";
 const AREA_COLOURS = ["#d6a000", "#d6a000", "#eb6e14", "#e02828"];
 const AREA_FILL_OPACITY = 0.16;
 
-const plateColour = (hazard: Hazard): Rgba => [...(NEWS_COLOURS[hazard.severity] ?? NEWS_COLOURS[1]!), 255] as Rgba;
+/** A plate's colour by severity: the same arrays every time. */
+const PLATE_COLOURS: readonly Rgba[] = NEWS_COLOURS.map((colour) => [...colour, 255] as Rgba);
+const plateColourOf = (severity: number): Rgba => PLATE_COLOURS[severity] ?? PLATE_COLOURS[1]!;
 const trackColour = (hazard: Hazard): Rgba => [...(NEWS_COLOURS[hazard.severity] ?? NEWS_COLOURS[1]!), 220] as Rgba;
 const position = (hazard: Hazard): LonLat => [hazard.lon, hazard.lat];
 const kindOf = (hazard: Hazard): HazardKind => hazard.kind;
+const NO_MARKERS: readonly MarkerItem[] = [];
+
+/** How a hazard's symbol is drawn from whatever stands for it: where, which kind, how serious. */
+export interface HazardSymbolOf<T> {
+  position(one: T): LonLat;
+  kind(one: T): HazardKind;
+  severity(one: T): number;
+}
+
+const OWN_SYMBOL: HazardSymbolOf<Hazard> = { position, kind: kindOf, severity: (hazard) => hazard.severity };
+
+/**
+ * A hazard's symbol, as three icon layers: the dark rim, the plate in the
+ * colour of its severity (the one the pointer finds, where `pickable`) and the
+ * glyph of its kind. The hazards' own symbols, and a group's marker drawn for a
+ * hazard (markergroups.ts): one look. Ids `${prefix}-rims`, `-plates`, `-glyphs`.
+ */
+export function hazardSymbolLayers<T>(prefix: string, data: readonly T[], scale: number, of: HazardSymbolOf<T>,
+  pickable: boolean): Layer[] {
+  const icons = { iconAtlas: hazardAtlas(), iconMapping: HAZARD_ATLAS_MAPPING, sizeUnits: "pixels" as const, getPosition: of.position };
+  return [
+    new IconLayer<T>({ ...icons, id: `${prefix}-rims`, data, getIcon: () => "plate",
+      getSize: PLATE_RIM_SIZE * scale, getColor: RIM_COLOUR }),
+    new IconLayer<T>({ ...icons, id: `${prefix}-plates`, data, getIcon: () => "plate",
+      getSize: PLATE_SIZE * scale, getColor: (one: T) => plateColourOf(of.severity(one)), pickable }),
+    new IconLayer<T>({ ...icons, id: `${prefix}-glyphs`, data, getIcon: of.kind,
+      getSize: GLYPH_SIZE * scale, getColor: GLYPH_INK }),
+  ];
+}
 
 /** What hazards.ts needs of the fleet: whether it follows something, and letting go of it ("Show on map"). */
 export interface HazardFleet {
@@ -100,7 +140,8 @@ export interface HazardsProbe {
   hazards(): Hazard[];
   /** The hazard filter at work: how many are held, how many take part (the one open on its card included), which. */
   filtered(): { held: number; shown: number; ids: string[] };
-  spots(): { id: string; kind: HazardKind; severity: number; lat: number; lon: number; x: number; y: number }[];
+  /** The symbols shown (`group`: the key of the group marker drawn for it instead, or null where it is drawn itself). */
+  spots(): { id: string; kind: HazardKind; severity: number; lat: number; lon: number; x: number; y: number; group: string | null }[];
   detail(): { zoom: number; budget: number; inView: number; shown: number; thinned: number };
   /** When which symbols show was last worked out (performance.now()), without working it out. */
   choiceAt(): number;
@@ -121,7 +162,15 @@ export class Hazards implements Underlay {
   private filter: HazardFilter = bus.latest("hazard-filter:set") ?? NO_HAZARD_FILTER;
   private shown: Hazard[] = [];
   /** The order they are drawn in: the least severe first, so that the worst lies on top. */
+  private sorted: Hazard[] = [];
+  /** The same, less those a group marker stands for: what is really drawn. */
   private drawn: Hazard[] = [];
+  /** What `drawn` was last made from. */
+  private sortedUsed: Hazard[] | null = null;
+  private hiddenUsed: ReadonlySet<string> | null = null;
+  /** The symbols shown, as the groups take them (the same array until `shown` changes). */
+  private markers: readonly MarkerItem[] = NO_MARKERS;
+  private markersOf: Hazard[] | null = null;
   private trackRows: Hazard[] = [];
   private selected: string | null = null;
   private hovered: Hazard | null = null;
@@ -140,8 +189,9 @@ export class Hazards implements Underlay {
   private sourceData: GeoJSON.FeatureCollection | null = null;
   private waiting = false;
 
-  constructor(private readonly map: MapLibreMap, private readonly fleet: HazardFleet) {
+  constructor(private readonly map: MapLibreMap, private readonly fleet: HazardFleet, private readonly groups: MarkerGrouping) {
     addToEveryStyle((style) => this.addTo(style));
+    groups.provide(() => this.markerItems());
     bus.on("state", (state) => {
       const on = state.layers.hazards === true;
       if (on === this.on) return;
@@ -182,6 +232,7 @@ export class Hazards implements Underlay {
   layers(zoom: number, scale: number, ink: Ink, frame: number): Layer[] {
     if (!this.on || this.list.length === 0) return [];
     this.chooseIfDue(zoom);
+    this.syncDrawn();
     const layers: Layer[] = [];
     if (this.trackRows.length) {
       const shared = {
@@ -193,19 +244,13 @@ export class Hazards implements Underlay {
         new PathLayer<Hazard>({ ...shared, id: "hazard-tracks", getWidth: TRACK_WIDTH * scale, getColor: trackColour }),
       );
     }
-    const icons = { iconAtlas: hazardAtlas(), iconMapping: HAZARD_ATLAS_MAPPING, sizeUnits: "pixels" as const, getPosition: position };
     layers.push(
       // What the pointer finds: drawn with no colour at all, underneath everything.
       new ScatterplotLayer<Hazard>({
         id: "hazard-halo", data: this.drawn, getPosition: position, radiusUnits: "pixels", billboard: true,
         getRadius: HALO_RADIUS * scale, getFillColor: [0, 0, 0, 0], stroked: false, pickable: true,
       }),
-      new IconLayer<Hazard>({ ...icons, id: "hazard-rims", data: this.drawn, getIcon: () => "plate",
-        getSize: PLATE_RIM_SIZE * scale, getColor: RIM_COLOUR }),
-      new IconLayer<Hazard>({ ...icons, id: "hazard-plates", data: this.drawn, getIcon: () => "plate",
-        getSize: PLATE_SIZE * scale, getColor: plateColour, pickable: true }),
-      new IconLayer<Hazard>({ ...icons, id: "hazard-glyphs", data: this.drawn, getIcon: kindOf,
-        getSize: GLYPH_SIZE * scale, getColor: GLYPH_INK }),
+      ...hazardSymbolLayers("hazard", this.drawn, scale, OWN_SYMBOL, true),
     );
     if (this.hovered && this.hovered.id !== this.selected) {
       layers.push(ringLayer("hazard-hover-ring", this.hovered.lon, this.hovered.lat, frame, HOVER_RING_PIXELS * scale, ink.ring));
@@ -218,7 +263,8 @@ export class Hazards implements Underlay {
     if (!this.on) return [];
     const layers = this.markLayers(scale);
     const chosen = this.selected === null ? undefined : this.list.find((hazard) => hazard.id === this.selected);
-    if (chosen) {
+    // Inside a group, the group's marker carries the ring (markergroups.ts).
+    if (chosen && !this.groups.hidden().has(markerKey("hazard", chosen.id))) {
       layers.push(new ScatterplotLayer<Hazard>({
         id: "hazard-chosen", data: [chosen], getPosition: position, updateTriggers: { getPosition: chosen.id },
         radiusUnits: "pixels", billboard: true, getRadius: CHOSEN_RADIUS * scale, filled: false, stroked: true,
@@ -298,6 +344,7 @@ export class Hazards implements Underlay {
           return {
             id: hazard.id, kind: hazard.kind, severity: hazard.severity, lat: hazard.lat, lon: hazard.lon,
             x: corner.left + window.scrollX + at.x, y: corner.top + window.scrollY + at.y,
+            group: this.groups.groupOf(markerKey("hazard", hazard.id)),
           };
         });
       },
@@ -350,7 +397,7 @@ export class Hazards implements Underlay {
     this.listKey = key;
     this.chooseNow = true;
     if (this.list.length === 0) {
-      this.shown = this.drawn = this.trackRows = [];
+      this.shown = this.sorted = this.drawn = this.trackRows = [];
       if (this.hovered) this.hover(null, 0, 0);
     } else if (this.hovered && !this.list.some((hazard) => hazard.id === this.hovered!.id)) {
       this.hover(null, 0, 0);
@@ -388,8 +435,39 @@ export class Hazards implements Underlay {
     const same = shown.length === this.shown.length && shown.every((hazard, index) => hazard === this.shown[index]);
     if (same) return;
     this.shown = shown;
-    this.drawn = [...shown].sort((a, b) => a.severity - b.severity || a.time - b.time);
+    this.sorted = [...shown].sort((a, b) => a.severity - b.severity || a.time - b.time);
     this.trackRows = shown.filter((hazard) => hazard.track !== null);
+  }
+
+  /**
+   * The symbols shown, as the groups take them (markergroups.ts): worked out
+   * first if due, so that it may be asked from anywhere. The same array
+   * until the symbols shown change: the groups then know nothing changed.
+   */
+  private markerItems(): readonly MarkerItem[] {
+    if (!this.on || this.list.length === 0) return NO_MARKERS;
+    this.chooseIfDue(this.map.getZoom());
+    if (this.markersOf === this.shown) return this.markers;
+    this.markersOf = this.shown;
+    // The layer's own order: the most severe, then the newest, first.
+    const ranked = [...this.shown].sort((a, b) => b.severity - a.severity || b.time - a.time);
+    this.markers = ranked.map((hazard, order) => ({
+      key: markerKey("hazard", hazard.id), id: hazard.id, kind: "hazard", lat: hazard.lat, lon: hazard.lon,
+      severity: hazard.severity, symbol: hazard.kind, title: hazard.title, what: hazardWhat(hazard.kind, hazard.severity),
+      place: hazard.place, ids: [hazard.id], unread: false, order,
+    }));
+    return this.markers;
+  }
+
+  /** What is really drawn: the symbols shown, less those a group marker stands for. Worked out only when either changes. */
+  private syncDrawn(): void {
+    const hidden = this.groups.hidden();
+    if (hidden === this.hiddenUsed && this.sorted === this.sortedUsed) return;
+    this.hiddenUsed = hidden;
+    this.sortedUsed = this.sorted;
+    this.drawn = hidden.size === 0 ? this.sorted : this.sorted.filter((hazard) => !hidden.has(markerKey("hazard", hazard.id)));
+    // The symbol under the pointer may now be part of a group.
+    if (this.hovered && hidden.has(markerKey("hazard", this.hovered.id))) this.hover(null, 0, 0);
   }
 
   /** "Show on map": the camera lets go of what it follows, the map flies to the hazard at zoom 6 to 8, its spot is marked. */

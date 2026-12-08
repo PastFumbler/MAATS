@@ -30,6 +30,13 @@
 // topics the user unticked hide their pins; a circle whose items have all
 // been read stops pulsing; and "Show on map" flies to an item and marks its
 // spot for six seconds, letting go of whatever the camera followed.
+//
+// Circles and sinking markers that lie too close to each other or to a
+// hazard's symbol to be told apart are drawn as one group marker instead
+// (markergroups.ts; docs/ARCHITECTURE.md, "Hazards and news close together:
+// groups"): this layer hands over the circles and markers it shows, and
+// leaves out those the groups hold (an unread one's ring is then drawn round
+// the group's marker, with this layer's newsRingLayer and sinkRingLayer).
 
 import type { Layer, PickingInfo } from "@deck.gl/core";
 import { IconLayer, ScatterplotLayer } from "@deck.gl/layers";
@@ -39,6 +46,9 @@ import { bus } from "./bus";
 import { inBox } from "./camlogic";
 import type { Underlay } from "./fleet";
 import { nearSide, viewBox } from "./map";
+import { markerKey, newsWhat, SINKING_WHAT } from "./markergrouplogic";
+import type { MarkerItem } from "./markergrouplogic";
+import type { MarkerGrouping } from "./markergroups";
 import {
   choosePins, cleanPins, cleanSinkings, PIN_SPACING_PIXELS, pingAt, pinIsRead, passesTopics, RINGS_AT_MOST,
   SINK_PLACE_WORDS, SINK_RINGS_AT_MOST, sinkKey, sinkPingAt, sinkSpotsOf, SPOT_RADIUS_PIXELS, spotsKey, spotsOfPins,
@@ -109,22 +119,151 @@ const WHITE: [number, number, number, number] = [255, 255, 255, 255];
 // The glyphs, the sinking marker's ship in distress among them, come from
 // one atlas painted once (src/newsglyphs.ts, "News symbols").
 const glyphOf = (spot: NewsSpot): NewsSymbol => spot.symbol;
-const glyphInk = (spot: NewsSpot): Rgba => (spot.read ? GLYPH_INK_READ : GLYPH_INK);
 
 const sinkPosition = (spot: SinkSpot): [number, number] => [spot.lon, spot.lat];
 
 type Rgba = [number, number, number, number];
-const fill = (spot: NewsSpot): Rgba => [...(NEWS_COLOURS[spot.severity] ?? NEWS_COLOURS[1]!), 255] as Rgba;
-/** A dot: its severity's colour, a little see-through once every item of it has been read. */
-const dotFill = (spot: NewsSpot): Rgba =>
-  [...(NEWS_COLOURS[spot.severity] ?? NEWS_COLOURS[1]!), spot.read ? READ_DOT_ALPHA : 255] as Rgba;
 /** The ring on a light map: the same colour deepened, or the pale yellow would not show. */
 const RING_SHARE_ON_LIGHT = 0.62;
-const deep = (spot: NewsSpot): Rgba => {
-  const [r, g, b] = fill(spot);
-  return [r * RING_SHARE_ON_LIGHT, g * RING_SHARE_ON_LIGHT, b * RING_SHARE_ON_LIGHT, 255];
-};
+/** A circle's ring: its severity's colour, deepened on a light map. */
+export function newsRingColour(severity: number, onLight: boolean): Rgba {
+  const [r, g, b] = NEWS_COLOURS[severity] ?? NEWS_COLOURS[1]!;
+  return onLight ? [r * RING_SHARE_ON_LIGHT, g * RING_SHARE_ON_LIGHT, b * RING_SHARE_ON_LIGHT, 255] : [r, g, b, 255];
+}
+const fill = (spot: NewsSpot): Rgba => newsRingColour(spot.severity, false);
+const deep = (spot: NewsSpot): Rgba => newsRingColour(spot.severity, true);
+/** Whether the rings are drawn as on a light map (the neon map has white words but pale sand land: drawn as on a light map). */
+export const ringsOnLight = (ink: Ink): boolean => ink.label[0] < 128 || ink === INK_ON_NEON;
 const position = (spot: NewsSpot): [number, number] => [spot.lon, spot.lat];
+const NO_MARKERS: readonly MarkerItem[] = [];
+const NO_SPOTS: NewsSpot[] = [];
+const keyOf = (spot: NewsSpot | SinkSpot): string => markerKey("placement" in spot ? "sinking" : "news", spot.id);
+
+/** How a news circle's dot and glyph are drawn from whatever stands for it. */
+export interface NewsDotOf<T> {
+  position(one: T): [number, number];
+  severity(one: T): number;
+  /** Every item of it read: the dot a little see-through. */
+  read(one: T): boolean;
+  symbol(one: T): NewsSymbol;
+}
+
+const OWN_DOT: NewsDotOf<NewsSpot> = { position, severity: (spot) => spot.severity, read: (spot) => spot.read, symbol: glyphOf };
+
+/**
+ * A news circle's dot (the one the pointer finds, where `pickable`) and the
+ * glyph on it: the circles' own, and a group's marker drawn for a circle
+ * (markergroups.ts): one look. Ids `${prefix}-dots`, `${prefix}-glyphs`.
+ */
+export function newsDotLayers<T>(prefix: string, data: readonly T[], scale: number, of: NewsDotOf<T>, pickable: boolean): Layer[] {
+  return [
+    new ScatterplotLayer<T>({
+      id: `${prefix}-dots`,
+      data,
+      getPosition: of.position,
+      radiusUnits: "pixels", billboard: true,
+      getRadius: DOT_RADIUS * scale,
+      getFillColor: (one: T) => [...(NEWS_COLOURS[of.severity(one)] ?? NEWS_COLOURS[1]!), of.read(one) ? READ_DOT_ALPHA : 255] as Rgba,
+      stroked: true,
+      lineWidthUnits: "pixels",
+      getLineWidth: 1.5,
+      getLineColor: RIM_COLOUR,
+      pickable,
+    }),
+    // What happened, on the dot: drawn from the atlas, handed to the graphics card when the circles change.
+    new IconLayer<T>({
+      id: `${prefix}-glyphs`,
+      data,
+      iconAtlas: glyphAtlas(),
+      iconMapping: ATLAS_MAPPING,
+      getIcon: of.symbol,
+      sizeUnits: "pixels",
+      getSize: GLYPH_SIZE * scale,
+      getPosition: of.position,
+      getColor: (one: T) => (of.read(one) ? GLYPH_INK_READ : GLYPH_INK),
+    }),
+  ];
+}
+
+/** A sinking marker's disc (the one the pointer finds, where `pickable`) and its ship: ids `${prefix}-discs`, `${prefix}-glyphs`. */
+export function sinkDiscLayers<T>(prefix: string, data: readonly T[], scale: number, at: (one: T) => [number, number],
+  pickable: boolean): Layer[] {
+  return [
+    new ScatterplotLayer<T>({
+      id: `${prefix}-discs`,
+      data,
+      getPosition: at,
+      radiusUnits: "pixels", billboard: true,
+      getRadius: SINK_DISC_RADIUS * scale,
+      getFillColor: SINK_FILL,
+      stroked: true,
+      lineWidthUnits: "pixels",
+      getLineWidth: 1.5,
+      getLineColor: RIM_COLOUR,
+      pickable,
+    }),
+    new IconLayer<T>({
+      id: `${prefix}-glyphs`,
+      data,
+      iconAtlas: glyphAtlas(),
+      iconMapping: ATLAS_MAPPING,
+      getIcon: () => "sinking",
+      sizeUnits: "pixels",
+      getSize: SINK_GLYPH_SIZE * scale,
+      getPosition: at,
+      getColor: WHITE,
+    }),
+  ];
+}
+
+/**
+ * The ring round an unread news circle: it grows out of the dot and fades,
+ * over and over (with less motion: one ring, standing still). The circles'
+ * own, and a group's marker holding an unread circle (markergroups.ts): one
+ * look. Its size and its fade are the same for every circle, so they are
+ * plain numbers: nothing is worked out per circle, frame after frame.
+ * `colour`: the ring's colour on this map (newsRingColour).
+ */
+export function newsRingLayer<T>(id: string, data: readonly T[], scale: number, onLight: boolean, still: boolean,
+  at: (one: T) => [number, number], colour: (one: T) => Rgba): Layer {
+  const ping = still ? null : pingAt(performance.now());
+  const dot = DOT_RADIUS * scale;
+  return new ScatterplotLayer<T>({
+    id,
+    data,
+    getPosition: at,
+    radiusUnits: "pixels", billboard: true,
+    getRadius: ping ? dot + (RING_RADIUS_FULL * scale - dot) * ping.grow : RING_RADIUS_STILL * scale,
+    opacity: ping ? RING_OPACITY_AT_MOST * ping.alpha : RING_OPACITY_STILL,
+    filled: false,
+    stroked: true,
+    lineWidthUnits: "pixels",
+    getLineWidth: (onLight ? 2 : 1.6) * scale,
+    getLineColor: colour,
+    updateTriggers: { getLineColor: onLight },
+  });
+}
+
+/** The ring round an unread sinking marker, as newsRingLayer's: the markers' own, and a group's marker holding one. */
+export function sinkRingLayer<T>(id: string, data: readonly T[], scale: number, onLight: boolean, still: boolean,
+  at: (one: T) => [number, number]): Layer {
+  const ping = still ? null : sinkPingAt(performance.now());
+  const disc = SINK_DISC_RADIUS * scale;
+  return new ScatterplotLayer<T>({
+    id,
+    data,
+    getPosition: at,
+    radiusUnits: "pixels", billboard: true,
+    getRadius: ping ? disc + (SINK_RING_FULL * scale - disc) * ping.grow : SINK_RING_STILL * scale,
+    opacity: ping ? SINK_RING_OPACITY_AT_MOST * ping.alpha : SINK_RING_OPACITY_STILL,
+    filled: false,
+    stroked: true,
+    lineWidthUnits: "pixels",
+    getLineWidth: 2 * scale,
+    getLineColor: onLight ? SINK_RING_ON_LIGHT : SINK_FILL,
+    updateTriggers: { getLineColor: onLight },
+  });
+}
 
 /** What news.ts needs of the fleet: whether it follows something, and letting go of it ("Show on map"). */
 export interface NewsFleet {
@@ -185,9 +324,17 @@ export class News implements Underlay {
   private sinkZoom = NaN;
   private sinkScale = NaN;
   private sinkKeyNow = "";
+  /** What `drawn`, the rings and the sinking markers drawn were last made from. */
+  private spotsUsed: NewsSpot[] | null = null;
+  private sinksUsed: SinkSpot[] | null = null;
+  private hiddenUsed: ReadonlySet<string> | null = null;
+  /** The circles and sinking markers shown, as the groups take them, and what that was made from. */
+  private markers: readonly MarkerItem[] = NO_MARKERS;
+  private markersOf: [NewsSpot[], SinkSpot[]] | null = null;
 
   /** `fleet` says whether the map is keeping something in its middle right now, and lets go of it. */
-  constructor(private readonly map: MapLibreMap, private readonly fleet: NewsFleet) {
+  constructor(private readonly map: MapLibreMap, private readonly fleet: NewsFleet, private readonly groups: MarkerGrouping) {
+    groups.provide(() => this.markerItems());
     bus.on("state", (state) => {
       const on = state.layers.news === true;
       if (on === this.on) return;
@@ -250,6 +397,9 @@ export class News implements Underlay {
   layers(zoom: number, scale: number, ink: Ink, frame: number): Layer[] {
     if (!this.on || (this.pinList.length === 0 && this.sinkList.length === 0)) return [];
     this.chooseIfDue(zoom, scale);
+    if (this.shownPins.length) this.gather(zoom, scale);
+    if (this.sinkList.length) this.gatherSinkings(zoom, scale);
+    this.syncDrawn();
     const layers = this.shownPins.length ? this.circleLayers(zoom, scale, ink) : [];
     if (this.sinkList.length) layers.push(...this.sinkLayers(zoom, scale, ink));
     const chosen = this.chosenSpot();
@@ -263,11 +413,8 @@ export class News implements Underlay {
   private circleLayers(zoom: number, scale: number, ink: Ink): Layer[] {
     this.gather(zoom, scale);
     const still = this.calm.matches;
-    const ping = still ? null : pingAt(performance.now());
-    const dot = DOT_RADIUS * scale;
     // (The ink for a light map is the dark one.)
-    // The neon map has white words but pale sand land: draw as on a light map.
-    const onLight = ink.label[0] < 128 || ink === INK_ON_NEON;
+    const onLight = ringsOnLight(ink);
     const layers: Layer[] = [
       // What the pointer finds: drawn with no colour at all, underneath everything.
       new ScatterplotLayer<NewsSpot>({
@@ -280,47 +427,9 @@ export class News implements Underlay {
         stroked: false,
         pickable: true,
       }),
-      // The ring. Its size and its fade are the same for every circle, so they
-      // are plain numbers: nothing is worked out per circle, frame after frame.
-      new ScatterplotLayer<NewsSpot>({
-        id: "news-rings",
-        data: still ? this.stillRinged : this.ringed,
-        getPosition: position,
-        radiusUnits: "pixels", billboard: true,
-        getRadius: ping ? dot + (RING_RADIUS_FULL * scale - dot) * ping.grow : RING_RADIUS_STILL * scale,
-        opacity: ping ? RING_OPACITY_AT_MOST * ping.alpha : RING_OPACITY_STILL,
-        filled: false,
-        stroked: true,
-        lineWidthUnits: "pixels",
-        getLineWidth: (onLight ? 2 : 1.6) * scale,
-        getLineColor: onLight ? deep : fill,
-        updateTriggers: { getLineColor: onLight },
-      }),
-      new ScatterplotLayer<NewsSpot>({
-        id: "news-dots",
-        data: this.drawn,
-        getPosition: position,
-        radiusUnits: "pixels", billboard: true,
-        getRadius: dot,
-        getFillColor: dotFill,
-        stroked: true,
-        lineWidthUnits: "pixels",
-        getLineWidth: 1.5,
-        getLineColor: RIM_COLOUR,
-        pickable: true,
-      }),
-      // What happened, on the dot: drawn from the atlas, handed to the graphics card when the circles change.
-      new IconLayer<NewsSpot>({
-        id: "news-glyphs",
-        data: this.drawn,
-        iconAtlas: glyphAtlas(),
-        iconMapping: ATLAS_MAPPING,
-        getIcon: glyphOf,
-        sizeUnits: "pixels",
-        getSize: GLYPH_SIZE * scale,
-        getPosition: position,
-        getColor: glyphInk,
-      }),
+      // The ring.
+      newsRingLayer("news-rings", still ? this.stillRinged : this.ringed, scale, onLight, still, position, onLight ? deep : fill),
+      ...newsDotLayers("news", this.drawn, scale, OWN_DOT, true),
     ];
     return layers;
   }
@@ -329,10 +438,7 @@ export class News implements Underlay {
   private sinkLayers(zoom: number, scale: number, ink: Ink): Layer[] {
     this.gatherSinkings(zoom, scale);
     const still = this.calm.matches;
-    const ping = still ? null : sinkPingAt(performance.now());
-    const disc = SINK_DISC_RADIUS * scale;
-    // The neon map has white words but pale sand land: draw as on a light map.
-    const onLight = ink.label[0] < 128 || ink === INK_ON_NEON;
+    const onLight = ringsOnLight(ink);
     return [
       new ScatterplotLayer<SinkSpot>({
         id: "news-sink-halo",
@@ -344,44 +450,8 @@ export class News implements Underlay {
         stroked: false,
         pickable: true,
       }),
-      new ScatterplotLayer<SinkSpot>({
-        id: "news-sink-rings",
-        data: still ? this.sinkStillRinged : this.sinkRinged,
-        getPosition: sinkPosition,
-        radiusUnits: "pixels", billboard: true,
-        getRadius: ping ? disc + (SINK_RING_FULL * scale - disc) * ping.grow : SINK_RING_STILL * scale,
-        opacity: ping ? SINK_RING_OPACITY_AT_MOST * ping.alpha : SINK_RING_OPACITY_STILL,
-        filled: false,
-        stroked: true,
-        lineWidthUnits: "pixels",
-        getLineWidth: 2 * scale,
-        getLineColor: onLight ? SINK_RING_ON_LIGHT : SINK_FILL,
-        updateTriggers: { getLineColor: onLight },
-      }),
-      new ScatterplotLayer<SinkSpot>({
-        id: "news-sink-discs",
-        data: this.sinkDrawn,
-        getPosition: sinkPosition,
-        radiusUnits: "pixels", billboard: true,
-        getRadius: disc,
-        getFillColor: SINK_FILL,
-        stroked: true,
-        lineWidthUnits: "pixels",
-        getLineWidth: 1.5,
-        getLineColor: RIM_COLOUR,
-        pickable: true,
-      }),
-      new IconLayer<SinkSpot>({
-        id: "news-sink-glyphs",
-        data: this.sinkDrawn,
-        iconAtlas: glyphAtlas(),
-        iconMapping: ATLAS_MAPPING,
-        getIcon: () => "sinking",
-        sizeUnits: "pixels",
-        getSize: SINK_GLYPH_SIZE * scale,
-        getPosition: sinkPosition,
-        getColor: WHITE,
-      }),
+      sinkRingLayer("news-sink-rings", still ? this.sinkStillRinged : this.sinkRinged, scale, onLight, still, sinkPosition),
+      ...sinkDiscLayers("news-sink", this.sinkDrawn, scale, sinkPosition, true),
     ];
   }
 
@@ -393,7 +463,8 @@ export class News implements Underlay {
   above(_zoom: number, scale: number): Layer[] {
     const layers = this.on ? this.markLayers(scale) : [];
     const chosen = this.on && (this.pinList.length || this.sinkList.length) ? this.chosenSpot() : undefined;
-    if (!chosen) return layers;
+    // Inside a group, the group's marker carries the ring (markergroups.ts).
+    if (!chosen || this.groups.hidden().has(keyOf(chosen))) return layers;
     layers.push(new ScatterplotLayer<NewsSpot | SinkSpot>({
       id: "news-chosen",
       data: [chosen],
@@ -486,10 +557,13 @@ export class News implements Underlay {
     return { active: this.areaPins !== null, pins: this.areaPins?.length ?? 0 };
   }
 
-  /** The circles really drawn right now, with where each is on the page. */
+  /**
+   * The circles shown right now, with where each is on the page (`group`: the
+   * key of the group marker drawn for it instead, or null where it is drawn itself).
+   */
   spots(): {
     id: string; ids: string[]; lat: number; lon: number; severity: number; read: boolean; symbol: NewsSymbol;
-    storm: StormName | null; x: number; y: number;
+    storm: StormName | null; x: number; y: number; group: string | null;
   }[] {
     if (!this.on) return [];
     this.chooseIfDue(this.map.getZoom(), mapScale());
@@ -501,6 +575,7 @@ export class News implements Underlay {
         id: spot.id, ids: spot.ids, lat: spot.lat, lon: spot.lon, severity: spot.severity, read: spot.read,
         symbol: spot.symbol, storm: spot.storm,
         x: corner.left + window.scrollX + at.x, y: corner.top + window.scrollY + at.y,
+        group: this.groups.groupOf(keyOf(spot)),
       };
     });
   }
@@ -515,11 +590,14 @@ export class News implements Underlay {
     if (!this.on || this.calm.matches) return 0;
     this.chooseIfDue(this.map.getZoom(), mapScale());
     this.gather(this.map.getZoom(), mapScale());
+    this.syncDrawn();
     return this.ringed.length;
   }
 
-  /** The sinking markers really drawn right now, with where each is on the page. */
-  sinkings(): { id: string; ids: string[]; lat: number; lon: number; placement: string; read: boolean; x: number; y: number }[] {
+  /** The sinking markers shown right now, with where each is on the page (`group` as for spots()). */
+  sinkings(): {
+    id: string; ids: string[]; lat: number; lon: number; placement: string; read: boolean; x: number; y: number; group: string | null;
+  }[] {
     if (!this.on) return [];
     this.gatherSinkings(this.map.getZoom(), mapScale());
     const corner = this.map.getContainer().getBoundingClientRect();
@@ -528,6 +606,7 @@ export class News implements Underlay {
       return {
         id: spot.id, ids: spot.ids, lat: spot.lat, lon: spot.lon, placement: spot.placement, read: spot.read,
         x: corner.left + window.scrollX + at.x, y: corner.top + window.scrollY + at.y,
+        group: this.groups.groupOf(keyOf(spot)),
       };
     });
   }
@@ -536,6 +615,7 @@ export class News implements Underlay {
   sinkingMoving(): number {
     if (!this.on || this.calm.matches) return 0;
     this.gatherSinkings(this.map.getZoom(), mapScale());
+    this.syncDrawn();
     return this.sinkRinged.length;
   }
 
@@ -544,6 +624,7 @@ export class News implements Underlay {
     if (!this.on || !this.calm.matches) return 0;
     this.chooseIfDue(this.map.getZoom(), mapScale());
     this.gather(this.map.getZoom(), mapScale());
+    this.syncDrawn();
     return this.stillRinged.length;
   }
 
@@ -599,11 +680,6 @@ export class News implements Underlay {
     if (key === this.sinkKeyNow) return;
     this.sinkKeyNow = key;
     this.sinkSpotList = spots;
-    // The newest on top: drawn last.
-    this.sinkDrawn = [...spots].reverse();
-    const unread = spots.filter((spot) => !spot.read);
-    this.sinkRinged = unread.slice(0, SINK_RINGS_AT_MOST).reverse();
-    this.sinkStillRinged = [...unread].reverse();
     if (this.hovered && "placement" in this.hovered) this.hover(null, 0, 0);
   }
 
@@ -640,13 +716,73 @@ export class News implements Underlay {
     if (key === this.key) return;
     this.key = key;
     this.spotList = spots;
-    this.drawn = [...spots].reverse();
-    // Only an unread circle pulses: a read one keeps its still dot ("News on the map", 4).
-    const unread = spots.filter((spot) => !spot.read);
-    this.ringed = unread.slice(0, RINGS_AT_MOST).reverse();
-    this.stillRinged = [...unread].reverse();
     // The circle under the pointer may have merged into another one.
     if (this.hovered && !("placement" in this.hovered)) this.hover(null, 0, 0);
+  }
+
+  /**
+   * What is really drawn: the circles and sinking markers shown, less those a
+   * group marker stands for, and the rings of those left. Worked out only when
+   * the circles, the markers or the groups change; never per frame.
+   */
+  private syncDrawn(): void {
+    const hidden = this.groups.hidden();
+    if (hidden === this.hiddenUsed && this.spotList === this.spotsUsed && this.sinkSpotList === this.sinksUsed) return;
+    const circlesChanged = hidden !== this.hiddenUsed || this.spotList !== this.spotsUsed;
+    const sinksChanged = hidden !== this.hiddenUsed || this.sinkSpotList !== this.sinksUsed;
+    this.hiddenUsed = hidden;
+    this.spotsUsed = this.spotList;
+    this.sinksUsed = this.sinkSpotList;
+    if (circlesChanged) {
+      const free = hidden.size === 0 ? this.spotList : this.spotList.filter((spot) => !hidden.has(keyOf(spot)));
+      // The worst lies on top: drawn last.
+      this.drawn = [...free].reverse();
+      // Only an unread circle pulses: a read one keeps its still dot ("News on the map", 4).
+      const unread = free.filter((spot) => !spot.read);
+      this.ringed = unread.slice(0, RINGS_AT_MOST).reverse();
+      this.stillRinged = [...unread].reverse();
+    }
+    if (sinksChanged) {
+      const free = hidden.size === 0 ? this.sinkSpotList : this.sinkSpotList.filter((spot) => !hidden.has(keyOf(spot)));
+      // The newest on top: drawn last.
+      this.sinkDrawn = [...free].reverse();
+      const unread = free.filter((spot) => !spot.read);
+      this.sinkRinged = unread.slice(0, SINK_RINGS_AT_MOST).reverse();
+      this.sinkStillRinged = [...unread].reverse();
+    }
+    // The circle or marker under the pointer may now be part of a group.
+    if (this.hovered && hidden.has(keyOf(this.hovered))) this.hover(null, 0, 0);
+  }
+
+  /**
+   * The circles and sinking markers shown, as the groups take them
+   * (markergroups.ts): worked out first if due, so that it may be asked from
+   * anywhere. The same array until they change: the groups then know nothing changed.
+   */
+  private markerItems(): readonly MarkerItem[] {
+    if (!this.on) return NO_MARKERS;
+    const zoom = this.map.getZoom(), scale = mapScale();
+    this.chooseIfDue(zoom, scale);
+    if (this.shownPins.length) this.gather(zoom, scale);
+    if (this.sinkList.length) this.gatherSinkings(zoom, scale);
+    const spots = this.shownPins.length ? this.spotList : NO_SPOTS;
+    const sinks = this.sinkSpotList;
+    if (this.markersOf && this.markersOf[0] === spots && this.markersOf[1] === sinks) return this.markers;
+    this.markersOf = [spots, sinks];
+    this.markers = [
+      // Most severe, then newest, first: the order they are given in.
+      ...spots.map((spot, order): MarkerItem => ({
+        key: markerKey("news", spot.id), id: spot.id, kind: "news", lat: spot.lat, lon: spot.lon, severity: spot.severity,
+        symbol: spot.symbol, title: spot.title, what: newsWhat(spot.symbol, spot.storm, spot.kind, spot.severity), place: null,
+        ids: spot.ids, unread: !spot.read, order,
+      })),
+      // Newest first.
+      ...sinks.map((spot, order): MarkerItem => ({
+        key: markerKey("sinking", spot.id), id: spot.id, kind: "sinking", lat: spot.lat, lon: spot.lon, severity: spot.severity,
+        symbol: "sinking", title: spot.title, what: SINKING_WHAT, place: null, ids: spot.ids, unread: !spot.read, order,
+      })),
+    ];
+    return this.markers;
   }
 
   private switchOff(): void {

@@ -127,6 +127,10 @@ window/                 the page shown in the window
                         which addresses may be shown), tested without a browser
   src/camgrouplogic.ts  the plain rules of camera groups (gathering by distance on screen,
                         the ring menu's shape and place, its short names), tested without a browser
+  src/markergroups.ts   hazards and news close together: one group marker with a count
+                        (see "Natural hazards", "Hazards and news close together: groups");
+                        src/markergrouplogic.ts its plain rules (order, words, when to work
+                        them out again), tested without a browser
   src/marketlogic.ts    the plain reckoning of the markets ribbon (checking a figure, its
                         words, whether the ticker runs), tested without a browser
   src/creditlogic.ts    what the credits panel lists, group by group, tested without a browser
@@ -163,7 +167,9 @@ window/                 the page shown in the window
   src/ui/*.ts           toolbars, strips, hover card, details panel (ui/camerapanel.ts is
                         its camera form; ui/playerguard.ts keeps the page off a playing
                         player; ui/youtubenote.ts is the one-time note on YouTube's
-                        player), the ring menu of a camera group (ui/camgroups.ts),
+                        player), the ring menu of a camera group (ui/camgroups.ts) and
+                        of a group of hazards and news (ui/markergroups.ts), both
+                        made by ui/ringmenu.ts,
                         the weather readout (ui/weather.ts), the ribbon
                         of market figures (ui/ribbon.ts), the credits panel (ui/creditspanel.ts),
                         the ship filter's button, panel and map note (ui/filters.ts)
@@ -184,7 +190,9 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         overlaps), cameras.test.mjs (cameras and weather, answered by a
                         stand-in inside the test), camgroups.test.mjs (cameras close
                         together: groups and their ring menu, with made-up cameras; also
-                        measures 2,000 of them), livecams.test.mjs (live cameras: crimson,
+                        measures 2,000 of them), markergroups.test.mjs (hazards and
+                        news close together: groups and their ring menu, with made-up
+                        hazards and news), livecams.test.mjs (live cameras: crimson,
                         the player's size, nothing over it, every way it stops, the note
                         before the first stream, YouTube's Terms), photos.test.mjs (the photo in the
                         details panel, against the engine's own made-up photos),
@@ -1369,6 +1377,8 @@ be now:
 | `window:minimised` | net | `{at}`: the engine said the native window was minimised (`at`: `performance.now()` when it was heard); a live stream playing in the camera panel stops (see "Cameras", "A live stream in the panel") |
 | `camera:groups` | cameras | `{groups: [GROUP, ...]}`: the camera groups in view when the map rests (for their keyboard stops); `[]` the moment the map moves. GROUP is `{key, x, y, count, chosen, cameras: [{id, kind, mode, name, count}, ...]}`: the id of the camera drawn for it, its marker in page pixels, how many cameras, whether it holds the camera on show, and one entry per spot in ring order (`count`: cameras of that spot) (see "Cameras", "Cameras close together: groups") |
 | `camera:group` | cameras or ui | `GROUP` with `via: "hover" | "click" | "key"`: open the ring menu of that group; `null`: close it now (the map moved, the group is gone, the layer is off) |
+| `marker:groups` | markergroups | `{groups: [MGROUP, ...]}`: the groups of hazards and news in view when the map rests (for their keyboard stops); `[]` the moment the map moves (the small jumps of the camera following a ship, or of Spin, leave them, moved to where they are now with the `view` news). MGROUP is `{key, x, y, count, chosen, items: [{key, id, kind, severity, symbol, title, what, place, count, mates}, ...]}`: the key of the marker drawn for it, its place in page pixels, how many items, whether it holds the hazard or news item open in the panel, and one entry per marker in ring order (`kind`: `hazard`, `sinking` or `news`; `count`: items of that marker; `mates`: the other items of a news circle) (see "Natural hazards", "Hazards and news close together: groups") |
+| `marker:group` | markergroups or ui | `MGROUP` with `via: "hover" | "click" | "key"`: open the ring menu of that group; `null`: close it now |
 | `weather` | net | the latest weather reading, or null |
 | `style:set` | ui | the user chose a map style id; map applies it, net saves the setting |
 | `daynight:set` | ui (mapbar, the key D) | `boolean`: Day and night on or off; daynight follows it, net saves the setting `daynight` (see "Day and night") |
@@ -1436,7 +1446,10 @@ class `is-large` it lies over the whole map instead),
 `#camera-actions` (with the Stop button while a player plays), `#camera-credit` and so on); `#details-near`
 is the list of cameras near a tracked object. `#camera-ring` is the ring menu of
 a camera group, `#camera-ring-more` its "+N more" list and `#camera-group-keys`
-the groups' keyboard stops (see "Cameras"). `#details-photo` at the top of the
+the groups' keyboard stops (see "Cameras"); `#marker-ring`, `#marker-ring-line`,
+`#marker-ring-more` (with `#marker-ring-more-list`) and `#marker-group-keys` are
+the same for the groups of hazards and news (see "Natural hazards", "Hazards
+and news close together: groups"). `#details-photo` at the top of the
 object form is the photo of the ship or plane (see "Photos"). `#weather` in the top strip is
 the weather readout; `#camera-sources` is the list of every camera source,
 opened from "Cameras" in the bottom strip. The bottom strip's credits are in
@@ -1498,6 +1511,10 @@ spots (one per position), and `cameras.groups()` the markers really drawn:
 one per group of spots that lie too close to be told apart, with its place
 on the page (see "Cameras", "Cameras close together: groups");
 `cameras.groupingMs()` is how long the last gathering took.
+`window.__maats.markerGroups.groups()` gives the groups of hazards and news
+(`{key, keys, ids, kinds, count, lat, lon, x, y}`, a marker alone included as
+a group of one) and `markerGroups.groupingMs()` how long their last gathering
+took.
 
 ## Cameras
 
@@ -1693,8 +1710,10 @@ was checked live.
     or Shift+Tab takes the keyboard out of it, except back to its own
     group's stop. Arrow keys go round the menu (and up and
     down the list), Home and End to the first and last, Enter or Space picks.
-  - *Not grouped.* Ships, planes, news circles, sinking markers and places
-    are untouched. Link-only cameras (on ports, airports or anywhere) are
+  - *Not grouped.* Ships, planes and places are untouched. News circles,
+    sinking markers and hazards have groups of their own, made the same way
+    and never mixed with cameras (see "Natural hazards", "Hazards and news
+    close together: groups"). Link-only cameras (on ports, airports or anywhere) are
     camera markers like any other and are grouped with them.
   - *Cost.* Gathering uses a grid of 24 px cells: 2,000 cameras take a few
     milliseconds, once per rest. Drawing adds two small layers (the badges
@@ -10703,6 +10722,12 @@ Rules without a page in `src/newslogic.ts` (`rankPins`, `pinBudget`,
 - **For tests**: `window.__maats.news.spots()` gives `read` per circle,
   `window.__maats.news.moving()` counts only unread circles' rings, and
   `window.__maats.news.stillRings()` the still rings with reduced motion.
+- **Close together** (added 8 December 2026): where circles, sinking
+  markers and hazards' symbols lie too close to be pointed at one by one,
+  they are drawn as one group marker with a count and picked from a ring
+  menu (see "Natural hazards", "Hazards and news close together: groups").
+  `news.spots()` and `news.sinkings()` give `group` per marker: the key of
+  the group it is gathered in, or null where it stands alone.
 
 ### Bus events (added to `bus.ts`)
 
@@ -12301,8 +12326,114 @@ running".
    `wxBeforeLayer`);
 6. deck.gl's canvas: the wind, the outline of a chosen race's track, the
    race markers, then the hazards (tracks, symbols), then the news, the
-   cameras and the place on show, then the ships and planes. The ring of the hazard
+   groups of hazards and news, the cameras and the place on show, then the ships and planes. The ring of the hazard
    on its card and the "Show on map" mark are drawn above the ships.
+
+### Hazards and news close together: groups
+
+Added 8 December 2026. The owner asked: "when hazards or news overlap like
+in the screenshot, make a group, same as cameras" (the screenshot: an
+earthquake's yellow diamond on top of another marker by the Caribbean).
+An earthquake and the news of it often lie on the same spot, and then
+neither could be pointed at.
+
+- **What takes part**: the hazards' symbols, the news circles and the
+  sinking markers, together in one kind of group (cameras keep their own,
+  "Cameras close together: groups"; ships, planes and places are never
+  grouped). Only what the layers really show: each layer hands over its
+  markers after its own filter, topics and zoom rule (`hazards.ts`,
+  `news.ts`), so a hazard filtered out or a news topic switched off is in
+  no group. On the globe only what lies on the side of the ball facing the
+  viewer takes part.
+- **Which** (`markergrouplogic.ts`, `groupMarkers`, on the cameras'
+  `gatherNear` in `camgrouplogic.ts`): markers closer than 24 px (times the
+  interface scale) on screen share a group, measured as the cameras'
+  (the map's own pixels at the zoom, the world 512 px wide at zoom 0,
+  across the 180 degree line too; on the globe, on the screen). They are
+  taken best first: the most severe, then a hazard before a sinking marker
+  before a news circle, then the layer's own order (the newest first);
+  each joins the nearest group whose first marker lies within 24 px, else
+  it starts one. The group is drawn at its first marker, so no two markers
+  drawn lie closer than 24 px. A marker alone is drawn and behaves exactly
+  as before.
+- **When**: worked out again only when a layer's list changes (new items,
+  a filter, an item read) or the map comes to rest at another zoom (on the
+  globe, after every turn of the ball, since turning it moves everything on
+  the screen), or the interface scale changes; never per frame. At rest
+  means not moved for 150 ms, as the news and the hazards judge it. The
+  camera following a ship and Spin move the map by small jumps, each a
+  whole move of its own many times a second, so the map never rests: then
+  the groups are worked out at most once a second. While a zoom is under
+  way the groups of the last rest stay. A list counts as changed when a
+  layer has made its markers anew (an item more or another in a circle, a
+  title put right, an item read): nothing of the old groups is kept.
+- **Drawn** (`markergroups.ts`, an underlay of the fleet like the cameras,
+  after the news and before the cameras): the first marker's own sign, a
+  hazard's diamond, a news circle or a sinking marker, in its severity's
+  colour (a news circle at full strength while any circle in the group is
+  unread), and at its upper right the cameras' badge: a dark disc, a light
+  rim and the number of items in the group in white ("99+" beyond 99). The
+  members are not drawn on their own. A group holding an unread news
+  circle or sinking marker carries its ring, as that marker alone does
+  (`newsRingLayer`, `sinkRingLayer` in `news.ts`): the sinking marker's if
+  there is an unread one, else the ring of its most serious unread circle,
+  in that circle's colour; pulsing, or standing still for those who asked
+  for less motion. Where the group holds the hazard or news item open in
+  the panel, a white ring is drawn round it above the ships and planes, and
+  its button in the ring menu is marked; with a hazard's card and a news
+  item open at once, each in another group, both groups get the ring.
+- **The ring menu** (`ui/markergroups.ts`; `ui/ringmenu.ts` is the ring
+  itself, shared with the cameras): everything the cameras' ring does, in
+  the same look: it opens on the pointer resting 140 ms on the group (no
+  hover card), a click, or Enter or Space on its keyboard stop
+  (`#marker-group-keys`, after the cameras' stops in Tab order); up to 8
+  buttons, else 7 and "+N more"; the same places to stand, ways to move
+  round it and ways to close (Esc, at the cameras' place in the Esc order;
+  a press elsewhere, a map move, the pointer away for 300 ms). Only one ring
+  is open at a time: a camera ring opening closes this one, and back. Each
+  button shows the marker's sign in its severity's colour, with the number
+  of items where a news circle holds several; beside it the title,
+  shortened as the cameras' names are. Its tooltip and screen-reader name
+  is the title, what it is ("Earthquake, severe", "Hurricane. Official
+  alert, warning", "Sinking ship"), the place and the number of items. The
+  ring says what it holds: "5 hazards and news items close together:
+  choose one", "3 news items ...", "2 hazards ..."; "+N more" counts the
+  items of the markers in its list ("9 more news items here" for three
+  circles of three). Every title comes from a feed and is put on the page
+  as plain text.
+- **Picking** does what a click on that marker alone does: a hazard's card
+  (`hazard:select`), a news item with the others of its circle
+  (`news:select`, from `"map"`), and closes the ring. A ship or plane over a
+  group still wins the pointer.
+- **Cost**: gathering 850 markers takes a few milliseconds, once per rest
+  or change (about once a second while the globe is turned by small
+  jumps); drawing adds a few small layers whose data change only when the
+  groups do.
+- **Bus events**: `marker:groups` and `marker:group` (see "The window's
+  internal contract"). **For tests**: `window.__maats.markerGroups.groups()`
+  (each with the `ring` its marker carries: `"news"`, `"sinking"` or
+  null), `groupingMs()` and `groupingCount()` (how many times the markers
+  have been gathered); `hazards.spots()`, `news.spots()` and
+  `news.sinkings()` give each marker's `group`.
+- **Files**: `src/markergrouplogic.ts` and its test (new), `src/markergroups.ts`
+  (new), `src/ui/ringmenu.ts` (new: the ring of `ui/camgroups.ts`, now
+  shared), `src/ui/markergroups.ts` (new); changed: `camgrouplogic.ts`
+  (`gatherNear`, the badge's figures), `cameras.ts`, `hazards.ts`,
+  `news.ts`, `newslogic.ts` (`spotsKey` counts a title put right),
+  `main.ts`, `bus.ts`, `ui/camgroups.ts`, `ui/index.ts`,
+  `ui/shortcuts.ts`, `index.html`, `styles.css`.
+- **Tests**: `src/markergrouplogic.test.ts` and `src/camgrouplogic.test.ts`
+  (which markers join, their order, the words, the cost);
+  `tests/window/markergroups.test.mjs`: made-up hazards and news handed to
+  the page by a stand-in for the engine's messages, an earthquake and its
+  news on one spot made one group, the rings of the unread, the ring menu
+  and its order and words, picking, a hazard and a news item open in two
+  groups, a circle's items and a title put right by the feed, the filters
+  and topics, "+N more", the keyboard, zooming in, the globe (a group
+  behind the ball, while it turns, is never picked), a camera group beside
+  one (one ring at a time), and the frame times, on the globe turned by
+  small jumps too (the groups gathered about once a second).
+  Its screenshots go to `tests/artifacts/markergroups/`.
 
 ### Bus events
 
@@ -12315,7 +12446,8 @@ running".
 | `hazard-filter:set` | ui (hazardfilters) | `{kindsOff, minSeverity}`: the hazard filter in force (see "Hazard filters") |
 
 For tests the page has `window.__maats.hazards`: `hazards()`, `spots()`
-(each symbol drawn, with where it is on the page), `detail()` (the zoom
+(each symbol shown, with where it is on the page and `group`: the key of
+the group it is gathered in, or null where it stands alone), `detail()` (the zoom
 rule's figures), `areas()` (a promise: what the map itself holds of the
 outlines, its source, its two layers and the features the source gives
 back, and where they lie among the map's layers), `tracks()`, `marked()`
@@ -13688,6 +13820,15 @@ note the address and open nothing. Its screenshots go to
   times (see "Hazard filters", "Tests"). Nothing is staged in it. It
   listens for `securitypolicyviolation` events. Its screenshots go to
   `tests/artifacts/hazardfilters/`.
+  `markergroups.test.mjs` runs against the engine with `--source fake` in
+  a scratch data folder of its own; the engine's news and hazards messages
+  are held back and the test hands the page made-up ones of its own, so
+  that what lies on one spot is known: hazards and news close together as
+  one group with a count, its ring menu and picking, the filters and
+  topics, "+N more", the keyboard, zooming in, the globe, a camera group
+  beside one, and the frame times (see "Natural hazards",
+  "Hazards and news close together: groups"). Its screenshots go to
+  `tests/artifacts/markergroups/`.
   `ports.test.mjs` runs against the engine with `--source fake` (its
   made-up place list and fleet) in a scratch data folder of its own: the
   Ports and Airports switches, the marks by zoom, the names' room, the

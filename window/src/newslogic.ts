@@ -472,10 +472,10 @@ export function spotsOfPins(pins: readonly NewsPin[], zoom: number, radius = SPO
   return spots.map(({ x: _x, y: _y, ...spot }) => spot);
 }
 
-/** What says two lists of spots are the same circles (so that nothing need be drawn anew). */
+/** What says two lists of spots are the same circles (so that nothing need be drawn anew); a title put right by the feed counts too. */
 export function spotsKey(spots: readonly NewsSpot[]): string {
   return spots.map((spot) => `${spot.ids.join("+")}@${spot.lat},${spot.lon}/${spot.severity}${spot.read ? "r" : ""}`
-    + `:${spot.symbol}`).join("|");
+    + `:${spot.symbol}#${spot.title}`).join("|");
 }
 
 // ---------------------------------------------------------------- what shows at which zoom ("News on the map")

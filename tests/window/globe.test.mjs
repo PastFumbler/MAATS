@@ -208,7 +208,9 @@ const underlayAlignment = (kind) => page.evaluate((kind) => {
   const corner = m.map.getContainer().getBoundingClientRect();
   const width = m.map.getCanvas().clientWidth, height = m.map.getCanvas().clientHeight;
   const spec = {
-    news: { spots: () => m.news.spots(), ids: ["news-dots", "news-halo"], matches: (spot, object) => object?.id === spot.id },
+    // (A circle gathered into a group of hazards and news is drawn by the group's marker: only those alone are judged here.)
+    news: { spots: () => m.news.spots().filter((spot) => spot.group === null), ids: ["news-dots", "news-halo"],
+      matches: (spot, object) => object?.id === spot.id },
     races: { spots: () => m.races.spots(), ids: ["races-halo", "races-flags"], matches: (spot, object) => object?.key === spot.key },
     cameras: { spots: () => m.cameras.groups(), ids: ["cameras", "camera-group-badge"],
       matches: (spot, object) => object !== null && spot.ids.includes(object[0]) },

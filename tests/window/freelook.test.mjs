@@ -379,7 +379,8 @@ test("near miss: a click 4 px off a ship, inside a news circle's wide pick area,
         const k = 2 ** (target - zoom);
         let room = Infinity;
         for (const [other, q] of ships) if (other !== id) room = Math.min(room, pixels(p, q) * k);
-        const crowded = room < 14 || spots.some((other) => other !== spot && pixels(p, [other.lon, other.lat]) * k < 40);
+        // (A sinking marker counts too: one that close would gather the circle into a group of hazards and news.)
+        const crowded = room < 14 || [...spots, ...news.sinkings()].some((other) => other !== spot && pixels(p, [other.lon, other.lat]) * k < 40);
         if (!crowded && (!best || room > best.room)) best = { id, zoom: target, room, spot: [spot.lon, spot.lat] };
       }
     }

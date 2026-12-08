@@ -1047,22 +1047,23 @@ kbd {
 .card-kind { color: var(--dim); }
 .card-foot { margin-top: 0.5rem; padding-top: 0.4rem; border-top: 1px solid var(--line); font-size: 0.88rem; color: var(--dim); }
 
-/* ---------- camera groups: the ring menu (ui/camgroups.ts) ---------- */
+/* ---------- camera groups, and groups of hazards and news: the ring menu (ui/ringmenu.ts) ---------- */
 
 /* Out of the page's grid: everything here is placed on the page by its own pixels. */
-#camera-group-keys, #camera-ring, #camera-ring-more { position: fixed; left: 0; top: 0; }
-#camera-group-keys, #camera-ring { width: 0; height: 0; overflow: visible; pointer-events: none; }
+#camera-group-keys, #camera-ring, #camera-ring-more,
+#marker-group-keys, #marker-ring, #marker-ring-more { position: fixed; left: 0; top: 0; }
+#camera-group-keys, #camera-ring, #marker-group-keys, #marker-ring { width: 0; height: 0; overflow: visible; pointer-events: none; }
 
 /* A group's keyboard stop: unseen over its marker, a round focus ring when the keyboard lands on it.
    The pointer passes through it to the map. */
-.camera-group-key {
+.camera-group-key, .marker-group-key {
   position: absolute; left: -1rem; top: -1rem; width: 2rem; height: 2rem; padding: 0;
   border: 0; border-radius: 50%; background: transparent; opacity: 0; pointer-events: none;
 }
-.camera-group-key:focus-visible { opacity: 1; outline: 2px solid var(--focus); outline-offset: 2px; }
+.camera-group-key:focus-visible, .marker-group-key:focus-visible { opacity: 1; outline: 2px solid var(--focus); outline-offset: 2px; }
 
-#camera-ring { z-index: 21; }
-#camera-ring-line {
+#camera-ring, #marker-ring { z-index: 21; }
+#camera-ring-line, #marker-ring-line {
   position: absolute; left: 0; top: 0; height: 2px; margin-top: -1px; transform-origin: 0 50%;
   background: var(--accent); box-shadow: 0 0 0 1px rgba(6, 10, 16, 0.7);
 }
@@ -1111,15 +1112,24 @@ kbd {
 .ring-item[aria-current="true"] .ring-disc { border: 2px solid var(--accent); }
 .ring-item[aria-current="true"] .ring-label { border-bottom: 2px solid var(--accent); }
 
+/* A hazard's or news item's sign, as on the map: in the colour of its severity (a sinking ship keeps its own). */
+.ring-disc .hazard-sign, .ring-disc .news-sign { width: 1.6rem; height: 1.6rem; stroke: none; }
+.ring-row .ring-disc .hazard-sign, .ring-row .ring-disc .news-sign { width: 1.3rem; height: 1.3rem; }
+.ring-disc[data-severity="1"] > .news-sign { color: var(--news-1); }
+.ring-disc[data-severity="2"] > .news-sign { color: var(--news-2); }
+.ring-disc[data-severity="3"] > .news-sign { color: var(--news-3); }
+.ring-disc[data-kind="sinking"] > .news-sign { color: var(--sinking); }
+.ring-disc[data-kind="sinking"] .news-sign-glyph { color: #fff; }
+
 /* "+N more": the rest of the group, a short list that scrolls. */
-#camera-ring-more {
+#camera-ring-more, #marker-ring-more {
   z-index: 22; width: 17rem; max-height: 15rem; overflow-y: auto; padding: 0.3rem 0;
   background: rgba(9, 14, 22, 0.97);
   border: 1px solid var(--line-lit); border-top-color: var(--accent);
   box-shadow: 0 0.6rem 1.8rem rgba(0, 0, 0, 0.6);
   scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin;
 }
-#camera-ring-more-list { list-style: none; }
+#camera-ring-more-list, #marker-ring-more-list { list-style: none; }
 .ring-row {
   display: flex; align-items: center; gap: 0.55rem; width: 100%; padding: 0.3rem 0.7rem;
   border: 0; background: none; text-align: left; cursor: pointer;

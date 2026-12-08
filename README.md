@@ -170,6 +170,13 @@ What works today:
   "Natural hazards"). The **Filter** button under the Hazards switch
   chooses which kinds show and how serious they must be (see "Hazard
   filters").
+  Where hazards and news lie so close on the map that one would hide
+  another (an earthquake and the news of it), they become one marker with
+  a number on it, as cameras do: rest the pointer on it, click it, or reach
+  it with Tab and press Enter, and a small ring of buttons opens round it,
+  one per hazard or news item with its sign and title; pick one to open it.
+  An unread news item among them still pulses round the marker. Zoom in
+  and they come apart.
 - **Ports** and **Airports** (off until you press **O** or **A**;
   remembered once switched on) put the ports and airports of the place
   lists on the map: rings and names for ports, a small plane sign, the
@@ -333,7 +340,8 @@ nothing on the map already matches it (typed again a minute later, it is
 looked up again). **Esc** lets go of what you are tracking or closes the
 camera on show; while the "Center on" button shows, the first Esc (or
 **T**) takes the map back to what you track instead, and the next Esc lets
-go. While the ring of a camera group is open, Esc closes it first. A ship's
+go. While the ring of a camera group, or of a group of hazards and news,
+is open, Esc closes it first. A ship's
 destination, when it can be read, is a link in
 its details: a click flies the map to that place (see "Ship destinations").
 **F** (while Ships or Planes is on) opens and closes the filter panel, on
@@ -1567,6 +1575,9 @@ a warning service: for your safety, follow your local authorities.
   banner when serious news arrives", or the bell) covers them too.
 - **Far out, crowded signs are thinned** as the news pins are, the most
   serious kept; zoom in to see every one.
+- **Close together:** a sign that lies on another sign or a news circle is
+  drawn as one marker with a number, and a small ring of buttons lets you
+  pick the one you want (see "Hazards" above).
 - **Left out on purpose:** severe thunderstorm warnings (there can be
   hundreds on a spring afternoon), watches (they have no area), planned
   burns, and wildfires and icebergs not reported for a while. GDACS is not

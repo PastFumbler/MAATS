@@ -13,6 +13,7 @@ import { Fleet } from "./fleet";
 import { Hazards } from "./hazards";
 import type { HazardsProbe } from "./hazards";
 import { Infra } from "./infra";
+import { MarkerGroups } from "./markergroups";
 import type { InfraProbe } from "./infra";
 import type { Horizon } from "./globelogic";
 import { drawnProjection, horizon, nearSide, startMap } from "./map";
@@ -42,6 +43,11 @@ declare global {
     /** For tests and the console. `ready` resolves when the first map style has loaded. */
     __maats: {
       map: MapLibreMap; fleet: Fleet; cameras: Cameras; news: News; bus: typeof bus; ready: Promise<void>;
+      /**
+       * Hazards and news close together ("Hazards and news close together: groups"): every marker as drawn
+       * (one per group), with its markers, items, kinds and where it is; how long the last gathering took.
+       */
+      markerGroups: Pick<MarkerGroups, "groups" | "groupingMs" | "groupingCount">;
       /** The place on show on the map ("place:show"): `places.shown()`. */
       places: Places;
       /**
@@ -117,13 +123,17 @@ const tracks = new RaceTracks(map, fleet);
 fleet.addUnderlay(tracks);
 const races = new Races(map);
 fleet.addUnderlay(races);
-const hazards = new Hazards(map, fleet);
+// Hazards, news circles and sinking markers too close together to be told apart are one group marker
+// ("Hazards and news close together: groups"): drawn above the news, under the cameras, ships and planes.
+const markerGroups = new MarkerGroups(map);
+const hazards = new Hazards(map, fleet, markerGroups);
 fleet.addUnderlay(hazards);
 // Ports and airports: above the hazards, under the news circles and the cameras (their outlines are in the map's style).
 const infra = new Infra(map, fleet);
 fleet.addUnderlay(infra);
-const news = new News(map, fleet);
+const news = new News(map, fleet, markerGroups);
 fleet.addUnderlay(news);
+fleet.addUnderlay(markerGroups);
 const cameras = new Cameras(map);
 fleet.addUnderlay(cameras);
 // The place on show ("place:show") lies above everything; nothing in it can be pointed at.
@@ -133,6 +143,9 @@ void startNet(fleet).then(stateTried);
 
 window.__maats = {
   map, fleet, cameras, news, places, bus, ready, markets: { ...marketsProbe, chart: chartProbe },
+  markerGroups: {
+    groups: () => markerGroups.groups(), groupingMs: () => markerGroups.groupingMs(), groupingCount: () => markerGroups.groupingCount(),
+  },
   tracks: { shown: () => tracks.shown() },
   hazards: hazards.probe(),
   infra: infra.probe(),

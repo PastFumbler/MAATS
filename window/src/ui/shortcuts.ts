@@ -14,6 +14,7 @@ import { chooseStyle, STYLE_IDS, toggleDayNight, toggleGlobe } from "./mapbar";
 import { closeHazard } from "./hazardpanel";
 import { closeInfra } from "./infrapanel";
 import { closeMarketChart } from "./marketchart";
+import { closeMarkerRing } from "./markergroups";
 import { newsEscape } from "./newstabs";
 import { closeRace } from "./racepanel";
 import { closeMarketCard } from "./ribbon";
@@ -55,8 +56,8 @@ const ACTIONS: Record<string, () => void> = {
   // (C is the Cameras layer.)
   t: () => void centerAgain(),
   // One step back at a time: the first-open tour, while it is open (Esc skips
-  // it; docs/ARCHITECTURE.md, "The first-open tour"); the ring menu of a camera group (its "+N more"
-  // list first); the alert banner, while the keyboard is in it
+  // it; docs/ARCHITECTURE.md, "The first-open tour"); the ring menu of a camera group, or of a group of
+  // hazards and news (its "+N more" list first; only one is ever open); the alert banner, while the keyboard is in it
   // (and nothing else); the search box, while the keyboard is in it; while the
   // keyboard is in the Settings panel, a key box with text in it is emptied,
   // else the panel closes (Esc in its text boxes is handled by the panel
@@ -73,6 +74,7 @@ const ACTIONS: Record<string, () => void> = {
     if (tourEscape()) return;
     // The ring menu of a camera group next: it is what the user is choosing in right now.
     if (closeCameraRing()) return;
+    if (closeMarkerRing()) return;
     const active = document.activeElement;
     if (active && document.getElementById("alerts")?.contains(active)) {
       dismissAlerts();

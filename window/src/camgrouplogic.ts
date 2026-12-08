@@ -16,6 +16,22 @@ export const NAME_LETTERS = 20;
 /** At most this many groups in view get a keyboard stop. */
 export const KEYS_AT_MOST = 40;
 
+/**
+ * A group's badge on the map (the cameras' and the hazards' and news'
+ * alike): its middle this far up and to the right of the marker's, its size
+ * by the digits it holds, a dark disc with a light rim and white digits.
+ */
+export const BADGE_OFFSET = 9;
+export const BADGE_SIZES = [0, 16, 19, 23];
+export const BADGE_TEXT_SIZE = 10;
+export const BADGE_FILL: [number, number, number, number] = [12, 20, 30, 245];
+export const BADGE_RIM: [number, number, number, number] = [236, 242, 226, 255];
+export const BADGE_INK: [number, number, number, number] = [255, 255, 255, 255];
+/** The pointer rests on a group this long before its ring menu opens: passing over it opens nothing. */
+export const GROUP_HOVER_MS = 140;
+/** The ring menu closes when its marker has moved this far under it (the map following a ship). */
+export const RING_DRIFT_PIXELS = 6;
+
 // ---------------------------------------------------------------- gathering
 
 /** A group of spots drawn as one marker. A spot alone is a group of one. */
@@ -49,31 +65,37 @@ export function bestFirst(a: Spot, b: Spot): number {
 }
 
 /**
- * The spots gathered into groups at a zoom: each spot, best first, joins the
- * nearest group whose first spot lies closer than `radius` pixels, else it
- * starts a group of its own. So no two groups' first spots (where the groups
- * are drawn) lie closer than `radius`. A grid of `radius`-sized cells keeps
- * it to a few comparisons a spot. Groups come best first.
+ * Things gathered into groups by where they lie: each, best first (`best`),
+ * joins the group whose first member lies nearest, if closer than `radius`
+ * pixels, else it starts a group of its own. So no two groups' first members
+ * (where the groups are drawn) lie closer than `radius`. A grid of
+ * `radius`-sized cells keeps it to a few comparisons each. `pointOf` gives a
+ * thing's place in pixels; `wrap` is the width of the world in those pixels,
+ * so that two places either side of the 180 degree line are neighbours too
+ * (Infinity: no wrapping, as on the screen). Groups come best first, their
+ * members best first. Used for the cameras and for the hazards and the news
+ * (markergrouplogic.ts).
  */
-export function groupSpots(spots: readonly Spot[], zoom: number, radius = GROUP_PIXELS): CameraGroup[] {
-  const size = WORLD_PIXELS * 2 ** zoom;
+export function gatherNear<T>(items: readonly T[], best: (a: T, b: T) => number, pointOf: (item: T) => readonly [number, number],
+  radius: number, wrap = Infinity): { head: T; members: T[] }[] {
   const cell = Math.max(1, radius);
-  const columns = Math.max(1, Math.ceil(size / cell));
-  type Leader = CameraGroup & { x: number; y: number };
+  const wraps = Number.isFinite(wrap) && wrap > 0;
+  const columns = wraps ? Math.max(1, Math.ceil(wrap / cell)) : 0;
+  const column = (value: number): number => (wraps ? ((value % columns) + columns) % columns : value);
+  interface Leader { head: T; members: T[]; x: number; y: number; }
   const grid = new Map<string, Leader[]>();
   const groups: Leader[] = [];
-  for (const spot of [...spots].sort(bestFirst)) {
-    const [x, y] = worldPoint(spot.head[1], spot.head[2], zoom);
-    const column = Math.floor(x / cell), row = Math.floor(y / cell);
+  for (const item of [...items].sort(best)) {
+    const [x, y] = pointOf(item);
+    const at = Math.floor(x / cell), row = Math.floor(y / cell);
     let nearest: Leader | undefined;
     let nearestDistance = Infinity;
     for (let dRow = -1; dRow <= 1; dRow++) {
       for (let dColumn = -1; dColumn <= 1; dColumn++) {
         // Across the 180 degree line two places may be neighbours too.
-        const wrapped = (((column + dColumn) % columns) + columns) % columns;
-        for (const leader of grid.get(`${row + dRow},${wrapped}`) ?? []) {
+        for (const leader of grid.get(`${row + dRow},${column(at + dColumn)}`) ?? []) {
           const across = Math.abs(leader.x - x);
-          const distance = Math.hypot(Math.min(across, size - across), leader.y - y);
+          const distance = Math.hypot(wraps ? Math.min(across, wrap - across) : across, leader.y - y);
           if (distance < radius && distance < nearestDistance) {
             nearest = leader;
             nearestDistance = distance;
@@ -82,18 +104,30 @@ export function groupSpots(spots: readonly Spot[], zoom: number, radius = GROUP_
       }
     }
     if (nearest) {
-      nearest.spots.push(spot);
-      nearest.count += spot.ids.length;
+      nearest.members.push(item);
       continue;
     }
-    const leader: Leader = { key: spot.head[0], head: spot.head, spots: [spot], count: spot.ids.length, x, y };
+    const leader: Leader = { head: item, members: [item], x, y };
     groups.push(leader);
-    const at = `${row},${((column % columns) + columns) % columns}`;
-    const list = grid.get(at);
+    const key = `${row},${column(at)}`;
+    const list = grid.get(key);
     if (list) list.push(leader);
-    else grid.set(at, [leader]);
+    else grid.set(key, [leader]);
   }
-  return groups.map(({ x: _x, y: _y, ...group }) => group);
+  return groups.map(({ head, members }) => ({ head, members }));
+}
+
+/**
+ * The spots gathered into groups at a zoom: each spot, best first, joins the
+ * nearest group whose first spot lies closer than `radius` pixels, else it
+ * starts a group of its own. So no two groups' first spots (where the groups
+ * are drawn) lie closer than `radius`. Groups come best first.
+ */
+export function groupSpots(spots: readonly Spot[], zoom: number, radius = GROUP_PIXELS): CameraGroup[] {
+  return gatherNear(spots, bestFirst, (spot) => worldPoint(spot.head[1], spot.head[2], zoom), radius, WORLD_PIXELS * 2 ** zoom)
+    .map(({ head, members }) => ({
+      key: head.head[0], head: head.head, spots: members, count: members.reduce((sum, spot) => sum + spot.ids.length, 0),
+    }));
 }
 
 /** What says two lists of groups are the same markers (so that nothing need be drawn anew). */
@@ -164,10 +198,10 @@ function headOf(name: string, most: number): string {
  * apart is kept and the middle given up ("Singapore…camera 6"). Where names
  * are the same, the second gets " 2", the third " 3".
  */
-export function ringLabels(entries: readonly Pick<RingEntry, "name" | "kind">[], most = NAME_LETTERS): string[] {
+export function ringLabels(entries: readonly { name: string | null; kind: string }[], most = NAME_LETTERS,
+  fallback: (kind: string) => string = (kind) => KIND_WORDS[kind as CameraKind] ?? KIND_WORDS.other): string[] {
   const named = entries.map((entry) => !!(entry.name && entry.name.trim()));
-  const full = entries.map((entry, index) => (named[index]
-    ? entry.name!.replace(/\s+/g, " ").trim() : KIND_WORDS[entry.kind] ?? KIND_WORDS.other));
+  const full = entries.map((entry, index) => (named[index] ? entry.name!.replace(/\s+/g, " ").trim() : fallback(entry.kind)));
   const labels = full.map((name, index) => (named[index] ? shortName(name, most) : name));
   const alike = new Map<string, number[]>();
   labels.forEach((label, index) => alike.set(label, [...(alike.get(label) ?? []), index]));

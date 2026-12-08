@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  badgeText, CLEARANCE, entryWords, GROUP_PIXELS, groupSpots, groupsKey, groupWords, inKeepZone, keyStops, placeRing,
+  badgeText, CLEARANCE, entryWords, gatherNear, GROUP_PIXELS, groupSpots, groupsKey, groupWords, inKeepZone, keyStops, placeRing,
   RADIUS_BUTTONS_AT_MOST, ringArea, ringLabels, ringParts, ringSplit, ringStep, shortName, worldPoint,
 } from "./camgrouplogic";
 import type { Rect, RingSizes } from "./camgrouplogic";
@@ -338,4 +338,47 @@ test("keyboard stops: those in view, the nearest the middle first, then in readi
   ];
   assert.deepEqual(keyStops(groups, view, 500, 300).map((group) => group.key), ["top", "a", "b", "far"]);
   assert.deepEqual(keyStops(groups, view, 500, 300, 2).map((group) => group.key), ["a", "b"]);
+});
+
+// ---------------------------------------------------------------- gathering anything (the hazards and news use it too)
+
+/** Points on a line, gathered with a plain rule: the lower name first. */
+const gatherPoints = (points: [string, number, number][], radius = 24, wrap = Infinity) =>
+  gatherNear(points, (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0), (point) => [point[1], point[2]], radius, wrap)
+    .map((group) => group.members.map((member) => member[0]));
+
+test("gathering anything: the best leads, each joins the nearest leader within the radius", () => {
+  assert.deepEqual(gatherPoints([["b", 10, 0], ["a", 0, 0], ["c", 30, 0], ["d", 100, 0]]), [["a", "b"], ["c"], ["d"]]);
+  // "c" is 23 px from "b" but "b" leads no group: only a group's first counts.
+  assert.deepEqual(gatherPoints([["c", 33, 0], ["a", 0, 0], ["b", 50, 0]]), [["a"], ["b", "c"]]);
+  // Nearer of two leaders wins.
+  assert.deepEqual(gatherPoints([["a", 0, 0], ["b", 40, 0], ["c", 22, 0]]), [["a"], ["b", "c"]]);
+});
+
+test("gathering anything: the world wraps where asked, the screen does not", () => {
+  const edge: [string, number, number][] = [["a", 2, 50], ["b", 1022, 50]];
+  assert.deepEqual(gatherPoints(edge, 24, 1024), [["a", "b"]]);
+  assert.deepEqual(gatherPoints(edge), [["a"], ["b"]]);
+  // On the screen places may lie left of or above the map: still gathered.
+  assert.deepEqual(gatherPoints([["a", -30, -40], ["b", -20, -45]]), [["a", "b"]]);
+});
+
+test("gathering anything: no two leaders closer than the radius, whatever the order", () => {
+  const points: [string, number, number][] = Array.from({ length: 300 }, (_, i) =>
+    [`p${String(i).padStart(3, "0")}`, (i * 37) % 400, (i * 53) % 300]);
+  const once = gatherNear(points, (a, b) => (a[0] < b[0] ? -1 : 1), (point) => [point[1], point[2]], 24);
+  for (let i = 0; i < once.length; i++) {
+    for (let j = i + 1; j < once.length; j++) {
+      const [a, b] = [once[i]!.head, once[j]!.head];
+      assert.ok(Math.hypot(a[1] - b[1], a[2] - b[2]) >= 24);
+    }
+  }
+  assert.equal(once.reduce((sum, group) => sum + group.members.length, 0), 300);
+  const shuffled = [...points.slice(120), ...points.slice(0, 120)].reverse();
+  assert.deepEqual(gatherPoints(shuffled), once.map((group) => group.members.map((member) => member[0])));
+});
+
+test("the ring's words may fall back on other words than the cameras' kinds", () => {
+  assert.deepEqual(ringLabels([{ name: null, kind: "hazard" }, { name: "Quake", kind: "hazard" }], 20, () => "Natural hazard"),
+    ["Natural hazard", "Quake"]);
 });

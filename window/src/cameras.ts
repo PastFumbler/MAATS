@@ -25,7 +25,10 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 
 import { api } from "./api";
 import { bus } from "./bus";
-import { badgeText, GROUP_PIXELS, groupSpots, groupsKey } from "./camgrouplogic";
+import {
+  BADGE_FILL, BADGE_INK, BADGE_OFFSET, BADGE_RIM, BADGE_SIZES, BADGE_TEXT_SIZE, badgeText, GROUP_HOVER_MS, GROUP_PIXELS,
+  groupSpots, groupsKey, RING_DRIFT_PIXELS,
+} from "./camgrouplogic";
 import type { CameraGroup, CameraGroupView } from "./camgrouplogic";
 import {
   boxInside, cameraColour, growBox, inBox, LIVE_RIM, markerShows, MODE_RANK, playsLive, sourceOfCamera, spotsOf,
@@ -60,17 +63,6 @@ const RING_PIXELS = 14;
 const HOVER_RING_PIXELS = 11;
 /** A spot with several cameras shows a second glyph behind the first, this far up and to the right. */
 const STACK_OFFSET: [number, number] = [4, -4];
-/** A group's badge: its middle this far up and to the right of the marker's, and its size by the digits it holds. */
-const BADGE_OFFSET = 9;
-const BADGE_SIZES = [0, 16, 19, 23];
-const BADGE_TEXT_SIZE = 10;
-const BADGE_FILL: [number, number, number, number] = [12, 20, 30, 245];
-const BADGE_RIM: [number, number, number, number] = [236, 242, 226, 255];
-const BADGE_INK: [number, number, number, number] = [255, 255, 255, 255];
-/** The ring menu closes when its marker has moved this far under it (the map following a ship). */
-const RING_DRIFT_PIXELS = 6;
-/** The pointer rests on a group this long before its ring menu opens: passing over it opens nothing. */
-const GROUP_HOVER_MS = 140;
 
 /** A camera that plays live here is crimson with a pale outline; the others keep their kind's colour and the dark rim. */
 const colourOf = (marker: CameraMarker) => cameraColour(marker[4], marker[3]);

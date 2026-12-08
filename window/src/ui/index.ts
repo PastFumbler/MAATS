@@ -16,6 +16,7 @@ import { initLayers } from "./layers";
 import { initMapBar } from "./mapbar";
 import { initMapsButton } from "./mapsbutton";
 import { initMarketChart } from "./marketchart";
+import { initMarkerGroups } from "./markergroups";
 import { initNewsPanel } from "./newspanel";
 import { initNewsTabs } from "./newstabs";
 import { initNewsTopics } from "./newstopics";
@@ -51,6 +52,8 @@ export function initUi(): void {
   initHoverCard();
   // The ring menu of a camera group (it opens where the hover card would).
   initCameraGroups();
+  // The ring menu of a group of hazards and news close together: the same ring, after the cameras' in Tab order.
+  initMarkerGroups();
   // The tabs first: the details and the news both tell them what they have to show.
   initNewsTabs();
   initDetails();

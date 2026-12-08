@@ -5,6 +5,7 @@
 import type { CameraGroupView } from "./camgrouplogic";
 import type { CreditGroupName, PhotoShown } from "./creditlogic";
 import type { HazardFilter } from "./hazardfilterlogic";
+import type { MarkerGroupView } from "./markergrouplogic";
 import type { NewsArea } from "./newslogic";
 import type { PlaceShow } from "./placelogic";
 import type {
@@ -162,6 +163,14 @@ export interface Events {
    * clicked or tapped, or Enter was pressed on its keyboard stop), or null to close it now.
    */
   "camera:group": (CameraGroupView & { via: "hover" | "click" | "key" }) | null;
+  /**
+   * The groups of hazards, news circles and sinking markers in view while the map rests, for their keyboard
+   * stops; an empty list the moment it moves (the small jumps of the camera following a ship, or of Spin, leave
+   * them: "view" then moves them) (docs/ARCHITECTURE.md, "Hazards and news close together: groups").
+   */
+  "marker:groups": { groups: MarkerGroupView[] };
+  /** Open the ring menu of that group of hazards and news (as "camera:group"), or null to close it now. */
+  "marker:group": (MarkerGroupView & { via: "hover" | "click" | "key" }) | null;
   /** The weather of the area in view, or null when the weather layer is off. */
   "weather": Weather | null;
   /** The body of the latest "news" message; total 0 and no pins while the news layer is off. */
