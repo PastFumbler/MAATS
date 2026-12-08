@@ -82,7 +82,7 @@ async function chooseLook(id) {
 
 async function mapOn(layer) {
   if ((await attr(SWITCH(layer), "aria-pressed")) !== "true") await page.click(SWITCH(layer));
-  await until(async () => (await drawn())?.layer === layer && (await drawn()).loaded,
+  await until(async () => ((now) => now?.layer === layer && now.loaded)(await drawn()),
     async () => `the ${layer} map is not drawn: ${JSON.stringify(await drawn())}`);
   await mapSettled(page);
 }
@@ -240,7 +240,7 @@ test("e: the time slider: +24 h shows that step's map and says when it is for", 
   await page.focus("#wxcard-time");
   for (let k = 0; k < 8; k++) await page.keyboard.press("ArrowRight");
   await until(async () => (await wx()).ahead === 24, "the engine was not asked for +24 h");
-  await until(async () => (await drawn())?.tiles.includes(`/${steps[8].hour}/`) && (await drawn()).loaded,
+  await until(async () => ((now) => now?.tiles.includes(`/${steps[8].hour}/`) && now.loaded)(await drawn()),
     async () => `the +24 h map is not drawn: ${JSON.stringify(await drawn())}`);
   assert.notEqual((await drawn()).tiles, first);
   assert.match(await text("#wxcard-when"), /^\w{3} \d\d:\d\d, in 2[345] h$/);

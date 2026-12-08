@@ -308,7 +308,7 @@ test("c: the wind's legend follows Settings' units; the time slider brings anoth
 
 test("d: Wind over Temperature, and over Rain: the colours under the names, the lines over them, both legends", async () => {
   await press("temperature", true);
-  await until(async () => (await drawn())?.layer === "temperature" && (await drawn()).loaded, "no temperature map");
+  await until(async () => ((now) => now?.layer === "temperature" && now.loaded)(await drawn()), "no temperature map");
   await mapSettled(page);
   assert.equal((await wind()).mode, "particles");
   assert.equal(await text("#wxcard-title"), "Temperature forecast");
@@ -318,7 +318,8 @@ test("d: Wind over Temperature, and over Rain: the colours under the names, the 
   await shot(page, FOLDER, "d-wind-over-temperature", page.locator("#map"));
   await shot(page, FOLDER, "d-card-both", page.locator("#wxcard"));
   await press("rain", true);
-  await until(async () => (await drawn())?.layer === "rain", "no rain map");
+  // Drawn and loaded: a tile still on its way when the forecast is switched off would be answered 404.
+  await until(async () => ((now) => now?.layer === "rain" && now.loaded)(await drawn()), "no rain map");
   assert.equal((await engineState()).layers.temperature, false);
   assert.equal((await engineState()).layers.wind, true);
   assert.equal(await text("#wxcard-title"), "Rain and snow forecast");
@@ -345,7 +346,7 @@ test("e: while the map is dragged nothing moves; at rest the lines start again f
 
 test("f: with reduced motion the wind is still arrows on a thinned grid; back to lines without it", async () => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await until(async () => (await wind())?.mode === "arrows" && (await wind()).arrows > 0, "no arrows with reduced motion");
+  await until(async () => ((now) => now?.mode === "arrows" && now.arrows > 0)(await wind()), "no arrows with reduced motion");
   const probe = await wind();
   assert.equal(probe.reason, "reduced-motion");
   assert.ok(probe.arrows >= 50 && probe.arrows <= 1500, String(probe.arrows));
@@ -392,7 +393,7 @@ test("g: on the ball the lines move on the near side only, across the 180 degree
   await shot(page, FOLDER, "g-ball-date-line", page.locator("#map"));
   await page.emulateMedia({ reducedMotion: "reduce" });
   await goTo(page, 10, 30, 1.6);
-  await until(async () => (await wind())?.mode === "arrows" && (await wind()).arrows > 0, "no arrows on the ball");
+  await until(async () => ((now) => now?.mode === "arrows" && now.arrows > 0)(await wind()), "no arrows on the ball");
   await shot(page, FOLDER, "g-ball-arrows", page.locator("#map"));
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await globe(false);
@@ -454,11 +455,12 @@ test("i: Rain's radar: the card chooses it; RainViewer's pictures (made up) unde
   await press("wind", false);
   await goTo(page, 10, 45, 4);
   await press("rain", true);
-  await until(async () => (await drawn())?.layer === "rain", "no rain map");
+  // Drawn and loaded: a tile still on its way when the forecast is switched off would be answered 404.
+  await until(async () => ((now) => now?.layer === "rain" && now.loaded)(await drawn()), "no rain map");
   assert.ok(await page.isVisible("#wxcard-rainview"));
   assert.equal(await attr('#wxcard-rainview [data-view="forecast"]', "aria-checked"), "true");
   await page.click('#wxcard-rainview [data-view="radar"]');
-  await until(async () => (await drawn())?.layer === "radar" && (await drawn()).loaded,
+  await until(async () => ((now) => now?.layer === "radar" && now.loaded)(await drawn()),
     async () => `the radar is not drawn: ${JSON.stringify(await drawn())}`);
   await mapSettled(page);
   const state = await engineState();
@@ -511,14 +513,14 @@ test("i: Rain's radar: the card chooses it; RainViewer's pictures (made up) unde
 test("j: the radar stays under the names over a change of look and on the ball; with no frames, 'No radar now'", async () => {
   for (const id of ["dark", "light", "neon", "terrain", "ops"]) {
     await chooseLook(id);
-    await until(async () => (await drawn())?.layer === "radar" && (await drawn()).loaded, `the radar is gone on ${id}`);
+    await until(async () => ((now) => now?.layer === "radar" && now.loaded)(await drawn()), `the radar is gone on ${id}`);
     const order = await layerOrder();
     assert.deepEqual(order.namesBelow, [], `names under the radar on ${id}`);
     assert.ok(order.namesAbove > 0, `no names over the radar on ${id}`);
   }
   await globe(true);
   await goTo(page, 10, 45, 3);
-  await until(async () => (await drawn())?.layer === "radar" && (await drawn()).loaded, "the radar is gone on the ball");
+  await until(async () => ((now) => now?.layer === "radar" && now.loaded)(await drawn()), "the radar is gone on the ball");
   assert.doesNotMatch((await drawn()).tiles, /\?globe=1/);
   assert.deepEqual((await layerOrder()).namesBelow, []);
   await shot(page, FOLDER, "j-radar-ball", page.locator("#map"));
@@ -534,10 +536,10 @@ test("j: the radar stays under the names over a change of look and on the ball; 
   await shot(page, FOLDER, "j-card-no-radar", page.locator("#wxcard"));
   // Back to the forecast, and Rain pressed again brings back the view chosen last.
   await page.click('#wxcard-rainview [data-view="forecast"]');
-  await until(async () => (await drawn())?.layer === "rain", "the forecast did not come back");
+  await until(async () => ((now) => now?.layer === "rain" && now.loaded)(await drawn()), "the forecast did not come back");
   await press("rain", false);
   await page.keyboard.press("u");
-  await until(async () => (await drawn())?.layer === "rain", "U did not bring back the forecast");
+  await until(async () => ((now) => now?.layer === "rain" && now.loaded)(await drawn()), "U did not bring back the forecast");
   await page.click('#wxcard-rainview [data-view="radar"]');
   await until(async () => (await drawn())?.layer === "radar", "the radar did not come back");
   await press("rain", false);

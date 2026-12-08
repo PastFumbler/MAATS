@@ -96,7 +96,7 @@ async function chooseLook(id) {
 const SWITCH = (layer) => `#toolbar-right button[data-wxmap="${layer}"]`;
 async function wxOn(layer) {
   if ((await attr(SWITCH(layer), "aria-pressed")) !== "true") await page.click(SWITCH(layer));
-  await until(async () => (await drawnWx())?.layer === layer && (await drawnWx()).loaded,
+  await until(async () => ((now) => now?.layer === layer && now.loaded)(await drawnWx()),
     async () => `the ${layer} map is not drawn: ${JSON.stringify(await drawnWx())}`);
   await pointerAway();
   await mapSettled(page);
@@ -621,7 +621,7 @@ test("g: the weather maps on the ball: no seam at the date line, one even colour
   // The flat map draws the forecast's own tiles; the ball the engine's globe tiles, with their polar caps.
   assert.match((await drawnWx()).tiles, /\{y\}\.png$/);
   await globe(true);
-  await until(async () => (await drawnWx())?.tiles.endsWith("{y}.png?globe=1") && (await drawnWx()).loaded,
+  await until(async () => ((now) => now?.tiles.endsWith("{y}.png?globe=1") && now.loaded)(await drawnWx()),
     async () => `the ball does not draw the globe tiles: ${JSON.stringify(await drawnWx())}`);
   await goTo(page, 10, 50, 3.2);
   const round = await coloursAt(await shot(page, FOLDER, "g-europe-globe-temperature", page.locator("#map")), points);
@@ -643,7 +643,7 @@ test("g: the weather maps on the ball: no seam at the date line, one even colour
   const steps = (await wx()).steps;
   await page.focus("#wxcard-time");
   for (let k = 0; k < 8; k++) await page.keyboard.press("ArrowRight");
-  await until(async () => (await drawnWx())?.tiles.includes(`/${steps[8].hour}/`) && (await drawnWx()).loaded,
+  await until(async () => ((now) => now?.tiles.includes(`/${steps[8].hour}/`) && now.loaded)(await drawnWx()),
     "the +24 h map is not drawn on the ball");
   assert.match(await text("#wxcard-when"), /in 2[345] h$/);
   await page.keyboard.press("Home");
