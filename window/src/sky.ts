@@ -1,14 +1,16 @@
 // The globe's sky (docs/ARCHITECTURE.md, "Sky and spin"): the bright stars at
-// their true places, turning with the earth, and the Moon as a plain grey
-// sphere in its true direction from the earth's centre (much nearer than it
-// is, so that it shows beside the ball), lit from the Sun's side. Shown on the
+// their true places, turning with the earth, the Moon as a plain grey sphere
+// in its true direction from the earth's centre (much nearer than it is, so
+// that it shows beside the ball), lit from the Sun's side, and the Sun in its
+// true direction at the Moon's scale (a pale disc with a soft glow, seen just
+// off the ball's edge when the view looks at the night side). Shown on the
 // ball only; the flat map is as before.
 //
 // One 2D canvas (#sky), the first thing in #map: under the map's own canvas
 // (whose ball hides whatever lies behind it, and whose air glows over it) and
 // under deck.gl's (ships, planes, labels), so the sky is never drawn over the
 // earth, over anything the app tracks, or over a panel. It takes no pointer:
-// the Moon's card comes from the map's pointer, worked out here.
+// the Moon's and the Sun's cards come from the map's pointer, worked out here.
 //
 // Drawn with the frame the map draws (MapLibre's "render"), and only when the
 // view changed or the sky's time moved on (every 20 seconds): the stars are
@@ -23,10 +25,9 @@ import { GLOBE_FLAT_FROM_ZOOM } from "./globelogic";
 import { HYG_STARS } from "./hygstars";
 import { drawnProjection } from "./map";
 import {
-  gmst, moonAt, moonDrawn, onMoon, pointUnder, skyShows, skyView, STAR_GROUPS, starField,
+  gmst, moonAt, moonDrawn, pointedBody, pointUnder, skyShows, skyView, STAR_GROUPS, starField, SUN_GLOW_RADII, sunAt, sunDrawn,
 } from "./skylogic";
-import type { MoonDrawn, MoonPlace, SkyPlace, SkyView, StarField } from "./skylogic";
-import { subsolar } from "./sunlogic";
+import type { BodyDrawn, MoonDrawn, MoonPlace, SkyView, StarField, SunPlace } from "./skylogic";
 
 /** The sky's time moves on this often (the stars drift 0.08 degree in 20 seconds: well under a pixel at world zoom). */
 const SKY_EVERY_MS = 20_000;
@@ -39,6 +40,12 @@ const STAR_STRENGTH: Readonly<Record<string, number>> = { light: 0.7, neon: 0.8,
 /** The Moon: its lit side and its dark side. */
 const MOON_LIT = "#b8b8b3";
 const MOON_DARK = "#34363b";
+/** The Sun: a pale yellow-white disc, and its soft glow (strongest at its edge, gone at SUN_GLOW_RADII). */
+const SUN_DISC = "#fff4d6";
+const SUN_GLOW_RGB = "255, 232, 176";
+/** How strong the glow is at the Sun's edge, by look: weaker on the lighter spaces round the ball. */
+const SUN_GLOW_STRENGTH: Readonly<Record<string, number>> = { light: 0.18, neon: 0.26, terrain: 0.26 };
+const SUN_GLOW_ALPHA = 0.34;
 
 /** What the sky draws, for the tests and the console (window.__maats.sky.probe()). */
 export interface SkyProbe {
@@ -52,6 +59,8 @@ export interface SkyProbe {
   sidereal: number;
   /** The Moon: where it is drawn (CSS pixels of the map), whether it can be pointed at, and the point under it. */
   moon: { x: number; y: number; r: number; clear: boolean; lat: number; lon: number; km: number } | null;
+  /** The Sun, the same way (drawn at the Moon's scale; its glow reaches 3 of its radii). */
+  sun: { x: number; y: number; r: number; clear: boolean; lat: number; lon: number; km: number } | null;
   /** The sky has been drawn this many times since the page opened. */
   draws: number;
 }
@@ -65,7 +74,7 @@ export class Sky {
   private ms = 0;
   private sidereal = 0;
   private moon: MoonPlace = { ra: 0, dec: 0, km: 0 };
-  private sun: SkyPlace = { ra: 0, dec: 0 };
+  private sun: SunPlace = { ra: 0, dec: 0, km: 0 };
   private turn = 0;
   private timer: number | undefined;
   private drawnKey = "";
@@ -74,11 +83,15 @@ export class Sky {
   private disc = 0;
   private draws = 0;
   private moonSeen: MoonDrawn | null = null;
-  /** The pointer over the map (CSS pixels of the map) and whether the Moon's card is up. */
+  private sunSeen: BodyDrawn | null = null;
+  /** The pointer over the map (CSS pixels of the map) and which card is up: the Moon's, the Sun's or none. */
   private pointer: { x: number; y: number; pageX: number; pageY: number } | null = null;
-  private onMoonNow = false;
-  /** What the Moon's card was last told (pointer and Moon), so that it is not rebuilt on every frame. */
+  private cardOf: "moon" | "sun" | null = null;
+  /** What the card was last told (pointer and time), so that it is not rebuilt on every frame. */
   private cardKey = "";
+  /** The Sun's glow for one strength (the look's): a gradient one Sun radius to the unit, made once for it. */
+  private glow: CanvasGradient | null = null;
+  private glowFor = NaN;
   /** The six star groups' fills for one strength (the look's), made once for it. */
   private fills: string[] = [];
   private fillsFor = NaN;
@@ -105,7 +118,7 @@ export class Sky {
       this.pointer = null;
       this.hover();
     });
-    // A click (or a tap, where there is no hover) on the Moon shows its card too.
+    // A click (or a tap, where there is no hover) on the Moon or the Sun shows its card too.
     container.addEventListener("click", (event) => this.point(event));
   }
 
@@ -119,13 +132,17 @@ export class Sky {
   }
 
   probe(): SkyProbe {
-    const moon = this.moonSeen;
+    const moon = this.moonSeen, sun = this.sunSeen;
     const under = pointUnder(this.moon, this.sidereal);
+    const underSun = pointUnder(this.sun, this.sidereal);
     return {
       drawn: this.shown, stars: this.stars, disc: this.disc, ms: this.ms, testClock: this.clock !== null,
       sidereal: this.sidereal,
       moon: moon && this.shown
         ? { x: moon.x, y: moon.y, r: moon.r, clear: moon.clear, lat: under.lat, lon: under.lon, km: this.moon.km }
+        : null,
+      sun: sun && this.shown
+        ? { x: sun.x, y: sun.y, r: sun.r, clear: sun.clear, lat: underSun.lat, lon: underSun.lon, km: this.sun.km }
         : null,
       draws: this.draws,
     };
@@ -139,8 +156,7 @@ export class Sky {
     this.turn++;
     this.sidereal = gmst(this.ms);
     this.moon = moonAt(this.ms);
-    const sun = subsolar(this.ms);
-    this.sun = { ra: sun.lon + this.sidereal, dec: sun.lat };
+    this.sun = sunAt(this.ms);
     if (this.field !== undefined && Math.abs(this.ms - this.fieldMs) > PRECESS_AGAIN_MS) {
       this.fieldMs = this.ms;
       this.field = starField(HYG_STARS, this.ms);
@@ -152,6 +168,7 @@ export class Sky {
     this.shown = false;
     this.drawnKey = "";
     this.moonSeen = null;
+    this.sunSeen = null;
     this.stars = 0;
     this.canvas.hidden = true;
     window.clearInterval(this.timer);
@@ -200,6 +217,9 @@ export class Sky {
     context.clearRect(0, 0, width, height);
     this.disc = view.disc;
     this.stars = this.drawStars(context, view, STAR_STRENGTH[look] ?? 1);
+    // The Sun after the stars and before the Moon, which may pass in front of it.
+    this.sunSeen = sunDrawn(view, this.sun);
+    if (this.sunSeen) this.drawSun(context, this.sunSeen, SUN_GLOW_STRENGTH[look] ?? SUN_GLOW_ALPHA, width, height);
     this.moonSeen = moonDrawn(view, this.moon, this.sun);
     if (this.moonSeen) this.drawMoon(context, this.moonSeen);
     this.draws++;
@@ -269,6 +289,41 @@ export class Sky {
     context.restore();
   }
 
+  /**
+   * The Sun: its soft glow, then its pale disc. Nothing of it is drawn on the
+   * ball's disc (the map's ball would hide it anyway): it is cut to the
+   * window outside that disc. The glow is one gradient made for a Sun of
+   * radius 1, scaled to the Sun's radius, so it is made again only when the
+   * look changes, not when the Sun's size does.
+   */
+  private drawSun(context: CanvasRenderingContext2D, sun: BodyDrawn, strength: number, width: number, height: number): void {
+    if (strength !== this.glowFor || !this.glow) {
+      this.glowFor = strength;
+      const glow = context.createRadialGradient(0, 0, 0, 0, 0, SUN_GLOW_RADII);
+      glow.addColorStop(0, `rgba(${SUN_GLOW_RGB}, ${strength.toFixed(3)})`);
+      glow.addColorStop(1 / SUN_GLOW_RADII, `rgba(${SUN_GLOW_RGB}, ${strength.toFixed(3)})`);
+      glow.addColorStop(1.6 / SUN_GLOW_RADII, `rgba(${SUN_GLOW_RGB}, ${(strength * 0.3).toFixed(3)})`);
+      glow.addColorStop(1, `rgba(${SUN_GLOW_RGB}, 0)`);
+      this.glow = glow;
+    }
+    context.save();
+    context.beginPath();
+    context.rect(0, 0, width, height);
+    context.arc(sun.ballX, sun.ballY, sun.disc, 0, 2 * Math.PI);
+    context.clip("evenodd");
+    context.translate(sun.x, sun.y);
+    context.scale(sun.r, sun.r);
+    context.fillStyle = this.glow;
+    context.beginPath();
+    context.arc(0, 0, SUN_GLOW_RADII, 0, 2 * Math.PI);
+    context.fill();
+    context.fillStyle = SUN_DISC;
+    context.beginPath();
+    context.arc(0, 0, 1, 0, 2 * Math.PI);
+    context.fill();
+    context.restore();
+  }
+
   /** The star groups' fill colours for a strength (worked out again only when the look changes it). */
   private fillsOf(strength: number): string[] {
     if (strength !== this.fillsFor) {
@@ -293,28 +348,29 @@ export class Sky {
   }
 
   /**
-   * The Moon's card: up while the pointer is on the Moon as drawn (and it is
-   * not behind the ball). Told again only when the pointer moved or the sky's
-   * time moved on, not on every frame while the Moon slides under a resting
-   * pointer (the card measures itself each time it is told).
+   * The Moon's or the Sun's card: up while the pointer is on it as drawn and
+   * off the ball (`pointedBody`: the Moon first, as it is drawn in front).
+   * Told again only when the pointer moved or the sky's time moved on, not on
+   * every frame while it slides under a resting pointer (the card measures
+   * itself each time it is told).
    */
   private hover(): void {
-    const on = this.shown && this.pointer !== null && onMoon(this.moonSeen, this.pointer.x, this.pointer.y);
-    if (!on) {
-      if (this.onMoonNow) {
-        this.onMoonNow = false;
+    const pointer = this.shown ? this.pointer : null;
+    const body = pointer === null ? null : pointedBody(this.moonSeen, this.sunSeen, pointer.x, pointer.y);
+    if (body === null || pointer === null) {
+      if (this.cardOf !== null) {
+        this.cardOf = null;
         this.cardKey = "";
-        bus.emit("moon:hover", null);
+        bus.emit("sky:hover", null);
       }
       return;
     }
-    const key = `${this.pointer!.pageX} ${this.pointer!.pageY} ${this.turn}`;
-    if (this.onMoonNow && key === this.cardKey) return;
-    this.onMoonNow = true;
+    const key = `${body} ${pointer.pageX} ${pointer.pageY} ${this.turn}`;
+    if (this.cardOf === body && key === this.cardKey) return;
+    this.cardOf = body;
     this.cardKey = key;
-    const under = pointUnder(this.moon, this.sidereal);
-    bus.emit("moon:hover", {
-      x: this.pointer!.pageX, y: this.pointer!.pageY, lat: under.lat, lon: under.lon, km: this.moon.km,
-    });
+    const place = body === "moon" ? this.moon : this.sun;
+    const under = pointUnder(place, this.sidereal);
+    bus.emit("sky:hover", { body, x: pointer.pageX, y: pointer.pageY, lat: under.lat, lon: under.lon, km: place.km });
   }
 }

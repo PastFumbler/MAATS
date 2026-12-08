@@ -1,5 +1,5 @@
 // The card that appears beside the pointer while it is over a ship, a plane, a camera, a news circle,
-// a race marker, a natural hazard's symbol, a port or an airport, or the Moon beside the globe.
+// a race marker, a natural hazard's symbol, a port or an airport, or the Moon or the Sun beside the globe.
 
 import { bus, type Events } from "../bus";
 import { KIND_WORDS, MODE_WORDS, playsLive, sourceOfCamera } from "../camlogic";
@@ -11,7 +11,7 @@ import { hoverShapeRow } from "../planeshapelogic";
 import { engineNow } from "../clock";
 import { I, KIND_PLANE, type HazardKind, type Item, type NewsSymbol, type Race } from "../protocol";
 import { tagOf, whenWords, whereWords } from "../raceslogic";
-import { MOON_FOOT, moonWords } from "../skylogic";
+import { MOON_FOOT, moonWords, SUN_FOOT, sunDistanceWords, sunWords } from "../skylogic";
 import { ago, className, count, course, kindIcon, kindName, NO_VALUE, secondsSince, speed } from "./format";
 import { byId, el, fillPairs, icon } from "./kit";
 import { clearOfPlayer } from "./playerguard";
@@ -76,7 +76,7 @@ export function initHoverCard(): void {
   function hideUnlessHeld(): void {
     if (!bus.latest("fleet:hover") && !bus.latest("camera:hover") && !bus.latest("news:hover")
       && !bus.latest("race:hover") && !bus.latest("hazard:hover") && !bus.latest("infra:hover")
-      && !bus.latest("moon:hover")) card.hidden = true;
+      && !bus.latest("sky:hover")) card.hidden = true;
   }
 
   function fill(item: Item): void {
@@ -224,17 +224,20 @@ export function initHoverCard(): void {
     card.hidden = false;
     place(hover.x, hover.y);
   });
-  // The Moon beside the globe (docs/ARCHITECTURE.md, "Sky and spin"): where it is overhead, worked out on this PC.
-  bus.on("moon:hover", (hover) => {
+  // The Moon or the Sun beside the globe (docs/ARCHITECTURE.md, "Sky and spin"): where it is overhead and how far
+  // it truly is, worked out on this PC.
+  bus.on("sky:hover", (hover) => {
     if (!hover) {
       hideUnlessHeld();
       return;
     }
-    setIcon("moon");
-    name.textContent = "The Moon";
-    kind.textContent = moonWords(hover.lat, hover.lon);
-    fillPairs(table, [["Distance", `${count(Math.round(hover.km / 100) * 100)} km`]], { plainText: true });
-    foot.textContent = MOON_FOOT;
+    const moon = hover.body === "moon";
+    setIcon(moon ? "moon" : "sun");
+    name.textContent = moon ? "The Moon" : "The Sun";
+    kind.textContent = moon ? moonWords(hover.lat, hover.lon) : sunWords(hover.lat, hover.lon);
+    const distance = moon ? `${count(Math.round(hover.km / 100) * 100)} km` : sunDistanceWords(hover.km);
+    fillPairs(table, [["Distance", distance]], { plainText: true });
+    foot.textContent = moon ? MOON_FOOT : SUN_FOOT;
     card.hidden = false;
     place(hover.x, hover.y);
   });

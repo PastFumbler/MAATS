@@ -1,13 +1,17 @@
 // The globe's sky (docs/ARCHITECTURE.md, "Sky and spin"): the turning of the
-// earth under the stars (sidereal time), where the Moon is, the point under
-// it, and where a star or the Moon lands in the window for the view the map
-// draws. Pure functions: tested without a browser in skylogic.test.ts.
+// earth under the stars (sidereal time), where the Moon and the Sun are, the
+// point under each, and where a star, the Moon or the Sun lands in the window
+// for the view the map draws. Pure functions: tested without a browser in
+// skylogic.test.ts.
 //
 // - Sidereal time is the IAU 1982 formula (Meeus, "Astronomical Algorithms",
 //   eq. 12.4), from the time in UTC.
 // - The Moon follows the Astronomical Almanac's low-precision formulas
 //   (section D): good to about 0.3 degree (checked against JPL Horizons),
 //   far finer than the Moon is drawn.
+// - The Sun is the point under it of Day and night (sunlogic.ts, NOAA's
+//   solar calculator) turned into the sky: 0.01 degree from Meeus's example
+//   25.a.
 // - The stars' places (J2000) are brought to the equinox of the date once
 //   (precession, Meeus eq. 21.2/21.4), so that they sit right against
 //   sidereal time (left as they are, they would be 0.36 degree out by 2026).
@@ -21,6 +25,7 @@
 
 import { GLOBE_FLAT_FROM_ZOOM, MAX_VALID_LATITUDE } from "./globelogic";
 import { positionWords } from "./searchlogic";
+import { subsolar } from "./sunlogic";
 
 const DEGREES = Math.PI / 180;
 const DAY_MS = 86_400_000;
@@ -78,6 +83,22 @@ export function moonAt(ms: number): MoonPlace {
 /** The point on the earth under a body (longitude east positive, -180 to 180; latitude its declination). */
 export function pointUnder(place: SkyPlace, siderealDegrees: number): { lon: number; lat: number } {
   return { lon: wrap180(place.ra - siderealDegrees), lat: place.dec };
+}
+
+/** The Sun at a moment: its place in the sky and its distance from the earth's centre (km). */
+export interface SunPlace extends SkyPlace { km: number; }
+
+/** One astronomical unit, km: the Sun's mean distance from the earth. */
+export const AU_KM = 149_597_871;
+
+/**
+ * The Sun at a moment (milliseconds since 1970, UTC): the point under it
+ * (sunlogic.ts) turned into the sky, right ascension = its longitude +
+ * sidereal time (apparent place, equinox of the date), and its distance.
+ */
+export function sunAt(ms: number): SunPlace {
+  const under = subsolar(ms);
+  return { ra: mod360(under.lon + gmst(ms)), dec: under.lat, km: under.au * AU_KM };
 }
 
 /** The point on the earth where the Moon stands straight overhead at a moment. */
@@ -233,7 +254,7 @@ export function projectStar(view: SkyView, x: number, y: number, z: number): { x
   };
 }
 
-// --------------------------------------------------------------- the Moon
+// ------------------------------------------------------- the Moon and the Sun
 
 /**
  * The Moon is drawn in its true direction from the earth's centre, but much
@@ -244,59 +265,133 @@ export function projectStar(view: SkyView, x: number, y: number, z: number): { x
 export const MOON_DISTANCE_RADII = 2.5;
 export const MOON_SIZE_RADII = 0.1;
 
-/** The Moon as drawn: its middle and radius in the window (CSS pixels), and how it is lit. */
-export interface MoonDrawn {
+/** The Moon's mean distance from the earth's centre and its true radius, km. */
+export const MOON_MEAN_KM = 384_400;
+export const MOON_RADIUS_KM = 1_737.4;
+/** The Sun's true radius, km. */
+export const SUN_RADIUS_KM = 696_000;
+
+/**
+ * The Sun is drawn at the Moon's scale: its mean distance (1 au) brought in
+ * by the same share as the Moon's (2.5 of its 60.27 earth radii: about 973
+ * earth radii), and its radius grown by the same share as the Moon's (0.1
+ * earth radius for its true 0.27: about 40 earth radii). So, seen from the
+ * earth's centre, the two look about the same size, as they truly do.
+ */
+export const SUN_DISTANCE_RADII = MOON_DISTANCE_RADII * (AU_KM / MOON_MEAN_KM);
+export const SUN_SIZE_RADII = MOON_SIZE_RADII * (SUN_RADIUS_KM / MOON_RADIUS_KM);
+/** The Sun's soft glow reaches this many of its radii from its middle. */
+export const SUN_GLOW_RADII = 3;
+
+/** The Moon or the Sun as drawn: its middle and radius in the window (CSS pixels), and whether it can be pointed at. */
+export interface BodyDrawn {
   x: number; y: number; r: number;
+  /**
+   * Whether its middle lies outside the ball's disc: only then can the Moon
+   * be pointed at (the Sun can wherever any of it shows, `pointedBody`).
+   */
+  clear: boolean;
+  /** The ball's disc in the window: its middle and radius (CSS pixels); the body is never pointed at inside it. */
+  ballX: number; ballY: number; disc: number;
+}
+
+/** The Moon as drawn, and how it is lit. */
+export interface MoonDrawn extends BodyDrawn {
   /**
    * The Sun's direction as seen on the screen from the Moon's middle (radians,
    * clockwise from the right, as the canvas turns), and the cosine of the
    * angle Sun - Moon - camera: 1 when the camera sees it full, -1 new.
    */
   sunAngle: number; lit: number;
-  /** Whether its middle lies outside the ball's disc (only then can it be seen and pointed at). */
-  clear: boolean;
-  /** The ball's disc in the window: its middle and radius (CSS pixels); the Moon is never pointed at inside it. */
-  ballX: number; ballY: number; disc: number;
+}
+
+/**
+ * A sphere `size` earth radii across in the direction of `place`, `distance`
+ * earth radii from the earth's centre, seen from the camera: where it lands
+ * in the window and how big, and the line from the camera to it (earth
+ * radii). Null when it is behind the camera, or when nothing of it (to
+ * `reach` of its radii from its middle) is in the window.
+ */
+function bodyAt(view: SkyView, place: SkyPlace, distance: number, size: number, reach: number):
+  { drawn: BodyDrawn; vx: number; vy: number; vz: number } | null {
+  const [px, py, pz] = unitOf(place.ra, place.dec);
+  // From the camera to the body, in earth radii.
+  const vx = distance * px - view.k * view.cx;
+  const vy = distance * py - view.k * view.cy;
+  const vz = distance * pz - view.k * view.cz;
+  const depth = -(vx * view.cx + vy * view.cy + vz * view.cz);
+  if (depth <= size) return null;
+  const scale = view.focal / depth;
+  const x = view.width / 2 + scale * (vx * view.rx + vy * view.ry + vz * view.rz);
+  const y = view.height / 2 - scale * (vx * view.ux + vy * view.uy + vz * view.uz);
+  const r = Math.max(3, scale * size);
+  const out = r * reach;
+  if (x < -out || y < -out || x > view.width + out || y > view.height + out) return null;
+  const ballX = view.width / 2, ballY = view.height / 2;
+  const clear = Math.hypot(x - ballX, y - ballY) > view.disc;
+  return { drawn: { x, y, r, clear, ballX, ballY, disc: view.disc }, vx, vy, vz };
 }
 
 /**
  * The Moon in the window for a view, or null when it is behind the camera
- * or outside the window. `moon` and `sun` are places in the sky (the Sun's
- * from the point under it: right ascension = its longitude + sidereal time).
+ * or outside the window. `moon` and `sun` are places in the sky (`sunAt`).
  */
 export function moonDrawn(view: SkyView, moon: SkyPlace, sun: SkyPlace): MoonDrawn | null {
-  const [mx, my, mz] = unitOf(moon.ra, moon.dec);
-  // From the camera to the Moon, in earth radii.
-  const vx = MOON_DISTANCE_RADII * mx - view.k * view.cx;
-  const vy = MOON_DISTANCE_RADII * my - view.k * view.cy;
-  const vz = MOON_DISTANCE_RADII * mz - view.k * view.cz;
-  const depth = -(vx * view.cx + vy * view.cy + vz * view.cz);
-  if (depth <= MOON_SIZE_RADII) return null;
-  const scale = view.focal / depth;
-  const x = view.width / 2 + scale * (vx * view.rx + vy * view.ry + vz * view.rz);
-  const y = view.height / 2 - scale * (vx * view.ux + vy * view.uy + vz * view.uz);
-  const r = Math.max(3, scale * MOON_SIZE_RADII);
-  if (x < -r || y < -r || x > view.width + r || y > view.height + r) return null;
+  const seen = bodyAt(view, moon, MOON_DISTANCE_RADII, MOON_SIZE_RADII, 1);
+  if (!seen) return null;
+  const { drawn, vx, vy, vz } = seen;
   const [sx, sy, sz] = unitOf(sun.ra, sun.dec);
   const length = Math.hypot(vx, vy, vz);
   const lit = -(sx * vx + sy * vy + sz * vz) / length;
   const right = sx * view.rx + sy * view.ry + sz * view.rz;
   const up = sx * view.ux + sy * view.uy + sz * view.uz;
-  const ballX = view.width / 2, ballY = view.height / 2;
-  const clear = Math.hypot(x - ballX, y - ballY) > view.disc;
-  return {
-    x, y, r, sunAngle: Math.atan2(-up, right), lit: Math.max(-1, Math.min(1, lit)), clear, ballX, ballY, disc: view.disc,
-  };
+  return { ...drawn, sunAngle: Math.atan2(-up, right), lit: Math.max(-1, Math.min(1, lit)) };
 }
 
 /**
- * Whether a point of the window (CSS pixels) is on the Moon as drawn and not
- * behind the ball: on the ball's disc the pointer is over the earth (and what
- * is tracked there), even where the Moon's disc reaches behind its edge.
+ * The Sun in the window for a view (at the Moon's scale), or null when it is
+ * behind the camera or neither it nor its glow is in the window. It is beside
+ * the ball only when the view looks at the night side near its middle: the
+ * Sun is then behind the earth, just off its edge.
  */
-export function onMoon(drawn: MoonDrawn | null, x: number, y: number, slack = 3): boolean {
-  return drawn !== null && drawn.clear && Math.hypot(x - drawn.x, y - drawn.y) <= drawn.r + slack
+export function sunDrawn(view: SkyView, sun: SkyPlace): BodyDrawn | null {
+  return bodyAt(view, sun, SUN_DISTANCE_RADII, SUN_SIZE_RADII, SUN_GLOW_RADII)?.drawn ?? null;
+}
+
+/**
+ * Whether a point of the window (CSS pixels) is on a body's disc as drawn
+ * (or within `slack` of it) and off the ball's disc: on the ball's disc the
+ * pointer is over the earth (and what is tracked there), even where the
+ * body's disc reaches behind its edge.
+ */
+function onShowingPart(drawn: BodyDrawn, x: number, y: number, slack: number): boolean {
+  return Math.hypot(x - drawn.x, y - drawn.y) <= drawn.r + slack
     && Math.hypot(x - drawn.ballX, y - drawn.ballY) > drawn.disc;
+}
+
+/**
+ * Whether a point of the window (CSS pixels) is on the Moon or the Sun as
+ * drawn, with the body's middle clear of the ball and the point off the
+ * ball's disc (see `onShowingPart`).
+ */
+export function onBody(drawn: BodyDrawn | null, x: number, y: number, slack = 3): boolean {
+  return drawn !== null && drawn.clear && onShowingPart(drawn, x, y, slack);
+}
+
+/**
+ * Which card a point of the window (CSS pixels) shows: the Moon's, the
+ * Sun's or none. The Moon first, as it is drawn in front of the Sun. The
+ * Moon is pointed at only when its middle is clear of the ball (`onBody`),
+ * but the part of it that shows beside the ball still hides the Sun: there
+ * no card is shown. The Sun is pointed at wherever any of it shows beside
+ * the ball, its middle clear or not (it is often half hidden at the ball's
+ * edge, a crescent up to about 50 pixels wide showing); never on its glow.
+ */
+export function pointedBody(moon: BodyDrawn | null, sun: BodyDrawn | null, x: number, y: number, slack = 3):
+  "moon" | "sun" | null {
+  if (onBody(moon, x, y, slack)) return "moon";
+  if (moon !== null && Math.hypot(x - moon.x, y - moon.y) <= moon.r) return null;
+  return sun !== null && onShowingPart(sun, x, y, slack) ? "sun" : null;
 }
 
 /** The Moon's card: where it is overhead, written as the search box writes a position ("45.80 N, 6.20 W"). */
@@ -306,3 +401,16 @@ export function moonWords(lat: number, lon: number): string {
 
 /** The card's last line. */
 export const MOON_FOOT = "Drawn much nearer than it is, so that it fits on the screen";
+
+/** The Sun's card: where it is overhead, as the Moon's. */
+export function sunWords(lat: number, lon: number): string {
+  return `The Sun is overhead at ${positionWords(lat, lon)}`;
+}
+
+/** The Sun's card's last line. */
+export const SUN_FOOT = "Drawn much nearer than it is, at the Moon's scale";
+
+/** The Sun's true distance in words, to 0.1 million km ("147.5 million km"). */
+export function sunDistanceWords(km: number): string {
+  return `${(km / 1e6).toFixed(1)} million km`;
+}

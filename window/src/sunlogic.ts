@@ -24,6 +24,8 @@ export interface Subsolar {
   lon: number; lat: number;
   /** The equation of time: true solar time minus mean solar time, in minutes. */
   equationOfTime: number;
+  /** How far the sun is from the earth's centre, in astronomical units (1 au = 149,597,871 km; Meeus eq. 25.5). */
+  au: number;
 }
 
 const mod360 = (value: number): number => ((value % 360) + 360) % 360;
@@ -55,7 +57,9 @@ export function subsolar(ms: number): Subsolar {
     - 1.25 * eccentricity * eccentricity * Math.sin(2 * m));
   // The sun is overhead where the true solar time is noon: 720 minutes = UTC minutes + equation of time + 4 x longitude.
   const minutes = (((ms % DAY_MS) + DAY_MS) % DAY_MS) / 60_000;
-  return { lon: wrap180((720 - minutes - equationOfTime) / 4), lat: declination, equationOfTime };
+  // Its distance from the true anomaly (the mean anomaly and the equation of the centre).
+  const au = 1.000001018 * (1 - eccentricity * eccentricity) / (1 + eccentricity * Math.cos(m + centre * DEGREES));
+  return { lon: wrap180((720 - minutes - equationOfTime) / 4), lat: declination, equationOfTime, au };
 }
 
 /** The sun's sine and cosine of its declination, kept for working out many points with one sun. */

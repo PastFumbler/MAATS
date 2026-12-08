@@ -1374,7 +1374,7 @@ be now:
 | `daynight:set` | ui (mapbar, the key D) | `boolean`: Day and night on or off; daynight follows it, net saves the setting `daynight` (see "Day and night") |
 | `daynight:shown` | daynight | `{on, ms, follows: "now" \| "weather", lights: "on" \| "none" \| "loading" \| "failed"}`: what Day and night draws now; the switch's tooltip and the weather card's line follow it |
 | `spin:shown` | spin | `{state}`: what Spin does now, `"turning"` or why not (`"off"`, `"reduced-motion"`, `"slow"`, `"flat"`, `"hidden"`, `"following"`, `"resting"`); the Settings switch's line follows it (see "Sky and spin") |
-| `moon:hover` | sky | `{x, y, lat, lon, km} \| null`: the pointer on the Moon beside the globe (or a click on it), with the point on the earth under it and its true distance; the hover card shows it (see "Sky and spin") |
+| `sky:hover` | sky | `{body, x, y, lat, lon, km} \| null`: the pointer on the Moon or the Sun beside the globe (or a click on it; `body` is `"moon"` or `"sun"`), with the point on the earth under it and its true distance; the hover card shows it (see "Sky and spin") |
 | `projection:set` | ui (mapbar, the key G) | `"mercator" | "globe"`: the flat map or the ball; map applies it, net saves the setting `projection`, wxmaps switches to the globe's own weather tiles or back (see "Globe") |
 | `map:look` | map | `{ style, wanted, fellBack }`: the look the map draws now, each time it builds its style; `fellBack` when the chosen look's map is missing and Operations is drawn (see "Terrain"); the toolbar, Settings and the credits follow it |
 | `map:note` | map, contours | `{ words }`: a short line about the map for the toolbar's `#style-said`, said once by its sender: the terrain map looks damaged, or contour lines cannot be drawn (see "Terrain") |
@@ -11704,8 +11704,10 @@ only after a failure).
 Added 8 December 2026 (step 19G; the owner asked for "a Spin switch that
 turns the globe slowly", "a starry sky: real bright stars at their true
 places in the sky, turning with the Earth" and "the Moon as a plain grey
-sphere in the direction it really is right now, worked out on this PC"). On
-the ball only: the flat map is as before. `src/skylogic.ts` and
+sphere in the direction it really is right now, worked out on this PC"). The
+Sun was added the same day (the owner asked: "add a sun to the globe too.
+Use the current scale of the moon to place the sun"). On the ball only: the
+flat map is as before. `src/skylogic.ts` and
 `src/spinlogic.ts` hold everything that is worked out (tested without a
 browser), `src/sky.ts` draws the sky, `src/spin.ts` turns the globe, and
 `src/hygstars.ts` is the star list.
@@ -11773,28 +11775,84 @@ browser), `src/sky.ts` draws the sky, `src/spin.ts` turns the globe, and
   world zoom; its true size at that distance would be a dot). Seen from the
   camera at that place (`moonDrawn`: the camera is 5 to 6 earth radii out
   at world zoom, under 2.5 from about zoom 3.5, when a Moon behind the
-  camera is not drawn). It is lit from the Sun's side: the Sun's place is
-  the point under the sun (`subsolar`, "Day and night") turned into the
-  sky; the lit part is the half disc towards the Sun and the half ellipse
-  of the line between its day and night, as wide as the cosine of the angle
-  Sun - Moon - camera. Dark side `#34363b`, lit side `#b8b8b3`.
+  camera is not drawn). It is lit from the Sun's side (the Sun's place is
+  `sunAt`, see "The Sun" below); the lit part is the half disc towards the
+  Sun and the half ellipse of the line between its day and night, as wide
+  as the cosine of the angle Sun - Moon - camera. Dark side `#34363b`, lit
+  side `#b8b8b3`.
 - **Its card:** the pointer on the Moon (or a click or tap on it), where
   the Moon is not behind the ball and the pointer is not on the ball's disc
   (there it is over the earth and what is tracked on it, even where the
-  Moon's disc reaches behind the earth's edge; `onMoon`), shows the hover
+  Moon's disc reaches behind the earth's edge; `onBody`), shows the hover
   card: "The Moon", "The
   Moon is overhead at 25.85 S, 164.67 E" (the search box's way of writing
   a position, `positionWords`), its true distance ("Distance 402,500 km",
   to 100 km) and "Drawn much nearer than it is, so that it fits on the
   screen". No place name: the page has no place lookup of its own, and
-  the point is most often over the sea. Bus `moon:hover`, sent again only
-  when the pointer moves or the sky's time moves on, not on every frame
-  while the Moon slides under a resting pointer.
+  the point is most often over the sea. Bus `sky:hover` (`body` "moon"),
+  sent again only when the pointer moves or the sky's time moves on, not on
+  every frame while the Moon slides under a resting pointer.
 - **Pointer only:** the keyboard does not reach the Moon's card (the sky is
   a picture behind the map, `aria-hidden`, with no keyboard stop), and its
   place and distance are not said anywhere else. A known limit.
 - Where its direction faces the viewer it lies between the camera and the
   ball and is hidden by the ball (it is drawn under the map, as the stars).
+
+### The Sun
+
+- **Where:** `sunAt` is the point under the sun of Day and night
+  (`subsolar`, NOAA's solar calculator after Meeus) turned into the sky:
+  right ascension = its longitude + GMST, declination = its latitude (an
+  apparent place of the date). Checked against Meeus's example 25.a (1992
+  October 13.0 TD, right ascension 198.38083 and declination -7.78507
+  degrees): 0.008 degree out. Its distance is Meeus's eq. 25.5 from the same
+  mean anomaly and equation of the centre (`subsolar`'s `au`; 1 au =
+  149,597,871 km, `AU_KM`).
+- **At the Moon's scale:** the Moon is drawn at 2.5 earth radii instead of
+  its mean 384,400 km (60.27 earth radii), and 0.1 earth radius across
+  instead of its true 1,737.4 km (0.2724). The Sun is brought in and grown by
+  the same shares (`skylogic.ts`):
+  `SUN_DISTANCE_RADII = MOON_DISTANCE_RADII x (AU_KM / MOON_MEAN_KM)`, about
+  973 earth radii, and
+  `SUN_SIZE_RADII = MOON_SIZE_RADII x (SUN_RADIUS_KM / MOON_RADIUS_KM)`
+  (696,000 km over 1,737.4), about 40 earth radii. Seen from the earth's
+  centre the two then look the same size within 3 %, as they truly do (0.27
+  and 0.26 degree of radius). From the camera, which is 5 to 6 earth radii
+  out at world zoom, the Moon at 2.5 is farther than from the earth's
+  centre and the Sun hardly so: on the screen the Sun is about 50 pixels of
+  radius at world zoom, the Moon about 20.
+- **Why it shows only near the night side:** the camera always looks at the
+  earth's centre from straight above the middle of the map, so the sky in
+  sight round the ball is the sky behind the earth. The Sun is in sight
+  beside the ball only when it is behind the earth and a little off its
+  edge: when the middle of the map is on the night side, some 150 to 170
+  degrees from the point under the sun (near local midnight at world zoom).
+  Then it is beside the ball, or half hidden at its edge. Looking at the day
+  side it is behind the camera (`sunDrawn` gives null, as for a depth under
+  its size); straight at the night side's middle it is hidden by the ball.
+- **How:** a pale yellow-white disc (`#fff4d6`) with a soft glow round it to
+  3 of its radii (`SUN_GLOW_RADII`; `rgb(255, 232, 176)`, 34 % at its edge
+  fading to nothing, weaker on the lighter spaces: Light 18 %, Neon and
+  Terrain 26 %). No rays, no lens flare. The glow is one radial gradient
+  made for a Sun of radius 1 and scaled to the Sun's, so it is made again
+  only when the look changes. Drawn after the stars and before the Moon
+  (which may pass in front of it), cut to the window outside the ball's disc
+  (nothing of it is drawn on the disc, where the map's ball would hide it
+  anyway). `sunDrawn` shares `moonDrawn`'s perspective (`bodyAt`) and is
+  null when it is behind the camera or when neither it nor its glow reaches
+  the window.
+- **Its card:** the pointer on any part of the Sun that shows beside the
+  ball (or a click or tap on it), never on the ball's disc nor on its glow.
+  Unlike the Moon, its middle need not be clear of the ball: it is often
+  half hidden at the ball's edge, a crescent up to about 50 pixels wide.
+  The Moon comes first where it is in front, and the part of a Moon that
+  shows at the ball's edge (its middle behind the ball, so it has no card
+  itself) still hides the Sun's card (`pointedBody`, tested in
+  `skylogic.test.ts`). The card: "The Sun", "The Sun is overhead at 22.69
+  S, 177.92 E", its true distance ("Distance 147.4 million km", to 0.1
+  million km) and "Drawn much nearer than it is, at the Moon's scale", with
+  a sun icon (`i-sun`). Bus `sky:hover` (`body` "sun"). Pointer only, as
+  the Moon's.
 
 ### Where the sky lies, and when it is drawn
 
@@ -11815,7 +11873,8 @@ browser), `src/sky.ts` draws the sky, `src/spin.ts` turns the globe, and
   size, pixel ratio, look) or the sky's time changed; the sky's time moves
   on every 20 seconds (0.08 degree: under half a pixel at world zoom) while
   it is drawn. A frame projects the 1,446 unit vectors with a few sums each,
-  six paths and six fills: nothing is made per star. The canvas is the
+  six paths and six fills: nothing is made per star. Then the Sun (a clip,
+  two fills) and the Moon, when they are in the window. The canvas is the
   map's size times the pixel ratio.
 
 ### Spin
@@ -11886,11 +11945,12 @@ browser), `src/sky.ts` draws the sky, `src/spin.ts` turns the globe, and
   `engine/config.py`: anything but true or false is refused with 400
   "globe_spin must be true or false", and a hand-edited value keeps the
   default). Only the page reads it.
-- Bus `spin:shown` (spin) and `moon:hover` (sky): see "The window's
+- Bus `spin:shown` (spin) and `sky:hover` (sky): see "The window's
   internal contract".
 - `window.__maats.sky`: `probe()` (drawn or not, the stars drawn, the
-  disc's radius, the time and sidereal time, the Moon as drawn with the
-  point under it) and `clock(ms | null)` (a test's clock).
+  disc's radius, the time and sidereal time, the Moon and the Sun as drawn,
+  each `{x, y, r, clear, lat, lon, km}` with the point under it, or null)
+  and `clock(ms | null)` (a test's clock).
 
 ### Tests
 
@@ -11904,9 +11964,19 @@ browser), `src/sky.ts` draws the sky, `src/spin.ts` turns the globe, and
   window at any bearing; the bearing's direction; the stars turning with
   the earth; the disc against the near-side rule; the Moon beside the ball,
   hidden behind it, its phase, pointing at it (not on the ball's disc where
-  it reaches behind the earth's edge), and behind the camera close in. `src/spinlogic.test.ts`: the speed at each zoom (never over 10 pixels
-  a second), eastward, across 180, the states in order, the frames watched,
-  the words. `src/creditlogic.test.ts`: the stars' credit on the ball only.
+  it reaches behind the earth's edge), and behind the camera close in; the
+  Sun against Meeus's example 25.a (within 0.05 degree) and its distance,
+  the point under it, the scale's constants equal to their formulas (about
+  973 and 40 earth radii) and the same size as the Moon from the earth's
+  centre (within 10 %), beside the ball, hidden by it, not drawn behind the
+  camera or off the window (but drawn for its glow alone just off the
+  edge), pointing at it (its crescent at the ball's edge too), bigger than
+  the Moon from the camera, its card's words; which card the pointer shows
+  (the Moon's in front of the Sun, none through the rim of a Moon at the
+  ball's edge). `src/spinlogic.test.ts`: the speed at each zoom (never over
+  10 pixels a second), eastward, across 180, the states in order, the
+  frames watched, the words. `src/creditlogic.test.ts`: the stars' credit
+  on the ball only.
 - Engine (`tests/engine/test_spin_settings.py`): the setting's default,
   saved and kept, refused, an old or hand-edited settings file.
   `tests/engine/test_adsbfi.py`: a spinning globe's views (one every 15
@@ -11930,7 +12000,13 @@ browser), `src/sky.ts` draws the sky, `src/spin.ts` turns the globe, and
   the ball's pixels put its edge, Sirius where a formula of the test's own
   puts it;
   gone when the ball fills the window; the Moon grey, beside the ball, its
-  card's words, gone off it, none behind the ball; the credit; no page
+  card's words, gone off it, none behind the ball; the Sun (the view's
+  middle on the night side, 20 degrees from straight opposite the Sun)
+  clear of the ball where the probe says, pale yellow-white with a glow
+  that ends by 3 radii, the earth's disc the same with and without it and
+  nothing of it on the sky's canvas there, its card's words (and none on its
+  glow or on the ball), weaker on Light, hidden behind the ball, none on the
+  day side or on the flat map; the credit; no page
   error, no policy violation, nothing leaving this PC. Screenshots to
   `tests/artifacts/sky/`.
 

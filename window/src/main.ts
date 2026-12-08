@@ -83,8 +83,8 @@ declare global {
       /** Whether a point is on the side of the ball facing the viewer (always, on the flat map). */
       nearSide: (lon: number, lat: number) => boolean;
       /**
-       * The globe's sky ("Sky and spin"): what is drawn (the stars in sight, the Moon and the point under it),
-       * and a clock for the tests (milliseconds since 1970, or null for the real one).
+       * The globe's sky ("Sky and spin"): what is drawn (the stars in sight, the Moon and the Sun, each with the point
+       * under it), and a clock for the tests (milliseconds since 1970, or null for the real one).
        */
       sky: { probe: () => SkyProbe; clock: (ms: number | null) => void };
       /** Spin ("Sky and spin"): whether the globe turns now and why not, and how many steps it has taken. */
@@ -100,7 +100,7 @@ const { map, ready, stateTried } = startMap();
 const wxmaps = new WxMapLayer(map);
 // Day and night: the night side and the city lights, layers of the map's style too, under the weather colours.
 const daynight = new DayNight(map);
-// The globe's sky: the stars and the Moon, on a canvas of its own under the map's. And Spin, which turns the globe.
+// The globe's sky: the stars, the Moon and the Sun, on a canvas of its own under the map's. And Spin, which turns the globe.
 const sky = new Sky(map);
 const spin = new Spin(map);
 const fleet = new Fleet(map);

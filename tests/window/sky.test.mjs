@@ -6,7 +6,7 @@
 //
 // The sky's time is the test's: window.__maats.sky.clock(ms) stands in for
 // the real clock (a made-up moment, 8 December 2026 at 00:00 UTC), so where
-// the stars and the Moon are is known. Staged inside the test, each marked
+// the stars, the Moon and the Sun are is known. Staged inside the test, each marked
 // where it is used: POST /api/open is answered (204) so that no browser tab
 // opens; the engine's "window minimised" is sent on the page's bus as net.ts
 // would; less motion is asked for with Playwright's emulateMedia; the page
@@ -31,7 +31,10 @@ import {
 
 const FOLDER = "sky";
 const VIEWPORT = { width: 1366, height: 768 };
-/** A made-up moment: 8 December 2026, 00:00 UTC. The Moon is then overhead near 25.9 S, 164.8 E (JPL Horizons). */
+/**
+ * A made-up moment: 8 December 2026, 00:00 UTC. The Moon is then overhead near 25.9 S, 164.8 E (JPL Horizons), the
+ * Sun near 22.69 S, 177.92 E (NOAA's solar calculator).
+ */
 const MOMENT = Date.parse("2026-12-08T00:00:00Z");
 /** Spin waits this long after the user leaves the map alone (spinlogic.ts REST_MS), and a little more. */
 const REST_MS = 5000;
@@ -546,11 +549,149 @@ test("h: the Moon: a grey sphere in its true direction; its card says where it i
   assert.ok(behind.moon === null || behind.moon.clear === false, JSON.stringify(behind.moon));
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await sleep(300);
-  assert.equal(await page.evaluate(() => window.__maats.bus.latest("moon:hover")), null);
+  assert.equal(await page.evaluate(() => window.__maats.bus.latest("sky:hover")), null);
   await pointerAway();
 });
 
-test("i: while it turns the engine hears of the view only now and then; News and Hazards keep choosing what shows", async () => {
+test("i: the Sun: a pale disc with a soft glow beside the ball when the view looks at the night side; its card", async () => {
+  // The Sun at the made-up moment: overhead near 22.69 S, 177.92 E. The view looks through the earth at a point of
+  // the sky 20 degrees west of the Sun (the middle of the map on the night side, near midnight): seen through the
+  // earth, east and west are turned round, so the Sun stands to the left of the ball, clear of it.
+  const sunLat = -22.69, sunLon = 177.92;
+  const view = { lon: ((sunLon + 180 - 20) % 360 + 540) % 360 - 180, lat: -sunLat };
+  await globe(true);
+  await goTo(page, view.lon, view.lat, 1.6);
+  await pointerAway();
+  await mapSettled(page);
+  const box = await page.locator("#map").boundingBox();
+  const seen = await sky();
+  assert.ok(seen.sun, "no Sun drawn");
+  const sun = seen.sun;
+  assert.equal(sun.clear, true);
+  assert.ok(sun.x > sun.r && sun.x < box.width / 2 - seen.disc - sun.r && sun.y > sun.r && sun.y < box.height - sun.r,
+    `the Sun is drawn at ${JSON.stringify(sun)}, the ball's disc ${seen.disc}`);
+  // At the Moon's scale it is about 40 earth radii across at 973: about 50 pixels of radius at world zoom.
+  assert.ok(sun.r > 35 && sun.r < 65, `its radius ${sun.r}`);
+  assert.ok(Math.abs(sun.lat - sunLat) < 0.1 && Math.abs(sun.lon - sunLon) < 0.1, JSON.stringify(sun));
+  assert.ok(sun.km > 147_000_000 && sun.km < 147_800_000, `its distance ${sun.km}`);
+  // The Moon is then near the Sun in the sky (a day before new moon), so behind the ball here.
+  assert.ok(seen.moon === null || seen.moon.clear === false, JSON.stringify(seen.moon));
+
+  // Pixels: bright pale yellow-white in the Sun; a soft glow round it; the ball's disc the same with and without it.
+  const withSky = await mapPixels();
+  await page.evaluate(() => { document.getElementById("sky").style.visibility = "hidden"; });
+  const without = await mapPixels();
+  await page.evaluate(() => { document.getElementById("sky").style.visibility = ""; });
+  const pixel = (picture, x, y) => {
+    const at = 4 * (Math.round(y) * picture.width + Math.round(x));
+    return picture.data.slice(at, at + 3);
+  };
+  for (const [dx, dy] of [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
+    const [r, g, b] = pixel(withSky, sun.x + dx * sun.r, sun.y + dy * sun.r);
+    assert.ok(Math.min(r, g, b) > 195 && r >= g && g >= b && r - b >= 12 && r - b <= 70,
+      `the Sun is not a pale yellow-white at ${dx}, ${dy} of its radius: ${r}, ${g}, ${b}`);
+  }
+  // Its glow, away from the ball: brighter than space without the sky, fainter than the Sun.
+  const glowAt = [sun.x - 1.3 * sun.r, sun.y];
+  const glow = brightness(pixel(withSky, ...glowAt), 0) - brightness(pixel(without, ...glowAt), 0);
+  assert.ok(glow > 8 && glow < 150, `the glow at 1.3 radii adds ${glow} of brightness`);
+  const beyond = [sun.x - (3 + 0.2) * sun.r, sun.y];
+  const past = brightness(pixel(withSky, ...beyond), 0) - brightness(pixel(without, ...beyond), 0);
+  assert.ok(past < 4, `the glow reaches past 3 radii (${past})`);
+  let inside = 0, insideChanged = 0;
+  for (let y = 0; y < withSky.height; y++) {
+    for (let x = 0; x < withSky.width; x++) {
+      if (Math.hypot(x + 0.5 - withSky.width / 2, y + 0.5 - withSky.height / 2) >= seen.disc - 2) continue;
+      inside++;
+      const at = 4 * (y * withSky.width + x);
+      if (Math.abs(withSky.data[at] - without.data[at]) + Math.abs(withSky.data[at + 1] - without.data[at + 1])
+        + Math.abs(withSky.data[at + 2] - without.data[at + 2]) > 6) insideChanged++;
+    }
+  }
+  assert.ok(inside > 100_000, `the disc has ${inside} pixels`);
+  assert.equal(insideChanged, 0, `${insideChanged} pixels of the earth's disc changed with the sky`);
+  // The sky's own canvas: nothing of the Sun on the ball's disc (only the Moon may be there, behind the earth).
+  const painted = await page.evaluate(({ disc, moon }) => {
+    const sky = document.getElementById("sky");
+    const ratio = sky.width / sky.clientWidth;
+    const { data } = sky.getContext("2d").getImageData(0, 0, sky.width, sky.height);
+    let painted = 0;
+    for (let y = 0; y < sky.height; y++) {
+      for (let x = 0; x < sky.width; x++) {
+        if (data[4 * (y * sky.width + x) + 3] === 0) continue;
+        const cssX = (x + 0.5) / ratio, cssY = (y + 0.5) / ratio;
+        if (moon && Math.hypot(cssX - moon.x, cssY - moon.y) <= moon.r + 2) continue;
+        if (Math.hypot(cssX - sky.clientWidth / 2, cssY - sky.clientHeight / 2) < disc - 2) painted++;
+      }
+    }
+    return painted;
+  }, { disc: seen.disc, moon: seen.moon });
+  assert.equal(painted, 0, `${painted} pixels of the sky drawn on the earth's disc`);
+  await shot(page, FOLDER, "i-sun-ops");
+
+  // The card: the pointer onto the Sun.
+  await page.mouse.move(box.x + sun.x, box.y + sun.y);
+  await until(() => page.isVisible("#hover-card"), "no card over the Sun", 3000);
+  assert.equal((await page.evaluate(() => window.__maats.bus.latest("sky:hover")))?.body, "sun");
+  assert.equal(await text("#hover-card .card-name"), "The Sun");
+  assert.equal(await text("#hover-card .card-kind"), "The Sun is overhead at 22.69 S, 177.92 E");
+  assert.match(await text("#hover-card .pairs"), /^Distance ?147\.\d million km$/);
+  assert.equal(await text("#hover-card .card-foot"), "Drawn much nearer than it is, at the Moon's scale");
+  assert.equal(await page.evaluate(() => document.querySelector("#hover-card .card-head use")?.getAttribute("href")), "#i-sun");
+  await shot(page, FOLDER, "i-sun-card");
+  // On its glow but off its disc: no card.
+  await page.mouse.move(box.x + sun.x - sun.r - 15, box.y + sun.y);
+  await until(async () => !(await page.isVisible("#hover-card")), "the card stayed off the Sun", 3000);
+  assert.equal(await page.evaluate(() => window.__maats.bus.latest("sky:hover")), null);
+  // A click shows it too (a tap has no hover).
+  await pointerAway();
+  await page.mouse.click(box.x + sun.x, box.y + sun.y);
+  await until(() => page.isVisible("#hover-card"), "a click on the Sun showed no card", 3000);
+  assert.equal(await text("#hover-card .card-name"), "The Sun");
+  await pointerAway();
+  await until(async () => !(await page.isVisible("#hover-card")), "the card stayed", 3000);
+  // On the ball's disc, on the Sun's side: the pointer is over the earth, never the Sun's.
+  await page.mouse.move(box.x + box.width / 2 - seen.disc + 10, box.y + box.height / 2);
+  await sleep(300);
+  assert.equal(await page.evaluate(() => window.__maats.bus.latest("sky:hover")), null);
+  await pointerAway();
+
+  // On the Light look: the same Sun, its glow weaker.
+  await page.click('#toolbar-right button[data-style="light"]');
+  await until(async () => (await page.evaluate(() => window.__maats.bus.latest("map:look")))?.style === "light", "Light was not drawn");
+  await pointerAway();
+  await mapSettled(page);
+  const light = await sky();
+  assert.ok(light.sun && Math.abs(light.sun.x - sun.x) < 1, JSON.stringify(light.sun));
+  const lightWith = await mapPixels();
+  await page.evaluate(() => { document.getElementById("sky").style.visibility = "hidden"; });
+  const lightWithout = await mapPixels();
+  await page.evaluate(() => { document.getElementById("sky").style.visibility = ""; });
+  const lightGlow = brightness(pixel(lightWith, ...glowAt), 0) - brightness(pixel(lightWithout, ...glowAt), 0);
+  console.log(`the glow at 1.3 radii adds ${glow} of brightness on Operations, ${lightGlow} on Light`);
+  assert.ok(lightGlow > 0 && lightGlow < glow, `the glow on Light adds ${lightGlow}, on Operations ${glow}`);
+  await shot(page, FOLDER, "i-sun-light");
+  await page.click('#toolbar-right button[data-style="ops"]');
+  await until(async () => (await page.evaluate(() => window.__maats.bus.latest("map:look")))?.style === "ops", "Operations was not drawn");
+
+  // Behind the ball: looking straight at the point opposite the Sun, it is in the middle, hidden, not to be pointed at.
+  await goTo(page, sunLon - 180, -sunLat, 1.6);
+  const behind = await sky();
+  assert.ok(behind.sun && behind.sun.clear === false, JSON.stringify(behind.sun));
+  // Looking at the day side: the Sun is behind the camera, not drawn.
+  await goTo(page, sunLon, sunLat, 1.6);
+  assert.equal((await sky()).sun, null);
+  // The flat map: no Sun.
+  await globe(false);
+  await goTo(page, view.lon, view.lat, 1.6);
+  const flat = await sky();
+  assert.equal(flat.drawn, false);
+  assert.equal(flat.sun, null);
+  await globe(true);
+  assert.deepEqual(errors, []);
+});
+
+test("j: while it turns the engine hears of the view only now and then; News and Hazards keep choosing what shows", async () => {
   await spinSwitch(true);
   await globe(true);
   // News and Hazards on (the made-up ones of --source fake): their pins and symbols are chosen for the view.
@@ -599,7 +740,7 @@ test("i: while it turns the engine hears of the view only now and then; News and
   await until(async () => (await engineState()).layers.hazards === false, "Hazards did not go off");
 });
 
-test("j: the flat map and back, the page hidden and shown again, and the pointer resting on the map", async () => {
+test("k: the flat map and back, the page hidden and shown again, and the pointer resting on the map", async () => {
   await goTo(page, 10, 25, 1.6);
   await pointerAway();
   await state("turning", "it was not turning");
@@ -638,7 +779,7 @@ test("j: the flat map and back, the page hidden and shown again, and the pointer
   assert.equal((await spin()).listening, false);
 });
 
-test("k: the credits name the stars while the globe is drawn; no page error, no policy violation, nothing leaves this PC", async () => {
+test("l: the credits name the stars while the globe is drawn; no page error, no policy violation, nothing leaves this PC", async () => {
   await page.click("#credits-button");
   await until(() => page.isVisible("#credits-panel"), "the credits did not open");
   const credits = await text("#credits-panel");

@@ -121,12 +121,14 @@ What works today:
   map's weather maps are unchanged.
 - **The sky round the globe:** behind the ball, the bright stars (about
   1,450, to magnitude 4.9) at their true places, turning with the earth,
-  and the Moon as a plain grey sphere in the direction it really is now,
-  lit from the Sun's side and drawn much nearer than it is so that it fits
-  on the screen; point at it for where it is overhead. All worked out on
-  this PC. **Spin** (Settings, Display, "Spin the globe slowly"; off until
-  you switch it on, then remembered) turns the globe slowly eastward, about
-  once in four minutes (see "Sky and spin").
+  the Moon as a plain grey sphere in the direction it really is now, lit
+  from the Sun's side and drawn much nearer than it is so that it fits on
+  the screen, and the Sun as a pale glowing disc drawn at the Moon's scale,
+  seen beside the ball when you look at the night side; point at either for
+  where it is overhead. All worked out on this PC. **Spin** (Settings,
+  Display, "Spin the globe slowly"; off until you switch it on, then
+  remembered) turns the globe slowly eastward, about once in four minutes
+  (see "Sky and spin").
 - **Day and night** (right toolbar, under Globe, or **D**) shades the side
   of the world where it is night now, like Google Earth: a deep blue-black
   night, a soft dusk along the line between day and night, and city
@@ -1040,6 +1042,15 @@ round the ball:
   earth). Point at it (or click it) for a small card: "The Moon is overhead
   at 25.85 S, 164.67 E" and its true distance. The card needs a pointer:
   the keyboard does not reach it.
+- **The Sun:** a pale yellow-white disc with a soft glow, in the direction
+  it really is now, brought in and enlarged by the same amounts as the
+  Moon, so the two look about the same size from the earth, as they really
+  do. It is behind the earth when you look at the night side, so that is
+  when it shows, just beside the ball (looking at the day side, it is
+  behind you). Point at it (or click it) for its card: where it is
+  overhead and its true distance. This works on any part of it you can see,
+  even when it is half hidden at the edge of the ball. The card needs a
+  pointer: the keyboard does not reach it.
 - **Spin:** Settings, Display, under "Globe": **Spin the globe slowly**
   (off until you switch it on, then remembered). The globe turns eastward
   as the earth does, about once in four minutes zoomed out, slower closer
@@ -1892,7 +1903,8 @@ you to agree once, before the first stream plays.
   only (`window/src/hygstars.ts`, which alone is under CC BY-SA 4.0; see
   `window/licences/hyg-database.txt`). HYG is built largely from ESA's
   Hipparcos catalogue. The Moon's place: the Astronomical Almanac's
-  low-precision formulas, worked out on this PC.
+  low-precision formulas; the Sun's: NOAA's solar calculator and Jean
+  Meeus's "Astronomical Algorithms"; worked out on this PC.
 - Drawn with [MapLibre GL JS](https://maplibre.org), [deck.gl](https://deck.gl)
   and [PMTiles](https://github.com/protomaps/PMTiles); shown in a window by
   [pywebview](https://pywebview.flowrl.com); served by

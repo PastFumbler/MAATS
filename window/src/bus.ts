@@ -47,10 +47,11 @@ export interface Events {
    */
   "spin:shown": { state: SpinState };
   /**
-   * Pointer over the Moon drawn beside the globe, or a click on it (x, y in page pixels; the point on the
-   * earth where it is overhead and its true distance), or null when it leaves (sky.ts; "Sky and spin").
+   * Pointer over the Moon or the Sun drawn beside the globe, or a click on it (which of the two; x, y in page
+   * pixels; the point on the earth where it is overhead and its true distance in km), or null when it leaves
+   * (sky.ts; "Sky and spin").
    */
-  "moon:hover": { x: number; y: number; lat: number; lon: number; km: number } | null;
+  "sky:hover": { body: "moon" | "sun"; x: number; y: number; lat: number; lon: number; km: number } | null;
   /**
    * The look the map draws now (map.ts), every time it builds its style: `wanted` is
    * the look chosen; `fellBack` is true when the chosen look needs a map that is not
