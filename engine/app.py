@@ -65,7 +65,7 @@ from .policy import WORKER_FILES, WORKER_POLICY, page_policy
 from .races import make_races
 from .races.base import ID_PATTERN as RACE_ID
 from .races.tracks import TRACK_WAIT_SECONDS, answer as track_answer
-from .protocol import (CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_ID, I_KIND, I_LAT, I_LON, I_NAME, I_PLANE_SHAPE, I_SPEED,
+from .protocol import (CAMERA_FIRST_ZOOM, CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_ID, I_KIND, I_LAT, I_LON, I_NAME, I_PLANE_SHAPE, I_SPEED,
                        I_TS, KIND_PLANE, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
                        NEWS_READ_MOST, PROTOCOL_VERSION, RACES_PUSH_SECONDS, HAZARDS_PUSH_SECONDS, plane_types,
                        STANDINGS_PUSH_SECONDS,
@@ -871,7 +871,9 @@ class Engine:
 
     async def _get_cameras(self, request: web.Request) -> web.Response:
         """The camera markers inside a box: nothing while the layer is off or
-        the map is zoomed out further than CAMERA_MIN_ZOOM."""
+        the map is zoomed out further than CAMERA_FIRST_ZOOM; between that and
+        CAMERA_MIN_ZOOM only the sources shown from further out (each
+        source's min_zoom: the hand-picked YouTube streams)."""
         try:
             bbox = [float(value) for value in request.query.get("bbox", "").split(",")]
             zoom = float(request.query.get("zoom", ""))
@@ -881,15 +883,16 @@ class Engine:
             return web.json_response(
                 {"error": "wanted: bbox=west,south,east,north and zoom, as numbers"}, status=400)
         found = []
-        if self.layers["cameras"] and zoom >= CAMERA_MIN_ZOOM:
+        if self.layers["cameras"] and zoom >= CAMERA_FIRST_ZOOM:
             # A source that is asked per view (Windy) fetches what it lacks
             # here first; a slow one is not waited for long.
             await self.cameras.look(bbox, zoom)
-            found = self.cameras.query(bbox, CAMERA_LIMIT + 1)
+            found = self.cameras.query(bbox, CAMERA_LIMIT + 1, zoom)
         # The name rides along as a sixth value, so that the window's hover
         # card needs no request of its own (for Windy it would cost one of theirs).
         return self._reply({"cameras": [[*camera.marker(), camera.name] for camera in found[:CAMERA_LIMIT]],
-                            "more": len(found) > CAMERA_LIMIT, "min_zoom": CAMERA_MIN_ZOOM})
+                            "more": len(found) > CAMERA_LIMIT, "min_zoom": CAMERA_MIN_ZOOM,
+                            "first_zoom": CAMERA_FIRST_ZOOM})
 
     async def _get_camera(self, request: web.Request) -> web.Response:
         """Everything the details panel shows of one camera."""
@@ -917,6 +920,10 @@ class Engine:
             "updated": record.get("updated"),            # when the picture was taken, where the source says
             "reask": record.get("reask", False),         # true: ask again for each new picture (addresses expire)
             "credit_also": record.get("credit_also"),    # a second credit link the terms ask for (Windy)
+            "live_link": record.get("live_link"),        # the owner's live stream, for the PC's browser only (Windy)
+            "runs_it": record.get("runs_it"),            # who runs the camera: owner, channel or unknown (YouTube)
+            "operator": record.get("operator"),          # its short name (YouTube)
+            "delay_min": record.get("delay_min"),        # minutes the stream is behind live (YouTube), or null
             "same_place": same if len(same) > 1 else [],  # [[id, name, mode, direction], ...]
         })
 

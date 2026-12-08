@@ -6,6 +6,7 @@ import type {
   ObjectDetail, Photo,
   RacesList, Settings, StandingsList, State, Weather,
 } from "./protocol";
+import { zoomDown } from "./camlogic";
 
 /** A refusal of the engine's: its status, and the plain sentence it gave (null when it gave none). */
 export class EngineSaid extends Error {
@@ -46,9 +47,12 @@ export const api = {
     }).catch(() => { /* the page is going: nothing to tell */ });
   },
   getObject: (id: string) => call<ObjectDetail>("GET", `/api/object/${encodeURIComponent(id)}`),
-  /** The cameras inside a box [west, south, east, north]. Empty below zoom 9. */
+  /**
+   * The cameras inside a box [west, south, east, north]. Empty below zoom 5; only the live streams below zoom 9.
+   * The zoom is cut down to one decimal, never rounded up: 8.96 must not reach the engine as 9.0.
+   */
   getCameras: (bbox: readonly number[], zoom: number) => call<CameraList>("GET",
-    `/api/cameras?bbox=${bbox.map((value) => value.toFixed(4)).join(",")}&zoom=${zoom.toFixed(1)}`),
+    `/api/cameras?bbox=${bbox.map((value) => value.toFixed(4)).join(",")}&zoom=${zoomDown(zoom).toFixed(1)}`),
   /** One camera's full record. Some addresses in it expire: ask again before each use. */
   getCamera: (id: string) => call<CameraDetail>("GET", `/api/camera/${encodeURIComponent(id)}`),
   /** Asks the engine to open a camera's own page in the PC's browser. Only the id is sent, never an address. */

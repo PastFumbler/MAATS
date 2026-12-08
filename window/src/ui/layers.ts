@@ -7,7 +7,7 @@ import { isFiltering, NO_HAZARD_FILTER, passingCount } from "../hazardfilterlogi
 import { switchWords as hazardSwitchWords } from "../hazardlogic";
 import { switchWords as infraSwitchWords } from "../infralogic";
 import { switchWords } from "../marketlogic";
-import { CAMERAS_FROM_ZOOM } from "../protocol";
+import { CAMERAS_FROM_ZOOM, LIVE_CAMERAS_FROM_ZOOM } from "../protocol";
 import type { Layers } from "../protocol";
 import { switchWords as raceSwitchWords } from "../raceslogic";
 import { wxAny } from "../wxlogic";
@@ -73,12 +73,15 @@ export function initLayers(): void {
         return infraSwitchWords(shown?.[name] ?? 0, shown?.lists ?? null, bus.latest("view")?.zoom ?? 0);
       }
       if (name !== "cameras") return count(counts?.[name] ?? 0);
-      // Cameras are only drawn close in; the number is of those in view.
-      if ((bus.latest("view")?.zoom ?? 0) < CAMERAS_FROM_ZOOM) return "zoom in";
+      // Cameras are only drawn close in (the live streams from zoom 5, the rest from 9); the number is of those in view.
+      const zoom = bus.latest("view")?.zoom ?? 0;
+      if (zoom < LIVE_CAMERAS_FROM_ZOOM) return "zoom in";
       const shown = bus.latest("cameras:shown");
       // No camera yet while lists are still on their way: that is not "none here".
       const sources = bus.latest("state")?.sources.filter((source) => source.kind === "cameras") ?? [];
       if (!shown?.count && summariseCameras(sources).loading) return "loading";
+      // Under 9 with no live stream in view: not "0", as if there were no cameras here at all.
+      if (zoom < CAMERAS_FROM_ZOOM && !shown?.count) return "zoom in";
       return `${count(shown?.count ?? 0)}${shown?.more ? "+" : ""}`;
     };
     for (const { name, button, value } of buttons) {

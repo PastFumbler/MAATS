@@ -505,8 +505,11 @@
       </div>
       <!-- Said to screen readers, and shown: "Playing" while a player plays, "Stopped" and why once it stops. -->
       <p id="camera-play-state" role="status" aria-live="polite"></p>
-      <!-- Beside YouTube's player (its rules): links to its Terms of Service and Google's Privacy Policy. -->
+      <!-- Beside YouTube's player (its rules): links to its Terms of Service and Google's Privacy Policy.
+           Beside an owner's player (Windy's): the owner's credit, as its terms ask. -->
       <p id="camera-terms" hidden></p>
+      <!-- Who runs the camera and how late its stream is, in plain words; a link to its live stream for the browser. -->
+      <div id="camera-about" hidden></div>
       <p id="camera-age" role="status" hidden></p>
       <div id="camera-actions"></div>
       <p id="camera-note" hidden></p>
@@ -1042,7 +1045,7 @@
     </div>
 
     <div id="settings-cameras" class="settings-section" role="tabpanel" aria-labelledby="settings-tab-cameras" tabindex="0" hidden>
-      <p class="settings-note">Cameras appear when you zoom in (zoom 9 or closer) while the Cameras layer is on.</p>
+      <p class="settings-note">Cameras appear when you zoom in (zoom 9 or closer) while the Cameras layer is on. The hand-picked live streams at ports and airports show from zoom 5.</p>
       <h3 class="settings-head">Camera sources</h3>
       <p id="settings-cameras-layer" class="settings-note is-lit" hidden>Cameras is off: no list is fetched until you switch
         it on.</p>

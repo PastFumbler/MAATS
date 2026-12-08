@@ -173,6 +173,10 @@ class CameraSource(ABC):
     list_max_age = 24 * 3600.0                # seconds a cached list is good for
     max_cameras = MAX_CAMERAS
     view_driven = False                       # True only for a ViewSource (below)
+    # The map shows this source's cameras from this zoom on (a ViewSource is
+    # also never asked while the map is zoomed out further). Only a short,
+    # hand-picked list may show from further out (the YouTube streams: 5).
+    min_zoom = 9
 
     @abstractmethod
     async def fetch(self, session: aiohttp.ClientSession) -> list[Camera]:
@@ -183,6 +187,10 @@ class CameraSource(ABC):
         escape) when the list cannot be had: the store keeps the old list and
         tries again later, waiting longer each time.
         """
+
+    def more_about(self, camera: Camera) -> dict:
+        """Extra keys for this camera's detail record (none by default)."""
+        return {}
 
     def page_hosts(self) -> tuple[str, ...]:
         """The hosts the window may load this source's pictures or video from."""
@@ -250,7 +258,6 @@ class ViewSource(CameraSource):
     """
 
     view_driven = True
-    min_zoom = 9             # never asked while the map is zoomed out further
     error = ""
     detail = ""
     answered: float | None = None
@@ -272,7 +279,3 @@ class ViewSource(CameraSource):
     async def fresh(self, session: aiohttp.ClientSession, camera: Camera) -> Camera:
         """The same camera with addresses that work now. Never raises."""
         return camera
-
-    def more_about(self, camera: Camera) -> dict:
-        """Extra keys for this camera's detail record."""
-        return {}

@@ -1,9 +1,24 @@
 """YouTube live streams at ports, canals, straits and airports: a hand-picked list.
 
 No open, official list of port or airport cameras exists anywhere, so this
-one is made by hand: 30 long-running live streams (19 ports, canals and
+one is made by hand: 33 long-running live streams (22 ports, canals and
 straits, 9 airports, 2 city views), kept in youtube_streams.json beside this
-file. Every stream was checked live on 1 December 2026; the file says how.
+file. The 30 first streams were checked live on 1 December 2026. The three
+added on 8 December 2026 were checked only through their owners' own web
+pages and oEmbed; whether they are live is checked by hand before release.
+The file says how.
+
+The list is short, so its markers show from zoom 5 (`min_zoom`), where every
+other camera source waits for zoom 9.
+
+Who runs each camera is said with it, in plain words, because a channel's
+name can sound official when it is not: `runs_it` is "owner" (the port,
+airport or city itself, on its own channel), "channel" (a webcam channel or
+broadcaster running its own camera there, not by the port) or "unknown";
+`operator` is the short name to show. A missing or unknown value is shown as
+"unknown", never guessed. `delay_min` is set where the owner says the video
+runs late on purpose (Dublin Port: about 10 minutes behind the ships'
+live positions).
 
 Nothing is downloaded: the list ships with MAATS. A stream is only ever
 played in YouTube's own player, inside a frame, when the user clicks its
@@ -36,13 +51,16 @@ import re
 from pathlib import Path
 
 from ..base import CameraSource, SourceError
-from ..model import make_camera
+from ..model import make_camera, text
 
 LIST_FILE = Path(__file__).resolve().parent / "youtube_streams.json"
 MAX_FILE_BYTES = 1024 * 1024
 _OUR_ID = re.compile(r"[a-z0-9-]{1,48}")
 _VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 _CHANNEL_ID = re.compile(r"UC[A-Za-z0-9_-]{22}")
+RUNS_IT = ("owner", "channel", "unknown")
+MAX_OPERATOR = 80          # characters
+MAX_DELAY_MIN = 120        # a longer delay is not a live view any more
 
 
 class YouTubeStreams(CameraSource):
@@ -59,10 +77,25 @@ class YouTubeStreams(CameraSource):
     page_policy = {"frame": ["https://www.youtube-nocookie.com", "https://www.youtube.com"]}
     list_max_age = 3600.0                # reading a shipped file costs nothing
     max_cameras = 200
+    min_zoom = 5                         # a short list: shown from further out than the rest
 
     def __init__(self, path: Path = LIST_FILE):
         self.path = Path(path)
         self.report: dict = {}
+        # Camera id -> who runs it and how late it is (more_about); filled by read().
+        self._about: dict[str, dict] = {}
+
+    def more_about(self, camera) -> dict:
+        """Who runs the camera, and how many minutes the stream is behind live.
+        The cameras may come from the store's saved copy of the list before
+        this source has read its file: then the file is read here (it ships
+        with MAATS and is small)."""
+        if not self._about:
+            try:
+                self.read(self._read_file())
+            except (OSError, SourceError):
+                pass
+        return dict(self._about.get(camera.id) or about(None))
 
     async def fetch(self, session):
         try:
@@ -86,15 +119,18 @@ class YouTubeStreams(CameraSource):
             raise SourceError("the list of YouTube streams holds no streams")
         dropped: dict[str, int] = {}
         cameras = []
+        abouts: dict[str, dict] = {}
         for stream in streams:
             camera, why = self._camera(stream)
             if camera is None:
                 dropped[why] = dropped.get(why, 0) + 1
             else:
                 cameras.append(camera)
+                abouts.setdefault(camera.id, about(stream))
         kept = self.accept(cameras)
         if len(kept) < len(cameras):
             dropped["same id twice"] = len(cameras) - len(kept)
+        self._about = {camera.id: abouts[camera.id] for camera in kept}
         self.report = {"records": len(streams), "cameras": len(kept), "dropped": dropped}
         return kept
 
@@ -124,6 +160,27 @@ class YouTubeStreams(CameraSource):
             extra=f"YouTube channel: {owner.strip()}",
             page=f"https://www.youtube.com/watch?v={video}")
         return camera, "no position, or an unknown kind"
+
+
+def about(stream) -> dict:
+    """Who runs a stream's camera, and its delay, as the window is given them.
+
+    runs_it: "owner", "channel" or "unknown". Anything else, or "owner" or
+    "channel" without an operator to name, is "unknown": the window then
+    says that nobody knows who runs it. operator: one tidy line, or None.
+    delay_min: whole minutes from 1 to 120, else None (a true or false, a
+    fraction or text are dropped the way a bad made_for_kids is).
+    """
+    stream = stream if isinstance(stream, dict) else {}
+    runs_it = stream.get("runs_it")
+    operator = stream.get("operator")
+    operator = text(operator, MAX_OPERATOR) if isinstance(operator, str) else None
+    if runs_it not in RUNS_IT or (runs_it != "unknown" and operator is None):
+        runs_it = "unknown"
+    delay = stream.get("delay_min")
+    if isinstance(delay, bool) or not isinstance(delay, int) or not 1 <= delay <= MAX_DELAY_MIN:
+        delay = None
+    return {"runs_it": runs_it, "operator": operator, "delay_min": delay}
 
 
 SOURCES = [YouTubeStreams()]

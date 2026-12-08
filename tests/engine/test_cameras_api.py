@@ -23,6 +23,7 @@ from engine.cameras.fake import FakeCameras
 from engine.cameras.model import make_camera
 from engine.cameras.sources import windy
 from engine.cameras.sources.windy import WindyWebcams
+from engine.cameras.sources.youtube_streams import YouTubeStreams
 from engine.keys import Keys
 from engine.policy import ORDER, OWN, page_policy
 from engine.sources.fake import PORTS
@@ -62,7 +63,7 @@ def client_for(aiohttp_client):
 
 async def test_nothing_about_cameras_before_the_layer_is_on(start, home):
     client = await start(source="fake")
-    assert await markers(client) == {"cameras": [], "more": False, "min_zoom": 9}
+    assert await markers(client) == {"cameras": [], "more": False, "min_zoom": 9, "first_zoom": 5}
     assert (await client.get("/api/camera/c:fake-cameras:00-0")).status == 404
     assert (await client.post("/api/open", json={"camera": "c:fake-cameras:00-3"})).status == 404
     assert not (home / "cameras").exists()                  # not even the saved lists are read or written
@@ -72,10 +73,11 @@ async def test_nothing_about_cameras_before_the_layer_is_on(start, home):
 async def test_markers_come_from_zoom_9_only(start):
     client = await start(source="fake")
     await cameras_on(client)
+    # The made-up source keeps the zoom every source has (only the hand-picked YouTube list shows from 5).
     for zoom in (0, 5, 8.99):
-        assert await markers(client, zoom=zoom) == {"cameras": [], "more": False, "min_zoom": 9}
+        assert await markers(client, zoom=zoom) == {"cameras": [], "more": False, "min_zoom": 9, "first_zoom": 5}
     answer = await markers(client, zoom=9)
-    assert answer["more"] is False and answer["min_zoom"] == 9
+    assert answer["more"] is False and answer["min_zoom"] == 9 and answer["first_zoom"] == 5
     assert len(answer["cameras"]) == 8                      # the eight round the first port
     for marker in answer["cameras"]:
         camera_id, lat, lon, mode, kind, name = marker
@@ -87,6 +89,86 @@ async def test_markers_come_from_zoom_9_only(start):
     assert {marker[3] for marker in answer["cameras"]} == {"image", "hls", "youtube", "link"}
     # A box with no camera in it.
     assert (await markers(client, bbox="-150,-60,-149,-59"))["cameras"] == []
+
+
+LISTED_STREAMS = {"streams": [
+    {"id": "round-port", "name": "Round port live", "place": "made up", "lat": PORT_LAT, "lon": PORT_LON + 0.05,
+     "kind": "port", "channel": "Made-up Port TV", "channel_id": "UC" + "a" * 22, "runs_it": "owner",
+     "operator": "the Made-up Port", "video_id": "abcdefghijk", "embed": "video", "delay_min": 10,
+     "made_for_kids": None},
+    {"id": "round-port-2", "name": "Round port from a hotel", "place": "made up", "lat": PORT_LAT + 0.05,
+     "lon": PORT_LON, "kind": "port", "channel": "Hotel Cams", "channel_id": "UC" + "b" * 22,
+     "runs_it": "rebroadcast", "operator": "Hotel Cams", "video_id": "ABCDEFGHIJK", "embed": "video",
+     "delay_min": "10", "made_for_kids": False},
+    {"id": "far-away", "name": "Far away live", "place": "made up", "lat": -40.0, "lon": 170.0,
+     "kind": "airport", "channel": "Far TV", "channel_id": "UC" + "c" * 22, "runs_it": "channel",
+     "operator": "Far TV", "video_id": "abcdefghijX", "embed": "video", "made_for_kids": None},
+]}
+
+
+@pytest.fixture
+async def with_streams(client_for, home, dist, tmp_path):
+    """The made-up cameras, and a made-up list of hand-picked YouTube streams beside them."""
+    listing = tmp_path / "streams.json"
+    listing.write_text(json.dumps(LISTED_STREAMS), encoding="utf-8")
+    engine = Engine(token=TOKEN, source="none", dist=dist)
+    engine.camera_sources = [FakeCameras(), YouTubeStreams(listing)]
+    engine.cameras = CameraStore(home / "cameras", engine.camera_sources)
+    engine.cameras.on_change = engine._status_changed
+    client = await client_for(engine)
+    await cameras_on(client)
+    return client
+
+
+async def test_the_hand_picked_streams_show_from_zoom_5_and_the_rest_from_9(with_streams):
+    client = with_streams
+    for zoom in (0, 4.99):
+        assert (await markers(client, zoom=zoom))["cameras"] == []
+    for zoom in (5, 7, 8.99):
+        answer = await markers(client, zoom=zoom)
+        assert sorted(marker[0] for marker in answer["cameras"]) == ["c:youtube:round-port", "c:youtube:round-port-2"]
+        assert answer["min_zoom"] == 9 and answer["first_zoom"] == 5 and answer["more"] is False
+    # Across the 180 degree line, and round the whole world, the far one is found as well.
+    assert [marker[0] for marker in (await markers(client, bbox="160,-50,-170,-30", zoom=5))["cameras"]] ==         ["c:youtube:far-away"]
+    assert len((await markers(client, bbox="-200,-89,200,89", zoom=5))["cameras"]) == 3
+    # From zoom 9 every source: the eight made-up cameras round the port, and the two streams.
+    answer = await markers(client, zoom=9)
+    assert len(answer["cameras"]) == 10
+    assert sum(1 for marker in answer["cameras"] if marker[0].startswith("c:youtube:")) == 2
+
+
+async def test_a_stream_says_who_runs_it_and_how_late_it_is(with_streams):
+    client = with_streams
+    owned = await (await client.get("/api/camera/c:youtube:round-port")).json()
+    assert (owned["runs_it"], owned["operator"], owned["delay_min"]) == ("owner", "the Made-up Port", 10)
+    assert owned["credit"].startswith("YouTube channel: Made-up Port TV")
+    # Not one of the three words, and a delay given as text: both dropped, never guessed.
+    odd = await (await client.get("/api/camera/c:youtube:round-port-2")).json()
+    assert (odd["runs_it"], odd["operator"], odd["delay_min"]) == ("unknown", "Hotel Cams", None)
+    far = await (await client.get("/api/camera/c:youtube:far-away")).json()
+    assert (far["runs_it"], far["operator"], far["delay_min"]) == ("channel", "Far TV", None)
+    # Other sources say nothing of the kind.
+    other = await (await client.get("/api/camera/c:fake-cameras:00-0")).json()
+    assert (other["runs_it"], other["operator"], other["delay_min"], other["live_link"]) == (None, None, None, None)
+
+
+async def test_from_zoom_5_to_9_only_the_streams_and_nothing_with_them_switched_off(with_streams, monkeypatch):
+    client = with_streams
+    # Over the limit from 5 to 9 as well: cut down to it, and "more" says so.
+    monkeypatch.setattr(app_module, "CAMERA_LIMIT", 2)
+    answer = await markers(client, bbox="-200,-89,200,89", zoom=6)
+    assert len(answer["cameras"]) == 2 and answer["more"] is True
+    assert all(marker[0].startswith("c:youtube:") for marker in answer["cameras"])
+    assert await markers(client, bbox="-200,-89,200,89", zoom=6) == answer   # the same two every time
+    monkeypatch.setattr(app_module, "CAMERA_LIMIT", 500)
+    # The YouTube list switched off: nothing at all from 5 to 9 (no other source shows there), all else from 9.
+    await client.put("/api/settings", json={"cameras_off": ["youtube"]})
+    for zoom in (5, 7, 8.99):
+        assert await markers(client, zoom=zoom) == {"cameras": [], "more": False, "min_zoom": 9, "first_zoom": 5}
+    answer = await markers(client, zoom=9)
+    assert len(answer["cameras"]) == 8 and not any(marker[0].startswith("c:youtube:") for marker in answer["cameras"])
+    await client.put("/api/settings", json={"cameras_off": []})
+    assert len((await markers(client, zoom=6))["cameras"]) == 2
 
 
 async def test_more_says_when_there_are_too_many(start, monkeypatch):
@@ -558,7 +640,8 @@ async def test_windy_cameras_through_the_engine(with_windy, monkeypatch):
     assert first["url"].startswith("https://imgproxy.windy.com/_/preview/plain/current/7/")
     assert set(first) >= CAMERA_KEYS
     assert first["source"] == "Windy Webcams" and first["credit"] == "Webcams provided by Windy.com"
-    assert first["credit_link"] == "https://www.windy.com/"
+    assert first["credit_link"] == "https://www.windy.com/webcams"
+    assert first["live_link"] is None
     assert first["credit_also"] == {"text": "add a webcam", "link": "https://www.windy.com/webcams/add"}
     assert first["page"] == "https://windy.com/webcams/7" and first["reask"] is True
     assert first["player"] == "https://webcams.windy.com/webcams/public/embed/player/7/day"

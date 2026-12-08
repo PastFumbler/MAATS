@@ -164,7 +164,14 @@ SOURCES = [Somewhere()]
   `engine/cameras/data/` and use `"files": ["name.json"]` instead of `"urls"`.
   Nothing is contacted. (The one shipped list today, the hand-made YouTube
   list, has its own small reader and sits beside it:
-  `sources/youtube_streams.json`. It must go into any packaged build.)
+  `sources/youtube_streams.json`. It must go into any packaged build. Each
+  of its 33 streams also says who runs the camera, `runs_it` and
+  `operator`, and Dublin Port's say how many minutes they run late,
+  `delay_min`; the file's `fields` explains each. A stream that only
+  re-broadcasts somebody else's camera does not belong in it.)
+- **Zoom.** A source's cameras show from zoom 9 (`min_zoom` in `base.py`).
+  Only a short hand-picked list may show from further out: the YouTube list
+  has `min_zoom = 5` (33 markers world-wide).
 
 ## The four modes
 
@@ -204,8 +211,10 @@ store = CameraStore(data_home() / "cameras", all_sources(),
                     switched_on=[...], switched_off=[...])   # from settings
 await store.start()                    # layer on; returns at once
 store.query((west, south, east, north), limit=500)   # [Camera]; west > east crosses the 180 line
+store.query(bbox, limit=500, zoom=6)   # only the sources shown at that zoom (each source's min_zoom)
 store.near(lat, lon, km=5, limit=20)   # [(Camera, km)] nearest first
-store.get(id)  /  store.describe(id)   # Camera / dict with credit, licence, source label
+store.get(id)  /  store.describe(id)   # Camera / dict with credit, licence, source label,
+                                       # and whatever the source's more_about(camera) adds
 store.status()                         # one dict per source: state off|connecting|live|stale|error
 store.page_policy()                    # for the page's Content-Security-Policy (img, media, connect, frame)
 store.hidden_doubles()                 # link-only cameras left out because an in-app camera stands there

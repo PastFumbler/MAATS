@@ -1,6 +1,7 @@
 // Cameras on the map: asks the engine for the cameras of the area in view
-// once the view rests (from zoom 9, while the layer is on), and draws them as
-// small glyphs under the ships and planes. A camera stands still: clicking
+// once the view rests (from zoom 9, while the layer is on; the few dozen
+// hand-picked live streams at ports and airports already from zoom 5), and
+// draws them as small glyphs under the ships and planes. A camera stands still: clicking
 // one shows it in the details panel, and the map does not follow it.
 //
 // Cameras that stand on one spot (several views from one mast) share one
@@ -26,13 +27,15 @@ import { api } from "./api";
 import { bus } from "./bus";
 import { badgeText, GROUP_PIXELS, groupSpots, groupsKey } from "./camgrouplogic";
 import type { CameraGroup, CameraGroupView } from "./camgrouplogic";
-import { boxInside, cameraColour, growBox, inBox, LIVE_RIM, MODE_RANK, playsLive, sourceOfCamera, spotsOf } from "./camlogic";
+import {
+  boxInside, cameraColour, growBox, inBox, LIVE_RIM, markerShows, MODE_RANK, playsLive, sourceOfCamera, spotsOf,
+} from "./camlogic";
 import type { Box, Spot } from "./camlogic";
 import type { Underlay } from "./fleet";
 import { viewBox } from "./map";
 import { RIM_COLOUR } from "./palette";
 import type { Ink } from "./palette";
-import { CAMERAS_FROM_ZOOM } from "./protocol";
+import { CAMERAS_FROM_ZOOM, LIVE_CAMERAS_FROM_ZOOM } from "./protocol";
 import type { CameraMarker, CameraMode } from "./protocol";
 import { mapScale } from "./scale";
 import { ringLayer } from "./selection";
@@ -218,6 +221,9 @@ export class Cameras implements Underlay {
       if (!on) this.switchOff();
       else if (changed) this.consider();
     });
+    // Zoomed out past 9: the cameras that show from 9 go at once, while the
+    // map still moves, not only once it rests (the "view" news comes then).
+    map.on("zoom", () => { if (this.on) this.dropHidden(); });
     bus.on("view", () => {
       this.consider();
       // At rest: the groups of another zoom, and where they are now for the keyboard.
@@ -240,7 +246,7 @@ export class Cameras implements Underlay {
   // What fleet.ts asks for (see Underlay).
 
   layers(zoom: number, scale: number, ink: Ink, frame: number): Layer[] {
-    if (!this.on || zoom < CAMERAS_FROM_ZOOM || this.markers.length === 0) return [];
+    if (!this.on || zoom < LIVE_CAMERAS_FROM_ZOOM || this.markers.length === 0) return [];
     const size = this.glyphSize(zoom, scale);
     const shared = {
       data: this.heads,
@@ -288,7 +294,7 @@ export class Cameras implements Underlay {
    * with its badge is drawn there instead, with the ring: the group is marked.
    */
   above(zoom: number, scale: number, ink: Ink, frame: number): Layer[] {
-    const own = this.on && zoom >= CAMERAS_FROM_ZOOM ? this.selectedMarker() : undefined;
+    const own = this.on && zoom >= LIVE_CAMERAS_FROM_ZOOM ? this.selectedMarker() : undefined;
     if (!own) return [];
     const group = this.groupOfCamera.get(own[0]);
     const grouped = (group?.spots.length ?? 1) > 1;
@@ -424,7 +430,8 @@ export class Cameras implements Underlay {
   // Inside.
 
   private glyphSize(zoom: number, scale: number): number {
-    const grown = Math.min(1, (zoom - CAMERAS_FROM_ZOOM) / 3);
+    // The live streams shown from zoom 5 keep the smallest size until zoom 9.
+    const grown = Math.min(1, Math.max(0, (zoom - CAMERAS_FROM_ZOOM) / 3));
     return (SIZE_FIRST + (SIZE_FULL - SIZE_FIRST) * grown) * scale;
   }
 
@@ -507,7 +514,7 @@ export class Cameras implements Underlay {
    * (an empty list the moment it moves), and only when there is something new to say.
    */
   private announceGroups(): void {
-    const resting = this.on && !this.map.isMoving() && this.map.getZoom() >= CAMERAS_FROM_ZOOM;
+    const resting = this.on && !this.map.isMoving() && this.map.getZoom() >= LIVE_CAMERAS_FROM_ZOOM;
     const groups: CameraGroupView[] = [];
     if (resting) {
       const box = viewBox(this.map);
@@ -602,8 +609,8 @@ export class Cameras implements Underlay {
   /** Tells the interface how many cameras are in view and whose they are. */
   private announce(more: boolean): void {
     const box = viewBox(this.map);
-    const inView = this.map.getZoom() < CAMERAS_FROM_ZOOM ? []
-      : this.markers.filter((marker) => inBox(marker[1], marker[2], box));
+    const zoom = this.map.getZoom();
+    const inView = this.markers.filter((marker) => markerShows(marker, zoom) && inBox(marker[1], marker[2], box));
     const sources = [...new Set(inView.map((marker) => sourceOfCamera(marker[0])))].sort();
     const told = { count: inView.length, more, sources };
     if (JSON.stringify(bus.latest("cameras:shown")) !== JSON.stringify(told)) bus.emit("cameras:shown", told);
@@ -612,22 +619,34 @@ export class Cameras implements Underlay {
   /** The view or the lists changed: decides whether the engine must be asked again. */
   private consider(): void {
     if (!this.on) return;
-    if (this.map.getZoom() < CAMERAS_FROM_ZOOM) {
+    const zoom = this.map.getZoom();
+    if (zoom < LIVE_CAMERAS_FROM_ZOOM) {
       // Nothing is drawn or asked for out here; what was fetched is dropped.
       this.asked = null;
       this.setMarkers([], false);
       return;
     }
+    // Zoomed out past 9: only the live streams stay (the engine is asked again below).
+    this.dropHidden();
     this.announce(this.asked?.more ?? false);
     const box = viewBox(this.map);
     const asked = this.asked;
     const needed = asked === null
       || asked.sources !== this.sourcesKey
+      // From zoom 9 every camera is wanted; under it only the live streams.
+      || (asked.zoom >= CAMERAS_FROM_ZOOM) !== (zoom >= CAMERAS_FROM_ZOOM)
       || !boxInside(box, asked.box)
       // The engine held cameras back: a closer or a moved view may be given the others.
       || (asked.more && (this.map.getZoom() > asked.zoom + 0.25 || !boxInside(box, asked.view)))
       || performance.now() - asked.at > ASK_AGAIN_MS;
     if (needed) this.askSoon(Math.max(0, this.askedAt + ASK_GAP_MS - performance.now()));
+  }
+
+  /** Drops the markers that do not show at the zoom the map is at now (under 9: all but the live streams). */
+  private dropHidden(): void {
+    const zoom = this.map.getZoom();
+    if (zoom >= CAMERAS_FROM_ZOOM || !this.markers.some((marker) => !markerShows(marker, zoom))) return;
+    this.setMarkers(this.markers.filter((marker) => markerShows(marker, zoom)), this.asked?.more ?? false);
   }
 
   private askSoon(wait: number): void {
@@ -639,20 +658,24 @@ export class Cameras implements Underlay {
   }
 
   private async ask(): Promise<void> {
-    if (!this.on || this.map.getZoom() < CAMERAS_FROM_ZOOM) return;
+    if (!this.on || this.map.getZoom() < LIVE_CAMERAS_FROM_ZOOM) return;
     const view = viewBox(this.map);
     const box = growBox(view, MARGIN_SHARE);
     const sources = this.sourcesKey;
     this.asking = true;
     this.askedAt = performance.now();
     let failed = false;
+    // The zoom the answer is for: the map may zoom across 9 while the engine thinks,
+    // and then the answer holds only the live streams (or every camera) all the same.
+    const sentZoom = this.map.getZoom();
     try {
-      const answer = await api.getCameras(box, this.map.getZoom());
+      const answer = await api.getCameras(box, sentZoom);
       // Switched off, or zoomed out, while the engine was thinking.
-      if (!this.on || this.map.getZoom() < CAMERAS_FROM_ZOOM) return;
+      const zoom = this.map.getZoom();
+      if (!this.on || zoom < LIVE_CAMERAS_FROM_ZOOM) return;
       const cameras = Array.isArray(answer?.cameras) ? answer.cameras : [];
-      this.asked = { box, view, zoom: this.map.getZoom(), more: answer?.more === true, at: performance.now(), sources };
-      this.setMarkers(cameras, this.asked.more);
+      this.asked = { box, view, zoom: sentZoom, more: answer?.more === true, at: performance.now(), sources };
+      this.setMarkers(cameras.filter((marker) => markerShows(marker, zoom)), this.asked.more);
     } catch (error) {
       console.warn("could not read the cameras of this area", error);
       failed = true;
@@ -661,6 +684,9 @@ export class Cameras implements Underlay {
     }
     if (failed) this.askSoon(RETRY_MS);
     // The view may have moved on, or the lists changed, while this was under way.
-    else if (!boxInside(viewBox(this.map), box) || sources !== this.sourcesKey) this.consider();
+    else if (!boxInside(viewBox(this.map), box) || sources !== this.sourcesKey
+      || (this.asked !== null && (this.asked.zoom >= CAMERAS_FROM_ZOOM) !== (this.map.getZoom() >= CAMERAS_FROM_ZOOM))) {
+      this.consider();
+    }
   }
 }

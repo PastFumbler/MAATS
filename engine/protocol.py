@@ -47,8 +47,12 @@ CARRY_SECONDS = {KIND_SHIP: 180, KIND_PLANE: 60}
 LAYERS = ("ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards", "temperature", "rain",
           "wind", "radar", "ports", "airports")
 
-# Nothing about cameras is sent while the map is zoomed out further than this.
+# Every camera is sent from this zoom on.
 CAMERA_MIN_ZOOM = 9
+# Nothing about cameras is sent while the map is zoomed out further than this.
+# Between the two, only the cameras of a source whose own min_zoom allows it:
+# the hand-picked YouTube streams at ports and airports (about 35 markers).
+CAMERA_FIRST_ZOOM = 5
 CAMERA_MODES = ("image", "hls", "youtube", "link")
 CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 

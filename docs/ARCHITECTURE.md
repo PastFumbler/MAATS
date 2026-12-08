@@ -1126,7 +1126,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `POST /api/layers` | body: any subset of `{"ships": bool, "planes": bool, "cameras": bool, "weather": bool, "news": bool, "markets": bool, "races": bool}`; starts or stops feeds; answers the new `layers` (all seven keys) |
 | `PUT /api/settings` | body: partial settings object, merged and saved; answers all settings |
 | `GET /api/object/<id>` | the full detail record of one ship or plane, 404 if unknown |
-| `GET /api/cameras?bbox=w,s,e,n&zoom=z` | `{"cameras": [MARKER, ...], "more": bool, "min_zoom": 9}`; `cameras` is empty while the layer is off or `zoom` is under 9; at most 500 markers, `more` says there were more; 400 for a malformed `bbox` or `zoom` |
+| `GET /api/cameras?bbox=w,s,e,n&zoom=z` | `{"cameras": [MARKER, ...], "more": bool, "min_zoom": 9, "first_zoom": 5}`; `cameras` is empty while the layer is off or `zoom` is under 5, and from 5 to 9 holds only the hand-picked live streams; at most 500 markers, `more` says there were more; 400 for a malformed `bbox` or `zoom` |
 | `GET /api/camera/<id>` | the full record of one camera (shape below), 404 if unknown |
 | `POST /api/open` | body `{"camera": "<id>"}`, `{"photo": "<object id>"}` or `{"news": "<id>"}` (exactly one of the three; 400 otherwise, naming the three forms): the ENGINE opens that camera's page, the page of the photo it last answered for that ship or plane, or the page it holds for that news item (see "News"), in the PC's default browser; 204. A photo's page is opened only when it is on one of the photo services' own page hosts (see "Photos"); 404 when the engine holds no photo for that object. For a `link` camera that is its `url` (the webcam's own page), for every other mode its `page`. Only an address the engine itself holds for that id, never one from the page, and only one that passes `engine/cameras/links.py`. 404 for an unknown camera or one with no page, 500 if the browser could not be started |
 | `GET /api/photo/<id>` | one photo of the ship or plane with that object id (shape `photo` below, see "Photos"); always 200 for a signed-in page, `{"found": false}` when there is none, the object is unknown, or photos are not looked for |
@@ -1525,12 +1525,30 @@ was checked live.
   again, because its picture and player addresses stop working after about
   ten minutes; a camera asked less than four minutes ago is answered from
   memory. A Windy camera within 30 m of an official one is left out.
+  The frame is always Windy's own time-lapse player on
+  `webcams.windy.com` (the day's, else the month's, the year's or the
+  lifetime's, whichever the answer has). A camera's `live` player is often
+  on its owner's own site: it is never framed and never makes the camera a
+  live one (the camera keeps the colour of its kind); it becomes
+  `live_link`, an https address that passes `links.why_not`, offered in the
+  panel as "Open the live stream in your browser" (`target="_blank"`: the
+  PC's browser, never this window). Windy's "Mention us" line, "Webcams
+  provided by Windy.com · add a webcam", links to
+  `https://www.windy.com/webcams` and stands once: in `#camera-terms` right
+  under the picture and the player when Windy's time-lapse player is there
+  (and then not again under Credit), else under Credit like any other
+  credit.
 - **Ids and markers.** A camera id is `c:<source id>:<the source's own id>`.
   A marker is `[id, lat, lon, mode, kind, name]`. `mode`: `image` (a still
   picture), `hls` (live video), `youtube`, `link` (only a page at the owner).
   `kind`: `road`, `city`, `port`, `airport`, `weather`, `other`. Markers are
-  given from zoom 9 only. (The name rides along so that the hover card needs
-  no request of its own.)
+  given from zoom 9 (`CAMERA_MIN_ZOOM`), the hand-picked YouTube streams
+  already from zoom 5 (`CAMERA_FIRST_ZOOM`; each source's `min_zoom`, 9 but
+  for the YouTube list's 5), nothing below 5; `/api/cameras` says both,
+  `"min_zoom": 9, "first_zoom": 5`. Zoomed out, `store.query(bbox, limit,
+  zoom)` reads only the few cameras of the sources shown there, not the
+  whole grid. (The name rides along so that the hover card needs no request
+  of its own.)
 - **Colours.** A marker is drawn in the colour of its kind (greens and pale
   tones, `KIND_COLOURS` in `camlogic.ts`), except a camera whose live video
   plays inside the app (`playsLive`: today `youtube` only; Iowa's `hls`
@@ -1563,8 +1581,12 @@ was checked live.
   date beside the credit), and for Windy `player` (its own player, shown in a
   frame only when on `https://webcams.windy.com`), `updated` (when the
   picture was taken), `reask: true` (read the record again before each new
-  picture) and `credit_also` (`{text, link}`, the second half of Windy's
-  courtesy line "Webcams provided by Windy.com - add a webcam").
+  picture), `credit_also` (`{text, link}`, the second half of Windy's
+  courtesy line "Webcams provided by Windy.com - add a webcam") and
+  `live_link` (the owner's live stream, for the PC's browser only); for a
+  hand-picked YouTube stream `runs_it`, `operator` and `delay_min` (see
+  "Who runs a stream's camera"). A source adds such keys through its
+  `more_about(camera)`.
   `same_place` is `[[id, name, mode, direction], ...]`: every camera within
   16 m of this one, itself included, sorted by id (at most 24); empty when it
   stands alone.
@@ -1676,10 +1698,26 @@ was checked live.
     milliseconds, once per rest. Drawing adds two small layers (the badges
     and their numbers) whose data change only when the groups do.
 - **The window.** `cameras.ts` asks `/api/cameras` when the view rests, only
-  with the layer on and from zoom 9, for a box a quarter larger than the view
-  on every side; it asks again only when the view leaves that box, the camera
-  sources' status changes, the engine said `more`, or five minutes have
-  passed, and never more often than every 1.5 s. The details panel shows, by
+  with the layer on and from zoom 5 (`LIVE_CAMERAS_FROM_ZOOM`; every camera
+  from zoom 9, `CAMERAS_FROM_ZOOM`), for a box a quarter larger than the view
+  on every side; it asks again only when the view leaves that box, the zoom
+  crosses 9, the camera sources' status changes, the engine said `more`, or
+  five minutes have passed, and never more often than every 1.5 s. Zoomed
+  out past 9 it drops every marker but the live streams
+  (`markerShows` in `camlogic.ts`) at once, on the map's `zoom` event while
+  the map still moves, not only when it rests. An answer counts for the zoom
+  its request was sent at, not the zoom when it came back (a zoom across 9
+  while the engine thinks asks again), and the zoom is sent cut down to one
+  decimal (`zoomDown`), never rounded up: 8.96 is sent as 8.9, not as 9.0,
+  which would have the engine read every camera, and Windy, for nothing.
+  From zoom 5 to 9 the Cameras switch says how many live streams are in
+  view, and "zoom in" while there is none (not "0", as if there were no
+  cameras here at all). From zoom 5 to 9 the live streams keep
+  the smallest glyph size; there are about 35 of them world-wide, so the
+  groups and the map stay as quick as close in (`livecams.test.mjs` packs 35
+  into one view at zoom 6). The source notes say "Only the live streams out
+  here: zoom in to see every camera"; below zoom 5 "Zoom in to see
+  cameras". The details panel shows, by
   mode: the picture in an image element with `referrerpolicy="no-referrer"`,
   loaded again every `refresh_s` seconds but never faster than every 30 s
   (the record is read again first; a plain address gets a `?t=n` counter, an
@@ -1789,7 +1827,8 @@ was checked live.
   which YouTube itself says is only for players on websites. The window is
   private (see "Installing"): what YouTube stores in it is gone when it
   closes.
-  - *Links.* Beside the player, before and while it plays, `#camera-terms`:
+  - *Links.* Beside the player, before and while it plays, `#camera-terms`
+    (for an owner's player, Windy's, its credit instead):
     "YouTube's player: YouTube Terms of Service · Google Privacy Policy"
     (`https://www.youtube.com/t/terms`, `https://policies.google.com/privacy`),
     and the source's credit link is YouTube's Terms too, as the races'
@@ -1830,6 +1869,34 @@ was checked live.
   dropped too. Today every entry is null: the status cannot be read without
   YouTube's Data API or a person looking, and nothing was fetched from
   YouTube to fill it in (see "Keeping the list").
+- **Who runs a stream's camera** (`youtube_streams.json`, `about()` in
+  `sources/youtube_streams.py`, `runByWords` and `delayWords` in
+  `camlogic.ts`). A channel's name can sound official when it is not
+  ("Vancouver Port Live" is a private rooftop camera), so every stream says
+  who runs its camera: `runs_it` is `owner` (the port, airport or city
+  itself, on its own channel), `channel` (a webcam channel or broadcaster
+  running its own camera there) or `unknown`, and `operator` is the short
+  name. Anything else, or `owner` or `channel` without a name, is read as
+  `unknown`: never a guess. The panel says it under the player, as text
+  only: "Run by the Port of Rotterdam"; "Run by StreamTime Live, not by the
+  port" ("not by the airport", "not by the city" by its kind; a broadcaster
+  is not called a webcam channel); "Who runs this camera is not known" (no
+  name shown, nothing claimed). Where the
+  owner delays the video on purpose, `delay_min` (whole minutes, 1 to 120,
+  else dropped) says how much: Dublin Port's three streams run about ten
+  minutes behind so that its Vessel Traffic Service can cut them, and the
+  panel says "The video runs about 10 minutes behind real time", since the
+  ships on the map are live. A stream that only re-broadcasts somebody else's camera
+  does not belong in the list. Set on 8 December 2026 from the owners' and
+  the channels' own pages where they say it, otherwise from directory and
+  news sites (Flightradar24's own blog, for one, could not be read), each
+  judgement read again by two doubters: a
+  stream was added only when both agreed that the port or airport runs it
+  itself, and where they did not agree `runs_it` is `unknown` (Prague
+  airport's SlowTV stream, the Rotterdam cruise terminal and Shibuya). The
+  list now has 33 streams: 22 ports, canals and straits, 9 airports, 2 city
+  views; added were Dublin Port's Poolbeg Lighthouse and City views and the
+  Port of Rotterdam's Amazonehaven west (Maasvlakte); none was dropped.
 - **Keeping the list** (`engine/cameras/tools/check_streams.py`, run by a
   maintainer, never by the app). It asks YouTube's public oEmbed address
   only (`https://www.youtube.com/oembed?url=<the watch address>&format=json`),
@@ -1844,7 +1911,8 @@ was checked live.
   a watch page or a channel page. Before each release a maintainer also:
   1. runs the checker and looks at every failure;
   2. opens each stream on YouTube by hand: is it live, does the listed
-     channel own the camera, and is it marked Made For Kids;
+     channel own the camera (and do `runs_it` and `operator` still say who
+     runs it), and is it marked Made For Kids;
   3. sets `made_for_kids` to false for each one checked, and takes out any
      that is Made For Kids (the engine drops one marked true anyway);
   4. gives a stream that restarted its new video id by hand.
@@ -8634,7 +8702,8 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
   The Windy row exists only while a Windy webcams key is set; it carries
   "Your own key: see Your keys".
 - A line at the top: "Cameras appear when you zoom in (zoom 9 or closer)
-  while the Cameras layer is on."
+  while the Cameras layer is on. The hand-picked live streams at ports and
+  airports show from zoom 5."
 - "Live streams in YouTube's player": `#settings-youtube-state` gives the
   state in words (the note agreed or not yet). `#settings-youtube-show`
   reads "Show the note" or "Hide the note"; its `aria-expanded` and
@@ -11256,8 +11325,8 @@ sends (`view`) is the box of what is seen, on the ball as on the flat map.
   works it out, and the camera's distance from the field of view and the
   window's height) answers for a point. The fleet's "in view" counts and
   the News list's "is it on the map already" use it; on the flat map it is
-  always true. (The cameras need nothing: they show from zoom 9, where the
-  edge of the ball is far outside the window.) The rule counts on a map
+  always true. (The cameras need nothing: they show from zoom 9, the live
+  streams from zoom 5, where the edge of the ball is outside the window.) The rule counts on a map
   that is never tilted: the map is made with `maxPitch: 0` (since the
   review), which also stops MapLibre's own Shift+Up and Shift+Down keys,
   which used to tilt the flat map too.

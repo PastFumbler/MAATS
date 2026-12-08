@@ -1303,6 +1303,11 @@ kbd {
 .note-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-top: 0.2rem; }
 /* Beside YouTube's player: its Terms of Service and Google's Privacy Policy. */
 #camera-terms { margin-top: 0.4rem; font-size: 0.82rem; line-height: 1.4; color: var(--dim); }
+#camera-terms b { font-weight: 400; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; margin-right: 0.4rem; }
+#camera-about { display: grid; gap: 0.2rem; margin-top: 0.5rem; font-size: 0.88rem; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+#camera-about[hidden] { display: none; }
+#camera-about .camera-delay { color: var(--dim); }
+#camera-about a { color: var(--focus); text-underline-offset: 0.2em; }
 #settings-youtube-note { display: grid; gap: 0.35rem; padding: 0.5rem 0.7rem; border: 1px solid var(--line); color: var(--dim); }
 .youtube-note-head { color: var(--text); font-weight: 500; }
 #camera-age.is-alarm { color: var(--alarm); }

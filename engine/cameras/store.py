@@ -473,9 +473,22 @@ class CameraStore:
 
     # ------------------------------------------------------------ the answers
 
-    def query(self, bbox, limit: int = 500) -> list[Camera]:
+    def query(self, bbox, limit: int = 500, zoom: float | None = None) -> list[Camera]:
         """The cameras inside (west, south, east, north), at most `limit`.
-        West greater than east means the box crosses the 180 degree line."""
+        West greater than east means the box crosses the 180 degree line.
+        With a `zoom`, only the cameras of sources shown at that zoom (each
+        source's min_zoom): zoomed out, that is a short hand-picked list, read
+        from its own few cameras instead of the whole grid."""
+        if zoom is not None:
+            entries = [entry for entry in self._entries.values() if self.enabled(entry.source.id)]
+            if any(zoom < entry.source.min_zoom for entry in entries):
+                shown = [camera for entry in entries if zoom >= entry.source.min_zoom
+                         for camera in entry.cameras if self._by_id.get(camera.id) is camera]
+                found = [camera for camera in shown if _holds(bbox, camera.lat, camera.lon)]
+                if len(found) > limit:
+                    found.sort(key=_rank)
+                    del found[max(0, limit):]
+                return found
         found = self._in_view(bbox)
         if len(found) > limit:
             found.sort(key=_rank)
@@ -513,7 +526,9 @@ class CameraStore:
             return None
         entry = self._entries[camera.source]
         source = entry.source
-        more = source.more_about(camera) if source.view_driven else {}
+        # What the source adds of its own: Windy's player, a YouTube stream's
+        # operator and delay (sources/youtube_streams.py).
+        more = source.more_about(camera)
         # list_fetched (seconds since 1970): some terms ask for "the date
         # obtained" beside the credit (Iceland, Lyon).
         return {**camera.to_dict(), "source_label": source.label, "credit": source.credit,
@@ -632,6 +647,25 @@ def _wrap(lon: float) -> float:
     if -180.0 <= lon <= 180.0:
         return lon
     return (lon + 180.0) % 360.0 - 180.0
+
+
+def _holds(bbox, lat: float, lon: float) -> bool:
+    """Is the point inside a box as the window gives it (it may cross 180, or wrap)?
+    The same rule as CameraStore._in_view, for one point."""
+    try:
+        west, south, east, north = (float(value) for value in bbox)
+    except (TypeError, ValueError):
+        return False
+    if not all(math.isfinite(value) for value in (west, south, east, north)):
+        return False
+    if not max(south, -90.0) <= lat <= min(north, 90.0):
+        return False
+    if abs(east - west) >= 360.0:
+        return True
+    west, east = _wrap(west), _wrap(east)
+    if west <= east:
+        return west <= lon <= east
+    return lon >= west or lon <= east
 
 
 def _rank(camera: Camera) -> tuple[bool, int]:

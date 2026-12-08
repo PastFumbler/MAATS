@@ -123,8 +123,13 @@ export interface SourceStatus {
   opt_in?: boolean;
 }
 
-/** Camera markers are asked for and drawn from this zoom on. */
+/** Every camera marker is asked for and drawn from this zoom on. */
 export const CAMERAS_FROM_ZOOM = 9;
+/**
+ * The hand-picked live streams (YouTube's, about 35 at ports and airports)
+ * are asked for and drawn from this zoom on already; nothing below it.
+ */
+export const LIVE_CAMERAS_FROM_ZOOM = 5;
 
 /** How a camera is shown: a still picture, live video, YouTube's player, or only a link to a page. */
 export type CameraMode = "image" | "hls" | "youtube" | "link";
@@ -134,8 +139,11 @@ export type CameraKind = "road" | "city" | "port" | "airport" | "weather" | "oth
 export type CameraMarker = [id: string, lat: number, lon: number, mode: CameraMode, kind: CameraKind,
   name?: string | null];
 
-/** Answer of GET /api/cameras. `more`: the box holds more cameras than were sent. */
-export interface CameraList { cameras: CameraMarker[]; more: boolean; min_zoom: number; }
+/**
+ * Answer of GET /api/cameras. `more`: the box holds more cameras than were sent.
+ * `min_zoom`: every camera from this zoom; `first_zoom`: the hand-picked live streams from this one.
+ */
+export interface CameraList { cameras: CameraMarker[]; more: boolean; min_zoom: number; first_zoom?: number; }
 
 /** Answer of GET /api/camera/<id>. */
 export interface CameraDetail {
@@ -162,6 +170,21 @@ export interface CameraDetail {
   reask?: boolean;
   /** Optional: a second credit link a source's terms ask for. */
   credit_also?: { text: string; link: string } | null;
+  /**
+   * Optional (Windy): the owner's live stream, on any host. Never framed: only
+   * offered as a link for the PC's browser ("Open the live stream in your browser"), https only.
+   */
+  live_link?: string | null;
+  /**
+   * Optional (the hand-picked YouTube streams): who runs the camera. "owner": the
+   * port, airport or city itself; "channel": a webcam channel or broadcaster, not
+   * them; "unknown" (and anything else): not known.
+   */
+  runs_it?: string | null;
+  /** Optional: the short name of who runs it, as it reads after "Run by". */
+  operator?: string | null;
+  /** Optional: whole minutes the stream runs behind live on purpose (Dublin Port: 10), or null. */
+  delay_min?: number | null;
   /**
    * Optional: every camera on this camera's spot, itself included, when there
    * is more than one (several views from one mast share one marker).

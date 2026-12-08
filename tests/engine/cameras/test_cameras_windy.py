@@ -164,7 +164,8 @@ def test_what_the_page_may_load_for_windy():
     assert made.policy() == {"img": ["https://imgproxy.windy.com"], "media": [],
                              "frame": ["https://webcams.windy.com"]}
     assert made.page_hosts() == ("imgproxy.windy.com",)
-    assert made.credit == "Webcams provided by Windy.com" and made.link == "https://www.windy.com/"
+    # Windy's "Mention us": its line, linked to its webcams page.
+    assert made.credit == "Webcams provided by Windy.com" and made.link == "https://www.windy.com/webcams"
     assert made.credit_also == {"text": "add a webcam", "link": "https://www.windy.com/webcams/add"}
 
 
@@ -222,7 +223,7 @@ async def test_a_view_is_fetched_square_by_square_with_the_key_in_the_header_onl
     assert port.url.startswith("https://imgproxy.windy.com/_/preview/plain/current/101/original.jpg?token=")
     assert [cameras[f"c:windy:{n}"].kind for n in (102, 103, 104)] == ["road", "airport", "weather"]
     assert source.more_about(port) == {
-        "player": "https://webcams.windy.com/webcams/public/embed/player/101/day",
+        "player": "https://webcams.windy.com/webcams/public/embed/player/101/day", "live_link": None,
         "updated": 1796161358, "reask": True,      # 2026-12-01 21:42:38 UTC
         "credit_also": {"text": "add a webcam", "link": "https://www.windy.com/webcams/add"}}
     assert source.error == "" and source.answered == source.clock.now
@@ -271,6 +272,47 @@ async def test_entries_that_cannot_be_shown_are_left_out(source, service, sessio
     assert odd.page == "https://www.windy.com/webcams/206"
     assert source.more_about(odd)["player"] is None
     assert source._camera("nonsense") is None and source._camera(None) is None
+
+
+PLAYER = "https://webcams.windy.com/webcams/public/embed/player/{}/{}"
+
+
+async def test_the_frame_is_always_the_time_lapse_and_a_live_stream_is_only_a_link(source, service, session):
+    service.webcams = [
+        # A live player on the owner's own site: the day's time-lapse is still framed.
+        webcam(301, 60.5, 24.5, player={"live": "https://stream.owner.example/live/301",
+                                        "day": PLAYER.format(301, "day"), "month": PLAYER.format(301, "month")}),
+        # A live player on Windy's own host is not framed either: the time-lapse is.
+        webcam(302, 60.5, 24.51, player={"live": PLAYER.format(302, "live"), "day": PLAYER.format(302, "day")}),
+        # No day: the month's, then the year's, then the lifetime's.
+        webcam(303, 60.5, 24.52, player={"month": PLAYER.format(303, "month"), "year": PLAYER.format(303, "year")}),
+        webcam(304, 60.5, 24.53, player={"day": "https://evil.example/day", "lifetime": PLAYER.format(304, "lifetime")}),
+        # Only a live player: no frame at all, but the link.
+        webcam(305, 60.5, 24.54, player={"live": "https://stream.owner.example/live/305"}),
+        # Live links that are never offered: plain http, a home connection, a bare number, a port.
+        webcam(306, 60.5, 24.55, player={"live": "http://stream.owner.example/306", "day": PLAYER.format(306, "day")}),
+        webcam(307, 60.5, 24.56, player={"live": "https://cam.dyndns.org/live"}),
+        webcam(308, 60.5, 24.57, player={"live": "https://203.0.113.9/live"}),
+        webcam(309, 60.5, 24.58, player={"live": "https://stream.owner.example:8443/live"}),
+        webcam(310, 60.5, 24.59, player="nonsense"),
+    ]
+    service.everything = True
+    await source.cover(session, (24.4, 60.4, 24.7, 60.6), 11)
+    held = {camera.id: camera for camera in source.cameras()}
+    assert len(held) == 10
+    told = {number: source.more_about(held[f"c:windy:{number}"]) for number in range(301, 311)}
+    assert {number: (more["player"], more["live_link"]) for number, more in told.items()} == {
+        301: (PLAYER.format(301, "day"), "https://stream.owner.example/live/301"),
+        302: (PLAYER.format(302, "day"), PLAYER.format(302, "live")),
+        303: (PLAYER.format(303, "month"), None),
+        304: (PLAYER.format(304, "lifetime"), None),
+        305: (None, "https://stream.owner.example/live/305"),
+        306: (PLAYER.format(306, "day"), None),
+        307: (None, None), 308: (None, None), 309: (None, None), 310: (None, None),
+    }
+    # A live stream never makes the camera a live one: every Windy camera stays a picture,
+    # drawn in the colour of its kind.
+    assert {camera.mode for camera in held.values()} == {"image"}
 
 
 async def test_one_camera_is_asked_again_for_fresh_addresses(source, service, session):
@@ -404,7 +446,7 @@ async def test_the_store_asks_windy_for_the_view_and_finds_its_cameras(source, s
     assert len(service.requests) == 3
     assert record["url"].endswith(f"?token=n{service.token}")           # asked again just now
     assert record["player"].endswith("/player/101/day") and record["reask"] is True
-    assert record["credit_link"] == "https://www.windy.com/" and record["page"] == "https://windy.com/webcams/101"
+    assert record["credit_link"] == "https://www.windy.com/webcams" and record["page"] == "https://windy.com/webcams/101"
     assert await store.describe_fresh("c:windy:nope") is None
     assert len(service.requests) == 3               # the two squares, and that one camera
 

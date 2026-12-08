@@ -29,7 +29,7 @@ import { HAZARDS_TIP } from "../hazardlogic";
 import { summariseMarkets } from "../marketlogic";
 import { summariseNews } from "../newslogic";
 import { RACES_ANSWERING, RACES_TIP } from "../raceslogic";
-import { CAMERAS_FROM_ZOOM } from "../protocol";
+import { CAMERAS_FROM_ZOOM, LIVE_CAMERAS_FROM_ZOOM } from "../protocol";
 import type { SourceStatus, State } from "../protocol";
 import { ago, count } from "./format";
 import { byId, el, icon, watch } from "./kit";
@@ -279,8 +279,10 @@ function notes(state: State): HTMLElement[] {
   if (state.layers.cameras) {
     const zoom = bus.latest("view")?.zoom;
     const shown = bus.latest("cameras:shown");
-    if (zoom !== undefined && zoom < CAMERAS_FROM_ZOOM) {
+    if (zoom !== undefined && zoom < LIVE_CAMERAS_FROM_ZOOM) {
       lines.push(line("cameras", "Cameras", "Zoom in to see cameras"));
+    } else if (zoom !== undefined && zoom < CAMERAS_FROM_ZOOM) {
+      lines.push(line("cameras", "Cameras", "Only the live streams out here: zoom in to see every camera"));
     } else if (shown?.more) {
       lines.push(line("cameras", "Cameras", "Too many here to show them all: zoom in to see the rest"));
     }

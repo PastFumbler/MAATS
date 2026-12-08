@@ -5,8 +5,16 @@
 //
 // A click on a picture shows it at its own size over the map (once more: back
 // into the panel). A Windy picture is a link to its page on Windy instead, as
-// Windy's terms ask. Cameras that share one spot are listed as views to
+// Windy's terms ask, and its credit stands right under its picture and
+// player while its player is there (else under Credit). Windy's player is always its time-lapse; a camera's own live stream
+// is only a link for the PC's browser ("Open the live stream in your
+// browser"), never a frame. Cameras that share one spot are listed as views to
 // step through.
+//
+// A hand-picked YouTube stream says who runs the camera, in plain words: the
+// port, airport or city itself, or a webcam channel or broadcaster (and then
+// "not by the port"), or that it is not known; and, where the owner delays
+// the video on purpose (Dublin Port), how far it runs behind real time.
 //
 // Nothing here ever sends the app window itself anywhere: pictures are image
 // elements, players are closed-in frames, and pages are opened by the engine.
@@ -27,8 +35,8 @@
 import { api } from "../api";
 import { bus } from "../bus";
 import {
-  isPictureAddress, isPlainHttp, isWebAddress, isYouTubePlayer, KIND_WORDS, MODE_WORDS, pictureAddress, playerFrame,
-  reloadSeconds, retrySeconds, siteOf, viewLabels, youtubeFrame,
+  delayWords, isPictureAddress, isPlainHttp, isWebAddress, isYouTubePlayer, KIND_WORDS, MODE_WORDS, pictureAddress,
+  playerFrame, reloadSeconds, retrySeconds, runByWords, siteOf, viewLabels, youtubeFrame,
 } from "../camlogic";
 import type { CameraDetail } from "../protocol";
 import { age, ago, latitude, longitude, secondsSince } from "./format";
@@ -90,6 +98,7 @@ export function initCameraPanel(): void {
   const stage = byId("camera-stage");
   const playState = byId("camera-play-state");
   const terms = byId("camera-terms");
+  const about = byId("camera-about");
 
   let shown: string | null = null;
   let record: CameraDetail | null = null;
@@ -471,16 +480,47 @@ export function initCameraPanel(): void {
     head.focus();
   }
 
-  /** Beside YouTube's player, before and while it plays: its Terms and Google's Privacy Policy. */
-  function showTerms(youtube: boolean): void {
-    if (!youtube) {
+  /**
+   * Beside YouTube's player, before and while it plays: its Terms and Google's
+   * Privacy Policy. Beside an owner's player (Windy's): the owner's credit,
+   * as its terms ask ("Webcams provided by Windy.com · add a webcam"); it is
+   * then said only here, not once more under Credit.
+   */
+  function showTerms(camera: CameraDetail | null): void {
+    if (camera?.mode === "youtube") {
+      terms.replaceChildren("YouTube's player: ", browserLink("YouTube Terms of Service", YOUTUBE_TERMS), " · ",
+        browserLink("Google Privacy Policy", GOOGLE_PRIVACY));
+      terms.hidden = false;
+    } else if (camera && creditBesidePlayer(camera)) {
+      terms.replaceChildren(creditLine(camera));
+      terms.hidden = false;
+    } else {
       terms.replaceChildren();
       terms.hidden = true;
-      return;
     }
-    terms.replaceChildren("YouTube's player: ", browserLink("YouTube Terms of Service", YOUTUBE_TERMS), " · ",
-      browserLink("Google Privacy Policy", GOOGLE_PRIVACY));
-    terms.hidden = false;
+  }
+
+  /** A camera with its owner's player has the owner's credit beside the player. */
+  function creditBesidePlayer(camera: CameraDetail): boolean {
+    return camera.mode === "image" && playerFrame(camera.player) !== null
+      && (!!camera.credit || isWebAddress(camera.credit_link));
+  }
+
+  /** Who runs the camera and how late its stream is, in plain words; the owner's live stream as a link for the browser. */
+  function showAbout(camera: CameraDetail): void {
+    const lines: HTMLElement[] = [];
+    const runBy = runByWords(camera);
+    if (runBy) lines.push(el("p", "camera-run-by", runBy));
+    const delay = delayWords(camera.delay_min);
+    if (delay) lines.push(el("p", "camera-delay", delay));
+    // Never in a frame: only https, and handed to the PC's browser.
+    if (isWebAddress(camera.live_link)) {
+      const line = el("p", "camera-live-link");
+      line.append(outsideLink("Open the live stream in your browser", camera.live_link));
+      lines.push(line);
+    }
+    about.replaceChildren(...lines);
+    about.hidden = lines.length === 0;
   }
 
   /** A link that opens outside the window: target=_blank is handed to the PC's own browser. */
@@ -493,17 +533,20 @@ export function initCameraPanel(): void {
     return link;
   }
 
+  /** "Credit" and the words the source's terms ask for, linked where it gives a link. */
+  function creditLine(camera: CameraDetail): HTMLElement {
+    const who = el("span", "credit-line");
+    who.append(el("b", "", "Credit "),
+      isWebAddress(camera.credit_link) ? outsideLink(camera.credit, camera.credit_link) : camera.credit);
+    const also = camera.credit_also;
+    if (also && isWebAddress(also.link)) who.append(" · ", outsideLink(also.text, also.link));
+    return who;
+  }
+
   function showCredit(camera: CameraDetail): void {
     const lines: HTMLElement[] = [];
-    // (Only the engine's made-up test cameras have nobody to credit.)
-    if (camera.credit || isWebAddress(camera.credit_link)) {
-      const who = el("span", "credit-line");
-      who.append(el("b", "", "Credit "),
-        isWebAddress(camera.credit_link) ? outsideLink(camera.credit, camera.credit_link) : camera.credit);
-      const also = camera.credit_also;
-      if (also && isWebAddress(also.link)) who.append(" · ", outsideLink(also.text, also.link));
-      lines.push(who);
-    }
+    // (Only the engine's made-up test cameras have nobody to credit.) Said once: beside an owner's player, not here.
+    if ((camera.credit || isWebAddress(camera.credit_link)) && !creditBesidePlayer(camera)) lines.push(creditLine(camera));
     if (camera.licence) {
       const licence = el("span", "credit-line");
       licence.append(el("b", "", "Licence "), camera.licence);
@@ -526,7 +569,8 @@ export function initCameraPanel(): void {
     fillPairs(facts, rows);
     showCredit(camera);
     showViews(camera);
-    showTerms(camera.mode === "youtube");
+    showTerms(camera);
+    showAbout(camera);
 
     const buttons: HTMLElement[] = [];
     let words = "";
@@ -583,7 +627,9 @@ export function initCameraPanel(): void {
     endPlaying();
     stage.classList.remove("is-player", "is-note");
     sayPlaying("");
-    showTerms(false);
+    showTerms(null);
+    about.replaceChildren();
+    about.hidden = true;
     clearTimeout(reloadTimer);
     clearInterval(ageTimer);
     showNotice("");

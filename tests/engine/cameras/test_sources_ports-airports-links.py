@@ -604,6 +604,9 @@ def test_youtube_says_who_it_is():
     assert source.hosts == ()                               # the list ships with MAATS: nothing to contact
     assert source.page_hosts() == ("www.youtube-nocookie.com", "www.youtube.com")
     assert "channel" in source.credit
+    # A short list: shown from zoom 5, where every other source waits for zoom 9.
+    assert source.min_zoom == 5
+    assert {other.min_zoom for other in all_sources() if other.id != "youtube"} == {9}
 
 
 def test_youtube_makes_cameras_that_carry_an_id_not_an_address():
@@ -644,7 +647,7 @@ def test_the_shipped_list_is_sound():
     """The real youtube_streams.json: every entry complete, and every entry becomes a camera."""
     listing = json.loads(youtube_streams.LIST_FILE.read_text(encoding="utf-8"))
     streams = listing["streams"]
-    assert 20 <= len(streams) <= 30
+    assert 30 <= len(streams) <= 40
     assert re.fullmatch(r"\d{4}-\d\d-\d\d", listing["checked"]) and listing["how_checked"]
     for stream in streams:
         assert re.fullmatch(r"[a-z0-9-]{3,48}", stream["id"]), stream
@@ -655,6 +658,13 @@ def test_the_shipped_list_is_sound():
         assert stream["name"].strip() and stream["channel"].strip() and stream["place"].strip(), stream
         assert -90 <= stream["lat"] <= 90 and -180 <= stream["lon"] <= 180, stream
         assert re.fullmatch(r"\d{4}-\d\d-\d\d", stream["checked"]), stream
+        # Who runs it, always said, in one of three words; a name for anybody named.
+        assert stream["runs_it"] in ("owner", "channel", "unknown"), stream
+        assert isinstance(stream["operator"], str) and stream["operator"].strip(), stream
+        assert stream.get("delay_min") in (None, 10), stream
+        assert stream["made_for_kids"] in (None, False), stream
+    for field in ("runs_it", "operator", "delay_min", "made_for_kids", "live_since"):
+        assert field in listing["fields"], field
     assert len({stream["id"] for stream in streams}) == len(streams)
     assert len({stream["video_id"] for stream in streams}) == len(streams)
     # A channel may be played "by channel" only if it has one stream in the list.
@@ -667,6 +677,89 @@ def test_the_shipped_list_is_sound():
     cameras = source.read(youtube_streams.LIST_FILE.read_bytes())
     assert len(cameras) == len(streams) and source.report["dropped"] == {}
     assert all(camera.mode == "youtube" and camera.extra.startswith("YouTube channel: ") for camera in cameras)
+    # What the window is told is what the file says: nothing was turned into "unknown" on the way.
+    for stream, camera in zip(streams, cameras):
+        told = source.more_about(camera)
+        assert told == {"runs_it": stream["runs_it"], "operator": stream["operator"],
+                        "delay_min": stream.get("delay_min")}, stream["id"]
+
+
+def test_the_shipped_list_after_round_6():
+    """8 December 2026: three streams added (each run by the port itself, both doubters agreeing),
+    none dropped (no doubter found a stream that only re-broadcasts somebody else's camera), and
+    where the two doubters did not agree, who runs it is "unknown"."""
+    streams = {stream["id"]: stream for stream in
+               json.loads(youtube_streams.LIST_FILE.read_text(encoding="utf-8"))["streams"]}
+    assert len(streams) == 33
+    for added, video in (("dublin-port-poolbeg-lighthouse", "jy3fkOBIolk"), ("dublin-port-city-view", "K_ye7QHXosQ"),
+                         ("rotterdam-amazonehaven-west", "M09NaBVPjAI")):
+        stream = streams[added]
+        assert stream["video_id"] == video and stream["embed"] == "video" and stream["runs_it"] == "owner"
+        assert stream["made_for_kids"] is None and stream["checked"] == "2026-12-08" and "live_since" not in stream
+    # The three Dublin Port streams run about ten minutes late, on purpose.
+    assert sorted(key for key, stream in streams.items() if stream.get("delay_min")) == \
+        ["dublin-port", "dublin-port-city-view", "dublin-port-poolbeg-lighthouse"]
+    assert all(streams[key]["delay_min"] == 10 for key in ("dublin-port", "dublin-port-city-view"))
+    owners = sorted(key for key, stream in streams.items() if stream["runs_it"] == "owner")
+    assert owners == ["dublin-port", "dublin-port-city-view", "dublin-port-poolbeg-lighthouse", "newcastle-nsw-port",
+                      "rotterdam-amazonehaven-west", "rotterdam-nieuwe-waterweg"]
+    unknown = sorted(key for key, stream in streams.items() if stream["runs_it"] == "unknown")
+    assert unknown == ["prague-airport", "rotterdam-cruise-terminal", "tokyo-shibuya-crossing"]
+    # The channels whose names sound official are said to be channels.
+    assert streams["vancouver-harbour"]["runs_it"] == "channel"
+    assert streams["st-maarten-airport"]["operator"] == "Flightradar24"
+    # The Prague airport's own stream is off the air: SlowTV's stays, its runner unknown.
+    assert "prague-airport" in streams
+
+
+@pytest.mark.parametrize("given, told", [
+    ({"runs_it": "owner", "operator": "the Port of Sample"}, ("owner", "the Port of Sample", None)),
+    ({"runs_it": "channel", "operator": "  Sample\tCams\n ", "delay_min": 10}, ("channel", "Sample Cams", 10)),
+    ({"runs_it": "unknown", "operator": "Somebody"}, ("unknown", "Somebody", None)),
+    ({}, ("unknown", None, None)),
+    ({"runs_it": "rebroadcast", "operator": "x"}, ("unknown", "x", None)),       # not one of the three words
+    ({"runs_it": "OWNER", "operator": "x"}, ("unknown", "x", None)),
+    ({"runs_it": True, "operator": "x"}, ("unknown", "x", None)),
+    ({"runs_it": "owner"}, ("unknown", None, None)),                              # nobody to name
+    ({"runs_it": "channel", "operator": "   "}, ("unknown", None, None)),
+    ({"runs_it": "owner", "operator": 42}, ("unknown", None, None)),
+    ({"runs_it": "owner", "operator": "x" * 300}, ("owner", "x" * 80, None)),
+    ({"delay_min": True}, ("unknown", None, None)),
+    ({"delay_min": 0}, ("unknown", None, None)),
+    ({"delay_min": 121}, ("unknown", None, None)),
+    ({"delay_min": 10.5}, ("unknown", None, None)),
+    ({"delay_min": "10"}, ("unknown", None, None)),
+    ({"delay_min": 120}, ("unknown", None, 120)),
+    ("not an entry", ("unknown", None, None)),
+])
+def test_who_runs_a_stream_is_one_of_three_words_and_a_bad_value_is_dropped(given, told):
+    found = youtube_streams.about(given)
+    assert (found["runs_it"], found["operator"], found["delay_min"]) == told
+
+
+def test_a_stream_entry_with_a_bad_runs_it_is_still_offered():
+    """Unlike a bad made_for_kids (which drops the stream), a bad runs_it only costs itself."""
+    source = youtube_streams.YouTubeStreams()
+    listing = json.loads(STREAMS_SAMPLE)
+    listing["streams"][0].update(runs_it="maybe", operator="Sample Harbour TV", delay_min=-3)
+    cameras = source.read(json.dumps(listing).encode())
+    assert len(cameras) == 2
+    assert source.more_about(cameras[0]) == {"runs_it": "unknown", "operator": "Sample Harbour TV", "delay_min": None}
+
+
+def test_who_runs_it_is_known_even_before_the_list_was_read(tmp_path):
+    """The store may show cameras from its saved copy of the list before this source read its
+    file: the details then read the file (shipped with MAATS; nothing is contacted)."""
+    path = tmp_path / "streams.json"
+    listing = json.loads(STREAMS_SAMPLE)
+    listing["streams"][0].update(runs_it="owner", operator="the Port of Sample", delay_min=10)
+    path.write_text(json.dumps(listing), encoding="utf-8")
+    camera = youtube_streams.YouTubeStreams(path).read(path.read_bytes())[0]
+    fresh = youtube_streams.YouTubeStreams(path)
+    assert fresh.more_about(camera) == {"runs_it": "owner", "operator": "the Port of Sample", "delay_min": 10}
+    # A file that cannot be read: nothing known, nothing guessed.
+    gone = youtube_streams.YouTubeStreams(tmp_path / "gone.json")
+    assert gone.more_about(camera) == {"runs_it": "unknown", "operator": None, "delay_min": None}
 
 
 # ------------------------------------------------- the maintainer's stream checker

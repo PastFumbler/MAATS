@@ -7,8 +7,10 @@ import {
   boxInside, cameraColour, growBox, inBox, isPictureAddress, KIND_COLOURS, LIVE_COLOUR, LIVE_RIM, MODE_WORDS, playsLive, isPlainHttp, isWebAddress, pictureAddress, playerFrame,
   reloadSeconds, retrySeconds, siteOf, sourceOfCamera, spotsOf, summariseCameras, switchCameraSource,
   viewLabels, weatherIsStale, windArrowDegrees, youtubeFrame, APP_HOME, isYouTubePlayer,
+  delayWords, markerShows, runByWords, shownFromZoom, zoomDown,
 } from "./camlogic";
 import { classColour, NEWS_SEVERE, SINKING } from "./palette";
+import { CAMERAS_FROM_ZOOM, LIVE_CAMERAS_FROM_ZOOM } from "./protocol";
 import type { CameraMarker, SourceStatus } from "./protocol";
 import { distance, temperature, windSpeed } from "./ui/format";
 
@@ -264,4 +266,49 @@ test("temperature, wind and distance in the user's units", () => {
   assert.equal(windSpeed(24.1, "imperial"), "15 mph");
   assert.equal(distance(0.84), "840 m");
   assert.equal(distance(3.24), "3.2 km");
+});
+
+test("the hand-picked live streams show from zoom 5, every other camera from zoom 9", () => {
+  assert.equal(LIVE_CAMERAS_FROM_ZOOM, 5);
+  assert.equal(CAMERAS_FROM_ZOOM, 9);
+  assert.equal(shownFromZoom("youtube"), 5);
+  for (const mode of ["image", "hls", "link"] as const) assert.equal(shownFromZoom(mode), 9);
+  const live: CameraMarker = ["c:youtube:dublin-port", 53.34, -6.19, "youtube", "port"];
+  const road: CameraMarker = ["c:fi:1", 60.2, 24.9, "image", "road"];
+  assert.deepEqual([4.99, 5, 8.99, 9].map((zoom) => markerShows(live, zoom)), [false, true, true, true]);
+  assert.deepEqual([4.99, 5, 8.99, 9].map((zoom) => markerShows(road, zoom)), [false, false, false, true]);
+});
+
+test("the zoom told to the engine is cut down, never rounded up across 9", () => {
+  assert.deepEqual([8.95, 8.96, 8.999, 9, 9.04, 9.7, 13, 4.99, 5].map((zoom) => zoomDown(zoom).toFixed(1)),
+    ["8.9", "8.9", "8.9", "9.0", "9.0", "9.7", "13.0", "4.9", "5.0"]);
+});
+
+test("who runs a stream's camera, in plain words", () => {
+  assert.equal(runByWords({ kind: "port", runs_it: "owner", operator: "the Port of Rotterdam" }), "Run by the Port of Rotterdam");
+  assert.equal(runByWords({ kind: "port", runs_it: "channel", operator: "StreamTime Live" }),
+    "Run by StreamTime Live, not by the port");
+  assert.equal(runByWords({ kind: "airport", runs_it: "channel", operator: "Flightradar24" }),
+    "Run by Flightradar24, not by the airport");
+  assert.equal(runByWords({ kind: "city", runs_it: "channel", operator: "I Love You Venice" }),
+    "Run by I Love You Venice, not by the city");
+  // A broadcaster is not called a webcam channel.
+  assert.equal(runByWords({ kind: "airport", runs_it: "channel", operator: "Made-up TV News" }),
+    "Run by Made-up TV News, not by the airport");
+  // Not known: nothing is claimed about who runs it, and no name is shown.
+  const unknown = "Who runs this camera is not known";
+  assert.equal(runByWords({ kind: "airport", runs_it: "unknown", operator: "SlowTV" }), unknown);
+  // Anything else is not guessed at: a word the engine never sends, or an owner with no name.
+  assert.equal(runByWords({ kind: "port", runs_it: "rebroadcast", operator: "x" }), unknown);
+  assert.equal(runByWords({ kind: "port", runs_it: "owner", operator: "  " }), unknown);
+  assert.equal(runByWords({ kind: "port", runs_it: "channel", operator: null }), unknown);
+  // Sources that say nothing about it (every camera but the YouTube streams): nothing is said.
+  assert.equal(runByWords({ kind: "road" }), "");
+  assert.equal(runByWords({ kind: "road", runs_it: null, operator: null }), "");
+});
+
+test("a stream its owner delays on purpose says how far behind it runs", () => {
+  assert.equal(delayWords(10), "The video runs about 10 minutes behind real time");
+  assert.equal(delayWords(1), "The video runs about 1 minute behind real time");
+  for (const odd of [null, undefined, 0, -3, 10.5, 121, Number.NaN]) assert.equal(delayWords(odd), "");
 });

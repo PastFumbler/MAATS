@@ -21,7 +21,7 @@ What Windy's service is (Webcams API v3; documentation and terms read on
     -> {"total": 89, "webcams": [{"webcamId", "title", "status", "lastUpdatedOn",
         "categories": [{"id", "name"}], "location": {"latitude", "longitude", "city", "country", ...},
         "images": {"current": {"icon", "thumbnail", "preview"}, ...},
-        "player": {"day", "month", "year", "lifetime"}, "urls": {"detail", ...}}]}
+        "player": {"day", "month", "year", "lifetime", and sometimes "live"}, "urls": {"detail", ...}}]}
   GET .../webcams/<webcamId>?include=...           one camera, with fresh addresses
 
   Limits seen in the answers' own headers: 300 requests a minute
@@ -38,14 +38,24 @@ a fifth of what Windy allows.
 
 Windy's terms ask for three things, and this source gives the window what it
 needs for each:
-  * the courtesy line "Webcams provided by Windy.com - add a webcam", the
-    first part linked to windy.com and the second to its "add" page
-    (`credit`, `link`, and `credit_also` in the detail record);
+  * the courtesy line "Webcams provided by Windy.com - add a webcam" ("Mention
+    us"), the first part linked to Windy's webcams page and the second to its
+    "add" page (`credit`, `link`, and `credit_also` in the detail record). The
+    window shows it once: right under the picture and the player when the
+    player is there, else under Credit;
   * every picture linked to the camera's page on Windy or to Windy's player
     (`page` is that page; `player` in the detail record is the player, which
     the window may show in a frame);
   * pictures used only at the addresses the service hands out, at their own
     size or smaller, never stretched.
+
+The player in the frame is ALWAYS Windy's own time-lapse player on
+webcams.windy.com: the day's, else the month's, the year's or the lifetime's,
+whichever the answer has. A camera's "live" player is often on its owner's own
+site, which the window's frame may not load, so it is never framed and never
+makes the camera a live one (it keeps the colour of its kind): it becomes
+`live_link`, an https address the window offers as "Open the live stream in
+your browser", handed to the PC's browser.
 """
 
 import asyncio
@@ -58,6 +68,7 @@ from datetime import datetime
 from urllib.parse import urlencode, urlsplit
 
 from ..base import Busy, SourceError, ViewSource, get_bytes
+from ..links import why_not
 from ..model import Camera, host_of, make_camera
 
 log = logging.getLogger(__name__)
@@ -70,6 +81,8 @@ INCLUDE = "categories,images,location,player,urls"
 PICTURE_HOST = "imgproxy.windy.com"
 PLAYER_HOST = "webcams.windy.com"
 PAGE_HOSTS = ("windy.com", "www.windy.com")
+# The time-lapse players, the first one an answer has is framed.
+PLAYER_SPANS = ("day", "month", "year", "lifetime")
 
 PAGE_SIZE = 50                 # Windy's own maximum per request
 PAGES_PER_TILE = 3             # so a square brings its 150 most viewed cameras at most
@@ -150,7 +163,7 @@ class WindyWebcams(ViewSource):
     id = SOURCE_ID
     label = "Windy Webcams"
     credit = "Webcams provided by Windy.com"
-    link = "https://www.windy.com/"
+    link = "https://www.windy.com/webcams"
     licence = ("Windy Webcams API terms, with your own free key: small pictures, "
                "each linked to its page on Windy")
     default_on = True                    # having put the key in keys.json is the opt-in
@@ -197,8 +210,8 @@ class WindyWebcams(ViewSource):
 
     def more_about(self, camera: Camera) -> dict:
         more = self._more.get(camera.id, {})
-        return {"player": more.get("player"), "updated": more.get("updated"),
-                "reask": True, "credit_also": dict(self.credit_also)}
+        return {"player": more.get("player"), "live_link": more.get("live_link"),
+                "updated": more.get("updated"), "reask": True, "credit_also": dict(self.credit_also)}
 
     # -------------------------------------------------------- covering a view
 
@@ -322,10 +335,8 @@ class WindyWebcams(ViewSource):
         if camera is None:
             return None
         player = webcam.get("player") if isinstance(webcam.get("player"), dict) else {}
-        frame = player.get("live") or player.get("day")
-        if not isinstance(frame, str) or not frame.startswith("https://") or host_of(frame) != PLAYER_HOST:
-            frame = None
-        self._more[camera.id] = {"player": frame, "updated": _seconds(webcam.get("lastUpdatedOn")),
+        self._more[camera.id] = {"player": time_lapse(player), "live_link": live_link(player),
+                                 "updated": _seconds(webcam.get("lastUpdatedOn")),
                                  "camera": camera, "at": self._clock()}
         return camera
 
@@ -376,6 +387,26 @@ class WindyWebcams(ViewSource):
         minutes = max(1, round(pause / 60.0))
         self.detail = f"Windy: {self.error}; trying again in {minutes} min"
         log.warning("camera source windy failed: %s (next try in %d s)", self.error, pause)
+
+
+def time_lapse(player: dict) -> str | None:
+    """The player to frame: Windy's own time-lapse (day, else month, year or
+    lifetime) on webcams.windy.com over https, else None. Never the live one."""
+    for span in PLAYER_SPANS:
+        address = player.get(span)
+        if isinstance(address, str) and address.startswith("https://") and host_of(address) == PLAYER_HOST:
+            return address
+    return None
+
+
+def live_link(player: dict) -> str | None:
+    """The camera's live stream, to open in the PC's browser only: an https
+    address on any host that passes the link check every camera page passes
+    (links.why_not), else None."""
+    address = player.get("live")
+    if not isinstance(address, str) or not address.startswith("https://") or why_not(address) is not None:
+        return None
+    return address.strip()
 
 
 def _seconds(when) -> int | None:

@@ -9,6 +9,10 @@
 // the PC's browser; the player's sandbox; and the app's fixed public home
 // (widget_referrer) in the player's address. The same rules for an owner's
 // player (Windy's), and the keyboard kept on the player's buttons.
+// Who runs a stream's camera and how late it is, in plain words; the hand-
+// picked live streams on the map from zoom 5 (the rest from 9), with about 35
+// of them in view; and a Windy camera's own live stream only as a link for
+// the PC's browser, its player always the time-lapse.
 //
 // The real page in headless Edge against the real engine with the fake fleet,
 // in a data folder of the test's own, with the made-up terrain pack of
@@ -79,10 +83,14 @@ function camera(source, n, dx, dy, mode, kind, name) {
   };
 }
 
-const LIVE = camera("youtube", 1, -160, 0, "youtube", "port", "Harbour live stream");
+/** Run by the port itself, and about ten minutes late on purpose (as Dublin Port's are). */
+const LIVE = { ...camera("youtube", 1, -160, 0, "youtube", "port", "Harbour live stream"),
+  runs_it: "owner", operator: "the Made-up Port", delay_min: 10 };
+/** The owner's live stream: a made-up address that is only ever a link, never asked for. */
+const WINDY_LIVE = "https://stream.maats-test.invalid/live/5";
 /** A picture with its owner's player (as Windy's): its picture comes from the stand-in host. */
 const WINDY = { ...camera("windy", 5, 160, 160, "image", "weather", "Hilltop camera with a player"),
-  url: `${HOST_PICTURE}5.jpg`, refresh_s: 600, player: `${HOST_WINDY}5/day`, reask: true };
+  url: `${HOST_PICTURE}5.jpg`, refresh_s: 600, player: `${HOST_WINDY}5/day`, reask: true, live_link: WINDY_LIVE };
 const OTHERS = [
   camera("fi", 2, 160, 0, "image", "road", "Road camera"),
   camera("us-iowa", 3, 0, 160, "hls", "road", "Camera with video"),
@@ -90,11 +98,24 @@ const OTHERS = [
   WINDY,
 ];
 const ALL = [LIVE, ...OTHERS];
+/**
+ * 34 more made-up live streams, a degree or more from PLACE (never in view
+ * close in, all in view at zoom 6): with LIVE, the 35 or so the hand-picked
+ * list has, packed far closer together than the real ones are.
+ */
+const FAR_LIVE = Array.from({ length: 34 }, (_, n) => {
+  const lat = 59 + (n % 6) * 0.45, lon = 19 + Math.floor(n / 6) * 2.2 + (n % 2) * 0.6;
+  return { ...camera("youtube", 100 + n, 0, 0, "youtube", n % 3 ? "port" : "airport", `Far live stream ${n + 1}`), lat, lon,
+    runs_it: "channel", operator: "Made-up Cams" };
+});
 
 function makeStandIn() {
   const stub = {
     layers: { cameras: false },
-    asked: { frames: [], pictures: [] },
+    asked: { frames: [], pictures: [], zooms: [] },
+    /** While set, the next camera list waits for stub.releaseCameras() (the engine still thinking). */
+    holdCameras: false,
+    releaseCameras: null,
     /** While set, the stand-in pictures wait for it to be called (with true to answer, false to fail). */
     holdPictures: null,
     lastStatus: null,
@@ -156,15 +177,24 @@ function makeStandIn() {
     await page.route(/\/api\/cameras\?/, async (route) => {
       const query = new URL(route.request().url()).searchParams;
       const [west, south, east, north] = query.get("bbox").split(",").map(Number);
-      const inside = stub.layers.cameras && Number(query.get("zoom")) >= 9
-        ? ALL.filter((one) => one.lat >= south && one.lat <= north && one.lon >= west && one.lon <= east) : [];
+      // As the engine does: the live streams from zoom 5, every camera from zoom 9.
+      const zoom = Number(query.get("zoom"));
+      stub.asked.zooms.push(query.get("zoom"));
+      const inside = stub.layers.cameras
+        ? [...ALL, ...FAR_LIVE].filter((one) => zoom >= (one.mode === "youtube" ? 5 : 9)
+          && one.lat >= south && one.lat <= north && one.lon >= west && one.lon <= east) : [];
+      if (stub.holdCameras) {
+        stub.holdCameras = false;
+        await new Promise((resolve) => { stub.releaseCameras = resolve; });
+        stub.releaseCameras = null;
+      }
       await route.fulfill({
         json: { cameras: inside.map((one) => [one.id, one.lat, one.lon, one.mode, one.kind, one.name]), more: false, min_zoom: 9 },
       });
     });
     await page.route(/\/api\/camera\/[^/]+$/, async (route) => {
       const id = decodeURIComponent(route.request().url().split("/").pop());
-      const found = ALL.find((one) => one.id === id);
+      const found = [...ALL, ...FAR_LIVE].find((one) => one.id === id);
       if (!found) return route.fulfill({ status: 404, json: { error: "unknown camera" } });
       await route.fulfill({ json: found });
     });
@@ -232,6 +262,28 @@ function markerPoint(id) {
     const at = map.project([marker[2], marker[1]]);
     return { x: corner.left + at.x, y: corner.top + at.y };
   }, id);
+}
+
+/** How many crimson and how many pale pixels a camera's marker is drawn with, in a 28 px square round it. */
+async function inksAt(id) {
+  const at = await markerPoint(id);
+  const patch = await page.screenshot({ clip: { x: at.x - 14, y: at.y - 14, width: 28, height: 28 } });
+  return page.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const data = context.getImageData(0, 0, image.width, image.height).data;
+    let crimson = 0, pale = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+      if (Math.abs(r - 184) < 30 && g < 50 && Math.abs(b - 60) < 30) crimson++;
+      if (r > 200 && g > 175 && b > 180) pale++;
+    }
+    return { crimson, pale };
+  }, patch.toString("base64"));
 }
 
 /** Shows a camera in the panel, as a click on its marker does. */
@@ -349,26 +401,7 @@ test("a: only the camera that plays live here is crimson, with a pale outline, o
     await sleep(400);
     await mapSettled(page);
     const counts = {};
-    for (const one of ALL) {
-      const at = await markerPoint(one.id);
-      const patch = await page.screenshot({ clip: { x: at.x - 14, y: at.y - 14, width: 28, height: 28 } });
-      counts[one.id] = await page.evaluate(async (base64) => {
-        const image = new Image();
-        image.src = `data:image/png;base64,${base64}`;
-        await image.decode();
-        const canvas = new OffscreenCanvas(image.width, image.height);
-        const context = canvas.getContext("2d");
-        context.drawImage(image, 0, 0);
-        const data = context.getImageData(0, 0, image.width, image.height).data;
-        let crimson = 0, pale = 0;
-        for (let i = 0; i < data.length; i += 4) {
-          const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
-          if (Math.abs(r - 184) < 30 && g < 50 && Math.abs(b - 60) < 30) crimson++;
-          if (r > 200 && g > 175 && b > 180) pale++;
-        }
-        return { crimson, pale };
-      }, patch.toString("base64"));
-    }
+    for (const one of ALL) counts[one.id] = await inksAt(one.id);
     assert.ok(counts[LIVE.id].crimson > 40, `the live camera is not crimson on the ${look} map: ${JSON.stringify(counts[LIVE.id])}`);
     // On a dark ground the pale outline shows round it (on a pale ground the crimson itself stands out).
     if (counts[OTHERS[0].id].pale < 5) {
@@ -903,6 +936,154 @@ test("l: an owner's player (Windy's): a late picture never takes its place; hidd
   await page.waitForSelector("#settings-panel", { state: "hidden" });
   assert.ok(await page.isVisible('#camera-actions [data-act="play"]'), "Play is not offered again");
   await save("l-owners-player-stopped", page.locator("#details"));
+  nothingLeftThisPc();
+});
+
+test("m: a stream says who runs its camera, in plain words, and how far behind live it runs", async () => {
+  await choose(OTHERS[0]);
+  assert.ok(await page.isHidden("#camera-about"), "a road camera says who runs it");
+  await choose(LIVE);
+  await page.waitForSelector("#camera-about:not([hidden])");
+  assert.deepEqual(await page.$$eval("#camera-about p", (lines) => lines.map((line) => [line.className, line.textContent])), [
+    ["camera-run-by", "Run by the Made-up Port"],
+    ["camera-delay", "The video runs about 10 minutes behind real time"],
+  ]);
+  await save("m-run-by-owner", page.locator("#details"));
+  const said = async (changes) => {
+    Object.assign(LIVE, changes);
+    await choose(OTHERS[0]);
+    await choose(LIVE);
+    return page.$$eval("#camera-about p", (lines) => lines.map((line) => line.textContent));
+  };
+  try {
+    assert.deepEqual(await said({ runs_it: "channel", operator: "Made-up Cams", delay_min: null }),
+      ["Run by Made-up Cams, not by the port"]);
+    assert.deepEqual(await said({ kind: "airport" }), ["Run by Made-up Cams, not by the airport"]);
+    assert.deepEqual(await said({ kind: "city" }), ["Run by Made-up Cams, not by the city"]);
+    // Not known: nothing claimed, and the name given is not shown.
+    const unknown = ["Who runs this camera is not known"];
+    assert.deepEqual(await said({ kind: "port", runs_it: "unknown", operator: "Somebody" }), unknown);
+    assert.deepEqual(await said({ runs_it: "rebroadcast" }), unknown);
+    assert.deepEqual(await said({ runs_it: "owner", operator: "" }), unknown);
+    // Text only: a name that looks like markup is shown as it is, never made into elements.
+    assert.deepEqual(await said({ runs_it: "owner", operator: "<b>the Port</b>", delay_min: 7.5 }), ["Run by <b>the Port</b>"]);
+    assert.equal(await page.locator("#camera-about b, #camera-about img, #camera-about a").count(), 0);
+  } finally {
+    Object.assign(LIVE, { kind: "port", runs_it: "owner", operator: "the Made-up Port", delay_min: 10 });
+  }
+  nothingLeftThisPc();
+});
+
+test("n: the hand-picked live streams show from zoom 5, every other camera from zoom 9; 35 of them stay quick", async () => {
+  await choose(OTHERS[0]);
+  await goTo(page, PLACE[0], PLACE[1], 6);
+  // Only the live streams: LIVE, and the far ones now in view.
+  await until(async () => (await page.evaluate(() => window.__maats.cameras.list().length)) > 30, "the live streams did not come", 15000);
+  const held = await page.evaluate(() => window.__maats.cameras.list().map((marker) => [marker[0], marker[3]]));
+  assert.ok(held.every(([, mode]) => mode === "youtube"), `not only live streams out here: ${JSON.stringify(held)}`);
+  assert.ok(held.some(([id]) => id === LIVE.id));
+  assert.equal(held.length, 35);
+  // Drawn: every one of them is in a marker on the map, and the groups gather what would lie on top of each other.
+  const groups = await page.evaluate(() => window.__maats.cameras.groups());
+  assert.equal(groups.reduce((sum, group) => sum + group.ids.length, 0), 35);
+  assert.ok(groups.length >= 20, `so few markers that the map is one heap: ${groups.length}`);
+  const took = await page.evaluate(() => window.__maats.cameras.groupingMs());
+  assert.ok(took < 20, `gathering 35 markers into groups took ${took} ms`);
+  const at = await markerPoint(LIVE.id);
+  assert.ok(at && at.x > 0 && at.y > 0);
+  // The map stays quick while it moves with them on it.
+  const frameMs = await page.evaluate(() => new Promise((resolve) => {
+    const { map } = window.__maats;
+    const times = [];
+    let last = performance.now();
+    const step = (now) => {
+      times.push(now - last);
+      last = now;
+      map.panBy([4, 0], { animate: false });
+      if (times.length < 40) requestAnimationFrame(step);
+      else resolve(times.slice(5).sort((a, b) => a - b)[Math.floor(times.length / 2)]);
+    };
+    requestAnimationFrame(step);
+  }));
+  assert.ok(frameMs < 200, `a frame took ${frameMs} ms with the live streams on the map`);
+  await mapSettled(page);
+  assert.equal(await text('#source-notes p[data-source="cameras"]'), "CamerasOnly the live streams out here: zoom in to see every camera");
+  assert.match((await text('#toolbar-left [data-layer="cameras"] .tool-value')).trim(), /^\d+$/);
+  await save("n-live-streams-at-zoom-6", page.locator("#map"));
+  // Below zoom 5: nothing at all.
+  await goTo(page, PLACE[0], PLACE[1], 4.5);
+  await until(async () => (await page.evaluate(() => window.__maats.cameras.list().length)) === 0, "the live streams stayed below zoom 5");
+  assert.equal(await text('#source-notes p[data-source="cameras"]'), "CamerasZoom in to see cameras");
+  // From zoom 9 every camera again, and the far live streams out of view.
+  await goTo(page, PLACE[0], PLACE[1], ZOOM);
+  await page.waitForFunction((count) => window.__maats.cameras.list().length === count, ALL.length, { timeout: 15000 });
+  // Zoomed out from there to 8: the cameras that show from 9 go at once, in the zoom itself,
+  // not only once the map rests (the map tells the rest of the window a moment later).
+  const kept = await page.evaluate(([lon, lat]) => {
+    const { map, cameras } = window.__maats;
+    map.jumpTo({ center: [lon, lat], zoom: 8 });
+    return cameras.list().map((marker) => marker[3]);
+  }, PLACE);
+  assert.ok(kept.every((mode) => mode === "youtube"), `the other cameras stayed under zoom 9: ${JSON.stringify(kept)}`);
+  await mapSettled(page);
+  await until(async () => (await page.evaluate(() => window.__maats.cameras.list()
+    .every((marker) => marker[3] === "youtube"))), "the other cameras came back under zoom 9");
+  await goTo(page, PLACE[0], PLACE[1], ZOOM);
+  await page.waitForFunction((count) => window.__maats.cameras.list().length === count, ALL.length, { timeout: 15000 });
+  await mapSettled(page);
+  nothingLeftThisPc();
+});
+
+test("o: a Windy camera's own live stream is only a link for the browser; its player is always the time-lapse", async () => {
+  await choose(WINDY);
+  await page.waitForSelector("#camera-about:not([hidden])");
+  assert.deepEqual(await links("#camera-about"),
+    [["Open the live stream in your browser", WINDY_LIVE, "_blank", "noopener noreferrer"]]);
+  assert.equal(await page.locator("#camera-about p").count(), 1, "a Windy camera says who runs it");
+  // Its credit stands beside its player, once.
+  assert.match(await text("#camera-terms"), /^Credit\s*Made up for the tests$/);
+  assert.doesNotMatch(await text("#camera-credit"), /Credit/);
+  await page.click('#camera-actions [data-act="play"]');
+  await playing();
+  assert.ok((await page.locator("#camera-media iframe").getAttribute("src")).startsWith(`${HOST_WINDY}5/day`));
+  assert.equal(await page.locator(`iframe[src^="${WINDY_LIVE}"]`).count(), 0);
+  assert.ok(await page.isVisible("#camera-about a"), "the live link went when the player started");
+  // Not crimson, even while its player plays: the colour of its kind.
+  await mapSettled(page);
+  const inks = await inksAt("c:windy:5");
+  assert.equal(inks.crimson, 0, `the Windy camera is drawn crimson: ${JSON.stringify(inks)}`);
+  await save("o-windy-live-link", page.locator("#details"));
+  await page.click('#camera-actions [data-act="stop"]');
+  await stoppedFor(/^Stopped\.$/);
+  // Never framed, never asked for.
+  assert.ok(stub.asked.frames.every((url) => !url.startsWith(WINDY_LIVE)));
+  assert.ok(external.every((url) => !url.startsWith(WINDY_LIVE)), "the live stream was asked for");
+  nothingLeftThisPc();
+});
+
+test("p: zoomed in across 9 while the engine is still answering, every camera comes all the same", async () => {
+  await goTo(page, PLACE[0], PLACE[1], ZOOM);
+  await page.waitForFunction((count) => window.__maats.cameras.list().length === count, ALL.length, { timeout: 15000 });
+  // Zoomed out to 8: the engine is asked for the live streams only, and that answer is held back
+  // while the map zooms in to 13 again.
+  stub.holdCameras = true;
+  stub.asked.zooms.length = 0;
+  await goTo(page, PLACE[0], PLACE[1], 8);
+  await until(async () => typeof stub.releaseCameras === "function", "the engine was not asked at zoom 8", 10000);
+  assert.deepEqual(stub.asked.zooms, ["8.0"]);
+  await goTo(page, PLACE[0], PLACE[1], ZOOM);
+  stub.releaseCameras();
+  // The answer was for zoom 8: the window asks once more, and every camera comes, not only the live ones.
+  await page.waitForFunction((count) => window.__maats.cameras.list().length === count, ALL.length, { timeout: 15000 });
+  // The zoom is cut down, never rounded up: at 8.96 the engine is told 8.9 (at 9.0 it would read every camera).
+  stub.asked.zooms.length = 0;
+  await goTo(page, PLACE[0], PLACE[1], 8.96);
+  await until(async () => stub.asked.zooms.length > 0, "the engine was not asked at zoom 8.96", 10000);
+  assert.deepEqual(stub.asked.zooms, ["8.9"]);
+  await until(async () => (await page.evaluate(() => window.__maats.cameras.list()
+    .every((marker) => marker[3] === "youtube"))), "the other cameras stayed at zoom 8.96");
+  await goTo(page, PLACE[0], PLACE[1], ZOOM);
+  await page.waitForFunction((count) => window.__maats.cameras.list().length === count, ALL.length, { timeout: 15000 });
   nothingLeftThisPc();
 });
 

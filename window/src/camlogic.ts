@@ -2,6 +2,7 @@
 // no page. Kept apart so that they can be tested without a browser.
 
 import { lonDelta, wrapLon } from "./motion";
+import { CAMERAS_FROM_ZOOM, LIVE_CAMERAS_FROM_ZOOM } from "./protocol";
 import type { CameraDetail, CameraKind, CameraMarker, CameraMode, Settings, SourceStatus } from "./protocol";
 
 /** [west, south, east, north]; west is greater than east across the 180 degree line. */
@@ -87,6 +88,58 @@ export const LIVE_RIM: [number, number, number, number] = [255, 236, 240, 240];
 /** The colour a camera is drawn in: crimson for one that plays live here, else the colour of its kind. */
 export function cameraColour(kind: CameraKind, mode: CameraMode): [number, number, number] {
   return playsLive(mode) ? LIVE_COLOUR : KIND_COLOURS[kind] ?? KIND_COLOURS.other;
+}
+
+/**
+ * The zoom a camera's marker shows from: a live stream (the hand-picked
+ * YouTube list, a few dozen markers) from zoom 5, every other camera from zoom 9.
+ * The engine decides by source and sends nothing else out there; the window
+ * uses this to drop what it holds the moment the map zooms out past 9.
+ */
+export function shownFromZoom(mode: CameraMode): number {
+  return playsLive(mode) ? LIVE_CAMERAS_FROM_ZOOM : CAMERAS_FROM_ZOOM;
+}
+
+export function markerShows(marker: CameraMarker, zoom: number): boolean {
+  return zoom >= shownFromZoom(marker[3]);
+}
+
+/**
+ * The zoom as the engine is told it: cut down to one decimal, never rounded
+ * up, so that a map at 8.96 is not told as 9.0 (which would have the engine
+ * read every camera, and Windy, for markers the window then throws away).
+ */
+export function zoomDown(zoom: number): number {
+  return Math.floor(zoom * 10 + 1e-9) / 10;
+}
+
+/** What a stream's camera looks at, for "not by the port". */
+const NOT_THE: Partial<Record<CameraKind, string>> = { port: "the port", airport: "the airport", city: "the city" };
+
+/**
+ * Who runs a camera, in plain words, or "" when the engine says nothing about
+ * it (every source but the hand-picked YouTube streams):
+ *   owner    "Run by the Port of Rotterdam"
+ *   channel  "Run by StreamTime Live, not by the port" (a webcam channel or a broadcaster)
+ *   unknown  "Who runs this camera is not known"
+ * Anything else, and an owner or channel with no name, counts as unknown.
+ */
+export function runByWords(camera: Pick<CameraDetail, "kind" | "runs_it" | "operator">): string {
+  const said = camera.runs_it;
+  if (said === undefined || said === null) return "";
+  const who = typeof camera.operator === "string" ? camera.operator.trim() : "";
+  if (said === "owner" && who) return `Run by ${who}`;
+  if (said === "channel" && who) return `Run by ${who}, not by ${NOT_THE[camera.kind] ?? "the place it shows"}`;
+  return "Who runs this camera is not known";
+}
+
+/**
+ * "The video runs about 10 minutes behind real time" for a stream its owner
+ * delays on purpose (the ships and planes on the map are live); "" otherwise.
+ */
+export function delayWords(minutes: number | null | undefined): string {
+  if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 1 || minutes > 120) return "";
+  return `The video runs about ${minutes} minute${minutes === 1 ? "" : "s"} behind real time`;
 }
 
 export const MODE_WORDS: Record<CameraMode, string> = {

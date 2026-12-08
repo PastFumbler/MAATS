@@ -81,7 +81,8 @@ What works today:
   line, not a fault. The picture is of that very ship or plane as a
   photographer once saw it; it is not a live view, and it can be years old.
 - **Cameras** (off until you press **C**) puts public webcams on the map from
-  zoom 9 inward: about 21,000 of them from 27 sources, more with your own
+  zoom 9 inward (the hand-picked live streams at ports and airports from
+  zoom 5): about 21,000 of them from 27 sources, more with your own
   Windy key (see "Cameras"). Click one and the details panel shows its
   picture (renewed at the owner's pace), YouTube's own player for a live
   stream, or, for a camera that is only a link, a button that opens the
@@ -834,8 +835,13 @@ each source's state and a switch):
   (221), Alaska's volcano and airfield cameras (196), Queensland (135),
   AviationWX airfields (106), NOAA buoys (63), Bizkaia (60), the Great Lakes
   (39), Iowa Mesonet (31), Lyon (15).
-- **Live streams** in YouTube's own player: 30 hand-picked ones at ports,
-  canals and airports, drawn in deep crimson on the map. Nothing is fetched
+- **Live streams** in YouTube's own player: 33 hand-picked ones at ports,
+  canals and airports, drawn in deep crimson on the map from zoom 5. Each
+  says who runs its camera, in plain words: the port or airport itself
+  ("Run by the Port of Rotterdam"), a webcam channel or broadcaster ("Run
+  by StreamTime Live, not by the port"), or "Who runs this camera is not
+  known". Dublin Port's streams say "The video runs about 10 minutes behind
+  real time", as the port delays them on purpose. Nothing is fetched
   from YouTube until you press play. A stream uses data all the time it
   plays (often 0.5 to 1.5 GB an hour), so it plays only while you can see
   it: Stop, closing the panel, the News tab, something opened over the
@@ -863,7 +869,8 @@ each source's state and a switch):
 
 The honest limits:
 
-- Markers appear from zoom 9. A crowded view shows 500 at most and says so.
+- Markers appear from zoom 9 (the live streams from zoom 5). A crowded view
+  shows 500 at most and says so.
 - A link-only camera opens a page Planeteer - MAATS has never looked at. Planeteer - MAATS refuses
   the links it can tell are a camera's own server or a directory of
   unsecured cameras, names the site the button leads to, and says when the
@@ -898,11 +905,16 @@ By hand instead, the same key goes in a file `keys.json` in the data folder:
 
 Never put a key in this folder. Planeteer - MAATS then adds a "Windy Webcams" source: it
 asks Windy for the area in view (from zoom 9), keeps each area for six hours
-in memory, and stays at a fifth of Windy's own request limit. The key is used
+in memory, and stays at a fifth of Windy's own request limit. Windy's player
+in the panel is always its time-lapse; where a camera also has a live stream
+of its own, the panel offers "Open the live stream in your browser"
+instead of playing it inside the app. The key is used
 only by the engine, in a request header to api.windy.com: it never reaches
 the page, a log line or an error message. On the free tier the pictures are
 small (400 by 224), and Windy asks for its line "Webcams provided by
-Windy.com" and a link back with each picture; Planeteer - MAATS shows both.
+Windy.com" and a link back with each picture; Planeteer - MAATS shows both,
+the line right under Windy's picture and player where its time-lapse player
+is there, else under Credit with the other credits.
 
 ## The weather readout
 
@@ -1799,7 +1811,7 @@ you to agree once, before the first stream plays.
   Weather Service](https://www.weather.gov/) (api.weather.gov, open data).
   Planeteer - MAATS is not endorsed by any of them, and its wording of their
   figures is not an official product.
-- Webcams provided by [Windy.com](https://www.windy.com/)
+- Webcams provided by [Windy.com](https://www.windy.com/webcams)
   ([add a webcam](https://www.windy.com/webcams/add)), only when you use your
   own Windy key.
 - Cameras, each credited in the words its owner asks for, shown with every

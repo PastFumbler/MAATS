@@ -52,7 +52,7 @@ const CREDITS = {
   "us-iowa": ["Iowa DOT", "Iowa DOT", "https://iowadot.gov/", "CC BY 4.0"],
   youtube: ["YouTube live streams", "Stand-in Harbour Channel. Live on YouTube", "https://www.youtube.com/t/terms", "YouTube's own player only"],
   osm: ["OpenStreetMap webcams", "© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright", "ODbL"],
-  windy: ["Windy Webcams", "Webcams provided by windy.com", "https://www.windy.com/", "Windy Webcams API terms"],
+  windy: ["Windy Webcams", "Webcams provided by windy.com", "https://www.windy.com/webcams", "Windy Webcams API terms"],
 };
 
 function camera(source, n, dx, dy, mode, kind, name, more = {}) {
@@ -337,9 +337,10 @@ test("b: Cameras on while zoomed out: nothing is asked for, and the map says to 
   assert.equal(await text('#source-notes p[data-source="cameras"]'), "CamerasZoom in to see cameras");
   assert.equal((await text('#toolbar-left [data-layer="cameras"] .tool-value')).trim(), "zoom in");
   assert.ok(await page.isHidden("#start-hint"));
-  await goTo(page, PLACE[0], PLACE[1], 8.6);
+  // (From zoom 5 the hand-picked live streams are asked for: livecams.test.mjs.)
+  await goTo(page, PLACE[0], PLACE[1], 4.6);
   await sleep(2500);
-  assert.equal(stub.asked.cameras.length, 0, "the cameras were asked for below zoom 9");
+  assert.equal(stub.asked.cameras.length, 0, "the cameras were asked for below zoom 5");
   assert.deepEqual(await markers(), []);
   // One failed source and one with an old list are said in the strip's one light, not in 27 lines over the map.
   assert.equal(await page.locator("#source-notes p").count(), 1);
@@ -409,7 +410,7 @@ test("c: zoomed in, the cameras of the view are asked for once and drawn", async
   // Windy's line, in its own words and linked, is kept apart where it cannot be pushed out of sight.
   const windy = page.locator('#credits-kept [data-credit="windy"] a');
   assert.equal(await windy.textContent(), "Webcams provided by windy.com");
-  assert.equal(await windy.getAttribute("href"), "https://www.windy.com/");
+  assert.equal(await windy.getAttribute("href"), "https://www.windy.com/webcams");
   assert.equal(await windy.getAttribute("target"), "_blank");
   assert.ok(await windy.isVisible());
   await save("c-markers", page.locator("#map"));
@@ -540,10 +541,16 @@ test("h: a camera with its owner's player and page (Windy): picture first, playe
   await choose("c:windy:6");
   await page.waitForSelector("#camera-media img");
   assert.match(await text("#camera-age"), /^Picture taken 10 min ago, loaded (just now|\d+ s ago), a new one every 10 min$/);
-  assert.deepEqual(await page.locator("#camera-credit a").evaluateAll((links) => links.map((a) => [a.textContent, a.href, a.target])), [
-    ["Webcams provided by windy.com", "https://www.windy.com/", "_blank"],
+  // Windy's credit ("Mention us") right under its picture and player, and only there: said once.
+  assert.deepEqual(await page.locator("#camera-terms a").evaluateAll((links) => links.map((a) => [a.textContent, a.href, a.target])), [
+    ["Webcams provided by windy.com", "https://www.windy.com/webcams", "_blank"],
     ["add a webcam", "https://www.windy.com/webcams/add", "_blank"],
   ]);
+  assert.match(await text("#camera-terms"), /^Credit\s*Webcams provided by windy\.com · add a webcam$/);
+  assert.equal(await page.locator("#camera-credit a").count(), 0, "Windy's credit is said twice");
+  assert.match(await text("#camera-credit"), /Licence\s*Windy Webcams API terms/);
+  // A Windy camera says nothing of who runs it, and has no live link here.
+  assert.ok(await page.isHidden("#camera-about"));
   assert.match(await text("#camera-note"), /opens www\.windy\.com in your browser/);
   assert.equal(await page.locator("iframe").count(), 0);
   // Windy's terms: the picture never larger than it comes, and itself a link to its page on Windy.
@@ -566,7 +573,8 @@ test("h: a camera with its owner's player and page (Windy): picture first, playe
   assert.equal(await frame.getAttribute("src"), `${HOST_WINDY}6/day`);
   // Only YouTube's player may open a window (its links go to the browser); Windy's stays as closed in as before.
   assert.equal(await frame.getAttribute("sandbox"), "allow-scripts allow-same-origin allow-presentation");
-  assert.ok(await page.isHidden("#camera-terms"), "YouTube's Terms shown beside another owner's player");
+  assert.doesNotMatch(await text("#camera-terms"), /YouTube|Google/, "YouTube's Terms shown beside another owner's player");
+  assert.ok(await page.isVisible("#camera-terms"), "Windy's credit went when its player started");
   assert.ok(await page.isHidden("#camera-age"));
   // Choosing another camera takes the player away.
   await choose("c:fi:8");

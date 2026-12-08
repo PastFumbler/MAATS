@@ -22,7 +22,8 @@ they propose:
   `url` when the mode is `link` (as section 3 says), else its `page`. (For a
   day it opened `page` first, which for every OpenStreetMap link camera is
   the map's own entry about the node, not the webcam; fixed on 2 December.)
-- `GET /api/cameras` answers `{"cameras": [...markers], "more": bool, "min_zoom": 9}`.
+- `GET /api/cameras` answers `{"cameras": [...markers], "more": bool, "min_zoom": 9}`
+  (since 8 December 2026 also `"first_zoom": 5`: see below).
 - `GET /api/camera/<id>` renames three keys for the window: `source` is the
   source's label (the id is `source_id`), `still_url` is `still`. For a
   YouTube stream `credit` starts with the channel ("YouTube channel: ...").
@@ -41,6 +42,28 @@ they propose:
   card asks nothing.
 - Windy: a camera asked for less than four minutes ago is answered from
   memory (`FRESH_FOR` in `sources/windy.py`).
+
+On 8 December 2026:
+
+- Each source has a `min_zoom` (9 by default, in `base.py`). The hand-picked
+  YouTube list has 5: from zoom 5 `GET /api/cameras` answers that list's
+  streams only (`store.query(bbox, limit, zoom)` reads them from the
+  source's own few cameras, not the whole grid), from zoom 9 every camera,
+  below 5 nothing. The answer says both: `"min_zoom": 9, "first_zoom": 5`.
+- `more_about(camera)` is on every source now, not only on a view source:
+  its keys join the detail record. The YouTube list sends `runs_it`
+  (`owner`, `channel` or `unknown`), `operator` (a short name) and
+  `delay_min` (whole minutes the owner delays the video on purpose, or
+  null); `GET /api/camera/<id>` carries the three (null for every other
+  source). A value that is not sound becomes `unknown` or null, never a
+  guess.
+- Windy: the frame is always Windy's own time-lapse player (day, else month,
+  year or lifetime) on `webcams.windy.com`. A camera's `live` player is never
+  framed and never makes the camera a live one: it is `live_link` in the
+  detail record (https only, through `links.why_not`), which the window
+  offers as "Open the live stream in your browser". Windy's credit links to
+  `https://www.windy.com/webcams` and stands once: right under its picture
+  and player when its time-lapse player is there, else under Credit.
 
 After a review the same day:
 
@@ -72,7 +95,7 @@ says "not tried in the window", read it with that list.
 
 27 sources, found automatically by `all_sources()`. With the default set
 switched on the store holds **21,109 cameras**: 9,838 still pictures, 690 live
-video (Iowa), 30 YouTube streams and 10,551 link-only markers.
+video (Iowa), 30 YouTube streams (33 since 8 December 2026) and 10,551 link-only markers.
 
 | id | what | cameras | shown as | default |
 |---|---|---|---|---|
@@ -95,7 +118,7 @@ video (Iowa), 30 YouTube streams and 10,551 link-only markers.
 | `us-glerl` | NOAA Great Lakes | 39 | picture | on |
 | `us-iem` | Iowa Mesonet | 31 | picture | on |
 | `fr-lyon` | Lyon | 15 | picture | on |
-| `youtube` | hand-picked live streams: ports, airports | 30 | YouTube player | on |
+| `youtube` | hand-picked live streams: ports, airports (from zoom 5) | 33 | YouTube player | on |
 | `osm` | OpenStreetMap `contact:webcam` | 9,901 (371 hidden as doubles) | link | on |
 | `ca-qc` | Quebec 511 | 683 | link | on |
 | `ca-vancouver` | Vancouver | 221 | link | on |
@@ -246,7 +269,7 @@ stream. Link-only pages are never contacted by Planeteer - MAATS at all.
 ## 5. The window
 
 Markers: ask `GET /api/cameras` when the view settles and the layer is on,
-nothing below zoom 9. `mode` and `kind` are in the marker, so the symbol can
+nothing below zoom 5, only the hand-picked live streams from 5 to 9. `mode` and `kind` are in the marker, so the symbol can
 differ (a picture, a play sign, an arrow out; road, city, port, airport,
 weather, other). `bearing`, where a camera has one, is only in the full record.
 
@@ -269,7 +292,10 @@ Details panel, by `mode` (one camera at a time, nothing saved):
   first stream").
   The frame must send a Referer (`referrerpolicy="strict-origin-when-cross-origin"`,
   never `no-referrer`). Show `extra` ("YouTube channel: ...") as the credit
-  and `page` as "Open on YouTube". **Must be tried in the real window**: a
+  and `page` as "Open on YouTube". Say who runs the camera from `runs_it`
+  and `operator` ("Run by the Port of Rotterdam"; "Run by StreamTime Live,
+  not by the port"; "Who runs this camera is not known"), and `delay_min` as
+  "The video runs about 10 minutes behind real time"; all as text only. **Must be tried in the real window**: a
   page on `http://127.0.0.1` may be refused by the player, and nothing here
   could test that.
 - **`link`**: no picture. Name, credit and a button "Open at the owner's
