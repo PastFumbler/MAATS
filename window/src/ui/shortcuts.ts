@@ -19,7 +19,7 @@ import { newsEscape } from "./newstabs";
 import { closeRace } from "./racepanel";
 import { closeMarketCard } from "./ribbon";
 import { closeSearch, openSearch } from "./search";
-import { closeSettings, openMapLibrary, openSettings, settingsEscape, toggleSettings } from "./settings";
+import { closeSettings, openMapLibrary, openSettings, settingsEscape, toggleCountries, toggleSettings } from "./settings";
 import { tourEscape } from "./tour";
 import { toggleWxMap } from "./wxcard";
 
@@ -45,6 +45,9 @@ const ACTIONS: Record<string, () => void> = {
   g: toggleGlobe,
   // The night side shaded, with city lights (docs/ARCHITECTURE.md, "Day and night"). D for day.
   d: toggleDayNight,
+  // Every country's outline, the one under the pointer lit up (docs/ARCHITECTURE.md, "Countries"). Y for countrY,
+  // as Z is for haZards: C is the Cameras layer.
+  y: toggleCountries,
   "/": openSearch,
   // The ship filter panel, only while Ships is on (the panel says so itself).
   f: () => toggleShipFilter(),
@@ -69,6 +72,8 @@ const ACTIONS: Record<string, () => void> = {
   // "Center on <name>" button while it shows (the map goes back to what is
   // tracked, also from a ship's destination shown on the map), then a place
   // from the search box with nothing tracked (it goes), then the tracking.
+  // A country chosen on the map is let go just after the port and airport
+  // card closes, before the map goes back to what is tracked.
   escape: () => {
     // The tour first: Esc skips it, and nothing else happens.
     if (tourEscape()) return;
@@ -85,7 +90,7 @@ const ACTIONS: Record<string, () => void> = {
     if (closeShipFilter() || closeSettings() || closeMarketChart() || closeCredits() || closeMarketCard()) return;
     // (The race form, the hazard form and the port and airport form close at the camera's step: they never share the panel.)
     if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera() && !closeRace() && !closeHazard()
-      && !closeInfra() && !centerAgain() && !putAwayFoundPlace()) {
+      && !closeInfra() && !closeCountry() && !centerAgain() && !putAwayFoundPlace()) {
       stopFollowing();
     }
   },
@@ -102,6 +107,13 @@ function putAwayFoundPlace(): boolean {
   bus.emit("place:show", null);
   return true;
 }
+/** A country chosen on the map (docs/ARCHITECTURE.md, "Countries"): Esc lets it go, the map stays where it is. */
+function closeCountry(): boolean {
+  if (!bus.latest("country:select")) return false;
+  bus.emit("country:select", null);
+  return true;
+}
+
 STYLE_IDS.forEach((id, index) => {
   ACTIONS[String(index + 1)] = () => chooseStyle(id);
 });

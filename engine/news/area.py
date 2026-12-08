@@ -107,6 +107,9 @@ NEW_PLACES = frozenset((
     "York", "Mexico", "Guinea", "Zealand", "Hampshire", "Orleans", "Caledonia", "Brunswick", "Wales", "England",
     "Delhi", "London", "Britain", "Jersey", "Haven", "Plymouth", "Bedford", "Westminster", "Ireland",
 ))
+# The names that "Northern" makes another place of ("Northern Ireland" is not Ireland, "Northern Cyprus" not Cyprus);
+# "Northern Mali" is still Mali.
+NORTHERN_PLACES = frozenset(("Ireland", "Cyprus"))
 # A few other ways a country is written in headlines. Those of fewer than LETTERS_AT_LEAST letters
 # count only as written here ("US", never "us").
 COUNTRY_ALIASES = {
@@ -424,7 +427,7 @@ class AreaMatcher:
         if not isinstance(text, str) or not text:
             return []
         folded = _fold(text)
-        hits: list[tuple[int, int]] = []
+        hits: list[tuple[int, int, int]] = []
         for pattern, table, flags in self._patterns:
             for match in pattern.finditer(folded):
                 if _refused(folded, match.start(), match.end()):
@@ -432,9 +435,14 @@ class AreaMatcher:
                 key = match.group(0).casefold() if flags else match.group(0)
                 index = table.get(key)
                 if index is not None:
-                    hits.append((match.start(), index))
+                    hits.append((match.start(), match.end(), index))
         order: list[int] = []
-        for _start, index in sorted(hits):
+        for start, end, index in sorted(hits):
+            # A name found inside a longer one found too is part of it: the longer wins ("Guinea" in
+            # "Equatorial Guinea" or "Guinea-Bissau", whose forms the two patterns find apart).
+            if any(other_start <= start and end <= other_end and other_end - other_start > end - start
+                   for other_start, other_end, _other in hits):
+                continue
             if index not in order:
                 order.append(index)
         return order
@@ -468,6 +476,8 @@ def _refused(text: str, start: int, end: int) -> bool:
         single = not re.search(r"[\s-]", name)
         if last in PART_BEFORE and single:
             return True                 # "South Sudan" is not Sudan
+        if last == "Northern" and name[:1].upper() + name[1:].lower() in NORTHERN_PLACES:
+            return True                 # "Northern Ireland" is not Ireland
         if last in PART_BEFORE_PLAIN and single:
             if last == "New" and name[:1].upper() + name[1:].lower() in NEW_PLACES:
                 return True             # "New York" is not York

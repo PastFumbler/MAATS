@@ -9,6 +9,7 @@
 
 import { build } from "esbuild";
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
@@ -27,6 +28,48 @@ const LICENCE_TEXTS = [
   [/^@protomaps\/basemaps$/, "protomaps-basemaps.txt"],
   [/^pmtiles$/, "pmtiles.txt"],
 ];
+
+// The countries' flags (a country's card, docs/ARCHITECTURE.md, "Countries"):
+// the flag-icons package's 4 by 3 pictures, copied whole into dist/flags/ as
+// <two letters>.svg. Only the plain two-letter ones, and Ascension Island
+// (sh-ac.svg) as ac.svg: the engine names a flag only when its file is there.
+const FLAGS_PACKAGE = "flag-icons";
+const FLAGS_EXTRA = [["sh-ac.svg", "ac.svg"]];
+
+/**
+ * The flag-icons package's folder: in window/node_modules or the project's own (the folder above window/), never
+ * further up, and only the version window/package.json pins. Else null, and why.
+ */
+async function flagsPackage() {
+  const pinned = JSON.parse(await readFile(join(here, "package.json"), "utf8")).dependencies?.[FLAGS_PACKAGE];
+  for (const folder of [here, dirname(here)]) {
+    const found = join(folder, "node_modules", FLAGS_PACKAGE);
+    if (!existsSync(join(found, "package.json"))) continue;
+    const { version } = JSON.parse(await readFile(join(found, "package.json"), "utf8"));
+    if (version !== pinned) return { folder: null, why: `${found} is version ${version}, not the ${pinned} pinned` };
+    return { folder: found, why: "" };
+  }
+  return { folder: null, why: `the ${FLAGS_PACKAGE} package is missing` };
+}
+
+async function copyFlags(dist, release) {
+  const { folder, why } = await flagsPackage();
+  if (folder === null) {
+    // The release must carry them; a development build goes on without (a card then shows no flag, and no error).
+    if (release) throw new Error(`${why}: run "npm install"`);
+    console.warn(`${why}: the countries' cards show no flags ("npm install" adds it)`);
+    return null;
+  }
+  const from = join(folder, "flags", "4x3");
+  const out = join(dist, "flags");
+  await mkdir(out, { recursive: true });
+  const names = (await readdir(from)).filter((name) => /^[a-z]{2}\.svg$/.test(name));
+  for (const name of names) await copyFile(join(from, name), join(out, name));
+  for (const [name, as] of FLAGS_EXTRA) {
+    if (existsSync(join(from, name)) && !names.includes(as)) await copyFile(join(from, name), join(out, as));
+  }
+  return folder;
+}
 
 async function outputFolder() {
   const at = process.argv.indexOf("--out");
@@ -88,14 +131,17 @@ async function buildPage(release) {
   });
   await copyFile(join(here, "index.html"), join(dist, "index.html"));
   await copyFile(join(here, "styles.css"), join(dist, "styles.css"));
-  if (release) await writeLicenses(dist, [app.metafile, contours.metafile]);
+  const flags = await copyFlags(dist, release);
+  if (release) await writeLicenses(dist, [app.metafile, contours.metafile], flags ? [flags] : []);
 }
 
 // The packages whose code went into the page (from esbuild's list of the
 // files it read), with each one's licence text, for THIRD-PARTY-LICENSES.txt.
-async function writeLicenses(dist, metafiles) {
-  // Package folder -> its name. map-worker.js is copied whole from maplibre-gl.
+// `copied`: the folders of packages whose files were copied whole (the flags).
+async function writeLicenses(dist, metafiles, copied = []) {
+  // Package folder -> its name. map-worker.js is copied whole from maplibre-gl, the flags from flag-icons.
   const packages = new Map([[join(here, "node_modules", "maplibre-gl"), "maplibre-gl"]]);
+  for (const folder of copied) packages.set(folder, JSON.parse(await readFile(join(folder, "package.json"), "utf8")).name);
   for (const metafile of metafiles) {
     for (const input of Object.keys(metafile.inputs)) {
       // (esbuild names the files it read by their real place, which may be

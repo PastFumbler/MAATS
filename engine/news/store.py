@@ -40,7 +40,7 @@ import time
 
 from ..cameras.base import Busy, SourceError
 from ..protocol import I_KIND, I_LAT, I_LON, I_NAME, I_TS, KIND_SHIP
-from .area import find_in_area
+from .area import _texts as area_texts, find_in_area
 from .base import NewsSource, link_allowed
 from .fetch import Fetcher
 from .model import CEILING, PINS_MAX, TAGS, NewsItem
@@ -354,6 +354,31 @@ class NewsStore:
             if len(found) >= most:
                 break
         return found
+
+    def country(self, matcher, mine, point, inside, most: int = 30) -> dict:
+        """A country's card ("Countries", "The card"): the items held whose own
+        position lies in the country (`inside(lat, lon)`), or whose words name
+        it, newest first. `matcher`: every country's names in one AreaMatcher
+        (matched as "News for an area" matches, so that a name inside a longer
+        one, "Samoa" in "American Samoa", is the longer one's); `mine`: the
+        indexes of its keywords that are this country's (engine/countrycard.py).
+        {"count": how many in all, "rows": at most `most` of them, each [id,
+        title, publisher, published, lat, lon, how]}: its own position, else
+        the country's `point` (lat, lon); `how` "in" (its position) or "names".
+        Nothing is asked."""
+        if not self.running:
+            return {"count": 0, "rows": []}
+        rows, count = [], 0
+        for item in self._sorted():
+            own = item.lat is not None and item.lon is not None
+            lies_in = own and inside(item.lat, item.lon)
+            if not lies_in and not mine.intersection(matcher.find(area_texts(item))):
+                continue
+            count += 1
+            if len(rows) < most:
+                lat, lon = (item.lat, item.lon) if own else point
+                rows.append([item.id, item.title, item.source, item.published, lat, lon, "in" if lies_in else "names"])
+        return {"count": count, "rows": rows}
 
     def get(self, item_id: str) -> dict | None:
         item = self._held(item_id)

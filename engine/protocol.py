@@ -83,6 +83,9 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # (docs/ARCHITECTURE.md, "Day and night"). True or false only; only the page reads it.
 # globe_spin: the Spin switch, the globe turning slowly by itself while the map is left alone
 # (docs/ARCHITECTURE.md, "Sky and spin"). True or false only; only the page reads it.
+# countries: the Countries switch (Settings, Display, or the key Y): every country's outline on the
+# map, the one under the pointer lit up, the one clicked chosen (docs/ARCHITECTURE.md, "Countries").
+# True or false only; off at first; only the page reads it.
 # hazards_on: the Hazards layer was on when last switched: the page switches it on again
 # at start (remembered, as Ports and Airports are; docs/ARCHITECTURE.md, "Natural hazards").
 # hazards_off: the hazard sources the user switched off ([] = all on).
@@ -98,7 +101,7 @@ DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "news_alerts": True, "ship_filter": {}, "plane_filter": {}, "news_topics_off": [],
                     "terrain_contours": True, "terrain_tints": True, "wxmap_opacity": 60, "check_updates": True,
                     "tour_seen": False, "projection": "mercator", "daynight": False, "globe_spin": False,
-                    "hazards_on": False, "hazards_off": [], "hazard_filter": {},
+                    "countries": False, "hazards_on": False, "hazards_off": [], "hazard_filter": {},
                     "ports_on": False, "airports_on": False, "youtube_note_ok": False}
 # "terrain" is accepted whatever is installed: the page falls back to "ops"
 # while no terrain map is there.

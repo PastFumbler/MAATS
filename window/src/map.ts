@@ -41,9 +41,15 @@ function emptyStyle(): StyleSpecification {
   };
 }
 
-/** Refuses a style that would fetch anything from outside this machine. */
+/**
+ * Refuses a style that would fetch anything from outside this machine. GeoJSON handed in whole (not an address)
+ * fetches nothing and is left out of the check: the country outlines alone are 1.5 MB of it (countries.ts), and
+ * would be turned into text at every change of look.
+ */
 function assertLocal(style: StyleSpecification): StyleSpecification {
-  for (const url of JSON.stringify(style).match(/\b(?:https?|wss?):\/\/[^"\\\s]*/g) ?? []) {
+  const sources = Object.fromEntries(Object.entries(style.sources).map(([id, source]) => [id,
+    source.type === "geojson" && typeof source.data !== "string" ? { ...source, data: null } : source]));
+  for (const url of JSON.stringify({ ...style, sources }).match(/\b(?:https?|wss?):\/\/[^"\\\s]*/g) ?? []) {
     if (!url.startsWith(`${location.origin}/`)) {
       throw new Error(`the map style points outside this machine: ${url}`);
     }

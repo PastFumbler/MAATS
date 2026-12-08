@@ -651,6 +651,48 @@
       </button>
     </footer>
 
+    <!-- The country form (ui/countrypanel.ts; docs/ARCHITECTURE.md, "Countries", "The card"): a country chosen on
+         the map. Its flag (a picture of the page's own files, none when there is none), its description and key
+         facts as the engine read them from Wikipedia and keeps them on this PC, with the credit its licence asks
+         for; the ships and planes of that country among those held; and the news held that names it, each row
+         with "Show on map". Every word is plain text. The two link buttons have the engine open the page. -->
+    <header class="details-head form-country">
+      <img id="country-flag" alt="" width="48" height="36" hidden>
+      <svg id="country-icon" class="icon" aria-hidden="true"><use href="#i-globe"/></svg>
+      <div>
+        <p class="section-label">Country</p>
+        <h2 id="country-title"></h2>
+        <p id="country-short" hidden></p>
+      </div>
+    </header>
+    <p id="country-notice" class="form-country" role="status" hidden></p>
+    <div id="country-form" class="details-body form-country" tabindex="0" aria-label="Country">
+      <p id="country-state" class="infra-line is-quiet" role="status" hidden></p>
+      <div id="country-description"></div>
+      <dl id="country-facts" class="pairs"></dl>
+      <p id="country-credit" class="infra-note" hidden></p>
+      <div id="country-actions" hidden>
+        <button type="button" id="country-wikipedia" class="action">
+          <svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span>Wikipedia article</span>
+        </button>
+        <button type="button" id="country-licence" class="action">
+          <svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span>Licence: CC BY-SA 4.0</span>
+        </button>
+      </div>
+      <h3 class="section-label">Ships and planes held now</h3>
+      <p id="country-ships" class="infra-line"></p>
+      <p id="country-planes" class="infra-line"></p>
+      <h3 class="section-label">News</h3>
+      <p id="country-news-words" class="infra-line"></p>
+      <ul id="country-news" class="country-news" hidden></ul>
+      <button type="button" id="country-more" class="action" aria-controls="country-news" hidden>More</button>
+    </div>
+    <footer class="details-foot form-country">
+      <button type="button" id="country-close" class="action" aria-keyshortcuts="Escape">
+        <span>Close country</span> <kbd>Esc</kbd>
+      </button>
+    </footer>
+
     <!-- The News tab; ui/newspanel.ts fills it in. Everything in it that came from
          a feed is put in as plain text. A press story is its headline, its
          publisher and its age, and a button that opens the article in the PC's browser. -->
@@ -993,6 +1035,23 @@
       <p id="settings-spin-words" class="settings-note"></p>
       <p id="settings-spin-said" class="settings-note" role="status"></p>
 
+      <!-- Countries: every country's outline, the one under the pointer lit up, the one clicked chosen
+           (ui/settings.ts, countries.ts; docs/ARCHITECTURE.md, "Countries"). -->
+      <h3 class="settings-head" id="settings-countries-label">Countries</h3>
+      <ul id="settings-countries" class="settings-rows" aria-labelledby="settings-countries-label">
+        <li class="setting-row">
+          <span class="setting-name" id="settings-countries-name">Country outlines</span>
+          <button type="button" role="switch" id="settings-countries-switch" class="setting-switch" aria-checked="false"
+                  aria-labelledby="settings-countries-name" aria-describedby="settings-countries-words settings-countries-state"
+                  aria-keyshortcuts="Y"><span class="switch-track" aria-hidden="true"></span><span
+                  class="switch-word">Off</span></button>
+          <p class="setting-said" role="status"></p>
+        </li>
+      </ul>
+      <p id="settings-countries-words" class="settings-note"></p>
+      <p id="settings-countries-said" class="settings-note"><span id="settings-countries-state" role="status"></span>
+        <button type="button" id="settings-countries-get" class="link-button" hidden>Open Data</button></p>
+
       <h3 class="settings-head" id="settings-units-label">Units</h3>
       <div id="settings-units" role="radiogroup" aria-labelledby="settings-units-label">
         <button type="button" role="radio" data-units="metric" aria-checked="false">Metric (km/h, °C)</button>
@@ -1203,6 +1262,10 @@
     </div>
     <p id="tour-live" class="only-heard" aria-live="polite"></p>
   </section>
+
+  <!-- Said to screen readers only: a country chosen on the map, or let go (ui/settings.ts; "Countries").
+       Kept out of the toolbars, where it would count as one of their rows. -->
+  <p id="country-heard" class="only-heard" role="status"></p>
 
   <!-- The card of one market figure: stands on the ribbon above its figure (ui/ribbon.ts). -->
   <div id="market-card" data-pinned="false" hidden>

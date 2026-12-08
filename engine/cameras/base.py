@@ -104,7 +104,7 @@ def host_allowed(host: str, hosts) -> bool:
 
 async def get_bytes(session: aiohttp.ClientSession, url: str, hosts, *, headers=None,
                     max_bytes: int = MAX_BYTES, allow_http: bool = False,
-                    seconds: float = REQUEST_SECONDS, redirects: int = MAX_REDIRECTS) -> bytes:
+                    seconds: float = REQUEST_SECONDS, redirects: int = MAX_REDIRECTS, before_hop=None) -> bytes:
     """Download one list, politely and within limits. Raises SourceError.
 
     Only https (plain http only if `allow_http`, which the tests use), only
@@ -112,16 +112,20 @@ async def get_bytes(session: aiohttp.ClientSession, url: str, hosts, *, headers=
     and never more than `max_bytes` (counted after unpacking gzip). `seconds`
     is how long to wait for the whole answer (a slow map query may ask for
     more, never more than five minutes); `redirects` how many to follow.
+    `before_hop`: awaited before each redirect is followed (a source that
+    counts and spaces its requests counts that one too; it may raise to stop).
     """
     max_bytes = max(1, min(int(max_bytes), HARD_MAX_BYTES))
     sent = {**HEADERS, **(headers or {})}
     timeout = aiohttp.ClientTimeout(total=max(1.0, min(float(seconds), 300.0)))
-    for _hop in range(max(0, min(int(redirects), MAX_REDIRECTS)) + 1):
+    for hop in range(max(0, min(int(redirects), MAX_REDIRECTS)) + 1):
         parts = urlsplit(url)
         if parts.scheme != "https" and not (allow_http and parts.scheme == "http"):
             raise SourceError("the list address is not https")
         if not host_allowed(parts.hostname or "", hosts):
             raise SourceError(f"{parts.hostname or 'this address'} is not one of this source's hosts")
+        if hop and before_hop is not None:
+            await before_hop()
         try:
             async with session.get(url, headers=sent, timeout=timeout, allow_redirects=False) as answer:
                 if answer.status in (301, 302, 303, 307, 308) and answer.headers.get("Location"):

@@ -32,6 +32,8 @@ PARTS = (
     ("weather-maps", "Weather map forecasts", "weather",
      "The newest two forecast runs, so that the maps open without the internet. Fetched again while "
      "a weather map is on."),
+    ("country-facts", "Country descriptions", "countries",
+     "From Wikipedia, each read once when its country's card first opens, and again after 30 days."),
     ("tools", "Map tool (pmtiles.exe)", "bin", ""),
 )
 CLEARABLE = "camera-lists"

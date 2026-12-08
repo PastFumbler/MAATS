@@ -10,7 +10,7 @@ import { creditedNews, isHttps } from "./newslogic";
 import type { PlaceCredit, Places, SourceStatus, State } from "./protocol";
 
 export const CREDIT_GROUPS = [
-  "map", "ships", "planes", "cameras", "weather", "photos", "news", "markets", "races", "hazards", "places",
+  "map", "ships", "planes", "cameras", "weather", "photos", "news", "markets", "races", "hazards", "places", "countries",
 ] as const;
 export type CreditGroupName = typeof CREDIT_GROUPS[number];
 
@@ -20,7 +20,7 @@ export function isCreditGroup(name: unknown): name is CreditGroupName {
 
 const HEADINGS: Record<CreditGroupName, string> = {
   map: "Map", ships: "Ships", planes: "Planes", cameras: "Cameras", weather: "Weather", photos: "Photos",
-  news: "News", markets: "Markets", races: "Races", hazards: "Hazards", places: "Places",
+  news: "News", markets: "Markets", races: "Races", hazards: "Hazards", places: "Places", countries: "Countries",
 };
 
 /** One credit: whose it is, what its terms ask to be said, and where they are written. */
@@ -39,6 +39,8 @@ export interface CreditLine {
   inView?: boolean;
   /** Photos: the ship or plane whose photo it is; its page is opened through the engine. */
   photoOf?: string;
+  /** Countries: the country whose Wikipedia article it is; the article is opened through the engine. */
+  countryOf?: string;
 }
 
 /** A line that only heads the lines after it ("In view now"). */
@@ -68,7 +70,55 @@ export interface PhotoShown {
   page?: string | null;
 }
 
+/** The country card on show (`country:credit`): the Wikipedia article its words are from, and its flag. */
+export interface CountryCredit {
+  key: string; name: string;
+  /** The article's title, null while the card shows no words of Wikipedia's. */
+  title: string | null;
+  /** The card's words were shortened from the article's lead (the licence asks for changes to be said). */
+  shortened: boolean;
+  /** A flag picture is on show. */
+  flag: boolean;
+  /** The words on show are made up (--source fake): credited as test data, never to Wikipedia. */
+  madeUp?: boolean;
+}
+
 export const TEST_DATA_WORDS = "Test data: made up by Planeteer - MAATS, from nobody.";
+
+export const WIKIPEDIA_LICENCE_LINK = "https://creativecommons.org/licenses/by-sa/4.0/";
+export const FLAGS_WORDS = "Flags: flag-icons, © 2013 Panayiotis Lipiridis";
+export const FLAGS_LINK = "https://github.com/lipis/flag-icons";
+
+/**
+ * The address of an English Wikipedia article, from its title, for the credits panel's link (a click has the
+ * engine open the article it keeps, as a photo's page is). Null for a title no article could have.
+ */
+export function articleAddress(title: string): string | null {
+  if (!title || title.length > 120 || /[#<>[\]{}|/\u0000-\u001f]/.test(title)) return null;
+  return `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, "_")).replace(/%2C/g, ",")}`;
+}
+
+/** The lines of the Countries group: the article the open card's words are from (or "Test data"), and the flags. */
+export function countryRows(country: CountryCredit | null | undefined): CreditLine[] {
+  if (!country) return [];
+  const rows: CreditLine[] = [];
+  const page = country.title && !country.madeUp ? articleAddress(country.title) : null;
+  if (country.madeUp) {
+    rows.push({ source: "fake-countries", words: TEST_DATA_WORDS, link: null, linkWords: "" });
+  } else if (country.title && page) {
+    rows.push({
+      source: "wikipedia", countryOf: country.key, link: page, linkWords: `The article "${country.title}" on Wikipedia`,
+      words: `${country.name}: description and facts from the Wikipedia article "${country.title}" by its contributors`
+        + ` (${country.shortened ? "shortened, " : ""}footnotes left out)`,
+      licence: "CC BY-SA 4.0", licenceLink: WIKIPEDIA_LICENCE_LINK,
+    });
+  }
+  if (country.flag) {
+    rows.push({ source: "flag-icons", words: FLAGS_WORDS, licence: "MIT", link: FLAGS_LINK,
+      linkWords: siteWords(FLAGS_LINK) });
+  }
+  return rows;
+}
 
 const isFake = (source: SourceStatus): boolean => source.id.startsWith("fake");
 const inUse = (source: SourceStatus): boolean => source.state !== "off";
@@ -147,10 +197,12 @@ export interface CreditsInput {
   /** The ids of the camera sources whose cameras are on the map now. */
   camerasInView: readonly string[];
   photo: PhotoShown | null;
+  /** The country card on show; optional (null or left out: none). */
+  country?: CountryCredit | null;
 }
 
 /** The groups that have something to say, in the fixed order. */
-export function creditGroups({ state, camerasInView, photo, look, globe }: CreditsInput): CreditGroup[] {
+export function creditGroups({ state, camerasInView, photo, look, globe, country }: CreditsInput): CreditGroup[] {
   const { layers, sources } = state;
   const groups: CreditGroup[] = [];
   const add = (name: CreditGroupName, rows: (CreditLine | CreditHead)[]): void => {
@@ -234,6 +286,8 @@ export function creditGroups({ state, camerasInView, photo, look, globe }: Credi
   if (layers.hazards) add("hazards", rowsOf(used("hazards"), full));
   // The place lists read the ships' destinations: credited while the Ships layer is on.
   if (layers.ships) add("places", placeRows(state.places));
+  // The open country card: Wikipedia's words with their licence, and the flags.
+  add("countries", countryRows(country));
   return groups;
 }
 

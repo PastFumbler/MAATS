@@ -134,6 +134,13 @@ What works today:
   night, a soft dusk along the line between day and night, and city
   lights glowing on the dark side. On the flat map and on the globe; the
   choice is remembered (see "Day and night").
+- **Countries** (Settings, Display, "Country outlines", or **Y**; off until
+  you switch it on, then remembered) draws every country's outline; point at
+  a country to light it up, click it to choose it (its name shows) and its
+  card opens: its flag, a short description and key facts from Wikipedia
+  (read once and kept on your PC), the ships flagged there and planes
+  registered there, and the news that mentions it. **Esc** lets it go. The
+  outlines are from the place lists already on your PC (see "Countries").
 - **News** (off until you press **N**) gathers what affects the movement of
   cargo: headlines from twelve shipping, air-cargo and oil trade publishers,
   official alerts (strong earthquakes, storms and floods, navigation
@@ -330,7 +337,7 @@ public address, nothing about you. **C** shows cameras (zoom in to
 see them) and **W** the weather readout; **H** and **U** the temperature and rain maps, **B** the wind. **1 2 3 4** choose the map style
 (**5** is Terrain, once a terrain map is installed), **G** switches between the globe and the flat map,
 **D** shades the night side (Day and night), **Z** shows natural hazards,
-**O** the ports and **A** the airports,
+**O** the ports and **A** the airports, **Y** the country outlines,
 **/** (or Ctrl+F) opens the search: a ship by its name, IMO or MMSI number
 or call sign ("IMO 1111117" works as well as the bare number), a plane by
 its callsign, registration or ICAO address. Only what is sending its
@@ -447,7 +454,8 @@ lists** or a map's **Download**. It has eight tabs:
 - **Display**: the map style (the toolbar's looks; Terrain is listed always,
   and says where to get it until a terrain map is installed), the Terrain
   look's two switches (**Contour lines**, **Height colours**), the Globe's
-  switch (**Spin the globe slowly**, see "Sky and spin"), and the units:
+  switch (**Spin the globe slowly**, see "Sky and spin"), the Countries
+  switch (**Country outlines**, see "Countries"), and the units:
   metric, nautical or imperial. For now the units change only the weather
   readout in the top strip and the weather maps' legend; speeds of ships and
   planes are always in knots.
@@ -547,6 +555,7 @@ full path holds your Windows user name.
 | Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
 | Race results | [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) (CC BY-NC-SA 4.0), asked only after an F1 race or sprint has finished, every 10 minutes until the result is in | F1 race and sprint results; no series has live timing that may be shown (see "Races", "Standings and results") |
 | Hazards | [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), [NASA EONET](https://eonet.gsfc.nasa.gov/) (wildfires, storms, volcanoes, floods, ice) and the [US National Weather Service](https://www.weather.gov/documentation/services-web-api) (tornado and flood warnings) | Earthquakes of magnitude 2.5 and up and natural events world-wide; warnings in the United States |
+| Countries | [Wikipedia](https://en.wikipedia.org/) (English), the country's article page, read once when its card first opens and again after 30 days; flags from [flag-icons](https://github.com/lipis/flag-icons), built in | A country's description, capital, population, currency and languages |
 | Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes, ports, airports, seas and country outlines, for reading ships' destinations and for the place search; nothing is asked online while the app runs |
 
 All of them are free, and all but Windy need no key and no sign-up. They are
@@ -1641,6 +1650,45 @@ downloaded, and until the lists are there the switches say "no lists".
 - A plane's details now show where its planned route goes ("Planned route,
   may be out of date"); click it to fly there.
 
+## Countries
+
+With **Country outlines** on (Settings, Display, or the key **Y**) every
+country is outlined on the map, on every map look and on the globe, a little
+stronger than the look's own borders and under the ships, planes, names and
+panels. Point at a country and it lights up; **click** it to choose it: it
+is filled and edged in amber and its name is written on it. **Esc** lets it
+go, and so does choosing a ship, a plane or anything else that opens in the
+details panel; a click on the sea, or on the country already chosen, changes
+nothing, and a double-click still zooms. A ship, a plane, a news circle, a
+camera, a hazard, a race, a port or an airport over a country is always
+clicked first. The outlines are Natural Earth's countries (public domain),
+the file that came with the place lists (**Settings, Data, Place lists**):
+nothing more is downloaded, and until the lists are there the switch says
+so. They show the borders as Natural Earth draws them (where a border is
+disputed, the line drawn where it is held).
+
+Choosing a country opens its **card** beside the map:
+
+- its **flag** (from the flag-icons collection that comes with the app;
+  a few places have none);
+- a short **description** and the **key facts**: capital, population (with
+  its year), currency and languages, from the country's article on the
+  English [Wikipedia](https://en.wikipedia.org/), with the credit its
+  licence asks for (CC BY-SA 4.0) and buttons that open the article and the
+  licence in your browser. Each country's article is read only the first
+  time its card opens (one at a time, a few a minute at most), kept on your
+  PC (Settings, Data, "Country descriptions") and read again after 30
+  days; without the internet the card shows what is kept, or says that
+  nothing could be read yet;
+- the **ships** flying its flag and the **planes** registered there, in
+  numbers, among those the app holds now (planes hidden at their owner's
+  request are never counted);
+- the **news** the app holds that names the country or happened in it,
+  newest first, each with **Show on map** (while News is on); a few rows,
+  then **More**.
+
+**Esc** or "Close country" closes it.
+
 ## Tests
 
 ```powershell
@@ -1775,7 +1823,14 @@ you to agree once, before the first stream plays.
   [Natural Earth](https://www.naturalearthdata.com/) (ports and country
   outlines, public domain) and [OurAirports](https://ourairports.com/data/)
   (airports and runways, public domain), downloaded once by `tools\get_places.py`;
-  the same lists draw the ports and airports on the map.
+  the same lists draw the ports and airports and the country outlines on the map.
+- Country descriptions and facts: from the articles of the English
+  [Wikipedia](https://en.wikipedia.org/) by their contributors, under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); each card
+  names its article and links to it, and says it was shortened. Country
+  flags: [flag-icons](https://github.com/lipis/flag-icons), MIT licence,
+  Copyright (c) 2013 Panayiotis Lipiridis (its licence text is in
+  THIRD-PARTY-LICENSES.txt).
 - Market figures: Source: [U.S. Energy Information
   Administration](https://www.eia.gov/petroleum/) (oil, gas and fuel spot
   prices), each figure with its date, as EIA asks. Source: [European Central

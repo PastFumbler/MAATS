@@ -7,8 +7,9 @@ Besides the feeds of ships and planes it holds the camera store
 "races"), the natural hazards (engine/hazards, layer "hazards"), the weather maps (wxmaps.py, layers "temperature", "rain" and
 "wind"; wxradar.py, layer "radar"),
 the photo look-up for the details
-panel (photos.py), the search of the top strip (search.py) and the city
-lights of Day and night (lights.py, from the place lists). The user's
+panel (photos.py), the search of the top strip (search.py), the city
+lights of Day and night (lights.py, from the place lists) and the country
+outlines (countries.py, from the place lists' Natural Earth file). The user's
 own keys (keys.py) never leave it: the Settings panel can send a key in, and
 nothing ever sends one back (keytest.py tests one; storage.py, placejob.py
 and the Map library's mapcatalog.py and mapjob.py are the panel's Data tab).
@@ -53,10 +54,13 @@ from .news.model import ID_PATTERN as NEWS_ID, TAG_IDS as NEWS_TAGS
 from .news.readmarks import ReadMarks
 from . import mapcatalog
 from .mapjob import MapJobs
-from .packs import file_response, is_reparse, list_packs, street_pack, terrain_pack
+from .packs import file_response, is_reparse, list_packs, resolve_inside, street_pack, terrain_pack
 from .photos import NOT_FOUND, make_photos
 from .hazards import ID_PATTERN as HAZARD_ID, make_hazards
 from . import infra
+from .countries import countries_answer
+from .countrycard import CountryShapes, country_card
+from .countryfacts import KEY as COUNTRY_KEY, LICENCE_LINK as COUNTRY_LICENCE_LINK, make_country_facts
 from .lights import lights_answer
 from .placedb import none_state as no_places, open_places
 from .placejob import PlaceJobs
@@ -266,6 +270,19 @@ class Engine:
         # place lists the first time the page asks, then kept in memory (engine/lights.py).
         self._lights: dict | None = None
         self._lights_lock = asyncio.Lock()
+        # The country outlines (docs/ARCHITECTURE.md, "Countries"): read from the place lists' Natural
+        # Earth file the first time the page asks, then kept in memory as the JSON sent (engine/countries.py).
+        self._countries: str | None = None
+        self._country_shapes: CountryShapes | None = None
+        self._country_lists = "none"
+        self._countries_lock = asyncio.Lock()
+        # A country's card ("Countries", "The card"): its description and facts from its Wikipedia article, asked
+        # only when a card opens for a country with nothing kept (or kept over 30 days), and kept in the data
+        # folder's countries\ (engine/countryfacts.py). --source fake makes them up; --source none asks nothing.
+        self.country_facts = make_country_facts(source, home / "countries")
+        # --source fake opens no article: it only notes the address.
+        self.countries_open = source != "fake"
+        self.countries_opened: list[str] = []
         # News that affects cargo: held in memory only, asked for only while its layer is on.
         self.news = make_news(source, switched_off=self.settings.values["news_off"],
                               switched_on=self.settings.values["news_on"])
@@ -389,6 +406,8 @@ class Engine:
             web.get("/api/infra/{id}", self._get_infra_card),
             web.get("/api/search", self._get_search),
             web.get("/api/lights", self._get_lights),
+            web.get("/api/countries", self._get_countries),
+            web.get("/api/country/{key}", self._get_country),
             web.get("/packs/{path:.*}", self._pack_file),
             web.get("/ws", self._websocket),
         ])
@@ -430,6 +449,7 @@ class Engine:
         await self.races.stop()
         await self.hazards.stop()
         await self.photos.stop()
+        await self.country_facts.stop()
         await self.search.close()
         await self.place_jobs.stop()
         await self.map_jobs.stop()
@@ -537,6 +557,10 @@ class Engine:
         if request.match_info["path"] in WORKER_FILES:
             # The contour worker follows the policy sent with its own file: the engine only.
             reply.headers["Content-Security-Policy"] = WORKER_POLICY
+        elif (resolve_inside(self.dist, request.match_info["path"]) or Path()).suffix.lower() == ".svg":
+            # A drawing (a country's flag, from flag-icons): opened by itself it may load and run nothing. Decided
+            # by the file found, not the address as written: "Flags/FJ.SVG" and "flagsj.svg" find the same file.
+            reply.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'"
         return reply
 
     async def _favicon(self, request: web.Request) -> web.StreamResponse:
@@ -938,8 +962,8 @@ class Engine:
         body = await self._json_object(request)
         camera_id, photo_of, news_id = body.get("camera"), body.get("photo"), body.get("news")
         folder, link, race_id = body.get("folder"), body.get("link"), body.get("race")
-        hazard_id, place = body.get("hazard"), body.get("place")
-        named = [value for value in (camera_id, photo_of, news_id, folder, link, race_id, hazard_id, place)
+        hazard_id, place, country = body.get("hazard"), body.get("place"), body.get("country")
+        named = [value for value in (camera_id, photo_of, news_id, folder, link, race_id, hazard_id, place, country)
                  if value is not None]
         if (len(named) != 1 or not isinstance(named[0], str)
                 or (folder is not None and folder != "data")
@@ -951,7 +975,10 @@ class Engine:
                           '{"link": "windy-keys" | "openwaters-token" | "openwaters-token-page" | "project" '
                           '| "release" | "map:<id>"}, '
                           '{"race": "<id>"}, {"hazard": "<id>"}, '
-                          '{"place": "wikipedia:<id>" | "site:<id>"}'}, status=400)
+                          '{"place": "wikipedia:<id>" | "site:<id>"}, '
+                          '{"country": "wikipedia:<key>" | "licence"}'}, status=400)
+        if country is not None:
+            return await self._open_country_page(country)
         if place is not None:
             return await self._open_place_page(place)
         if hazard_id is not None:
@@ -1775,6 +1802,79 @@ class Engine:
         reply = self._reply(self._lights)
         reply.headers["Cache-Control"] = "no-cache"
         return reply
+
+    # ----------------------------------------------------------- countries
+
+    async def _get_countries(self, request: web.Request) -> web.Response:
+        """The country outlines (docs/ARCHITECTURE.md, "Countries"): Natural Earth's countries from
+        the place lists on this PC, trimmed; none without them, and `lists` says why. Read once, in
+        a thread, and kept: the page asks only while its Countries switch is on."""
+        if request.query:
+            raise web.HTTPNotFound()
+        await self._load_countries()
+        reply = web.Response(text=self._countries, content_type="application/json")
+        reply.headers["Cache-Control"] = "no-cache"
+        return reply
+
+    async def _load_countries(self) -> CountryShapes:
+        """The country outlines, read once (in a thread) and kept: as the JSON sent, and ready for the cards."""
+        async with self._countries_lock:
+            if self._countries is None or self._country_shapes is None:
+                answer = await asyncio.to_thread(countries_answer, self.places, self.home, self.source_choice)
+                log.info("countries: %d country outlines (%s)", len(answer["countries"]), answer["lists"])
+                # (Through the same guard as every answer, once: about 1.5 MB, the same each time.)
+                self._countries = await asyncio.to_thread(self._text, answer)
+                self._country_shapes = await asyncio.to_thread(CountryShapes, answer["countries"])
+                self._country_lists = answer["lists"]
+            return self._country_shapes
+
+    async def _get_country(self, request: web.Request) -> web.Response:
+        """GET /api/country/<key> (docs/ARCHITECTURE.md, "Countries", "The card"): one country's card. 404
+        while the Countries switch is off, for a key that is not one, or for a country the outlines do not hold.
+        Its description and facts are what is kept on this PC; the first time (or after 30 days) the engine asks
+        Wikipedia in the background, and the card says so until the next ask."""
+        key = request.match_info["key"]
+        if request.query or not COUNTRY_KEY.match(key) or not self.settings.values["countries"]:
+            raise web.HTTPNotFound()
+        shapes = await self._load_countries()
+        country = shapes.get(key)
+        if country is None:
+            raise web.HTTPNotFound()
+        about = self.country_facts.about(key, country["name"])
+        owners = {source.id: source for source in self.sources}
+
+        def hidden(object_id: str) -> bool:
+            source = owners.get(self.world.owner(object_id))
+            return source is not None and source.hidden(object_id)
+
+        flags = self.dist / "flags"
+        # On the engine's own thread: the card reads the world and the news as they are (a few ms for 20,000).
+        answer = country_card(country, about, self.world.items, hidden, dict(self.layers), self.news, shapes,
+                              flags if flags.is_dir() else None, self._country_lists)
+        return self._reply(answer)
+
+    async def _open_country_page(self, which: str) -> web.Response:
+        """A country card's links: its Wikipedia article (the address the engine kept, built again from its
+        title: https://en.wikipedia.org/wiki/...) or the page of its licence, CC BY-SA 4.0. Only while the
+        Countries switch is on."""
+        kind, _, key = which.partition(":")
+        address = None
+        if self.settings.values["countries"]:
+            if kind == "wikipedia" and COUNTRY_KEY.match(key):
+                address = self.country_facts.page_of(key)
+            elif kind == "licence" and not key:
+                address = COUNTRY_LICENCE_LINK
+        if address is None:
+            return web.json_response({"error": "there is no page to open for this country"}, status=404)
+        if not self.countries_open:
+            self.countries_opened.append(address)     # --source fake: noted, never opened
+            return web.Response(status=204)
+        try:
+            await asyncio.to_thread(self.open_in_browser, address)
+        except Exception:
+            log.exception("could not open the browser for the country page %s", which)
+            return web.json_response({"error": "the browser could not be opened"}, status=500)
+        return web.Response(status=204)
 
     # -------------------------------------------------------------- search
 

@@ -262,6 +262,11 @@ export interface Settings {
    */
   globe_spin?: boolean;
   /**
+   * The Countries switch: every country's outline, the one under the pointer lit up, the one clicked chosen
+   * (docs/ARCHITECTURE.md, "Countries"). Default false; an older engine does not send it (off).
+   */
+  countries?: boolean;
+  /**
    * The Hazards layer was on when last switched: the page switches it on again at start
    * (docs/ARCHITECTURE.md, "Natural hazards"). Default false.
    */
@@ -944,6 +949,67 @@ export interface InfraMark {
   rank: number;
   /** The IATA code (else the ICAO code) of an airport; a port's UN/LOCODE; null when none is known. */
   code: string | null; name: string; mark_from: number; name_from: number;
+}
+
+/**
+ * One country of GET /api/countries (docs/ARCHITECTURE.md, "Countries"). `key` is its two letters, or
+ * "A3:" and Natural Earth's three for a place with none (then `cc` is null); `label` is [lon, lat] for
+ * its name; `parts` its polygons, each a list of rings (the outer one first), each ring flat
+ * [lon, lat, lon, lat, ...]. Untrusted: cleanCountries.
+ */
+export interface CountryShape {
+  key: string; cc: string | null; name: string; label: [number, number]; wikidata: string | null;
+  parts: number[][][];
+}
+
+/**
+ * GET /api/countries: where the shapes come from ("full" the place lists, "fake" made up; "none" no place
+ * lists, "missing" place lists without the countries' file, "broken" that file unreadable) and the shapes.
+ */
+export interface CountriesAnswer {
+  lists: "full" | "fake" | "none" | "missing" | "broken";
+  countries: CountryShape[];
+}
+
+/**
+ * The "about" part of a country's card: its description and key facts, read by the engine from the English
+ * Wikipedia's article and kept on this PC (docs/ARCHITECTURE.md, "Countries", "The card"). "kept": here
+ * (`old`: over 30 days old, `refreshing`: being read again); "none": Wikipedia has no article for it;
+ * "fetching": being read the first time; "failed": nothing kept and nothing could be read (`why` says so in
+ * words); "off": made-up data that asks nobody. Plain words only. Untrusted: cleanCountryCard.
+ */
+export interface CountryAbout {
+  state: "kept" | "none" | "fetching" | "failed" | "off";
+  why: string | null; old: boolean; refreshing: boolean;
+  /** The article's title (its credit names it); its short description; the lead, paragraphs split by a blank line. */
+  title: string | null; short: string | null; description: string | null; shortened: boolean;
+  /** Capital, Population (with its year), Currency, Official languages: those the article gives. */
+  facts: [label: string, value: string][];
+  /** The day it was read, YYYY-MM-DD. */
+  fetched: string | null;
+  /** The engine can open the article (POST /api/open {"country": "wikipedia:<key>"}), the address it kept. */
+  link: "wikipedia" | null;
+  /** The words are made up (--source fake): credited as test data, never to Wikipedia, and no article to open. */
+  made_up: boolean;
+}
+
+/** Ships flagged there (planes registered there) among those held now; hidden planes never counted. */
+export interface CountryCount { on: boolean; count: number; held: number }
+
+/** A news item of the card: newest first; `why` "in": its own position lies in the country, "names": it names it. */
+export type CountryNewsRow = [id: string, title: string, source: string, published: number, lat: number, lon: number,
+  why: "in" | "names"];
+
+/** Answer of GET /api/country/<key>: one country's card. Untrusted: cleanCountryCard in countrycardlogic.ts. */
+export interface CountryCard {
+  key: string; cc: string | null; name: string;
+  /** The flag picture in the page's own files (/assets/flags/<flag>.svg), null: none. */
+  flag: string | null;
+  lists: CountriesAnswer["lists"];
+  about: CountryAbout;
+  counts: { ships: CountryCount; planes: CountryCount };
+  /** Only while the News layer is on; `count` is how many in all, `rows` the newest (30 at most). */
+  news: { on: boolean; count: number; rows: CountryNewsRow[] };
 }
 
 /** Answer of GET /api/infra?bbox=&zoom=. */

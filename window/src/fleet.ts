@@ -7,6 +7,7 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 
 import { bus } from "./bus";
 import { engineNow } from "./clock";
+import { pointerMeans } from "./countrylogic";
 import { compileFilter, passes } from "./filterlogic";
 import type { Judge } from "./filterlogic";
 import { compilePlaneFilter, passesPlane } from "./planefilterlogic";
@@ -95,6 +96,23 @@ export interface Underlay {
   nameBoxes?(): NameBox[];
 }
 
+/**
+ * What lies under everything the overlay draws: the countries (countries.ts).
+ * It is told where the pointer is only when nothing of the overlay is under
+ * it (no ship, plane, news circle, camera, hazard, race, port or airport
+ * within the picking radius), so that all of those always win.
+ */
+export interface Ground {
+  /** The pointer is over bare map at (x, y), map pixels. */
+  hover(x: number, y: number): void;
+  /** The pointer is over something else, or has left the map. */
+  leave(): void;
+  /** A click on bare map at (x, y); `double`: the second click of a double-click (which zooms). */
+  click(x: number, y: number, double: boolean): void;
+  /** A click on something else (a ship, a plane, anything drawn): a click on bare map still waiting is forgotten. */
+  cancel(): void;
+}
+
 export class Fleet implements FleetSink {
   private readonly ships = new FleetStore(KIND_SHIP);
   private readonly planes = new FleetStore(KIND_PLANE);
@@ -107,6 +125,8 @@ export class Fleet implements FleetSink {
   private readonly selection = new Selection();
   /** What is drawn under the fleet, the lowest first. */
   private readonly underlays: Underlay[] = [];
+  /** What lies under all of it (the countries), told of the pointer only where nothing else is. */
+  private ground: Ground | null = null;
 
   /** Layers the user has on; reports of a kind that is off are dropped. */
   private enabled: Pick<Layers, "ships" | "planes"> = { ships: true, planes: true };
@@ -191,11 +211,20 @@ export class Fleet implements FleetSink {
         }
       },
       onHover: (info) => this.onHover(this.fleetFirst(info)),
-      onClick: (clicked) => {
+      onClick: (clicked, event) => {
         const info = this.fleetFirst(clicked);
         const id = this.idOf(info);
-        if (id !== null) bus.emit("fleet:select", { id });
-        else this.underlayOf(info)?.click(info);
+        const owner = this.underlayOf(info);
+        const means = pointerMeans({ fleet: id !== null, underlay: owner !== undefined, picked: Boolean(info.object) }, info.x, info.y);
+        // (deck.gl hands MapLibre's double-click on as a click with a tap count of 2.)
+        if (means === "ground") {
+          this.ground?.click(info.x, info.y, (event as { tapCount?: number }).tapCount === 2);
+          return;
+        }
+        // Anything else: a click on a country still waiting (for a double-click) is forgotten first.
+        this.ground?.cancel();
+        if (means === "fleet") bus.emit("fleet:select", { id: id! });
+        else if (means === "underlay") owner!.click(info);
       },
     });
     map.addControl(this.overlay);
@@ -256,6 +285,11 @@ export class Fleet implements FleetSink {
    */
   addUnderlay(underlay: Underlay): void {
     this.underlays.push(underlay);
+  }
+
+  /** Sets what lies under everything (the countries): told of the pointer only where nothing else is under it. */
+  setGround(ground: Ground): void {
+    this.ground = ground;
   }
 
   // What net.ts hands over.
@@ -731,13 +765,17 @@ export class Fleet implements FleetSink {
     const owner = info.object ? this.underlayOf(info) : undefined;
     // The others are told first that the pointer has left them: the card is the newcomer's.
     for (const underlay of this.underlays) if (underlay !== owner) underlay.hover(null, 0, 0);
+    const id = this.idOf(info);
+    const item = id === null ? null : this.itemOf(id);
+    // The ground (the countries) only where nothing else is under the pointer (deck.gl says -1 when it left the map).
+    const means = pointerMeans({ fleet: item !== null, underlay: owner !== undefined, picked: Boolean(info.object) }, info.x, info.y);
+    if (means === "ground") this.ground?.hover(info.x, info.y);
+    else this.ground?.leave();
     if (owner) {
       this.clearHover();
       owner.hover(info, pageX, pageY);
       return;
     }
-    const id = this.idOf(info);
-    const item = id === null ? null : this.itemOf(id);
     if (id === null || item === null) {
       this.clearHover();
       return;

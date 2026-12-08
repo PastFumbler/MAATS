@@ -4759,6 +4759,60 @@ docs/ARCHITECTURE.md, "Ports and airports on the map".
   7.0 ms at rest and 7.0 ms panning without the two layers, 7.0 ms and
   7.1 ms with both on.
 
+## Countries: the card (8 December 2026)
+
+A country's card (round 19d). Details in docs/ARCHITECTURE.md, "Countries",
+"The card".
+
+- **The article page, not Wikipedia's APIs: decided, and why.** The
+  description and facts would come most simply from the REST API
+  (`/api/rest_v1/page/summary/<title>`) or the Action API (`/w/api.php`),
+  and Wikidata's for the facts. But en.wikipedia.org's robots.txt disallows
+  `/w/` and `/api/` for every robot, and the engine is one; article pages
+  (`/wiki/`) are not disallowed. Wikimedia's robot policy asks for a
+  User-Agent that names the client and a contact, one request at a time,
+  gzipped. So the engine reads the article page itself, once per
+  country opened and again after 30 days, and picks the words and facts
+  out of it. If the page's layout changes, the description or a fact may
+  go missing (the card then says less, never something wrong): the reader
+  is tested on made-up pages in the real layout, and was checked by hand
+  on eight real articles (Kenya, France, Ivory Coast, Monaco, Somaliland,
+  United States, Antarctica, Bouvet Island) on 8 December 2026.
+- **Wikidata is not used.** Everything comes from the article (so only
+  Wikipedia's CC BY-SA 4.0 credit is needed); a fact the infobox lacks is
+  left out.
+- **The infobox's own words.** A capital, currency or language is written
+  as the article writes it ("Nairobi", "Kenyan shilling (KES)", "English,
+  Swahili"); some articles name several capitals or a "de facto" one, and
+  the card says what the article says.
+- **The population's year** is the one beside the first figure the
+  infobox gives with a year, which is usually its newest ("2026 estimate",
+  "2019 census"); a few articles give none, and the card says "(year not
+  given)".
+- **Chosen with the mouse only.** A country is chosen, and its card
+  opened, only by a click on the map: there is no keyboard way yet, and a
+  country found by place search is shown on the map, not chosen. (Countries
+  1 said this would come with the card; it has not.)
+- **"200 a day" is counted while the engine runs.** The day's count of
+  requests to Wikipedia is kept in memory, so a new start counts afresh;
+  the one-second gap and the 10 a minute hold all the same, and each card
+  asks at most once per country (then once in 30 days).
+- **Counted from what is held.** The ships and planes of a country are
+  those the engine holds now: the area in view for planes, Open Waters'
+  sample for ships far out. It is not a world total, and the card says
+  "held".
+- **News names, not meanings.** An item is the country's if its words name
+  the country (or a usual short form: US, UK, Holland) or its own position
+  lies inside the outline. A headline about a person or a ship that shares
+  the name is taken too; one about a town is not unless it names the
+  country. A name inside a longer one is the longer one's when that is
+  another country on the map ("American Samoa" is not Samoa's) or a known
+  place ("Northern Ireland" is not Ireland's); a longer place name of any
+  other kind may still count for the country.
+- **The flags are the flag-icons package's**, MIT; some are simplified
+  drawings, and a few places (Natural Earth's places with no two-letter
+  code) have none.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

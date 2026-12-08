@@ -259,11 +259,12 @@ export function rainChoice(view: RainView): WxSwitches {
 /**
  * Where the colour map goes in a style: directly before its first symbol
  * layer or border line, so that place names and borders are drawn over it;
- * and under the natural hazards' warning outlines when they are there
- * (hazards.ts). Undefined: on top (a style with none of them, such as the empty one).
+ * and under the natural hazards' warning outlines and the country outlines
+ * when they are there (hazards.ts, countries.ts). Undefined: on top (a style
+ * with none of them, such as the empty one).
  */
 export function wxBeforeLayer(layers: readonly { id: string; type: string }[]): string | undefined {
-  return layers.find((layer) => /^hazard-areas/.test(layer.id) || layer.type === "symbol"
+  return layers.find((layer) => /^(hazard-areas|countries-)/.test(layer.id) || layer.type === "symbol"
     || (layer.type === "line" && /^boundaries/.test(layer.id)))?.id;
 }
 
@@ -282,7 +283,7 @@ export const WX_COUNTRY_INK = "#3d3d3d";
 const COUNTRY_LABELS = "places_country";
 
 /** How light a "#rrggbb" colour is, 0 (black) to 1 (white); null for anything else. */
-function lightness(colour: unknown): number | null {
+export function lightness(colour: unknown): number | null {
   if (typeof colour !== "string" || !COLOUR.test(colour)) return null;
   const part = (at: number): number => parseInt(colour.slice(at, at + 2), 16) / 255;
   return 0.2126 * part(1) + 0.7152 * part(3) + 0.0722 * part(5);

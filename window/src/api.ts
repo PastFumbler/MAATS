@@ -124,6 +124,17 @@ export const api = {
    */
   openPlace: (which: "wikipedia" | "site", id: string) => call<void>("POST", "/api/open", { place: `${which}:${id}` }),
   /**
+   * One country's card (docs/ARCHITECTURE.md, "Countries", "The card"): its description and key facts, the ships
+   * and planes of that country, its news. Untrusted: check with cleanCountryCard. `signal` gives the question up.
+   */
+  getCountryCard: (key: string, signal?: AbortSignal) =>
+    call<unknown>("GET", `/api/country/${encodeURIComponent(key)}`, undefined, signal),
+  /**
+   * Asks the engine to open a country's Wikipedia article ("wikipedia:<key>") or the licence its words are under
+   * ("licence") in the PC's browser. The window never holds the article's address.
+   */
+  openCountry: (which: `wikipedia:${string}` | "licence") => call<void>("POST", "/api/open", { country: which }),
+  /**
    * The outline of a race's track, or why there is none (docs/ARCHITECTURE.md,
    * "Races", "Track outlines"). The first time it may take a while (the engine
    * downloads what it needs). Untrusted: check with cleanTrack. `signal` gives the question up.

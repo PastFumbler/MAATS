@@ -3,7 +3,8 @@
 // the event names or payloads without changing that table too.
 
 import type { CameraGroupView } from "./camgrouplogic";
-import type { CreditGroupName, PhotoShown } from "./creditlogic";
+import type { CountriesState } from "./countrylogic";
+import type { CountryCredit, CreditGroupName, PhotoShown } from "./creditlogic";
 import type { HazardFilter } from "./hazardfilterlogic";
 import type { MarkerGroupView } from "./markergrouplogic";
 import type { NewsArea } from "./newslogic";
@@ -279,6 +280,24 @@ export interface Events {
    * place lists are on this PC ("none": not downloaded). Sent when it changes.
    */
   "infra:shown": { ports: number; airports: number; lists: InfraView["lists"] | null };
+  /**
+   * A country was chosen on the map (docs/ARCHITECTURE.md, "Countries"): a click on it while the Countries
+   * switch is on, or null when it is let go (Esc, the switch off, or a ship, plane, camera, race, hazard, port or
+   * airport chosen: one thing at a time). `cc` is null for a place with no two-letter code of its own. The map
+   * marks it, a screen reader hears it (ui/settings.ts, #country-heard) and its card opens in the details
+   * panel (ui/countrypanel.ts).
+   */
+  "country:select": { key: string; cc: string | null; name: string } | null;
+  /**
+   * What the open country's card credits (ui/countrypanel.ts), for the credits panel: the Wikipedia article its
+   * words are from (the title, null while none is shown) and whether a flag is drawn. Null when no card is open.
+   */
+  "country:credit": CountryCredit | null;
+  /**
+   * What the Countries switch draws now (countries.ts), whenever it changes: "off", "loading", where the shapes
+   * came from ("full", "fake"), why there are none ("none", "missing", "broken"), or "failed"; and how many.
+   */
+  "countries:shown": { state: CountriesState; count: number };
   /** The credits panel was asked to open (scrolled to that group when one is named) or to close. */
   "credits:open": { open: boolean; group?: CreditGroupName };
   /** The photo now on show in the details panel, or null when there is none. */

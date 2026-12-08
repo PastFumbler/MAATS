@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  CREDIT_GROUPS, creditGroups, creditsKey, FOLD_ABOVE, isCreditGroup, placeRows, siteWords, STARS_LICENCE_LINK, STARS_LINK,
-  STARS_WORDS, TEST_DATA_WORDS, wordsAndLinks,
+  articleAddress, countryRows, CREDIT_GROUPS, creditGroups, creditsKey, FLAGS_LINK, FLAGS_WORDS, FOLD_ABOVE, isCreditGroup,
+  placeRows, siteWords, STARS_LICENCE_LINK, STARS_LINK, STARS_WORDS, TEST_DATA_WORDS, WIKIPEDIA_LICENCE_LINK, wordsAndLinks,
 } from "./creditlogic";
-import type { CreditGroup, CreditLine, PhotoShown } from "./creditlogic";
+import type { CountryCredit, CreditGroup, CreditLine, PhotoShown } from "./creditlogic";
 import type { Layers, Places, SourceStatus } from "./protocol";
 
 const OFF: Layers = {
@@ -23,8 +23,11 @@ function source(id: string, kind: SourceStatus["kind"], more: Partial<SourceStat
 }
 
 const groupsOf = (layers: Partial<Layers>, sources: SourceStatus[], camerasInView: string[] = [],
-  photo: PhotoShown | null = null, places?: Places): CreditGroup[] =>
-  creditGroups({ state: { layers: { ...OFF, ...layers }, sources, places }, camerasInView, photo });
+  photo: PhotoShown | null = null, places?: Places, country: CountryCredit | null = null): CreditGroup[] =>
+  creditGroups({ state: { layers: { ...OFF, ...layers }, sources, places }, camerasInView, photo, country });
+
+/** A made-up country card on show. */
+const COUNTRY: CountryCredit = { key: "FI", name: "Testland", title: "Testland (test)", shortened: true, flag: true };
 
 /** Made-up place lists, as GET /api/state would give them. */
 const PLACES: Places = {
@@ -60,10 +63,10 @@ test("the groups come in the fixed order, each only when it has something to say
   ];
   const photo = { id: "s:1", credit: "Photo: Ada Example", licence: null, licence_link: null, source: "Example Photos" };
   const groups = groupsOf({ ships: true, planes: true, cameras: true, weather: true, news: true, markets: true, races: true,
-    hazards: true }, sources, [], photo, PLACES);
+    hazards: true }, sources, [], photo, PLACES, COUNTRY);
   assert.deepEqual(names(groups), [...CREDIT_GROUPS]);
   assert.deepEqual(groups.map((group) => group.heading),
-    ["Map", "Ships", "Planes", "Cameras", "Weather", "Photos", "News", "Markets", "Races", "Hazards", "Places"]);
+    ["Map", "Ships", "Planes", "Cameras", "Weather", "Photos", "News", "Markets", "Races", "Hazards", "Places", "Countries"]);
   // Cameras, news and markets only while their layer is on, whatever their sources say.
   assert.deepEqual(names(groupsOf({ ships: true }, sources, [], photo)), ["map", "ships", "planes", "weather", "photos"]);
   assert.ok(isCreditGroup("markets") && !isCreditGroup("oil") && !isCreditGroup(undefined));
@@ -294,4 +297,40 @@ test("the globe's stars are credited in the Map group while the ball is drawn, a
   assert.equal(stars.licence, "CC BY-SA 4.0");
   assert.equal(stars.licenceLink, STARS_LICENCE_LINK);
   assert.match(STARS_LICENCE_LINK, /^https:\/\/creativecommons\.org\/licenses\/by-sa\/4\.0\/$/);
+});
+
+test("a country card on show credits its Wikipedia article, the licence with its link, and the flags", () => {
+  const group = find(groupsOf({}, [], [], null, undefined, COUNTRY), "countries");
+  assert.equal(group?.heading, "Countries");
+  const [article, flags] = lines(group);
+  assert.deepEqual(article, {
+    source: "wikipedia", countryOf: "FI", link: "https://en.wikipedia.org/wiki/Testland_(test)",
+    linkWords: 'The article "Testland (test)" on Wikipedia',
+    words: 'Testland: description and facts from the Wikipedia article "Testland (test)" by its contributors '
+      + "(shortened, footnotes left out)",
+    licence: "CC BY-SA 4.0", licenceLink: WIKIPEDIA_LICENCE_LINK,
+  });
+  assert.equal(WIKIPEDIA_LICENCE_LINK, "https://creativecommons.org/licenses/by-sa/4.0/");
+  assert.deepEqual(flags, { source: "flag-icons", words: FLAGS_WORDS, licence: "MIT", link: FLAGS_LINK,
+    linkWords: "github.com/lipis/flag-icons" });
+  // While the article is being read: only the flags; no card: nothing.
+  assert.deepEqual(countryRows({ ...COUNTRY, title: null }).map((line) => line.source), ["flag-icons"]);
+  assert.deepEqual(countryRows({ ...COUNTRY, title: null, flag: false }), []);
+  assert.deepEqual(countryRows(null), []);
+  assert.equal(find(groupsOf({}, []), "countries"), undefined);
+  // Made-up words (--source fake): test data, never Wikipedia, and no link to an article that does not exist.
+  assert.deepEqual(countryRows({ ...COUNTRY, madeUp: true }), [
+    { source: "fake-countries", words: TEST_DATA_WORDS, link: null, linkWords: "" },
+    { source: "flag-icons", words: FLAGS_WORDS, licence: "MIT", link: FLAGS_LINK, linkWords: "github.com/lipis/flag-icons" },
+  ]);
+});
+
+test("an article's address is built only from a title an article could have", () => {
+  assert.equal(articleAddress("Ivory Coast"), "https://en.wikipedia.org/wiki/Ivory_Coast");
+  assert.equal(articleAddress("Côte d'Ivoire"), "https://en.wikipedia.org/wiki/C%C3%B4te_d'Ivoire");
+  assert.equal(articleAddress("Bonaire, Sint Eustatius and Saba"),
+    "https://en.wikipedia.org/wiki/Bonaire,_Sint_Eustatius_and_Saba");
+  for (const wrong of ["", "a/b", "x#y", "<b>", "a\nb", "x".repeat(121), "a|b", "[[x]]"]) {
+    assert.equal(articleAddress(wrong), null, wrong);
+  }
 });

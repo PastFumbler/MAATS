@@ -7,6 +7,8 @@ import { bus } from "./bus";
 import { Cameras } from "./cameras";
 import { contourStats } from "./contours";
 import type { ContourStats } from "./contours";
+import { Countries } from "./countries";
+import type { CountriesProbe } from "./countries";
 import { DayNight } from "./daynight";
 import type { DayNightProbe } from "./daynight";
 import { Fleet } from "./fleet";
@@ -95,6 +97,11 @@ declare global {
       sky: { probe: () => SkyProbe; clock: (ms: number | null) => void };
       /** Spin ("Sky and spin"): whether the globe turns now and why not, and how many steps it has taken. */
       spin: () => SpinProbe;
+      /**
+       * Countries ("Countries"): what is drawn (the switch, the shapes, the country lit up and the chosen one, its
+       * name, where the layers lie), and the country at a point of the map (map pixels), as the pointer finds it.
+       */
+      countries: { probe: () => CountriesProbe; keyAt: (x: number, y: number) => string | null };
     };
   }
 }
@@ -110,12 +117,17 @@ const daynight = new DayNight(map);
 const sky = new Sky(map);
 const spin = new Spin(map);
 const fleet = new Fleet(map);
+// The countries ("Countries"): their outlines in the map's own style; the chosen one's name lowest of all in the
+// fleet's overlay; and the pointer, only where nothing else of the overlay is under it (fleet.ts, the ground).
+const countries = new Countries(map);
+fleet.addUnderlay(countries.underlay);
+fleet.setGround(countries.ground);
 // The race markers, the natural hazards, the news circles and the cameras are
 // drawn in the fleet's overlay, underneath it: the race markers lowest, then
 // the hazards, then the circles, so that a news circle, a camera, a ship or a
 // plane wins the pointer. (The warnings' outlines are in the map's own style.)
 // ("Show on map" lets go of what the camera follows: the news is lent the fleet.)
-// The wind's moving lines lie lowest of all, under everything else of the overlay;
+// The wind's moving lines lie lowest but for the chosen country's name, under everything else of the overlay;
 // then the outline of a chosen race's track, under the race markers.
 const wind = new WindLayer(map);
 fleet.addUnderlay(wind);
@@ -159,6 +171,7 @@ window.__maats = {
   nearSide: (lon, lat) => nearSide(map)(lon, lat),
   sky: { probe: () => sky.probe(), clock: (ms) => sky.setClock(ms) },
   spin: () => spin.probe(),
+  countries: { probe: () => countries.probe(), keyAt: (x, y) => countries.keyAt(x, y) },
   races: {
     races: () => races.races(), spots: () => races.spots(), moving: () => races.moving(),
     stillGreen: () => races.stillGreen(), note: racesNote,

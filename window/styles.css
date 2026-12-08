@@ -1228,7 +1228,8 @@ kbd {
 #details-photo-credit a { color: var(--focus); text-underline-offset: 0.2em; }
 #details-photo-credit b { font-weight: 400; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.13em; margin-right: 0.4rem; }
 
-/* One panel, five forms: a ship or plane, a camera, a race marker's races, a natural hazard, or a port or airport. */
+/* One panel, six forms: a ship or plane, a camera, a race marker's races, a natural hazard, a port or airport, or a
+   country. */
 #details[data-form="object"] .form-camera, #details[data-form="camera"] .form-object { display: none; }
 #details:not([data-form="race"]) .form-race, #details[data-form="race"] .form-object,
 #details[data-form="race"] .form-camera { display: none; }
@@ -1236,6 +1237,8 @@ kbd {
 #details[data-form="hazard"] .form-camera { display: none; }
 #details:not([data-form="infra"]) .form-infra, #details[data-form="infra"] .form-object,
 #details[data-form="infra"] .form-camera { display: none; }
+#details:not([data-form="country"]) .form-country, #details[data-form="country"] .form-object,
+#details[data-form="country"] .form-camera { display: none; }
 
 /* Cameras near what is tracked: each line is a button that shows that camera. */
 #details-near { list-style: none; display: grid; gap: 0.3rem; }
@@ -1507,6 +1510,37 @@ kbd {
 #infra-actions .action span { overflow-wrap: anywhere; }
 .infra-note { margin-top: 0.7rem; font-size: 0.85rem; color: var(--dim); overflow-wrap: anywhere; }
 
+/* The country form (ui/countrypanel.ts): the flag (4 by 3, its own colours on a thin frame), the description's
+   paragraphs, the facts, the credit and its two buttons, the counts, and the news rows with "Show on map" beside
+   each. It fits a small window: the body scrolls, the head and the close button stay. */
+#country-flag {
+  flex: none; width: 3rem; height: 2.25rem; margin-top: 1.05rem; object-fit: contain;
+  border: 1px solid var(--line-lit); background: var(--ink);
+}
+#country-icon.is-off { display: none; }
+#country-title { font-size: 1.45rem; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
+#country-short { color: var(--dim); overflow-wrap: anywhere; }
+#country-notice {
+  padding: 0.55rem 1rem;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid var(--line-lit);
+  background: var(--panel-raised);
+}
+#country-description { display: grid; gap: 0.55rem; line-height: 1.45; overflow-wrap: anywhere; }
+#country-description:empty, #country-facts:empty { display: none; }
+#country-facts { margin-top: 0.8rem; }
+#country-facts dd { overflow-wrap: anywhere; }
+#country-form .section-label { margin-top: 0.9rem; }
+#country-actions:not([hidden]) { display: grid; gap: 0.4rem; margin-top: 0.6rem; }
+#country-actions .action span { overflow-wrap: anywhere; }
+.country-news { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.3rem; margin-top: 0.4rem; }
+.country-news li { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.country-news .near { display: grid; gap: 0.15rem; border-right: 0; border-radius: 2px 0 0 2px; }
+.country-news .near-name { white-space: normal; overflow-wrap: anywhere; }
+.country-news .near-facts { font-size: 0.82rem; overflow-wrap: anywhere; }
+.country-news .news-locate { border: 1px solid var(--line); border-radius: 0 2px 2px 0; background: var(--panel-raised); }
+#country-more:not([hidden]) { margin-top: 0.4rem; }
+
 /* "No race in the next 30 days. Next: ..." over the bottom left corner of the map. */
 #races-note {
   grid-area: 2 / 2; z-index: 2; align-self: end; justify-self: start;
@@ -1578,7 +1612,8 @@ kbd {
 #details[data-has="false"] .form-object, #details[data-has="false"] .form-camera,
 #details[data-tab="news"] .form-race, #details[data-has="false"] .form-race,
 #details[data-tab="news"] .form-hazard, #details[data-has="false"] .form-hazard,
-#details[data-tab="news"] .form-infra, #details[data-has="false"] .form-infra { display: none; }
+#details[data-tab="news"] .form-infra, #details[data-has="false"] .form-infra,
+#details[data-tab="news"] .form-country, #details[data-has="false"] .form-country { display: none; }
 
 #dock-tabs { flex: none; display: flex; background: var(--ink); border-bottom: 1px solid var(--line); }
 #dock-tabs [role="tab"] {

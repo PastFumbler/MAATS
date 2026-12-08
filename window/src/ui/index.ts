@@ -22,6 +22,7 @@ import { initNewsTabs } from "./newstabs";
 import { initNewsTopics } from "./newstopics";
 import { initHazardFilters } from "./hazardfilters";
 import { initHazardPanel } from "./hazardpanel";
+import { initCountryPanel } from "./countrypanel";
 import { initInfraPanel } from "./infrapanel";
 import { initRacePanel } from "./racepanel";
 import { initRibbon } from "./ribbon";
@@ -63,6 +64,7 @@ export function initUi(): void {
   // After the details too: it tells them when a natural hazard's card is on show.
   initHazardPanel();
   initInfraPanel();
+  initCountryPanel();
   initCenterButton();
   // The topics before the panels that show them: they start from the settings.
   initNewsTopics();

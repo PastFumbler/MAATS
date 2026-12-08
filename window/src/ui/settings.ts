@@ -35,6 +35,7 @@ import {
   waitWords, WINDY_SAVED_WORDS, windowsSize,
 } from "../settingslogic";
 import type { KeyPlace, NewsSourceRow, Section } from "../settingslogic";
+import { COUNTRIES_WORDS, countriesKeyWords, countriesWords, countryHeard, needsLists } from "../countrylogic";
 import { SPIN_WORDS, spinNote } from "../spinlogic";
 import { closeCredits } from "./creditspanel";
 import { closeShipFilter, openShipFilter } from "./filters";
@@ -64,6 +65,15 @@ let openImpl: (section: Section | undefined, byKeyboard: boolean) => void = () =
 let closeImpl: () => boolean = () => false;
 let escapeImpl: () => boolean = () => false;
 let libraryImpl: (byKeyboard: boolean) => void = () => { /* not ready yet */ };
+let countriesImpl: (byKey: boolean) => void = () => { /* not ready yet */ };
+
+/**
+ * The key Y: the Countries switch of Settings, Display, on or off (saved at once, as the switch itself); the map's
+ * line says which, since the switch is mostly out of sight.
+ */
+export function toggleCountries(): void {
+  countriesImpl(true);
+}
 
 /** `,` and `Ctrl+,` (and the gear): opens or closes the panel. */
 export function toggleSettings(byKeyboard = false): void {
@@ -210,6 +220,10 @@ export function initSettings(): void {
   const spinSwitch = byId<HTMLButtonElement>("settings-spin");
   byId("settings-spin-words").textContent = SPIN_WORDS;
   const spinSaid = byId("settings-spin-said");
+  const countriesSwitch = byId<HTMLButtonElement>("settings-countries-switch");
+  byId("settings-countries-words").textContent = COUNTRIES_WORDS;
+  const countriesState = byId("settings-countries-state");
+  const countriesGet = byId<HTMLButtonElement>("settings-countries-get");
   const unitsGroup = byId("settings-units");
   const unitButtons = [...unitsGroup.querySelectorAll<HTMLButtonElement>("button[data-units]")];
   const unitsSaid = byId("settings-units-said");
@@ -328,6 +342,7 @@ export function initSettings(): void {
     setSwitch(contoursSwitch, state?.settings.terrain_contours !== false);
     setSwitch(tintsSwitch, state?.settings.terrain_tints !== false);
     setSwitch(spinSwitch, state?.settings.globe_spin === true);
+    setSwitch(countriesSwitch, state?.settings.countries === true);
     const units = state?.settings.units ?? "metric";
     for (const button of unitButtons) button.setAttribute("aria-checked", String(button.dataset.units === units));
     if (styleWished !== null && state?.settings.map_style === styleWished) {
@@ -393,6 +408,34 @@ export function initSettings(): void {
   const sayWhySpinStill = (): void => setText(spinSaid, spinNote(bus.latest("spin:shown")?.state ?? "off"));
   bus.on("spin:shown", sayWhySpinStill);
   sayWhySpinStill();
+  // Countries (docs/ARCHITECTURE.md, "Countries"): saved at once, countries.ts follows the state; the line under it
+  // says how many are drawn, or why none (the place lists are not on this PC: a button opens the Data tab).
+  const countriesFlipSaid = countriesSwitch.parentElement!.querySelector<HTMLElement>(".setting-said")!;
+  countriesImpl = (byKey: boolean): void => {
+    const state = bus.latest("state");
+    if (!state) return;
+    const on = state.settings.countries === true;
+    setSwitch(countriesSwitch, !on);
+    if (byKey) bus.emit("map:note", { words: countriesKeyWords(!on) });
+    void saveNow({ countries: !on }, countriesFlipSaid).then(renderDisplay);
+  };
+  countriesSwitch.addEventListener("click", () => countriesImpl(false));
+  // A country chosen on the map, or let go: said to a screen reader (the map alone shows it).
+  const countryHeardLine = byId("country-heard");
+  let countryBefore: { key: string; name: string } | null = null;
+  bus.on("country:select", (chosen) => {
+    if (chosen?.key === countryBefore?.key) return;
+    setText(countryHeardLine, countryHeard(chosen, countryBefore));
+    countryBefore = chosen;
+  });
+  const sayCountries = (): void => {
+    const shown = bus.latest("countries:shown") ?? { state: "off" as const, count: 0 };
+    setText(countriesState, countriesWords(shown.state, shown.count));
+    countriesGet.hidden = !needsLists(shown.state);
+  };
+  bus.on("countries:shown", sayCountries);
+  sayCountries();
+  countriesGet.addEventListener("click", (event) => openImpl("data", event.detail === 0));
   terrainGet.addEventListener("click", (event) => openImpl("data", event.detail === 0));
   // Said once, beside the looks too, when the chosen look's map is missing (ui/mapbar.ts says it in the toolbar).
   let fallbackSaid = false;

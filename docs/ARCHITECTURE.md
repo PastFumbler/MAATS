@@ -64,6 +64,8 @@ engine/                 Python package
                         (see "Day and night")
   infra.py              the ports and airports on the map: the marks of a view, a place's
                         card, the addresses it may open (see "Ports and airports on the map")
+  countries.py          the country outlines, from the place lists' Natural Earth file, trimmed
+                        once; made-up shapes for --source fake (see "Countries")
   news/                 the news that affects cargo (see "News"): store.py (the list in
                         memory), fetch.py (the one polite queue), feeds.py (RSS and Atom),
                         topics.py (tags), places.py (the headline matcher), sources/*.py
@@ -160,6 +162,10 @@ window/                 the page shown in the window
   src/infra.ts          the ports and airports on the map: rings, plane signs, names and the
                         airport outlines (see "Ports and airports on the map"); src/infralogic.ts
                         their plain rules, tested without a browser; src/ui/infrapanel.ts the card
+  src/countries.ts      the country outlines, the country lit up and the one chosen, and its
+                        name (see "Countries"); src/countrylogic.ts their plain rules (checking,
+                        the country at a point, the outline without the cuts, colours, place
+                        in the style, words), tested without a browser
 
   src/updatelogic.ts    the plain rules of knowing about updates (checking the engine's
                         UPDATE, when the top strip's line shows, every sentence of it and of
@@ -207,6 +213,7 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         hazardfilters.test.mjs (the hazard filters, see "Hazard filters"),
                         ports.test.mjs (the ports and airports, see "Ports and airports
                         on the map"),
+                        countries.test.mjs (the country outlines, see "Countries"),
                         toolbars.test.mjs (the right toolbar fits at every window size,
                         see "The right toolbar's steps"),
                         racestandings.test.mjs (the standings in the race form, see
@@ -1151,6 +1158,8 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/hazards` | `{"on": bool, "rev": n, "hazards": [HAZARD, ...], "alerts": [HALERT, ...]}`: the natural hazards (see "Natural hazards"); `{"on": false, "rev": 0, "hazards": [], "alerts": []}` while the layer is off. Also `POST /api/open {"hazard": "<id>"}` (the engine opens that hazard's page) and, with `--source fake` only, `POST /api/test/hazards {"arrive": true}` |
 | `GET /api/infra?bbox=w,s,e,n&zoom=z`, `GET /api/infra/<id>` | the marks of the ports and airports in a view, and one place's card (see "Ports and airports on the map"); 400 for a box that cannot be read, 404 for a card while its layer is off. Also `POST /api/open {"place": "wikipedia:<id>" \| "site:<id>"}` (the engine opens that airport's page, checked again) |
 | `GET /api/wx`, `POST /api/wx/time`, `GET /wx/map/...`, `GET /api/wx/field/wind/...`, `GET /wx/radar/...` | the weather maps (see "Weather maps", "Routes", "Wind (round W2)" and "Radar (round W2)") |
+| `GET /api/country/<key>` | one country's card (see "Countries", "The card"): its flag, its description and facts read from Wikipedia and kept on this PC, the ships and planes of that country held now, its news; 404 while the Countries switch is off, for a key not among the shapes and for any query. Also `POST /api/open {"country": "wikipedia:<key>" \| "licence"}` (the engine opens the article it read, or the licence) |
+| `GET /api/countries` | `{"lists": "full" \| "fake" \| "none" \| "missing" \| "broken", "credits": [...], "countries": [{"key", "cc", "name", "label": [lon, lat], "wikidata", "parts": [[[lon, lat, ...], ...], ...]}, ...]}`: every country's shape, from the place lists' Natural Earth file, read once and kept in memory; none without the place lists ("none"), without that file ("missing") or when it cannot be read ("broken"); 404 for any query (see "Countries") |
 | `GET /api/lights` | `{"lists": "full" \| "fake" \| "none", "lights": [[lon, lat, people], ...]}`: the city lights of Day and night, from the place lists on this PC, worked out once and kept in memory; none without the place lists or without GeoNames towns in them; 404 for any query (see "Day and night") |
 | `GET /packs/<path>` | a file under the data folder's `packs/`, with correct `Range` support (206, `Accept-Ranges: bytes`, `Content-Range`), `Cache-Control: no-store` for `.pmtiles` |
 | `GET /ws` | the websocket |
@@ -1416,6 +1425,8 @@ be now:
 | `infra:select` | infra, ui | `{id, kind, name} | null`: show that port's or airport's card; closes the camera, race and hazard cards and is closed by them (see "Ports and airports on the map") |
 | `infra:hover` | infra | `{id, kind, name, code, x, y} | null`: pointer over a port or airport; the hover card shows its name and code |
 | `infra:shown` | infra | `{ports, airports, lists}`: the marks drawn of each, and the place lists' state |
+| `country:select` | countries, ui (shortcuts: Esc; the country card's close button) | `{key, cc, name} | null`: a country chosen on the map, or let go (Esc, the card's close button, the switch off, or a ship, plane, camera, race, hazard, port or airport chosen); the map marks it and its card opens in the details panel (see "Countries", "The card") |
+| `countries:shown` | countries | `{state, count}`: what the Countries switch draws now, or why nothing; the Settings line follows it |
 | `credits:open` | ui | `{open, group?}`: the credits panel was asked to open (at that group) or to close (see "The credits panel") |
 | `photo:shown` | ui (photo) | `{id, credit, licence, licence_link, source, page} | null`: the photo now on show in the details panel, or null |
 | `wxmaps` | net | the latest WXMAPS of the weather maps, checked by `cleanWx`; the empty one while both switches are off (see "Weather maps") |
@@ -2228,7 +2239,9 @@ nothing and there is no entry.
   again after every change of look. A new step or run changes the source's
   tiles; while it is on its way the picture before it stays, unless the
   step chosen is `missing` or `unreadable` (then no picture). Without a map
-  pack the layer lies on the plain background.
+  pack the layer lies on the plain background. (AMENDED 8 December 2026:
+  `wxBeforeLayer` also stops at the country outlines of "Countries",
+  `countries-*`, when they are there, so that the colours stay under them.)
 - **Country names over the colours:** a look that writes them in a mid grey
   on a light halo (only Light: `#a3a3a3`) has them in `#3d3d3d` while a
   colour map is drawn, and gets its own grey back when it goes
@@ -2363,7 +2376,9 @@ more than the text above said:
 - **The page** (`src/wind.ts`, `src/windlogic.ts`): the lowest underlay of
   the fleet's deck.gl overlay (under the ships, planes, cameras, news and
   everything else of it), so the lines lie over the colour maps and under
-  everything that can be clicked. About one particle per 400 square pixels
+  everything that can be clicked. (AMENDED 8 December 2026: lowest but for
+  the chosen country's name of "Countries", which lies under the lines and
+  can never be pointed at.) About one particle per 400 square pixels
   of map (800 to 5,000; about 2,100 at 1366 x 768), each a line of six
   segments (seven places) that fades to its tail. They move 30 times a
   second on the CPU: the wind at each head is read bilinearly from the four
@@ -5334,6 +5349,7 @@ widths and scrolled out of sight. They now live in a panel.
   | `markets` | Markets | while the layer is on: each markets status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link` |
 | `races` | Races | while the layer is on: each races status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link` (see "Races") |
 | `hazards` | Hazards | while the layer is on: each hazards status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link` (see "Natural hazards") |
+| `countries` | Countries | while a country's card is open (`country:credit`), after Places: the article its words are from, "<name>: description and facts from the Wikipedia article "<title>" by its contributors (shortened, footnotes left out)", licence "CC BY-SA 4.0" linked to `https://creativecommons.org/licenses/by-sa/4.0/`, and the link "The article "<title>" on Wikipedia" (a click has the engine open it, as a photo's page); while a flag shows, "Flags: flag-icons, (c) 2013 Panayiotis Lipiridis", MIT, linked to `github.com/lipis/flag-icons` (see "Countries", "The card"). Made-up words (`--source fake`) are one line, "Test data: made up by Planeteer - MAATS, from nobody." (`fake-countries`), with no article and no link |
 
   A group whose sources are made-up (ids starting with `fake`) has the one
   line "Test data: made up by Planeteer - MAATS, from nobody." (`data-source` the fake
@@ -6638,7 +6654,7 @@ outside the standard library and the project's own pinned packages.
 | `geonames` | `cities1000.zip`, `countryInfo.txt`, `admin1CodesASCII.txt` | `https://download.geonames.org/export/dump/<file>` | 11,110,371 + 32,112 + 151,571 bytes | CC BY 4.0, "as is"; the credit "GeoNames" must be shown | towns and cities (172,233 on 2 December 2026; the readme still says about 130,000) with country and region; regions' names |
 | `wikidata` | `locode.csv` (the answers of the questions below, put together), and `locode.missing` while a part is missing | `https://query.wikidata.org/sparql` | 4.3 MB (measured 2 December 2026: 45,869 codes) | CC0 | port codes (UN/LOCODE, property P1937) with a name, a point and whether the item is a port |
 | `ourairports` | `airports.csv`, `regions.csv`, `runways.csv` (added 7 December 2026) | `https://davidmegginson.github.io/ourairports-data/<file>` | 12,767,386 + 485,265 bytes, and about 4 MB | public domain | airports (large, medium and small airports and seaplane bases; closed ones, heliports and balloon ports are left out; never matched to a ship's destination); their facts and runways for the airport card (see "Ports and airports on the map") |
-| `naturalearth` | `ne_10m_ports.geojson`, `ne_50m_admin_0_countries.geojson`, `ne_10m_geography_marine_polys.geojson` | `https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/<file>` (pinned to the v5.1.2 tag) | 279,075 + 3,083,490 + 1,692,635 bytes | public domain, "No permission is needed" | 1,081 ports with a size rank; a box per country; seas (stored now for later rounds) |
+| `naturalearth` | `ne_10m_ports.geojson`, `ne_50m_admin_0_countries.geojson`, `ne_10m_geography_marine_polys.geojson` | `https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/<file>` (pinned to the v5.1.2 tag) | 279,075 + 3,083,490 + 1,692,635 bytes | public domain, "No permission is needed" | 1,081 ports with a size rank; a box per country, and (read by the engine from the file as downloaded, since 8 December 2026) the country outlines of the map (see "Countries"); seas (stored now for later rounds) |
 
 About 33.6 MB plus 4.3 MB from Wikidata in all, once (measured 2 December
 2026), and since 7 December 2026 about 4 MB more for `runways.csv`: about
@@ -8642,6 +8658,8 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
   switches; see "Terrain".)
   (AMENDED 8 December 2026: under Terrain, the group `#settings-globe`
   "Globe" with the switch "Spin the globe slowly"; see "Sky and spin".)
+  (AMENDED 8 December 2026: under Globe, the group `#settings-countries`
+  "Countries" with the switch "Country outlines"; see "Countries".)
 - **Units**: three choices in `#settings-units` (`data-units`): "Metric
   (km/h, °C)", "Nautical (knots, °C)", "Imperial (mph, °F)", saved as
   `units`. Under them, `#settings-units-note`: "For now this changes only
@@ -11615,6 +11633,11 @@ are added to every style the map builds, `addToEveryStyle`):
 `hazard-areas-fill` and `hazard-areas-line`, lie between 4 and 5, and the
 hazards' symbols among what deck.gl draws.)
 
+(AMENDED 8 December 2026: the country outlines of "Countries",
+`countries-fill`, `countries-line` and `countries-chosen`, lie between 4
+and the warnings' outlines; the chosen country's name lies lowest of what
+deck.gl draws, under the wind.)
+
 Our two go directly before `wxmap` when it is there, else before the first
 border or place name (`wxBeforeLayer`); the weather maps go before the first
 symbol, so whichever comes first, the order is the same.
@@ -12329,6 +12352,11 @@ running".
    groups of hazards and news, the cameras and the place on show, then the ships and planes. The ring of the hazard
    on its card and the "Show on map" mark are drawn above the ships.
 
+(AMENDED 8 December 2026: the country outlines of "Countries",
+`countries-fill`, `countries-line` and `countries-chosen`, lie between 3
+and 4: over the weather colours and the night side, under the warnings'
+outlines, which `countriesBefore` places them before.)
+
 ### Hazards and news close together: groups
 
 Added 8 December 2026. The owner asked: "when hazards or news overlap like
@@ -12835,7 +12863,11 @@ something else:
   make it part of a longer one only in a headline in sentence case and not
   as its first word ("New Fiji Rules Hit Exporters" and "New Fiji rules hit
   exporters" name Fiji), except "New" before a name it makes another place
-  of (`NEW_PLACES`: "New York" is never York, nor "New Mexico" Mexico);
+  of (`NEW_PLACES`: "New York" is never York, nor "New Mexico" Mexico), and
+  "Northern" before Ireland or Cyprus (`NORTHERN_PLACES`: "Northern
+  Ireland" is not Ireland; "Northern Mali" is Mali). A name found inside a
+  longer name found in the same words is the longer one's ("Guinea" in
+  "Equatorial Guinea" or "Guinea-Bissau");
 - part of a compound after a hyphen: "Trans-", "Pan-", "Non-", "Ex-",
   "Sub-", "Saint-" or "St-" ("Trans-Tonga Line"). Any other hyphen before a
   name is no bar: "China-US talks" names the US, "Fiji-Tonga cable" Tonga;
@@ -13541,6 +13573,390 @@ staged in it: `POST /api/open` goes to the engine, whose made-up lists
 note the address and open nothing. Its screenshots go to
 `tests/artifacts/ports/`.
 
+## Countries
+
+With the Countries switch on (Settings, Display, "Country outlines", or the
+key **Y**; the setting `countries`, off at first and remembered; round 19c,
+8 December 2026) the map draws every country's outline; the country under
+the pointer lights up with a light fill, and a click chooses it: a stronger
+fill and edge, and its name. **Esc** lets it go, and so does choosing
+anything that opens in the details panel (one thing at a time). The choice
+goes out on the bus (`country:select`): the line a screen reader hears
+(see "Heard") says it, and the country's card opens in the details panel
+(round 19d, see "The card"). The shapes are never fetched from outside:
+they are Natural Earth's countries from the place lists already on this PC.
+Only the card's description and facts are, from Wikipedia, once per country
+opened, and kept on this PC.
+
+### The shapes (`engine/countries.py`, `GET /api/countries`)
+
+- **Where from.** `tools/get_places.py` already downloads Natural Earth's
+  admin-0 countries at 1:50 million (`ne_50m_admin_0_countries.geojson`,
+  v5.1.2, 3,083,490 bytes, public domain) and keeps it as it came in
+  `places\raw\naturalearth\` ("Places and ship destinations"); until now
+  only a box per country went into `places.sqlite`. The engine reads that
+  file itself, the first time the page asks, in a thread (0.17 s measured),
+  and keeps the answer in memory, as the JSON sent, for its life (as the
+  city lights). The download is unchanged; no table was added. Only when
+  the place lists are in use (`places.lists` "full"): with none, `lists` is
+  "none"; with place lists but no such file (Natural Earth's download had
+  failed), "missing"; with a file that cannot be read (not JSON, no
+  country, larger than 40 MB), "broken". Each time the answer says why and
+  holds no shape. With `--source fake` the real file is never opened: the
+  made-up shapes of `engine/data/fake_countries.json` (rough boxes in
+  Natural Earth's own form, for every case below: Finland, the Netherlands,
+  Greece, Czechia, France, Norway, Kosovo, Taiwan, Somaliland, Russia,
+  Fiji, Tonga, Kiribati, the United States, Australia twice, South Africa
+  with Lesotho in its hole, Antarctica).
+- **The key and the code.** A country's `key` is Natural Earth's
+  `ISO_A2_EH` when it is two letters, else `ISO_A2` when it is, else "A3:"
+  and its `ADM0_A3`. So France, Norway and Kosovo, whose `ISO_A2` is "-99",
+  are FR, NO and XK; Taiwan ("CN-TW") is TW; Somaliland, Northern Cyprus and
+  the Siachen Glacier, which have no code at all, are "A3:SOL", "A3:CYN"
+  and "A3:KAS" with `cc` null. Features with the same key are one country
+  (Australia and its two small territories: the first one's name and
+  label). 240 countries in the real file.
+- **The rest.** `name`: the English name the app uses for the code elsewhere
+  (`engine/data/mid.json`: "United States", "Czechia"), else Natural Earth's
+  `NAME_EN` (Kosovo, Somaliland); `label`: Natural Earth's `LABEL_X`,
+  `LABEL_Y` (else the middle of the first ring's box); `wikidata`: its
+  `WIKIDATAID` when it is one (for the card later); `parts`: each polygon as
+  rings, the outer one first, each ring flat `[lon, lat, ...]` to 3 decimals
+  (about 100 m), a point equal to the one before left out; a longitude within
+  0.0015 degrees of the 180 degree line is put on it first (`ON_LINE`: Natural
+  Earth's Fiji has seam points at 179.999219 and -179.999951, which rounding
+  alone would make 179.999 and -180, and the cut's edge would be drawn as a
+  border near Taveuni); a ring off the earth or with fewer than four points is
+  left out, a feature with no usable ring too. About 1.47 MB of JSON for the
+  real file (99,600 points). `credits`: "Country outlines: Natural Earth,
+  public domain" (the place lists' Natural Earth credit already names the
+  country outlines in the credits panel).
+- **Borders** are Natural Earth's: where a border is disputed, the line is
+  drawn where it is held (its own choice, "de facto").
+
+### The 180 degree line and the poles
+
+Natural Earth cuts every shape at the 180 degree line (Russia's Chukotka,
+Fiji, Antarctica), so no ring crosses it, and no part's box wraps. A ring is
+still filled whole, but the cut's straight edge is no border:
+`countrylogic.ts` `outlineLines` leaves out every edge whose two ends lie on
+the line (or along a pole, as Antarctica's bottom edge) from the outline
+drawn, joining the rest round the ring's start. "On the line" is within
+0.0015 degrees of it (`ON_LINE`, more than the rounding step): the engine
+puts such points on it already, and the page keeps the same rule for any
+answer. Islands on both sides of the line (Kiribati) are parts of their
+own.
+
+### The window
+
+- **Where it lies** (`src/countries.ts`): in the map's own style, added to
+  every style (`addToEveryStyle`), so on every look (Operations, Dark,
+  Light, Neon, Terrain and "No map installed") and on the globe, on each
+  world copy of the flat map. Three layers: `countries-fill` (the country
+  lit up and the chosen one), `countries-line` (every outline) and
+  `countries-chosen` (the chosen one's edge), placed by `countriesBefore`:
+  after the weather colours and the night side, then directly before the
+  hazards' warning outlines or the airport outlines, else the first border
+  line or place name. So under the warnings, the borders and the names, and
+  under everything in the fleet's overlay (ships, planes, news, cameras,
+  hazards, races, ports, airports) and the panels. `wxBeforeLayer` now also
+  stops at `countries-*`, so that the weather colours and the night side
+  switched on later go under them.
+- **Two sources**: `countries-outlines` (every outline, one MultiLineString
+  per country without the cuts, made once when the shapes arrive) and
+  `countries-marks` (only the country lit up and the chosen one with its
+  edge, set again only when either changes; a country's polygons are made
+  the first time it is lit up or chosen, then kept). Nothing is per frame,
+  and no feature state is used, so a new look (a new style) loses nothing.
+  Both are cut into tiles only down to zoom 8 (`maxzoom`, `SOURCE_MAX_ZOOM`)
+  and stretched beyond it: lines at 1:50 million lose nothing by it, and
+  the map's worker makes no new tiles of them at every zoom.
+- **A change of look**: `map.ts` checks every style for an address outside
+  this PC (`assertLocal`) and now leaves GeoJSON handed in whole (not an
+  address) out of that check: it fetches nothing, and turning the 1.5 MB of
+  outlines into text took about 18 ms at every change of look.
+- **Colours** follow the look (`countryInk`): the look's own country border
+  colour, made 35 % lighter on a dark land and 30 % darker on a light one,
+  at 70 % opacity, fading to 28 % from zoom 4 to 7 where the street map's
+  own, more exact borders are drawn (1:50 million lines would double them).
+  With no map installed, a steel blue at 85 % at every zoom: they are the
+  only borders then. The pointer's fill is pale blue on dark land (14 %),
+  deep blue on light land; the chosen country is filled (22 %) and edged in
+  the interface's amber (the selection ring's), deepened on light land.
+- **The name** of the chosen country: SDF text (`SDF_TEXT`, as every
+  outlined label) in the ink of the look, just under its label point, clear
+  of the map's own name there; drawn in the fleet's overlay, lowest of all
+  (the countries' underlay is added first), never pointed at. On the globe
+  it is left out behind the ball, as every label.
+- **The pointer** (`fleet.ts`, `Ground`): the fleet tells the countries
+  where the pointer is only when nothing of its overlay is under it within
+  its picking radius (`pointerMeans`: a ship or plane first, then anything
+  else drawn, the ground only on bare map), and that it left otherwise.
+  The country there is found at most once a frame: the pointer's point on
+  the earth (`unproject`), refused when it does not come back to the
+  pointer within 2 pixels (beside the ball, or above or below the flat
+  map's ends), then `countryAt`: each part's box first, then the even-odd
+  rule over its rings (holes included: Lesotho in South Africa), any world
+  copy's longitude wrapped. The shapes are packed once into flat number
+  lists, so a test makes nothing new: 0.03 to 0.05 ms measured in the page
+  on the made-up shapes, `unproject` included. On the real file (240
+  countries, 1,620 parts, 99,600 points; measured outside the page, with
+  `countryAt` alone, on a development PC) 0.006 ms on average over every
+  whole degree of the earth and 0.065 ms at worst, in north-east China,
+  inside the boxes of both China and Russia (about 7,000 points walked);
+  the outlines are built once in 12 ms. The frame times of the tests are
+  with the made-up shapes only. When the map moves under a resting pointer
+  (following), it is found again when the map rests.
+- **A click** on bare map chooses the country there after 300 ms; a second
+  click (a double-click, which zooms) cancels it, and deck.gl's own
+  double-click (handed on with a tap count of 2) chooses nothing. Windows
+  lets the two clicks of a double-click be up to half a second apart (its
+  own setting, which the page cannot read): when the first click of a slow
+  one has chosen its country already, the double-click takes that back and
+  what was chosen before is chosen again (`doubleTakesBack`: only the choice
+  made by the click just before the double-click's second one, and only
+  while it is still the one chosen). A click on the sea, or on the country
+  already chosen, changes nothing. A click on a ship or plane selects it
+  and never chooses the country under it; the same for a news circle, a
+  camera, a hazard, a race, a port or an airport; and a click on a country
+  still waiting is forgotten (`Ground.cancel`), as it is by Esc.
+- **One thing at a time**: choosing a ship or plane, a camera, a race, a
+  hazard, a port or an airport (each opens in the details panel, in the
+  country card's place) lets the chosen country go.
+- **Esc** (`ui/shortcuts.ts`): the chosen country is let go just after the
+  port and airport card closes and before "Center on" (the map stays where
+  it is). Since choosing a ship lets the country go, a country is chosen
+  while a ship is tracked only when it was chosen after it: Esc then lets
+  the newer choice, the country, go first, and the tracking at the next Esc.
+- **Heard**: `#country-heard` (role status, out of sight: `.only-heard`)
+  says "<name> chosen. Esc lets it go." and "<name> let go."
+  (`countryHeard`, `ui/settings.ts`), since the map alone shows it. A
+  country is chosen with the mouse only: there is no way yet to choose one,
+  and so open its card, with the keyboard, and a country found by place
+  search is shown, not chosen (docs/KNOWN-ISSUES.md, "Countries: the card").
+- **Off**: nothing is drawn (no source, no layer), nothing asked, no
+  pointer tested; a chosen country is let go. The shapes are asked for only
+  the first time the switch is on (after a failure, again a minute later
+  while it stays on).
+
+### The card (`GET /api/country/<key>`, round 19d)
+
+A country chosen opens its card in the details panel (`ui/countrypanel.ts`,
+`#details[data-form="country"]`), in place of the ship or plane on show
+(which stays tracked), as a port's card does; with the News layer on, the
+Details tab comes to the front. It closes with **Esc** (or its button "Close
+country"), when the country is let go, and when anything else is chosen in
+the panel. It fits a window of 1000 by 560: the head and the close button
+stay, the rest scrolls. Its parts, top to bottom:
+
+- **The flag.** A picture of the page's own files,
+  `window/dist/flags/<two letters>.svg`, copied by `window/build.mjs` from
+  the flag-icons package (7.6.0, MIT, (c) 2013 Panayiotis Lipiridis): its 4
+  by 3 pictures, the plain two-letter ones, and Ascension Island's
+  `sh-ac.svg` as `ac.svg`. Its licence goes into THIRD-PARTY-LICENSES.txt
+  with the packages built into the page (`writeLicenses`, as the map
+  worker's maplibre-gl). The engine names the flag (`"flag": "fi"`) only
+  when its file is there, so the page never asks for a missing one; a place
+  with no two-letter code (Somaliland), or no picture, shows the globe sign
+  and no error. An `<img>` (so it can run nothing), `alt` "Flag of <name>";
+  served with the policy `default-src 'none'; style-src 'unsafe-inline'`
+  (as is every `.svg` of the page's files, decided by the file found, so
+  that `/assets/Flags/FJ.SVG` or a backslash finds no way round it).
+- **The description and the key facts** (`engine/countryfacts.py`): the
+  short description, the lead of the country's Wikipedia article (at most
+  two paragraphs and 900 characters, cut after a whole sentence), and
+  Capital, Population (the first figure the infobox gives with a year,
+  usually its newest: "54,227,015 (2026 estimate)"; "(year not given)"
+  when the article gives none), Currency and
+  the official language(s) (at most six), each only when the article gives
+  it.
+  - **What is read.** The country's article on the English Wikipedia, the
+    page a reader's browser gets: `https://en.wikipedia.org/wiki/<title>`.
+    The title is the app's name for the country, except where the article
+    has another (`TITLES`: "Republic of Ireland", "Georgia (country)",
+    "Republic of the Congo", "Federated States of Micronesia", "State of
+    Palestine", "Collectivity of Saint Martin", and Northern Cyprus,
+    Siachen Glacier and Somaliland for Natural Earth's places with no
+    code). A redirect is followed (at most two, on `en.wikipedia.org` only,
+    each a request of its own, counted and spaced as one); a list of
+    meanings leads to "<name> (country)"; no article (404) is kept as
+    "none". A page that answers but gives no words (its layout changed, or
+    the article's part is not found) is a failure, never "none": "Wikipedia's
+    page could not be read.", a kept copy stays, and it is asked again 10
+    minutes later. Footnote marks, pronunciations, coordinates, hidden
+    parts, notes and references are left out. Everything is plain text:
+    tags are read, never kept; control and direction characters go; each
+    piece has a length it cannot pass; the page checks it all again
+    (`cleanCountryCard`) and shows it with textContent only.
+  - **Why the article page.** en.wikipedia.org's robots.txt disallows
+    `/w/` and `/api/` for every robot, and the Action API (`/w/api.php`)
+    and the REST API (`/api/rest_v1/`) live there; article pages
+    (`/wiki/`) are not disallowed. Wikimedia's robot policy asks for a
+    User-Agent that names the client and how to reach its maker, one
+    request at a time, and gzip. So the engine reads the article page, once
+    per country, as a reader would.
+    Wikidata is not asked: everything comes from the article, so only
+    Wikipedia's licence applies (see docs/KNOWN-ISSUES.md, "Countries: the
+    card").
+  - **How it is asked.** By the engine only, with the usual client
+    (`get_bytes`: the one host `en.wikipedia.org`, https, at most 8 MB, 20
+    seconds), the generic User-Agent `MAATS/<version>
+    (https://github.com/PastFumbler/MAATS)` (the project's own address,
+    nothing about the person running it), `Accept-Encoding: gzip`, no
+    cookie kept. One request at a time, never two within a second, at most
+    10 a minute and 200 a day (counted while the engine runs: a new start
+    counts afresh); after a failure none for a minute, doubling up to 30
+    minutes, and longer when Wikipedia's `Retry-After` says so; a country
+    whose read failed is not asked again for 10 minutes, and one not asked
+    because of that pause or a ceiling not until it ends, the card saying
+    why in the pause's own words ("could not be reached (no internet?)" is
+    never told as "asked to wait"); at most 20 countries wait in line.
+  - **When.** Only when a card opens for a country with nothing kept, or
+    whose copy is over 30 days old (read again in the background; the old
+    copy shows meanwhile, and stays if the new read fails). Never at start,
+    never for a country not opened, never while the switch is off.
+  - **Kept.** `<data folder>\countries\<key>.json` (`A3:SOL` as
+    `A3-SOL.json`), written whole (a temporary file, then renamed), never in
+    the repository: the key, the title, the revision, the day it was read,
+    the words and the facts. Read back, it is checked again (at most 64 KB,
+    the same key, a title an article could have, plain text again); a file
+    that fails is ignored and read afresh. Settings, Data lists the folder
+    as "Country descriptions" (`country-facts`).
+  - **Offline, and the states.** What is kept shows without the internet.
+    `about.state` is `kept` (`old` over 30 days, `refreshing` being read
+    again), `none` (no article), `fetching` (the first read; the card asks
+    again every 1.5 seconds), `failed` (nothing kept, nothing readable;
+    `why` in words) or `off` (`--source none`). The card says each in
+    words: "Reading this country's article on Wikipedia...", "No
+    description yet: Wikipedia could not be reached (no internet?). It is
+    read once, then kept on this PC.", "Wikipedia has no article for this
+    place.", "No descriptions with this data source.", "Kept on this PC;
+    over 30 days old, could not be read again just now."
+  - **Made up.** `--source fake` asks nobody and writes nothing: made-up
+    words and facts for every country ("Testville of Fiji", "1,234,567 (2026
+    estimate)"), read on 1 December 2026, "fetching" the first time;
+    Somaliland has no article and Antarctica's read fails. They are said to
+    be made up (`made_up`: true, `link`: null): the card credits them as
+    test data ("Test data: made up by Planeteer - MAATS, from nobody."),
+    with no article or licence button, and so does the credits panel, with
+    no link to an article; `POST /api/open {"country": "wikipedia:<key>"}`
+    only notes `https://pages.maats.invalid/wiki/<key>` and opens nothing.
+- **The credit.** Under the words, as CC BY-SA 4.0 asks (the title, the
+  authors, the licence with its address, and that it was changed): `From
+  the Wikipedia article "Kenya" by its contributors, read 8 December 2026
+  (shortened, footnotes left out). Licence: CC BY-SA 4.0.`, then the buttons
+  "Wikipedia article" and "Licence: CC BY-SA 4.0". Each has the engine open
+  the page (`POST /api/open {"country": "wikipedia:<key>"}` or `{"country":
+  "licence"}`): the article's address rebuilt from the kept title, or
+  `https://creativecommons.org/licenses/by-sa/4.0/`; 404 while the switch is
+  off or no article is kept. The credits panel lists the same (the group
+  `countries`, see "The credits panel").
+- **Ships and planes held now.** "Ships: 12 of the 3,400 ships held fly its
+  flag." and "Planes: 3 of the 900 planes held are registered here.": the
+  ships whose flag (from the MMSI, the ship filter's "Flag") and the planes
+  whose country (from the radio address, the plane filter's "Country") is
+  this country's, among all the engine holds now (`engine/countrycard.py`,
+  `counts`: one pass over the held objects when the card asks, every 10
+  seconds while it is open, never per frame; each name looked up once per
+  pass). A plane hidden at its owner's request is counted nowhere, not
+  even in the number held. Each only while its layer is on ("Ships: the
+  Ships layer is off."); a place with no code of its own counts none.
+- **News.** While the News layer is on: the items held that name the
+  country (its name and the few ways headlines write it, "US", "UK",
+  "Holland", by the matching of "News for an area": whole words, a name
+  inside a longer one not taken, every country's names matched together
+  so that "Samoa" in "American Samoa" is American Samoa's: one matcher,
+  built once with the shapes) or whose own position lies inside its
+  outline (holes left out), newest first, 30 at most (`NewsStore.country`);
+  "3 news items held name this country or lie in it, newest first." ("1
+  news item held names this country or lies in it.") Five
+  rows show, then "More (n)" shows the rest (the keyboard goes on to the
+  first row it brought). Each row is a button that opens the item, with
+  "Show on map" beside it, as on the News tab (`news:locate`): the map
+  flies to the item's own position, else to the country's label point.
+
+`GET /api/country/<key>` answers `{"key", "cc", "name", "label", "flag",
+"lists", "about": {...}, "counts": {"ships": {"on", "count", "held"},
+"planes": {...}}, "news": {"on", "count", "rows": [[id, title, source,
+published, lat, lon, "in" | "names"], ...]}}`; 404 while the switch is off,
+for a key not among the shapes, and for any query. The shapes are kept in
+memory for it, read once (`CountryShapes`, each part's box worked out once).
+
+### Settings and key
+
+- `countries`: true or false, default false; only the page reads it.
+- Settings, Display, under Globe: the group `#settings-countries`
+  "Countries" with the switch "Country outlines" (`#settings-countries-switch`,
+  saved at once), the words under it (`COUNTRIES_WORDS`), and a line that
+  says how many are drawn ("18 made-up countries (test data).", "240
+  countries and territories, from Natural Earth (public domain).") or why
+  none: "Needs the place lists: download them in Settings, Data, Place
+  lists.", with a button "Open Data" that opens the Data tab; the same is
+  said once on the map (`map:note`) when the switch goes on. Not on the
+  right toolbar: it is full.
+- The key **Y** switches it, as the switch does (Y for countrY, as Z is for
+  haZards: C is Cameras). The switch is mostly out of sight, so the map's
+  line (`#style-said`, role status, as `map:note`) says "Country outlines
+  on. Key Y switches them off." or "Country outlines off."
+  (`countriesKeyWords`).
+
+### Bus events
+
+| Event | Sent by | Meaning |
+|---|---|---|
+| `country:select` | countries, ui (Esc, the card's close button) | `{key, cc, name} | null`: the country chosen (its card opens), or let go (also when anything else is chosen in the details panel) |
+| `country:credit` | ui (the card) | `{key, name, title, shortened, flag, madeUp} | null`: what the open card credits, for the credits panel (the article's title, null while no words of Wikipedia's show; whether a flag shows; whether the words on show are made up, `--source fake`, credited as test data); null when no card is open |
+| `countries:shown` | countries | `{state, count}`: "off", "loading", "full", "fake", "none", "missing", "broken" or "failed", and how many shapes |
+
+For tests the page has `window.__maats.countries`: `probe()` (the switch,
+the state, how many, the country lit up and the chosen one, its name and
+where it is drawn, where the layers lie, how many features each source
+holds, how many pointer tests and their time, the outlines' colour) and
+`keyAt(x, y)` (the country at a point of the map, as the pointer finds it).
+
+### Files
+
+| Part | Files |
+|---|---|
+| Engine | `engine/countries.py` (new), `engine/data/fake_countries.json` (new, made up); `engine/app.py` (the routes, `/api/open {"country"}`, the flags' policy); `engine/protocol.py`, `engine/config.py` (the setting). The card: `engine/countryfacts.py` (new: reading, keeping and refreshing the article, the made-up and the none kinds), `engine/countrycard.py` (new: the shapes in memory and every country's names in one matcher, the counts, the news keyword, the card), `engine/news/store.py` (`country`), `engine/news/area.py` (a name inside a longer one found in the same words is the longer one's; `NORTHERN_PLACES`), `engine/cameras/base.py` (`get_bytes(before_hop=)`: a redirect counted and spaced), `engine/storage.py` (the folder in Settings, Data) |
+| Window | `src/countries.ts` (the map), `src/countrylogic.ts` (checking, the country at a point, the outline without the cuts, the colours, the place in the style, the pointer's rule, a slow double-click's take-back, the words; tested without a browser in `src/countrylogic.test.ts`); changed: `fleet.ts` (the ground), `main.ts`, `map.ts` (`assertLocal`), `bus.ts`, `protocol.ts`, `wxlogic.ts`, `ui/settings.ts` (the switch, the key's line, what is heard), `ui/shortcuts.ts`, `index.html`. The card: `src/ui/countrypanel.ts` (new), `src/countrycardlogic.ts` (new: checking the card, its words, the news rows and "More"; tested in `src/countrycardlogic.test.ts`), `src/creditlogic.ts` (the Countries group) and its test, `src/ui/creditspanel.ts`, `src/ui/details.ts` (the form), `src/ui/newstabs.ts`, `src/ui/index.ts`, `src/api.ts`, `index.html`, `styles.css`; `build.mjs` (the flags and their licence), `package.json` and `package-lock.json` (flag-icons 7.6.0) |
+| Tests | `tests/engine/test_countries.py` (the setting; the key rule, names, labels, merging, rounding, points beside the 180 degree line put on it; the shapes from a tiny made-up Natural Earth file under a scratch data folder, kept in memory; none, missing, broken; the made-up shapes of `--source fake`, never the real file); `tests/engine/test_country_card.py` (the card: made-up article pages read into plain words and facts, hostile markup too; Wikipedia played by a small server on this PC: read once and kept, a new engine reads the kept copy and asks nobody, the User-Agent and no cookie, read again after 30 days, a failed refresh keeps the old copy, a page that gives no words a failure (first read and refresh) never "none", offline and `Retry-After` in words, offline with two countries (the second told the same reason, asked once the pause ends), no article, a list of meanings, the titles that differ, the minute's ceiling (the rest asked once the minute is over), a redirect counted and spaced, the gap, a tampered kept file; inside a country and its hole; the counts, hidden planes never; the news newest first; a name inside a longer country's (Samoa and American Samoa, Ireland and Northern Ireland, Guinea, Guinea-Bissau and Equatorial Guinea); the flag's policy however its address is written; the route, the flag and its policy, the counts and news with the made-up fleet and a hidden plane, `/api/open`); `tests/window/countries.test.mjs` |
+
+### Tests
+
+`countries.test.mjs` runs against the engine with `--source fake` in a scratch
+data folder of its own (a copy of the test map pack, deleted afterwards): off
+at the start (nothing asked, nothing in the style, the pointer never tested);
+on, above the night side and under the borders and names; pointing lights a
+country up, a click chooses it with its name, the chosen one again or the sea
+changes nothing, the land in a hole is itself, Esc lets go, each said in
+`#country-heard`; a double-click, quick or slow (the second press 400 ms after
+the first, which has chosen by then), zooms and chooses nothing; Norway (-99
+in Natural Earth) and Somaliland (no code); a made-up ship over a country wins
+the pointer and the click, choosing it lets a chosen country go, and a click
+on a country still waiting is forgotten when the ship is clicked or Esc
+pressed; Russia, Fiji and Kiribati across the 180 degree line; the Light and
+Neon looks (in their own colours) and the globe (nothing found beside the
+ball); the frame times with the made-up fleet, with and without, at rest and
+panning (the same, within 2 ms of the median); the key Y and the map's line
+for it; remembered over a reload; off takes everything away; "No map
+installed" (a second engine with no map pack) draws them as the only borders;
+without the place lists (a third engine, `--source none`) the switch says why,
+its button opens the Data tab, and nothing breaks; no page-policy violation,
+nothing leaving this PC, no page error. The card (test j): Fiji clicked
+opens it, "being read" then its made-up description, the flag
+(`/assets/flags/fj.svg`, loaded), the four facts, its words credited as
+test data with no article button, in the card and in the credits panel's
+Countries group, the ships and planes counts against the engine's own
+numbers, the news row that names Fiji and its "Show on map" (the map flies
+there); a made-up answer for Tonga, as if read from Wikipedia: the
+credit's words, the article and licence buttons (the engine asked,
+nothing opened), the credits panel's article and licence links, five rows
+then "More (3)" (the keyboard goes on to the sixth row); Somaliland (no article, no flag, no
+code) and Antarctica (could not be read), a 1000 by 560 window (the close
+button in sight, nothing wider than the panel), and Esc. Its screenshots go
+to `tests/artifacts/countries/`.
+
 ## Rendering rules
 
 - Ships and planes are deck.gl layers over MapLibre (`MapLibreOverlay`), fed
@@ -13836,6 +14252,14 @@ note the address and open nothing. Its screenshots go to
   frame times (see "Ports and airports on the map", "Tests"). Nothing is
   staged in it. It listens for `securitypolicyviolation` events. Its
   screenshots go to `tests/artifacts/ports/`.
+  `countries.test.mjs` runs against the engine with `--source fake` (its
+  made-up country shapes and fleet) in a scratch data folder of its own,
+  and two more engines for "No map installed" and no place lists: the
+  switch, the outlines' place in the style, lighting up, choosing, Esc, the
+  double-click, a ship winning the click, the 180 degree line, two looks,
+  the globe and the frame times (see "Countries", "Tests"). Nothing is
+  staged in it. It listens for `securitypolicyviolation` events. Its
+  screenshots go to `tests/artifacts/countries/`.
   `toolbars.test.mjs` runs against two engines with `--source fake`, in
   scratch data folders of their own (one with the test map and the made-up
   terrain map, one empty): the right toolbar fits whole, the gear and the

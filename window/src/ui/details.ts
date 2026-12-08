@@ -127,6 +127,8 @@ export function initDetails(): void {
   let hazardShown = false;
   /** A port's or airport's card is on show in the panel (ui/infrapanel.ts), in place of the ship or plane. */
   let infraShown = false;
+  /** A country's card is on show in the panel (ui/countrypanel.ts), in place of the ship or plane. */
+  let countryShown = false;
   let selected: string | null = null;
   let detail: ObjectDetail | null = null;
   /** The photo of the object on show has been asked for: once per opening, not at every refresh. */
@@ -164,9 +166,10 @@ export function initDetails(): void {
    * whether the panel is open; with it on, the news side may keep it open too.
    */
   function arrange(): void {
-    // A camera, a race, a hazard and a port or airport never share the panel: choosing one closes the others.
-    panel.dataset.form = cameraShown ? "camera" : raceShown ? "race" : hazardShown ? "hazard" : infraShown ? "infra" : "object";
-    setDetailsShown(cameraShown || raceShown || hazardShown || infraShown || selected !== null);
+    // A camera, a race, a hazard, a port or airport and a country never share the panel: choosing one closes the others.
+    panel.dataset.form = cameraShown ? "camera" : raceShown ? "race" : hazardShown ? "hazard" : infraShown ? "infra"
+      : countryShown ? "country" : "object";
+    setDetailsShown(cameraShown || raceShown || hazardShown || infraShown || countryShown || selected !== null);
   }
 
   /** The cameras the engine found near the object: each a button that shows that camera. */
@@ -381,6 +384,10 @@ export function initDetails(): void {
   });
   watch("infra:select", (selection) => {
     infraShown = selection !== null;
+    arrange();
+  });
+  watch("country:select", (selection) => {
+    countryShown = selection !== null;
     arrange();
   });
   nearList.addEventListener("click", (event) => {

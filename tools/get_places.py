@@ -70,6 +70,7 @@ FILES = (
     # The airports' runways, for the airport card ("Ports and airports on the map", 7 December 2026).
     ("ourairports", "runways.csv", OURAIRPORTS),
     ("naturalearth", "ne_10m_ports.geojson", NATURALEARTH),
+    # Kept as it came: the engine draws the map's country outlines from it (engine/countries.py, "Countries").
     ("naturalearth", "ne_50m_admin_0_countries.geojson", NATURALEARTH),
     ("naturalearth", "ne_10m_geography_marine_polys.geojson", NATURALEARTH),
 )

@@ -63,6 +63,16 @@ function lineOf(row: CreditLine): HTMLLIElement {
         api.openPhoto(id).catch(() => void window.open(page, "_blank", "noopener"));
       });
     }
+    if (row.countryOf) {
+      // A country's article too: the ENGINE opens the article it read the card's words from. If it refuses,
+      // the window opens the link itself, as for a photo.
+      const key = row.countryOf, page = row.link;
+      link.rel = "noopener";
+      link.addEventListener("click", (event) => {
+        event.preventDefault();
+        api.openCountry(`wikipedia:${key}`).catch(() => void window.open(page, "_blank", "noopener"));
+      });
+    }
     item.append(link);
   }
   return item;
@@ -122,6 +132,7 @@ export function initCreditsPanel(): void {
       state,
       camerasInView: state.layers.cameras ? bus.latest("cameras:shown")?.sources ?? [] : [],
       photo: bus.latest("photo:shown") ?? null,
+      country: bus.latest("country:credit") ?? null,
       look: bus.latest("map:look")?.style,
       // The globe's stars are credited while the ball is drawn ("Sky and spin").
       globe: map.dataset.projection === "globe",
@@ -234,6 +245,7 @@ export function initCreditsPanel(): void {
   bus.on("news", build);
   bus.on("markets", build);
   bus.on("photo:shown", build);
+  bus.on("country:credit", build);
   bus.on("map:look", build);
   window.addEventListener("resize", place);
   new ResizeObserver(place).observe(map);

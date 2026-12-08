@@ -155,6 +155,8 @@ export function initNewsTabs(): void {
   bus.on("race:select", (selection) => { if (selection) dockDo({ type: "chosen" }); });
   // And a natural hazard chosen on the map or on the alert banner.
   bus.on("hazard:select", (selection) => { if (selection) dockDo({ type: "chosen" }); });
+  // And a country chosen on the map (its card, ui/countrypanel.ts).
+  bus.on("country:select", (selection) => { if (selection) dockDo({ type: "chosen" }); });
   // A news item was chosen, on the map or in the list: the News tab shows it.
   bus.on("news:select", (selection) => dockDo({ type: "item", id: selection?.id ?? null }));
   watch("news", showCount);
