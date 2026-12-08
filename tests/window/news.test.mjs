@@ -27,6 +27,15 @@
 //     https): the window must not trust the engine blindly;
 //   - one made-up camera, to see the camera form under the Details tab.
 //
+// THE ENGINE TELLS LATE. The engine sends a "news" message at most every five
+// seconds (NEWS_PUSH_SECONDS), so a change made in one step (an item read)
+// can reach the page seconds later, in the middle of the next test. While a
+// staged list stands in for the engine's, the engine's own "news" messages
+// are held back (they would put its circles back over the staged ones), and
+// a test that counts the page's readings of the list first waits for
+// `caughtUp()`. Without that, whether such a test passed depended on how
+// fast this PC happened to run the tests before it.
+//
 //   cd window && npm run test:window
 //
 // Every step saves a screenshot to tests/artifacts/news/.
@@ -203,6 +212,8 @@ function makeStage() {
     objects: new Map(),
     /** The last "news" message the engine itself sent (real engine only). */
     lastBrief: null,
+    /** The counter of the last list the engine gave the page (real engine only). */
+    listRev: null,
     lastStatus: null,
     socket: null,
 
@@ -253,7 +264,12 @@ function makeStage() {
         const message = JSON.parse(text);
         if (message.t === "upd") for (const item of message.items) stage.objects.set(item[0], item);
         if (message.t === "gone") for (const id of message.ids) stage.objects.delete(id);
-        if (message.t === "news") stage.lastBrief = message;
+        if (message.t === "news") {
+          stage.lastBrief = message;
+          // staged: while a list stands in for the engine's, the engine's own news (sent up to five
+          // seconds late) must not put its circles back; restore() hands the page what it holds.
+          if (stage.listInstead) return;
+        }
         if (message.t !== "status") return socket.send(text);
         stage.lastStatus = { layers: message.layers, sources: message.sources };
         socket.send(JSON.stringify({ t: "status", ...stage.status(stage.lastStatus) }));
@@ -286,7 +302,12 @@ function makeStage() {
     await page.route(/\/api\/news(\?.*)?$/, async (route) => {
       stage.asked.list.push(new URL(route.request().url()).search);
       if (stage.listInstead) return route.fulfill({ json: stage.listInstead });
-      if (stage.real) return route.continue();
+      if (stage.real) {
+        const answer = await route.fetch();
+        const json = await answer.json();
+        stage.listRev = json.rev;
+        return route.fulfill({ response: answer, json });
+      }
       // STAGED (no engine news yet).
       await route.fulfill({
         json: stage.on ? listOf(stage.items, 1, stage.oil)
@@ -367,6 +388,21 @@ async function until(happened, complaint) {
 
 const listShows = (ids) => until(async () => JSON.stringify(await rowIds()) === JSON.stringify(ids),
   `the list never showed ${ids.length} rows in the expected order`);
+
+/**
+ * Waits until the page has had every change of the engine's news so far: its
+ * last "news" message and the last list it read both carry the engine's
+ * counter of now. (The engine tells of a change up to five seconds late.) The
+ * counter is asked for outside the page, so the page's readings stay counted
+ * as they were.
+ */
+async function caughtUp() {
+  let rev = null;
+  await until(async () => {
+    rev = (await (await page.request.get(`http://127.0.0.1:${port}/api/news`)).json()).rev;
+    return stage.lastBrief?.rev === rev && stage.listRev === rev;
+  }, `the page never had the engine's news of now (counter ${rev})`);
+}
 
 /** Chooses an item in the list and waits for the engine's answer to be on show. */
 async function choose(id) {
@@ -584,6 +620,10 @@ test("c: a press story is its headline, its publisher and its age; signs in a he
 test("d: the list can be filtered by topics (tick boxes) and by what is on the map", async () => {
   const boxes = () => page.$$eval("#newspanel-filters input[data-tag]", (all) => all.map((box) => [box.dataset.tag, box.checked]));
   const topIds = () => page.$$eval(".news-top-row", (rows) => rows.map((row) => row.dataset.top));
+  // Hormuz, read in b, reaches the page as a change up to five seconds later, and the list is read again for
+  // it: that reading is the engine's doing, not the filters'.
+  await caughtUp();
+  const asked = stage.asked.list.length;
   // Folded away under one button until asked for; then twelve tick boxes in the fixed order, all ticked, with counts.
   assert.ok(await hidden("#newspanel-filters"));
   assert.equal(await text("#newspanel-topics-open"), "Topics: all");
@@ -636,7 +676,7 @@ test("d: the list can be filtered by topics (tick boxes) and by what is on the m
   await page.click("#newspanel-topics-open");
   assert.ok(await hidden("#newspanel-filters"));
   // Filtering asks nobody for the list.
-  assert.ok(stage.asked.list.length <= 2);
+  assert.equal(stage.asked.list.length, asked, "the filters asked for the list");
 });
 
 test("e: every disruption with a position is a circle on the map; hover names it, a click opens it", async () => {
