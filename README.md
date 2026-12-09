@@ -1805,10 +1805,11 @@ Each government's list is read at most every 6 hours, one request at a
 time, only while the panel is on, and kept on your PC (Settings, Data,
 "Travel advice") so the panel shows at once next time. The UK publishes a
 page per country: the app reads its list of pages, then only the pages that
-changed since the last reading, at most one every 2 seconds, in rounds of
-40 a minute apart. The first
-reading of all of them (about 230 pages) takes about a quarter of an hour,
-so the UK's lines fill in over that time. Nothing about you is sent: only
+changed since the last reading, at most one every 2 seconds (sharing that
+pace with the news feeds), in rounds of 40 a few seconds apart. The first
+reading of all of them (about 230 pages) takes about ten minutes or more,
+so the UK's lines fill in over that time; meanwhile a country not read yet
+says "Not read yet: its pages are still being read (70 of 226 so far)". Nothing about you is sent: only
 the app's name. The US list is public domain (a work of the US Government);
 Canada's is published under the [Open Government Licence -
 Canada](https://open.canada.ca/en/open-government-licence-canada) and

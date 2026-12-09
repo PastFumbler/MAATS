@@ -189,4 +189,8 @@ class AdvisorySource:
     def gov_entry(self) -> dict:
         """What the window is told about this government: GOV of the contract."""
         return {"id": self.gov, "name": self.name, "source": self.credit, "levels": list(self.levels),
-                "answered": self.answered}
+                "answered": self.answered, "reading": self.reading()}
+
+    def reading(self) -> list[int] | None:
+        """[read, all] while its pages are still being read one by one (the UK's), else None."""
+        return None

@@ -848,7 +848,7 @@ async def test_the_uk_pages_are_read_a_round_at_a_time_and_only_when_changed(ser
                    for request in service.seen)
         listing = store.listing()
         assert listing["govs"] == [{"id": "uk", "name": "UK", "source": "UK Foreign, Commonwealth & Development Office",
-                                    "levels": list(uk.LEVELS), "answered": clock.now}]
+                                    "levels": list(uk.LEVELS), "answered": clock.now, "reading": None}]
         rows = {row["key"]: row["advice"]["uk"] for row in listing["rows"]}
         assert set(rows) == {"PS", "IL", "FR", "CK", "TK", "NU"}
         assert rows["CK"] == rows["NU"] and rows["CK"]["level"] == 1 and rows["CK"]["page"] is True
@@ -879,6 +879,28 @@ async def test_the_uk_pages_are_read_a_round_at_a_time_and_only_when_changed(ser
         assert "Contains public sector information licensed under the Open Government Licence v3.0." in status[
             "credit_detail"]
         assert "not a military alert state" in status["credit_detail"]
+    finally:
+        store._task = None
+
+
+async def test_the_uk_says_how_far_its_reading_has_got_until_every_page_is_read(service, fetcher):
+    clock = Clock()
+    fcdo = uk_source(service, per_round=2)
+    service.files.update(uk_files())
+    store = AdvisoriesStore([fcdo], fetcher=fetcher, clock=clock)
+    store._task = object()
+    try:
+        assert fcdo.gov_entry()["reading"] is None                   # nothing listed yet
+        await store._poll(fcdo)
+        listed = len(fcdo.listed)
+        assert listed > 2 and fcdo.gov_entry()["reading"] == [2, listed]
+        assert fcdo.due_at() == clock.now + uk.NEXT_ROUND_SECONDS <= clock.now + 5
+        while fcdo.pending:
+            clock.now = fcdo.due_at()
+            await store._poll(fcdo)
+        assert fcdo.gov_entry()["reading"] is None and fcdo.complete
+        govs = store.listing()["govs"]
+        assert [gov["reading"] for gov in govs] == [None]
     finally:
         store._task = None
 

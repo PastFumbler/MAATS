@@ -1104,6 +1104,8 @@ export interface AdvisoryGovInfo {
   id: AdvisoryGov; name: string; source: string; levels: [string, string, string, string];
   /** When its service last answered (Unix seconds), or null. */
   answered: number | null;
+  /** [pages read, pages listed] while its pages are still being read one by one (the UK's), else null. */
+  reading?: [number, number] | null;
 }
 
 /** One government's advice for one country (its column of the row). */

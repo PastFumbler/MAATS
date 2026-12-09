@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  noColumnWords,
   ADVISORIES_TIP, ADVISORIES_WORDS, alertKey, asBannerAlert, changedWords, cleanAdvisories, cleanAdvisoryAlerts,
   cleanAdvisoryView, cleanRow, dayWords, isAdvisoryId, LOADING_WORDS, minWords, NO_ADVISORIES, partWords, passes,
   ROWS_AT_MOST, sameAdvisoryView, stateWords, summaryWords, topCounts, viewRows,
@@ -241,4 +242,21 @@ test("the UK's words: its filter, its count in the head line, and the sources na
     age: null, credit: "", link: "", credit_detail: "" };
   assert.equal(stateWords(true, { ...NO_ADVISORIES, govs, rows: UK_ROWS }, [live]),
     "4 countries from Test US advice, Test Canada advice and Test UK advice.");
+});
+
+test("a government still reading its pages: a country not read yet says so, with how far it has got", () => {
+  const reading = cleanAdvisories({
+    rev: 3, rows: [], alerts: [],
+    govs: [{ id: "uk", name: "UK", source: "FCDO", answered: 1, levels: ["a", "b", "c", "d"], reading: [70, 226] }],
+  });
+  assert.deepEqual(reading.govs[0]!.reading, [70, 226]);
+  assert.equal(noColumnWords(reading.govs, "uk"), "Not read yet: its pages are still being read (70 of 226 so far)");
+  assert.equal(noColumnWords(reading.govs, "us"), "No advice published for this country");
+  // Done, or nonsense sent: plain "no advice".
+  for (const sent of [null, [227, 226], [-1, 5], [1.5, 3], [1, 2, 3], "70/226"]) {
+    const one = cleanAdvisories({ rev: 1, rows: [], alerts: [], govs: [{ id: "uk", name: "UK", source: "", answered: null,
+      levels: ["a", "b", "c", "d"], reading: sent }] });
+    assert.equal(one.govs[0]!.reading, null, JSON.stringify(sent));
+    assert.equal(noColumnWords(one.govs, "uk"), "No advice published for this country");
+  }
 });

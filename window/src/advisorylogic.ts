@@ -75,9 +75,12 @@ function cleanGov(raw: unknown): AdvisoryGovInfo | null {
   if (!isGov(one.id)) return null;
   const levels = Array.isArray(one.levels) && one.levels.length === 4 ? one.levels.map((words) => text(words, 80)) : [];
   if (levels.length !== 4 || levels.some((words) => !words)) return null;
+  const reading = Array.isArray(one.reading) && one.reading.length === 2 && one.reading.every(
+    (count) => Number.isInteger(count) && count >= 0 && count <= 1000) && one.reading[0] <= one.reading[1]
+    ? [one.reading[0], one.reading[1]] as [number, number] : null;
   return {
     id: one.id, name: text(one.name, 40) ?? GOV_NAMES[one.id], source: text(one.source, 80) ?? "",
-    levels: levels as [string, string, string, string], answered: finite(one.answered) ? one.answered : null,
+    levels: levels as [string, string, string, string], answered: finite(one.answered) ? one.answered : null, reading,
   };
 }
 
@@ -269,3 +272,11 @@ export const alertKey = (id: string): string | null => (isAdvisoryId(id) ? id.sp
 
 /** The level words of a part listed under a column ("Gaza: Level 4: Do Not Travel"). */
 export const partWords = (part: [string, AdvisoryLevel, string]): string => `${part[0]}: ${part[2]}`;
+
+/** The line of a government that says nothing (yet) about a country: still being read, or nothing published. */
+export function noColumnWords(govs: readonly AdvisoryGovInfo[], gov: AdvisoryGov): string {
+  const reading = govs.find((one) => one.id === gov)?.reading;
+  return reading
+    ? `Not read yet: its pages are still being read (${reading[0]} of ${reading[1]} so far)`
+    : "No advice published for this country";
+}

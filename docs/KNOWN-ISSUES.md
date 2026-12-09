@@ -4946,9 +4946,13 @@ side (round AD1), and the UK Foreign, Commonwealth & Development Office's
 - **The first reading is long and large.** GOV.UK's index of the advice
   carries no level, only each page's date, so every country's page (226 on
   9 December 2026, 60 to 135 kB each, about 25 MB in all) is read once, in
-  rounds of 40 a minute apart: about a quarter of an hour before the UK's
-  lines are all there (the source's line counts the countries still to
-  read). After that only the pages whose date changed are read, and the
+  rounds of 40 five seconds apart, each page waiting its turn in the queue
+  shared with the news feeds (2 seconds between any two requests): about
+  ten minutes or more before the UK's lines are all there (the source's
+  line counts the countries still to read, and a country not read yet says
+  "Not read yet: its pages are still being read (70 of 226 so far)", not
+  "No advice published"). Until 0.3.20 the rounds were a minute apart and
+  a country not read yet said "No advice published for this country". After that only the pages whose date changed are read, and the
   index is asked "only if changed". The pages offer an ETag too, but a page
   is only asked when its date says it changed, so it is not sent.
 - **A change the UK does not date is missed until the next dated one.** The

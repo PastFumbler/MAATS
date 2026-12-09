@@ -12,6 +12,7 @@
 // a feed: plain text only.
 
 import {
+  noColumnWords,
   ADVISORIES_WORDS, changedWords, cleanAdvisoryView, govName, LOADING_WORDS, minWords, partWords,
   sameAdvisoryView, stateWords, summaryWords, TOP_LEVEL, viewRows,
 } from "../advisorylogic";
@@ -116,7 +117,7 @@ export function initAdvisoryPanel(): void {
     const name = el("span", "advisory-gov", govName(brief().govs, gov));
     if (!column) {
       line.dataset.level = "0";
-      line.append(name, el("span", "advisory-words advisory-none", "No advice published for this country"));
+      line.append(name, el("span", "advisory-words advisory-none", noColumnWords(brief().govs, gov)));
       return line;
     }
     line.dataset.level = String(column.level);

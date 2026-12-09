@@ -93,7 +93,7 @@ HOSTS = ("www.gov.uk",)
 INDEX_MAX_BYTES = 3 * 1024 * 1024   # 300 kB on 9 December 2026
 PAGE_MAX_BYTES = 2 * 1024 * 1024    # 60 to 135 kB
 PAGES_PER_ROUND = 40
-NEXT_ROUND_SECONDS = 60.0
+NEXT_ROUND_SECONDS = 5.0           # between rounds of pages (each page still waits its turn in the shared queue)
 PAGE_TRIES = 3                      # a page that fails this often is left until the next reading of the index
 BODY_MOST = 300_000                 # characters of a "Warnings and insurance" part read for its parts
 
@@ -465,6 +465,14 @@ class ForeignOffice(AdvisorySource):
             return True
         held = self.entries[keys[0]]["changed"]
         return changed is None or held is None or changed > held + 1
+
+    def reading(self) -> list[int] | None:
+        """[pages read, pages listed] while pages of the last index are still to be read, else None: the
+        window says "still being read" rather than "no advice" for a country not read yet."""
+        if not self.pending or not self.listed:
+            return None
+        total = len(self.listed)
+        return [max(0, total - len(self.pending)), total]
 
     def _remark(self) -> str:
         said = []
