@@ -24,7 +24,11 @@
 
 import { bus } from "../bus";
 import { summariseCameras, switchCameraSource } from "../camlogic";
-import { COPERNICUS_WORDS, MAPTERHORN_LINK, TERRAIN_SOURCES_WORDS, TERRAIN_STRIP_WORDS } from "../creditlogic";
+import {
+  COPERNICUS_WORDS, GEBCO_LINK, MAPTERHORN_LINK, PLATES_CREDIT_WORDS, PLATES_LINK, PLATES_STRIP_WORDS, SEABED_STRIP_WORDS,
+  SEABED_WORDS, TERRAIN_SOURCES_WORDS,
+  TERRAIN_STRIP_WORDS,
+} from "../creditlogic";
 import { HAZARDS_TIP } from "../hazardlogic";
 import { summariseMarkets } from "../marketlogic";
 import { summariseNews } from "../newslogic";
@@ -345,12 +349,31 @@ function keptCredits(state: State): HTMLElement[] {
   const map = el("span", "credit-group", "Map: © OpenStreetMap contributors, Protomaps");
   map.dataset.credit = "map";
   const lines: HTMLElement[] = [map];
-  // The Terrain look's heights: Mapterhorn and Copernicus, while it is drawn (docs/ARCHITECTURE.md, "Terrain").
-  if (bus.latest("map:look")?.style === "terrain") {
+  // The Terrain pack's heights: Mapterhorn and Copernicus, while they are drawn (docs/ARCHITECTURE.md, "Terrain"):
+  // the Terrain look, or the Seabed look's land.
+  const look = bus.latest("map:look");
+  if (look?.heights ? look.heights.terrain : look?.style === "terrain") {
     const terrain = el("span", "credit-group");
     terrain.dataset.credit = "terrain";
     terrain.append(creditLink(TERRAIN_STRIP_WORDS, MAPTERHORN_LINK, `${TERRAIN_SOURCES_WORDS}. ${COPERNICUS_WORDS}`));
     lines.push(terrain);
+  }
+  // The sea floor: GEBCO, while it is drawn (docs/ARCHITECTURE.md, "Seabed (Map library)"); the full words and
+  // "not for navigation" are in its tip and the credits panel.
+  if (look?.heights ? look.heights.seabed : look?.style === "seabed") {
+    const seabed = el("span", "credit-group");
+    seabed.dataset.credit = "seabed";
+    seabed.append(creditLink(SEABED_STRIP_WORDS, GEBCO_LINK, SEABED_WORDS));
+    lines.push(seabed);
+  }
+  // The tectonic plates, while they are drawn: switched on and installed (docs/ARCHITECTURE.md,
+  // "Tectonic plates (Map library)").
+  const platesShown = bus.latest("plates:shown");
+  if (platesShown?.on && platesShown.installed) {
+    const plates = el("span", "credit-group");
+    plates.dataset.credit = "plates";
+    plates.append(creditLink(PLATES_STRIP_WORDS, PLATES_LINK, PLATES_CREDIT_WORDS));
+    lines.push(plates);
   }
   // The weather's credit says what it is by itself ("Weather data by Open-Meteo.com"). The weather
   // maps' is not here: their card, in sight whenever a map is drawn, carries it in full (and the
@@ -522,6 +545,7 @@ export function initBottomStrip(): void {
   bus.on("view", render);
   bus.on("cameras:shown", render);
   bus.on("map:look", render);
+  bus.on("plates:shown", render);
   bus.on("news", render);
   bus.on("markets", render);
   bus.on("races", render);

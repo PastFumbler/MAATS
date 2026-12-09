@@ -25,7 +25,10 @@
 import { api, EngineSaid } from "../api";
 import { bus } from "../bus";
 import { switchCameraSource } from "../camlogic";
-import { chooseStreetPack, FALLBACK_WORDS, GET_TERRAIN_WORDS } from "../maplibrarylogic";
+import {
+  choosePlatesPack, chooseStreetPack, fallbackWords, GET_SEABED_WORDS, GET_TERRAIN_WORDS, NOT_FOR_NAVIGATION_WORDS,
+} from "../maplibrarylogic";
+import { platesKeyWords, platesStateWords, PLATES_WORDS } from "../plateslogic";
 import { saveSettingsNow } from "../net";
 import type { KeyName, KeyRow, PlacesJob, Settings, SourceStatus, Storage } from "../protocol";
 import {
@@ -66,6 +69,7 @@ let closeImpl: () => boolean = () => false;
 let escapeImpl: () => boolean = () => false;
 let libraryImpl: (byKeyboard: boolean) => void = () => { /* not ready yet */ };
 let countriesImpl: (byKey: boolean) => void = () => { /* not ready yet */ };
+let platesImpl: (byKey: boolean) => void = () => { /* not ready yet */ };
 
 /**
  * The key Y: the Countries switch of Settings, Display, on or off (saved at once, as the switch itself); the map's
@@ -73,6 +77,14 @@ let countriesImpl: (byKey: boolean) => void = () => { /* not ready yet */ };
  */
 export function toggleCountries(): void {
   countriesImpl(true);
+}
+
+/**
+ * The key E: the Tectonic plates switch of Settings, Display, on or off (saved at once, as the switch itself); the
+ * map's line says which, or where to get the plates' map when it is not installed.
+ */
+export function togglePlates(): void {
+  platesImpl(true);
 }
 
 /** `,` and `Ctrl+,` (and the gear): opens or closes the panel. */
@@ -217,6 +229,19 @@ export function initSettings(): void {
   const contoursSwitch = byId<HTMLButtonElement>("settings-contours");
   const tintsSwitch = byId<HTMLButtonElement>("settings-tints");
   byId("settings-style-terrain-note").textContent = GET_TERRAIN_WORDS;
+  // The Seabed look is listed too; without its map it says where to get it (docs/ARCHITECTURE.md, "Seabed (Map
+  // library)"). Its depth contours, and the sea floor under Terrain's land, are switches of their own.
+  const seabedMissing = byId("settings-style-seabed");
+  const seabedGet = byId<HTMLButtonElement>("settings-style-seabed-get");
+  byId("settings-style-seabed-note").textContent = GET_SEABED_WORDS;
+  const terrainSeabedSwitch = byId<HTMLButtonElement>("settings-terrain-seabed");
+  const depthContoursSwitch = byId<HTMLButtonElement>("settings-seabed-contours");
+  byId("settings-seabed-note").textContent = `For the Seabed look, which needs a seabed map. ${NOT_FOR_NAVIGATION_WORDS}`;
+  // Tectonic plates (docs/ARCHITECTURE.md, "Tectonic plates (Map library)").
+  const platesSwitch = byId<HTMLButtonElement>("settings-plates-switch");
+  byId("settings-plates-words").textContent = PLATES_WORDS;
+  const platesState = byId("settings-plates-state");
+  const platesGet = byId<HTMLButtonElement>("settings-plates-get");
   const spinSwitch = byId<HTMLButtonElement>("settings-spin");
   byId("settings-spin-words").textContent = SPIN_WORDS;
   const spinSaid = byId("settings-spin-said");
@@ -339,8 +364,13 @@ export function initSettings(): void {
     styleNone.hidden = installed;
     // Every look is listed; one whose map is missing says where to get it.
     terrainMissing.hidden = !installed || styleAvailable("terrain");
+    seabedMissing.hidden = !installed || styleAvailable("seabed");
     setSwitch(contoursSwitch, state?.settings.terrain_contours !== false);
     setSwitch(tintsSwitch, state?.settings.terrain_tints !== false);
+    setSwitch(terrainSeabedSwitch, state?.settings.terrain_seabed !== false);
+    setSwitch(depthContoursSwitch, state?.settings.seabed_contours !== false);
+    setSwitch(platesSwitch, state?.settings.plates === true);
+    sayPlates();
     setSwitch(spinSwitch, state?.settings.globe_spin === true);
     setSwitch(countriesSwitch, state?.settings.countries === true);
     const units = state?.settings.units ?? "metric";
@@ -388,8 +418,9 @@ export function initSettings(): void {
   }
   for (const button of styleButtons) button.addEventListener("click", () => pickStyle(button));
   for (const button of unitButtons) button.addEventListener("click", () => pickUnits(button));
-  // The Terrain look's two switches: saved at once, the map follows the state (map.ts).
-  for (const [flip, key] of [[contoursSwitch, "terrain_contours"], [tintsSwitch, "terrain_tints"]] as const) {
+  // The Terrain look's switches and the Seabed look's: saved at once, the map follows the state (map.ts).
+  for (const [flip, key] of [[contoursSwitch, "terrain_contours"], [tintsSwitch, "terrain_tints"],
+    [terrainSeabedSwitch, "terrain_seabed"], [depthContoursSwitch, "seabed_contours"]] as const) {
     const said = flip.parentElement!.querySelector<HTMLElement>(".setting-said")!;
     flip.addEventListener("click", () => {
       const on = bus.latest("state")?.settings[key] !== false;
@@ -420,6 +451,26 @@ export function initSettings(): void {
     void saveNow({ countries: !on }, countriesFlipSaid).then(renderDisplay);
   };
   countriesSwitch.addEventListener("click", () => countriesImpl(false));
+  // Tectonic plates: saved at once, plates.ts follows the state; without the plates' map, the line under the
+  // switch (and the map's line, for the key) says where to get it.
+  const platesFlipSaid = platesSwitch.parentElement!.querySelector<HTMLElement>(".setting-said")!;
+  const platesInstalled = (): boolean => choosePlatesPack(bus.latest("state")?.packs) !== undefined;
+  function sayPlates(): void {
+    const on = bus.latest("state")?.settings.plates === true;
+    setText(platesState, platesStateWords(on, platesInstalled()));
+    platesGet.hidden = !on || platesInstalled();
+  }
+  platesImpl = (byKey: boolean): void => {
+    const state = bus.latest("state");
+    if (!state) return;
+    const on = state.settings.plates === true;
+    setSwitch(platesSwitch, !on);
+    if (byKey) bus.emit("map:note", { words: platesKeyWords(!on, platesInstalled()) });
+    void saveNow({ plates: !on }, platesFlipSaid).then(renderDisplay);
+  };
+  platesSwitch.addEventListener("click", () => platesImpl(false));
+  bus.on("plates:shown", sayPlates);
+  platesGet.addEventListener("click", (event) => openImpl("data", event.detail === 0));
   // A country chosen on the map, or let go: said to a screen reader (the map alone shows it).
   const countryHeardLine = byId("country-heard");
   let countryBefore: { key: string; name: string } | null = null;
@@ -437,13 +488,14 @@ export function initSettings(): void {
   sayCountries();
   countriesGet.addEventListener("click", (event) => openImpl("data", event.detail === 0));
   terrainGet.addEventListener("click", (event) => openImpl("data", event.detail === 0));
+  seabedGet.addEventListener("click", (event) => openImpl("data", event.detail === 0));
   // Said once, beside the looks too, when the chosen look's map is missing (ui/mapbar.ts says it in the toolbar).
   let fallbackSaid = false;
   bus.on("map:look", (look) => {
     if (open && section === "display") renderDisplay();
     if (!look.fellBack || fallbackSaid) return;
     fallbackSaid = true;
-    say(styleSaid, FALLBACK_WORDS, false, SAID_FOR_MS * 4);
+    say(styleSaid, fallbackWords(look.wanted), false, SAID_FOR_MS * 4);
   });
   radioKeys(styleGroup, styleButtons, pickStyle);
   radioKeys(unitsGroup, unitButtons, pickUnits);

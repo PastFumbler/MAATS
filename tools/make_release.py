@@ -86,7 +86,9 @@ PTH_NAME = "python314._pth"
 PTH_LINES = ("python314.zip", ".", r"Lib\site-packages", r"..\app", "import site")
 
 INSTALLER_FILES = ("Install.cmd", "install.ps1", "uninstall.ps1", "README-FIRST.txt")
-APP_TOOLS = ("tools/get_pack.py", "tools/get_places.py")    # started by the engine (mapjob, placejob)
+APP_TOOLS = ("tools/get_pack.py", "tools/get_places.py",     # started by the engine (mapjob, placejob)
+             "tools/cogtiff.py", "tools/make_seabed.py",     # and by get_pack.py (the seabed
+             "tools/make_plates.py")                        # and the tectonic plates)
 DOWNLOAD_HOSTS = ("https://files.pythonhosted.org/", "https://www.python.org/ftp/python/")
 MOST_BYTES = 200 * 1024 * 1024                              # no single download is near this
 
@@ -261,8 +263,10 @@ def unpack_zip(archive: Path, folder: Path, skip=lambda path: False) -> list[Pur
 
 
 def unpack_wheel(wheel: Path, site: Path) -> list[PurePosixPath]:
-    """A wheel into site-packages. Its *.data folder (scripts for a console) is left out."""
-    return unpack_zip(wheel, site, skip=lambda path: path.parts[0].endswith(".data"))
+    """A wheel into site-packages. Its *.data folder (scripts for a console) is left out, and so are
+    the package's own test folders (numpy carries some): nothing in the app runs them."""
+    return unpack_zip(wheel, site, skip=lambda path: path.parts[0].endswith(".data")
+                      or "tests" in (part.lower() for part in path.parts[:-1]))
 
 
 def unpack_sdist_package(sdist: Path, site: Path) -> str:

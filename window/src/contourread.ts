@@ -30,12 +30,12 @@ export async function decodeImage(data: ArrayBuffer): Promise<{ rgba: Uint8Clamp
   }
 }
 
-/** A maker for the terrain pack at `address` (its header says how deep it goes). */
-export async function openMaker(address: string, origin: string): Promise<ContourMaker> {
+/** A maker for the terrain pack at `address` (its header says how deep it goes); of depth contours with `sea`. */
+export async function openMaker(address: string, origin: string, sea = false): Promise<ContourMaker> {
   if (!isOwnPack(address, origin)) throw new Error("contour lines are only made from this PC's own terrain map");
   const pack = new PMTiles(address);
   const header = await pack.getHeader();
   const read = async (z: number, x: number, y: number, signal?: AbortSignal): Promise<ArrayBuffer | undefined> =>
     (await pack.getZxy(z, x, y, signal))?.data;
-  return new ContourMaker(read, decodeImage, header.maxZoom);
+  return new ContourMaker(read, decodeImage, header.maxZoom, sea);
 }

@@ -84,6 +84,7 @@ body {
 #map[data-projection="globe"][data-look="light"] { --space: #0c1524; }
 #map[data-projection="globe"][data-look="neon"] { --space: #160822; }
 #map[data-projection="globe"][data-look="terrain"] { --space: #0b1520; }
+#map[data-projection="globe"][data-look="seabed"] { --space: #0a1626; }
 /* The globe's sky (docs/ARCHITECTURE.md, "Sky and spin"): stars and the Moon on a canvas of their own, first in
    #map, so under the map's canvas (the ball hides what lies behind it) and deck.gl's; it takes no pointer. */
 #sky { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -398,6 +399,10 @@ kbd {
 .swatch-terrain {
   background: linear-gradient(140deg, #d9c3a0 0 22%, #f4f1e8 23% 46%, #aac9de 47%); color: #5b4a3a;
 }
+/* Seabed: a strip of cream land, then the sea floor from the light shelf down to the deep navy. */
+.swatch-seabed {
+  background: linear-gradient(140deg, #f4f1e8 0 18%, #b9dcef 19% 34%, #3f86bf 35% 62%, #0d2350 63%); color: #f4f1e8;
+}
 .tool[aria-pressed="true"] .swatch { border-color: var(--accent); }
 .tool[aria-pressed="true"] .swatch .icon { visibility: visible; }
 .tool[hidden] { display: none; }
@@ -434,6 +439,11 @@ kbd {
 }
 #maps-busy[hidden] { display: none; }
 @keyframes maps-busy { 50% { opacity: 0.45; } }
+
+/* Six looks (Terrain and Seabed both installed: docs/ARCHITECTURE.md, "Seabed (Map library)"): each look a little lower, at every
+   step below too, so that the six take no more room than five did and the steps' edges stay where they were. */
+#toolbar-right:has([data-style="terrain"]:not([hidden])):has([data-style="seabed"]:not([hidden])) [data-style] { gap: 0; padding-top: 0.3rem; padding-bottom: 0.2rem; }
+#toolbar-right:has([data-style="terrain"]:not([hidden])):has([data-style="seabed"]:not([hidden])) [data-style] .swatch { height: 1.45rem; margin-bottom: 0.1rem; }
 
 /* The right toolbar's steps. Like the left toolbar's, they go by the
    toolbar's own height (a container query), so the ribbon's line and the
@@ -485,6 +495,8 @@ kbd {
     grid-template-columns: auto auto; align-items: center; column-gap: 0.25rem;
     padding: 0.3rem 0.25rem; text-align: left;
   }
+  #toolbar-right:has([data-style="terrain"]:not([hidden])):has([data-style="seabed"]:not([hidden])) [data-style] { padding-top: 0.14rem; padding-bottom: 0.1rem; }
+  #toolbar-right:has([data-style="terrain"]:not([hidden])):has([data-style="seabed"]:not([hidden])) [data-style] .swatch { height: 1rem; }
 }
 /* Where not even that fits (37.75rem inside: 565 pixels high or less at
    1366 wide without the ribbon, 592 with it; 625 and 655 at 1920): lower
@@ -507,6 +519,8 @@ kbd {
   }
   #toolbar-right #settings-open .icon { width: 1.3rem; height: 1.3rem; }
   #no-map-open { padding: 0.2rem 0.25rem; line-height: 1.1; }
+  #toolbar-right:has([data-style="terrain"]:not([hidden])):has([data-style="seabed"]:not([hidden])) [data-style] { padding-top: 0.06rem; padding-bottom: 0.04rem; }
+  #toolbar-right:has([data-style="terrain"]:not([hidden])):has([data-style="seabed"]:not([hidden])) [data-style] .swatch { height: 0.8rem; margin-bottom: 0.05rem; }
 }
 /* And where not even that fits (30rem inside): smaller signs and
    lettering, every row as low as it can be (then 24.1rem inside), so that
@@ -540,6 +554,8 @@ kbd {
      low as these rows. */
   #toolbar-right .tool[aria-pressed="true"]::before,
   #toolbar-right #settings-open[aria-expanded="true"]::before { top: 0.15rem; bottom: 0.15rem; }
+  #toolbar-right:has([data-style="terrain"]:not([hidden])):has([data-style="seabed"]:not([hidden])) [data-style] { padding-top: 0.03rem; padding-bottom: 0.02rem; }
+  #toolbar-right:has([data-style="terrain"]:not([hidden])):has([data-style="seabed"]:not([hidden])) [data-style] .swatch { height: 0.75rem; margin-bottom: 0.04rem; }
 }
 
 /* ---------- start hint ---------- */
@@ -2496,17 +2512,20 @@ kbd {
 #maps-problem:empty { display: none; }
 .maps-group h4 { margin-top: 0.7rem; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim); font-weight: 400; }
 .maps-group > p { margin-top: 0.3rem; }
-#maps-list, #maps-landscape-list { list-style: none; margin-top: 0.2rem; }
+#maps-list, #maps-landscape-list, #maps-sea-list, #maps-geology-list { list-style: none; margin-top: 0.2rem; }
 .map-row { display: grid; gap: 0.3rem; padding: 0.6rem 0 0.7rem; border-bottom: 1px solid var(--line); }
 .map-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.7rem; }
 .map-name { color: var(--text); font-weight: 500; }
 .map-tag { padding: 0 0.35rem; border: 1px solid var(--accent); border-radius: 2px; font-size: 0.76rem; color: var(--accent); }
 .map-tag[hidden] { display: none; }
-#settings-style-terrain { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.7rem; }
-#settings-style-terrain[hidden] { display: none; }
+#settings-style-terrain, #settings-style-seabed { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.7rem; }
+#settings-style-terrain[hidden], #settings-style-seabed[hidden] { display: none; }
 .map-size { color: var(--dim); white-space: nowrap; font-size: 0.88rem; }
 .map-about { color: var(--text); }
 .map-sharp, .map-credit-line { font-size: 0.85rem; color: var(--dim); }
+/* The Sea group's rows: depths are for looking, not for navigation. */
+.map-note { font-size: 0.85rem; color: var(--text); }
+.map-note[hidden] { display: none; }
 .map-credit-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.8rem; }
 .map-credit { overflow-wrap: anywhere; }
 .map-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.8rem; margin-top: 0.15rem; }
@@ -2519,7 +2538,10 @@ kbd {
 .map-step { color: var(--text); font-size: 0.88rem; }
 .map-words { grid-column: 1; font-size: 0.85rem; color: var(--dim); overflow-wrap: anywhere; }
 .map-words:empty { display: none; }
-.map-cancel { grid-column: 2; grid-row: 2 / span 2; }
+/* Pause or Resume (a map downloaded in ranges: docs/ARCHITECTURE.md, "Seabed (Map library)") and Cancel, side by side. */
+.map-controls { grid-column: 2; grid-row: 2 / span 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.35rem; }
+.map-controls > [hidden] { display: none; }
+.map-row[data-state="paused"] .map-bar { accent-color: var(--dim); }
 .map-confirm {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; padding: 0.45rem 0.6rem;
   border-left: 2px solid var(--alarm); background: var(--panel-raised); color: var(--text);

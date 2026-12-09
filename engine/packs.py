@@ -23,6 +23,7 @@ MIME_TYPES = {
     ".pmtiles": "application/vnd.pmtiles",
     ".pbf": "application/x-protobuf",
     ".json": "application/json",
+    ".geojson": "application/geo+json",
     ".png": "image/png",
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
@@ -42,6 +43,8 @@ _PMTILES_MAGIC = b"PMTiles\x03"
 TILE_TYPES = {1: "vector", 2: "png", 3: "jpeg", 4: "webp", 5: "avif"}
 SIDECAR_MOST = 64 * 1024
 _BUILD = re.compile(r"^\d{8}$")
+# The most a GeoJSON map of the catalogue (the tectonic plates: about 0.4 MB) may be to be listed.
+GEOJSON_MOST = 16 * 1024 * 1024
 
 
 def _sidecar_build(path: Path) -> str | None:
@@ -67,9 +70,13 @@ def list_packs(packs_dir: Path, leave_out: frozenset[str] | set[str] = frozenset
     satellite...) deeper than the street map must never be drawn as one, which
     is what broke the map before every pack was called a basemap. A terrain
     entry of the catalogue, with a tile type that entry allows, is "terrain"
-    (the Terrain look draws it); any other picture map, and a vector file
-    named after a catalogue entry that is not a street map, is "other", never
-    drawn."""
+    (the Terrain look draws it), a seabed entry "seabed" (the Seabed look
+    draws it, and Terrain beneath its land); any other picture map, and a
+    vector file named after a catalogue entry that is not a street map, is
+    "other", never drawn.
+
+    And the catalogue's GeoJSON maps (the tectonic plates): <id>.geojson named
+    after an entry of `ext` "geojson", "tiles": "geojson", zoom 0 to 0."""
     packs = []
     for path in sorted(packs_dir.glob("*.pmtiles")):
         if path.name in leave_out:
@@ -90,8 +97,8 @@ def list_packs(packs_dir: Path, leave_out: frozenset[str] | set[str] = frozenset
         if tiles == "vector" and (entry is None or entry["kind"] == "basemap"):
             # A vector file named after a terrain entry is not a street map, however deep.
             kind = "basemap"
-        elif catalog is not None and entry["kind"] == "terrain":
-            kind = "terrain"
+        elif catalog is not None and entry["kind"] in ("terrain", "seabed"):
+            kind = entry["kind"]
         else:
             kind = "other"
         packs.append({
@@ -101,6 +108,20 @@ def list_packs(packs_dir: Path, leave_out: frozenset[str] | set[str] = frozenset
             "minzoom": header[100], "maxzoom": header[101], "bytes": size,
             "catalog": catalog, "build": _sidecar_build(path),
         })
+    for path in sorted(packs_dir.glob("*.geojson")):
+        entry = mapcatalog.entry(path.stem)
+        if path.name in leave_out or entry is None or entry.get("ext") != "geojson":
+            continue
+        try:
+            info = path.stat(follow_symlinks=False)
+        except OSError as error:
+            log.warning("cannot read map %s: %s", path.name, error.strerror)
+            continue
+        if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= GEOJSON_MOST:
+            continue
+        packs.append({"id": path.stem, "file": path.name, "kind": entry["kind"], "tiles": "geojson",
+                      "minzoom": 0, "maxzoom": 0, "bytes": info.st_size, "catalog": path.stem,
+                      "build": _sidecar_build(path)})
     return packs
 
 
@@ -114,6 +135,17 @@ def terrain_pack(packs: list[dict]) -> dict | None:
     """The pack the Terrain look draws: the deepest terrain pack (ties: the first by file name)."""
     terrains = [pack for pack in packs if pack["kind"] == "terrain"]
     return min(terrains, key=lambda pack: (-pack["maxzoom"], pack["file"]), default=None)
+
+
+def seabed_pack(packs: list[dict]) -> dict | None:
+    """The pack the Seabed look draws (and Terrain beneath its land): the deepest seabed pack."""
+    seabeds = [pack for pack in packs if pack["kind"] == "seabed"]
+    return min(seabeds, key=lambda pack: (-pack["maxzoom"], pack["file"]), default=None)
+
+
+def plates_pack(packs: list[dict]) -> dict | None:
+    """The tectonic plates' file the overlay draws, or None."""
+    return next((pack for pack in packs if pack["kind"] == "plates"), None)
 
 
 def is_reparse(path: Path) -> bool:

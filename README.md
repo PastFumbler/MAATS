@@ -25,9 +25,14 @@ What works today:
   you can switch off: once a day the app asks GitHub whether a newer version
   exists (see "Updates" below).
 - The map is drawn from a map file on your own disk, in four styles
-  (Operations, Dark, Light, Neon), and a fifth, **Terrain** (shaded
+  (Operations, Dark, Light, Neon), a fifth, **Terrain** (shaded
   mountains, contour lines and height colours), once a terrain map is
-  downloaded too.
+  downloaded too, and a sixth, **Seabed** (the sea floor's depths, shading
+  and depth contours), once a seabed map is. With a seabed map, Terrain
+  draws the sea floor beneath its land too.
+- **Tectonic plates** (key **E**): where the earth's plates meet, ridges,
+  trenches and faults, with the plates' names, over any look, once the
+  small plates map is downloaded.
 - **Ships** and **Planes** show the real world, from free public feeds that
   need no key and no account (see "Where the data comes from").
 - Objects glide smoothly between their sparse reports. Hover shows a card;
@@ -203,7 +208,7 @@ What works today:
   button that downloads the place lists (see "Settings").
 
 What does not exist yet: charts other than the market figures', kinds of map other than the street
-map and the terrain map (atlas, explorer and satellite come later), and what the foot of each toolbar lists as "later". `docs/ARCHITECTURE.md` is
+map, the terrain map, the seabed map and the tectonic plates, and what the foot of each toolbar lists as "later". `docs/ARCHITECTURE.md` is
 the contract the code is built
 against; `docs/KNOWN-ISSUES.md` lists what is known to be unfinished.
 
@@ -335,9 +340,9 @@ Airport-Data.com): that service then sees your internet address and which
 ship or plane you looked at, and it is told the app's name and the project's
 public address, nothing about you. **C** shows cameras (zoom in to
 see them) and **W** the weather readout; **H** and **U** the temperature and rain maps, **B** the wind. **1 2 3 4** choose the map style
-(**5** is Terrain, once a terrain map is installed), **G** switches between the globe and the flat map,
+(**5** is Terrain and **6** Seabed, once their maps are installed), **G** switches between the globe and the flat map,
 **D** shades the night side (Day and night), **Z** shows natural hazards,
-**O** the ports and **A** the airports, **Y** the country outlines,
+**O** the ports and **A** the airports, **Y** the country outlines, **E** the tectonic plates,
 **/** (or Ctrl+F) opens the search: a ship by its name, IMO or MMSI number
 or call sign ("IMO 1111117" works as well as the bare number), a plane by
 its callsign, registration or ICAO address. Only what is sending its
@@ -426,7 +431,49 @@ land only: the sea floor is flat.
 - If the terrain map is removed while Terrain is chosen, the map shows
   Operations and says so once; Terrain comes back by itself when a terrain
   map is installed again.
-- Atlas, Explorer and Satellite maps come later.
+
+**Seabed** (the Sea group) adds a sixth look: the sea floor's depths as
+colours (light blue shelves to a deep navy at 11,000 m), its shading, and
+depth contours every 200 m (every 1,000 m when zoomed out) with the
+1,000 m lines labelled in metres. On land it shows the Terrain map's land
+when one is installed, else the plain street map's; borders, rivers and
+names lie on top. It needs a street map too. With a seabed map installed,
+the Terrain look also draws the sea floor beneath its land (switch **Sea
+floor in Terrain**). The depths are GEBCO's world grid (public domain; the
+credit is shown while the sea floor is drawn). **Depths are for looking,
+not for navigation**: GEBCO's grid is not a chart.
+
+| Seabed map | Download | Kept on disk | Sharp to |
+|---|---|---|---|
+| Seabed, small | 0.98 GB | about 480 MB | zoom 6: ocean and sea views |
+| **Seabed** (recommended) | 3.13 GB | about 1.5 GB | zoom 7: a sea or a coast at a glance |
+
+- Only the parts of GEBCO's grid that the map needs are downloaded (in
+  ranges, from the public copy on Source Cooperative), then **converted on
+  this PC** (the bar says "Converting" with a percentage; about 5 to 8
+  minutes for the small one, 25 to 35 for the other, on an ordinary PC).
+  The download is deleted afterwards. While it is converted the disk needs
+  about 2.24 GB (small) or 7.08 GB more for a while (the download, the
+  tiles and the map at once), plus the 4.65 GB that must stay free.
+- So it can **Pause** and **Resume**: Pause keeps what has arrived; the
+  row keeps its bar with **Resume** and **Cancel**. It carries on from
+  where it stopped, also after Planeteer - MAATS was closed. If GEBCO's
+  files changed meanwhile, it starts again from zero and says so. A
+  dropped connection is tried again three times (after 30 s, 2 min and 5
+  min), then the download pauses and says why.
+- Switches in **Settings → Display**: **Depth contours** (Seabed) and **Sea
+  floor in Terrain** (Terrain), both on.
+- If the seabed map is removed while Seabed is chosen, the map shows
+  Operations and says so once.
+
+**Tectonic plates** (the Geology group, about 870 KB to download, 330 KB
+kept): Peter Bird's plate boundaries (PB2002), as lines by kind, spreading
+ridges solid red, trenches purple with teeth on the side of the plate on
+top, transform faults dotted, other collisions orange dashes, and the
+plates' names when zoomed out. Two small files are downloaded, checked
+against their fingerprints (SHA-256) and turned into one map file on this
+PC. The **Tectonic plates** switch (Settings → Display, or the key **E**;
+off at first) draws them over any look, on the globe too.
 
 **By hand, instead of the button** (the same tool the button runs, with the
 same catalogue):
@@ -435,6 +482,8 @@ same catalogue):
 .venv\Scripts\python.exe tools\get_pack.py --pack world-z11 --dry-run   # only the size
 .venv\Scripts\python.exe tools\get_pack.py --pack world-z11
 .venv\Scripts\python.exe tools\get_pack.py --pack terrain-z8         # the terrain map
+.venv\Scripts\python.exe tools\get_pack.py --pack seabed-z7          # the seabed map (--resume carries one on)
+.venv\Scripts\python.exe tools\get_pack.py --pack plates-pb2002      # the tectonic plates
 .venv\Scripts\python.exe tools\get_pack.py list
 ```
 
@@ -451,11 +500,13 @@ cross or **Esc** close it. Opening it contacts nothing: a service is asked
 only when you press **Test**, **Test and save**, **Download place
 lists** or a map's **Download**. It has eight tabs:
 
-- **Display**: the map style (the toolbar's looks; Terrain is listed always,
-  and says where to get it until a terrain map is installed), the Terrain
-  look's two switches (**Contour lines**, **Height colours**), the Globe's
+- **Display**: the map style (the toolbar's looks; Terrain and Seabed are
+  listed always, and each says where to get it until its map is installed),
+  the Terrain look's switches (**Contour lines**, **Height colours**, **Sea
+  floor in Terrain**), the Seabed look's (**Depth contours**), the Globe's
   switch (**Spin the globe slowly**, see "Sky and spin"), the Countries
-  switch (**Country outlines**, see "Countries"), and the units:
+  switch (**Country outlines**, see "Countries"), the **Tectonic plates**
+  switch (see "Maps"), and the units:
   metric, nautical or imperial. For now the units change only the weather
   readout in the top strip and the weather maps' legend; speeds of ships and
   planes are always in knots.
@@ -557,6 +608,8 @@ full path holds your Windows user name.
 | Hazards | [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), [NASA EONET](https://eonet.gsfc.nasa.gov/) (wildfires, storms, volcanoes, floods, ice) and the [US National Weather Service](https://www.weather.gov/documentation/services-web-api) (tornado and flood warnings) | Earthquakes of magnitude 2.5 and up and natural events world-wide; warnings in the United States |
 | Countries | [Wikipedia](https://en.wikipedia.org/) (English), the country's article page, read once when its card first opens and again after 30 days; flags from [flag-icons](https://github.com/lipis/flag-icons), built in | A country's description, capital, population, currency and languages |
 | Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes, ports, airports, seas and country outlines, for reading ships' destinations and for the place search; nothing is asked online while the app runs |
+| Sea floor | [GEBCO_2026 Grid](https://www.gebco.net/) (public domain), its public copy on [Source Cooperative](https://source.coop/), downloaded once by the Map library and converted on this PC | Depths of the whole world's seas, about 460 m apart; not for navigation |
+| Tectonic plates | [PB2002](https://github.com/fraxen/tectonicplates) by Peter Bird, as data by Hugo Ahlenius and Nordpil (ODC-By 1.0), downloaded once by the Map library | The boundaries of 52 plates by kind, and the plates' names |
 
 All of them are free, and all but Windy need no key and no sign-up. They are
 used politely: Planeteer - MAATS stays well under each service's published limits and
@@ -1715,7 +1768,10 @@ need the place lists: `--source fake` brings a tiny made-up list of its own.
 No test downloads a real map: the Map library's tests use tiny made-up map
 files, a stand-in for the publisher's server on this PC and a stand-in for
 the pmtiles tool. The Terrain tests use a small made-up terrain map of two
-cone-shaped mountains (`tests/helpers/tinypacks.py`), made on the spot.
+cone-shaped mountains (`tests/helpers/tinypacks.py`), made on the spot; the
+Seabed tests made-up depths, made-up GEBCO files (`tests/helpers/madecog.py`)
+and a stand-in for Source Cooperative's server on this PC; the plates tests
+made-up boundaries and a stand-in for GitHub's.
 No real forecast is in the repository: the weather map tests play NOAA's
 server on this PC with made-up forecast files written by
 `tests/helpers/gribmaker.py`, and the window uses the engine's made-up fields.
@@ -1962,6 +2018,18 @@ you to agree once, before the first stream plays.
   GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all
   rights reserved. The contour lines are the project's own code, worked out
   from those heights on the PC.
+- Sea floor (the Seabed look, and the Terrain look's sea floor, when a seabed
+  map is downloaded): GEBCO Compilation Group (2026) GEBCO_2026 Grid
+  (doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa). Not for navigation.
+  Public domain; converted into map tiles on the PC (land set to 0 m from
+  GEBCO's Type Identifier grid). Depths are for looking, not for navigation.
+  The app is not endorsed by GEBCO, IHO or IOC.
+- Plate boundaries (when the tectonic plates are downloaded): Bird (2003),
+  data by Hugo Ahlenius, Nordpil and Peter Bird, ODC-By 1.0
+  ([fraxen/tectonicplates](https://github.com/fraxen/tectonicplates); Bird,
+  P. (2003), An updated digital model of plate boundaries, Geochemistry
+  Geophysics Geosystems, 4(3), 1027). Converted into one file of lines by
+  kind and the plates' names on the PC.
 - Stars of the globe's sky: [HYG Database](https://codeberg.org/astronexus/hyg)
   v4.4 by Astronexus,
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); reduced to

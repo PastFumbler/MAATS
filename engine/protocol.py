@@ -72,6 +72,13 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # does not show it. ("sound" was removed on 3 December 2026: nothing read it.)
 # terrain_contours, terrain_tints: the Terrain look's two switches, Contour
 # lines and Height colours (docs/ARCHITECTURE.md, "Terrain").
+# terrain_seabed: "Sea floor in Terrain", the seabed drawn beneath the Terrain
+# look's land while a seabed map is installed; seabed_contours: the Seabed
+# look's depth contours (docs/ARCHITECTURE.md, "Seabed (Map library)"). Both
+# true or false, on at first; only the page reads them.
+# plates: the Tectonic plates switch (Settings, Display, or the key E): the
+# plate boundaries and names over every look while the plates are installed
+# ("Tectonic plates (Map library)"). True or false only; off at first.
 # wxmap_opacity: the weather maps' opacity in percent, 20 to 100 ("Weather maps").
 # check_updates: ask GitHub once a day whether a newer version is published
 # (docs/ARCHITECTURE.md, "Installing", "Knowing about updates").
@@ -99,13 +106,14 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_on": [],
                     "news_alerts": True, "ship_filter": {}, "plane_filter": {}, "news_topics_off": [],
-                    "terrain_contours": True, "terrain_tints": True, "wxmap_opacity": 60, "check_updates": True,
+                    "terrain_contours": True, "terrain_tints": True, "terrain_seabed": True,
+                    "seabed_contours": True, "plates": False, "wxmap_opacity": 60, "check_updates": True,
                     "tour_seen": False, "projection": "mercator", "daynight": False, "globe_spin": False,
                     "countries": False, "hazards_on": False, "hazards_off": [], "hazard_filter": {},
                     "ports_on": False, "airports_on": False, "youtube_note_ok": False}
-# "terrain" is accepted whatever is installed: the page falls back to "ops"
-# while no terrain map is there.
-MAP_STYLES = ("ops", "dark", "light", "neon", "terrain")
+# "terrain" and "seabed" are accepted whatever is installed: the page falls
+# back to "ops" while their map is not there.
+MAP_STYLES = ("ops", "dark", "light", "neon", "terrain", "seabed")
 # The two ways the map is drawn (the setting `projection`).
 PROJECTIONS = ("mercator", "globe")
 

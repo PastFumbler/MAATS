@@ -1,6 +1,7 @@
 // The MapLibre map: one installed vector pack, drawn in the four street
-// looks, plus the Terrain look when a terrain pack is installed too (the
-// styles are built in src/styles/). Everything it loads comes from the engine
+// looks, plus the Terrain look when a terrain pack is installed too, and the
+// Seabed look when a seabed pack is (which Terrain also draws beneath its
+// land); the styles are built in src/styles/. Everything it loads comes from the engine
 // on this machine. A pack installed or removed while the window is open (the
 // Map library) is taken at once: the state's packs change, and the style is
 // built again.
@@ -14,11 +15,15 @@ import { bus } from "./bus";
 import { startContours } from "./contours";
 import { horizonOf, ICE_BAND, isNearSide, projectionOf, withProjection } from "./globelogic";
 import type { Horizon, Look } from "./globelogic";
-import { chooseStreetPack, chooseTerrainPack, DAMAGED_WORDS, lookToDraw } from "./maplibrarylogic";
+import {
+  chooseSeabedPack, chooseStreetPack, chooseTerrainPack, DAMAGED_SEABED_WORDS, DAMAGED_WORDS, lookToDraw,
+} from "./maplibrarylogic";
 import { wrapLon } from "./motion";
 import type { Pack, Projection, State } from "./protocol";
 import { readViewNote, RELOAD_VIEW } from "./settingslogic";
 import type { KeptView } from "./settingslogic";
+import { seabedTileFailed } from "./styles/depths";
+import { seabedStyle } from "./styles/seabed";
 import { streetStyle } from "./styles/street";
 import type { StyleId } from "./styles/street";
 import { DAMAGED_AFTER, terrainStyle, terrainTileFailed } from "./styles/terrain";
@@ -167,6 +172,7 @@ export function startMap(): MapSide {
   let style: StyleId | undefined;
   let street: Pack | undefined;
   let terrain: Pack | undefined;
+  let seabed: Pack | undefined;
   // A terrain map with a good header but tiles that cannot be read draws no
   // relief at all: after a few failed tiles of the same map, the toolbar says once that it looks damaged.
   let failedTiles = 0;
@@ -174,22 +180,32 @@ export function startMap(): MapSide {
   const damagedSaid = new Set<string>();
   map.on("error", (event) => {
     console.warn("map:", event.error?.message ?? event);
-    if (!terrain || !terrainTileFailed(event as Parameters<typeof terrainTileFailed>[0])) return;
-    const of = `${terrain.file} ${terrain.bytes}`;
+    const failed = event as Parameters<typeof terrainTileFailed>[0];
+    // The terrain map's tiles, or the seabed map's (the same rule, its own words).
+    const pack = terrain && terrainTileFailed(failed) ? terrain : seabed && seabedTileFailed(failed) ? seabed : undefined;
+    if (!pack) return;
+    const of = `${pack.file} ${pack.bytes}`;
     if (of !== failedOf) [failedOf, failedTiles] = [of, 0];
     if (++failedTiles < DAMAGED_AFTER || damagedSaid.has(of)) return;
     damagedSaid.add(of);
-    bus.emit("map:note", { words: DAMAGED_WORDS });
+    bus.emit("map:note", { words: pack === seabed ? DAMAGED_SEABED_WORDS : DAMAGED_WORDS });
   });
-  let options: TerrainOptions = { contours: true, tints: true };
+  let options: TerrainOptions = { contours: true, tints: true, seabed: true, depthContours: true };
   // The flat map or the ball (docs/ARCHITECTURE.md, "Globe"): the saved setting, then the user's choice.
   let projection: Projection | undefined;
   let shown: string | undefined;
   const show = (): void => {
     const wanted = style ?? "ops";
-    // Terrain only with a terrain pack (and a street map for its names): else Operations, said once (ui/mapbar.ts).
-    const drawn = lookToDraw(wanted, street, terrain);
-    const terrainKey = drawn === "terrain" ? `${terrain?.file} ${terrain?.bytes} ${options.contours} ${options.tints}` : "";
+    // Terrain only with a terrain pack, Seabed only with a seabed pack (and both with a street map for their
+    // names): else Operations, said once (ui/mapbar.ts). Terrain draws the sea floor too, with a seabed pack and
+    // its switch on; Seabed draws the terrain's land when there is a terrain pack.
+    const drawn = lookToDraw(wanted, street, terrain, seabed);
+    const seabedKey = seabed ? `${seabed.file} ${seabed.bytes}` : "-";
+    const terrainKey = drawn === "terrain"
+      ? `${terrain?.file} ${terrain?.bytes} ${options.contours} ${options.tints} ${options.seabed !== false ? seabedKey : "-"}`
+      : drawn === "seabed"
+        ? `${seabedKey} ${terrain ? `${terrain.file} ${terrain.bytes}` : "-"} ${options.depthContours} ${options.tints}`
+        : "";
     const drawnAs = projection ?? "mercator";
     const key = `${drawn} ${street?.file ?? ""} ${street?.bytes ?? ""} ${terrainKey} ${drawnAs}`;
     if (key === shown) return;
@@ -198,8 +214,11 @@ export function startMap(): MapSide {
     const origin = location.origin;
     let made: StyleSpecification;
     if (!street) made = emptyStyle();
-    else if (drawn === "terrain" && terrain) made = terrainStyle(street, terrain, options, origin);
-    else made = streetStyle(drawn === "terrain" ? "ops" : drawn, street, origin);
+    else if (drawn === "terrain" && terrain) made = terrainStyle(street, terrain, options, origin, seabed);
+    else if (drawn === "seabed" && seabed) {
+      made = seabedStyle(street, seabed, terrain, { contours: options.depthContours !== false, tints: options.tints }, origin);
+    }
+    else made = streetStyle(drawn === "terrain" || drawn === "seabed" ? "ops" : drawn, street, origin);
     for (const addition of additions) made = addition(made);
     // The projection and the air round the ball go with every style, so that a change of look keeps the ball.
     const look: Look = street ? drawn : "none";
@@ -223,18 +242,26 @@ export function startMap(): MapSide {
     }
     const container = map.getContainer();
     // Whatever is drawn over the map (labels, the selection ring) reads this to stay legible.
-    const light = street && (drawn === "light" || drawn === "neon" || drawn === "terrain");
+    const light = street && (drawn === "light" || drawn === "neon" || drawn === "terrain" || drawn === "seabed");
     container.dataset.tone = light ? (drawn === "neon" ? "neon" : "light") : "dark";
     // The space round the ball is painted by styles.css, in the look's own dark.
     container.dataset.look = look;
     container.dataset.projection = drawnAs;
-    bus.emit("map:look", { style: drawn, wanted, fellBack: street !== undefined && drawn !== wanted });
+    const heights = {
+      terrain: Boolean(street && terrain && (drawn === "terrain" || drawn === "seabed")),
+      seabed: Boolean(street && seabed && (drawn === "seabed" || (drawn === "terrain" && terrain && options.seabed !== false))),
+    };
+    bus.emit("map:look", { style: drawn, wanted, fellBack: street !== undefined && drawn !== wanted, heights });
   };
   bus.on("state", (state: State) => {
-    // Only ever a vector pack: a picture map (terrain, satellite) is never drawn as the street map.
+    // Only ever a vector pack: a picture map (terrain, seabed, satellite) is never drawn as the street map.
     street = chooseStreetPack(state.packs);
     terrain = chooseTerrainPack(state.packs);
-    options = { contours: state.settings.terrain_contours !== false, tints: state.settings.terrain_tints !== false };
+    seabed = chooseSeabedPack(state.packs);
+    options = {
+      contours: state.settings.terrain_contours !== false, tints: state.settings.terrain_tints !== false,
+      seabed: state.settings.terrain_seabed !== false, depthContours: state.settings.seabed_contours !== false,
+    };
     // The saved style and projection are taken once; after that only the user's choice changes them.
     style ??= state.settings.map_style;
     projection ??= projectionOf(state.settings);

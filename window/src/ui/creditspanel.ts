@@ -134,6 +134,8 @@ export function initCreditsPanel(): void {
       photo: bus.latest("photo:shown") ?? null,
       country: bus.latest("country:credit") ?? null,
       look: bus.latest("map:look")?.style,
+      heights: bus.latest("map:look")?.heights,
+      plates: Boolean(bus.latest("plates:shown")?.on && bus.latest("plates:shown")?.installed),
       // The globe's stars are credited while the ball is drawn ("Sky and spin").
       globe: map.dataset.projection === "globe",
     });
@@ -247,6 +249,7 @@ export function initCreditsPanel(): void {
   bus.on("photo:shown", build);
   bus.on("country:credit", build);
   bus.on("map:look", build);
+  bus.on("plates:shown", build);
   window.addEventListener("resize", place);
   new ResizeObserver(place).observe(map);
 }

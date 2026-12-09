@@ -59,7 +59,11 @@ export interface Events {
    * the look chosen; `fellBack` is true when the chosen look needs a map that is not
    * installed (Terrain without a terrain pack) and Operations is drawn instead.
    */
-  "map:look": { style: Settings["map_style"]; wanted: Settings["map_style"]; fellBack: boolean };
+  /** `heights`: what the look draws from the Map library (the Terrain pack's land, the sea floor). */
+  "map:look": {
+    style: Settings["map_style"]; wanted: Settings["map_style"]; fellBack: boolean;
+    heights?: { terrain: boolean; seabed: boolean };
+  };
   /**
    * A short line about the map for the toolbar (#style-said), said once by whoever
    * sends it: the terrain map looks damaged (map.ts), or contour lines cannot be
@@ -298,6 +302,8 @@ export interface Events {
    * came from ("full", "fake"), why there are none ("none", "missing", "broken"), or "failed"; and how many.
    */
   "countries:shown": { state: CountriesState; count: number };
+  /** The Tectonic plates switch, and whether their map is installed (plates.ts; "Tectonic plates (Map library)"). */
+  "plates:shown": { on: boolean; installed: boolean };
   /** The credits panel was asked to open (scrolled to that group when one is named) or to close. */
   "credits:open": { open: boolean; group?: CreditGroupName };
   /** The photo now on show in the details panel, or null when there is none. */

@@ -36,7 +36,7 @@ const PRECESS_AGAIN_MS = 30 * 86_400_000;
 /** The stars' colour: a cool white. */
 const STAR_RGB = "236, 241, 255";
 /** On the light looks the space round the ball is a lighter navy: the stars a little fainter there. */
-const STAR_STRENGTH: Readonly<Record<string, number>> = { light: 0.7, neon: 0.8, terrain: 0.8 };
+const STAR_STRENGTH: Readonly<Record<string, number>> = { light: 0.7, neon: 0.8, terrain: 0.8, seabed: 0.8 };
 /** The Moon: its lit side and its dark side. */
 const MOON_LIT = "#b8b8b3";
 const MOON_DARK = "#34363b";
@@ -44,7 +44,7 @@ const MOON_DARK = "#34363b";
 const SUN_DISC = "#fff4d6";
 const SUN_GLOW_RGB = "255, 232, 176";
 /** How strong the glow is at the Sun's edge, by look: weaker on the lighter spaces round the ball. */
-const SUN_GLOW_STRENGTH: Readonly<Record<string, number>> = { light: 0.18, neon: 0.26, terrain: 0.26 };
+const SUN_GLOW_STRENGTH: Readonly<Record<string, number>> = { light: 0.18, neon: 0.26, terrain: 0.26, seabed: 0.26 };
 const SUN_GLOW_ALPHA = 0.34;
 
 /** What the sky draws, for the tests and the console (window.__maats.sky.probe()). */

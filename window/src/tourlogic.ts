@@ -28,7 +28,7 @@ export interface TourStep {
   extra: Extra;
 }
 
-/** Stands in a step's words for the number of map looks shown (4, or 5 with Terrain): see stepWords. */
+/** Stands in a step's words for the last key of the map looks shown (4; 5 with Terrain; 6 with Seabed): see stepWords. */
 export const LOOKS = "{looks}";
 
 export const STEPS: readonly TourStep[] = [
@@ -153,7 +153,7 @@ export function nextWords(index: number): string {
 /**
  * A step's lines as shown: the Maps step says first that no map is installed,
  * when none is, and names the keys of the looks the toolbar shows (`looks`:
- * 4, or 5 while the Terrain look is there).
+ * 4, 5 while the Terrain look is there, 6 while the Seabed look is).
  */
 export function stepWords(step: TourStep, mapInstalled: boolean, looks = 4): string[] {
   const lines = step.words.map((line) => line.replace(LOOKS, String(looks)));

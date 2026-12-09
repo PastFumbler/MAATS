@@ -6,11 +6,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  ALL_STYLES, availableStyles, barLabel, barValueWords, buttonWords, cancelLabel, CANCELLED_KEPT_WORDS, cancelQuestion,
-  chooseStreetPack, chooseTerrainPack, cleanMapJob, cleanMapJobAnswer, cleanMaps, cleanPacks, creditWords, endWords,
-  failedWords, FALLBACK_WORDS, isOnlyStreetMap, isOnlyTerrainMap, LATER_WORDS, leftWords, linkLabel, lookToDraw,
-  MAPS_TIP_WORDS, mapsTipWords, otherWords, progressWords, publisherWords, removeQuestion, rowSize, ruleWords, sharpWords, speedWords, topWords,
-  useWords,
+  addedLook, ALL_STYLES, availableStyles, barLabel, barValueWords, buttonWords, cancelLabel, CANCELLED_KEPT_WORDS,
+  cancelQuestion, choosePlatesPack, chooseSeabedPack, chooseStreetPack, chooseTerrainPack, cleanMapJob, cleanMapJobAnswer,
+  cleanMaps, cleanPacks, creditWords, endWords, failedWords, FALLBACK_WORDS, fallbackWords, GROUP_ORDER, isOnlyStreetMap,
+  isOnlyTerrainMap, LATER_WORDS, leftWords, linkLabel, lookToDraw, NOT_FOR_NAVIGATION_WORDS,
+  MAPS_TIP_WORDS, mapsTipWords, otherWords, pauseLabel, pausedJob, pausedWords, progressWords, publisherWords,
+  removeQuestion, resumeLabel, rowSize, ruleWords, sharpWords, speedWords, topWords, useWords,
 } from "./maplibrarylogic";
 import type { MapJob, MapRow, Pack } from "./protocol";
 
@@ -56,7 +57,7 @@ test("packs from the engine are checked: a file name that could reach elsewhere 
 
 test("the library's answer is checked, and a full path is never shown", () => {
   const answer = cleanMaps({
-    maps: [row(), { ...row(), id: "../x" }, { ...row(), state: "paused" }], others: [], job: job(),
+    maps: [row(), { ...row(), id: "../x" }, { ...row(), state: "frozen" }], others: [], job: job(),
     used: 8_120_679_024, free: 176e9, spare: 5e9, folder: "C:\\Users\\someone\\AppData\\Local\\MAATS",
   });
   assert.ok(answer);
@@ -64,7 +65,7 @@ test("the library's answer is checked, and a full path is never shown", () => {
   assert.equal(answer.folder, "the data folder");
   assert.equal(answer.job?.state, "running");
   assert.equal(cleanMaps({ maps: "no" }), null);
-  assert.equal(cleanMapJob({ ...job(), state: "paused" }), null, "no Pause in round 1");
+  assert.equal(cleanMapJob({ ...job(), state: "frozen" }), null, "a state the library does not know");
   assert.equal(cleanMapJobAnswer({ job: null }), null);
   assert.equal(cleanMapJob({ ...job(), done: 99e9 })?.done, 17_900_000_000, "never more than the whole");
 });
@@ -204,7 +205,7 @@ test("the Terrain look draws the deepest TERRAIN pack, and appears only with a s
   assert.deepEqual(availableStyles([street, terrain8]), ["ops", "dark", "light", "neon", "terrain"]);
   assert.deepEqual(availableStyles([terrain8]), [], "no street map: no look at all");
   assert.deepEqual(availableStyles(undefined), []);
-  assert.deepEqual(ALL_STYLES, ["ops", "dark", "light", "neon", "terrain"]);
+  assert.deepEqual(ALL_STYLES, ["ops", "dark", "light", "neon", "terrain", "seabed"]);
   // The fallback: Terrain without its maps draws Operations; the four others are drawn as chosen.
   assert.equal(lookToDraw("terrain", street, terrain8), "terrain");
   assert.equal(lookToDraw("terrain", street, undefined), "ops");
@@ -221,7 +222,8 @@ test("the landscape rows: recommended, in use, the words after a download and be
   const answer = cleanMaps({ maps: [terrain(), { ...terrain(), id: "terrain-z7", recommended: "yes" }], others: [],
     job: null, used: 0, free: null, spare: 5e9, folder: "%LOCALAPPDATA%\MAATS" });
   assert.deepEqual(answer?.maps.map((one) => one.recommended), [true, false]);
-  assert.equal(LATER_WORDS, "Coming later: Atlas, Explorer and Satellite.");
+  // Nothing is promised for later: the owner took the other looks off the plan.
+  assert.equal(LATER_WORDS, "");
   assert.equal(useWords(terrain({ state: "installed", in_use: true })), "In use");
   assert.equal(useWords(terrain({ state: "installed" })), "Not used: a sharper terrain map is installed");
   assert.equal(useWords(row({ state: "installed" })), "Not used: a sharper street map is installed");
@@ -239,4 +241,125 @@ test("the landscape rows: recommended, in use, the words after a download and be
     "Remove Terrain (2.98 GB)? You can download it again later. The Terrain look goes with it.");
   assert.equal(creditWords(installed), "Open data, credit required · © Mapterhorn, Copernicus");
   assert.equal(publisherWords(installed), "Mapterhorn's page");
+});
+
+
+// ------------------------------------------------- Seabed and Tectonic plates
+
+const seabedRow = (more: Partial<MapRow> = {}): MapRow => row({
+  id: "seabed-z7", group: "sea", name: "Seabed", adds: ["seabed"], needs: ["street"], bytes: 404_000_000,
+  licence: "Free to use, credit required", credit: "GEBCO Compilation Group (2026)", publisher: "GEBCO",
+  resumable: true, ...more,
+});
+const platesRow = (more: Partial<MapRow> = {}): MapRow => row({
+  id: "plates", group: "geology", name: "Tectonic plates", adds: ["plates"], needs: [], bytes: 340_000,
+  licence: "ODC-By 1.0", credit: "Bird (2003)", publisher: "Peter Bird", ...more,
+});
+
+test("the Seabed look draws the deepest seabed pack, and appears only with a street map and a seabed map", () => {
+  const street = pack("world-z5", 5, "vector");
+  const seabed7 = pack("seabed-z7", 7, "webp", "seabed");
+  const terrain8 = pack("terrain-z8", 8, "webp", "terrain");
+  assert.equal(chooseSeabedPack([street, pack("seabed-z6", 6, "webp", "seabed"), seabed7])?.id, "seabed-z7");
+  assert.equal(chooseSeabedPack([street, terrain8]), undefined, "a terrain map is not a seabed map");
+  assert.equal(chooseSeabedPack([pack("seabed-x", 6, "jpeg", "seabed")]), undefined, "a tile type no seabed map has");
+  assert.equal(chooseTerrainPack([seabed7]), undefined, "a seabed map is not a terrain map");
+  assert.equal(chooseStreetPack([street, seabed7])?.id, "world-z5", "nor ever the street map");
+  assert.deepEqual(availableStyles([street, seabed7]), ["ops", "dark", "light", "neon", "seabed"]);
+  assert.deepEqual(availableStyles([street, terrain8, seabed7]), ["ops", "dark", "light", "neon", "terrain", "seabed"]);
+  assert.deepEqual(availableStyles([seabed7]), [], "no street map: no look at all");
+  assert.equal(lookToDraw("seabed", street, undefined, seabed7), "seabed");
+  assert.equal(lookToDraw("seabed", street, terrain8, undefined), "ops");
+  assert.equal(lookToDraw("seabed", undefined, undefined, seabed7), "ops");
+  assert.equal(lookToDraw("terrain", street, undefined, seabed7), "ops", "a seabed map does not stand in for Terrain");
+  assert.equal(fallbackWords("seabed"), "The Seabed map is not installed: showing Operations.");
+  assert.equal(fallbackWords("terrain"), FALLBACK_WORDS);
+});
+
+test("the plates file: one GeoJSON file of the catalogue, never a tile pack or a path", () => {
+  const plates: Pack = { id: "plates", file: "plates.geojson", kind: "plates", tiles: "geojson", minzoom: 0, maxzoom: 0,
+    bytes: 340_000 };
+  assert.equal(choosePlatesPack([pack("world-z5", 5, "vector"), plates])?.id, "plates");
+  assert.equal(choosePlatesPack([{ ...plates, file: "plates.pmtiles" }]), undefined);
+  assert.equal(choosePlatesPack([{ ...plates, kind: "basemap" }]), undefined);
+  assert.equal(choosePlatesPack(undefined), undefined);
+  // The engine's list is checked as for any pack: a .geojson file is allowed, a path never.
+  assert.deepEqual(cleanPacks([plates, { ...plates, id: "x", file: "../plates.geojson" }]), [plates]);
+  assert.equal(chooseStreetPack([plates]), undefined, "the plates are never the street map");
+  assert.deepEqual(availableStyles([pack("world-z5", 5, "vector"), plates]), ["ops", "dark", "light", "neon"]);
+});
+
+test("the groups: Street, Landscape, Sea, Geology; depths are for looking", () => {
+  assert.deepEqual(GROUP_ORDER, ["street", "landscape", "sea", "geology"]);
+  assert.equal(NOT_FOR_NAVIGATION_WORDS, "Depths are for looking, not for navigation.");
+});
+
+test("the seabed row: its own words after a download and before a removal", () => {
+  assert.equal(addedLook(seabedRow()), "seabed");
+  assert.equal(addedLook(row({ group: "landscape", adds: ["terrain"] })), "terrain");
+  assert.equal(addedLook(platesRow()), "plates");
+  assert.equal(addedLook(row()), null);
+  const installed = seabedRow({ state: "installed", in_use: true });
+  assert.equal(useWords(installed), "In use");
+  assert.equal(useWords(seabedRow({ state: "installed" })), "Not used: a sharper seabed map is installed");
+  assert.equal(endWords(job({ id: "seabed-z7", state: "done" }), installed).words,
+    "Installed. The Seabed look is now in the map toolbar.");
+  assert.equal(endWords(job({ id: "seabed-z6", state: "done" }), seabedRow({ id: "seabed-z6", state: "installed" })).words,
+    "Installed. Not used: a sharper seabed map is installed.");
+  // A terrain map installed does not keep the Seabed look: removing the only seabed map takes it away.
+  const terrain = row({ id: "terrain-z8", group: "landscape", adds: ["terrain"], state: "installed", in_use: true });
+  assert.equal(isOnlyTerrainMap({ maps: [installed, terrain] }, installed), true);
+  assert.equal(isOnlyTerrainMap({ maps: [installed, terrain] }, terrain), true);
+  assert.equal(isOnlyTerrainMap({ maps: [installed, seabedRow({ id: "seabed-z6", state: "installed" })] }, installed),
+    false);
+  assert.equal(removeQuestion(installed, false, true), "Remove Seabed (385 MB)? You can download it again later. "
+    + "The Seabed look, and the sea floor under Terrain, go with it.");
+  assert.equal(creditWords(installed), "Free to use, credit required · GEBCO Compilation Group (2026)");
+  assert.equal(publisherWords(installed), "GEBCO's page");
+});
+
+test("the plates row: installed turns nothing on; removing it takes the switch away", () => {
+  const installed = platesRow({ state: "installed", in_use: true });
+  assert.equal(useWords(installed), "In use");
+  assert.equal(endWords(job({ id: "plates", state: "done" }), installed).words,
+    "Installed. Turn on Tectonic plates in Settings, Display (or press E).");
+  assert.equal(isOnlyTerrainMap({ maps: [installed] }, installed), true);
+  assert.equal(removeQuestion(installed, false, true),
+    "Remove Tectonic plates (332 KB)? You can download it again later. The Tectonic plates switch goes with it.");
+  assert.equal(removeQuestion(installed, false, false), "Remove Tectonic plates (332 KB)? You can download it again later.");
+});
+
+test("a paused download: checked, its still bar, its words, and its buttons' names", () => {
+  const answer = cleanMaps({
+    maps: [{ ...seabedRow(), state: "paused", paused_bytes: 120_000_000, paused_total: 404_000_000 },
+      { ...seabedRow(), id: "seabed-b", paused_bytes: 5, paused_total: "lots" }],
+    others: [], job: { ...job({ id: "seabed-z7" }), state: "paused", line: "Paused. Press Resume to carry on from here." },
+    used: 0, free: null, spare: 5e9, folder: "x",
+  });
+  assert.ok(answer);
+  const [paused, other] = answer.maps;
+  assert.equal(paused?.state, "paused");
+  assert.equal(paused?.resumable, true);
+  assert.equal(paused?.paused_bytes, 120_000_000);
+  assert.equal(other?.paused_bytes, null, "only a paused row holds bytes");
+  assert.equal(other?.paused_total, null);
+  assert.equal(cleanMaps({ maps: [{ ...row(), resumable: "yes" }], others: [] })?.maps[0]?.resumable, false);
+  assert.equal(answer.job?.state, "paused");
+  assert.equal(endWords(answer.job!, paused).words, "Paused. Press Resume to carry on from here.");
+  assert.equal(pausedWords(paused!), "Paused at 114 MB of 385 MB.");
+  assert.equal(pausedWords(seabedRow()), "Paused.");
+  assert.deepEqual(pausedJob(paused!), { done: 120_000_000, total: 404_000_000 });
+  assert.equal(cancelQuestion(pausedJob(paused!)),
+    "Cancel? The 114 MB already downloaded is thrown away. A new download starts from zero.");
+  assert.deepEqual(buttonWords(paused!), { words: "Paused", disabled: true, remove: false });
+  assert.equal(pauseLabel("Seabed"), "Pause the download of Seabed");
+  assert.equal(resumeLabel("Seabed"), "Resume the download of Seabed");
+});
+
+test("while a seabed map is converted, the row counts in percent, never in bytes per second", () => {
+  const converting = job({ id: "seabed-z7", step: "Converting", done: 2730, total: 5461, speed: 40, left_s: 90 });
+  assert.equal(progressWords(converting), "49% · about 2 min left");
+  assert.equal(barValueWords(converting), "Converting: 49% · about 2 min left");
+  assert.equal(progressWords({ ...converting, left_s: null }), "49%");
+  assert.equal(progressWords(job({ step: "Downloading" })), "1.21 GB of 16.6 GB · 11.2 MB/s · about 23 min left");
 });

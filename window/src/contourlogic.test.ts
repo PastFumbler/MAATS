@@ -11,7 +11,7 @@ import { PbfReader as Pbf } from "pbf";
 
 import {
   assembleGrid, CONTOUR_LAYER, ContourMaker, contourStep, contourTile, contourUrl, encodeContours, EXTENT, GRID,
-  isolines, KEEP_TILES, readContourUrl, sampleTile, terrarium, TileQueue,
+  isolines, KEEP_TILES, readContourUrl, sampleTile, seaContourStep, terrarium, TileQueue,
 } from "./contourlogic";
 
 const SIZE = GRID + 1;
@@ -59,12 +59,29 @@ test("the contour address names the pack and the tile, and nothing else is accep
   const url = contourUrl({ file: "terrain-z8.pmtiles", bytes: 3_200_000_000 });
   assert.equal(url, "contour://terrain-z8.pmtiles@3200000000/{z}/{x}/{y}");
   assert.deepEqual(readContourUrl("contour://terrain-z8.pmtiles@3200000000/7/66/45"),
-    { file: "terrain-z8.pmtiles", bytes: 3_200_000_000, z: 7, x: 66, y: 45 });
+    { file: "terrain-z8.pmtiles", bytes: 3_200_000_000, z: 7, x: 66, y: 45, sea: false });
+  // A seabed pack's depth contours say so in the address.
+  const sea = contourUrl({ file: "seabed-z7.pmtiles", bytes: 1_600_000_000 }, true);
+  assert.equal(sea, "contour://seabed-z7.pmtiles@1600000000/sea/{z}/{x}/{y}");
+  assert.deepEqual(readContourUrl("contour://seabed-z7.pmtiles@1600000000/sea/5/3/9"),
+    { file: "seabed-z7.pmtiles", bytes: 1_600_000_000, z: 5, x: 3, y: 9, sea: true });
+  assert.equal(readContourUrl("contour://seabed-z7.pmtiles@1/land/5/3/9"), null);
   for (const bad of ["contour://terrain-z8.pmtiles@1/3/8/0", "contour://../keys.json@1/1/0/0",
     "contour://http://example.com/x.pmtiles@1/1/0/0", "contour://terrain%2F..%2Fx.pmtiles@1/1/0/0",
     "pmtiles://terrain-z8.pmtiles@1/1/0/0", "contour://terrain-z8.json@1/1/0/0"]) {
     assert.equal(readContourUrl(bad), null, bad);
   }
+});
+
+test("depth contours: every 1,000 m to zoom 4, every 200 m from 5; below 0 m only, the coast left out", () => {
+  assert.deepEqual([2, 4, 5, 7].map(seaContourStep), [1000, 1000, 200, 200]);
+  // A made-up pit: 900 m deep at the middle, 10 m shallower per grid step, land (0 m and above) beyond.
+  const pit = (x: number, y: number): number => Math.min(50, -900 + 10 * Math.hypot(x - 128, y - 128));
+  const lines = isolines(gridOf(pit), SIZE, 200, true);
+  assert.deepEqual([...lines.keys()].sort((a, b) => a - b), [-800, -600, -400, -200]);
+  for (const [level, rings] of lines) assert.equal(rings.length, 1, `${level} m: ${rings.length} lines`);
+  // The same grid as land contours: nothing below 0 m is drawn there.
+  assert.equal(isolines(gridOf(pit), SIZE, 200).size, 0);
 });
 
 test("a cone gives one closed ring per height, where the height really is", () => {

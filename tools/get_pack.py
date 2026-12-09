@@ -2,6 +2,9 @@
 
     python tools/get_pack.py --pack world-z10   a map of the Map library
     python tools/get_pack.py --pack terrain-z8  the terrain map (Mapterhorn) to zoom 8
+    python tools/get_pack.py --pack seabed-z7   the seabed (GEBCO), converted on this PC
+    python tools/get_pack.py --pack seabed-z7 --resume   carry on a paused download
+    python tools/get_pack.py --pack plates-pb2002   the tectonic plates (PB2002)
     python tools/get_pack.py --maxzoom 10       the same: whole world to zoom 10
     python tools/get_pack.py --maxzoom 10 --dry-run   only say how big it is
     python tools/get_pack.py --assets-only      fonts and symbols only
@@ -11,9 +14,23 @@ The Settings panel's Map library runs this same tool, with --progress (one
 "@progress <done> <total> <step>" line per step, and once a second while
 downloading). The maps it knows are in engine/mapcatalog.py.
 
+A street or terrain map is a cut from a remote world file (pmtiles extract):
+it cannot pause. The seabed is downloaded in ranges of its own: only the
+tiles of one level of GEBCO's grid and of its Type Identifier (cogtiff.py
+reads their layout from their first bytes), one connection at a time, in
+long runs. It can pause and resume, even after a restart (If-Range with each
+file's ETag, and <id>.download.json beside <id>.source.part); a dropped
+connection is tried again 3 times (after 30 s, 2 min and 5 min), then the
+download pauses with the reason ("PAUSED: ..." as its last line, exit code
+3). It is then turned into a map pack by tools/make_seabed.py, run as the
+"Converting" step. The tectonic plates are two small files checked by their
+SHA-256, turned into one GeoJSON file by tools/make_plates.py.
+
 Everything goes into the MAATS data folder (see docs/PACKS.md), never into
-the repository. Standard library only. Windows x86_64 only, because that is
-the build of the pmtiles tool it fetches.
+the repository. Standard library only (make_seabed.py and make_plates.py,
+which it starts, need numpy, and the seabed's Pillow and pmtiles too).
+Windows x86_64 only, because that is the build of the pmtiles tool it
+fetches.
 """
 
 import argparse
@@ -29,6 +46,7 @@ import os
 import posixpath
 import re
 import shutil
+import ssl
 import stat
 import struct
 import subprocess
@@ -47,6 +65,10 @@ _CATALOGUE = Path(__file__).resolve().parent.parent / "engine" / "mapcatalog.py"
 _spec = importlib.util.spec_from_file_location("maats_mapcatalog", _CATALOGUE)
 mapcatalog = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mapcatalog)
+# The layout reader of tiled TIFFs (the seabed's files), beside this script, loaded the same way.
+_spec = importlib.util.spec_from_file_location("maats_cogtiff", Path(__file__).resolve().parent / "cogtiff.py")
+cogtiff = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(cogtiff)
 
 USER_AGENT = "MAATS-get-pack/0.1 (+https://github.com/PastFumbler/MAATS)"
 
@@ -64,6 +86,22 @@ BUILDS_URL = mapcatalog.PROTOMAPS_BUILDS
 BUILD_HOST = mapcatalog.PROTOMAPS_HOST
 # Mapterhorn's one world file of heights; a terrain map is cut from it.
 MAPTERHORN_URL = mapcatalog.MAPTERHORN_FILE
+# Tests only: the host the seabed's and the plates' files come from instead (their path kept).
+FILE_BASE = None
+# The converters, started as the "Converting" step with this same Python.
+SEABED_CONVERTER = Path(__file__).resolve().parent / "make_seabed.py"
+PLATES_CONVERTER = Path(__file__).resolve().parent / "make_plates.py"
+# The first bytes of a tiled TIFF read to find its tile tables (GEBCO's: about 234 kB), and the most read.
+HEADER_BYTES = 256 * 1024
+HEADER_MOST = 16 * 1024 * 1024
+# A dropped connection is tried again after these waits (seconds), then the download pauses.
+RETRY_WAITS = (30.0, 120.0, 300.0)
+NOTE_EVERY = 5.0                  # seconds between updates of <id>.download.json
+PAUSED_CODE = 3                   # the exit code of a download that paused (kept for Resume)
+# Set by --convert-maxzoom (tests only): a shallower seabed, converted in a moment.
+CONVERT_MAXZOOM = None
+# Tests only (--test-pins): the SHA-256 of the stand-in's made-up files, by part, in place of the catalogue's.
+TEST_PINS = {}
 
 # Fonts and symbols, pinned to one commit of protomaps/basemaps-assets and
 # fetched as a single zip (one request instead of a thousand).
@@ -101,6 +139,14 @@ class Failure(Exception):
     """Something went wrong that the user should read as one plain line."""
 
 
+class Damaged(Failure):
+    """A download that can never be used: what arrived is thrown away, not kept for Resume."""
+
+
+class Paused(Exception):
+    """A resumable download stopped for a reason that may pass (the connection): kept for Resume."""
+
+
 def say(text=""):
     print(text, flush=True)
 
@@ -112,12 +158,14 @@ def progress(done, total, step):
 
 
 def use_base_url(base):
-    """Tests only: the build list, the build, Mapterhorn's file and the fonts zip come from a stand-in on this PC."""
-    global BUILDS_URL, BUILD_HOST, ASSETS_URL, MAPTERHORN_URL
+    """Tests only: the build list, the build, Mapterhorn's file, the seabed's and the plates' files and the
+    fonts zip come from a stand-in on this PC."""
+    global BUILDS_URL, BUILD_HOST, ASSETS_URL, MAPTERHORN_URL, FILE_BASE
     BUILDS_URL = base + "builds.json"
     BUILD_HOST = base
     MAPTERHORN_URL = base + "mapterhorn/planet.pmtiles"
     ASSETS_URL = f"{base}basemaps-assets/{ASSETS_COMMIT}.zip"
+    FILE_BASE = base
 
 
 # pmtiles is a console program. When this script itself has no console (the
@@ -593,6 +641,458 @@ def fetch_pack(home, exe, pack_id, dry_run):
     )
 
 
+# --- maps downloaded in ranges: pause, resume and retries -----------------------
+
+def source_url(url):
+    """Where one of a map's own files comes from (in the tests: the stand-in, with the same path)."""
+    if FILE_BASE:
+        return FILE_BASE + urllib.parse.urlsplit(url).path.lstrip("/")
+    return url
+
+
+def build_of(modified):
+    """YYYYMMDD from an HTTP date, else today."""
+    if modified:
+        try:
+            return email.utils.parsedate_to_datetime(modified).strftime("%Y%m%d")
+        except (TypeError, ValueError):
+            pass
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d")
+
+
+def read_note(path):
+    """<id>.download.json, or None: only a regular file under 64 kB holding the fields Resume needs."""
+    try:
+        info = path.stat(follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 64 * 1024:
+            return None
+        note = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return note if mapcatalog.note_usable(note) else None
+
+
+def write_note(path, note):
+    """The note beside the download: the files' addresses and ETags, the ranges and the bytes so far. No path
+    of this PC."""
+    staging = path.with_name(path.name + ".tmp")
+    staging.write_text(json.dumps(note, indent=1) + "\n", encoding="utf-8")
+    os.replace(staging, path)
+
+
+def wait_words(seconds):
+    return f"{seconds:.0f} s" if seconds < 60 else f"{seconds / 60:.0f} min"
+
+
+def transient(problem):
+    """A problem that may pass by itself: worth another try, then a pause (never a fresh start)."""
+    if isinstance(problem, urllib.error.HTTPError):
+        return problem.code >= 500 or problem.code in (408, 429)
+    return isinstance(problem, (urllib.error.URLError, ConnectionError, TimeoutError, http.client.HTTPException,
+                                ssl.SSLError))
+
+
+_CONTENT_RANGE = re.compile(r"bytes (\d+)-(\d+)/(\d+)")
+
+
+class Changed(Exception):
+    """A file on the server is not the one the download began with: start again from zero."""
+
+
+def read_prefix(url, length):
+    """The first `length` bytes of a file, with one Range request: (bytes, {"etag", "modified", "size"})."""
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": f"bytes=0-{length - 1}"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        found = _CONTENT_RANGE.fullmatch(response.headers.get("Content-Range", "").strip())
+        if response.status != 206 or not found or int(found.group(1)) != 0:
+            raise Failure("the map's server does not send parts of its files, so the map cannot be downloaded;"
+                          " nothing was downloaded")
+        data = response.read(length + 1)
+        info = {"etag": response.headers.get("ETag"), "modified": response.headers.get("Last-Modified"),
+                "size": int(found.group(3))}
+    if len(data) != min(length, info["size"]):
+        raise ConnectionError(f"the first bytes of {url} came short")
+    return data, info
+
+
+def measure(entry):
+    """The map's two files: their first bytes read (and read again, longer, while their tile tables go on past
+    them), their ETags and sizes, and the ranges holding the tiles of the level the entry reads. Answers
+    (files, segments, prefixes): segments are [part, start, end] (end not included), the files' first bytes
+    first."""
+    files, prefixes, layers = {}, {}, {}
+    for part in ("grid", "mask"):
+        url = source_url(entry["address"][part])
+        wanted = HEADER_BYTES
+        while True:
+            data, info = read_prefix(url, wanted)
+            try:
+                found = cogtiff.read_layers(data)
+                break
+            except cogtiff.NeedMore as more:
+                if more.needed > HEADER_MOST or more.needed <= wanted or wanted >= info["size"]:
+                    raise Damaged("the map's file is laid out in a way this app does not read; nothing was"
+                                  " converted") from None
+                wanted = min(info["size"], -(-more.needed // 65536) * 65536)
+            except cogtiff.NotUsable as problem:
+                raise Damaged(f"the map's file cannot be used ({problem}); nothing was converted") from None
+        files[part] = {"url": url, **info}
+        prefixes[part] = data
+        layers[part] = found
+    level = entry.get("level", 0)
+    grid, mask = layers["grid"], layers["mask"]
+    if level >= len(grid) or level >= len(mask):
+        raise Damaged("the map's file has fewer levels than expected; nothing was converted")
+    if not cogtiff.whole_world(grid[0]):
+        raise Damaged("the map's file is not a grid of the whole world; nothing was converted")
+    one, other = grid[level], mask[level]
+    if ((one.width, one.height, one.tile_width, one.tile_height)
+            != (other.width, other.height, other.tile_width, other.tile_height)
+            or one.dtype() != "<i2" or other.dtype() not in ("|i1", "|u1") or one.samples != 1 or other.samples != 1):
+        raise Damaged("the map's files are not the grid of depths this app reads; nothing was converted")
+    for layer in (one, other):
+        if layer.compression not in cogtiff.COMPRESSIONS or layer.predictor != 1:
+            raise Damaged(f"the map's files are packed in a way this app does not read (TIFF compression"
+                          f" {layer.compression}, predictor {layer.predictor}); nothing was downloaded")
+    segments = [["grid", 0, len(prefixes["grid"])], ["mask", 0, len(prefixes["mask"])]]
+    for part, layer in (("grid", one), ("mask", other)):
+        segments += [[part, start, end] for start, end in cogtiff.plan_runs(layer.offsets, layer.counts)]
+    return files, segments, prefixes
+
+
+def if_range(file):
+    """The If-Range for a file of the note: its ETag, unless that is weak (W/...: If-Range never matches a
+    weak one), then its Last-Modified; None when it has neither (the Content-Range's total is checked
+    instead)."""
+    etag = file.get("etag")
+    if isinstance(etag, str) and etag and not etag.startswith("W/"):
+        return etag
+    modified = file.get("modified")
+    return modified if isinstance(modified, str) and modified else None
+
+
+def fetch_segment(file, start, end, have, out, note, note_path):
+    """One range of a file (from `have` bytes into it), appended to the download. If-Range (if_range): a
+    file that changed answers whole (200), which is never glued onto the old one (Changed); nor is a piece
+    of a file whose size is not the note's."""
+    headers = {"User-Agent": USER_AGENT, "Range": f"bytes={start + have}-{end - 1}"}
+    condition = if_range(file)
+    if condition:
+        headers["If-Range"] = condition
+    request = urllib.request.Request(file["url"], headers=headers)
+    with urllib.request.urlopen(request, timeout=60) as response:
+        found = _CONTENT_RANGE.fullmatch(response.headers.get("Content-Range", "").strip())
+        if response.status != 206 or not found or int(found.group(3)) != file.get("size"):
+            raise Changed()
+        if int(found.group(1)) != start + have or int(found.group(2)) != end - 1:
+            raise Damaged("the map's server sent a piece that does not fit; press Download to start again"
+                          f"\nasked for bytes {start + have}-{end - 1}, got {response.headers.get('Content-Range')}")
+        sent = noted = said = time.monotonic()
+        while chunk := response.read(min(1 << 20, end - start - have)):
+            out.write(chunk)
+            have += len(chunk)
+            note["done"] += len(chunk)
+            now = time.monotonic()
+            if now - sent >= PROGRESS_EVERY_SECOND:
+                sent = now
+                progress(note["done"], note["size"], "Downloading")
+            if now - noted >= NOTE_EVERY:
+                noted = now
+                out.flush()
+                write_note(note_path, note)
+            if now - said >= PROGRESS_SECONDS:
+                said = now
+                say(f"  {note['done'] * 100 // max(note['size'], 1):>3}%  {gigabytes(note['done'])}"
+                    f" of {gigabytes(note['size'])}")
+            if have >= end - start:
+                break
+    return have
+
+
+def download_ranges(part_path, note_path, note):
+    """Every segment the note names, one after another, appended to the download; one connection at a time.
+    A dropped connection is tried again after 30 s, 2 min and 5 min (counted afresh once a segment is
+    whole); after that the download pauses (Paused), kept for Resume."""
+    tries = 0
+    with open(part_path, "ab") as out:
+        while True:
+            out.flush()
+            have_all = part_path.stat().st_size
+            if have_all > note["size"]:
+                raise Damaged("the download came out longer than it should; press Download to start again")
+            note["done"] = have_all
+            if have_all == note["size"]:
+                break
+            # The segment the download stopped in, and how far into it.
+            before, at = 0, 0
+            for at, (_part, start, end) in enumerate(note["segments"]):
+                if before + (end - start) > have_all:
+                    break
+                before += end - start
+            part, start, end = note["segments"][at]
+            note["segments_done"] = at
+            file = note["files"][part]
+            try:
+                fetch_segment(file, start, end, have_all - before, out, note, note_path)
+                out.flush()
+                if part_path.stat().st_size == before + (end - start):
+                    tries = 0
+                    note["segments_done"] = at + 1
+                    write_note(note_path, note)
+                    continue
+                raise ConnectionError(f"the connection ended inside range {at + 1} of {len(note['segments'])}")
+            except urllib.error.HTTPError as problem:
+                if problem.code == 416:
+                    raise Changed() from None
+                if not transient(problem):
+                    # Kept for Resume: a refusal (403, 404 ...) may pass, and what arrived is still good.
+                    raise Paused(f"the map's server answered with an error (HTTP {problem.code});"
+                                 " press Resume to try again later") from None
+                reason = problem
+            except (Failure, Changed):
+                raise
+            except Exception as problem:
+                if not transient(problem):
+                    raise
+                reason = problem
+            out.flush()
+            write_note(note_path, note)
+            have_all = part_path.stat().st_size
+            if tries >= len(RETRY_WAITS):
+                raise Paused(f"the connection to the map's server dropped {tries + 1} times, at"
+                             f" {gigabytes(have_all)} of {gigabytes(note['size'])}; press Resume to carry on") from None
+            wait = RETRY_WAITS[tries]
+            tries += 1
+            say(f"The connection dropped at {gigabytes(have_all)} of {gigabytes(note['size'])}"
+                f" ({type(reason).__name__}): trying again in {wait_words(wait)}, try {tries} of {len(RETRY_WAITS)}.")
+            progress(have_all, note["size"], "Waiting to try again")
+            time.sleep(wait)
+    write_note(note_path, note)
+    progress(note["size"], note["size"], "Downloading")
+
+
+def still_the_same(note):
+    """Whether the files on the server are still the ones the note names (one HEAD each: ETag and size)."""
+    for file in note["files"].values():
+        request = urllib.request.Request(file["url"], method="HEAD", headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(request, timeout=60) as response:
+            length = response.headers.get("Content-Length", "")
+            if (response.headers.get("ETag") != file.get("etag")
+                    or not length.isdigit() or int(length) != file.get("size")):
+                return False
+    return True
+
+
+def convert_seabed(source, note_path, out_part, packs, maxzoom):
+    """tools/make_seabed.py as the "Converting" step: its @progress lines and sentences passed on. It is tied
+    to this script like pmtiles, so that it never outlives a Cancel or a Pause. The download stays until the
+    pack is in place (a Pause, a close or a disk error while the pack is written keeps it for Resume); the
+    disk check counts the download, the tiles and the pack together."""
+    say("Converting the depths into map tiles on this PC (some minutes) ...")
+    command = [sys.executable, "-u", str(SEABED_CONVERTER), str(source), str(note_path), str(out_part),
+               "--maxzoom", str(maxzoom), "--work", str(packs)]
+    if PROGRESS:
+        command.append("--progress")
+    run_converter(command)
+
+
+def run_converter(command):
+    """A converter of this folder, its lines passed on. Exit code 1: what was downloaded cannot be used
+    (Damaged); any other failure (memory, the disk) keeps the download."""
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                               text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW,
+                               env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    failed = None
+    try:
+        if sys.platform == "win32":
+            end_with_this_script(process)
+        for line in process.stdout:
+            line = line.rstrip()
+            if line.startswith("@progress "):
+                if PROGRESS:
+                    print(line, flush=True)
+            elif line.startswith("FAILED: "):
+                failed = line[len("FAILED: "):]
+            elif line and line != "SUCCESS":
+                say(line)
+        code = process.wait()
+    finally:
+        if process.poll() is None:  # interrupted: do not leave it converting
+            process.kill()
+            process.wait()
+    if code != 0:
+        sentence = failed or "the map could not be converted; press Download to try again"
+        raise (Damaged if code == 1 else Failure)(sentence)
+
+
+def fetch_ranges(home, entry, dry_run, resume):
+    """A map downloaded in ranges of its own, then converted (the seabed): Pause and Resume, retries, If-Range."""
+    packs = home / "packs"
+    final = packs / mapcatalog.file_name(entry["id"])
+    if final.exists():
+        say(f"{final.name} is already installed. Delete it first to download a fresh one.")
+        return
+    packs.mkdir(parents=True, exist_ok=True)
+    part = packs / mapcatalog.download_name(entry["id"])
+    note_path = packs / mapcatalog.download_note_name(entry["id"])
+    note = read_note(note_path) if resume else None
+    have = part.stat().st_size if part.is_file() else 0
+    progress(have if note else 0, note["size"] if note else 0, "Measuring")
+    fresh = None
+    if note is not None and part.is_file() and mapcatalog.note_fits(note, entry) and have <= note["size"]:
+        if have == note["size"]:
+            # Every byte is here: only the conversion is left, which needs no server (nor its files unchanged).
+            say("The download is complete: only the conversion is left.")
+        elif not still_the_same(note):
+            say("The files on the map's server have changed since the download began: starting again from zero.")
+            note = None
+    elif resume:
+        say("Nothing to resume: starting from zero.")
+        note = None
+    if note is None:
+        files, segments, prefixes = measure(entry)
+        size = sum(end - start for _part, start, end in segments)
+        note = {"id": entry["id"], "level": entry.get("level", 0), "files": files, "segments": segments,
+                "size": size, "done": 0, "segments_done": 0}
+        fresh = prefixes
+        have = 0
+    grid = note["files"]["grid"]
+    say(f"GEBCO grid of {build_of(grid.get('modified'))}: {gigabytes(note['size'])} to download"
+        f" ({len(note['segments'])} ranges of two files), converted on this PC to a map to zoom {entry['maxzoom']}")
+    progress(have, note["size"], "Checking the disk")
+    free = shutil.disk_usage(packs).free
+    room = max(mapcatalog.room_needed(entry), note["size"] + entry.get("kept_bytes", 0)) - have
+    say(f"Download: {gigabytes(note['size'])}; the disk needs about {gigabytes(room)} more while it is"
+        f" downloaded and converted. Free disk space: {gigabytes(free)}.")
+    if dry_run:
+        return
+    if free < room + SPARE_BYTES:
+        raise Failure(f"not enough disk space: the map needs {gigabytes(room)} while it is converted, plus"
+                      f" {gigabytes(SPARE_BYTES)} spare, and {gigabytes(free)} is free")
+
+    lock = packs / "download.lock"
+    try:
+        held = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_TEMPORARY)
+    except FileExistsError:
+        raise Failure("another pack download is running (another window, or the tool by hand?);"
+                      " let it finish, then try again") from None
+    out_part = final.with_name(final.name + ".part")
+    try:
+        ensure_assets(home)
+        for changed in range(3):
+            if fresh is not None:
+                if part.exists() and not resume:
+                    say("An unfinished download of this map was thrown away: starting from zero"
+                        " (--resume carries one on).")
+                # The files' first bytes are already here: they are the download's first two ranges.
+                with open(part, "wb") as out:
+                    out.write(fresh["grid"])
+                    out.write(fresh["mask"])
+                note["done"] = len(fresh["grid"]) + len(fresh["mask"])
+                write_note(note_path, note)
+            elif have < note["size"]:
+                say(f"Resuming at {gigabytes(have)} of {gigabytes(note['size'])}.")
+                write_note(note_path, note)
+            progress(note["done"] if fresh else have, note["size"], "Downloading")
+            say("Downloading ...")
+            started = time.monotonic()
+            try:
+                download_ranges(part, note_path, note)
+                break
+            except Changed:
+                if changed == 2:
+                    raise Damaged("the map's files kept changing on the server while they were downloaded;"
+                                  " press Download to try again later") from None
+                say("The files on the map's server have changed since the download began: starting again"
+                    " from zero.")
+                files, segments, fresh = measure(entry)
+                note = {"id": entry["id"], "level": entry.get("level", 0), "files": files, "segments": segments,
+                        "size": sum(end - start for _part, start, end in segments), "done": 0, "segments_done": 0}
+                resume = True
+        seconds = time.monotonic() - started
+        say(f"  downloaded {gigabytes(note['size'])} in {seconds / 60:.1f} min")
+        progress(note["size"], note["size"], "Checking")
+        if part.stat().st_size != note["size"]:
+            raise Damaged("the download was not complete and was thrown away; press Download to try again")
+        maxzoom = entry["maxzoom"] if CONVERT_MAXZOOM is None else CONVERT_MAXZOOM
+        convert_seabed(part, note_path, out_part, packs, maxzoom)
+        header = read_header(out_part)
+        if header is None or header["maxzoom"] != maxzoom or header["type"] != entry["tiles"]:
+            raise Failure("the converted map was not complete and was thrown away; press Download to try again")
+        kept = out_part.stat().st_size
+        progress(kept, kept, "Installing")
+        write_sidecar(final, entry, build_of(grid.get("modified")), kept, "gebco")
+        os.replace(out_part, final)
+        part.unlink(missing_ok=True)
+        note_path.unlink(missing_ok=True)
+    except Damaged:
+        part.unlink(missing_ok=True)
+        note_path.unlink(missing_ok=True)
+        raise
+    finally:
+        for left in (out_part, packs / f"{entry['id']}.tiles.part"):
+            left.unlink(missing_ok=True)
+        os.close(held)
+    say(f"  saved {final} ({final.stat().st_size:,} bytes); the download was deleted")
+
+
+# --- small files, checked by their SHA-256 (the tectonic plates) -----------------
+
+def fetch_files(home, entry, dry_run):
+    """A map of a few small files pinned by SHA-256 in the catalogue, converted on this PC (the plates)."""
+    packs = home / "packs"
+    final = packs / mapcatalog.file_name(entry["id"])
+    if final.exists():
+        say(f"{final.name} is already installed. Delete it first to download a fresh one.")
+        return
+    files = entry["address"]["files"]
+    size = sum(one["bytes"] for one in files)
+    progress(0, size, "Checking the disk")
+    packs.mkdir(parents=True, exist_ok=True)
+    free = shutil.disk_usage(packs).free
+    say(f"{entry['name']}: {len(files)} files, {gigabytes(size)}. Free disk space: {gigabytes(free)}.")
+    if dry_run:
+        return
+    if free < size * 3 + SPARE_BYTES:
+        raise Failure(f"not enough disk space: {gigabytes(SPARE_BYTES)} must stay free, and {gigabytes(free)} is free")
+    lock = packs / "download.lock"
+    try:
+        held = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_TEMPORARY)
+    except FileExistsError:
+        raise Failure("another pack download is running (another window, or the tool by hand?);"
+                      " let it finish, then try again") from None
+    parts = [packs / f"{entry['id']}.{one['part']}.part" for one in files]
+    out_part = final.with_name(final.name + ".part")
+    try:
+        done = 0
+        progress(0, size, "Downloading")
+        say("Downloading ...")
+        for one, target in zip(files, parts):
+            digest = download(source_url(one["url"]), target)
+            done += target.stat().st_size
+            progress(done, size, "Downloading")
+            expected = TEST_PINS.get(one["part"], one["sha256"])
+            if digest != expected:
+                raise Failure("the map's server sent a different file than the one this app knows; nothing was"
+                              " installed (a newer version of the app may know the new file)"
+                              f"\n{one['url']}: SHA-256 {digest}, expected {expected}")
+        progress(size, size, "Checking")
+        command = [sys.executable, "-u", str(PLATES_CONVERTER), "--plates", str(parts[0]), "--steps", str(parts[1]),
+                   "--out", str(out_part)]
+        if PROGRESS:
+            command.append("--progress")
+        run_converter(command)
+        kept = out_part.stat().st_size
+        progress(kept, kept, "Installing")
+        write_sidecar(final, entry, build_of(None), kept, "pb2002")
+        os.replace(out_part, final)
+    finally:
+        for left in (*parts, out_part):
+            left.unlink(missing_ok=True)
+        os.close(held)
+    say(f"  saved {final} ({final.stat().st_size:,} bytes)")
+
+
 def write_sidecar(final, entry, build, size, source="protomaps"):
     """<id>.json beside the pack: where it came from. No path of this PC."""
     record = {"catalog": entry["id"] if mapcatalog.entry(entry["id"]) else None,
@@ -664,20 +1164,40 @@ def parse_arguments(argv=None):
     parser.add_argument("--assets-only", action="store_true", help="fetch only the fonts and symbols")
     parser.add_argument("--progress", action="store_true",
                         help="print @progress lines for a progress bar (the Settings panel uses this)")
+    parser.add_argument("--resume", action="store_true",
+                        help="carry on a paused download (only maps downloaded in ranges: the seabed)")
     parser.add_argument("--base-url", help=argparse.SUPPRESS)   # tests only: a stand-in on this PC
+    parser.add_argument("--retry-waits", help=argparse.SUPPRESS)  # tests only: "0.1,0.1,0.1"
+    parser.add_argument("--convert-maxzoom", type=int, choices=range(0, 7), help=argparse.SUPPRESS)  # tests only
     parser.add_argument("--tool", help=argparse.SUPPRESS)       # tests only: a stand-in for pmtiles
+    parser.add_argument("--test-pins", help=argparse.SUPPRESS)  # tests only: "part=sha256,..." of made-up files
     arguments = parser.parse_args(argv)
     if arguments.command == "fetch" and not arguments.assets_only:
         if arguments.pack is None and arguments.maxzoom is None:
             parser.error("give --pack ID or --maxzoom N (or --assets-only, or the command 'list')")
         if arguments.pack is not None and arguments.maxzoom is not None:
             parser.error("give --pack ID or --maxzoom N, not both")
+        if arguments.resume and (arguments.pack is None or mapcatalog.entry(arguments.pack) is None
+                                 or not mapcatalog.can_resume(mapcatalog.entry(arguments.pack))):
+            parser.error("--resume is only for a map downloaded in ranges (a cut cannot pause or resume)")
+    if arguments.retry_waits:
+        try:
+            arguments.retry_waits = tuple(float(wait) for wait in arguments.retry_waits.split(","))
+        except ValueError:
+            parser.error("--retry-waits takes seconds separated by commas")
     if arguments.base_url:
         parts = urllib.parse.urlsplit(arguments.base_url)
         if parts.scheme != "http" or parts.hostname not in ("127.0.0.1", "localhost"):
             parser.error("--base-url is for tests only and must be http://127.0.0.1:<port>/")
         if not arguments.base_url.endswith("/"):
             arguments.base_url += "/"
+    if arguments.test_pins:
+        if not arguments.base_url:
+            parser.error("--test-pins is for tests only and needs --base-url")
+        try:
+            arguments.test_pins = dict(pin.split("=", 1) for pin in arguments.test_pins.split(","))
+        except ValueError:
+            parser.error("--test-pins takes part=sha256 pairs separated by commas")
     return arguments
 
 
@@ -697,7 +1217,8 @@ def plain_failure(problem):
     if isinstance(problem, OSError) and (getattr(problem, "winerror", None) in _DISK_FULL_ERRORS
                                          or problem.errno == errno.ENOSPC):
         return "the disk became full; free some space, then press Download again", details
-    if isinstance(problem, (urllib.error.URLError, ConnectionError, TimeoutError, http.client.HTTPException)):
+    if isinstance(problem, (urllib.error.URLError, ConnectionError, TimeoutError, http.client.HTTPException,
+                            ssl.SSLError)):
         return ("could not reach the map's server; check the internet connection,"
                 " then press Download again"), details
     if isinstance(problem, zipfile.BadZipFile):
@@ -710,9 +1231,13 @@ def plain_failure(problem):
 
 
 def main(argv=None):
-    global PROGRESS, TOOL_OVERRIDE
+    global PROGRESS, TOOL_OVERRIDE, RETRY_WAITS, CONVERT_MAXZOOM, TEST_PINS
     arguments = parse_arguments(argv)
     PROGRESS = arguments.progress
+    CONVERT_MAXZOOM = arguments.convert_maxzoom
+    TEST_PINS = arguments.test_pins or {}
+    if arguments.retry_waits:
+        RETRY_WAITS = arguments.retry_waits
     if arguments.base_url:
         use_base_url(arguments.base_url)
     if arguments.tool:
@@ -726,9 +1251,18 @@ def main(argv=None):
         if arguments.assets_only:
             ensure_assets(home)
         else:
-            exe = ensure_tool(home)
             pack_id = arguments.pack or f"world-z{arguments.maxzoom}"
-            fetch_pack(home, exe, pack_id, arguments.dry_run)
+            entry = pack_entry(pack_id)
+            if entry.get("method") == "ranges+convert":
+                fetch_ranges(home, entry, arguments.dry_run, arguments.resume)
+            elif entry.get("method") == "files+convert":
+                fetch_files(home, entry, arguments.dry_run)
+            else:
+                exe = ensure_tool(home)
+                fetch_pack(home, exe, pack_id, arguments.dry_run)
+    except Paused as paused:
+        say(f"PAUSED: {paused}")
+        return PAUSED_CODE
     except KeyboardInterrupt:
         say("FAILED: stopped before it finished; nothing half-done was kept")
         return 1

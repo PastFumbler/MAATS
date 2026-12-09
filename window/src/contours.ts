@@ -1,6 +1,8 @@
 // The contour lines of the Terrain look, on the page's side (docs/ARCHITECTURE.md,
-// "Terrain", "The contour lines, inside the page policy"). The style names
-// its contour tiles "contour://<pack>@<size>/{z}/{x}/{y}"; MapLibre asks this
+// "Terrain", "The contour lines, inside the page policy"), and the depth
+// contours of the Seabed look ("Seabed (Map library)"). The style names
+// its contour tiles "contour://<pack>@<size>/{z}/{x}/{y}" (the depths:
+// "contour://<pack>@<size>/sea/{z}/{x}/{y}"); MapLibre asks this
 // protocol for them, and it asks the contour worker (/assets/contour-worker.js,
 // a file of the engine: `worker-src 'self'`, never a blob:). A tile the map
 // gives up is given up in the worker too, so it is never made if it has not
@@ -70,7 +72,7 @@ function abortError(): Error {
   return error;
 }
 
-function makeTile(pack: string, z: number, x: number, y: number, signal: AbortSignal): Promise<ArrayBuffer> {
+function makeTile(pack: string, z: number, x: number, y: number, sea: boolean, signal: AbortSignal): Promise<ArrayBuffer> {
   if (worker === undefined) worker = startWorker();
   if (worker === null) return Promise.resolve(new ArrayBuffer(0));
   if (signal.aborted) return Promise.reject(abortError());
@@ -78,7 +80,7 @@ function makeTile(pack: string, z: number, x: number, y: number, signal: AbortSi
   const running = worker;
   return new Promise<ArrayBuffer>((resolve, reject) => {
     waiting.set(id, { resolve, reject });
-    running.postMessage({ id, pack, z, x, y });
+    running.postMessage({ id, pack, z, x, y, sea });
     signal.addEventListener("abort", () => {
       if (!waiting.delete(id)) return;
       stats.given_up++;
@@ -93,10 +95,10 @@ export function startContours(): void {
   addProtocol("contour", async (params, abortController) => {
     const asked = readContourUrl(params.url);
     if (!asked) throw new Error("not a contour tile");
-    // Only ever this PC's own terrain map, through the engine.
+    // Only ever this PC's own terrain (or seabed) map, through the engine.
     const pack = `${location.origin}/packs/${encodeURIComponent(asked.file)}?v=${asked.bytes}`;
     const started = performance.now();
-    const data = await makeTile(pack, asked.z, asked.x, asked.y, abortController.signal);
+    const data = await makeTile(pack, asked.z, asked.x, asked.y, asked.sea, abortController.signal);
     if (worker === null) return { data };
     const took = performance.now() - started;
     stats.tiles++;

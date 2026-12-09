@@ -11,7 +11,7 @@ import type { Pack, Settings } from "../protocol";
 
 export type StyleId = Settings["map_style"];
 /** The looks drawn from the street map alone. */
-export type StreetStyleId = Exclude<StyleId, "terrain">;
+export type StreetStyleId = Exclude<StyleId, "terrain" | "seabed">;
 
 export const SOURCE = "basemap";
 

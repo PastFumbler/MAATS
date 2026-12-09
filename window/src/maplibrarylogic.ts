@@ -8,26 +8,47 @@ import { windowsSize } from "./settingslogic";
 
 /** How often the Data tab asks how a map download is getting on. */
 export const MAP_JOB_ASK_MS = 1000;
-export const LATER_WORDS = "Coming later: Atlas, Explorer and Satellite.";
+/** Nothing more is planned for the library: the line under the groups says nothing, and is hidden. */
+export const LATER_WORDS = "";
 export const RULE_WORDS_AFTER = "One map downloads at a time. It carries on while Settings is closed and stops "
   + "when Planeteer - MAATS closes.";
 export const STREET_GROUP_WORDS = "Every look in the toolbar is drawn from it; the sharpest one installed is used.";
 export const LANDSCAPE_GROUP_WORDS = "Adds the Terrain look to the map toolbar. Names and borders come from the street "
   + "map, so it needs one.";
+/** The Sea group (docs/ARCHITECTURE.md, "Seabed (Map library)"). */
+export const SEA_GROUP_WORDS = "Adds the Seabed look to the map toolbar, and the sea floor under the Terrain look's land. "
+  + "Names and borders come from the street map, so it needs one.";
+/** Said in the Sea group's rows and in the credits: GEBCO's grid is not a chart. */
+export const NOT_FOR_NAVIGATION_WORDS = "Depths are for looking, not for navigation.";
+/** The Geology group (docs/ARCHITECTURE.md, "Tectonic plates (Map library)"). */
+export const GEOLOGY_GROUP_WORDS = "Adds the Tectonic plates switch (Settings, Display, or the key E): the plates' "
+  + "boundaries and names over any look.";
 export const IN_USE_WORDS = "In use";
 export const NOT_USED_WORDS = "Not used: a sharper street map is installed";
 export const NOT_USED_TERRAIN_WORDS = "Not used: a sharper terrain map is installed";
 export const RECOMMENDED_WORDS = "Recommended";
 export const TERRAIN_INSTALLED_WORDS = "Installed. The Terrain look is now in the map toolbar.";
 export const ONLY_TERRAIN_WORDS = "The Terrain look goes with it.";
+export const SEABED_INSTALLED_WORDS = "Installed. The Seabed look is now in the map toolbar.";
+export const ONLY_SEABED_WORDS = "The Seabed look, and the sea floor under Terrain, go with it.";
+export const NOT_USED_SEABED_WORDS = "Not used: a sharper seabed map is installed";
+export const PLATES_INSTALLED_WORDS = "Installed. Turn on Tectonic plates in Settings, Display (or press E).";
+export const ONLY_PLATES_WORDS = "The Tectonic plates switch goes with it.";
 export const FALLBACK_WORDS = "The Terrain map is not installed: showing Operations.";
+export const SEABED_FALLBACK_WORDS = "The Seabed map is not installed: showing Operations.";
 export const GET_TERRAIN_WORDS = "Download Terrain in Data → Map library";
+export const GET_SEABED_WORDS = "Download Seabed in Data → Map library";
+export const GET_PLATES_WORDS = "Download Tectonic plates in Data → Map library";
+/** A paused download (a map downloaded in ranges: docs/ARCHITECTURE.md, "Seabed (Map library)"). */
+export const PAUSED_WORDS = "Paused. Press Resume to carry on from here.";
 /** Said once when several tiles of the terrain map in use cannot be read or drawn. */
 export const DAMAGED_WORDS = "The Terrain map looks damaged: remove it in Data → Map library and download it again.";
-/** Said once when the contour worker cannot run: Terrain is drawn without contour lines. */
-export const CONTOURS_OFF_WORDS = "Contour lines cannot be drawn on this PC: Terrain is shown without them.";
+/** The same, of the seabed map. */
+export const DAMAGED_SEABED_WORDS = "The Seabed map looks damaged: remove it in Data → Map library and download it again.";
+/** Said once when the contour worker cannot run: Terrain (or Seabed) is drawn without contour lines. */
+export const CONTOURS_OFF_WORDS = "Contour lines cannot be drawn on this PC: the map is shown without them.";
 /** The groups of the Map library, in the panel's order. */
-export const GROUP_ORDER = ["street", "landscape"] as const;
+export const GROUP_ORDER = ["street", "landscape", "sea", "geology"] as const;
 export const LATER_REMOVE_WORDS = "Removed when Planeteer - MAATS next starts.";
 export const CANCELLED_WORDS = "Cancelled. Nothing was kept.";
 export const CANCELLED_KEPT_WORDS = "Cancelled too late: the map was already installed, so it is kept.";
@@ -59,7 +80,7 @@ export function chooseStreetPack(packs: readonly Pack[] | undefined): Pack | und
   return best;
 }
 
-/** The tile types a terrain pack may hold: terrarium WebP (Mapterhorn) or PNG. */
+/** The tile types a terrain pack may hold: terrarium WebP (Mapterhorn) or PNG. A seabed pack: the same two. */
 const TERRAIN_TILES = ["webp", "png"];
 
 /**
@@ -76,22 +97,53 @@ export function chooseTerrainPack(packs: readonly Pack[] | undefined): Pack | un
   return best;
 }
 
-type StyleId = Settings["map_style"];
-/** Every look, in the toolbar's order (keys 1 to 5). */
-export const ALL_STYLES: readonly StyleId[] = ["ops", "dark", "light", "neon", "terrain"];
+/**
+ * The pack the Seabed look draws (and the Terrain look beneath its land): the
+ * deepest SEABED pack (terrarium depths, of WebP or PNG tiles). Ties: the first in the list.
+ */
+export function chooseSeabedPack(packs: readonly Pack[] | undefined): Pack | undefined {
+  let best: Pack | undefined;
+  for (const pack of packs ?? []) {
+    if (pack.kind !== "seabed" || (pack.tiles !== undefined && !TERRAIN_TILES.includes(pack.tiles))) continue;
+    if (best === undefined || pack.maxzoom > best.maxzoom) best = pack;
+  }
+  return best;
+}
 
-/** The looks that can be drawn now: the four street looks with a street map, and Terrain with a terrain map too. */
+/** The tectonic plates' file the overlay draws (one GeoJSON file of the catalogue), or undefined. */
+export function choosePlatesPack(packs: readonly Pack[] | undefined): Pack | undefined {
+  return (packs ?? []).find((pack) => pack.kind === "plates" && pack.tiles === "geojson" && /\.geojson$/.test(pack.file));
+}
+
+type StyleId = Settings["map_style"];
+/** Every look, in the toolbar's order (keys 1 to 6). */
+export const ALL_STYLES: readonly StyleId[] = ["ops", "dark", "light", "neon", "terrain", "seabed"];
+/** The looks that need a map of their own besides the street map. */
+export const PICTURE_STYLES: readonly StyleId[] = ["terrain", "seabed"];
+
+/**
+ * The looks that can be drawn now: the four street looks with a street map,
+ * Terrain with a terrain map too, Seabed with a seabed map too.
+ */
 export function availableStyles(packs: readonly Pack[] | undefined): StyleId[] {
   if (!chooseStreetPack(packs)) return [];
   const looks: StyleId[] = ["ops", "dark", "light", "neon"];
   if (chooseTerrainPack(packs)) looks.push("terrain");
+  if (chooseSeabedPack(packs)) looks.push("seabed");
   return looks;
 }
 
-/** The look the map draws for the one chosen: Terrain falls back to Operations without its maps. */
-export function lookToDraw(wanted: StyleId, street: Pack | undefined, terrain: Pack | undefined): StyleId {
+/** The look the map draws for the one chosen: Terrain and Seabed fall back to Operations without their maps. */
+export function lookToDraw(wanted: StyleId, street: Pack | undefined, terrain: Pack | undefined,
+  seabed?: Pack | undefined): StyleId {
   if (wanted === "terrain" && (!street || !terrain)) return "ops";
+  if (wanted === "seabed" && (!street || !seabed)) return "ops";
   return ALL_STYLES.includes(wanted) ? wanted : "ops";
+}
+
+/** What is said, once, when the chosen look's own map is missing and Operations is drawn instead. */
+export function fallbackWords(wanted: StyleId | undefined): string {
+  return wanted === "seabed" ? SEABED_FALLBACK_WORDS : FALLBACK_WORDS;
 }
 
 /** The `packs` of a websocket message or of the state, checked; null when it is not a list. */
@@ -101,7 +153,8 @@ export function cleanPacks(raw: unknown): Pack[] | null {
   for (const one of raw) {
     if (!isObject(one)) continue;
     const id = plain(one.id, 80);
-    const file = typeof one.file === "string" && /^[\w.-]{1,120}\.pmtiles$/.test(one.file) ? one.file : null;
+    // A map pack, or the tectonic plates' one GeoJSON file.
+    const file = typeof one.file === "string" && /^[\w.-]{1,120}\.(pmtiles|geojson)$/.test(one.file) ? one.file : null;
     const kind = plain(one.kind, 20);
     if (!id || !file || !kind) continue;
     const pack: Pack = {
@@ -116,8 +169,9 @@ export function cleanPacks(raw: unknown): Pack[] | null {
   return packs;
 }
 
-const ROW_STATES = ["available", "installed", "downloading", "removing"] as const;
-const JOB_STATES = ["running", "done", "failed", "cancelled"] as const;
+const ROW_STATES = ["available", "installed", "downloading", "removing", "paused"] as const;
+const JOB_STATES = ["running", "done", "failed", "cancelled", "paused"] as const;
+const bytesOrNull = (value: unknown): number | null => (finite(value) && value >= 0 ? Math.floor(value) : null);
 
 function cleanRow(raw: unknown): MapRow | null {
   if (!isObject(raw) || !(ROW_STATES as readonly unknown[]).includes(raw.state)) return null;
@@ -133,7 +187,10 @@ function cleanRow(raw: unknown): MapRow | null {
     adds: words(raw.adds), needs: words(raw.needs), state: raw.state as MapRow["state"], in_use: raw.in_use === true,
     recommended: raw.recommended === true,
     blocked: raw.blocked === null || raw.blocked === undefined ? null : plain(raw.blocked, 160),
-    installed_bytes: finite(raw.installed_bytes) && raw.installed_bytes >= 0 ? Math.floor(raw.installed_bytes) : null,
+    installed_bytes: bytesOrNull(raw.installed_bytes),
+    resumable: raw.resumable === true,
+    paused_bytes: raw.state === "paused" ? bytesOrNull(raw.paused_bytes) : null,
+    paused_total: raw.state === "paused" ? bytesOrNull(raw.paused_total) : null,
   };
 }
 
@@ -203,10 +260,22 @@ export function leftWords(seconds: number): string {
   return tens === 0 ? `about ${hours} h left` : `about ${hours} h ${tens} min left`;
 }
 
-/** "1.21 GB of 16.6 GB · 11.3 MB/s · about 3 min left" (what is known so far). */
-export function progressWords(job: Pick<MapJob, "done" | "total" | "speed" | "left_s">): string {
+/** The steps counted in parts, not bytes: the converting of a map downloaded in ranges (its tiles). */
+const COUNTED_STEPS = new Set(["Converting"]);
+
+/**
+ * "1.21 GB of 16.6 GB · 11.3 MB/s · about 3 min left" (what is known so far);
+ * while a map downloaded in ranges is converted, "42% · about 1 min left".
+ */
+export function progressWords(job: Pick<MapJob, "done" | "total" | "speed" | "left_s"> & { step?: string }): string {
   const parts: string[] = [];
-  if (job.total > 0) parts.push(`${windowsSize(job.done)} of ${windowsSize(job.total)}`);
+  const counted = job.step !== undefined && COUNTED_STEPS.has(job.step);
+  if (job.total > 0 && counted) parts.push(`${Math.floor((job.done / job.total) * 100)}%`);
+  else if (job.total > 0) parts.push(`${windowsSize(job.done)} of ${windowsSize(job.total)}`);
+  if (counted) {
+    if (job.left_s !== null) parts.push(leftWords(job.left_s));
+    return parts.join(" · ");
+  }
   if (job.speed !== null) parts.push(speedWords(job.speed));
   if (job.left_s !== null) parts.push(leftWords(job.left_s));
   return parts.join(" · ");
@@ -246,6 +315,21 @@ export function cancelLabel(name: string): string {
   return `Cancel the download of ${name}`;
 }
 
+export function pauseLabel(name: string): string {
+  return `Pause the download of ${name}`;
+}
+
+export function resumeLabel(name: string): string {
+  return `Resume the download of ${name}`;
+}
+
+/** A paused row's line under its still bar: "Paused at 120 MB of 404 MB." */
+export function pausedWords(row: Pick<MapRow, "paused_bytes" | "paused_total">): string {
+  const done = row.paused_bytes ?? 0;
+  const total = row.paused_total ?? 0;
+  return total > 0 ? `Paused at ${windowsSize(done)} of ${windowsSize(total)}.` : "Paused.";
+}
+
 /** What a screen reader hears of the bar: "Downloading: 1.21 GB of 16.6 GB · 11.2 MB/s · ...". */
 export function barValueWords(job: Pick<MapJob, "step" | "done" | "total" | "speed" | "left_s">): string {
   const words = progressWords(job);
@@ -274,22 +358,45 @@ export function buttonWords(row: MapRow): ButtonWords {
   if (row.state === "installed") return { words: "Installed · Remove", disabled: false, remove: true };
   if (row.state === "removing") return { words: LATER_REMOVE_WORDS, disabled: true, remove: false };
   if (row.state === "downloading") return { words: "Downloading…", disabled: true, remove: false };
+  // A paused download carries on with Resume, beside its bar; it can also be cancelled there.
+  if (row.state === "paused") return { words: "Paused", disabled: true, remove: false };
   if (row.blocked) return { words: row.blocked, disabled: true, remove: false };
   return { words: `Download · ${windowsSize(row.bytes)}`, disabled: false, remove: false };
 }
 
-/** "In use" or "Not used: a sharper street (or terrain) map is installed"; empty for a row not installed. */
-export function useWords(row: Pick<MapRow, "state" | "in_use"> & { group?: string }): string {
-  if (row.state !== "installed") return "";
-  if (row.in_use) return IN_USE_WORDS;
-  return row.group === "landscape" ? NOT_USED_TERRAIN_WORDS : NOT_USED_WORDS;
+/**
+ * What a row of the other groups adds: the Terrain look (Landscape), the
+ * Seabed look (Sea), the Tectonic plates switch (Geology); null for a street map.
+ */
+export function addedLook(row: { group?: string; adds?: readonly string[] }): "terrain" | "seabed" | "plates" | null {
+  if (row.group === "landscape") return "terrain";
+  if (row.group === "sea" || row.adds?.includes("seabed")) return "seabed";
+  if (row.group === "geology" || row.adds?.includes("plates")) return "plates";
+  return null;
 }
 
-/** The in-row question before a download is cancelled. */
+/** "In use" or "Not used: a sharper street (or terrain, or seabed) map is installed"; empty for a row not installed. */
+export function useWords(row: Pick<MapRow, "state" | "in_use"> & { group?: string; adds?: readonly string[] }): string {
+  if (row.state !== "installed") return "";
+  if (row.in_use) return IN_USE_WORDS;
+  const look = addedLook(row);
+  return look === "seabed" ? NOT_USED_SEABED_WORDS : look === "terrain" ? NOT_USED_TERRAIN_WORDS : NOT_USED_WORDS;
+}
+
+/** The in-row question before a download (running or paused) is cancelled. */
 export function cancelQuestion(job: Pick<MapJob, "done"> | null): string {
   const kept = job && job.done > 0 ? `The ${windowsSize(job.done)} already downloaded is thrown away.`
     : "What has arrived so far is thrown away.";
   return `Cancel? ${kept} A new download starts from zero.`;
+}
+
+/**
+ * What a paused download's bar shows: the bytes it holds of the whole, as a
+ * job that does not run (so that the bar, its words and the question read the same).
+ */
+export function pausedJob(row: Pick<MapRow, "paused_bytes" | "paused_total">): Pick<MapJob, "done" | "total"> {
+  const total = row.paused_total ?? 0;
+  return { done: Math.min(row.paused_bytes ?? 0, total || Infinity), total };
 }
 
 export const ONLY_STREET_WORDS = "It is the only street map: the map will be blank until you download one.";
@@ -306,18 +413,26 @@ export function isOnlyStreetMap(answer: Pick<MapsAnswer, "maps" | "others">,
   return others === 0;
 }
 
-/** Whether removing this row takes the Terrain look away: it is the terrain map in use, and the only one. */
-export function isOnlyTerrainMap(answer: Pick<MapsAnswer, "maps">, row: Pick<MapRow, "id" | "in_use" | "group">): boolean {
-  if (!row.in_use || row.group !== "landscape") return false;
-  return !answer.maps.some((one) => one.id !== row.id && one.group === "landscape" && one.state === "installed");
+/**
+ * Whether removing this row takes what it adds away (the Terrain look, the
+ * Seabed look, the Tectonic plates switch): it is the map of that in use, and
+ * the only one installed.
+ */
+export function isOnlyTerrainMap(answer: Pick<MapsAnswer, "maps">,
+  row: Pick<MapRow, "id" | "in_use" | "group"> & { adds?: readonly string[] }): boolean {
+  const look = addedLook(row);
+  if (!row.in_use || look === null) return false;
+  return !answer.maps.some((one) => one.id !== row.id && one.state === "installed" && addedLook(one) === look);
 }
 
-/** The in-row question before a map is removed; it warns when the map would go blank, or Terrain would go. */
-export function removeQuestion(row: Pick<MapRow, "name" | "bytes" | "installed_bytes">, onlyStreet = false,
-  onlyTerrain = false): string {
+/** The in-row question before a map is removed; it warns when the map would go blank, or its look would go. */
+export function removeQuestion(row: Pick<MapRow, "name" | "bytes" | "installed_bytes"> & { group?: string;
+  adds?: readonly string[] }, onlyStreet = false, onlyTerrain = false): string {
   const question = `Remove ${row.name} (${rowSize(row)})? You can download it again later.`;
   if (onlyStreet) return `${question} ${ONLY_STREET_WORDS}`;
-  return onlyTerrain ? `${question} ${ONLY_TERRAIN_WORDS}` : question;
+  if (!onlyTerrain) return question;
+  const look = addedLook(row);
+  return `${question} ${look === "seabed" ? ONLY_SEABED_WORDS : look === "plates" ? ONLY_PLATES_WORDS : ONLY_TERRAIN_WORDS}`;
 }
 
 /**
@@ -347,9 +462,15 @@ export function endWords(job: MapJob, row: MapRow | undefined): { words: string;
     const line = job.line || CANCELLED_WORDS;
     return { words: installed && line === CANCELLED_WORDS ? CANCELLED_KEPT_WORDS : line, refused: false };
   }
+  if (job.state === "paused") return { words: job.line || PAUSED_WORDS, refused: false };
   if (job.state !== "done") return { words: "", refused: false };
   if (row?.state !== "installed") return { words: job.line || "Done.", refused: false };
-  if (row.group === "landscape") {
+  const look = addedLook(row);
+  if (look === "plates") return { words: PLATES_INSTALLED_WORDS, refused: false };
+  if (look === "seabed") {
+    return { words: row.in_use ? SEABED_INSTALLED_WORDS : `Installed. ${NOT_USED_SEABED_WORDS}.`, refused: false };
+  }
+  if (look === "terrain") {
     return { words: row.in_use ? TERRAIN_INSTALLED_WORDS : `Installed. ${NOT_USED_TERRAIN_WORDS}.`, refused: false };
   }
   return {

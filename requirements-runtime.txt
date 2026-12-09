@@ -1,8 +1,9 @@
 # What the installed app runs on, for the release zip (tools/make_release.py):
 # Windows x64, Python 3.14 (the python.org embeddable package). Each file is
 # named by its address on PyPI and checked by its SHA-256; nothing else is used.
-# pywebview and aiohttp with everything they need at run time, nothing for the
-# tests. Developers keep using requirements.txt.
+# pywebview and aiohttp with everything they need at run time, and Pillow,
+# numpy and pmtiles for the seabed converter (tools/make_seabed.py); nothing for
+# the tests. Developers keep using requirements.txt.
 #
 # proxy_tools has no wheel on PyPI: its source is taken and its one folder of
 # plain Python is copied in.
@@ -27,6 +28,12 @@ idna @ https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56
     --hash=sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c
 multidict @ https://files.pythonhosted.org/packages/08/8f/2ec03cddf5f283f979813f8c5d38f5df798e21cb07a124dfc311ed28d8e9/multidict-7.2.1-cp314-cp314-win_amd64.whl \
     --hash=sha256:6e22756c6e2d4f57ead0d2e6be179d8a16d661bee424b81de0c6c0c1305ec39f
+numpy @ https://files.pythonhosted.org/packages/74/e2/494516771374b43060c1b778b371cba53d576abd3aee1275eecd73896e3b/numpy-2.5.5-cp314-cp314-win_amd64.whl \
+    --hash=sha256:20145b11776d2f7570cd61351b156a51d3a341822282095baa819d87272bc710
+pillow @ https://files.pythonhosted.org/packages/50/e2/7ad17747517e4c813dca78257d6bb593466f8231baf1384bc98d92745edb/pillow-13.0.0-cp314-cp314-win_amd64.whl \
+    --hash=sha256:f7cbb7a64e7ec664775195e4f81923bc8a93d9451b963f844e59118f63147a7a
+pmtiles @ https://files.pythonhosted.org/packages/06/d4/1c451e0fb91caa3826a4ea34514ee6742802db3cbef3209976051e989d17/pmtiles-3.8.1-py3-none-any.whl \
+    --hash=sha256:718561bb21f8c7dd5464fdcc3b9ad0e7b1c917be60ddfdf9a5ab56b8c67f7bde
 propcache @ https://files.pythonhosted.org/packages/1e/9e/a0ac821a2229186af5e2e3c3635a78abb23cfddca57f38513ab5d70420f3/propcache-0.5.4-cp314-cp314-win_amd64.whl \
     --hash=sha256:0a095db8e15a6020db149ecbed6461939fe74f6acaa3ae8b702a1fe8c38cd983
 proxy_tools @ https://files.pythonhosted.org/packages/f2/cf/77d3e19b7fabd03895caca7857ef51e4c409e0ca6b37ee6e9f7daa50b642/proxy_tools-0.1.0.tar.gz \

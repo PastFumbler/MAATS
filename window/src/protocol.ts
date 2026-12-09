@@ -203,8 +203,9 @@ export interface Weather {
 
 /**
  * One map pack in the data folder (docs/ARCHITECTURE.md, "Map library"). Only a
- * vector pack is `kind: "basemap"`: a picture map (terrain, satellite) is
- * "other" and is never drawn as the street map. The last three fields are
+ * vector pack is `kind: "basemap"`: a picture map (terrain, seabed, satellite) is
+ * never drawn as the street map. The tectonic plates are one GeoJSON file
+ * (`kind: "plates"`, `tiles: "geojson"`). The last three fields are
  * optional: an engine older than the Map library does not send them.
  */
 export interface Pack {
@@ -216,18 +217,23 @@ export interface Pack {
 export interface MapRow {
   id: string; group: string; name: string; about: string; sharp_to: number; sharp_words: string;
   bytes: number; licence: string; credit: string; publisher: string; adds: string[]; needs: string[];
-  state: "available" | "installed" | "downloading" | "removing";
+  /** "paused": a map downloaded in ranges whose download is paused (docs/ARCHITECTURE.md, "Seabed (Map library)"). */
+  state: "available" | "installed" | "downloading" | "removing" | "paused";
   in_use: boolean;
   /** The one to choose when unsure (Terrain: the 3.2 GB one). An older engine does not say: false. */
   recommended?: boolean;
   /** Why its Download button cannot be pressed, in the engine's words; null when it can. */
   blocked: string | null;
   installed_bytes: number | null;
+  /** Whether its download can pause and resume (a map downloaded in ranges). An older engine does not say: false. */
+  resumable?: boolean;
+  /** What a paused download holds so far, and of how much; null when it is not paused. */
+  paused_bytes?: number | null; paused_total?: number | null;
 }
 
 /** A map download run by the engine (the Map library's job). */
 export interface MapJob {
-  id: string; name: string; state: "running" | "done" | "failed" | "cancelled"; step: string;
+  id: string; name: string; state: "running" | "done" | "failed" | "cancelled" | "paused"; step: string;
   done: number; total: number; speed: number | null; left_s: number | null; line: string;
   can_pause: boolean; started: number; ended: number | null;
 }
@@ -244,9 +250,16 @@ export type Projection = "mercator" | "globe";
 
 export interface Settings {
   /** `chart` is kept for sea charts later; nothing reads it and the Settings panel does not show it. */
-  map_style: "ops" | "dark" | "light" | "neon" | "terrain"; chart: string; units: "metric" | "nautical" | "imperial";
+  map_style: "ops" | "dark" | "light" | "neon" | "terrain" | "seabed"; chart: string; units: "metric" | "nautical" | "imperial";
   /** The Terrain look's two switches (docs/ARCHITECTURE.md, "Terrain"). Default true: an older engine means "on". */
   terrain_contours?: boolean; terrain_tints?: boolean;
+  /**
+   * With a seabed map (docs/ARCHITECTURE.md, "Seabed (Map library)"): its depths under the Terrain look's land, and
+   * the Seabed look's depth contours. Default true: an older engine means "on".
+   */
+  terrain_seabed?: boolean; seabed_contours?: boolean;
+  /** The Tectonic plates switch (docs/ARCHITECTURE.md, "Tectonic plates (Map library)"). Default false. */
+  plates?: boolean;
   /** The weather maps' opacity in percent, 20 to 100 (docs/ARCHITECTURE.md, "Weather maps"). Default 60. */
   wxmap_opacity?: number;
   /** The flat map or the earth as a ball (docs/ARCHITECTURE.md, "Globe"). Default "mercator"; untrusted: projectionOf. */

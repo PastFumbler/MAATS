@@ -814,6 +814,12 @@
         <span class="swatch swatch-terrain"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
         <span class="tool-label">Terrain</span>
       </button>
+      <!-- Only while a seabed map is installed (docs/ARCHITECTURE.md, "Seabed (Map library)"). -->
+      <button type="button" class="tool" data-style="seabed" aria-pressed="false" hidden
+              aria-keyshortcuts="6" data-tip="Seabed: the sea floor's depths, shading and depth contours" data-keys="6">
+        <span class="swatch swatch-seabed"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+        <span class="tool-label">Seabed</span>
+      </button>
     </div>
     <!-- The earth as a ball, or the flat map (ui/mapbar.ts; docs/ARCHITECTURE.md, "Globe"). Zoomed in, the ball
          turns into the flat map by itself. -->
@@ -994,11 +1000,20 @@
           <span class="swatch swatch-terrain"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
           <span>Terrain</span>
         </button>
+        <button type="button" role="radio" data-style="seabed" aria-checked="false"
+                data-tip="Seabed: the sea floor's depths, shading and depth contours" data-keys="6">
+          <span class="swatch swatch-seabed"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+          <span>Seabed</span>
+        </button>
       </div>
       <p id="settings-style-none" class="settings-note" hidden>No map installed: see Data, Map library</p>
       <p id="settings-style-terrain" class="settings-note" hidden>
         <span id="settings-style-terrain-note"></span>
         <button type="button" id="settings-style-get" class="link-button">Open the Map library</button>
+      </p>
+      <p id="settings-style-seabed" class="settings-note" hidden>
+        <span id="settings-style-seabed-note"></span>
+        <button type="button" id="settings-style-seabed-get" class="link-button">Open the Map library</button>
       </p>
       <p id="settings-style-said" class="setting-said" role="status"></p>
 
@@ -1018,8 +1033,29 @@
                   class="switch-word">On</span></button>
           <p class="setting-said" role="status"></p>
         </li>
+        <!-- With a seabed map: its depths under Terrain's land (docs/ARCHITECTURE.md, "Seabed (Map library)"). -->
+        <li class="setting-row">
+          <span class="setting-name" id="settings-terrain-seabed-label">Sea floor in Terrain</span>
+          <button type="button" role="switch" id="settings-terrain-seabed" class="setting-switch" aria-checked="true"
+                  aria-labelledby="settings-terrain-seabed-label"><span class="switch-track" aria-hidden="true"></span><span
+                  class="switch-word">On</span></button>
+          <p class="setting-said" role="status"></p>
+        </li>
       </ul>
-      <p id="settings-terrain-note" class="settings-note">For the Terrain look. Each switch takes effect at once.</p>
+      <p id="settings-terrain-note" class="settings-note">For the Terrain look. Each switch takes effect at once.
+        The sea floor needs a seabed map.</p>
+
+      <h3 class="settings-head" id="settings-seabed-label">Seabed</h3>
+      <ul id="settings-seabed" class="settings-rows" aria-labelledby="settings-seabed-label">
+        <li class="setting-row">
+          <span class="setting-name" id="settings-seabed-contours-label">Depth contours</span>
+          <button type="button" role="switch" id="settings-seabed-contours" class="setting-switch" aria-checked="true"
+                  aria-labelledby="settings-seabed-contours-label"><span class="switch-track" aria-hidden="true"></span><span
+                  class="switch-word">On</span></button>
+          <p class="setting-said" role="status"></p>
+        </li>
+      </ul>
+      <p id="settings-seabed-note" class="settings-note"></p>
 
       <!-- Spin: the globe turns slowly by itself (ui/settings.ts, spin.ts; docs/ARCHITECTURE.md, "Sky and spin"). -->
       <h3 class="settings-head" id="settings-globe-label">Globe</h3>
@@ -1051,6 +1087,23 @@
       <p id="settings-countries-words" class="settings-note"></p>
       <p id="settings-countries-said" class="settings-note"><span id="settings-countries-state" role="status"></span>
         <button type="button" id="settings-countries-get" class="link-button" hidden>Open Data</button></p>
+
+      <!-- Tectonic plates: the plates' boundaries and names over any look, with a plates map (ui/settings.ts,
+           plates.ts; docs/ARCHITECTURE.md, "Tectonic plates (Map library)"). -->
+      <h3 class="settings-head" id="settings-plates-label">Tectonic plates</h3>
+      <ul id="settings-plates" class="settings-rows" aria-labelledby="settings-plates-label">
+        <li class="setting-row">
+          <span class="setting-name" id="settings-plates-name">Plate boundaries</span>
+          <button type="button" role="switch" id="settings-plates-switch" class="setting-switch" aria-checked="false"
+                  aria-labelledby="settings-plates-name" aria-describedby="settings-plates-words settings-plates-state"
+                  aria-keyshortcuts="E"><span class="switch-track" aria-hidden="true"></span><span
+                  class="switch-word">Off</span></button>
+          <p class="setting-said" role="status"></p>
+        </li>
+      </ul>
+      <p id="settings-plates-words" class="settings-note"></p>
+      <p id="settings-plates-said" class="settings-note"><span id="settings-plates-state" role="status"></span>
+        <button type="button" id="settings-plates-get" class="link-button" hidden>Open the Map library</button></p>
 
       <h3 class="settings-head" id="settings-units-label">Units</h3>
       <div id="settings-units" role="radiogroup" aria-labelledby="settings-units-label">
@@ -1170,8 +1223,18 @@
           <p id="maps-landscape-note" class="settings-note"></p>
           <ul id="maps-landscape-list"></ul>
         </section>
+        <section class="maps-group" data-group="sea" aria-labelledby="maps-sea-head">
+          <h4 id="maps-sea-head">Sea</h4>
+          <p id="maps-sea-note" class="settings-note"></p>
+          <ul id="maps-sea-list"></ul>
+        </section>
+        <section class="maps-group" data-group="geology" aria-labelledby="maps-geology-head">
+          <h4 id="maps-geology-head">Geology</h4>
+          <p id="maps-geology-note" class="settings-note"></p>
+          <ul id="maps-geology-list"></ul>
+        </section>
         <ul id="maps-others" class="settings-lines" hidden></ul>
-        <p id="maps-later" class="settings-note"></p>
+        <p id="maps-later" class="settings-note" hidden></p>
       </div>
 
       <h3 class="settings-head">Place lists</h3>

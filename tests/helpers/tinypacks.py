@@ -10,8 +10,18 @@ The one exception is the made-up TERRAIN pack (`terrain_pack`): real
 patch of land, only where there is land (Mapterhorn leaves the sea out too),
 so the Terrain look has heights to shade, colour and draw contour lines from.
 
+And the made-up SEABED pack (`seabed_pack`): 512-pixel terrarium PNG tiles
+of made-up depths (deeper away from the equator and in waves round the
+world, 0 m on two made-up patches of land: the terrain pack's, and a made-up
+continent), the whole world to zoom 2 and only a patch of the Atlantic off
+Africa deeper (SEABED_DETAIL), so the Seabed look has depths to colour, shade and
+draw contours from. And the made-up TECTONIC PLATES file (`plates_file`): a
+few made-up boundary lines of each kind and two plates' names, in the form
+tools/make_plates.py writes.
+
     python tests/helpers/tinypacks.py <folder> world-z13:vector:13 satellite-z14:webp:14
     python tests/helpers/tinypacks.py <folder> terrain-z8:terrain:6
+    python tests/helpers/tinypacks.py <folder> seabed-z7:seabed:2 plates-pb2002:plates:0
 
 Standard library only (the window tests run it too).
 """
@@ -215,6 +225,127 @@ def terrain_pack_bytes(maxzoom: int, pixels: int = TILE_PIXELS) -> bytes:
     return bytes(header) + root + metadata + bytes(data)
 
 
+# ------------------------------------------------------------- the seabed pack
+
+# The made-up seabed's land: the terrain pack's patch, and a made-up continent (west, south, east, north).
+SEABED_LAND = (LAND, (-10.0, -20.0, 30.0, 40.0))
+# Where a made-up seabed pack deeper than zoom 2 has its deeper tiles: the Atlantic off Africa, all sea.
+SEABED_DETAIL = (-45.0, -12.0, -5.0, 12.0)
+
+
+def made_up_depth(lon: float, lat: float) -> int:
+    """Whole metres at a point of the made-up seabed: 0 on its land, else -300 m less 60 m a degree from the
+    equator, less up to 3,000 m in three waves round the world."""
+    if any(west <= lon <= east and south <= lat <= north for west, south, east, north in SEABED_LAND):
+        return 0
+    return -round(300 + 60 * abs(lat) + 1500 * (1 + math.sin(math.radians(lon) * 3)))
+
+
+def seabed_tile(z: int, x: int, y: int, pixels: int = TILE_PIXELS) -> bytes:
+    """One terrarium PNG tile of the made-up seabed (blue 0: whole metres): made_up_depth at each pixel."""
+    lons = [-180.0 + (x + (column + 0.5) / pixels) / 2 ** z * 360.0 for column in range(pixels)]
+    waves = [300 + 1500 * (1 + math.sin(math.radians(lon) * 3)) for lon in lons]
+    land = bytes((128, 0, 0))                         # 0 m
+    rows = []
+    for row in range(pixels):
+        lat = _lon_lat(z, x, y + (row + 0.5) / pixels)[1]
+        boxes = [(west, east) for west, south, east, north in SEABED_LAND if south <= lat <= north]
+        line = bytearray()
+        for lon, wave in zip(lons, waves):
+            if boxes and any(west <= lon <= east for west, east in boxes):
+                line += land
+                continue
+            value = 32768 - round(wave + 60 * abs(lat))
+            line += bytes((value >> 8, value & 255, 0))
+        rows.append(bytes(line))
+    return _png(pixels, pixels, rows)
+
+
+def _pack_of(tiles: list[tuple[int, bytes]], tile_type: str, maxzoom: int, name: str,
+             bounds: tuple[float, float, float, float], centre: tuple[float, float]) -> bytes:
+    """A PMTiles v3 file of these (tile id, bytes), uncompressed directories, one entry per tile."""
+    tiles = sorted(tiles)
+    entries, data, offset = [], bytearray(), 0
+    for tile_id, body in tiles:
+        entries.append((tile_id, offset, len(body)))
+        data += body
+        offset += len(body)
+    root = _directory(entries)
+    metadata = json.dumps({"name": name, "encoding": "terrarium", "attribution": "made up for the tests"}).encode()
+    root_offset = HEADER_BYTES
+    metadata_offset = root_offset + len(root)
+    data_offset = metadata_offset + len(metadata)
+    header = bytearray(HEADER_BYTES)
+    header[0:8] = b"PMTiles\x03"
+    struct.pack_into("<QQQQQQQQ", header, 8,
+                     root_offset, len(root), metadata_offset, len(metadata),
+                     0, 0, data_offset, len(data))
+    struct.pack_into("<QQQ", header, 72, len(entries), len(entries), len(entries))
+    header[96] = 1                                   # clustered
+    header[97] = 1                                   # internal compression: none
+    header[98] = 1                                   # tile compression: none
+    header[99] = TILE_TYPES[tile_type]
+    header[100] = 0
+    header[101] = maxzoom
+    west, south, east, north = bounds
+    struct.pack_into("<iiii", header, 102, int(west * 1e7), int(south * 1e7), int(east * 1e7), int(north * 1e7))
+    header[118] = 0
+    struct.pack_into("<ii", header, 119, int(centre[0] * 1e7), int(centre[1] * 1e7))
+    return bytes(header) + root + metadata + bytes(data)
+
+
+def _tile_meets(z: int, x: int, y: int, box: tuple[float, float, float, float]) -> bool:
+    west, south, east, north = box
+    side = 2 ** z
+    lon_west, lon_east = x / side * 360.0 - 180.0, (x + 1) / side * 360.0 - 180.0
+    lat_north = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / side))))
+    lat_south = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (y + 1) / side))))
+    return lon_west < east and lon_east > west and lat_south < north and lat_north > south
+
+
+def seabed_pack_bytes(maxzoom: int = 2, pixels: int = TILE_PIXELS) -> bytes:
+    """A small made-up seabed pack: terrarium PNG tiles of zoom 0 to `maxzoom`, the whole world to zoom 2 and only
+    the tiles of SEABED_DETAIL beyond (so that a deeper pack is still quick to make)."""
+    tiles = [(zxy_to_tileid(z, x, y), seabed_tile(z, x, y, pixels))
+             for z in range(maxzoom + 1) for x in range(2 ** z) for y in range(2 ** z)
+             if z <= 2 or _tile_meets(z, x, y, SEABED_DETAIL)]
+    return _pack_of(tiles, "png", maxzoom, "made-up seabed pack", (-180.0, -85.05, 180.0, 85.05), (0.0, 0.0))
+
+
+def seabed_pack(path: Path, maxzoom: int = 2, pixels: int = TILE_PIXELS) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(seabed_pack_bytes(maxzoom, pixels))
+    return path
+
+
+# --------------------------------------------------------- the plates file
+
+# Made-up boundary lines: (kind, plates, points). The trench's overriding plate is on its left.
+MADE_UP_BOUNDARIES = (
+    ("ridge", "AA-BB", [[-30.0, -40.0], [-28.0, 0.0], [-31.0, 40.0]]),
+    ("trench", "CC/DD", [[140.0, 30.0], [142.0, 38.0], [144.0, 45.0]]),
+    ("transform", "AA-CC", [[-100.0, 5.0], [-90.0, 5.0]]),
+    ("convergent", "BB-DD", [[60.0, 25.0], [75.0, 30.0], [90.0, 28.0]]),
+    ("ridge", "EE-FF", [[179.0, -50.0], [181.0, -55.0]]),
+)
+MADE_UP_PLATES = (("Made-up East Plate", "ME", [100.0, 10.0]), ("Made-up West Plate", "MW", [-60.0, 0.0]))
+
+
+def plates_file(path: Path) -> Path:
+    """A made-up tectonic plates file, as tools/make_plates.py writes one."""
+    features = [{"type": "Feature", "properties": {"kind": kind, "plates": plates, "mm_a": 20.0},
+                 "geometry": {"type": "LineString", "coordinates": points}}
+                for kind, plates, points in MADE_UP_BOUNDARIES]
+    features += [{"type": "Feature", "properties": {"kind": "plate", "name": name, "code": code},
+                  "geometry": {"type": "Point", "coordinates": point}} for name, code, point in MADE_UP_PLATES]
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"type": "FeatureCollection", "attribution": "made up for the tests",
+                                "features": features}), encoding="utf-8")
+    return path
+
+
 def terrain_pack(path: Path, maxzoom: int, pixels: int = TILE_PIXELS) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -228,6 +359,10 @@ def main(arguments: list[str]) -> int:
         name, tiles, maxzoom = spec.split(":")
         if tiles == "terrain":
             terrain_pack(folder / f"{name}.pmtiles", int(maxzoom))
+        elif tiles == "seabed":
+            seabed_pack(folder / f"{name}.pmtiles", int(maxzoom))
+        elif tiles == "plates":
+            plates_file(folder / f"{name}.geojson")
         else:
             tiny_pack(folder / f"{name}.pmtiles", int(maxzoom), tiles)
     return 0

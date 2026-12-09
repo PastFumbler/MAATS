@@ -3,7 +3,10 @@
 // licences and credits, one button each (Download, or Installed · Remove),
 // a progress bar with the bytes, the speed, the time left and the step in
 // words, Cancel, and the questions asked inside the row (never a browser
-// dialog). The words and checks are in maplibrarylogic.ts.
+// dialog). A map downloaded in ranges (the Seabed) also has Pause and Resume;
+// a paused download keeps its bar, still, with Resume and Cancel. The Sea
+// group's rows say that depths are for looking, not for navigation. The words
+// and checks are in maplibrarylogic.ts.
 //
 // - Nothing downloads unless the user presses Download; one map at a time.
 // - The download is the engine's: it carries on while Settings is closed and
@@ -18,9 +21,10 @@ import { api, EngineSaid } from "../api";
 import { bus } from "../bus";
 import {
   barLabel, barValueWords, buttonWords, cancelLabel, cancelQuestion, cleanMapJobAnswer, cleanMaps, creditWords,
-  endWords, GROUP_ORDER, isOnlyStreetMap, isOnlyTerrainMap, LANDSCAPE_GROUP_WORDS, LATER_REMOVE_WORDS, LATER_WORDS,
-  linkLabel, MAP_JOB_ASK_MS, otherWords, progressWords, publisherWords, RECOMMENDED_WORDS, removeQuestion, rowSize,
-  ruleWords, sharpWords, STREET_GROUP_WORDS, topWords, useWords,
+  endWords, GEOLOGY_GROUP_WORDS, GROUP_ORDER, isOnlyStreetMap, isOnlyTerrainMap, LANDSCAPE_GROUP_WORDS,
+  LATER_REMOVE_WORDS, LATER_WORDS, linkLabel, MAP_JOB_ASK_MS, NOT_FOR_NAVIGATION_WORDS, otherWords, pauseLabel, pausedJob,
+  pausedWords, progressWords, publisherWords, RECOMMENDED_WORDS, removeQuestion, resumeLabel, rowSize, ruleWords,
+  SEA_GROUP_WORDS, sharpWords, STREET_GROUP_WORDS, topWords, useWords,
 } from "../maplibrarylogic";
 import type { MapJob, MapRow, MapsAnswer, Pack } from "../protocol";
 import { SAID_FOR_MS } from "../settingslogic";
@@ -45,6 +49,7 @@ interface RowUi {
   size: HTMLElement;
   about: HTMLElement;
   sharp: HTMLElement;
+  note: HTMLElement;
   credit: HTMLElement;
   link: HTMLButtonElement;
   linkWords: HTMLElement;
@@ -54,6 +59,8 @@ interface RowUi {
   bar: HTMLProgressElement;
   words: HTMLElement;
   step: HTMLElement;
+  pause: HTMLButtonElement;
+  resume: HTMLButtonElement;
   cancel: HTMLButtonElement;
   confirm: HTMLElement;
   ask: HTMLElement;
@@ -95,14 +102,20 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
   const top = byId("maps-top");
   const rule = byId("maps-rule");
   const problem = byId("maps-problem");
-  // One list per group: the street maps, then the landscape (terrain) maps.
+  // One list per group: the street maps, the landscape (terrain) maps, the sea (seabed) maps, the geology (plates).
   const lists: Record<(typeof GROUP_ORDER)[number], HTMLElement> = {
-    street: byId("maps-list"), landscape: byId("maps-landscape-list"),
+    street: byId("maps-list"), landscape: byId("maps-landscape-list"), sea: byId("maps-sea-list"),
+    geology: byId("maps-geology-list"),
   };
   const others = byId("maps-others");
-  byId("maps-later").textContent = LATER_WORDS;
+  // Nothing more is planned: the "later" line is empty, and hidden.
+  const later = byId("maps-later");
+  later.textContent = LATER_WORDS;
+  later.hidden = LATER_WORDS === "";
   byId("maps-street-note").textContent = STREET_GROUP_WORDS;
   byId("maps-landscape-note").textContent = LANDSCAPE_GROUP_WORDS;
+  byId("maps-sea-note").textContent = SEA_GROUP_WORDS;
+  byId("maps-geology-note").textContent = GEOLOGY_GROUP_WORDS;
 
   let answer: MapsAnswer | null = null;
   let job: MapJob | null = null;
@@ -141,6 +154,9 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
     head.append(name, tag, size);
     const about = el("p", "map-about");
     const sharp = el("p", "map-sharp");
+    // The Sea group's rows: depths are for looking, not for navigation (GEBCO's grid is not a chart).
+    const note = el("p", "map-note");
+    note.hidden = true;
     const creditLine = el("div", "map-credit-line");
     const credit = el("span", "map-credit");
     // It reads as a link: the engine opens the publisher's page in the PC's browser.
@@ -159,8 +175,15 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
     bar.value = 0;
     const step = el("p", "map-step");
     const words = el("p", "map-words");
+    // Pause (while a map downloaded in ranges runs) or Resume (while it is paused), beside Cancel.
+    const controls = el("div", "map-controls");
+    const pause = button("map-pause", "Pause");
+    const resume = button("map-resume", "Resume");
     const cancel = button("map-cancel", "Cancel");
-    progress.append(bar, step, words, cancel);
+    pause.hidden = true;
+    resume.hidden = true;
+    controls.append(pause, resume, cancel);
+    progress.append(bar, step, words, controls);
     progress.hidden = true;
     const confirm = el("div", "map-confirm");
     confirm.setAttribute("role", "group");
@@ -174,11 +197,13 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
     confirm.hidden = true;
     const saidLine = el("p", "map-said");
     saidLine.setAttribute("role", "status");
-    li.append(head, about, sharp, creditLine, actions, progress, confirm, saidLine);
-    const ui: RowUi = { li, name, tag, size, about, sharp, credit, link, linkWords, get, use, progress, bar, words, step, cancel,
-      confirm, ask, yes, no, said: saidLine };
+    li.append(head, about, sharp, note, creditLine, actions, progress, confirm, saidLine);
+    const ui: RowUi = { li, name, tag, size, about, sharp, note, credit, link, linkWords, get, use, progress, bar, words,
+      step, pause, resume, cancel, confirm, ask, yes, no, said: saidLine };
     link.addEventListener("click", () => openPublisher(row.id));
     get.addEventListener("click", () => pressed(row.id));
+    pause.addEventListener("click", () => pausePressed(row.id));
+    resume.addEventListener("click", () => resumePressed(row.id));
     cancel.addEventListener("click", () => {
       confirming = { id: row.id, what: "cancel" };
       render();
@@ -222,7 +247,7 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
       focusWas = null;                     // the user has moved on
       return;
     }
-    const next = [ui.cancel, ui.get].find((one) => !cannotHoldFocus(one));
+    const next = [ui.resume, ui.pause, ui.cancel, ui.get].find((one) => !cannotHoldFocus(one));
     if (!next) return;                     // nothing to hold it yet (a press waits for the engine): asked again next time
     next.focus();
     focusWas = { id: focusWas.id, node: next };
@@ -266,24 +291,30 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
     setText(ui.size, rowSize(row));
     setText(ui.about, row.about);
     setText(ui.sharp, sharpWords(row));
+    setText(ui.note, row.group === "sea" ? NOT_FOR_NAVIGATION_WORDS : "");
+    ui.note.hidden = row.group !== "sea";
     setText(ui.credit, creditWords(row));
     setText(ui.linkWords, publisherWords(row));
     // Every row has the same words on these: their names say which map.
     setLabel(ui.link, linkLabel(row));
     setLabel(ui.bar, barLabel(row.name));
     setLabel(ui.cancel, cancelLabel(row.name));
+    setLabel(ui.pause, pauseLabel(row.name));
+    setLabel(ui.resume, resumeLabel(row.name));
+    // A paused download (not this one running again): its still bar, Resume and Cancel.
+    const paused = running === null && row.state === "paused";
     ui.li.dataset.state = running ? "downloading" : row.state;
     const words = buttonWords(row);
     setText(ui.get, words.words);
     ui.get.dataset.remove = String(words.remove);
     ui.get.disabled = words.disabled || busy.has(row.id);
-    ui.get.hidden = running !== null;
+    ui.get.hidden = running !== null || paused;
     const use = useWords(row);
     setText(ui.use, use);
     ui.use.hidden = !use;
     ui.use.classList.toggle("is-lit", row.in_use);
     // While it downloads: the bar, the bytes, the speed, the time left and the step.
-    ui.progress.hidden = running === null;
+    ui.progress.hidden = running === null && !paused;
     if (running) {
       ui.bar.max = Math.max(1, running.total);
       ui.bar.value = Math.min(running.done, ui.bar.max);
@@ -291,17 +322,32 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
       setText(ui.words, progressWords(running));
       const valueWords = barValueWords(running);
       if (ui.bar.getAttribute("aria-valuetext") !== valueWords) ui.bar.setAttribute("aria-valuetext", valueWords);
-      ui.cancel.disabled = busy.has(row.id);
+    } else if (paused) {
+      const held = pausedJob(row);
+      ui.bar.max = Math.max(1, held.total);
+      ui.bar.value = Math.min(held.done, ui.bar.max);
+      setText(ui.step, "Paused");
+      // When Resume cannot be pressed (no room, another map downloading, ...), the engine's words say why.
+      const heldWords = row.blocked ? `${pausedWords(row)} ${row.blocked}` : pausedWords(row);
+      setText(ui.words, heldWords);
+      if (ui.bar.getAttribute("aria-valuetext") !== heldWords) ui.bar.setAttribute("aria-valuetext", heldWords);
     }
+    // Pause only while it can (a map downloaded in ranges, not while it is put in place); the others: Cancel only.
+    ui.pause.hidden = !(running?.can_pause ?? false);
+    ui.resume.hidden = !paused;
+    ui.pause.disabled = busy.has(row.id);
+    ui.resume.disabled = busy.has(row.id) || row.blocked !== null;
+    ui.cancel.disabled = busy.has(row.id);
     // The question asked inside the row.
     const asking = confirming?.id === row.id ? confirming.what : null;
-    const askingNow = asking === "cancel" ? running !== null : asking === "remove" ? row.state === "installed" : false;
+    const askingNow = asking === "cancel" ? running !== null || paused
+      : asking === "remove" ? row.state === "installed" : false;
     if (asking && !askingNow) confirming = null;
     ui.confirm.hidden = !askingNow;
     if (askingNow && asking === "cancel") {
-      setText(ui.ask, cancelQuestion(running));
+      setText(ui.ask, cancelQuestion(running ?? pausedJob(row)));
       setText(ui.yes, "Cancel download");
-      setText(ui.no, "Keep going");
+      setText(ui.no, paused ? "Keep it" : "Keep going");
     } else if (askingNow && asking === "remove") {
       setText(ui.ask, removeQuestion(row, answer !== null && isOnlyStreetMap(answer, row),
         answer !== null && isOnlyTerrainMap(answer, row)));
@@ -311,6 +357,7 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
     if (askingNow) {
       ui.cancel.hidden = asking === "cancel";
       ui.get.hidden = ui.get.hidden || asking === "remove";
+      if (asking === "cancel") ui.pause.hidden = ui.resume.hidden = true;
     } else {
       ui.cancel.hidden = false;
     }
@@ -420,13 +467,17 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
     busy.add(id);
     render();
     if (what === "cancel") {
-      api.cancelMap().then((answered) => {
+      // A paused download is named: it is not running, so the engine is told which to throw away.
+      const paused = answer?.maps.find((one) => one.id === id)?.state === "paused";
+      api.cancelMap(paused ? id : undefined).then((answered) => {
         busy.delete(id);
         confirming = null;
         const ended = cleanMapJobAnswer(answered);
         if (ended) job = ended;
+        const body = answered as { said?: unknown } | null;
+        if (paused && typeof body?.said === "string") say(id, body.said.slice(0, 160));
         heard();
-        void loadMaps();
+        void loadMaps().then(() => mendFocus());
       }, (error) => {
         busy.delete(id);
         confirming = null;
@@ -445,6 +496,45 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
     }, (error) => {
       busy.delete(id);
       confirming = null;
+      say(id, refusalWords(error), true);
+      void loadMaps();
+    });
+  }
+
+  /** Pause: the engine keeps what has arrived, for Resume (now, or after a restart). */
+  function pausePressed(id: string): void {
+    if (busy.has(id) || job?.state !== "running" || job.id !== id || !job.can_pause) return;
+    busy.add(id);
+    render();
+    api.pauseMap().then((answered) => {
+      busy.delete(id);
+      const stopped = cleanMapJobAnswer(answered);
+      if (stopped) job = stopped;
+      heard();
+      // The end ("Paused. ...") is said once the rows are read again.
+      void loadMaps().then(() => rows.get(id)?.resume.focus());
+    }, (error) => {
+      busy.delete(id);
+      say(id, refusalWords(error), true);
+      void loadMaps();
+    });
+  }
+
+  /** Resume: the download carries on from where it stopped. */
+  function resumePressed(id: string): void {
+    const row = answer?.maps.find((one) => one.id === id);
+    if (!row || row.state !== "paused" || row.blocked || busy.has(id)) return;
+    busy.add(id);
+    said.delete(id);
+    render();
+    api.resumeMap(id).then((answered) => {
+      busy.delete(id);
+      const started = cleanMapJobAnswer(answered);
+      if (started) job = started;
+      heard();
+      void loadMaps();
+    }, (error) => {
+      busy.delete(id);
       say(id, refusalWords(error), true);
       void loadMaps();
     });

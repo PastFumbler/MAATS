@@ -126,7 +126,9 @@ test("a: a deeper picture map is never drawn; the library lists the street maps 
   assert.match(await text("#maps-rule"), /^A download needs its own size plus 4\.65 GB to stay free\. One map downloads at a time\./);
   assert.equal(await text("#maps-street-head"), "Street map");
   // (Terrain came in round 2: tests/window/terrain.test.mjs.)
-  assert.equal(await text("#maps-later"), "Coming later: Atlas, Explorer and Satellite.");
+  // Nothing is promised for later: the owner took Atlas, Explorer and Satellite off the plan (9 December 2026).
+  assert.ok(await page.isHidden("#maps-later"));
+  assert.equal(await text("#maps-later"), "");
   const others = await page.$$eval("#maps-others li", (rows) => rows.map((li) => li.textContent));
   assert.equal(others.length, 2);
   assert.match(others[0], /^satellite-z14 · zoom 0 to 14 · .* · not from the library · not a street map: never drawn yet$/);

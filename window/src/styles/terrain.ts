@@ -1,7 +1,9 @@
 // The Terrain look (docs/ARCHITECTURE.md, "Terrain"): a light street map with
 // fewer roads, the terrain pack's shaded mountains, gentle height colours and
-// contour lines, with the street map's names and borders on top. A pure
-// function of the two packs, the two switches and the page's address.
+// contour lines, with the street map's names and borders on top; with a
+// seabed pack (and the "Sea floor in Terrain" switch on), the sea floor's
+// depths and shading in the sea ("Seabed (Map library)"). A pure function of
+// the packs, the switches and the page's address.
 
 import { layers as basemapLayers, namedFlavor } from "@protomaps/basemaps";
 import type { Flavor } from "@protomaps/basemaps";
@@ -9,6 +11,7 @@ import type { ExpressionSpecification, LayerSpecification, StyleSpecification } 
 
 import { contourUrl } from "../contourlogic";
 import type { Pack } from "../protocol";
+import { depthLayers, depthSources } from "./depths";
 import { bridgesUnderBorders, packUrl, sharedParts, SOURCE } from "./street";
 
 export const TERRAIN_DEM = "terrain-dem";
@@ -31,8 +34,12 @@ export function terrainTileFailed(event: { sourceId?: unknown; tile?: unknown; e
   return event.tile !== undefined && event.tile !== null && event.error?.name !== "AbortError";
 }
 
-/** The two switches of Settings, Display (`terrain_contours`, `terrain_tints`). */
-export interface TerrainOptions { contours: boolean; tints: boolean }
+/**
+ * The switches of Settings, Display (`terrain_contours`, `terrain_tints`;
+ * `terrain_seabed`: the sea floor under the land, with a seabed pack; `seabed_contours`: the Seabed look's depth
+ * contours). The last two: an older caller does not say, "on".
+ */
+export interface TerrainOptions { contours: boolean; tints: boolean; seabed?: boolean; depthContours?: boolean }
 
 const LAND = "#f4f1e8";
 const SEA = "#aac9de";
@@ -53,11 +60,17 @@ const TERRAIN_COLOURS: Partial<Flavor> = {
   },
 };
 
-/** What the Terrain look leaves out of the street map: it is about the land, not the streets. */
+/** What the Terrain look (and the Seabed look) leave out of the street map: they are about the land, not the streets. */
 const LEFT_OUT = /^(roads_(other|minor|minor_service|pier|oneway|labels_minor)|roads_(tunnels|bridges)_(other|minor)|roads_minor_service_casing|roads_minor_casing|buildings|address_label|pois)/;
 
 function terrainFlavour(): Flavor {
   return { ...namedFlavor("light"), ...TERRAIN_COLOURS };
+}
+
+/** The light street map of fewer roads that the Terrain and Seabed looks draw over. */
+export function lightStreetLayers(): LayerSpecification[] {
+  return bridgesUnderBorders(basemapLayers(SOURCE, terrainFlavour(), { lang: "en" })
+    .filter((layer) => !LEFT_OUT.test(layer.id)));
 }
 
 /** Height colours: soft greens at sea level to light browns, white on the high peaks. */
@@ -122,10 +135,10 @@ function contourLabels(): LayerSpecification[] {
   }) as LayerSpecification);
 }
 
-/** The terrain's own layers, in the order they are put into the street map's. */
-export function terrainLayers(options: TerrainOptions): { under: LayerSpecification[]; labels: LayerSpecification[] } {
+/** The land's colours (with `tints`) and shading: the terrain's layers without its contour lines. */
+export function terrainLandLayers(tints: boolean): LayerSpecification[] {
   const under: LayerSpecification[] = [];
-  if (options.tints) {
+  if (tints) {
     under.push({
       id: "terrain-tints",
       type: "color-relief",
@@ -148,31 +161,47 @@ export function terrainLayers(options: TerrainOptions): { under: LayerSpecificat
       "hillshade-illumination-anchor": "map",
     },
   } as LayerSpecification);
+  return under;
+}
+
+/** The terrain's own layers, in the order they are put into the street map's. */
+export function terrainLayers(options: TerrainOptions): { under: LayerSpecification[]; labels: LayerSpecification[] } {
+  const under = terrainLandLayers(options.tints);
   if (options.contours) under.push(...contourLines());
   return { under, labels: options.contours ? contourLabels() : [] };
 }
 
-/** The street map's layers for the Terrain look: light, fewer roads, and the terrain between. */
-export function terrainStyleLayers(options: TerrainOptions): LayerSpecification[] {
-  const street = bridgesUnderBorders(basemapLayers(SOURCE, terrainFlavour(), { lang: "en" })
-    .filter((layer) => !LEFT_OUT.test(layer.id)));
+/**
+ * The street map's layers for the Terrain look: light, fewer roads, and the
+ * terrain between; with `seabed`, the sea floor's depths and shading over the
+ * water (clear on the land, at 0 m), under the roads, borders and names.
+ */
+export function terrainStyleLayers(options: TerrainOptions, seabed = false): LayerSpecification[] {
+  const street = lightStreetLayers();
   const { under, labels } = terrainLayers(options);
-  // Land first, then the terrain, then the water over it; then roads and borders; the labels last.
+  // Land first, then the terrain, then the water over it (and the sea floor on the water); then roads and
+  // borders; the labels last.
   const water = street.findIndex((layer) => layer.id === "water");
   const firstLabel = street.findIndex((layer) => layer.type === "symbol");
   return [
     ...street.slice(0, water),
     ...under,
-    ...street.slice(water, firstLabel),
+    street[water]!,
+    ...(seabed ? depthLayers(false) : []),
+    ...street.slice(water + 1, firstLabel),
     ...labels,
     ...street.slice(firstLabel),
   ];
 }
 
-export function terrainStyle(street: Pack, terrain: Pack, options: TerrainOptions, origin: string): StyleSpecification {
+/** The Terrain look; with a seabed pack and the switch on, the sea floor under its land. */
+export function terrainStyle(street: Pack, terrain: Pack, options: TerrainOptions, origin: string,
+  seabed?: Pack): StyleSpecification {
+  const withSeabed = seabed !== undefined && options.seabed !== false;
   const sources: StyleSpecification["sources"] = {
     [SOURCE]: { type: "vector", url: packUrl(origin, street) },
     [TERRAIN_DEM]: { type: "raster-dem", url: packUrl(origin, terrain), encoding: "terrarium", tileSize: 512 },
+    ...(withSeabed ? depthSources(origin, seabed, false) : {}),
   };
   if (options.contours) {
     // Worked out in the page from the same heights (contours.ts); with the switch off, nothing is.
@@ -186,6 +215,6 @@ export function terrainStyle(street: Pack, terrain: Pack, options: TerrainOption
     version: 8,
     ...sharedParts(origin, "light"),
     sources,
-    layers: terrainStyleLayers(options),
+    layers: terrainStyleLayers(options, withSeabed),
   };
 }

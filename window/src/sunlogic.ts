@@ -131,7 +131,8 @@ export const NIGHT_RGB: readonly [number, number, number] = [3, 8, 30];
 export const NIGHT_LOOKS: Readonly<Record<string, { opacity: number; brightness: number }>> = {
   ops: { opacity: 0.6, brightness: 0.3 }, dark: { opacity: 0.6, brightness: 0.3 },
   light: { opacity: 0.45, brightness: 1 }, neon: { opacity: 0.5, brightness: 1 },
-  terrain: { opacity: 0.45, brightness: 1 }, none: { opacity: 0.6, brightness: 0.3 },
+  terrain: { opacity: 0.45, brightness: 1 }, seabed: { opacity: 0.45, brightness: 1 },
+  none: { opacity: 0.6, brightness: 0.3 },
 };
 
 export function nightLook(look: string | undefined): { opacity: number; brightness: number } {

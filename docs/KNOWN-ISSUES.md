@@ -4813,6 +4813,67 @@ A country's card (round 19d). Details in docs/ARCHITECTURE.md, "Countries",
   drawings, and a few places (Natural Earth's places with no two-letter
   code) have none.
 
+## Seabed and tectonic plates (9 December 2026)
+
+The Map library's Seabed look and the tectonic plates. Atlas, Explorer and
+Satellite were taken off the plan by the owner. Details in
+docs/ARCHITECTURE.md, "Seabed (Map library)" and "Tectonic plates (Map
+library)".
+
+- **The real seabed download and conversion were never tried.** Only a
+  HEAD and the first 256 kB of GEBCO's two files were read, which gave the
+  layout and the download sizes (3.37 GB for Seabed, 1.06 GB for Seabed,
+  small). The converter and the download were tried on made-up grids and a
+  stand-in server on this PC. The first real download (about 3.4 GB, 54
+  ranges) is the first real test.
+- **The pack sizes are estimates.** "About 1.5 GB" (Seabed) and "about 480
+  MB" (Seabed, small) come from a made-up grid; the real sea floor has more
+  detail and could make the packs about 30 % larger or smaller. The disk
+  check counts the larger case.
+- **How long converting takes is an estimate.** A made-up grid of 10,800 x
+  5,400 cells to zoom 4 took 26 s with 4 threads on a 20-thread PC (59 s
+  with one; at most 194 MB of memory). The real Seabed (21,845 tiles)
+  should take about 18 minutes on that PC and 25 to 35 on an ordinary one;
+  Seabed, small about 5 to 8.
+- **Pause while converting starts the conversion again.** Pause can be
+  pressed until "Installing". Paused while it converts (also while the pack
+  is being written, its last minute), the download is kept but the
+  conversion's work is not: Resume converts from the start, without asking
+  the server anything.
+- **The disk needs room for the download, the tiles and the pack at once.**
+  The download is deleted only once the pack is in place, so that a Pause,
+  a close or a full disk while the pack is written never loses it: about
+  7.1 GB more for a while (Seabed; 2.2 GB for Seabed, small), plus the
+  4.65 GB that must stay free.
+- **A weak ETag is not used to ask for a range.** If the server's ETag is
+  weak (`W/...`), each range is asked with `If-Range: <Last-Modified>`
+  instead (or with none, if there is no Last-Modified), and a piece whose
+  `Content-Range` names another file size starts the download again.
+- **Seabed, small reads GEBCO's coarser level** (30 arc seconds, about 926
+  m) to download a third as much; at zoom 6 that is as sharp as a pixel.
+- **At the coast the depths are GEBCO's, not the street map's.** The land
+  is set to 0 m from GEBCO's Type Identifier grid and the colours are clear
+  at 0 m, but the two coastlines differ a little: close in (zoom 8 and
+  beyond, past the pack's zoom 7) a thin band of light blue can lie over
+  the street map's shore, or a little of the sea stay plain.
+- **The made-up job (`--source fake`) pauses in memory only**: it forgets a
+  paused download when the engine stops. The real one keeps it on disk.
+- **The plates' names are always drawn** while the switch is on (to zoom
+  5), over whatever name is there: MapLibre would otherwise hide most of
+  them behind the countries' names, which lie above. Where a plate's name
+  and a country's meet, both are drawn, one over the other.
+- **The trenches' teeth are short dashes beside the line**, not triangles:
+  MapLibre has no line pattern that follows the line's side without a
+  picture, and a picture would need a sprite of the app's own. They are on
+  the side of the plate on top, as `make_plates.py` turns every trench.
+- **The plates file is read from GitHub's `master` branch**, pinned by
+  SHA-256: if fraxen/tectonicplates ever changes the two files, the download
+  stops with "the map's server sent a different file than the one this app
+  knows" until the app learns the new fingerprints.
+- **Key E** is the tectonic plates' (P is Planes). The Contour lines'
+  notice is now "Contour lines cannot be drawn on this PC: the map is shown
+  without them." (it also covers the Seabed look's depth contours).
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

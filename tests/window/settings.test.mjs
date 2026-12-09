@@ -323,9 +323,10 @@ test("b: the tabs, in their order, with the arrow keys; a click on the map leave
 test("c: Display: a map style and the units from the panel, in step with the toolbar; saved at once", async () => {
   await openAt("display");
   assert.deepEqual(await page.$$eval("#settings-style [role=radio]", (buttons) => buttons.map((one) => one.dataset.style)),
-    ["ops", "dark", "light", "neon", "terrain"]);
-  // Terrain is listed, but needs a terrain map (tests/window/terrain.test.mjs).
+    ["ops", "dark", "light", "neon", "terrain", "seabed"]);
+  // Terrain and Seabed are listed, but need their maps (tests/window/terrain.test.mjs, seabed.test.mjs).
   assert.ok(await page.isDisabled('#settings-style [data-style="terrain"]'));
+  assert.ok(await page.isDisabled('#settings-style [data-style="seabed"]'));
   assert.equal(await attr("#settings-style", "role"), "radiogroup");
   assert.ok(!(await visible("#settings-style-none")), "a map is installed");
   await page.click('#settings-style [data-style="light"]');

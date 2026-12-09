@@ -79,8 +79,12 @@ the app closed, delete its file). Beside each pack the tool writes a small
 `<name>.json` saying which build it came from.
 
 Only a vector pack is ever drawn as the street map. A picture map (terrain,
-satellite: later rounds) dropped into the folder is listed and never drawn
-in its place.
+seabed) dropped into the folder is listed and never drawn in its place.
+(Terrain and seabed maps of the Map library are drawn as their own looks;
+the seabed maps, `seabed-z6.pmtiles` and `seabed-z7.pmtiles`, are converted
+on this PC from GEBCO's grid by `tools/make_seabed.py`. While one downloads,
+`<id>.source.part` and `<id>.download.json` stay in `packs\` for Resume.
+The tectonic plates are one small file, `plates-pb2002.geojson`.)
 
 ## Credits and licences
 
@@ -97,6 +101,17 @@ in its place.
 - **Map symbols**: from Protomaps' `basemaps-assets`, derived from the
   MIT-licensed Tangram icons, <https://github.com/tangrams/icons>.
 - **pmtiles tool**: go-pmtiles by Protomaps, BSD 3-Clause.
+- **Sea floor: GEBCO** (public domain), <https://www.gebco.net/>: "Sea
+  floor: GEBCO Compilation Group (2026) GEBCO_2026 Grid
+  (doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa). Not for navigation."
+  Shown on the map while the sea floor is drawn. Depths are for looking, not
+  for navigation. Downloaded from the public copy on Source Cooperative
+  (`data.source.coop`), never from GEBCO's own host.
+- **Tectonic plates: PB2002**, Open Data Commons Attribution License 1.0,
+  <https://github.com/fraxen/tectonicplates>: "Plate boundaries: Bird
+  (2003), data by Hugo Ahlenius, Nordpil and Peter Bird, ODC-By 1.0". Shown
+  on the map while the plates are drawn. If you pass the file on, the
+  credit must go with it.
 
 ## Honest notes
 

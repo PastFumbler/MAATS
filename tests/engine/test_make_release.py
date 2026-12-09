@@ -44,6 +44,9 @@ def stand_in_repo(tmp_path):
         "engine/data/places.json": "{}\n",
         "tools/get_pack.py": "# get_pack\n",
         "tools/get_places.py": "# get_places\n",
+        "tools/cogtiff.py": "# cogtiff\n",
+        "tools/make_seabed.py": "# make_seabed\n",
+        "tools/make_plates.py": "# make_plates\n",
         "tools/make_release.py": "# the build itself stays out\n",
         "tools/licences/tiny.txt": "Tiny licence text, from its project\n",
         "tests/engine/test_a.py": "def test(): pass\n",
@@ -91,6 +94,7 @@ def parts(tmp_path):
         "demo-1.0.dist-info/licenses/LICENSE": "Demo licence text\n",
         "demo-1.0.dist-info/licenses/NOTICE": "Demo notice text\n",
         "demo-1.0.data/scripts/demo-tool.exe": b"a console script",
+        "demo/tests/test_demo.py": "def test_demo(): pass\n",   # a package's own tests (numpy has some)
     })
     sdist = folder / "tiny-0.1.0.tar.gz"
     with tarfile.open(sdist, "w:gz") as out:
@@ -138,7 +142,8 @@ def test_check_tag_answers_without_building(stand_in_repo, tmp_path, capsys):
 def test_only_the_apps_files_known_to_git_go_in(stand_in_repo):
     files, commit = make_release.app_files(stand_in_repo, allow_dirty=False)
     assert files == ["LICENSE", "engine/__init__.py", "engine/a.py", "engine/data/places.json", "run.py",
-                     "tools/get_pack.py", "tools/get_places.py"]
+                     "tools/cogtiff.py", "tools/get_pack.py", "tools/get_places.py", "tools/make_plates.py",
+                     "tools/make_seabed.py"]
     assert len(commit) == 40
     # A new file not yet committed makes the tree "dirty": refused, unless a trial.
     (stand_in_repo / "engine" / "new.py").write_text("NEW = 1\n", encoding="utf-8")
@@ -168,6 +173,7 @@ def test_the_program_folder_is_put_together_and_zipped(stand_in_repo, parts, tmp
     site = runtime / "Lib" / "site-packages"
     assert (site / "demo" / "__init__.py").is_file() and (site / "tiny" / "__init__.py").is_file()
     assert not list(site.glob("*.data")) and not (site / "setup.py").exists()
+    assert not (site / "demo" / "tests").exists()
     assert (app / "run.py").is_file() and (app / "engine" / "data" / "places.json").is_file()
     assert (app / "window" / "dist" / "index.html").is_file() and (app / "planeteer.ico").read_bytes() == b"icon bytes"
     assert (app / "planitir.ico").read_bytes() == b"icon bytes"
@@ -286,17 +292,19 @@ def test_the_runtime_packages_are_pinned_by_address_and_hash():
     pins = make_release.parse_requirements((REPO / "requirements-runtime.txt").read_text(encoding="utf-8"))
     names = {pin.name for pin in pins}
     assert names == {"aiohappyeyeballs", "aiohttp", "aiosignal", "attrs", "bottle", "cffi", "clr_loader", "frozenlist",
-                     "idna", "multidict", "propcache", "proxy_tools", "pycparser", "pythonnet", "pywebview",
-                     "typing_extensions", "yarl"}
+                     "idna", "multidict", "numpy", "pillow", "pmtiles", "propcache", "proxy_tools", "pycparser",
+                     "pythonnet", "pywebview", "typing_extensions", "yarl"}
     for pin in pins:
         assert pin.url.startswith("https://files.pythonhosted.org/") and len(pin.sha256) == 64
         assert pin.filename.endswith(("-cp314-win_amd64.whl", "-none-any.whl", ".tar.gz"))
     # The two the engine names in requirements.txt are the same versions in both files.
     developer = (REPO / "requirements.txt").read_text(encoding="utf-8")
-    for name, prefix in (("pywebview", "pywebview-"), ("aiohttp", "aiohttp-")):
+    for name, prefix, said in (("pywebview", "pywebview-", "pywebview"), ("aiohttp", "aiohttp-", "aiohttp"),
+                               ("pillow", "pillow-", "Pillow"), ("numpy", "numpy-", "numpy"),
+                               ("pmtiles", "pmtiles-", "pmtiles")):
         [pin] = [pin for pin in pins if pin.name == name]
         version = pin.filename[len(prefix):].split("-")[0]
-        assert f"{name}=={version}" in developer
+        assert f"{said}=={version}" in developer
     assert make_release.PYTHON_URL.startswith("https://www.python.org/ftp/python/3.14.")
     assert len(make_release.PYTHON_SHA256) == 64
 

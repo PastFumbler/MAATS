@@ -53,8 +53,10 @@ from .news.fake import CROWD_MOST as NEWS_CROWD_MOST, TEST_KINDS as NEWS_TEST_KI
 from .news.model import ID_PATTERN as NEWS_ID, TAG_IDS as NEWS_TAGS
 from .news.readmarks import ReadMarks
 from . import mapcatalog
+from . import mapjob
 from .mapjob import MapJobs
-from .packs import file_response, is_reparse, list_packs, resolve_inside, street_pack, terrain_pack
+from .packs import (file_response, is_reparse, list_packs, plates_pack, resolve_inside, seabed_pack, street_pack,
+                    terrain_pack)
 from .photos import NOT_FOUND, make_photos
 from .hazards import ID_PATTERN as HAZARD_ID, make_hazards
 from . import infra
@@ -151,6 +153,9 @@ SAID_LATER = "Removed when Planeteer - MAATS next starts."
 SAID_THROUGH_LINK = "This map is reached through a link: remove it by hand."
 SAID_BEING_REMOVED = "This map is being removed."
 SAID_NEEDS_STREET = "Needs a street map first"
+SAID_PAUSED = "This map's download is paused: press Resume, or Cancel to throw it away."
+SAID_NOTHING_PAUSED = "Nothing is paused for this map"
+SAID_CANNOT_PAUSE = "This download cannot pause: only Cancel"
 # The weather maps' tile addresses: a run (YYYYMMDDHH) and small whole numbers.
 WX_RUN = re.compile(r"[0-9]{10}")
 WX_NUMBER = re.compile(r"[0-9]{1,3}")
@@ -369,6 +374,8 @@ class Engine:
             web.post("/api/maps/download", self._start_map),
             web.get("/api/maps/download", self._get_map_job),
             web.post("/api/maps/download/cancel", self._cancel_map),
+            web.post("/api/maps/download/pause", self._pause_map),
+            web.post("/api/maps/download/resume", self._resume_map),
             web.delete("/api/maps/{id}", self._delete_map),
             web.get("/api/update", self._get_update),
             web.post("/api/update/check", self._check_update),
@@ -1529,7 +1536,7 @@ class Engine:
     def _read_later(self) -> list[str]:
         """The names in remove-at-start.txt that the catalogue names (anything else is ignored)."""
         known = {mapcatalog.file_name(entry["id"]) for entry in mapcatalog.ENTRIES}
-        known |= {mapcatalog.file_name(entry["id"])[:-len(".pmtiles")] + ".json" for entry in mapcatalog.ENTRIES}
+        known |= {entry["id"] + ".json" for entry in mapcatalog.ENTRIES}
         try:
             if is_reparse(self._later_list()) or self._later_list().stat().st_size > 64 * 1024:
                 return []
@@ -1570,7 +1577,7 @@ class Engine:
             except OSError:
                 still.append(name)
         self._write_later(still)
-        self._removing.update(name for name in still if name.endswith(".pmtiles"))
+        self._removing.update(name for name in still if name.endswith((".pmtiles", ".geojson")))
 
     def _map_job_ended(self, job) -> None:
         """Every map download ends here: the page is told what is in the folder now."""
@@ -1597,43 +1604,54 @@ class Engine:
     def _map_rows(self, packs: list[dict], free: int | None) -> list[dict]:
         """MAPROW of the contract, one per entry offered."""
         by_file = {pack["file"]: pack for pack in packs}
-        # What each look draws: the deepest street map, and the deepest terrain map for Terrain.
-        drawn = {"street": street_pack(packs), "landscape": terrain_pack(packs)}
+        # What each look draws: the deepest street map, terrain map (Terrain) and seabed map (Seabed, and
+        # Terrain beneath its land); and the tectonic plates' file (the overlay).
+        drawn = {"basemap": street_pack(packs), "terrain": terrain_pack(packs), "seabed": seabed_pack(packs),
+                 "plates": plates_pack(packs)}
         job = self.map_jobs.job if self.map_jobs.running else None
         rows = []
         for entry in mapcatalog.ready():
             name = mapcatalog.file_name(entry["id"])
             pack = by_file.get(name)
             installed = pack is not None and pack["catalog"] == entry["id"]
+            # A resumable download paused (now, or before a restart): offered for Resume.
+            paused = None if installed else self.map_jobs.paused(entry)
             if job is not None and job.id == entry["id"]:
                 state = "downloading"
             elif name in self._removing:
                 state = "removing"
             elif installed:
                 state = "installed"
+            elif paused is not None:
+                state = "paused"
             else:
                 state = "available"
             blocked = None
-            if state == "available":
+            if state in ("available", "paused"):
+                room = mapcatalog.room_needed(entry) - (paused["done"] if paused else 0)
                 if self.source_choice not in ("live", "fake"):
                     blocked = SAID_NO_DOWNLOADS
                 elif job is not None:
                     blocked = SAID_ANOTHER_MAP
                 elif pack is not None:
                     blocked = f"Another file called {name} is in the packs folder"
-                elif "street" in entry["needs"] and drawn["street"] is None:
+                elif "street" in entry["needs"] and drawn["basemap"] is None:
                     blocked = SAID_NEEDS_STREET
-                elif free is not None and free < entry["bytes"] + mapcatalog.SPARE_BYTES:
-                    blocked = self._needs_words(entry["bytes"], free)
+                elif free is not None and free < room + mapcatalog.SPARE_BYTES:
+                    blocked = self._needs_words(room, free)
             rows.append({
                 "id": entry["id"], "group": entry["group"], "name": entry["name"], "about": entry["about"],
                 "sharp_to": entry["sharp_to"], "sharp_words": entry["sharp_words"], "bytes": entry["bytes"],
                 "licence": entry["licence"], "credit": entry["credit"], "publisher": entry["publisher"],
                 "adds": list(entry["adds"]), "needs": list(entry["needs"]), "state": state,
                 "recommended": entry["recommended"] is True,
-                "in_use": (installed and drawn.get(entry["group"]) is not None
-                           and drawn[entry["group"]]["file"] == name and state == "installed"),
+                "in_use": (installed and drawn.get(entry["kind"]) is not None
+                           and drawn[entry["kind"]]["file"] == name and state == "installed"),
                 "blocked": blocked, "installed_bytes": pack["bytes"] if installed else None,
+                # Pause and Resume: only a map downloaded in ranges (the seabed). What a paused one holds so far.
+                "resumable": mapcatalog.can_resume(entry),
+                "paused_bytes": paused["done"] if paused else None,
+                "paused_total": paused["total"] if paused else None,
             })
         return rows
 
@@ -1671,13 +1689,14 @@ class Engine:
         refused = self._map_start_refused(entry)
         if refused:
             return refused
-        if free is not None and free < entry["bytes"] + mapcatalog.SPARE_BYTES:
-            return self._reply({"error": self._needs_words(entry["bytes"], free)}, 507)
+        room = mapcatalog.room_needed(entry)
+        if free is not None and free < room + mapcatalog.SPARE_BYTES:
+            return self._reply({"error": self._needs_words(room, free)}, 507)
         job = self.map_jobs.start(entry)
         log.info("map download started: %s", entry["id"])
         return self._reply({"job": job.answer()}, 202)
 
-    def _map_start_refused(self, entry: dict) -> web.Response | None:
+    def _map_start_refused(self, entry: dict, resume: bool = False) -> web.Response | None:
         """Why this map cannot start downloading now, or None. No await in
         here, so that nothing can start between these checks and the start."""
         if self.source_choice not in ("live", "fake"):
@@ -1693,6 +1712,8 @@ class Engine:
             return self._reply({"error": "Already installed"}, 409)
         if "street" in entry["needs"] and street_pack(self._packs()) is None:
             return self._reply({"error": SAID_NEEDS_STREET}, 409)
+        if not resume and self.map_jobs.paused(entry) is not None:
+            return self._reply({"error": SAID_PAUSED}, 409)
         return None
 
     async def _get_map_job(self, request: web.Request) -> web.Response:
@@ -1703,17 +1724,76 @@ class Engine:
         return self._reply({"job": job.answer() if job is not None else None})
 
     async def _cancel_map(self, request: web.Request) -> web.Response:
+        """{}: the running download; {"id"}: that map's download, running or paused (a paused one is thrown
+        away: its download and its note)."""
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        body, refused = await self._page_body(request)
+        if refused:
+            return refused
+        if body:
+            entry = mapcatalog.entry(body.get("id"))
+            if entry is None or len(body) != 1:
+                return self._reply({"error": "unknown map"}, 400)
+            running = self.map_jobs.job if self.map_jobs.running else None
+            if running is None or running.id != entry["id"]:
+                if not await self.map_jobs.discard(entry):
+                    return self._reply({"error": "Nothing is downloading or paused for this map"}, 409)
+                log.info("paused map download thrown away: %s", entry["id"])
+                self._soon(self._send_packs())
+                job = self.map_jobs.job
+                return self._reply({"job": job.answer() if job is not None and job.id == entry["id"] else None,
+                                    "said": mapjob.CANCELLED_LINE})
+        job = await self.map_jobs.cancel()
+        if job is None:
+            return self._reply({"error": "No map is downloading"}, 409)
+        log.info("map download cancelled: %s", job.id)
+        return self._reply({"job": job.answer()})
+
+    async def _pause_map(self, request: web.Request) -> web.Response:
+        """Pause the running download of a map that can resume (the seabed): it is kept for Resume."""
         refused = self._page_only(request)
         if refused:
             return refused
         _body, refused = await self._page_body(request)
         if refused:
             return refused
-        job = await self.map_jobs.cancel()
-        if job is None:
+        if not self.map_jobs.running:
             return self._reply({"error": "No map is downloading"}, 409)
-        log.info("map download cancelled: %s", job.id)
+        job = await self.map_jobs.pause()
+        if job is None:
+            return self._reply({"error": SAID_CANNOT_PAUSE}, 409)
+        log.info("map download paused: %s", job.id)
         return self._reply({"job": job.answer()})
+
+    async def _resume_map(self, request: web.Request) -> web.Response:
+        """{"id"}: carry on that map's paused download, from where it stopped."""
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        body, refused = await self._page_body(request)
+        if refused:
+            return refused
+        entry = mapcatalog.entry(body.get("id"))
+        if entry is None or len(body) != 1:
+            return self._reply({"error": "unknown map"}, 400)
+        paused = await asyncio.to_thread(self.map_jobs.paused, entry)
+        if paused is None:
+            return self._reply({"error": SAID_NOTHING_PAUSED}, 409)
+        refused = self._map_start_refused(entry, resume=True)
+        if refused:
+            return refused
+        free = await asyncio.to_thread(self._free_bytes)
+        refused = self._map_start_refused(entry, resume=True)
+        if refused:
+            return refused
+        room = mapcatalog.room_needed(entry) - paused["done"]
+        if free is not None and free < room + mapcatalog.SPARE_BYTES:
+            return self._reply({"error": self._needs_words(room, free)}, 507)
+        job = self.map_jobs.start(entry, resume=True)
+        log.info("map download resumed: %s", entry["id"])
+        return self._reply({"job": job.answer()}, 202)
 
     async def _delete_map(self, request: web.Request) -> web.Response:
         refused = self._page_only(request)

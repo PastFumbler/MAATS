@@ -1,5 +1,7 @@
 // Contour lines from the terrain pack's own heights (docs/ARCHITECTURE.md,
-// "Terrain", "The contour lines, inside the page policy"). The project's own
+// "Terrain", "The contour lines, inside the page policy"), and depth contours
+// from the seabed pack's depths ("Seabed (Map library)": the same work, the
+// levels below the sea, 0 m left out). The project's own
 // small code on the plan of maplibre-contour (which is not in the project):
 // terrarium pixels to metres, marching squares on a grid of heights, the
 // pieces joined into lines, and the lines written as a Mapbox Vector Tile
@@ -34,14 +36,26 @@ export function contourStep(z: number, deepest: number): number {
   return 500;
 }
 
-/** The address of the contour tiles of a terrain pack, as the style names it (no host: nothing leaves the page). */
-export function contourUrl(pack: Pick<Pack, "file" | "bytes">): string {
-  return `contour://${encodeURIComponent(pack.file)}@${pack.bytes}/{z}/{x}/{y}`;
+/**
+ * The interval of the depth contours of a seabed tile of zoom `z`: every
+ * 1,000 m to zoom 4, every 200 m from zoom 5 (the style marks every 1,000 m
+ * as an index line).
+ */
+export function seaContourStep(z: number): number {
+  return z >= 5 ? 200 : 1000;
 }
 
-/** The pack file, its size and the tile, read back from a contour address; null for anything else. */
-export function readContourUrl(url: string): { file: string; bytes: number; z: number; x: number; y: number } | null {
-  const found = /^contour:\/\/([\w.%-]{1,200})@(\d{1,15})\/(\d{1,2})\/(\d{1,8})\/(\d{1,8})$/.exec(url);
+/**
+ * The address of the contour tiles of a terrain pack, as the style names it (no host: nothing leaves the page);
+ * of a seabed pack's depth contours with `sea`: "contour://seabed-z7.pmtiles@123/sea/{z}/{x}/{y}".
+ */
+export function contourUrl(pack: Pick<Pack, "file" | "bytes">, sea = false): string {
+  return `contour://${encodeURIComponent(pack.file)}@${pack.bytes}${sea ? "/sea" : ""}/{z}/{x}/{y}`;
+}
+
+/** The pack file, its size, the tile and whether it is of depths, read back from a contour address; null for anything else. */
+export function readContourUrl(url: string): { file: string; bytes: number; z: number; x: number; y: number; sea: boolean } | null {
+  const found = /^contour:\/\/([\w.%-]{1,200})@(\d{1,15})(\/sea)?\/(\d{1,2})\/(\d{1,8})\/(\d{1,8})$/.exec(url);
   if (!found) return null;
   let file: string;
   try {
@@ -50,9 +64,9 @@ export function readContourUrl(url: string): { file: string; bytes: number; z: n
     return null;
   }
   if (!/^[\w.-]{1,120}\.pmtiles$/.test(file)) return null;
-  const [z, x, y] = [Number(found[3]), Number(found[4]), Number(found[5])];
+  const [z, x, y] = [Number(found[4]), Number(found[5]), Number(found[6])];
   if (z > 24 || x >= 2 ** z || y >= 2 ** z) return null;
-  return { file, bytes: Number(found[2]), z, x, y };
+  return { file, bytes: Number(found[2]), z, x, y, sea: found[3] !== undefined };
 }
 
 /**
@@ -181,11 +195,12 @@ function reversed(piece: Piece): Piece {
 
 /**
  * Marching squares: the lines of every multiple of `step` metres (above sea
- * level) through a square grid of `size` x `size` heights, in grid units
+ * level; with `sea`, below it, 0 m left out: the coast is the street map's)
+ * through a square grid of `size` x `size` heights, in grid units
  * (0 to size - 1). A corner counts as above a height when it is higher; the
  * two ambiguous cases are decided by the average of the cell.
  */
-export function isolines(grid: Float32Array, size: number, step: number): Map<number, number[][]> {
+export function isolines(grid: Float32Array, size: number, step: number, sea = false): Map<number, number[][]> {
   const joiners = new Map<number, Joiner>();
   const cells = size - 1;
   for (let y = 0; y < cells; y++) {
@@ -194,7 +209,9 @@ export function isolines(grid: Float32Array, size: number, step: number): Map<nu
       const tl = grid[at]!, tr = grid[at + 1]!, bl = grid[at + size]!, br = grid[at + size + 1]!;
       const low = Math.min(tl, tr, bl, br), high = Math.max(tl, tr, bl, br);
       if (!(high > low)) continue;                            // flat, or not a number
-      for (let level = Math.max(step, Math.ceil(low / step) * step); level < high; level += step) {
+      const first = sea ? Math.ceil(low / step) * step : Math.max(step, Math.ceil(low / step) * step);
+      const last = sea ? Math.min(high, 0) : high;
+      for (let level = first; level < last; level += step) {
         if (level < low) continue;
         const index = (tl > level ? 8 : 0) | (tr > level ? 4 : 0) | (br > level ? 2 : 0) | (bl > level ? 1 : 0);
         if (index === 0 || index === 15) continue;
@@ -345,8 +362,8 @@ export function encodeContours(lines: Map<number, number[][]>, cells: number): U
 }
 
 /** The whole work of one tile: its grid of heights, the lines of its interval, the vector tile. */
-export function contourTile(grid: Float32Array, z: number, deepest: number): Uint8Array {
-  const lines = isolines(grid, GRID + 1, contourStep(z, deepest));
+export function contourTile(grid: Float32Array, z: number, deepest: number, sea = false): Uint8Array {
+  const lines = sea ? isolines(grid, GRID + 1, seaContourStep(z), true) : isolines(grid, GRID + 1, contourStep(z, deepest));
   return encodeContours(lines, GRID);
 }
 
@@ -412,14 +429,15 @@ export type ReadTile = (z: number, x: number, y: number, signal?: AbortSignal) =
 export type DecodeTile = (data: ArrayBuffer) => Promise<{ rgba: ArrayLike<number>; width: number }>;
 
 /**
- * Makes the contour tiles of one terrain pack. The same in the worker and in
- * the tests: only how a tile is read and decoded differ. Keeps the latest
- * decoded tiles, so a tile's neighbours are not read twice.
+ * Makes the contour tiles of one terrain pack (or, with `sea`, the depth
+ * contours of a seabed pack). The same in the worker and in the tests: only
+ * how a tile is read and decoded differ. Keeps the latest decoded tiles, so a
+ * tile's neighbours are not read twice.
  */
 export class ContourMaker {
   private kept = new Map<string, Promise<Float32Array | null>>();
 
-  constructor(private read: ReadTile, private decode: DecodeTile, readonly deepest: number) {}
+  constructor(private read: ReadTile, private decode: DecodeTile, readonly deepest: number, readonly sea = false) {}
 
   private heights(z: number, x: number, y: number): Promise<Float32Array | null> {
     const key = `${z}/${x}/${y}`;
@@ -441,7 +459,7 @@ export class ContourMaker {
     return made;
   }
 
-  /** The vector tile of the lines of tile z/x/y; an empty tile where there is no land. */
+  /** The vector tile of the lines of tile z/x/y; an empty tile where there is no land (or no sea). */
   async tile(z: number, x: number, y: number): Promise<Uint8Array> {
     const centre = await this.heights(z, x, y);
     if (!centre) return new Uint8Array(0);
@@ -451,6 +469,6 @@ export class ContourMaker {
     const near = (nearX: number, nearY: number): Promise<Float32Array | null> =>
       (nearY < side ? this.heights(z, nearX, nearY).catch(() => null) : Promise.resolve(null));
     const [right, below, corner] = await Promise.all([near(east, y), near(x, y + 1), near(east, y + 1)]);
-    return contourTile(assembleGrid(centre, right, below, corner), z, this.deepest);
+    return contourTile(assembleGrid(centre, right, below, corner), z, this.deepest, this.sea);
   }
 }

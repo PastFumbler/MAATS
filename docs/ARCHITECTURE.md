@@ -9348,7 +9348,10 @@ like topography, natgeo, atlas, etc. Find the maps and provide easy buttons
 for download. Show download progress in that section too." The work comes
 in five rounds; this section is round 1 (the library itself and the street
 maps). Terrain, Atlas, Explorer and Satellite are later rounds: the panel
-only says they are coming, and no code for them exists yet. Where this
+only says they are coming, and no code for them exists yet. (AMENDED 9 December 2026: taken off the plan by the owner. Atlas, Explorer
+and Satellite will not be built; the Map library's later rounds are the
+Seabed look and the tectonic plates, see "Seabed (Map library)" and
+"Tectonic plates (Map library)". `#maps-later` is empty and hidden.) Where this
 section and an older part of this file disagree, this section is right:
 "Settings panel" (Data: map packs could not be downloaded or deleted from
 the panel; they now can), the `packs` list of `GET /api/state` (it gains
@@ -9650,6 +9653,10 @@ tells it when the Data tab is shown or left.
 - `#maps-others`: "world-z5 · zoom 0 to 5 · 14.3 MB · not from the library"
   (a picture map adds "· not a street map: never drawn yet").
 - `#maps-later`: "Coming later: Terrain, Atlas, Explorer and Satellite."
+  (AMENDED 9 December 2026: taken off the plan by the owner. Atlas, Explorer
+  and Satellite will not be built; the Map library's later rounds are the
+  Seabed look and the tectonic plates, see "Seabed (Map library)" and
+  "Tectonic plates (Map library)". `#maps-later` is empty and hidden.)
 - The page asks `GET /api/maps` when the tab is shown and when a job ends;
   `GET /api/maps/download` once a second while a job runs and the Data tab
   is in front. The job goes on when the panel closes; its progress shows
@@ -9723,6 +9730,10 @@ map's names and borders on top. Where this section and "Map library" or
 group, a pack can be `kind: "terrain"`, `map_style` may be `terrain`, the
 toolbar's looks are no longer a fixed four, and `#maps-later` names three
 looks to come (Atlas, Explorer, Satellite: later rounds, no code for them).
+(AMENDED 9 December 2026: taken off the plan by the owner. Atlas, Explorer
+and Satellite will not be built; the Map library's later rounds are the
+Seabed look and the tectonic plates, see "Seabed (Map library)" and
+"Tectonic plates (Map library)". `#maps-later` is empty and hidden.)
 
 The same rules as round 1: nothing downloads unless the user presses
 Download, one map at a time, nothing streams from the internet while the map
@@ -9898,7 +9909,10 @@ pack's own heights, in the page, no download:
   (empty tiles; the hillshade and the colours are still drawn) and the
   toolbar line says once "Contour lines cannot be drawn on this PC: Terrain
   is shown without them." They are never made on the page's own thread: at
-  80 ms to 1 s a tile, that would stall the map while it pans.
+  80 ms to 1 s a tile, that would stall the map while it pans. (AMENDED 9
+  December 2026: the same worker makes the Seabed look's depth contours, so
+  the line is now "Contour lines cannot be drawn on this PC: the map is
+  shown without them."; see "Seabed (Map library)".)
 
 ### The window: the chooser, the switches, the fallback
 
@@ -9950,6 +9964,12 @@ pack's own heights, in the page, no download:
   the map toolbar." `#maps-later`: "Coming later: Atlas, Explorer and
   Satellite." Removing the terrain map in use asks the plain question, and
   adds "The Terrain look goes with it." when it is the only one.
+  (AMENDED 9 December 2026: taken off the plan by the owner. Atlas, Explorer
+  and Satellite will not be built; the Map library's later rounds are the
+  Seabed look and the tectonic plates, see "Seabed (Map library)" and
+  "Tectonic plates (Map library)". `#maps-later` is empty and hidden.) (AMENDED 9 December 2026 too: the
+  Landscape group's line is still "Adds the Terrain look to the map
+  toolbar. ...", and the Sea and Geology groups follow it.)
 
 ### Tests
 
@@ -10015,6 +10035,519 @@ more than the text above said:
 - **Live**: Mapterhorn's world file was asked once for its 127-byte header:
   WebP, zoom 0 to 12, Last-Modified 11 September 2026, as the research
   found. Nothing else was fetched from Mapterhorn.
+
+## Seabed (Map library)
+
+Added 9 December 2026. The owner can download a seabed map in the Map
+library and switch to a new look, **Seabed**: the sea floor's depths as
+colours, their shading and depth contours, with the land, borders, water
+lines and names of the street map (or the Terrain look's land) on top. With
+a seabed map installed, the Terrain look draws the sea floor beneath its
+land too (Terrain's own heights stop at the coast: Mapterhorn's sea is flat
+0 m). It is the first map **downloaded in ranges of its own** and
+**converted on this PC**, so it is also the first with **Pause and
+Resume**. Where this section and "Map library", "Terrain (Map library,
+round 2)" or "Map styles" disagree, this section is right: the catalogue
+has a third group, a pack can be `kind: "seabed"`, `map_style` may be
+`seabed`, MAPROW and MAPJOB gain a `paused` state, and `#maps-later` is
+empty and hidden (Atlas, Explorer and Satellite were taken off the plan by
+the owner on 9 December 2026; no code for them remains).
+
+The same rules as before: nothing downloads unless the user presses
+Download, one map at a time, nothing streams from the internet while the map
+is used, and no map data ever goes into the repository. **Depths are for
+looking, not for navigation**: GEBCO's grid is not a chart, and the app
+never suggests that GEBCO endorses it.
+
+### The source
+
+The GEBCO_2026 Grid (GEBCO Compilation Group, public domain), from its
+public copy on Source Cooperative (no sign-up; its robots.txt allows all):
+
+- `GEBCO_FILE` `https://data.source.coop/giswqs/gebco-bathymetry/gebco_2026/gebco_2026.tif`:
+  a Cloud Optimized BigTIFF, int16 metres (heights and depths), DEFLATE
+  without a predictor, 512 x 512 internal tiles, nodata -32767, plate
+  carree. The full grid is 86,400 x 43,200 cells (15 arc seconds, about
+  463 m), 14,365 tiles of 3,288,801,514 bytes, plus 6 overviews (level 1:
+  43,200 x 21,600, 30 arc seconds). The whole file is 4,641,674,238 bytes
+  (HEAD of 9 December 2026).
+- `GEBCO_TID_FILE` `https://data.source.coop/giswqs/gebco-bathymetry/gebco_2026_tid/gebco_2026_tid.tif`:
+  the Type Identifier grid, the same layout, int8: 0 is land. 221,788,664
+  bytes.
+- GEBCO's own host is never contacted (its robots.txt forbids robots), and
+  the README's "webmerc" copy is not used (it is not Web Mercator).
+- Only a HEAD and the first 256 kB of each file were read while building,
+  to measure the tables below. The grid itself was never downloaded.
+
+### The catalogue: the Sea group
+
+`GROUPS` gains `"sea": "Sea"`; `HOSTS` gains `data.source.coop` and
+`www.gebco.net`. Two entries:
+
+| id | name | reads | sharp to | download (decimal) | kept (estimate) | `work_bytes` |
+|---|---|---|---|---|---|---|
+| `seabed-z6` | Seabed, small | level 1 (30″) | zoom 6 (ocean and sea views) | 1,062,830,481 | about 500 MB | 2,400,000,000 |
+| `seabed-z7` | Seabed, **recommended** | level 0 (15″) | zoom 7 (a sea or a coast at a glance) | 3,370,531,294 | about 1.6 GB | 7,600,000,000 |
+
+```
+ENTRY (seabed) = {"id": "seabed-z7", "group": "sea", "kind": "seabed", "tiles": "webp",
+    "tiles_also": ["png"], "method": "ranges+convert",
+    "address": {"grid": GEBCO_FILE, "mask": GEBCO_TID_FILE}, "measured_on": "2026-12-09",
+    "check": "etag", "name": "Seabed", "about": "The sea floor: depth colours, shading and depth
+        contours, under the land of the Terrain or street map. Only the parts needed are downloaded,
+        then converted on this PC; it keeps about 1.5 GB.",
+    "sharp_to": 7, "sharp_words": "a sea or a coast at a glance", "maxzoom": 7, "level": 0,
+    "bytes": 3370531294, "kept_bytes": 1600000000, "work_bytes": 7600000000,
+    "licence": "Public domain, credit asked", "credit": "GEBCO Compilation Group (2026)",
+    "publisher": "GEBCO", "link": "https://www.gebco.net/", "adds": ["seabed"], "needs": ["street"],
+    "recommended": true, "ready": true}
+```
+
+- `bytes` is the download itself: the two files' first 256 kB each, then
+  every tile of the level read, of both files (level 0: 50 runs of the grid,
+  3,288,916,034 bytes, and 2 of the mask, 81,090,972; level 1: 15 runs,
+  972,706,062, and 2, 89,600,131). It is what the row says ("Download ·
+  3.13 GB"). `kept_bytes` is an estimate of the pack (plus or minus 30 %);
+  `work_bytes` the most the disk holds at once (the download, the tiles
+  made from it and the pack, while the pack is written). `room_needed(entry)` is `work_bytes` (else `bytes`): the
+  disk check, `blocked` and the 507 use it, less what a paused download
+  already holds, and 5 GB must still stay free beyond it.
+- `can_resume(entry)`: `method` is `ranges+convert`. `download_name(id)` is
+  `<id>.source.part` and `download_note_name(id)` `<id>.download.json`,
+  both in `packs/`.
+- seabed-z6 reads GEBCO's level 1 (30″, about 926 m), which is as sharp as
+  zoom 6 needs (about 1.2 km a pixel at the equator) and a third of the
+  download.
+- The credits, word for word: "Sea floor: GEBCO Compilation Group (2026)
+  GEBCO_2026 Grid (doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa). Not
+  for navigation." (`SEABED_CREDIT_DETAIL`), and the note "Depths are for
+  looking, not for navigation." (`NOT_FOR_NAVIGATION`); the row's credit is
+  "GEBCO Compilation Group (2026)". The page holds the same words.
+
+### The packs: `kind: "seabed"`
+
+As a terrain pack: `list_packs` calls a pack `kind: "seabed"` when its file
+name is a seabed entry's and its header's tile type is `webp` or `png`; else
+`kind: "other"`. `seabed_pack(packs)` (engine) and `chooseSeabedPack(packs)`
+(page) take the deepest one. A row's `in_use` is worked out by its entry's
+`kind` (street map, terrain, seabed or plates).
+
+### The download: in ranges, with Pause and Resume
+
+`get_pack.py fetch --pack seabed-z7 --progress [--resume]`. One connection,
+one request at a time, the User-Agent `MAATS-get-pack/0.1
+(+https://github.com/PastFumbler/MAATS)`. Steps, each on the same progress
+bar: "Measuring", "Checking the disk", "Downloading", "Checking",
+"Converting" (said by `make_seabed.py`), "Installing".
+
+1. **Measuring**: the first 256 kB of each file (`Range: bytes=0-262143`;
+   read again, longer, if a file's tile tables went on past them).
+   `tools/cogtiff.py` reads the BigTIFF (or classic TIFF) header and every
+   level's tile offsets and sizes from those bytes (little-endian, `II`,
+   only: a big-endian `MM` file is refused; an image whose NewSubfileType
+   has bit 4, a transparency mask, is not a level and is skipped; a
+   compression other than none or deflate, or a predictor, is refused); the ETag, size and
+   Last-Modified come from the same answers. `plan_runs` joins the level's
+   tiles into runs: tiles less than 64 kB apart become one range, a range
+   at most 64 MB. So seabed-z7 asks 2 + 52 ranges, and seabed-z6 2 + 17.
+   `--dry-run` stops here.
+2. **The note.** Beside `<id>.source.part`, `<id>.download.json` holds the
+   two files (address, ETag, size, Last-Modified), the ranges
+   (`[part, start, end]`), the level, the size and the bytes so far (written
+   at least every 5 seconds and after every range). The ranges are appended
+   to the one part file in order. Both stay over a pause, a crash and a
+   restart of the app.
+3. **Resume** (`--resume`) first asks each file again with a HEAD: an ETag
+   or size that differs from the note's means the files changed, and the
+   download starts again from zero, saying "The files on the map's server
+   have changed since the download began: starting again from zero." A
+   download already whole (only the conversion was left) asks nothing:
+   "The download is complete: only the conversion is left.", then
+   Converting. The note must hold the id, level, files, ranges and the size
+   they add up to (`mapcatalog.note_fits`, the engine's rule too). Every
+   range is asked with `If-Range: <ETag>` (a weak `W/` ETag never matches:
+   then `If-Range: <Last-Modified>`, or none): a 206 whose `Content-Range`
+   starts where asked and names the note's file size carries on; a 200 (the file changed after the HEAD)
+   or a 416 is never glued onto the old bytes: the download starts again
+   from zero, at most three times ("the map's files kept changing on the
+   server while they were downloaded; press Download to try again later").
+   Without `--resume` (the Download button), an unfinished download is
+   thrown away first and that is said. `--resume` with a cut is refused:
+   "--resume is only for a map downloaded in ranges (a cut cannot pause or
+   resume)".
+4. **Retries.** A dropped connection, a timeout or an HTTP 5xx, 408 or 429
+   is tried again after 30 s, 2 min and 5 min ("The connection dropped at
+   X of Y (its reason): trying again in 30 s, try 1 of 3.", the step
+   "Waiting to try again"); after the third the tool pauses itself with the
+   reason, prints `PAUSED: <reason>` and ends with code 3. Any other HTTP
+   error (a 403, a 404 ...) pauses too, "the map's server answered with an
+   error (HTTP n); press Resume to try again later": what arrived is still
+   good, and the refusal may pass.
+5. **Checking**: the part must be exactly the size of the ranges.
+6. **Converting**: `make_seabed.py` (below). The download stays until the
+   pack is in place: a Pause, a close or a disk error while the pack is
+   written keeps it for Resume.
+7. **Installing**: the pack's header must be the entry's zoom and WebP; the
+   sidecar `{"catalog", "build", "source": "gebco", "bytes", "fetched"}`
+   (the build is the grid's Last-Modified as `YYYYMMDD`), then the rename.
+   The note is deleted.
+
+**Requests**: seabed-z7 2 + 52 GETs (seabed-z6 2 + 17), plus 2 HEADs at
+each resume that still has bytes to fetch. **Disk at most**: the download
+(3.37 GB or 1.06 GB), the tiles made from it and the pack, while the pack
+is written; the download is deleted once the pack is renamed into place.
+
+### The converter: `tools/make_seabed.py`
+
+`make_seabed.py <source.part> <download.json> <out.pmtiles> [--maxzoom 7]
+[--work DIR] [--workers 4] [--delete-source] [--progress]`. numpy, Pillow
+and pmtiles only (pinned in `requirements.txt` and, hash-pinned for Windows
+x64 CPython 3.14, in `requirements-runtime.txt`); `tools/cogtiff.py`,
+`tools/make_seabed.py` and `tools/make_plates.py` are in the release's
+`APP_TOOLS`.
+
+1. The two files' layouts are read back from the download's first two
+   ranges; each grid tile is found in the part file through the note's
+   ranges, inflated (zlib) and read as int16 (`<i2`) or int8.
+2. Each 512-pixel Web Mercator tile of the deepest zoom takes its pixels'
+   latitudes and longitudes to the grid's rows and columns and samples the
+   depths **bilinearly**. Land (TID 0), anything above 0 m and nodata are
+   0 m first, so the coasts blend to 0. Whole metres.
+3. Each zoom above is its four tiles below **averaged 2 x 2**, worked out
+   depth first, so only a few tiles are held at once.
+4. Every tile is terrarium (`R*256 + G - 32768` metres, blue 0) in
+   **lossless WebP, method 2**. A tile without sea (flat 0 m) is one
+   picture, stored once (PMTiles' run-length entries). The PMTiles v3 file:
+   clustered, gzip directories, tile type WebP, zoom 0 to 7, bounds +-180,
+   +-85.0511; metadata `name`, `description` (it says "Not for
+   navigation."), `attribution` "GEBCO Compilation Group (2026) GEBCO_2026
+   Grid", `type: "baselayer"`, `format: "webp"`, `encoding: "terrarium"`,
+   `tileSize: 512`.
+5. Up to 4 threads make tiles side by side; the last 160 grid tiles are
+   kept unpacked (about 80 MB). numpy's own threads are kept to one
+   (`OPENBLAS_NUM_THREADS=1`). Memory stays under 400 MB.
+
+Progress in tiles ("Converting", 21,845 for zoom 0 to 7). Exit codes: 0
+done; 1 the download cannot be used, or its data is not what the converter
+reads (a ValueError; thrown away, as a damaged one, so Resume is not
+offered for it); 4 memory, the disk (an OSError) or an interruption (the download is kept, so the row is
+`paused`, and Resume converts again without downloading). The engine runs it
+through `get_pack.py`, so it ends with the app (the job object) like the
+tool.
+
+### The engine's job
+
+- MAPJOB `state` may be `paused`; `can_pause` is true for a map downloaded
+  in ranges while it runs, before "Installing", and not while cancelling.
+- `POST /api/maps/download/pause` (`{}`): the running download stops; the
+  download and its note stay; the conversion's parts are deleted; the job
+  ends `paused`, "Paused. Press Resume to carry on from here." 409 "No map
+  is downloading" or "This download cannot pause: only Cancel".
+- `POST /api/maps/download/resume` (`{"id"}`): starts the job again with
+  `--resume`; the bar starts where it stopped. 400 unknown map, 409
+  "Nothing is paused for this map", 409 the usual start refusals, 507 when
+  the disk lacks room for the rest.
+- `POST /api/maps/download/cancel` takes `{}` (the running job, as before)
+  or `{"id"}`: that map's download, running or paused; a paused one is
+  thrown away with its note (answers `{job, said}`; 409 "Nothing is
+  downloading or paused for this map").
+- `POST /api/maps/download` refuses a paused map: "This map's download is
+  paused: press Resume, or Cancel to throw it away." (409).
+- When the app closes during such a download, the download is kept, ended
+  "Paused when Planeteer - MAATS closed. Press Resume to carry on from
+  here."; at the next start `clean_left_parts` keeps `<id>.source.part` and
+  its note (it deletes the conversion's parts), and the row is `paused`. A
+  download without a note Resume can use (none, or one `note_fits` refuses)
+  is deleted then, and `paused()` never shows Resume for it. The
+  tool's own pause (code 3) is a `paused` job too.
+- MAPROW: `state` may be `paused`; three new fields, `resumable`,
+  `paused_bytes` and `paused_total` (null unless paused).
+- With `--source fake` such a job takes longer (12 steps of "Downloading",
+  then 3 of "Converting"), and pauses and resumes in memory only.
+
+### Settings
+
+- `MAP_STYLES` gains `seabed` (accepted whatever is installed: the page
+  falls back, as for Terrain).
+- Two new keys, both booleans, both true by default: `terrain_seabed` (Sea
+  floor in Terrain) and `seabed_contours` (Depth contours).
+
+### The window: the looks
+
+`src/styles/depths.ts` (the sea floor's layers and sources),
+`src/styles/seabed.ts` (the Seabed look) and `src/styles/terrain.ts`, pure
+functions unit-tested in `src/styles/seabed.test.ts`.
+
+- **Sources**: `seabed-dem` (`raster-dem`, `encoding: "terrarium"`,
+  `tileSize: 512`, `pmtiles://<origin>/packs/<file>?v=<bytes>`) and, with
+  the contours on, `seabed-contours` (`vector`,
+  `contour://<file>@<bytes>/sea/{z}/{x}/{y}`, zoom 3 to the pack's own).
+- **Depth colours** (`seabed-depths`, `color-relief`): clear at 0 m (the
+  land shows through), `#cfe8f4` at -1 m, through the shelf's light blues
+  (-50, -200, -500 m), `#5d9dcf` at -1,000 m, `#2c68a8` at -3,000 m,
+  `#163f78` at -5,000 m, to `#071634` at -11,000 m.
+- **Shading** (`seabed-hillshade`): `igor`, exaggeration 0.4, navy shadows,
+  pale highlights.
+- **Depth contours**: every 1,000 m at zoom 3 and 4, every 200 m from zoom 5
+  (`seabed-contours-1000`, `seabed-contours-200`), index lines (every
+  1,000 m) thicker; only below 0 m (the 0 m line is the coast, the street
+  map's); the index lines labelled in metres below the sea from zoom 4
+  (`seabed-contour-labels`, "-3000 m"). Made by the same worker as
+  Terrain's contour lines (`contourlogic.ts`: `seaContourStep`, and
+  `isolines(..., sea)` which walks the levels below 0 m only), from the
+  seabed pack's own depths.
+- **The Seabed look**, bottom to top: the light street map's land; with a
+  terrain pack, the Terrain look's height colours (with its switch) and
+  shading on it; the water; the depth colours, shading and contours on the
+  water; roads and borders; the depths' labels; every street label. Tone
+  `light`; the weather and the night side go in before the first border,
+  as in the other looks.
+- **The Terrain look** with a seabed pack and `terrain_seabed` on: the depth
+  colours and shading go in just over its water, under its roads, borders
+  and names (no depth contours). Off, or without a seabed pack, it is
+  exactly what it was.
+- A damaged seabed map: its depth or contour tiles failing counts as for
+  Terrain (`seabedTileFailed`), and the toolbar says once "The Seabed map
+  looks damaged: remove it in Data → Map library and download it again."
+
+### The window: the chooser, the fallback, the credits
+
+- `availableStyles(packs)` adds `seabed` when a seabed pack is installed
+  too; `ALL_STYLES` is six, `PICTURE_STYLES` the two that need a map of
+  their own. `lookToDraw` falls back to Operations for Seabed without its
+  map, and `fallbackWords(wanted)` says "The Seabed map is not installed:
+  showing Operations." once per page life.
+- **Toolbar**: a sixth button `button[data-style="seabed"]` "Seabed" (swatch
+  `swatch-seabed`, key `6`, tip "Seabed: the sea floor's depths, shading
+  and depth contours"), hidden until a seabed map is installed, shown at
+  once when one arrives, without a reload. With Terrain and Seabed the six
+  looks are each a little lower, so the toolbar's steps are unchanged.
+- **Settings, Display**: Seabed is always listed; disabled without its map,
+  with `#settings-style-seabed-note` "Download Seabed in Data → Map library"
+  and `#settings-style-seabed-get` "Open the Map library". The Terrain group
+  gains `#settings-terrain-seabed` "Sea floor in Terrain"; a new group
+  "Seabed" holds `#settings-seabed-contours` "Depth contours" and the note
+  "For the Seabed look, which needs a seabed map. Depths are for looking,
+  not for navigation."
+- `map:look` gains `heights: {terrain, seabed}`: what the look draws from
+  the Map library (the Seabed look's land may be the terrain's; Terrain's
+  sea floor is drawn only with its switch on).
+- **Credits**: while the sea floor is drawn (Seabed, or Terrain with it),
+  the strip adds `[data-credit="seabed"]` "Sea floor: GEBCO" (linked to the
+  DOI, its tip the full words) and the credits panel's Map group the full
+  credit line and the line "Depths are for looking, not for navigation."
+  The Seabed look on a terrain pack's land credits Mapterhorn too.
+
+### The window: the Map library
+
+- A third group `section[data-group="sea"]` "Sea", list `#maps-sea-list`,
+  its line "Adds the Seabed look to the map toolbar, and the sea floor under
+  the Terrain look's land. ..."; each of its rows says "Depths are for
+  looking, not for navigation." (`.map-note`).
+- The row's words follow its `adds`: "Installed. The Seabed look is now in
+  the map toolbar.", "Not used: a sharper seabed map is installed", and
+  "The Seabed look, and the sea floor under Terrain, go with it." when the
+  only seabed map is removed.
+- **Pause** (`.map-pause`, "Pause the download of Seabed") shows beside
+  Cancel while the job's `can_pause` is true; a cut has Cancel only.
+- **A paused row** (`data-state="paused"`) keeps its bar, still, with the
+  step "Paused", the words "Paused at 803 MB of 3.13 GB." (and the engine's
+  `blocked` words when Resume cannot be pressed), **Resume** (`.map-resume`)
+  and **Cancel**. Cancel asks in the row ("Cancel? The 803 MB already
+  downloaded is thrown away. A new download starts from zero.") and then
+  sends `{"id"}`. After Pause the focus goes to Resume. The row says
+  "Paused. Press Resume to carry on from here." (the job's line).
+- While converting, the row counts in percent ("49% · about 2 min left"),
+  never in bytes a second.
+- `#maps-later` is empty and hidden.
+
+### Tests
+
+- Engine: `tests/engine/test_make_seabed.py` (made-up COG files written by
+  `tests/helpers/madecog.py`: BigTIFF and classic, compressed and not, the
+  header read in pieces (`NeedMore`), refusals (`NotUsable`), `plan_runs`;
+  the conversion: Mercator rows, land to 0 m, level 1 for zoom 6, the
+  all-land tile stored once, a damaged download (exit 1), the sampling's
+  figures) and `tests/engine/test_seabed.py` (a stand-in Source Cooperative
+  on 127.0.0.1 with HEAD, ranges, `If-Range`, ETags that can change, slow
+  answers, dropped connections and refusals: the entries, the kinds,
+  `in_use`, a whole install end to end in ranges, the small level, the
+  steps' order, pause and resume, resume after a restart, files that
+  changed (at the HEAD and at a range), a 403 that pauses, a pause before
+  anything arrived, a download left without `--resume`, the retries, a
+  damaged or missing file, Cancel of a paused download, the routes'
+  refusals, the made-up job, no room: 507). `test_maplib.py`,
+  `test_terrain.py` and `test_make_release.py` follow the new catalogue.
+- Window logic (`npm test`): `styles/seabed.test.ts` (sources, order, the
+  ramp, the contours, the terrain's land, Terrain's sea floor and its
+  switch, the damaged tiles), `contourlogic.test.ts` (the sea's interval,
+  its address, the depth lines of a made-up pit) and `maplibrarylogic.test.ts`
+  (`chooseSeabedPack`, the looks, the fallback words, the Sea rows' words,
+  a paused row checked, its words and buttons' names, percent while
+  converting), `creditlogic.test.ts` (the sea floor's credit by look and
+  switch).
+- Window (`tests/window/seabed.test.mjs`, `--source fake`, a scratch data
+  folder with copies of the test pack's fonts, symbols and `world-z5`, a
+  made-up terrain map, and the made-up seabed pack of
+  `tests/helpers/tinypacks.py`: PNG terrarium tiles of made-up depths, the
+  world to zoom 2 and a patch of the Atlantic to zoom 4): no Seabed button
+  and key 6 does nothing without the pack; Display lists it and says where
+  to get it; the Sea rows and their note; Pause, the still bar, Resume and
+  Cancel; Resume carries on; the button appears without a reload; the look
+  (sources, order, tone, most of the map changed from Light, depth contours
+  and labels below 0 m only); the Depth contours switch; Terrain's sea
+  floor and its switch; the credits; the four street looks unchanged; the
+  fallback after Remove; no page-policy violation, no request leaving the
+  PC, no page error. `toolbars.test.mjs` holds six looks with Terrain and
+  Seabed.
+
+### Built and tried (9 December 2026)
+
+- **Measured** on a made-up grid of 10,800 x 5,400 cells converted to zoom
+  4 (341 tiles, a 58.5 MB pack) on a 20-thread PC: 25.8 s with 4 threads,
+  59.4 s with 1; at most 194 MB of memory. From that, the real seabed-z7
+  (21,845 tiles from the full grid) should take about 18 minutes on that PC
+  and 25 to 35 on an ordinary one; seabed-z6 about 5 to 8.
+- **Not tried on the real files**: only a HEAD and the first 256 kB of each
+  were read, which confirmed the layout and the ranges above. The first real
+  download is the first test of the real grid and of the pack's size.
+
+## Tectonic plates (Map library)
+
+Added 9 December 2026. The owner can download Peter Bird's plate model and
+turn on a **Tectonic plates** switch (Settings, Display, or the key **E**;
+off at first and remembered): the boundaries of the earth's plates, by
+kind, and the plates' names, over every look and on the globe. Where this
+section and "Map library" disagree, this section is right: the catalogue
+has a fourth group, and a pack can be a GeoJSON file, `kind: "plates"`.
+
+### The source and the catalogue entry
+
+PB2002 (Bird, P., 2003, "An updated digital model of plate boundaries",
+Geochemistry Geophysics Geosystems 4(3), 1027), as data by Hugo Ahlenius,
+Nordpil and Peter Bird in `github.com/fraxen/tectonicplates`, under the
+Open Data Commons Attribution License 1.0. Two files, **pinned by
+SHA-256**, read from `raw.githubusercontent.com/fraxen/tectonicplates/master/`
+when Download is pressed and never kept in the repository:
+
+| part | file | bytes | SHA-256 |
+|---|---|---|---|
+| plates | `GeoJSON/PB2002_plates.json` | 327,718 | `922918f970baf7e645821a4a728b945dbb5eeac1337d71d087fba021bcc79e21` |
+| steps | `original/PB2002_steps.csv` | 558,825 | `840dd47195723826ad5c918925edf66734e5227d776a6f027bcb02d28cb5865a` |
+
+```
+ENTRY (plates) = {"id": "plates-pb2002", "group": "geology", "kind": "plates", "tiles": "geojson",
+    "ext": "geojson", "method": "files+convert", "address": {"files": PLATES_FILES},
+    "measured_on": "2026-12-09", "check": "sha256", "name": "Tectonic plates",
+    "sharp_to": 6, "sharp_words": "points about 45 km apart along the boundaries", "maxzoom": 0,
+    "bytes": 886543, "licence": "Open data (ODC-By 1.0), credit required",
+    "credit": "Bird (2003); Hugo Ahlenius, Nordpil and Peter Bird", "publisher": "Nordpil",
+    "link": "https://github.com/fraxen/tectonicplates", "adds": ["plates"], "needs": [],
+    "recommended": false, "ready": true}
+```
+
+- `GROUPS` gains `"geology": "Geology"`; `HOSTS` gains
+  `raw.githubusercontent.com` and `github.com`. `file_name(id)` is
+  `<id>.<ext>`: `plates-pb2002.geojson`.
+- The credit, word for word: "Plate boundaries: Bird (2003), data by Hugo
+  Ahlenius, Nordpil and Peter Bird, ODC-By 1.0" (`PLATES_CREDIT_DETAIL`).
+
+### The download and the conversion
+
+`get_pack.py fetch --pack plates-pb2002 --progress`: "Checking the disk",
+"Downloading" (each file whole, one after the other), "Checking" (its
+SHA-256 must be the pinned one, else "the map's server sent a different
+file than the one this app knows; nothing was installed (a newer version of
+the app may know the new file)"),
+"Converting" (`make_plates.py`), "Installing" (the sidecar, then the
+rename). Cancel only: no pause (it takes seconds). A Cancel, or a crash,
+deletes every part (`<id>.geojson.part`, `<id>.plates.part`,
+`<id>.steps.part`: `mapcatalog.part_names`). The test option
+`--test-pins part=sha,...` (only with `--base-url`) lets the tests pin
+their made-up files.
+
+`tools/make_plates.py --plates ... --steps ... --out ...` (numpy):
+
+- **The boundary lines**, from the 5,819 steps of `PB2002_steps.csv`
+  (each a short arc with its class), joined while they connect and keep
+  their kind: `ridge` (OSR, CRB), `trench` (SUB), `transform` (OTF, CTF)
+  and `convergent` (OCB, CCB). A trench always runs with the overriding
+  plate on its left (PB2002's "/" or "\\" in the boundary's name says
+  which), so the map draws its teeth on that side. Longitudes run on across
+  the 180 degree line (179.9 then 180.1), so no line crosses the whole map.
+- **The plates' names**: one point per plate inside its largest part, as
+  far from its edges as a coarse search finds, from `PB2002_plates.json`.
+- One GeoJSON FeatureCollection, coordinates to 0.001 degrees, with the
+  credit as `attribution`. The real files give 1,587 lines (665 ridge, 66
+  trench, 716 transform, 140 convergent) and 52 plates, 338 kB.
+
+### The engine
+
+- `list_packs` lists `<id>.geojson` files named after a catalogue entry of
+  `ext` `geojson` (at most 16 MB) as `{"kind": "plates", "tiles": "geojson",
+  "minzoom": 0, "maxzoom": 0, ...}`; `plates_pack(packs)` is that one.
+- `GET /packs/plates-pb2002.geojson` serves it as `application/geo+json`,
+  as the packs are served. `DELETE /api/maps/plates-pb2002` and
+  remove-at-start work for it as for any pack.
+- A new setting `plates` (boolean, false by default).
+
+### The window
+
+`src/plateslogic.ts` (pure, tested in `plateslogic.test.ts`) and
+`src/plates.ts`:
+
+- **Layers** of the source `plates` (`geojson`, `<origin>/packs/<file>?v=<bytes>`),
+  bottom to top: `plates-convergent` (orange `#e08a26`, dashes 3 2),
+  `plates-transform` (teal `#2f9a8f`, dots), `plates-ridge` (red `#e2343b`,
+  solid), `plates-trench` (purple `#8e3fc0`, solid) with `plates-teeth`
+  (short thick dashes offset to the line's left, the overriding plate's
+  side), and `plates-names` (the plates' names, upper case, red on a white
+  halo, up to zoom 5, always drawn and never pushing another name away).
+  The lines are 1.1 px at zoom 1 to 2.2 px at zoom 6.
+- **Where**: put into every style the map builds (`addToEveryStyle`), under
+  the first of the street map's names (and under the hazards' areas and the
+  airports), after the weather maps and the night side; a change of look
+  keeps them. The switch, a new file or its removal put them in or take
+  them out at once, without a new style. Off: nothing is read or drawn.
+- **Settings, Display**: a group "Tectonic plates" with the switch
+  `#settings-plates-switch` "Plate boundaries" (`aria-keyshortcuts="E"`),
+  the words "Where the earth's plates meet: spreading ridges (solid red),
+  trenches (purple, teeth on the side of the plate on top), transform
+  faults (dotted) and other collisions (orange dashes), with the plates'
+  names. Over every look." and, while it is on without the plates map,
+  "Needs the Tectonic plates map: download it in Data → Map library." with
+  `#settings-plates-get` "Open the Map library".
+- **The key E** (free; P is Planes) flips the switch, saves it at once and
+  says on the toolbar line "Tectonic plates on", "Tectonic plates off", or
+  where to get the map.
+- **Map library**: a fourth group `section[data-group="geology"]`
+  "Geology", list `#maps-geology-list`. After a download: "Installed. Turn
+  on Tectonic plates in Settings, Display (or press E)."; removing it adds
+  "The Tectonic plates switch goes with it."
+- **Credits**: while the plates are drawn, the strip adds
+  `[data-credit="plates"]` "Plates: Bird (2003)" (linked to
+  github.com/fraxen/tectonicplates, its tip the full words) and the credits
+  panel's Map group the full credit line. The bus event `plates:shown`
+  (`{on, installed}`) tells them.
+- `window.__maats.plates()` gives the tests the switch, the file drawn and
+  where each layer lies.
+
+### Tests
+
+- Engine: `tests/engine/test_plates.py` (a stand-in GitHub on 127.0.0.1 and
+  made-up files: the conversion's counts and kinds, the trench's side, the
+  180 degree line, refusals, the listing and serving as
+  `application/geo+json`, remove, a download with test pins, wrong pins
+  refused, cancel).
+- Window logic: `plateslogic.test.ts` (the layers and their order, filters,
+  line styles, the names' zoom, where they go, the address and the words),
+  `creditlogic.test.ts` (the plates' credit).
+- Window (`tests/window/plates.test.mjs`, the made-up plates file of
+  `tests/helpers/tinypacks.py`): off at first; E without the map says where
+  to get it; the Geology row; a download while on draws them at once
+  without a new style; every kind drawn; over every look, under the names;
+  no names at zoom 6; the credit; E off; removal; no page-policy violation,
+  no request leaving the PC, no page error.
 
 ## The Maps button
 
@@ -11269,7 +11802,10 @@ Values that cannot be true are treated as "not known" by every ship feed
 pack installed or removed from the Map library is taken without a restart;
 see "Map library". AMENDED again the same day: a fifth look, `terrain`,
 drawn from the street map and a terrain pack, and the styles now live in
-`src/styles/`; see "Terrain".)
+`src/styles/`; see "Terrain". AMENDED 9 December 2026: a sixth look,
+`seabed`, drawn from the street map and a seabed pack, see "Seabed (Map
+library)"; Atlas, Explorer and Satellite were taken off the plan by the
+owner.)
 
 One vector basemap pack (Protomaps schema), every style drawn from it:
 `ops` (the default: near-black land, deep blue sea, thin borders, few labels),

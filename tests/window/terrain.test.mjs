@@ -34,7 +34,7 @@ const VIEWPORT = { width: 1366, height: 768 };
 const STREET_LOOKS = ["ops", "dark", "light", "neon"];
 const FALLBACK = "The Terrain map is not installed: showing Operations.";
 const DAMAGED = "The Terrain map looks damaged: remove it in Data → Map library and download it again.";
-const CONTOURS_OFF = "Contour lines cannot be drawn on this PC: Terrain is shown without them.";
+const CONTOURS_OFF = "Contour lines cannot be drawn on this PC: the map is shown without them.";
 const COPERNICUS = "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH "
   + "2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.";
 /** The made-up mountains: the big one at 8 E, 46 N. */
@@ -154,7 +154,7 @@ test("a: without a terrain map there is no Terrain button; Display lists it, dis
     "the landscape rows never came");
   assert.equal(await text("#maps-landscape-head"), "Landscape");
   assert.match(await text("#maps-landscape-note"), /^Adds the Terrain look to the map toolbar\./);
-  assert.equal(await text("#maps-later"), "Coming later: Atlas, Explorer and Satellite.");
+  assert.ok(await page.isHidden("#maps-later"), "nothing is promised for later");
   assert.equal(await text(`${rowOf("terrain-z8")} .map-name`), "Terrain");
   assert.equal(await text(`${rowOf("terrain-z8")} .map-tag`), "Recommended");
   assert.ok(await page.isHidden(`${rowOf("terrain-z7")} .map-tag`));
@@ -347,7 +347,8 @@ test("h: the terrain map removed while Terrain is chosen: Operations is drawn, a
   assert.ok(!existsSync(join(home, "packs", "terrain-z7.pmtiles")));
   await closePanel();
   await until(async () => (await look())?.style === "ops", async () => `the map draws ${JSON.stringify(await look())}`);
-  assert.deepEqual(await look(), { style: "ops", wanted: "terrain", fellBack: true });
+  assert.deepEqual(await look(),
+    { style: "ops", wanted: "terrain", fellBack: true, heights: { terrain: false, seabed: false } });
   await page.waitForSelector("#style-said", { state: "visible" });
   assert.equal(await text("#style-said"), FALLBACK);
   assert.deepEqual(await pressed(), ["ops"]);
@@ -402,7 +403,8 @@ test("i: a damaged terrain map (a good header, tiles that cannot be read) is sai
     await until(async () => (await second.facts()).said === DAMAGED,
       async () => `the toolbar says ${JSON.stringify(await second.facts())}`);
     const facts = await second.facts();
-    assert.deepEqual(facts.look, { style: "terrain", wanted: "terrain", fellBack: false });
+    assert.deepEqual(facts.look,
+      { style: "terrain", wanted: "terrain", fellBack: false, heights: { terrain: true, seabed: false } });
     await shot(q, FOLDER, "i-damaged", q.locator("#map"));
     // More failed tiles say nothing more.
     await q.evaluate(() => {

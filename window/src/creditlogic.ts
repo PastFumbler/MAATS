@@ -6,6 +6,7 @@
 // by way of the engine. Words stay words; an address becomes a link only when
 // it is https.
 
+import { NOT_FOR_NAVIGATION_WORDS } from "./maplibrarylogic";
 import { creditedNews, isHttps } from "./newslogic";
 import type { PlaceCredit, Places, SourceStatus, State } from "./protocol";
 
@@ -172,6 +173,34 @@ export function terrainCreditLines(): CreditLine[] {
 }
 
 /**
+ * The sea floor's credit (docs/ARCHITECTURE.md, "Seabed (Map library)"), in the words GEBCO asks for; the engine's
+ * catalogue holds the same. It names the source and nothing more: GEBCO does not endorse the app.
+ */
+export const SEABED_STRIP_WORDS = "Sea floor: GEBCO";
+export const GEBCO_LINK = "https://doi.org/10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa";
+export const SEABED_WORDS = "Sea floor: GEBCO Compilation Group (2026) GEBCO_2026 Grid "
+  + "(doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa). Not for navigation.";
+
+/** The lines the Map group adds while the sea floor is drawn (the Seabed look, or Terrain with its sea floor). */
+export function seabedCreditLines(): CreditLine[] {
+  return [
+    { source: "gebco", words: SEABED_WORDS, link: GEBCO_LINK, linkWords: "doi.org/10.5285/4f68d5c7" },
+    { source: "gebco-note", words: NOT_FOR_NAVIGATION_WORDS, link: null, linkWords: "" },
+  ];
+}
+
+/** The tectonic plates' credit (docs/ARCHITECTURE.md, "Tectonic plates (Map library)"), as ODC-By 1.0 asks. */
+export const PLATES_STRIP_WORDS = "Plates: Bird (2003)";
+export const PLATES_LINK = "https://github.com/fraxen/tectonicplates";
+export const PLATES_CREDIT_WORDS = "Plate boundaries: Bird (2003), data by Hugo Ahlenius, Nordpil and Peter Bird, "
+  + "ODC-By 1.0";
+
+/** The line the Map group adds while the plates are drawn. */
+export function platesCreditLines(): CreditLine[] {
+  return [{ source: "pb2002", words: PLATES_CREDIT_WORDS, link: PLATES_LINK, linkWords: "github.com/fraxen/tectonicplates" }];
+}
+
+/**
  * The globe's stars (docs/ARCHITECTURE.md, "Sky and spin"), as CC BY-SA 4.0 asks: who made them, where they
  * come from, the licence and its address, and what was changed. In the Map group while the globe is drawn.
  */
@@ -190,8 +219,15 @@ export function starsCreditLine(): CreditLine {
 export interface CreditsInput {
   /** `places` (the place lists that read the ships' destinations) is optional: an older engine does not send it. */
   state: Pick<State, "layers" | "sources"> & { places?: Places | null };
-  /** The look the map draws now ("map:look"); Terrain adds its own credits. Optional: before the map says. */
+  /** The look the map draws now ("map:look"); Terrain and Seabed add their own credits. Optional: before the map says. */
   look?: State["settings"]["map_style"];
+  /**
+   * The heights the look draws ("map:look"): the Seabed look can draw the Terrain pack's land, and Terrain the sea
+   * floor. Left out: worked out from the look alone.
+   */
+  heights?: { terrain: boolean; seabed: boolean };
+  /** The tectonic plates are drawn over the map ("plates:shown"). */
+  plates?: boolean;
   /** The map is drawn as the ball: its stars add their credit. */
   globe?: boolean;
   /** The ids of the camera sources whose cameras are on the map now. */
@@ -202,7 +238,9 @@ export interface CreditsInput {
 }
 
 /** The groups that have something to say, in the fixed order. */
-export function creditGroups({ state, camerasInView, photo, look, globe, country }: CreditsInput): CreditGroup[] {
+export function creditGroups(
+  { state, camerasInView, photo, look, heights, plates, globe, country }: CreditsInput,
+): CreditGroup[] {
   const { layers, sources } = state;
   const groups: CreditGroup[] = [];
   const add = (name: CreditGroupName, rows: (CreditLine | CreditHead)[]): void => {
@@ -216,7 +254,9 @@ export function creditGroups({ state, camerasInView, photo, look, globe, country
     { source: "openstreetmap", words: "© OpenStreetMap contributors",
       link: "https://www.openstreetmap.org/copyright", linkWords: "openstreetmap.org/copyright" },
     { source: "protomaps", words: "Protomaps", link: "https://protomaps.com/", linkWords: "protomaps.com" },
-    ...(look === "terrain" ? terrainCreditLines() : []),
+    ...((heights ? heights.terrain : look === "terrain") ? terrainCreditLines() : []),
+    ...((heights ? heights.seabed : look === "seabed") ? seabedCreditLines() : []),
+    ...(plates ? platesCreditLines() : []),
     ...(globe ? [starsCreditLine()] : []),
   ]);
   add("ships", rowsOf(used("ships"), full));

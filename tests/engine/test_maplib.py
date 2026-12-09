@@ -245,9 +245,10 @@ async def test_the_state_and_the_window_never_get_a_picture_map_as_the_street_ma
 
 def test_the_catalogue_is_words_addresses_and_numbers_and_every_entry_is_complete():
     ids = [entry["id"] for entry in mapcatalog.ENTRIES]
-    # The street maps; the terrain maps of round 2 are checked in test_terrain.py.
+    # The street maps; the terrain maps of round 2 are checked in test_terrain.py, the seabed in test_seabed.py
+    # and the tectonic plates in test_plates.py.
     assert ids == ["world-z8", "world-z10", "world-z11", "world-z12", "world-z13",
-                   "terrain-z7", "terrain-z8", "terrain-z9"]
+                   "terrain-z7", "terrain-z8", "terrain-z9", "seabed-z6", "seabed-z7", "plates-pb2002"]
     assert len(set(ids)) == len(ids)
     assert len({mapcatalog.file_name(one) for one in ids}) == len(ids)
     for entry in (one for one in mapcatalog.ENTRIES if one["group"] == "street"):
@@ -344,6 +345,7 @@ async def test_every_map_route_needs_the_page_header_and_a_write_its_own_origin(
         status, body = await answer(await client.get(path))
         assert (status, body) == (403, {"error": "not from the page"})
     writes = [("post", "/api/maps/download", {"id": "world-z8"}), ("post", "/api/maps/download/cancel", {}),
+              ("post", "/api/maps/download/pause", {}), ("post", "/api/maps/download/resume", {"id": "seabed-z7"}),
               ("delete", "/api/maps/world-z8", None)]
     for method, path, body in writes:
         call = getattr(client, method)
@@ -370,11 +372,12 @@ async def test_the_library_answer_lists_every_street_map_with_its_words(start, h
     assert body["used"] == sum(pack["bytes"] for pack in list_packs(home / "packs"))
     rows = {row["id"]: row for row in body["maps"]}
     assert list(rows) == ["world-z8", "world-z10", "world-z11", "world-z12", "world-z13",
-                          "terrain-z7", "terrain-z8", "terrain-z9"]
+                          "terrain-z7", "terrain-z8", "terrain-z9", "seabed-z6", "seabed-z7", "plates-pb2002"]
     basic = rows["world-z8"]
     assert set(basic) == {"id", "group", "name", "about", "sharp_to", "sharp_words", "bytes", "licence",
                           "credit", "publisher", "adds", "needs", "state", "in_use", "blocked", "installed_bytes",
-                          "recommended"}
+                          "recommended", "resumable", "paused_bytes", "paused_total"}
+    assert (basic["resumable"], basic["paused_bytes"], basic["paused_total"]) == (False, None, None)
     assert (basic["state"], basic["in_use"], basic["blocked"]) == ("installed", True, None)
     assert basic["installed_bytes"] == (home / "packs" / "world-z8.pmtiles").stat().st_size
     assert "link" not in basic                        # the address stays in the engine

@@ -9,6 +9,8 @@ import { contourStats } from "./contours";
 import type { ContourStats } from "./contours";
 import { Countries } from "./countries";
 import type { CountriesProbe } from "./countries";
+import { Plates } from "./plates";
+import type { PlatesProbe } from "./plates";
 import { DayNight } from "./daynight";
 import type { DayNightProbe } from "./daynight";
 import { Fleet } from "./fleet";
@@ -102,6 +104,8 @@ declare global {
        * name, where the layers lie), and the country at a point of the map (map pixels), as the pointer finds it.
        */
       countries: { probe: () => CountriesProbe; keyAt: (x: number, y: number) => string | null };
+      /** Tectonic plates ("Tectonic plates (Map library)"): the switch, the file drawn, where the layers lie. */
+      plates: () => PlatesProbe;
     };
   }
 }
@@ -122,6 +126,8 @@ const fleet = new Fleet(map);
 const countries = new Countries(map);
 fleet.addUnderlay(countries.underlay);
 fleet.setGround(countries.ground);
+// The tectonic plates ("Tectonic plates (Map library)"): in the map's own style too, under its names.
+const plates = new Plates(map);
 // The race markers, the natural hazards, the news circles and the cameras are
 // drawn in the fleet's overlay, underneath it: the race markers lowest, then
 // the hazards, then the circles, so that a news circle, a camera, a ship or a
@@ -172,6 +178,7 @@ window.__maats = {
   sky: { probe: () => sky.probe(), clock: (ms) => sky.setClock(ms) },
   spin: () => spin.probe(),
   countries: { probe: () => countries.probe(), keyAt: (x, y) => countries.keyAt(x, y) },
+  plates: () => plates.probe(),
   races: {
     races: () => races.races(), spots: () => races.spots(), moving: () => races.moving(),
     stillGreen: () => races.stillGreen(), note: racesNote,

@@ -1,20 +1,21 @@
 // Right toolbar, "the map": the map style chooser, the Globe and Day and night
 // switches, and the "no map installed" note.
 // A look's button shows only while the map it needs is installed (Terrain:
-// a terrain map; docs/ARCHITECTURE.md, "Terrain"). When the chosen look cannot
+// a terrain map; Seabed: an seabed map; docs/ARCHITECTURE.md, "Terrain" and
+// "Seabed"). When the chosen look cannot
 // be drawn, the map draws Operations and #style-said says so, once. The same
 // line carries the map's own notes ("map:note": a damaged terrain map, no contour lines).
 
 import { bus } from "../bus";
 import { otherProjection, projectionOf } from "../globelogic";
-import { ALL_STYLES, availableStyles, chooseStreetPack, FALLBACK_WORDS } from "../maplibrarylogic";
+import { ALL_STYLES, availableStyles, chooseStreetPack, fallbackWords, PICTURE_STYLES } from "../maplibrarylogic";
 import type { Projection, Settings } from "../protocol";
 import { dayNightTip } from "../sunlogic";
 import { byId, watch } from "./kit";
 import { retip, setTip } from "./tooltip";
 
 type StyleId = Settings["map_style"];
-/** Every look, in the order of the toolbar and of the keys 1 to 5. */
+/** Every look, in the order of the toolbar and of the keys 1 to 6. */
 export const STYLE_IDS: readonly StyleId[] = ALL_STYLES;
 /** How long the fallback line stays in the toolbar. */
 const SAID_FOR_MS = 8000;
@@ -53,7 +54,7 @@ export function toggleDayNight(): void {
   if (bus.latest("state")) bus.emit("daynight:set", !dayNightShown());
 }
 
-/** The look the toolbar marks: the one the map draws (Operations while Terrain falls back). */
+/** The look the toolbar marks: the one the map draws (Operations while Terrain or Seabed falls back). */
 export function styleShown(): StyleId | undefined {
   return bus.latest("map:look")?.style ?? bus.latest("style:set") ?? bus.latest("state")?.settings.map_style;
 }
@@ -94,7 +95,7 @@ export function initMapBar(): void {
     for (const { id, button } of buttons) {
       button.setAttribute("aria-pressed", String(id === current));
       // The four street looks are always there (disabled without a map); the others only with their map.
-      const always = id !== "terrain";
+      const always = !PICTURE_STYLES.includes(id);
       button.hidden = !always && !available.includes(id);
     }
   }
@@ -117,7 +118,7 @@ export function initMapBar(): void {
     // Once per page life: the chosen look's map is not installed, Operations is shown.
     if (!look.fellBack || fallbackSaid) return;
     fallbackSaid = true;
-    say(FALLBACK_WORDS);
+    say(fallbackWords(look.wanted));
   });
   // The terrain map looks damaged, or contour lines cannot be drawn: the sender says each once.
   bus.on("map:note", (note) => say(note.words));

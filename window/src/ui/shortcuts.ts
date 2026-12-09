@@ -19,7 +19,9 @@ import { newsEscape } from "./newstabs";
 import { closeRace } from "./racepanel";
 import { closeMarketCard } from "./ribbon";
 import { closeSearch, openSearch } from "./search";
-import { closeSettings, openMapLibrary, openSettings, settingsEscape, toggleCountries, toggleSettings } from "./settings";
+import {
+  closeSettings, openMapLibrary, openSettings, settingsEscape, toggleCountries, togglePlates, toggleSettings,
+} from "./settings";
 import { tourEscape } from "./tour";
 import { toggleWxMap } from "./wxcard";
 
@@ -48,6 +50,9 @@ const ACTIONS: Record<string, () => void> = {
   // Every country's outline, the one under the pointer lit up (docs/ARCHITECTURE.md, "Countries"). Y for countrY,
   // as Z is for haZards: C is the Cameras layer.
   y: toggleCountries,
+  // The tectonic plates' boundaries and names (docs/ARCHITECTURE.md, "Tectonic plates (Map library)"). E for
+  // the Earth's plates (P is Planes).
+  e: togglePlates,
   "/": openSearch,
   // The ship filter panel, only while Ships is on (the panel says so itself).
   f: () => toggleShipFilter(),

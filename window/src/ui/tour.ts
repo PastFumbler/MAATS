@@ -68,9 +68,14 @@ function seenOf(selectors: readonly string[]): HTMLElement[] {
  */
 const PANELS = ["#settings-panel", "#ship-filter", "#credits-panel"] as const;
 
-/** How many map looks the toolbar shows: 4, or 5 while the Terrain look is there. */
+/**
+ * The last key of the map looks the toolbar shows: 4, 5 while the Terrain look
+ * is there, 6 while the Seabed look is (its key is 6, with Terrain or without).
+ */
 function looksShown(): number {
-  return seenOf(['#toolbar-right [aria-labelledby="style-label"] [data-style]']).length || 4;
+  const keys = seenOf(['#toolbar-right [aria-labelledby="style-label"] [data-style]'])
+    .map((node) => Number(node.dataset.keys)).filter((key) => Number.isInteger(key));
+  return keys.length ? Math.max(4, ...keys) : 4;
 }
 
 export function initTour(): void {
@@ -307,10 +312,11 @@ export function initTour(): void {
   const resized = new ResizeObserver(() => place());
   // The search box grows with its list and its help line while the search step's ring takes it in.
   for (const node of [card, map, byId("search-box")]) resized.observe(node);
-  // A panel opens or closes (the card stands off it), the search opens, the Terrain look comes or goes.
+  // A panel opens or closes (the card stands off it), the search opens, the Terrain or Seabed look comes or goes.
   const changed = new MutationObserver(() => refresh());
   for (const node of [...PANELS.map((selector) => document.querySelector(selector)), byId("search-box"),
-    document.querySelector('#toolbar-right [data-style="terrain"]')]) {
+    document.querySelector('#toolbar-right [data-style="terrain"]'),
+    document.querySelector('#toolbar-right [data-style="seabed"]')]) {
     if (node) changed.observe(node, { attributes: true, attributeFilter: ["hidden", "data-open"] });
   }
   // The window closes or reloads while the tour is open: it was seen, all the same.

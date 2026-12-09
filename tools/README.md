@@ -5,8 +5,10 @@
 Downloads a map pack and the fonts and map symbols into the Planeteer - MAATS data
 folder. What packs are, their sizes and the licences: [docs/PACKS.md](../docs/PACKS.md).
 
-Python standard library only. Windows 64-bit only. Run it with the project's
-own Python:
+Python standard library only (the seabed and the tectonic plates are then
+converted by `make_seabed.py` and `make_plates.py`, below, which need numpy,
+Pillow and pmtiles). Windows 64-bit only. Run it with the project's own
+Python:
 
 ```
 .venv\Scripts\python.exe tools\get_pack.py --pack world-z10
@@ -18,16 +20,19 @@ are in `engine/mapcatalog.py`, which the tool reads too.
 
 | Argument | Meaning |
 |---|---|
-| `--pack ID` | A map of the Map library: `world-z8`, `world-z10`, `world-z11`, `world-z12`, `world-z13` (street maps, from Protomaps); `terrain-z7`, `terrain-z8`, `terrain-z9` (terrain maps for the Terrain look, cut from Mapterhorn's world file; its first step reads only that file's 127-byte header). |
+| `--pack ID` | A map of the Map library: `world-z8`, `world-z10`, `world-z11`, `world-z12`, `world-z13` (street maps, from Protomaps); `terrain-z7`, `terrain-z8`, `terrain-z9` (terrain maps for the Terrain look, cut from Mapterhorn's world file; its first step reads only that file's 127-byte header); `seabed-z6`, `seabed-z7` (the Seabed look: only the needed parts of GEBCO's grid, downloaded in ranges and converted on this PC by `make_seabed.py`); `plates-pb2002` (the tectonic plates: two small files checked by their SHA-256, converted by `make_plates.py`). |
 | `--maxzoom N` | Deepest zoom to store, 0 to 15; the same as `--pack world-zN`. One of the two is needed unless `--assets-only`. |
 | `--dry-run` | Print the pack's size and free disk space, download no map data. |
+| `--resume` | Only with a map downloaded in ranges (`seabed-z6`, `seabed-z7`): carry on an unfinished download from where it stopped, if GEBCO's files are still the same ones (their ETags). Without it, an unfinished download is thrown away first. |
 | `--assets-only` | Fetch only the fonts and map symbols. |
 | `--home <folder>` | Data folder. Default: `MAATS_HOME`, else `%LOCALAPPDATA%\MAATS`. |
 | `--progress` | Also print `@progress <done> <total> <step>` lines (the Map library's progress bar). |
 | `list` | Show installed packs: zoom range, kind, size. |
 
 It asks no questions. The last line is `SUCCESS` (exit code 0) or
-`FAILED: <reason>` (exit code 1).
+`FAILED: <reason>` (exit code 1), or, for a seabed map whose download could
+not go on (the connection kept dropping, or the server refused),
+`PAUSED: <reason>` (exit code 3: run it again with `--resume`).
 
 What a normal run does, in order:
 
@@ -71,6 +76,83 @@ Things worth knowing:
   cannot be changed; it uses four connections for one download.
 - When @protomaps/basemaps is upgraded, re-check the font and symbol names at
   the top of the script against the new version.
+
+A seabed map (`--pack seabed-z7`, `seabed-z6`) goes differently. Its
+requests are the tool's own, one at a time on one connection:
+
+1. "Measuring": the first 256 kB of GEBCO's grid and of its Type
+   Identifier grid, from their public copy on Source Cooperative
+   (`data.source.coop`), read by `cogtiff.py`: the layout, and where the
+   tiles of the level the map needs lie. Then the disk check: about 7.6 GB
+   (seabed-z7) or 2.4 GB (seabed-z6) more while it is converted (the
+   download, the tiles and the pack at once), plus 5 GB.
+2. The download into `<data>\packs\<id>.source.part`, in 54 ranges
+   (seabed-z7; 19 for seabed-z6), with `<id>.download.json` beside it (the
+   files' addresses, ETags and sizes, the ranges and the bytes so far). Both
+   stay when the tool is stopped, so `--resume` carries on, asking each file
+   again (HEAD; not when the download is already whole: then it only
+   converts) and every range with `If-Range` (the ETag, or the
+   Last-Modified when the ETag is weak); if the files changed, it
+   starts again from zero and says so. A dropped connection is tried again
+   after 30 s, 2 min and 5 min, then the tool pauses (exit code 3).
+3. `make_seabed.py` converts it into `<id>.pmtiles`; the download and its
+   note are deleted once the map is installed (kept if the conversion is
+   stopped or the disk fails, so `--resume` converts again).
+
+The tectonic plates (`--pack plates-pb2002`) are two small files of
+`github.com/fraxen/tectonicplates`, each checked against the SHA-256 the
+catalogue pins, then converted by `make_plates.py` into
+`plates-pb2002.geojson`.
+
+## cogtiff.py
+
+Reads the layout of a Cloud Optimized GeoTIFF (BigTIFF or classic, little
+endian, tiled) from its first bytes: each level's size and the offsets and
+byte counts of its tiles; `plan_runs` joins a level's tiles into ranges to
+download, `inflate` unpacks one tile. Python standard library only; used by
+`get_pack.py` and `make_seabed.py`.
+
+## make_seabed.py
+
+Turns what `get_pack.py` downloaded of GEBCO's grid into the seabed map:
+Web Mercator, 512-pixel tiles sampled bilinearly, the land (Type Identifier
+0) and anything above the sea 0 m, whole metres as terrarium colours in
+lossless WebP (method 2), each zoom above the deepest the 2 x 2 average of
+the one below, tiles without sea stored once, one PMTiles v3 file. Up to 4
+threads, under 400 MB of memory. Needs numpy, Pillow and pmtiles
+(`requirements.txt`). `get_pack.py` runs it; by hand:
+
+```
+.venv\Scripts\python.exe tools\make_seabed.py seabed-z7.source.part seabed-z7.download.json seabed-z7.pmtiles --progress
+```
+
+| Argument | Meaning |
+|---|---|
+| `source` | The download (`<id>.source.part`). |
+| `note` | Its note (`<id>.download.json`): the files, the level and the ranges. |
+| `out` | The PMTiles file to write. |
+| `--maxzoom N` | Deepest zoom, 0 to 9 (default 7). |
+| `--work <folder>` | Where the tiles wait while they are made (default: beside `out`). |
+| `--workers N` | Threads, 1 to 8 (default 4). |
+| `--delete-source` | Delete the download once the pack is written (get_pack.py does not use it: it deletes the download itself once the pack is in place). |
+| `--progress` | Also print `@progress` lines ("Converting", in tiles). |
+
+Exit code 0 done, 1 the download cannot be used, 4 memory, disk or
+interrupted (keep the download and try again). A made-up grid of 10,800 x
+5,400 cells to zoom 4 took 26 s on a 20-thread PC; the real seabed-z7
+should take about 25 to 35 minutes on an ordinary PC.
+
+## make_plates.py
+
+Turns PB2002 (`PB2002_plates.json` and `PB2002_steps.csv`) into
+`plates-pb2002.geojson`: the boundary lines joined by kind (`ridge`,
+`trench`, `transform`, `convergent`; a trench with the plate on top on its
+left), longitudes running on across the 180 degree line, and one name point
+per plate. Needs numpy. `get_pack.py` runs it; by hand:
+
+```
+.venv\Scripts\python.exe tools\make_plates.py --plates PB2002_plates.json --steps PB2002_steps.csv --out plates-pb2002.geojson
+```
 
 ## get_places.py
 

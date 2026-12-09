@@ -208,8 +208,15 @@ export const api = {
   startMap: (id: string) => ask<unknown>("POST", "/api/maps/download", { id }),
   /** The running map download, or the last one of this engine's life: `{job}` (null when none). */
   getMapJob: () => ask<unknown>("GET", "/api/maps/download"),
-  /** Cancels the running map download; what arrived so far is thrown away. Answers `{job}`. */
-  cancelMap: () => ask<unknown>("POST", "/api/maps/download/cancel", {}),
+  /**
+   * Cancels the running map download; what arrived so far is thrown away. Answers `{job}`. With an id: that
+   * map's download, running or paused (a paused one is thrown away). Answers `{job, said}`.
+   */
+  cancelMap: (id?: string) => ask<unknown>("POST", "/api/maps/download/cancel", id === undefined ? {} : { id }),
+  /** Pauses the running download of a map downloaded in ranges; what arrived is kept for Resume. Answers `{job}`. */
+  pauseMap: () => ask<unknown>("POST", "/api/maps/download/pause", {}),
+  /** Carries on a paused download from where it stopped. Answers `{job}`. */
+  resumeMap: (id: string) => ask<unknown>("POST", "/api/maps/download/resume", { id }),
   /** Removes one installed map of the catalogue. Answers `{maps, later, said}`. */
   removeMap: (id: string) => ask<unknown>("DELETE", `/api/maps/${encodeURIComponent(id)}`),
 

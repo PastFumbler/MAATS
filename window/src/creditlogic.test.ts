@@ -6,7 +6,8 @@ import { test } from "node:test";
 
 import {
   articleAddress, countryRows, CREDIT_GROUPS, creditGroups, creditsKey, FLAGS_LINK, FLAGS_WORDS, FOLD_ABOVE, isCreditGroup,
-  placeRows, siteWords, STARS_LICENCE_LINK, STARS_LINK, STARS_WORDS, TEST_DATA_WORDS, WIKIPEDIA_LICENCE_LINK, wordsAndLinks,
+  placeRows, PLATES_CREDIT_WORDS, PLATES_LINK, SEABED_WORDS, siteWords, STARS_LICENCE_LINK, STARS_LINK, STARS_WORDS,
+  TEST_DATA_WORDS, WIKIPEDIA_LICENCE_LINK, wordsAndLinks,
 } from "./creditlogic";
 import type { CountryCredit, CreditGroup, CreditLine, PhotoShown } from "./creditlogic";
 import type { Layers, Places, SourceStatus } from "./protocol";
@@ -333,4 +334,33 @@ test("an article's address is built only from a title an article could have", ()
   for (const wrong of ["", "a/b", "x#y", "<b>", "a\nb", "x".repeat(121), "a|b", "[[x]]"]) {
     assert.equal(articleAddress(wrong), null, wrong);
   }
+});
+
+test("the sea floor is credited to GEBCO, not for navigation, while it is drawn; the plates while they are", () => {
+  const empty = { state: { layers: OFF, sources: [] }, camerasInView: [], photo: null };
+  const map = (input: Partial<Parameters<typeof creditGroups>[0]>): CreditLine[] =>
+    lines(creditGroups({ ...empty, ...input }).find((group) => group.name === "map"));
+  const sources = (input: Partial<Parameters<typeof creditGroups>[0]>): string[] => map(input).map((line) => line.source);
+  assert.equal(SEABED_WORDS, "Sea floor: GEBCO Compilation Group (2026) GEBCO_2026 Grid "
+    + "(doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa). Not for navigation.");
+  assert.equal(PLATES_CREDIT_WORDS,
+    "Plate boundaries: Bird (2003), data by Hugo Ahlenius, Nordpil and Peter Bird, ODC-By 1.0");
+  // The Seabed look: GEBCO and the note; with the terrain pack's land, Mapterhorn too.
+  const seabed = map({ look: "seabed" });
+  assert.equal(seabed.find((line) => line.source === "gebco")?.words, SEABED_WORDS);
+  assert.equal(seabed.find((line) => line.source === "gebco-note")?.words, "Depths are for looking, not for navigation.");
+  assert.ok(!sources({ look: "seabed" }).includes("mapterhorn"));
+  assert.ok(sources({ look: "seabed", heights: { terrain: true, seabed: true } }).includes("mapterhorn"));
+  // The Terrain look: the sea floor only while it draws it (a seabed pack and its switch on).
+  assert.ok(!sources({ look: "terrain" }).includes("gebco"));
+  assert.ok(sources({ look: "terrain", heights: { terrain: true, seabed: true } }).includes("gebco"));
+  assert.ok(!sources({ look: "terrain", heights: { terrain: true, seabed: false } }).includes("gebco"));
+  assert.ok(!sources({ look: "ops" }).includes("gebco"));
+  // GEBCO is named as the source and nothing more.
+  for (const line of seabed) assert.doesNotMatch(line.words, /endorse|approved|official/i);
+  // The plates, over any look.
+  assert.ok(!sources({ look: "ops" }).includes("pb2002"));
+  const plates = map({ look: "dark", plates: true }).find((line) => line.source === "pb2002");
+  assert.equal(plates?.words, PLATES_CREDIT_WORDS);
+  assert.equal(plates?.link, PLATES_LINK);
 });

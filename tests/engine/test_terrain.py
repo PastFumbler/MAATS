@@ -80,6 +80,7 @@ def run_tool(home, hosts, *arguments):
 def test_the_terrain_entries_are_complete_and_credit_mapterhorn_and_copernicus():
     entries = [entry for entry in mapcatalog.ENTRIES if entry["group"] == "landscape"]
     assert [entry["id"] for entry in entries] == TERRAIN_IDS
+    assert all(entry["kind"] == "terrain" for entry in entries)
     assert mapcatalog.GROUPS["landscape"] == "Landscape"
     assert [entry["bytes"] for entry in entries] == [948_000_000, 3_200_000_000, 10_520_000_000]
     assert [entry["recommended"] for entry in entries] == [False, True, False]
@@ -96,8 +97,8 @@ def test_the_terrain_entries_are_complete_and_credit_mapterhorn_and_copernicus()
     assert mapcatalog.MAPTERHORN_FILE == "https://download.mapterhorn.com/planet.pmtiles"
     for address in (mapcatalog.MAPTERHORN_FILE, entries[0]["link"]):
         assert address.split("/")[2] in mapcatalog.HOSTS
-    # Every street entry says it is not the recommended one; only terrain-z8 is.
-    assert [entry["id"] for entry in mapcatalog.ENTRIES if entry["recommended"]] == ["terrain-z8"]
+    # Every street entry says it is not the recommended one; only terrain-z8 is (and seabed-z7 of the Sea).
+    assert [entry["id"] for entry in mapcatalog.ENTRIES if entry["recommended"]] == ["terrain-z8", "seabed-z7"]
     # The words of the credits, the Copernicus sentence word for word.
     assert mapcatalog.TERRAIN_CREDIT_DETAIL.endswith(COPERNICUS)
     assert "mapterhorn.com/attribution" in mapcatalog.TERRAIN_CREDIT_DETAIL
@@ -160,7 +161,9 @@ async def test_the_landscape_rows_follow_the_street_rows_with_their_words(start,
     status, body = await answer(await client.get("/api/maps", headers=page(client, write=False)))
     assert status == 200
     ids = [row["id"] for row in body["maps"]]
-    assert ids[-3:] == TERRAIN_IDS and all(one.startswith("world-") for one in ids[:-3])
+    # Then the Sea and Geology rows (test_seabed.py, test_plates.py).
+    assert ids[-6:] == [*TERRAIN_IDS, "seabed-z6", "seabed-z7", "plates-pb2002"]
+    assert all(one.startswith("world-") for one in ids[:-6])
     rows = {row["id"]: row for row in body["maps"]}
     assert (rows["terrain-z8"]["state"], rows["terrain-z8"]["in_use"], rows["terrain-z8"]["recommended"]) == \
         ("installed", True, True)
@@ -209,7 +212,7 @@ async def test_the_terrain_look_and_its_two_switches_are_settings(start, home):
         for bad in ("yes", 1, None):
             refused = await client.put("/api/settings", json={key: bad})
             assert refused.status == 400 and key in (await refused.json())["error"]
-    assert (await client.put("/api/settings", json={"map_style": "atlas"})).status == 400
+    assert (await client.put("/api/settings", json={"map_style": "explorer"})).status == 400
     # Kept in settings.json: the look is taken whatever is installed (the page falls back).
     stored = Settings(home / "settings.json").values
     assert (stored["map_style"], stored["terrain_contours"], stored["terrain_tints"]) == ("terrain", False, True)
