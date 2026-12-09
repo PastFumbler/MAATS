@@ -8,10 +8,17 @@ real country.
 `rise()` (the test route POST /api/test/advisories) raises one made-up
 column to the top level, as if a second answer had come: the alert the
 window tests watch flash.
+
+For ships and planes: made-up counts for a few countries (MADE_UP_NOTICES)
+in the shapes of EASA's, NGA's and UKMTO's, and a made-up list in the shape
+of the FAA's (FakeFaa: its own status entry, "Made-up notices", so that the
+credits name it as test data). The rule numbers and the counts are invented.
 """
 
 from . import uk
 from .base import TOP, AdvisorySource, entry, merge
+from .faa import FaaRestrictions
+from .notices import Notices
 from .store import AdvisoriesStore
 
 DAY = 86400.0
@@ -123,12 +130,71 @@ class FakeUk(AdvisorySource):
         return columns
 
 
+# key -> made-up counts: EASA bulletins, NGA warnings and UKMTO reports near it. The FAA-shaped list is FAA_MADE_UP.
+MADE_UP_NOTICES = {"YE": {"easa": 1, "nga": 3, "ukmto": 2}, "RU": {"easa": 2}, "EG": {"nga": 2, "ukmto": 1},
+                   "KE": {"ukmto": 1}, "PS": {"easa": 1}, "IN": {"nga": 1}}
+FAA_MADE_UP = {"YE": {"name": "Yemen", "anchor": "Yemen", "rules": ["SFAR 901"], "notices": ["A9001/26"]},
+               "RU": {"name": "Russia", "anchor": None, "rules": ["NOTAM A9002/26"], "notices": []},
+               "EG": {"name": "Egypt", "anchor": None, "rules": [], "notices": ["A9003/26"]}}
+
+
+class FakeFaa(FaaRestrictions):
+    """A made-up list in the shape of the FAA's: asks nobody."""
+    id = "fake-notices"
+    label = "Test notices for ships and planes"
+    credit, link = "Made-up notices", ""
+    credit_detail = "Made-up notices for ships and planes, for trying the app out: no real agency's."
+    licence = None
+    page_hosts = PAGE_HOSTS
+    url = f"{SITE}notices/faa"
+
+    async def fetch(self, fetcher, now: float) -> None:
+        self.entries = {key: dict(entry, rules=list(entry["rules"]), notices=list(entry["notices"]))
+                        for key, entry in FAA_MADE_UP.items()}
+        self.areas = [["Made-up Gulf", False, 1]]
+
+
+class FakeNotices(Notices):
+    """Made-up counts beside the made-up FAA-shaped list; nothing is asked and no outline is read."""
+    made_up = True
+
+    def __init__(self, faa: FakeFaa):
+        super().__init__(news=None, faa=faa)
+        self.outlines = "ready"
+
+    async def place(self, now: float) -> bool:
+        return False
+
+    def summary(self, now: float) -> dict[str, dict]:
+        rows = super().summary(now)
+        for key, counts in MADE_UP_NOTICES.items():
+            for kind, count in counts.items():
+                made = {"count": count, "page": kind != "nga"}
+                if kind == "easa":
+                    made["names"] = [f"Airspace of made-up {NAMES[key]}"]
+                rows.setdefault(key, {})[kind] = made
+        return rows
+
+    def info(self, now: float, faa_state: str | None = None) -> dict:
+        made = super().info(now, faa_state)
+        made["sources"] = [["easa", "EASA", "live"], *made["sources"], ["nga", "NGA", "live"], ["ukmto", "UKMTO", "live"]]
+        return made
+
+    def address(self, kind: str, key: str, now: float) -> str | None:
+        held = self.summary(now).get(key, {}).get(kind)
+        if held is None or not held.get("page"):
+            return None
+        return f"{SITE}notices/{kind}/{key.lower()}"
+
+
 class FakeAdvisories(AdvisoriesStore):
     """The store with the made-up columns; its open route notes the address and opens nothing."""
     opens = False
 
     def __init__(self, fetcher=None):
-        super().__init__([FakeUs(), FakeCanada(), FakeUk()], folder=None, fetcher=fetcher)
+        faa = FakeFaa()
+        super().__init__([FakeUs(), FakeCanada(), FakeUk(), faa], folder=None, fetcher=fetcher,
+                         notices=FakeNotices(faa))
         self.opened: list[str] = []
 
     async def start(self) -> None:

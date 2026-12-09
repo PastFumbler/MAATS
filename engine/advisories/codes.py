@@ -112,6 +112,23 @@ UK_SLUGS = {
     "antarctica-british-antarctic-territory": ("AQ",), "curacao": ("CW",), "sint-maarten": ("SX",),
     "reunion": ("RE",),
 }
+# Official long names (the UN's, ICAO's) that the place lists do not hold, as notices about airspace write
+# them: their words (normalised) -> the country's key. A name written "Korea, Democratic People's Republic
+# of" or "Korea (Democratic People's Republic of)" is read turned round first (`name_key`).
+OFFICIAL_NAMES = {
+    "DEMOCRATIC PEOPLE S REPUBLIC OF KOREA": "KP", "DPRK": "KP", "REPUBLIC OF KOREA": "KR",
+    "DEMOCRATIC REPUBLIC OF THE CONGO": "CD", "DEMOCRATIC REPUBLIC OF CONGO": "CD", "DRC": "CD",
+    "CONGO KINSHASA": "CD", "REPUBLIC OF THE CONGO": "CG", "REPUBLIC OF CONGO": "CG", "CONGO BRAZZAVILLE": "CG",
+    "SYRIAN ARAB REPUBLIC": "SY", "ISLAMIC REPUBLIC OF IRAN": "IR", "REPUBLIC OF MOLDOVA": "MD",
+    "BOLIVARIAN REPUBLIC OF VENEZUELA": "VE", "PLURINATIONAL STATE OF BOLIVIA": "BO",
+    "LAO PEOPLE S DEMOCRATIC REPUBLIC": "LA", "UNITED REPUBLIC OF TANZANIA": "TZ", "STATE OF LIBYA": "LY",
+    "STATE OF PALESTINE": "PS", "KOSOVO": "XK",
+}
+# A bare word that names one country in the place lists but is half the name of two ("Korea", "Congo"):
+# never read alone out of a longer name that also says "Democratic" (it would be the other one).
+AMBIGUOUS = frozenset({"KOREA", "CONGO"})
+_BRACKETED = re.compile(r"^(.+?)\s*\((.+)\)\s*$")
+_THE = re.compile(r"^THE\s+")
 _UK_SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+){0,12}$")
 _SUBDIVISION = re.compile(r"^([A-Z]{2})-[A-Z0-9]{1,3}$")    # "PT-20", the Azores
 _TWO = re.compile(r"^[A-Z]{2}$")
@@ -178,3 +195,29 @@ def uk_keys(slug, name=None) -> tuple[str, ...]:
             if key:
                 return (key,)
     return ()
+
+
+def name_key(words) -> str | None:
+    """The country key of a country's name as notices write it: "Syria", "Russian Federation", "Korea,
+    North" or "Korea (Democratic People's Republic of)" (read turned round: "Democratic People's Republic
+    of Korea"), "Congo, The Democratic Republic of the"; None for anything else (an area, a region)."""
+    if not isinstance(words, str) or not words.strip():
+        return None
+    words = words.strip()
+    forms = [words]
+    bracketed = _BRACKETED.match(words)
+    if bracketed:
+        forms.append(f"{bracketed.group(2)} {bracketed.group(1)}")
+    if words.count(",") == 1:
+        first, second = (part.strip() for part in words.split(","))
+        forms.append(f"{second} {first}")
+    spellings = country_spellings()
+    for form in forms:
+        plain_form = normalise(form)
+        for written in (plain_form, _THE.sub("", plain_form)):
+            # "... Republic of the" turned round ends in "of the": read without it as well.
+            for each in (written, re.sub(r"\s+(?:OF|OF THE)$", "", written)):
+                key = OFFICIAL_NAMES.get(each) or spellings.get(each)
+                if isinstance(key, str) and _TWO.match(key):
+                    return key
+    return None

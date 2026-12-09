@@ -135,6 +135,8 @@ class AdvisorySource:
     label: str
     name = ""                       # the government, as a column heading says it ("US", "Canada")
     kind = "advisories"
+    # True for a source of notices for ships and planes (the FAA's list, faa.py): its entries are no column.
+    notice = False
     credit = ""
     link = ""
     credit_detail = ""

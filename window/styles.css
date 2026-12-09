@@ -2710,6 +2710,28 @@ kbd {
 .advisory-parts {
   grid-column: 3 / -1; margin: 0.1rem 0 0.15rem; padding: 0 0 0 0.9rem; color: var(--dim); font-size: 0.78rem;
 }
+/* For ships and planes: counts of official notices, apart from the governments' lines; no colour of a level. */
+#advisories-notices { flex: none; margin: 0.3rem 0.65rem 0; color: var(--dim); font-size: 0.76rem; }
+#advisories-notices-line {
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; border-radius: 2px;
+}
+#advisories-notices-line:hover { color: var(--text); }
+/* Folded out, it never takes the list's room: a few lines at most, scrolled. */
+#advisories-notices-more { max-height: 5.2rem; margin: 0.15rem 0 0; overflow-y: auto; }
+.advisory-notices { margin: 0.25rem 0 0 0.95rem; padding: 0.15rem 0 0 0.5rem; border-left: 2px solid var(--line); }
+.advisory-notices-head { display: block; color: var(--dim); font-size: 0.76rem; }
+.advisory-notices ul { margin: 0; padding: 0; list-style: none; }
+.advisory-notice {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 0.4rem; min-height: 1.5rem;
+  font-size: 0.82rem;
+}
+.advisory-notice-words { min-width: 0; overflow-wrap: anywhere; }
+.advisory-notice-page {
+  grid-column: 2; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; padding: 0;
+  border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
+}
+.advisory-notice-page:hover { background: var(--panel-hover); color: var(--text); }
+.advisory-notice-page .icon { width: 0.95rem; height: 0.95rem; }
 #advisories-empty { margin: 0.6rem 0.65rem; color: var(--dim); }
 #advisories-credit { flex: none; margin: 0; padding: 0.35rem 0.65rem 0.45rem; color: var(--faint); font-size: 0.75rem; }
 

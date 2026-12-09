@@ -367,6 +367,12 @@
     </header>
     <div id="advisories-body">
       <p id="advisories-what"></p>
+      <!-- For ships and planes: one line (counts of official notices, not a measure of danger); folded out, what
+           each row's group counts and any source's trouble. Folded at first: the list keeps its room. -->
+      <details id="advisories-notices" hidden>
+        <summary id="advisories-notices-line"></summary>
+        <p id="advisories-notices-more"></p>
+      </details>
       <div class="advisories-tools">
         <input type="search" id="advisories-find" placeholder="Find a country" aria-label="Find a country"
                autocomplete="off" spellcheck="false" maxlength="60">

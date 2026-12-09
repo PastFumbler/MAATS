@@ -10,6 +10,9 @@ import { NOT_FOR_NAVIGATION_WORDS } from "./maplibrarylogic";
 import { creditedNews, isHttps } from "./newslogic";
 import type { PlaceCredit, Places, SourceStatus, State } from "./protocol";
 
+/** The News layer's sources whose notices the Travel advice panel counts too ("For ships and planes"). */
+export const NOTICE_NEWS_IDS = ["easa", "nga", "ukmto"] as const;
+
 export const CREDIT_GROUPS = [
   "map", "ships", "planes", "cameras", "weather", "photos", "news", "markets", "races", "hazards", "advisories", "places",
   "countries",
@@ -328,15 +331,18 @@ export function creditGroups(
   if (layers.hazards) add("hazards", rowsOf(used("hazards"), full));
   // The governments' travel advice, each in its own full words, with its licence linked to where it is written out
   // (Canada's Open Government Licence asks for its statement; docs/ARCHITECTURE.md, "Travel advice").
+  // For ships and planes, the panel also counts the notices of the News layer's EASA, NGA and UKMTO, each while it
+  // is switched on in the News sources (whether or not News is on): credited here too, in their own full words.
   if (layers.advisories) {
-    add("advisories", rowsOf(used("advisories"), (source) => {
+    add("advisories", [...rowsOf(used("advisories"), (source) => {
       const made = full(source);
       if (made && source.licence) {
         made.licence = source.licence;
         made.licenceLink = isHttps(source.licence_link) ? source.licence_link : null;
       }
       return made;
-    }));
+    }), ...rowsOf(sources.filter((source) => source.kind === "news" && (NOTICE_NEWS_IDS as readonly string[])
+      .includes(source.id) && source.enabled !== false), full)]);
   }
   // The place lists read the ships' destinations: credited while the Ships layer is on.
   if (layers.ships) add("places", placeRows(state.places));

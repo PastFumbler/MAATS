@@ -10,8 +10,9 @@ import { test } from "node:test";
 import {
   noColumnWords,
   ADVISORIES_TIP, ADVISORIES_WORDS, alertKey, asBannerAlert, changedWords, cleanAdvisories, cleanAdvisoryAlerts,
-  cleanAdvisoryView, cleanRow, dayWords, isAdvisoryId, LOADING_WORDS, minWords, NO_ADVISORIES, partWords, passes,
-  ROWS_AT_MOST, sameAdvisoryView, stateWords, summaryWords, topCounts, viewRows,
+  cleanAdvisoryView, cleanNotes, cleanNotices, cleanRow, dayWords, isAdvisoryId, LOADING_WORDS, minWords,
+  NO_ADVISORIES, noticeLines, NOTICES_LINE, notesWords, partWords, passes, ROWS_AT_MOST, sameAdvisoryView, stateWords, summaryWords,
+  topCounts, viewRows,
 } from "./advisorylogic";
 import type { AdvisoryGovInfo, AdvisoryRow, SourceStatus } from "./protocol";
 
@@ -190,6 +191,11 @@ test("what Settings says about the layer", () => {
   assert.match(stateWords(true, NO_ADVISORIES, [source("error")]), /could be read/);
   assert.equal(stateWords(true, { ...NO_ADVISORIES, govs: GOVS, rows: ROWS }, [source("live")]),
     "4 countries from Test US advice and Test Canada advice.");
+  // The FAA's list of notices is no government's advice: it never decides these words.
+  const faa = (state: SourceStatus["state"]): SourceStatus => ({ ...source(state), id: "faa-restrictions", notice: true });
+  assert.match(stateWords(true, NO_ADVISORIES, [source("error"), faa("live")]), /No government's travel advice could be read/);
+  assert.match(stateWords(true, NO_ADVISORIES, [source("error"), faa("connecting")]), /could be read/);
+  assert.equal(stateWords(true, NO_ADVISORIES, [source("connecting"), faa("error")]), LOADING_WORDS);
 });
 
 // ---------------------------------------------------------------- the UK's column
@@ -258,5 +264,90 @@ test("a government still reading its pages: a country not read yet says so, with
       levels: ["a", "b", "c", "d"], reading: sent }] });
     assert.equal(one.govs[0]!.reading, null, JSON.stringify(sent));
     assert.equal(noColumnWords(one.govs, "uk"), "No advice published for this country");
+  }
+});
+
+// ------------------------------------------------------------- for ships and planes (made-up notices)
+
+const NOTES_RAW = {
+  reach_nm: 200, days: 30, outlines: "ready", made_up: false,
+  sources: [["easa", "EASA", "live"], ["faa", "FAA", "live"], ["nga", "NGA", "error"], ["ukmto", "UKMTO", "off"]],
+  areas: [["Made-up Gulf", false, 1]],
+};
+
+test("a row's notices are checked; what cannot be read is left out, and a row without any has none", () => {
+  const raw = {
+    key: "BB", name: "Betaland", advice: { us: column(4, "Do not go", 5) },
+    notices: {
+      easa: { count: 2, names: ["Airspace of Betaland", 7, "<b>x</b>"], page: true },
+      faa: { rules: ["SFAR 901", "DROP TABLE", "NOTAM A9001/26"], notices: 1, page: true },
+      nga: { count: 3, page: false }, ukmto: { count: -1, page: true }, tension: { count: 9 },
+    },
+  };
+  const row = cleanRow(raw)!;
+  assert.deepEqual(row.notices, {
+    easa: { count: 2, names: ["Airspace of Betaland", "<b>x</b>"], page: true },
+    faa: { rules: ["SFAR 901", "NOTAM A9001/26"], notices: 1, page: true },
+    nga: { count: 3, page: false },
+  });
+  // The governments' column is untouched: the notices are never a level.
+  assert.equal(row.advice.us!.level, 4);
+  assert.equal(cleanRow({ ...raw, notices: { easa: { count: 0 }, faa: { rules: [], notices: 0 } } })!.notices, undefined);
+  assert.equal("notices" in cleanRow({ ...raw, notices: "lots" })!, false);
+  assert.equal(cleanNotices(null), undefined);
+  // Nothing about the notices moves the head line, the filters or the sort.
+  const rows = [row, { ...row, key: "AA", name: "Alphaland", notices: undefined }];
+  assert.deepEqual(topCounts(rows), { us: 2, ca: 0, uk: 0 });
+  assert.deepEqual(names(viewRows(rows, { sort: "us" })), ["Alphaland", "Betaland"]);
+});
+
+test("the notes are checked, and an older engine without them is no trouble", () => {
+  const notes = cleanNotes(NOTES_RAW)!;
+  assert.deepEqual(notes, { reachNm: 200, days: 30, outlines: "ready", madeUp: false, fault: false,
+    sources: [["easa", "EASA", "live"], ["faa", "FAA", "live"], ["nga", "NGA", "error"], ["ukmto", "UKMTO", "off"]],
+    areas: [["Made-up Gulf", false, 1]] });
+  assert.equal(cleanNotes({ ...NOTES_RAW, reach_nm: "far" }), null);
+  assert.deepEqual(cleanNotes({ ...NOTES_RAW, sources: [["gdelt", "X", "live"], ["easa", "EASA", "angry"]] })!.sources, []);
+  assert.equal(cleanAdvisories({ rev: 1, govs: [], rows: [], alerts: [] }).notices, null);
+  assert.equal(cleanAdvisories({ rev: 1, govs: [], rows: [], alerts: [], notices: NOTES_RAW }).notices!.reachNm, 200);
+});
+
+test("the notices' words: counts of each source in its own terms, never added up", () => {
+  const notes = cleanNotes(NOTES_RAW)!;
+  const lines = noticeLines({
+    easa: { count: 1, names: ["Airspace of Betaland"], page: true },
+    faa: { rules: ["SFAR 901"], notices: 1, page: true },
+    nga: { count: 3, page: false }, ukmto: { count: 2, page: true },
+  }, notes);
+  assert.deepEqual(lines.map((line) => [line.kind, line.words, line.page]), [
+    ["easa", "EASA: 1 conflict-zone bulletin for airlines", true],
+    ["faa", "FAA: US flight prohibition (SFAR 901) and 1 security notice", true],
+    ["nga", "Navigational warnings (NGA): 3 within 200 NM", false],
+    ["ukmto", "UKMTO: 2 reports in 30 days within 200 NM", true],
+  ]);
+  assert.match(lines[0]!.tip, /Airspace of Betaland\. Advice to airlines, not for flight planning\./);
+  assert.match(lines[2]!.tip, /Not for navigation/);
+  assert.deepEqual(noticeLines({ faa: { rules: [], notices: 2, page: true } }, notes).map((line) => line.words),
+    ["FAA: 2 security notices for US operators"]);
+  assert.deepEqual(noticeLines({ easa: { count: 3, names: [], page: true } }, null).map((line) => line.words),
+    ["EASA: 3 conflict-zone bulletins for airlines"]);
+  assert.deepEqual(noticeLines(undefined, notes), []);
+  // The panel's one line above the rows, and what folds out under it: how far, the trouble, the FAA's areas.
+  assert.equal(NOTICES_LINE, "For ships and planes: Counts of official notices, not a measure of danger.");
+  const said = notesWords(notes);
+  assert.match(said, /^EASA's conflict-zone bulletins/);
+  assert.match(said, /EASA's conflict-zone bulletins and the FAA's prohibitions and notices for US operators name the country\./);
+  assert.match(said, /NGA's navigational warnings in force and UKMTO's reports of the last 30 days are counted within 200 NM of the country's land\./);
+  assert.match(said, /NGA: could not be read\. UKMTO: switched off in the News sources\./);
+  assert.match(said, /areas that are no single country: Made-up Gulf\./);
+  assert.match(notesWords({ ...notes, outlines: "none" }), /need the country outlines of the place lists/);
+  assert.match(notesWords({ ...notes, madeUp: true }), /made up \(test data\)/);
+  assert.equal(notesWords(null), "");
+  // After a fault in the engine's counts: said first; the governments' advice is not affected.
+  assert.equal(cleanNotes({ ...NOTES_RAW, fault: true })!.fault, true);
+  assert.match(notesWords({ ...notes, sources: [], areas: [], fault: true }),
+    /^The counts stopped after a fault in Planeteer - MAATS \(the governments' advice is not affected\)\./);
+  for (const words of [said, ...lines.map((line) => `${line.words} ${line.tip}`)]) {
+    assert.doesNotMatch(words, /score|combined|average|tension|level|defcon/i);
   }
 });

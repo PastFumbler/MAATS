@@ -12,10 +12,11 @@
 // text only.
 
 import type {
-  AdvisoriesBrief, AdvisoryAlert, AdvisoryColumn, AdvisoryGov, AdvisoryGovInfo, AdvisoryLevel, AdvisoryRow,
-  AdvisorySort, AdvisoryView, NewsAlert, SourceStatus,
+  AdvisoriesBrief, AdvisoryAlert, AdvisoryColumn, AdvisoryGov, AdvisoryGovInfo, AdvisoryLevel, AdvisoryNotes,
+  AdvisoryNotices, AdvisoryRow, AdvisorySort, AdvisoryView, EasaNotice, FaaNotice, NewsAlert, NoticeKind, SeaNotice,
+  SourceStatus,
 } from "./protocol";
-import { ADVISORY_GOVS, ADVISORY_SORTS } from "./protocol";
+import { ADVISORY_GOVS, ADVISORY_SORTS, NOTICE_KINDS } from "./protocol";
 
 /** The top of every government's scale: its "do not travel". */
 export const TOP_LEVEL = 4;
@@ -37,7 +38,16 @@ export const LOADING_WORDS = "Reading the governments' travel advice…";
 const GOV_NAMES: Record<AdvisoryGov, string> = { us: "US", ca: "Canada", uk: "UK" };
 
 /** The made-up advice of --source fake says so; a feed's words are kept as they were sent. */
-export const NO_ADVISORIES: AdvisoriesBrief = { rev: 0, govs: [], rows: [], alerts: [] };
+export const NO_ADVISORIES: AdvisoriesBrief = { rev: 0, govs: [], rows: [], alerts: [], notices: null };
+
+/** The heading of each row's group for ships and planes, and what the panel says about it. */
+export const NOTICES_HEAD = "For ships and planes";
+export const NOTICES_WORDS = "Counts of official notices, not a measure of danger.";
+/** The one line the panel shows above the rows about them (the rest folds out under it: `notesWords`). */
+export const NOTICES_LINE = `${NOTICES_HEAD}: ${NOTICES_WORDS}`;
+const RULE = /^(?:SFAR \d{1,4}|NOTAM A\d{4}\/\d{2})$/;
+const COUNT_AT_MOST = 999;
+const STATES = ["live", "connecting", "stale", "error", "off"] as const;
 
 const text = (value: unknown, most: number): string | null =>
   typeof value === "string" && value.trim() !== "" ? value.trim().slice(0, most) : null;
@@ -84,6 +94,62 @@ function cleanGov(raw: unknown): AdvisoryGovInfo | null {
   };
 }
 
+const isCount = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= COUNT_AT_MOST;
+
+/** One row's counts for ships and planes, checked: what cannot be read is left out; undefined when none is left. */
+export function cleanNotices(raw: unknown): AdvisoryNotices | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+  const one = raw as Record<string, unknown>;
+  const made: AdvisoryNotices = {};
+  const easa = one.easa as Record<string, unknown> | null | undefined;
+  if (easa && typeof easa === "object" && isCount(easa.count) && easa.count > 0) {
+    const names = Array.isArray(easa.names) ? easa.names.slice(0, 4).map((name) => text(name, 160)).filter(
+      (name): name is string => name !== null) : [];
+    made.easa = { count: easa.count, names, page: easa.page === true } satisfies EasaNotice;
+  }
+  const faa = one.faa as Record<string, unknown> | null | undefined;
+  if (faa && typeof faa === "object" && isCount(faa.notices)) {
+    const rules = Array.isArray(faa.rules) ? faa.rules.slice(0, 6).filter(
+      (rule): rule is string => typeof rule === "string" && RULE.test(rule)) : [];
+    if (rules.length || faa.notices > 0) made.faa = { rules, notices: faa.notices, page: faa.page === true } satisfies FaaNotice;
+  }
+  for (const kind of ["nga", "ukmto"] as const) {
+    const sea = one[kind] as Record<string, unknown> | null | undefined;
+    if (sea && typeof sea === "object" && isCount(sea.count) && sea.count > 0) {
+      made[kind] = { count: sea.count, page: sea.page === true } satisfies SeaNotice;
+    }
+  }
+  return Object.keys(made).length ? made : undefined;
+}
+
+/** What the engine says about the notices as a whole, checked; null when it says nothing readable. */
+export function cleanNotes(raw: unknown): AdvisoryNotes | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const one = raw as Record<string, unknown>;
+  if (!isCount(one.reach_nm) || one.reach_nm === 0 || !isCount(one.days) || one.days === 0) return null;
+  const sources: AdvisoryNotes["sources"] = [];
+  for (const source of Array.isArray(one.sources) ? one.sources.slice(0, 8) : []) {
+    if (!Array.isArray(source) || source.length !== 3) continue;
+    const [kind, name, state] = source as unknown[];
+    const said = text(name, 20);
+    if ((NOTICE_KINDS as readonly unknown[]).includes(kind) && said && (STATES as readonly unknown[]).includes(state)
+      && !sources.some((held) => held[0] === kind)) {
+      sources.push([kind as NoticeKind, said, state as AdvisoryNotes["sources"][number][2]]);
+    }
+  }
+  const areas: AdvisoryNotes["areas"] = [];
+  for (const area of Array.isArray(one.areas) ? one.areas.slice(0, 20) : []) {
+    if (!Array.isArray(area) || area.length !== 3) continue;
+    const name = text(area[0], 80);
+    if (name && typeof area[1] === "boolean" && isCount(area[2])) areas.push([name, area[1], area[2]]);
+  }
+  const outlines = one.outlines === "ready" || one.outlines === "none" ? one.outlines : "loading";
+  return {
+    reachNm: one.reach_nm, days: one.days, outlines, sources, areas, madeUp: one.made_up === true, fault: one.fault === true,
+  };
+}
+
 /** One row, checked; null when it cannot be one (no key, no name, no column of a known government). */
 export function cleanRow(raw: unknown): AdvisoryRow | null {
   if (typeof raw !== "object" || raw === null) return null;
@@ -97,7 +163,9 @@ export function cleanRow(raw: unknown): AdvisoryRow | null {
       if (column) advice[gov] = column;
     }
   }
-  return Object.keys(advice).length ? { key: one.key, name, advice } : null;
+  if (!Object.keys(advice).length) return null;
+  const notices = cleanNotices(one.notices);
+  return notices ? { key: one.key, name, advice, notices } : { key: one.key, name, advice };
 }
 
 export function cleanAdvisoryAlerts(raw: unknown): AdvisoryAlert[] {
@@ -133,7 +201,7 @@ export function cleanAdvisories(raw: unknown): AdvisoriesBrief {
       rows.push(made);
     }
   }
-  return { rev, govs, rows, alerts: cleanAdvisoryAlerts(one.alerts) };
+  return { rev, govs, rows, alerts: cleanAdvisoryAlerts(one.alerts), notices: cleanNotes(one.notices) };
 }
 
 /** The setting `advisory_view`, checked: what cannot be read is left out (it then sorts by name, filters nothing). */
@@ -245,7 +313,8 @@ export function summaryWords(rows: readonly AdvisoryRow[], govs: readonly Adviso
 /** What the switch in Settings and the key's note say: how many rows, or why there are none. */
 export function stateWords(on: boolean, brief: AdvisoriesBrief, sources: readonly SourceStatus[]): string {
   if (!on) return "Off. Press V to show the panel.";
-  const used = sources.filter((source) => source.kind === "advisories" && source.state !== "off");
+  // The governments' sources only: the FAA's list of notices (`notice`) says nothing about their advice.
+  const used = sources.filter((source) => source.kind === "advisories" && !source.notice && source.state !== "off");
   if (brief.rows.length) return `${brief.rows.length} countries from ${govsWords(brief.govs)}.`;
   if (used.some((source) => source.state === "connecting")) return LOADING_WORDS;
   if (used.length && used.every((source) => source.state === "error")) {
@@ -279,4 +348,93 @@ export function noColumnWords(govs: readonly AdvisoryGovInfo[], gov: AdvisoryGov
   return reading
     ? `Not read yet: its pages are still being read (${reading[0]} of ${reading[1]} so far)`
     : "No advice published for this country";
+}
+
+// ------------------------------------------------------------- for ships and planes
+
+/** One line of a row's group for ships and planes: its words, the longer words of its tip, and its page. */
+export interface NoticeLine { kind: NoticeKind; words: string; tip: string; page: boolean; }
+
+const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
+
+/** "A and B", "A, B and C". */
+const listWords = (said: readonly string[]): string =>
+  (said.length <= 1 ? said[0] ?? "" : `${said.slice(0, -1).join(", ")} and ${said.at(-1)!}`);
+
+/**
+ * A row's lines for ships and planes, each source on its own, in the order EASA, FAA, NGA, UKMTO; none when the
+ * row has none. Counts of what each source publishes, in its own terms: never added up, never a level.
+ */
+export function noticeLines(notices: AdvisoryNotices | undefined, notes: AdvisoryNotes | null | undefined): NoticeLine[] {
+  if (!notices) return [];
+  const reach = notes?.reachNm ?? 200;
+  const days = notes?.days ?? 30;
+  const lines: NoticeLine[] = [];
+  for (const kind of NOTICE_KINDS) {
+    if (kind === "easa" && notices.easa) {
+      const { count, names, page } = notices.easa;
+      lines.push({ kind, page, words: `EASA: ${plural(count, "conflict-zone bulletin", "conflict-zone bulletins")} for airlines`,
+        tip: `EASA's Conflict Zone Information Bulletins naming this country${names.length ? `: ${names.join("; ")}` : ""}. `
+          + "Advice to airlines, not for flight planning." });
+    }
+    if (kind === "faa" && notices.faa) {
+      const { rules, notices: count, page } = notices.faa;
+      const parts: string[] = [];
+      if (rules.length) parts.push(`US flight prohibition (${rules.join(", ")})`);
+      if (count) parts.push(rules.length ? plural(count, "security notice", "security notices")
+        : `${plural(count, "security notice", "security notices")} for US operators`);
+      lines.push({ kind, page, words: `FAA: ${parts.join(" and ")}`,
+        tip: (rules.length ? `The FAA forbids certain flights by US operators here (${rules.join(", ")}). ` : "")
+          + (count ? `${plural(count, "security NOTAM", "security NOTAMs")} of the FAA for US operators. ` : "")
+          + "The FAA's own page says what each covers." });
+    }
+    if ((kind === "nga" || kind === "ukmto") && notices[kind]) {
+      const { count, page } = notices[kind]!;
+      lines.push(kind === "nga"
+        ? { kind, page, words: `Navigational warnings (NGA): ${count} within ${reach} NM`,
+          tip: `NGA navigational warnings in force (attacks, mines, firing, GPS interference, wrecks and things adrift) `
+            + `with a position within ${reach} nautical miles of the country's land. Not for navigation.` }
+        : { kind, page, words: `UKMTO: ${plural(count, "report", "reports")} in ${days} days within ${reach} NM`,
+          tip: `UKMTO security reports of the last ${days} days with a position within ${reach} nautical miles of the `
+            + "country's land." });
+    }
+  }
+  return lines;
+}
+
+const STATE_WORDS: Record<string, string> = {
+  connecting: "still loading", stale: "could not be read just now (the last answer is shown)",
+  error: "could not be read", off: "switched off in the News sources",
+};
+
+/**
+ * What the panel says about the group for ships and planes, under its one line (NOTICES_LINE) when folded out:
+ * what each source counts, how far, and any trouble. Empty when the engine says nothing about them.
+ */
+export function notesWords(notes: AdvisoryNotes | null | undefined): string {
+  if (!notes) return "";
+  const said: string[] = [];
+  if (notes.fault) {
+    said.push("The counts stopped after a fault in Planeteer - MAATS (the governments' advice is not affected). "
+      + "Switch Travel advice off and on to try again.");
+  }
+  const kinds = new Set(notes.sources.map((source) => source[0]));
+  const named = [kinds.has("easa") ? "EASA's conflict-zone bulletins" : "",
+    kinds.has("faa") ? "the FAA's prohibitions and notices for US operators" : ""].filter(Boolean);
+  if (named.length) said.push(`${listWords(named)} name the country.`);
+  const sea = [kinds.has("nga") ? "NGA's navigational warnings in force" : "",
+    kinds.has("ukmto") ? `UKMTO's reports of the last ${notes.days} days` : ""].filter(Boolean);
+  if (sea.length) said.push(`${listWords(sea)} are counted within ${notes.reachNm} NM of the country's land.`);
+  if (sea.length && notes.outlines === "none") {
+    said.push("The sea counts need the country outlines of the place lists, which are not on this PC "
+      + "(looked for again every hour).");
+  }
+  const trouble = notes.sources.filter((source) => source[2] !== "live").map(
+    (source) => `${source[1]}: ${STATE_WORDS[source[2]] ?? source[2]}`);
+  if (trouble.length) said.push(`${trouble.join(". ")}.`);
+  if (notes.areas.length) {
+    said.push(`The FAA also lists areas that are no single country: ${notes.areas.map((area) => area[0]).join("; ")}.`);
+  }
+  if (notes.madeUp) said.push("These notices are made up (test data).");
+  return said.join(" ");
 }

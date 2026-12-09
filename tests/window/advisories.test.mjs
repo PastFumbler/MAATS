@@ -14,6 +14,10 @@
 //   - nothing flashes on the first answer; a rise to the top level between two
 //     answers flashes the alert banner once, and choosing it shows the country;
 //   - the credits panel and the bottom strip name the sources as travel advice;
+//   - each country's group "For ships and planes": made-up counts of official
+//     notices (EASA-, FAA-, NGA- and UKMTO-shaped), apart from the governments'
+//     lines, never in the head line or the filters, with their pages opened
+//     through the engine; a country with none shows nothing extra;
 //   - no page-policy violation, nothing left this PC.
 //
 // A data folder of its own (a COPY of the test map pack, deleted afterwards).
@@ -372,7 +376,8 @@ test("g: the credits panel and the bottom strip name the sources as travel advic
   await until(async () => (await page.locator(light).count()) === 1, "no Travel advice light");
   assert.match(await attr(light, "data-tip"), /not in use while Travel advice is off/);
   await advice(true);
-  await until(async () => /17 countries from 3 of 3/.test(await text(light)), async () => `the light says ${await text(light)}`);
+  // The three governments' made-up columns and the made-up notices for ships and planes.
+  await until(async () => /17 countries from 4 of 4/.test(await text(light)), async () => `the light says ${await text(light)}`);
   assert.match(await attr(light, "data-tip"), /not military alert states/);
   await page.click("#credits-button");
   const group = '#credits-list section[data-group="advisories"]';
@@ -382,6 +387,97 @@ test("g: the credits panel and the bottom strip name the sources as travel advic
   assert.match(await text(group), /Test data/);
   await page.keyboard.press("Escape");
   await advice(false);
+  nothingLeftThisPc();
+});
+
+test("g2: each country's group for ships and planes: counts of official notices, apart, with their own pages", async () => {
+  await advice(true);
+  const yemen = '#advisories-rows li[data-key="YE"]';
+  await until(async () => (await page.locator(`${yemen} .advisory-notice`).count()) === 4,
+    "Yemen's notices did not come");
+  // The group comes after the three governments' lines, never inside one.
+  assert.deepEqual(await page.$$eval(`${yemen} > *`, (all) => all.map((one) => one.className)),
+    ["advisory-name", "advisory-line", "advisory-line", "advisory-line", "advisory-notices"]);
+  assert.equal(await text(`${yemen} .advisory-notices-head`), "For ships and planes");
+  assert.deepEqual(await page.$$eval(`${yemen} .advisory-notice`, (all) => all.map((one) => [one.dataset.kind,
+    one.querySelector(".advisory-notice-words").textContent])), [
+    ["easa", "EASA: 1 conflict-zone bulletin for airlines"],
+    ["faa", "FAA: US flight prohibition (SFAR 901) and 1 security notice"],
+    ["nga", "Navigational warnings (NGA): 3 within 200 NM"],
+    ["ukmto", "UKMTO: 2 reports in 30 days within 200 NM"],
+  ]);
+  // NGA's has no page (nothing of NGA's is opened); the others open through the engine.
+  assert.deepEqual(await page.$$eval(`${yemen} .advisory-notice-page`, (all) => all.map((one) => one.dataset.kind)),
+    ["easa", "faa", "ukmto"]);
+  // A country with none shows nothing extra.
+  assert.equal(await page.locator('#advisories-rows li[data-key="FR"] .advisory-notices').count(), 0);
+  // What the panel says about them: one line above the rows (counts, not a measure of danger); folded out under
+  // it, how far, the FAA's areas, and that the data is made up. Folded at first, so that the list keeps its room.
+  assert.equal(await text("#advisories-notices-line"),
+    "For ships and planes: Counts of official notices, not a measure of danger.");
+  assert.equal(await attr("#advisories-notices", "open"), null);
+  assert.ok(await hidden("#advisories-notices-more"));
+  await page.click("#advisories-notices-line");
+  await until(async () => !(await hidden("#advisories-notices-more")), "the notes did not fold out");
+  const said = await text("#advisories-notices-more");
+  assert.match(said, /within 200 NM of the country's land/);
+  assert.match(said, /areas that are no single country: Made-up Gulf/);
+  assert.match(said, /made up \(test data\)/);
+  await page.click("#advisories-notices-line");
+  await until(() => hidden("#advisories-notices-more"), "the notes did not fold back");
+  assert.match(await text("#advisories-credit"), /For ships and planes: EASA, FAA, NGA, UKMTO\./);
+  // Never in the head line, never a level, never a filter: the head line counts the governments' tops only (the
+  // made-up rise of test f included), and the US filter lets through exactly the rows at the US's Level 4.
+  const usTop = (await page.$$eval('#advisories-rows .advisory-line[data-gov="us"][data-level="4"]',
+    (all) => all.map((one) => one.closest("li").dataset.key))).sort();
+  assert.equal(await text("#advisories-summary"), `17 countries · US: ${usTop.length} at Level 4 · Canada: 2 at Avoid all `
+    + "travel · UK: 2 against all travel to the whole country");
+  assert.equal(await attr(`${yemen} .advisory-notices`, "data-level"), null);
+  assert.doesNotMatch(await text(`${yemen} .advisory-notices`), /score|combined|average|tension|level|defcon/i);
+  await page.selectOption("#advisories-min-us", "4");
+  await until(async () => JSON.stringify((await rowKeys()).sort()) === JSON.stringify(usTop),
+    async () => `the US filter showed ${await rowKeys()}, not ${usTop}`);
+  await page.selectOption("#advisories-min-us", "1");
+  await until(async () => (await rowKeys()).length === COUNTRIES, "the filter did not let go");
+  // A notice's page opens through the engine (the fake notes it and opens nothing).
+  asked.open.length = 0;
+  const reply = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/open");
+  await page.click(`${yemen} .advisory-notice-page[data-kind="ukmto"]`);
+  assert.equal((await reply).status(), 204);
+  assert.deepEqual(asked.open, [{ advisory: "ukmto:YE" }]);
+  assert.equal((await ask("POST", "/api/open", { advisory: "nga:YE" })).status, 404);
+  assert.equal((await ask("POST", "/api/open", { advisory: "easa:FR" })).status, 404);
+  await page.locator(yemen).scrollIntoViewIfNeeded();
+  await shot(page, FOLDER, "g2-notices", page.locator("#advisories"));
+  // Nothing new flashes the banner for them.
+  assert.ok(await hidden("#alerts"));
+  await until(async () => (await engineState()).settings.advisory_view.min === undefined, "the filter was not saved back");
+  errors.splice(0);
+  nothingLeftThisPc();
+});
+
+test("g3: on a short window the list keeps its room, the notes folded out or not", async () => {
+  await advice(true);
+  const height = (selector) => page.$eval(selector, (one) => one.getBoundingClientRect().height);
+  try {
+    for (const size of [{ width: 800, height: 500 }, { width: 420, height: 700 }]) {
+      await page.setViewportSize(size);
+      await until(async () => (await height("#advisories-rows")) > 0, "the list is gone");
+      // One line above the rows, never a paragraph.
+      assert.ok((await height("#advisories-notices")) <= 24, `the notes take ${await height("#advisories-notices")} px`);
+      assert.ok((await height("#advisories-rows")) >= 110, `the list has ${await height("#advisories-rows")} px left`);
+      // Folded out, they scroll in a few lines of their own and the list still shows a country.
+      await page.click("#advisories-notices-line");
+      await until(async () => !(await hidden("#advisories-notices-more")), "the notes did not fold out");
+      assert.ok((await height("#advisories-notices-more")) <= 90, `the notes take ${await height("#advisories-notices-more")} px`);
+      assert.ok((await height("#advisories-rows")) >= 40, `the list has ${await height("#advisories-rows")} px left`);
+      await page.click("#advisories-notices-line");
+      await until(() => hidden("#advisories-notices-more"), "the notes did not fold back");
+    }
+  } finally {
+    await page.setViewportSize(VIEWPORT);
+  }
+  assert.deepEqual(errors, []);
   nothingLeftThisPc();
 });
 

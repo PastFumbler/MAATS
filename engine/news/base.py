@@ -95,6 +95,12 @@ class NewsSource(ABC):
         # Has it answered since it was (last) started? What its first answer
         # brings is the "fill" and never alerts (store.py; docs, "Alerts").
         self.filled = False
+        # Shared with the Travel advice panel (EASA, NGA, UKMTO: engine/advisories/notices.py), which asks
+        # the source itself while the News layer does not run it, through the same object (one pacing, one
+        # set of validators): `asking` while either is asking it; `handed` the items such an answer brought,
+        # for this store to take in (as a fill) when it runs the source again.
+        self.asking = False
+        self.handed: list[NewsItem] | None = None
 
     @abstractmethod
     async def fetch(self, fetcher, now: float) -> list[NewsItem] | None:

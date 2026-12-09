@@ -19,6 +19,12 @@ stays through its revisions. `valid_until_date` is day/month/year and may be
 empty; `updated` is markup around a <time datetime="..."> element. ETag and
 Last-Modified: asked every 12 hours, "only if changed".
 
+The Travel advice panel counts the same active bulletins per country ("For
+ships and planes", engine/advisories/notices.py): `zones` keeps each one's
+number, name, country field and valid-until day from the last readable
+answer, whoever asked (the News layer, or Travel advice while News does not
+run this source: one request, one pacing, one set of validators).
+
 Its robots file (4 December 2026) says "Disallow: /*?": the address above has
 no query string, and none is ever added. EASA also offers a CSV with each
 bulletin's full description and recommendations (".../czibs/export"); it is
@@ -152,6 +158,10 @@ class Easa(NewsSource):
         # ahead of now) was first seen: it keeps that time, not "now" afresh.
         self._first_seen: dict[str, float] = {}
         self._seen_now: dict[str, float] = {}
+        # The active bulletins of the last readable answer, for Travel advice: [{"key", "name", "country",
+        # "until"}] (`until` the end of its valid-until day, or None).
+        self.zones: list[dict] = []
+        self._zones_now: list[dict] = []
 
     async def fetch(self, fetcher, now: float) -> list[NewsItem] | None:
         answer = await fetcher.get(self.url, self.hosts, etag=self._etag, modified=self._modified,
@@ -173,12 +183,21 @@ class Easa(NewsSource):
             raise SourceError("the answer holds no list of bulletins")
         items: dict[str, NewsItem] = {}
         self._seen_now = {}
+        self._zones_now = []
         for bulletin in bulletins[:LOOKED_AT]:
             item = self._item(bulletin, now)
             if item is not None:
                 items.setdefault(item.id, item)
         self._first_seen = self._seen_now
+        zones: dict[str, dict] = {}
+        for zone in self._zones_now:
+            zones.setdefault(zone["key"], zone)
+        self.zones = list(zones.values())
         return list(items.values())
+
+    def active(self, now: float) -> list[dict]:
+        """The bulletins of the last answer whose valid-until day is not over (for Travel advice)."""
+        return [zone for zone in self.zones if zone["until"] is None or zone["until"] > now]
 
     def _item(self, bulletin, now: float) -> NewsItem | None:
         """One active bulletin, or None (it costs only itself)."""
@@ -203,6 +222,7 @@ class Easa(NewsSource):
             self._seen_now[key] = published
         area = _LEADING.sub("", name) or name
         country = clean_line(bulletin.get("country"), 160)
+        self._zones_now.append({"key": key, "name": name, "country": country, "until": until})
         point = point_of(bulletin.get("coordinates"))
         lines = []
         issued_day = written_day(bulletin.get("issued_date"))

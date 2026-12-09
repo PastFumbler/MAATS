@@ -565,7 +565,9 @@ def test_make_advisories_and_the_view_setting(tmp_path):
         fetcher = None
     assert [source.id for source in make_advisories("live", News(), tmp_path).sources] == list(LIVE_IDS)
     assert make_advisories("none", News(), tmp_path).sources == []
-    assert [source.gov for source in make_advisories("fake", News(), tmp_path).sources] == ["us", "ca", "uk"]
+    # The three governments' columns, and the made-up list in the FAA's shape (notices, never a column).
+    assert [(source.gov, source.notice) for source in make_advisories("fake", News(), tmp_path).sources] == [
+        ("us", False), ("ca", False), ("uk", False), ("faa", True)]
     for good in ({}, {"sort": "name"}, {"sort": "ca", "min": {"us": 3}}, {"min": {"us": 2, "ca": 4}},
                  {"sort": "uk", "min": {"uk": 2}}, {"min": {"us": 4, "ca": 3, "uk": 4}}):
         assert advisory_view_problem(good) is None
@@ -585,7 +587,8 @@ async def test_the_layer_the_route_and_the_message(start):
     assert state["layers"] == layers() and list(state["layers"])[-1] == "advisories"
     assert state["settings"]["advisories_on"] is False and state["settings"]["advisory_view"] == {}
     entries = [entry for entry in state["sources"] if entry["kind"] == "advisories"]
-    assert [entry["id"] for entry in entries] == ["fake-us-advice", "fake-ca-advice", "fake-uk-advice"]
+    # (and the made-up notices for ships and planes, in the FAA's shape: test_advisory_notices.py)
+    assert [entry["id"] for entry in entries] == ["fake-us-advice", "fake-ca-advice", "fake-uk-advice", "fake-notices"]
     assert all(entry["state"] == "off" for entry in entries)
     assert await (await client.get("/api/advisories")).json() == {"on": False, "rev": 0, "govs": [], "rows": [],
                                                                   "alerts": []}

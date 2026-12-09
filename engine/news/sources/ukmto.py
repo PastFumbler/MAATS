@@ -38,6 +38,13 @@ and no way round the block is tried: the source shows "the service answered
 HTTP 403" and backs off (docs/KNOWN-ISSUES.md, "More news sources"). The
 reader below was checked against the real answer as curl fetched it.
 
+The Travel advice panel ("For ships and planes", engine/advisories/
+notices.py) counts the reports of the last 30 days that give a position
+(not only the 7 days and 30 items the News layer shows): `reports`, from the
+same answer, whoever asked it (the News layer, or Travel advice while News
+does not run this source; never while the source is switched off in News,
+as it is unless the user switched it on).
+
 Terms (https://www.ukmto.org/terms-and-conditions, read 4 December 2026):
 "www.ukmto.org is published under the Open Government Licence, and you can
 reproduce information from the site as long as you obey the terms of that
@@ -64,6 +71,7 @@ PAGE = "https://www.ukmto.org/recent-incidents"
 MAX_BYTES = 1024 * 1024
 LOOKED_AT = 400                     # entries read from each end of one answer, at most
 MAX_ITEMS = 30
+REPORT_DAYS = 30                    # Travel advice counts the reports of this many days
 FUTURE_SECONDS = 3600.0             # a time later than this ahead of now is a wrong time
 OLDEST = 631152000.0                # 1 January 1990
 CREDIT = "UKMTO. Contains public sector information licensed under the Open Government Licence v3.0."
@@ -133,6 +141,9 @@ class Ukmto(NewsSource):
     def __init__(self):
         super().__init__()
         self._modified: str | None = None
+        # The reports of the last REPORT_DAYS days with a position, for Travel advice:
+        # [{"id", "at", "lat", "lon"}], from the last readable answer.
+        self.reports: list[dict] = []
 
     async def fetch(self, fetcher, now: float) -> list[NewsItem] | None:
         answer = await fetcher.get(self.url, self.hosts, modified=self._modified, max_bytes=MAX_BYTES,
@@ -157,10 +168,15 @@ class Ukmto(NewsSource):
         if len(entries) > 2 * LOOKED_AT:
             entries = entries[:LOOKED_AT] + entries[-LOOKED_AT:]
         found = []
+        reports: dict[str, dict] = {}
         for entry in entries:
             item = self._item(entry, now)
             if item is not None:
                 found.append(item)
+            report = self._report(entry, now)
+            if report is not None:
+                reports.setdefault(report["id"], report)
+        self.reports = list(reports.values())
         found.sort(key=lambda item: (-item.published, item.id))
         items: dict[str, NewsItem] = {}
         for item in found:
@@ -169,8 +185,14 @@ class Ukmto(NewsSource):
                 break
         return list(items.values())
 
-    def _item(self, entry, now: float) -> NewsItem | None:
-        """One incident, or None when it cannot be used (it costs only itself)."""
+    def recent(self, now: float) -> list[dict]:
+        """The reports of the last REPORT_DAYS days, as of now."""
+        since = now - REPORT_DAYS * 86400.0
+        return [report for report in self.reports if report["at"] >= since]
+
+    @staticmethod
+    def _happened(entry, now: float) -> float | None:
+        """When an incident UKMTO lists on its ticker happened; None when it is hidden or has no usable time."""
         if not isinstance(entry, dict):
             return None
         hidden = entry.get("hideFromTicker")
@@ -180,6 +202,35 @@ class Ukmto(NewsSource):
         if happened is None:
             happened = when_of(entry.get("utcDateCreated"))
         if happened is None or happened < OLDEST or happened > now + FUTURE_SECONDS:
+            return None
+        return happened
+
+    @staticmethod
+    def _key(entry: dict, happened: float, position) -> str:
+        number = entry.get("incidentNumber")
+        year = datetime.fromtimestamp(happened, timezone.utc).year
+        if isinstance(number, int) and not isinstance(number, bool) and 0 <= number < 10**9:
+            return f"{number}-{year}"                # UKMTO's numbers start again each year
+        if isinstance(number, str) and number.strip().isdigit() and len(number.strip()) <= 9:
+            return f"{int(number)}-{year}"
+        spot = f"{position[0]:.2f},{position[1]:.2f}" if position else "-"
+        return f"at-{int(happened)}-{spot}"
+
+    def _report(self, entry, now: float) -> dict | None:
+        """One incident of the last REPORT_DAYS days with a position, for Travel advice; None otherwise."""
+        happened = self._happened(entry, now)
+        if happened is None or happened < now - REPORT_DAYS * 86400.0:
+            return None
+        position = position_of(entry)
+        if position is None:
+            return None
+        return {"id": self._key(entry, happened, position), "at": min(happened, now),
+                "lat": position[0], "lon": position[1]}
+
+    def _item(self, entry, now: float) -> NewsItem | None:
+        """One incident, or None when it cannot be used (it costs only itself)."""
+        happened = self._happened(entry, now)
+        if happened is None:
             return None
         if happened < now - ALERT_DAYS * 86400.0:
             return None
@@ -192,15 +243,7 @@ class Ukmto(NewsSource):
         region = clean_line(entry.get("region"), 80)
         if not place and len(region) > 3:
             place = region
-        number = entry.get("incidentNumber")
-        year = datetime.fromtimestamp(happened, timezone.utc).year
-        if isinstance(number, int) and not isinstance(number, bool) and 0 <= number < 10**9:
-            key = f"{number}-{year}"                 # UKMTO's numbers start again each year
-        elif isinstance(number, str) and number.strip().isdigit() and len(number.strip()) <= 9:
-            key = f"{int(number)}-{year}"
-        else:
-            spot = f"{position[0]:.2f},{position[1]:.2f}" if position else "-"
-            key = f"at-{int(happened)}-{spot}"
+        key = self._key(entry, happened, position)
         what = kind.lower() if kind else "report"
         title = f"UKMTO {what}: {place}" if place else f"UKMTO {what}"
         vessel = clean_line(entry.get("vesselType"), 60)

@@ -438,6 +438,13 @@ Decided (change them if you disagree; where it is one line, the line is named):
 - **NGA's terms could not be read** (its portal is under maintenance), for
   the same reason it is taken as public domain, with "Not for navigation"
   as its credit.
+- **NGA's robots.txt could not be read either** (9 December 2026: 503, the
+  maintenance page). The robots standard (RFC 9309) says to take a server
+  error there as "everything disallowed"; the app still reads the five
+  files the maintenance page itself serves to mariners, every 6 hours. An
+  open question for the owner: skip NGA while its robots.txt cannot be read
+  (a check before each round). To leave it out now: `"news_off": ["nga"]`
+  (this stops the sea counts of Travel advice for NGA too).
 - **The oil price comes from the EIA's own web page.** FRED, which has the
   same figures, asks apps to use its API, which needs an account; the US
   Energy Information Administration's own history page is used instead
@@ -5016,6 +5023,75 @@ side (round AD1), and the UK Foreign, Commonwealth & Development Office's
   country where the UK advises against all travel to parts is at step 2
   (or 3 with "all but essential" to the whole country), and its parts at
   "all travel" are listed under the line.
+
+### For ships and planes (round AD3)
+
+- **A reversed long name inside a list of EASA countries is lost.** A
+  field such as "Congo, Democratic Republic of the; Rwanda" gives only
+  Rwanda, because the list is cut at commas before the reversed form is
+  tried. EASA was not seen writing such a list (9 December 2026); the single
+  reversed names, and "Korea (DPRK)" or "Congo (DRC)", are read right.
+- **The FAA's list is read from its web page.** There is no feed: the
+  engine reads the page's headings and list items. If the FAA changes the
+  page's shape, the list shows nothing (and its light says it could not be
+  read) until the app is changed. The page was read once by hand on
+  9 December 2026; its `robots.txt` allows it.
+- **The FAA's areas are not given to countries.** Central America, the
+  Pacific Ocean and the Persian Gulf and Gulf of Oman are listed in the
+  notes above the rows (folded out) as areas; the countries around them show nothing for them. Sections
+  with nothing that bans or warns (the Bahamas, Canada, Cuba, the United
+  States) count nothing.
+- **"Within 200 NM" is measured to the land, not to the waters.** The
+  distance is to the country's outline as the map draws it (Natural Earth
+  at 1:50 million, small islands may be missing), not to its territorial
+  sea or economic zone, and is worked out on a flat map around each point
+  (within about 1%). A warning near two countries counts for both. Without
+  the place lists ("Countries" not installed in full) there are no sea
+  counts at all, and the panel says so (they are looked for again every
+  hour).
+- **UKMTO counts only when switched on in News.** UKMTO is a News source
+  the user must switch on; while it is off (or switched off, like EASA or
+  NGA, in the News sources), the panel says so and counts nothing for it.
+  UKMTO's site has refused the app before; then its counts are missing and
+  its state shows the error.
+- **NGA has no link.** Nothing of NGA's is opened (as in News); the line
+  only counts. Only the kinds of warning the News layer takes are counted
+  (attacks, mines, interference, things adrift, firing and exercises), not
+  every warning in force.
+- **Counts only show on a country with government advice.** A country that
+  no government's column names has no row, so its notices are not shown.
+- **An EASA bulletin that names no country** (a region) counts nowhere.
+- **The made-up notices name real countries** (Yemen, Russia, Egypt,
+  Kenya, Palestine, India) with made-up counts, under "These notices are
+  made up (test data)."
+- **The light counts the FAA's list as a source.** The bottom strip's
+  Travel advice light now says "from 4 of 4 sources" when all are live.
+  (The panel's words when no government's advice has come look at the
+  three governments only.)
+- **A country without a coast gets sea counts too.** "Within 200 NM of the
+  land" is measured to the whole outline, borders included: Ethiopia counts
+  the Bab el-Mandeb and Gulf of Aden reports, Jordan some points off
+  Cyprus. The rule is the one the panel states; no list of coasts is kept.
+- **Somaliland is counted as Somalia, Northern Cyprus as Cyprus** (and the
+  Siachen Glacier as India): the map has them as lands of their own with no
+  country code, and the governments' advice for Somalia and Cyprus covers
+  them.
+- **The FAA's "only if changed" seldom saves a download.** The page's ETag
+  and Last-Modified change whenever the site rebuilds it (twice in one hour
+  on 9 December 2026), so the daily ask nearly always fetches the page
+  again (22 kB compressed). The checks are still sent.
+- **The FAA's site may refuse the app** as it refused a plain made-up
+  program name (403) on 9 December 2026 while it answered the app's own
+  name. Then the list shows the error and asks again after 15 minutes,
+  doubling up to a day; nothing tries to get round it.
+- **Placing many warnings at once costs some seconds.** The first placement
+  after a start runs in a thread at about 0.2 ms a position (a few tenths
+  of a second for a usual day's warnings); the most the caps allow (4 files
+  of 400 warnings with 40 positions each) would take about 13 seconds,
+  less with the positions of one warning sharing their finds.
+- **A fault in the counts stops them until Travel advice is switched off
+  and on.** The governments' advice goes on; the fold-out above the rows
+  says the counts stopped. Not seen; guarded against.
 
 ## Globe spin by a fling (9 December 2026)
 

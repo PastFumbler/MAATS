@@ -37,6 +37,20 @@ or in distress, of mines, of firing, rockets and other hazardous operations,
 of attacks, and of satellite-navigation interference; of those the 30 newest
 of the last 7 days. Each is shown with NGA's own text in full.
 
+The Travel advice panel ("For ships and planes", engine/advisories/
+notices.py) counts, per country, the warnings of those same kinds that are
+in force (every age, not only the last 7 days; until the time a warning
+says it cancels itself), each with ALL its positions: `in_force()`, from
+the same files, whoever asked them (the News layer, or Travel advice while
+News does not run this source).
+
+robots.txt (https://msi.nga.mil/robots.txt), asked on 9 December 2026: 503,
+the portal's maintenance ("apology") page; no robots file could be read. By
+RFC 9309 a server error there means a crawler should take everything as
+disallowed; the files above are the ones the maintenance page itself serves
+to mariners. Not changed here: docs/KNOWN-ISSUES.md ("More news sources"
+and "For ships and planes") records it for the owner's decision.
+
 Terms: no terms page could be read (the portal is under maintenance). The
 file itself says the service "does not relieve Masters / Captains of the
 requirement to receive Navigational Warnings through IMO approved broadcast
@@ -55,6 +69,8 @@ FILES = ("DailyMemLAN.txt", "DailyMemPAC.txt", "DailyMemIV.txt", "DailyMemXII.tx
 BASE = "https://msi.nga.mil/apology_objects/"
 MAX_ITEMS = 30
 SAME_SPOT_DEGREES = 3.0             # positions closer than this are averaged into one
+POINTS_MOST = 40                    # positions of one warning kept for Travel advice, at most
+RECORDS_MOST = 400                  # warnings of one file kept for Travel advice, at most
 CREDIT = "NGA Maritime Safety Information. Not for navigation."
 
 _ISSUED = re.compile(r"^(\d{2})(\d{2})(\d{2})Z ([A-Z]{3}) (\d{2})$")
@@ -135,12 +151,13 @@ class Nga(NewsSource):
 
     def __init__(self):
         super().__init__()
-        self._seen: dict[str, tuple[str | None, str | None, list[NewsItem]]] = {}
+        # file -> (ETag, Last-Modified, its items for the News layer, its warnings in force for Travel advice)
+        self._seen: dict[str, tuple[str | None, str | None, list[NewsItem], list[dict]]] = {}
 
     async def fetch(self, fetcher, now: float) -> list[NewsItem] | None:
         failures, last = 0, None
         for name in FILES:
-            etag, modified, _ = self._seen.get(name, (None, None, []))
+            etag, modified, _, _ = self._seen.get(name, (None, None, [], []))
             try:
                 answer = await fetcher.get(self.base + name, self.hosts, etag=etag, modified=modified,
                                            accept="text/plain")
@@ -152,23 +169,60 @@ class Nga(NewsSource):
                 failures, last = failures + 1, error
                 continue
             if answer.changed:
-                self._seen[name] = (answer.etag, answer.modified, self.read(answer.body, now))
+                self._seen[name] = (answer.etag, answer.modified, self.read(answer.body, now),
+                                    self.records(answer.body, now))
         if failures == len(FILES) and last is not None:
             raise last
         week = now - ALERT_DAYS * 86400.0
-        items = {item.id: item for _, _, held in self._seen.values() for item in held
+        items = {item.id: item for _, _, held, _ in self._seen.values() for item in held
                  if item.published >= week and (item.leaves is None or item.leaves > now)}
         return sorted(items.values(), key=lambda item: -item.published)[:MAX_ITEMS]
 
+    @staticmethod
+    def _blocks(body: bytes) -> list[str]:
+        text = body[:2 * 1024 * 1024].decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
+        return [block.strip("\n") for block in re.split(r"\n[ \t]*\n", text)]
+
     def read(self, body: bytes, now: float) -> list[NewsItem]:
         """The warnings of one file that MAATS takes (see the top of this file)."""
-        text = body[:2 * 1024 * 1024].decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
         items = []
-        for block in re.split(r"\n[ \t]*\n", text):
-            item = self._item(block.strip("\n"), now)
+        for block in self._blocks(body):
+            item = self._item(block, now)
             if item is not None:
                 items.append(item)
         return items
+
+    def records(self, body: bytes, now: float) -> list[dict]:
+        """The warnings of one file of the kinds MAATS takes, of every age, for Travel advice:
+        [{"id": "HYDROLANT 2430/26", "issued", "until": its own cancel time or None, "points": [(lat, lon)]}]."""
+        found = []
+        for block in self._blocks(body):
+            lines = [line.rstrip() for line in block.split("\n")]
+            if len(lines) < 3:
+                continue
+            published, number = issued_at(lines[0]), _NUMBER.match(lines[1].strip())
+            if published is None or number is None or published > now + 3600.0:
+                continue
+            rest = "\n".join(lines[2:])
+            points = positions(rest)[:POINTS_MOST]
+            if not points or not any(pattern.search(rest) for pattern, _what, _tag in SUBJECTS):
+                continue
+            cancel = _CANCEL.search(rest)
+            until = issued_at(cancel.group(1)) if cancel else None
+            found.append({"id": f"{number.group(1)} {number.group(2)}", "issued": min(published, now),
+                          "until": until, "points": points})
+            if len(found) >= RECORDS_MOST:
+                break
+        return found
+
+    def in_force(self, now: float) -> list[dict]:
+        """Every warning held (all the files read) that is still in force now, each once."""
+        held: dict[str, dict] = {}
+        for _, _, _, records in self._seen.values():
+            for record in records:
+                if record["until"] is None or record["until"] > now:
+                    held.setdefault(record["id"], record)
+        return list(held.values())
 
     def _item(self, block: str, now: float) -> NewsItem | None:
         lines = [line.rstrip() for line in block.split("\n")]

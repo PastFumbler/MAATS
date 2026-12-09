@@ -327,7 +327,9 @@ class Engine:
         # Government travel advice (docs/ARCHITECTURE.md, "Travel advice"): asked for only while its layer is on,
         # every 6 hours at most, through the same polite queue; what was read is kept in the data folder's
         # advisories\ for the next start. The fake's open route opens nothing.
-        self.advisories = make_advisories(source, self.news, home / "advisories")
+        # Beside it, what matters to ships and planes: the FAA's list (asked here, once a day at most), and the
+        # News layer's EASA, NGA and UKMTO objects (shared), placed with the outlines of "Countries".
+        self.advisories = make_advisories(source, self.news, home / "advisories", outlines=self._load_countries)
         self.advisories.on_change = self._advisories_changed
         self._advisories_sent = 0.0                  # when the "advisories" message last went out
         self._advisories_waiting = False
@@ -701,6 +703,8 @@ class Engine:
             await (self.news.start() if on else self.news.stop())
             # The Brent page changes hands: the markets ask it while the news does not.
             self.markets.poke()
+            # So do EASA, NGA and UKMTO: Travel advice asks them while the news does not.
+            self.advisories.poke()
             return
         if layer == "markets":
             # start() returns at once too: the figures arrive in the background.
@@ -772,6 +776,7 @@ class Engine:
         if "news_off" in patch or "news_on" in patch:
             self.news.set_switches(values["news_off"], values["news_on"])
             self.markets.poke()         # "oil" switched off or on there: who asks the Brent page changes
+            self.advisories.poke()      # and who asks EASA, NGA and UKMTO (Travel advice's notices)
             self._status_changed()
         if "hazards_off" in patch:
             self.hazards.set_switches(values["hazards_off"])

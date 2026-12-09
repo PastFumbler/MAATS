@@ -10,11 +10,16 @@
 // alert banner); its cross switches the layer off. The sort and the filter
 // are kept in the setting `advisory_view`. Every word of the advice came from
 // a feed: plain text only.
+//
+// Under the governments' lines, a country may have a group "For ships and
+// planes": counts of official notices (EASA's bulletins, the FAA's
+// prohibitions and notices, NGA's warnings and UKMTO's reports near it), each
+// with its source's own page where there is one. Never a level, never in the
+// head line, the sort or the filters (docs/ARCHITECTURE.md, "For ships and planes").
 
 import {
-  noColumnWords,
-  ADVISORIES_WORDS, changedWords, cleanAdvisoryView, govName, LOADING_WORDS, minWords, partWords,
-  sameAdvisoryView, stateWords, summaryWords, TOP_LEVEL, viewRows,
+  ADVISORIES_WORDS, changedWords, cleanAdvisoryView, govName, LOADING_WORDS, minWords, noColumnWords, noticeLines, NOTICES_HEAD,
+  NOTICES_LINE, notesWords, partWords, sameAdvisoryView, stateWords, summaryWords, TOP_LEVEL, viewRows,
 } from "../advisorylogic";
 import { api } from "../api";
 import { bus } from "../bus";
@@ -49,6 +54,9 @@ export function initAdvisoryPanel(): void {
   const panel = byId("advisories");
   const summary = byId("advisories-summary");
   const what = byId("advisories-what");
+  const notesFold = byId<HTMLDetailsElement>("advisories-notices");
+  const notesLine = byId("advisories-notices-line");
+  const notesMore = byId("advisories-notices-more");
   const fold = byId<HTMLButtonElement>("advisories-fold");
   const close = byId<HTMLButtonElement>("advisories-close");
   const body = byId("advisories-body");
@@ -143,6 +151,37 @@ export function initAdvisoryPanel(): void {
     return line;
   }
 
+  /** The row's group for ships and planes, or null when it has none (nothing is shown in its place). */
+  function noticesOf(row: AdvisoryRow): HTMLElement | null {
+    const lines = noticeLines(row.notices, brief().notices);
+    if (!lines.length) return null;
+    const group = el("div", "advisory-notices");
+    group.dataset.group = "notices";
+    const list = el("ul");
+    list.setAttribute("aria-label", `${NOTICES_HEAD}: official notices about ${row.name}`);
+    list.append(...lines.map((line) => {
+      const item = el("li", "advisory-notice");
+      item.dataset.kind = line.kind;
+      const words = el("span", "advisory-notice-words", line.words);
+      setTip(words, line.tip);
+      item.append(words);
+      if (line.page) {
+        const open = el("button", "advisory-notice-page");
+        open.type = "button";
+        open.dataset.kind = line.kind;
+        open.dataset.key = row.key;
+        open.append(icon("open"));
+        const whose = line.words.split(":")[0];
+        open.setAttribute("aria-label", `Open ${whose}'s own page (${row.name})`);
+        setTip(open, `Open ${whose}'s own page`);
+        item.append(open);
+      }
+      return item;
+    }));
+    group.append(el("span", "advisory-notices-head", NOTICES_HEAD), list);
+    return group;
+  }
+
   function render(): void {
     const shown = on();
     panel.hidden = !shown;
@@ -162,6 +201,12 @@ export function initAdvisoryPanel(): void {
     fillChoices();
     const rows = viewRows(now.rows, view, find.value);
     summary.textContent = now.rows.length ? summaryWords(now.rows, now.govs, rows.length) : stateWords(true, now, sources());
+    // One line above the rows; the rest folds out under it (so that a short window keeps room for the list).
+    const notes = now.notices ? notesWords(now.notices) : "";
+    if (notesLine.textContent !== NOTICES_LINE) notesLine.textContent = NOTICES_LINE;
+    if (notesMore.textContent !== notes) notesMore.textContent = notes;
+    if (!notesLine.dataset.tip) setTip(notesLine, `${NOTICES_LINE} Show what is counted, how far, and any source's trouble.`);
+    notesFold.hidden = !now.notices;
     const key = JSON.stringify([now.rev, view, find.value, now.govs.map((gov) => gov.name)]);
     if (key !== drawn) {
       drawn = key;
@@ -172,13 +217,17 @@ export function initAdvisoryPanel(): void {
         const top = ADVISORY_GOVS.some((gov) => row.advice[gov]?.level === TOP_LEVEL);
         item.dataset.top = String(top);
         item.append(el("h3", "advisory-name", row.name), ...ADVISORY_GOVS.map((gov) => lineOf(row, gov)));
+        const notices = noticesOf(row);
+        if (notices) item.append(notices);
         return item;
       }));
     }
     empty.hidden = rows.length > 0;
     empty.textContent = now.rows.length ? "No country matches the filter." : LOADING_WORDS;
+    const usedNotices = (now.notices?.sources ?? []).filter((source) => source[2] !== "off").map((source) => source[1]);
     credit.textContent = now.govs.length
       ? `Sources: ${now.govs.map((gov) => gov.source || gov.name).join("; ")}. Each government's levels are its own.`
+        + (usedNotices.length ? ` ${NOTICES_HEAD}: ${usedNotices.join(", ")}.` : "")
       : "";
   }
 
@@ -241,6 +290,12 @@ export function initAdvisoryPanel(): void {
     const open = event.target instanceof Element ? event.target.closest<HTMLElement>(".advisory-page") : null;
     if (open?.dataset.gov && open.dataset.key) {
       api.openAdvisory(open.dataset.gov, open.dataset.key).catch((error) => console.warn("could not open the page", error));
+    }
+    // A notice's source page: through the engine too ("<kind>:<KEY>"), never from the page.
+    const notice = event.target instanceof Element ? event.target.closest<HTMLElement>(".advisory-notice-page") : null;
+    if (notice?.dataset.kind && notice.dataset.key) {
+      api.openAdvisory(notice.dataset.kind, notice.dataset.key)
+        .catch((error) => console.warn("could not open the page", error));
     }
   });
   foldImpl = () => {

@@ -275,6 +275,19 @@ class NewsStore:
             })
         return entries
 
+    def source_of(self, source_id: str) -> NewsSource | None:
+        """The object of one source, by its id (the Travel advice panel reads EASA's, NGA's and UKMTO's)."""
+        return next((source for source in self.sources if source.id == source_id), None)
+
+    def wake(self) -> None:
+        """Look again at once (the Travel advice panel finished asking one of these sources)."""
+        if self.running:
+            self._poke.set()
+
+    def enabled(self, source: NewsSource) -> bool:
+        """Is the source switched on in the settings `news_off` and `news_on` (whether or not News is on)?"""
+        return self._enabled(source)
+
     def oil_source(self) -> NewsSource | None:
         """The one object that holds the Brent price (None with --source
         none). The market figures take their `brent` from it, whether or not
@@ -651,13 +664,17 @@ class NewsStore:
         try:
             while True:
                 now = self._clock()
-                if self._expire(now):
+                adopted = self._adopt(now)
+                if self._expire(now) or adopted:
                     self._prune_marks()
                     self._changed()
                 due = [source for source in self.sources
-                       if self._enabled(source) and source.next_at <= now]
+                       if self._enabled(source) and source.next_at <= now and not getattr(source, "asking", False)]
                 if not due:
-                    waits = [source.next_at - now for source in self.sources if self._enabled(source)]
+                    # (A source the Travel advice panel is asking is left out: `wake` ends the wait when
+                    # that is done.)
+                    waits = [source.next_at - now for source in self.sources
+                             if self._enabled(source) and not getattr(source, "asking", False)]
                     self._poke.clear()
                     try:
                         async with asyncio.timeout(max(0.05, min([IDLE_SECONDS, *waits]))):
@@ -674,9 +691,29 @@ class NewsStore:
                 if source.state != "off":
                     source.state, source.detail = "error", "News: stopped after an unexpected fault"
 
+    def _adopt(self, now: float) -> bool:
+        """Take in what the Travel advice panel's own asking brought (see base.py) for the sources this store
+        runs: as a first answer (a fill: never an alert). True when a window could see a difference."""
+        changed = False
+        for source in self.sources:
+            handed = getattr(source, "handed", None)
+            if handed is None or not self._enabled(source):
+                continue
+            source.handed = None
+            kept = [item for item in handed if isinstance(item, NewsItem) and item.source_id == source.id]
+            before = self._signature()
+            source.filled = False
+            self._take(source, kept, now)
+            source.filled = True
+            if source.answered is not None and not source.problem:
+                source.state, source.detail = "live", ""
+            changed = self._signature() != before or changed
+        return changed
+
     async def _poll(self, source: NewsSource) -> None:
         """Ask one source, in its turn, and take in what it answers."""
         source.requests += 1
+        source.asking = True
         try:
             items = await source.fetch(self.fetcher, self._clock())
         except asyncio.CancelledError:
@@ -695,8 +732,11 @@ class NewsStore:
                 source.oil_changed = False
                 self._changed()
             return
+        finally:
+            source.asking = False
         now = self._clock()
         note_answer(source, now)
+        source.handed = None            # this answer is newer than anything handed over before it
         source.state, source.detail = "live", ""
         before = self._signature()
         if items is not None:

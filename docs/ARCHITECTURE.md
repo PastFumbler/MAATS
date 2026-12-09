@@ -1159,7 +1159,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/infra?bbox=w,s,e,n&zoom=z`, `GET /api/infra/<id>` | the marks of the ports and airports in a view, and one place's card (see "Ports and airports on the map"); 400 for a box that cannot be read, 404 for a card while its layer is off. Also `POST /api/open {"place": "wikipedia:<id>" \| "site:<id>"}` (the engine opens that airport's page, checked again) |
 | `GET /api/wx`, `POST /api/wx/time`, `GET /wx/map/...`, `GET /api/wx/field/wind/...`, `GET /wx/radar/...` | the weather maps (see "Weather maps", "Routes", "Wind (round W2)" and "Radar (round W2)") |
 | `GET /api/country/<key>` | one country's card (see "Countries", "The card"): its flag, its description and facts read from Wikipedia and kept on this PC, the ships and planes of that country held now, its news; 404 while the Countries switch is off, for a key not among the shapes and for any query. Also `POST /api/open {"country": "wikipedia:<key>" \| "licence"}` (the engine opens the article it read, or the licence) |
-| `GET /api/advisories` | `{"on": bool, "rev": n, "govs": [GOV, ...], "rows": [ROW, ...], "alerts": [AALERT, ...]}`: the governments' travel advice, one row per country, each government in its own column (see "Travel advice"); `{"on": false, "rev": 0, "govs": [], "rows": [], "alerts": []}` while the layer is off. Also `POST /api/open {"advisory": "<gov>:<KEY>"}` (the engine opens that government's own page) and, with `--source fake` only, `POST /api/test/advisories {"rise": true}` |
+| `GET /api/advisories` | `{"on": bool, "rev": n, "govs": [GOV, ...], "rows": [ROW, ...], "alerts": [AALERT, ...], "notices": NOTES}`: the governments' travel advice, one row per country, each government in its own column, and counts of notices for ships and planes apart (see "Travel advice", "For ships and planes"); `{"on": false, "rev": 0, "govs": [], "rows": [], "alerts": []}` while the layer is off. Also `POST /api/open {"advisory": "<gov>:<KEY>"}` (the engine opens that government's own page; `<kind>:<KEY>` with `easa`, `faa` or `ukmto` that source's) and, with `--source fake` only, `POST /api/test/advisories {"rise": true}` |
 | `GET /api/countries` | `{"lists": "full" \| "fake" \| "none" \| "missing" \| "broken", "credits": [...], "countries": [{"key", "cc", "name", "label": [lon, lat], "wikidata", "parts": [[[lon, lat, ...], ...], ...]}, ...]}`: every country's shape, from the place lists' Natural Earth file, read once and kept in memory; none without the place lists ("none"), without that file ("missing") or when it cannot be read ("broken"); 404 for any query (see "Countries") |
 | `GET /api/lights` | `{"lists": "full" \| "fake" \| "none", "lights": [[lon, lat, people], ...]}`: the city lights of Day and night, from the place lists on this PC, worked out once and kept in memory; none without the place lists or without GeoNames towns in them; 404 for any query (see "Day and night") |
 | `GET /packs/<path>` | a file under the data folder's `packs/`, with correct `Range` support (206, `Accept-Ranges: bytes`, `Content-Range`), `Cache-Control: no-store` for `.pmtiles` |
@@ -1271,7 +1271,7 @@ Engine to window:
                                                        5 seconds), when the Hazards layer is switched,
                                                        and after "status" to a window that connects
                                                        while it is on (see "Natural hazards")
-{"t": "advisories", "rev": n, "govs": [...], "rows": [...], "alerts": [...]}
+{"t": "advisories", "rev": n, "govs": [...], "rows": [...], "alerts": [...], "notices": {...}}
                                                        when the travel advice changes (at most every
                                                        5 seconds), when the layer is switched, and
                                                        after "status" to a window that connects while
@@ -1425,7 +1425,7 @@ be now:
 | `race:track` | tracks | `{id, state, words, source} | null`: the track asked for the race form (`state` "loading", "found", "none", "rally" or "failed"; `words` the form's line), or null when it is put away (see "Races", "Track outlines") |
 | `hazards` | net | `{rev, hazards, alerts}`: the body of the latest `hazards` message (or the answer of `/api/hazards`), already checked; `rev` 0 and empty while the layer is off (see "Natural hazards", "Bus events") |
 | `hazard:hover` | hazards | `{id, x, y} | null`: pointer over a hazard's symbol |
-| `advisories` | net | `{rev, govs, rows, alerts}`: the latest `advisories` message (or the answer of `/api/advisories`), already checked; empty while the layer is off (see "Travel advice") |
+| `advisories` | net | `{rev, govs, rows, alerts, notices}`: the latest `advisories` message (or the answer of `/api/advisories`), already checked; empty while the layer is off (see "Travel advice") |
 | `advisory:select` | ui (alerts) | `{key}`: show that country in the Travel advice panel (see "Travel advice", "Alerts") |
 | `hazard:select` | hazards or ui | `{id, from: "map" | "alert"} | null`: show that hazard's card (from an alert the map flies there too); closes `camera:select` and `race:select` and is closed by them; never touches `fleet:select` |
 | `hazard:locate` | ui | `{id}`: the card's "Show on map" |
@@ -5368,7 +5368,7 @@ widths and scrolled out of sight. They now live in a panel.
   | `markets` | Markets | while the layer is on: each markets status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link` |
 | `races` | Races | while the layer is on: each races status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link` (see "Races") |
 | `hazards` | Hazards | while the layer is on: each hazards status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link` (see "Natural hazards") |
-| `advisories` | Travel advice | while the layer is on: each travel advice status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link`, with its `licence` linked to `licence_link` (see "Travel advice") |
+| `advisories` | Travel advice | while the layer is on: each travel advice status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link`, with its `licence` linked to `licence_link`; then the News sources EASA, NGA and UKMTO, each while not switched off in News (see "Travel advice") |
 | `countries` | Countries | while a country's card is open (`country:credit`), after Places: the article its words are from, "<name>: description and facts from the Wikipedia article "<title>" by its contributors (shortened, footnotes left out)", licence "CC BY-SA 4.0" linked to `https://creativecommons.org/licenses/by-sa/4.0/`, and the link "The article "<title>" on Wikipedia" (a click has the engine open it, as a photo's page); while a flag shows, "Flags: flag-icons, (c) 2013 Panayiotis Lipiridis", MIT, linked to `github.com/lipis/flag-icons` (see "Countries", "The card"). Made-up words (`--source fake`) are one line, "Test data: made up by Planeteer - MAATS, from nobody." (`fake-countries`), with no article and no link |
 
   A group whose sources are made-up (ids starting with `fake`) has the one
@@ -14622,10 +14622,12 @@ Department's travel advisories and Global Affairs Canada's travel advice
 foreign travel advice (round AD2, a third column). It is NOT a military
 alert state, and nothing in the app turns it into one: there is no combined
 score, no average, no "tension" number. Each government's advice stays in
-its own column, on its own scale and in its own words. Later rounds may add
-airspace and sea warnings (AD3, a source of another kind) and a tint of the
-map plus an Advisories part of the country card (AD4, keyed by the same two
-letters as "Countries"); nothing below assumes a number of governments
+its own column, on its own scale and in its own words. Round AD3 adds, under
+each country, a group "For ships and planes": counts of official airspace
+and sea notices (EASA, FAA, NGA, UKMTO), apart from the governments' columns
+(see "For ships and planes"). A later round may add a tint of the map plus
+an Advisories part of the country card (AD4, keyed by the same two letters
+as "Countries"); nothing below assumes a number of governments
 (`ADVISORY_GOVS` in `engine/protocol.py` and `src/protocol.ts`: `us`, `ca`,
 `uk`, the panel's order of columns).
 
@@ -14637,6 +14639,8 @@ letters as "Countries"); nothing below assumes a number of governments
 | `ca-travel` | Global Affairs Canada (`gov` `ca`, four levels: "Exercise normal security precautions", "Exercise a high degree of caution", "Avoid non-essential travel", "Avoid all travel") | `https://data.international.gc.ca/travel-voyage/index-updated.json` (JSON, no key) | Open Government Licence - Canada 2.0 (`https://open.canada.ca/en/open-government-licence-canada`); dataset "Country Travel Advice and Advisories" on open.canada.ca (`bef2ebb3-ca9a-485f-aaff-5dc36eb89426`) | No `robots.txt` on the data host (404). Asked with If-None-Match / If-Modified-Since. The credit carries the licence's statement "Contains information licensed under the Open Government Licence - Canada." and never suggests endorsement. The level is `advisory-state` + 1 (0 to 3 in the feed); `has-regional-advisory` is kept as `regional`; the date is `date-published`. Pages opened: `travel.gc.ca` only (its `robots.txt` disallows `/travel-voyage/` and query addresses: the engine never fetches any travel.gc.ca page, it only opens the country's page in the PC's browser when asked) |
 | `uk-fcdo` | UK Foreign, Commonwealth & Development Office (`gov` `uk`, four steps of its own, read from each page's flags: "No advice against travel", "Advises against travel to parts", "Advises against all but essential travel to the whole country", "Advises against all travel to the whole country") | The GOV.UK Content API (documented at `https://content-api.publishing.service.gov.uk/`; public, no key, no sign-up; at most 10 requests a second per client): the index `https://www.gov.uk/api/content/foreign-travel-advice` (each country's page and its `public_updated_at`, no advice), then `https://www.gov.uk/api/content/foreign-travel-advice/<slug>` for each country whose date is newer than held (or not held) | Open Government Licence v3.0 (`https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/`), Crown copyright | GOV.UK's `robots.txt` (9 December 2026) disallows only `/*/print$` and `/search/all*` to every agent and names no other path for any agent this app could be taken for; `/api/content/` is allowed. The index is asked with If-None-Match (it sends a weak ETag and answers 304). Pages: at most 40 in a round (`PAGES_PER_ROUND`), the next round 5 seconds later (`NEXT_ROUND_SECONDS`; a minute until 0.3.20) until all are read, each page waiting its turn in the shared queue, so the first reading (226 pages, about 25 MB, on 9 December 2026) takes about ten minutes or more; meanwhile GOV's `reading` says how far it has got; afterwards only the pages that changed. The level is read from `details.alert_status` (`avoid_all_travel_to_whole_country`, `avoid_all_but_essential_travel_to_whole_country`, `avoid_all_travel_to_parts`, `avoid_all_but_essential_travel_to_parts`; a page with a flag not in this list, or with none of the field, is not shown and is counted); the parts from the headings (h3) under "Areas where FCDO advises against ... travel" (h2) in the page's "Warnings and insurance" part, each with the advice its own text gives, else its heading's (see below). The date is `public_updated_at`; the note `change_description`. The credit carries the licence's statement "Contains public sector information licensed under the Open Government Licence v3.0.", links the licence, and says the app is not endorsed by the FCDO. Pages opened: `www.gov.uk/foreign-travel-advice/<slug>` only |
 | `fake-us-advice`, `fake-ca-advice`, `fake-uk-advice` | made up (`--source fake`, `engine/advisories/fake.py`): 17 countries in the three shapes (the UK-shaped column with made-up parts: Egypt and Palestine at "all travel" to a part and "all but essential" to another, Kenya with one part, Thailand with "Some areas", Peru at "all but essential" to the whole country, Russia and Yemen at the top), credited as test data | nothing | none | `rise()` raises the next of Egypt, Kenya, Thailand and Brazil to the US-shaped top level, for the test route |
+| `faa-restrictions` | not a government's column: the FAA's list for the group "For ships and planes" (`gov` `faa`, `notice` true; `engine/advisories/faa.py`) | `https://www.faa.gov/air_traffic/publications/us_restrictions` (HTML, "Prohibitions, Restrictions and Notices"; 140 kB, 22 kB compressed, on 9 December 2026) | Public domain (a work of the US Government, 17 U.S.C. 105) | See "For ships and planes". Asked at most every 24 hours, with If-None-Match and If-Modified-Since; kept like the others; page opened: `www.faa.gov` only |
+| `fake-notices` | made up: a list in the FAA's shape (Yemen "SFAR 901" and a notice, Russia a ban by "NOTAM A9002/26", Egypt a notice, one area "Made-up Gulf"), beside made-up EASA, NGA and UKMTO counts for Yemen, Russia, Egypt, Kenya, Palestine and India; credited as test data | nothing | none | Its pages are `advice.example` addresses, noted and never opened |
 
 All are asked by the news's polite queue (`engine/news/fetch.py`): one
 request at a time across every keyless feed (two seconds apart at least),
@@ -14723,15 +14727,117 @@ is set. Part names are the page's headings as they are ("Border with
 Belarus", "All parts"); a heading under which both kinds of advice are
 given is taken at the higher.
 
+### For ships and planes
+
+Under the governments' lines, each row may carry `notices`: counts of
+official notices that matter to ships and planes, each source on its own,
+with a link where it has a page. Never a level, a score or a sum: they are
+not in the head line, the sort, the filters (`advisory_view` is unchanged)
+or the alerts (nothing but a government's rise flashes the banner). A
+country with none has no `notices` and shows nothing extra.
+`engine/advisories/notices.py` makes them; the per-country summary is
+worked out again for every picture (cheap: the placements are kept).
+
+| Kind | Source | What is counted, per country | Link |
+|---|---|---|---|
+| `easa` | EASA's Conflict Zone Information Bulletins: the News layer's `easa` object (`engine/news/sources/easa.py`, its `zones`) | The active bulletins (EASA lists them "Active" and their valid-until day is not over) that name the country in their own `country` field or name ("Airspace of Syria"), read whole first (`engine/advisories/codes.py`, `name_key`: `engine/destination.py`'s spellings, a few official long names (`OFFICIAL_NAMES`: "Syrian Arab Republic", "Democratic People's Republic of Korea", "Democratic Republic of the Congo", Kosovo ...), and a name turned round: "Korea, Democratic People's Republic of", "Congo (Democratic Republic of the)"), else split at commas, semicolons, slashes, "&" and brackets, a piece not known whole split again at "and" ("Bosnia and Herzegovina, Serbia"); a bare "Korea" or "Congo" out of a field that also says "Democratic" names nothing (it would be the other country); up to 4 names kept for the tip. A bulletin naming no country (a region) counts nowhere | EASA's page of bulletins (`www.easa.europa.eu/en/domains/air-operations/czibs`) |
+| `faa` | The FAA's "Prohibitions, Restrictions and Notices" (`faa-restrictions`, above) | `rules`: each SFAR ("SFAR 117") and each KICZ NOTAM whose words say "Prohibition" ("NOTAM A0046/26"); `notices`: how many other KICZ NOTAMs, a "Pointer" NOTAM (it points at the SFAR beside it) not counted. A section is placed by its heading's name only (its `id="restrictXX"` holds FIPS letters, not ISO: Iraq "IZ", Libya "LB"), "Korea, North" read as "North Korea"; the United States' own section and sections with neither (the Bahamas, Canada, Cuba on 9 December 2026) count nothing; a section that is no country (Central America, the Pacific Ocean, the Persian Gulf and Gulf of Oman) is an area: listed in NOTES, never given to a country. List items and paragraphs are both read (Saudi Arabia's one NOTAM was a paragraph) | The FAA's page at the country's own heading (`...us_restrictions#<anchor>`) |
+| `nga` | NGA's navigational warnings: the News layer's `nga` object (`in_force()`) | The warnings in force (of every age; until the time a warning says it cancels itself) of the kinds the News layer takes (attacks and piracy, mines, satellite-navigation interference, things adrift, wrecked or in distress, firing, rockets and exercises), with any of their positions (40 at most) within `REACH_NM` (200) nautical miles of the country's land | none: nothing of NGA's is opened (as in News) |
+| `ukmto` | UKMTO's reports: the News layer's `ukmto` object (`recent()`) | The reports of the last 30 days (`UKMTO_DAYS`) with a position within 200 nautical miles of the country's land (not hidden from UKMTO's ticker) | UKMTO's page of recent incidents (`www.ukmto.org/recent-incidents`) |
+
+"Within 200 nautical miles of the country's land" (`engine/advisories/
+reach.py`): the shortest distance from the position to the country's
+outline as "Countries" draws it (Natural Earth's admin-0 countries at
+1:50 million, from the place lists: `CountryShapes`, read once through the
+engine's own `_load_countries`, only when there is something at sea to
+place); 0 inside it. Every part counts (islands too); an edge lying on the
+180 degree cut is no coast. Worked out on a flat map around the position
+(each vertex by its own longitude difference times the cosine of the mean
+latitude, within about 1% here), each ring cut into chunks of 32 edges
+with their own box. It is NOT the country's territorial sea or economic
+zone. A notice is placed once (in a thread) and kept by its id with the
+positions it was placed for: a notice whose positions change under the
+same number (UKMTO correcting a report) is placed again. The rows are
+two-letter keys; the three lands of the file with none are measured as part
+of the country whose advice covers them (`FOLDED`): Somaliland (`A3:SOL`)
+as Somalia, Northern Cyprus (`A3:CYN`) as Cyprus, the Siachen Glacier
+(`A3:KAS`) as India. The countries are indexed by 10-degree cells of their
+box grown by the distance, so a position is measured only against the few
+whose grown box covers it; each edge is laid out from its own first end
+(an edge on the far side of the globe is never drawn back across the
+position). A country without a coast counts too, by its borders: Ethiopia
+for the Bab el-Mandeb. Without the outlines (`lists` other than "full")
+the sea counts are not given and NOTES says `"outlines": "none"`; they are
+looked for again every hour (`OUTLINES_RETRY_SECONDS`).
+
+A fault in this part (a bug: placing the sea notices, asking a shared
+source, the summary or NOTES) is caught on its own: the counts stop (NOTES
+`"fault": true`, no `notices` on the rows, the shared sources not asked)
+until the layer is switched on again; the governments' advice goes on.
+
+The News layer's sources are shared, not asked twice. EASA, NGA and UKMTO
+are the News store's own objects (`NewsStore.source_of`): what either asks
+is held on the object (`zones`, the NGA files' `records`, `reports`, and the
+validators), so Travel advice reads what News read. While News runs a
+source (`NewsStore.runs`), Travel advice asks nobody for it. While it does
+not (News off, or the source switched off there), the advisories store asks
+it itself, in its turn in the same loop as its own sources, through the
+same object: its pacing (`next_at`, `note_answer`, `note_failure`: EASA
+every 12 hours, NGA every 6, UKMTO every 30 minutes), its validators, the
+one polite queue, and only while Travel advice is on. `asking` is set on
+the object while either store asks it, and neither asks a source the other
+is asking. What such an answer brings is left on the object (`handed`); the
+News store takes it in, as a first answer (a fill: no alert), when it runs
+the source again, so switching News on asks nobody before the source's
+period is up. A source switched off in the News settings (`news_off`, or
+opt-in and not in `news_on`: UKMTO, unless the user switched it on) is
+neither asked nor counted here, and NOTES says it is `off`. The app pokes
+the advisories store when the News layer or its switches change. While
+Travel advice asks a source, the News loop leaves it out of its waits too,
+and is woken (`NewsStore.wake`) when that ask ends.
+
+- NOTICES (a row's `notices`, each kind only when it has something):
+  `{"easa": {"count": n, "names": [up to 4], "page": true}, "faa":
+  {"rules": ["SFAR 117", "NOTAM A0046/26"], "notices": n, "page": true},
+  "nga": {"count": n, "page": false}, "ukmto": {"count": n, "page":
+  true}}`.
+- NOTES (the listing's and the message's `notices`; null from a store
+  without them): `{"reach_nm": 200, "days": 30, "outlines": "ready" |
+  "loading" | "none", "sources": [[kind, "EASA", state], ...] (state
+  `live`, `connecting`, `stale`, `error` or `off`), "areas": [[name, ban,
+  notices], ...] (the FAA's areas that are no country), "made_up": bool,
+  "fault": bool}`.
+- `POST /api/open {"advisory": "<kind>:<KEY>"}` with `easa`, `faa` or
+  `ukmto` opens that source's page, only while the layer is on and the
+  country's row has such a notice now (404 otherwise; `nga` never).
+
+The window (`advisorylogic.ts`: `cleanNotices`, `cleanNotes`,
+`noticeLines`, `notesWords`) words them, each in its source's own terms:
+"EASA: 1 conflict-zone bulletin for airlines", "FAA: US flight prohibition
+(SFAR 114) and 1 security notice" (or "FAA: 2 security notices for US
+operators"), "Navigational warnings (NGA): 3 within 200 NM", "UKMTO: 2
+reports in 30 days within 200 NM"; each with a tip saying what it counts.
+Above the rows, `#advisories-notices` (a `<details>`, folded at first so
+that a short window keeps its room for the list) shows one line,
+`NOTICES_LINE`: "For ships and planes: Counts of official notices, not a
+measure of danger."; folded out (`notesWords`, a few lines at most,
+scrolled): a fault first, which sources name the country and which are
+counted within 200 NM of its land, any source not live ("UKMTO: switched
+off in the News sources"), the outlines missing, the FAA's areas, and
+"These notices are made up (test data)." for the fake. The Settings words
+of the layer (`stateWords`) look at the governments' sources only (a status
+entry with `notice` true, the FAA's list, is left out).
+
 ### The layer, the route and the message
 
 - Layer `advisories` (last of `LAYERS`), off at the start. While it is on
   the store runs; while it is off nothing is asked.
 - `GET /api/advisories`: `{"on": bool, "rev": n, "govs": [GOV, ...],
-  "rows": [ROW, ...], "alerts": [AALERT, ...]}`; `{"on": false, "rev": 0,
-  "govs": [], "rows": [], "alerts": []}` while the layer is off.
+  "rows": [ROW, ...], "alerts": [AALERT, ...], "notices": NOTES}`;
+  `{"on": false, "rev": 0, "govs": [], "rows": [], "alerts": []}` while the
+  layer is off (no `notices`: the window takes it as null).
 - The message `{"t": "advisories", "rev": n, "govs": [...], "rows": [...],
-  "alerts": [...]}`: when anything a window can see changes (at most every
+  "alerts": [...], "notices": NOTES}`: when anything a window can see changes (at most every
   5 seconds, `ADVISORIES_PUSH_SECONDS`), when the layer is switched, and
   after "status" to a window that connects while it is on.
 - GOV: `{"id": "us" | "ca" | "uk", "name": "US" | "Canada" | "UK", "source":
@@ -14741,9 +14847,13 @@ given is taken at the higher.
   with no column of that government then says "Not read yet: its pages are
   still being read (70 of 226 so far)" instead of "No advice published for
   this country" (`noColumnWords`).
+  The FAA's list is no GOV (no column, never in `govs`).
 - ROW: `{"key": "EG", "name": <the place lists' name, else the feed's>,
-  "advice": {"us": COLUMN, "ca": COLUMN, "uk": COLUMN}}`, by name; a
-  government that says nothing about the country has no column.
+  "advice": {"us": COLUMN, "ca": COLUMN, "uk": COLUMN}, "notices":
+  NOTICES}`, by name; a government that says nothing about the country has
+  no column; `notices` only where there is one (see "For ships and
+  planes"), and only on a row a government's advice makes (a country no
+  government names has no row, whatever its notices).
 - COLUMN: `{"level": 1-4, "words": <the government's own words>,
   "changed": <unix seconds> | null, "regional": bool, "note": str | null,
   "parts": [[name, level, words], ...], "page": bool}`. The page's address
@@ -14754,8 +14864,10 @@ given is taken at the higher.
 - With `--source fake` only, `POST /api/test/advisories {"rise": true}`:
   the next made-up rise now (200 `{"key", "gov"}`; 409 while the layer is
   off or none is left; 400 for another body).
-- Status entries of kind `advisories`, one per source, with `licence` and
-  `licence_link`.
+- Status entries of kind `advisories`, one per source, with `licence`,
+  `licence_link` and `notice` (true for the FAA's `faa-restrictions`, or the
+  fake's `fake-notices`: a list of notices, no government's advice; EASA,
+  NGA and UKMTO keep their News entries only).
 
 ### Alerts
 
@@ -14824,21 +14936,32 @@ what this is (`#advisories-what`), the find box, the sort
 (`#advisories-rows > li.advisory-row[data-key][data-top]`, each with
 `h3.advisory-name` and one `div.advisory-line[data-gov][data-level]` per
 government: a step coloured on that government's own scale, its name, its
-words, "Updated 1 Dec 2026" (UTC) and `button.advisory-page`), and the
-sources' line `#advisories-credit`. Folded, the layer stays on. Esc while
+words, "Updated 1 Dec 2026" (UTC) and `button.advisory-page`; then, where
+the row has notices, `div.advisory-notices[data-group="notices"]`: the head
+`span.advisory-notices-head` "For ships and planes" and one
+`li.advisory-notice[data-kind]` per kind (`span.advisory-notice-words`, its
+tip saying what is counted, and `button.advisory-notice-page[data-kind][data-key]`
+where it has a page), with no colour of a level), and the
+sources' line `#advisories-credit` (ending "For ships and planes: EASA,
+FAA, NGA, UKMTO."). `#advisories-notices` (`summary#advisories-notices-line`,
+`p#advisories-notices-more`) sits under `#advisories-what` (see "For ships
+and planes"). Folded, the layer stays on. Esc while
 the keyboard is in it empties the find box, else folds it. Every word is
 plain text.
 
 The bottom strip has one light for the sources (`data-source="advisories"`,
-"Travel advice", "17 countries from 3 of 3 sources"); the credits panel a
-group `advisories`, "Travel advice", each source's `credit_detail` with its
-licence linked.
+"Travel advice", "17 countries from 4 of 4 sources" with the fake: the
+FAA's list is a source of its own); the credits panel a group `advisories`,
+"Travel advice", each source's `credit_detail` with its licence linked (the
+FAA's too, public domain), and the News sources EASA, NGA and UKMTO again
+there, each while it is not switched off in News (`NOTICE_NEWS_IDS` in
+`creditlogic.ts`).
 
 ### Bus events
 
 | Event | Sent by | Meaning |
 |---|---|---|
-| `advisories` | net | `{rev, govs, rows, alerts}`: the latest `advisories` message (or the answer of `/api/advisories`), checked (`cleanAdvisories`); empty while the layer is off |
+| `advisories` | net | `{rev, govs, rows, alerts, notices}`: the latest `advisories` message (or the answer of `/api/advisories`), checked (`cleanAdvisories`); empty while the layer is off |
 | `advisory:select` | ui (alerts) | `{key}`: show that country in the Travel advice panel |
 
 ### Kept files
@@ -14858,6 +14981,13 @@ and the source is asked again at once, in full (a 304 would keep the hole).
 Should the layer's start ever fail all the same, the layer is put back off
 and the rest of the switches asked for in the same request go ahead.
 
+The FAA's file holds also `"areas"` (the sections that are no country,
+`[name, ban, notices]`) and `"updated"` (the page's own "Last updated"
+words, or null), each checked again when read; its entries are `{"name",
+"anchor", "rules", "notices"}` (the NOTAM numbers). EASA's, NGA's and UKMTO's answers are not kept on
+disk at all: they are held in memory by the News layer's source objects and asked again at each start of
+the app. `stop` waits for a kept file being written, so that none is written after the layer went off.
+
 ### Files
 
 | Part | Files |
@@ -14865,6 +14995,7 @@ and the rest of the switches asked for in the same request go ahead.
 | Engine | `engine/advisories/` (new: `__init__.py`, `base.py`, `codes.py`, `us.py`, `canada.py`, `uk.py` (AD2), `store.py`, `fake.py`); `engine/app.py` (the route, the message, the layer, `/api/open {"advisory"}`, the test route); `engine/protocol.py` (the layer, the settings, `ADVISORY_GOVS`, `ADVISORY_SORTS`, `advisory_view_problem`); `engine/config.py`; `engine/storage.py` |
 | Window | `src/advisorylogic.ts` (new: checking, sorting, filtering, the words, the banner's shape; tested in `src/advisorylogic.test.ts`), `src/ui/advisorypanel.ts` (new); changed: `protocol.ts`, `bus.ts`, `api.ts`, `net.ts`, `creditlogic.ts` and its test, `ui/alerts.ts`, `ui/bottomstrip.ts`, `ui/layers.ts`, `ui/shortcuts.ts`, `ui/index.ts`, `index.html`, `styles.css` |
 | Tests | `tests/engine/test_advisories.py` (made-up answers in the three shapes, small: the readers, the country keys (the UK's awkward ones too), the rows never mixed, one request at a time and the User-Agent, the 6 hours, the conditional ask, the back-off and `Retry-After`, the UK's rounds of pages and only the changed pages, a UK page failing, gone or unreadable, one that keeps failing never holding up the others, one older than the index asked again, a fault in reading one page never losing the round, long part names and "Some areas" told apart, whole-country alerts named by the row, alerts only on a rise between two answers (the UK's per part and for the whole country, never in its first round of pages), the kept files and the next start asking nobody (or, for a UK round not finished, asking at once), the routes, the settings); `tests/window/advisories.test.mjs` |
+| For ships and planes (AD3) | Engine, new: `engine/advisories/faa.py` (the FAA's page read), `engine/advisories/notices.py` (`Notices`, `Shared`, `easa_keys`), `engine/advisories/reach.py` (the distance to a country's outline); changed: `engine/advisories/base.py` (`notice`), `codes.py` (`name_key`, `OFFICIAL_NAMES`: country names as notices write them), `store.py` (the notices in the picture, the shared sources asked in its loop, the open route's kinds, the FAA's kept extras), `fake.py` (`FakeFaa`, `FakeNotices`), `__init__.py` (the FAA live, the outlines), `engine/app.py` (the outlines given, the poke on a News switch), `engine/news/base.py` (`asking`, `handed`), `engine/news/store.py` (`source_of`, `enabled`, taking handed answers in, never asking a source being asked), `engine/news/sources/easa.py` (`zones`, `active`), `nga.py` (`records`, `in_force`), `ukmto.py` (`reports`, `recent`). Window: `protocol.ts`, `advisorylogic.ts` and its test, `ui/advisorypanel.ts`, `creditlogic.ts` and its test, `index.html`, `styles.css`. Tests: `tests/engine/test_advisory_notices.py` (made-up FAA page, EASA, NGA and UKMTO answers and box-shaped countries: the reader, the kept file, the 24 hours and the validators, EASA's matching, the distance rule and the 180 degree cut, a land with no code folded in, the index of countries against measuring every country, EASA's long official names, the counts on the rows, the open route, a source switched off in News, News running a source, an answer handed to News and not asked twice, the News loop waiting (not spinning) while Travel advice asks and woken after, nothing asked while off, no outlines and looked for again an hour later, a report moved under the same number, a fault in the counts never stopping the governments' advice, the FAA's status entry, the fake); `tests/window/advisories.test.mjs` (g2, g3) |
 
 ### Tests
 
@@ -14879,7 +15010,14 @@ Esc; a page opened through the engine; nothing on the first answer, then a
 rise flashing once with its sign, choosing it lighting the country in the
 unfolded panel, and never again after off and on; the bottom strip's light
 and the credits panel's group; no page-policy violation, nothing leaving
-this PC. Its screenshots go to `tests/artifacts/advisories/`.
+this PC. "g2" checks the group "For ships and planes": after the
+governments' lines, its words for Yemen (EASA, FAA's rules and notice, NGA,
+UKMTO), the page buttons (EASA, FAA, UKMTO, none for NGA), a country with
+none showing nothing, the words above the rows (made-up, the area), the
+sources' line, the head line and the filters unchanged by it, a page
+opened (204) and NGA's refused (404), and no banner. "g3" checks a short
+window (800 by 500, 420 by 700): the notes one line, the list keeping its
+room, the notes folded out in a few lines of their own. Its screenshots go to `tests/artifacts/advisories/`.
 
 ## Rendering rules
 

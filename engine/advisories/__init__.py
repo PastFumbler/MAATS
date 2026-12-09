@@ -18,32 +18,44 @@ state, and the app never blends the governments' levels into one number.
     advisories.open_address(id)    # what POST /api/open {"advisory": "<gov>:<key>"} opens, or None
     await advisories.stop()        # the layer was switched off
 
-Later rounds add airspace and sea warnings per country, a tint of the map
-and a section of the country card; the rows are keyed by the same country
-keys as the Countries feature for that.
+Beside the governments, each row carries what matters to ships and planes
+(round AD3, notices.py): EASA's conflict-zone bulletins, the FAA's flight
+prohibitions and security notices for US operators (faa.py, asked here at
+most once a day), and the NGA navigational warnings and UKMTO reports near
+the country (the News layer's sources, shared), as counts of official
+notices with links: never a level or a score of the app's own.
+
+Later rounds add a tint of the map and a section of the country card; the
+rows are keyed by the same country keys as the Countries feature for that.
 """
 
 from pathlib import Path
 
 from .base import TOP, AdvisorySource
 from .canada import GlobalAffairsCanada
+from .faa import FaaRestrictions
 from .fake import FakeAdvisories
+from .notices import Notices
 from .store import ID_PATTERN, OFF_MESSAGE, AdvisoriesStore, off_listing
 from .uk import ForeignOffice
 from .us import StateDepartment
 
-LIVE_IDS = ("us-state", "ca-travel", "uk-fcdo")
+LIVE_IDS = ("us-state", "ca-travel", "uk-fcdo", "faa-restrictions")
 
-__all__ = ["ID_PATTERN", "LIVE_IDS", "OFF_MESSAGE", "TOP", "AdvisoriesStore", "AdvisorySource", "FakeAdvisories",
-           "ForeignOffice", "GlobalAffairsCanada", "StateDepartment", "make_advisories", "off_listing"]
+__all__ = ["ID_PATTERN", "LIVE_IDS", "OFF_MESSAGE", "TOP", "AdvisoriesStore", "AdvisorySource", "FaaRestrictions",
+           "FakeAdvisories", "ForeignOffice", "GlobalAffairsCanada", "Notices", "StateDepartment", "make_advisories",
+           "off_listing"]
 
 
-def make_advisories(choice: str, news, folder: Path) -> AdvisoriesStore:
+def make_advisories(choice: str, news, folder: Path, outlines=None) -> AdvisoriesStore:
     """The travel advice for the --source flag: live, fake, or none (a store without sources).
-    `news` is the news store: its one polite queue carries every request. Nothing here contacts anything."""
+    `news` is the news store: its one polite queue carries every request, and its EASA, NGA and UKMTO
+    objects are shared. `outlines`: an async callable giving the country outlines (engine/countrycard.py's
+    CountryShapes, or None), for the sea counts. Nothing here contacts anything."""
     if choice == "fake":
         return FakeAdvisories(fetcher=news.fetcher)
     if choice == "live":
-        return AdvisoriesStore([StateDepartment(), GlobalAffairsCanada(), ForeignOffice()], folder=folder,
-                              fetcher=news.fetcher)
+        faa = FaaRestrictions()
+        return AdvisoriesStore([StateDepartment(), GlobalAffairsCanada(), ForeignOffice(), faa], folder=folder,
+                              fetcher=news.fetcher, notices=Notices(news, faa, loader=outlines))
     return AdvisoriesStore([], fetcher=news.fetcher)

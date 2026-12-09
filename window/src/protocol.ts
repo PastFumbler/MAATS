@@ -126,6 +126,8 @@ export interface SourceStatus {
    * it is on only while named in `news_on` (docs/ARCHITECTURE.md, "Status entries and settings").
    */
   opt_in?: boolean;
+  /** Travel advice only: true for a list of notices for ships and planes (the FAA's), which is no government's advice. */
+  notice?: boolean;
 }
 
 /** Every camera marker is asked for and drawn from this zoom on. */
@@ -1128,15 +1130,56 @@ export interface AdvisoryColumn {
   page: boolean;
 }
 
+/**
+ * For ships and planes (docs/ARCHITECTURE.md, "Travel advice", "For ships and planes"): the sources whose official
+ * notices are counted beside the governments' advice. Counts only: never a level, never added to a column.
+ */
+export const NOTICE_KINDS = ["easa", "faa", "nga", "ukmto"] as const;
+export type NoticeKind = typeof NOTICE_KINDS[number];
+
+/** EASA's active conflict-zone bulletins that name the country (their names, a few at most). */
+export interface EasaNotice { count: number; names: string[]; page: boolean; }
+/** The FAA's rules forbidding certain US flights ("SFAR 117", "NOTAM A0046/26") and its other security NOTAMs. */
+export interface FaaNotice { rules: string[]; notices: number; page: boolean; }
+/** NGA's warnings in force, or UKMTO's reports of the last days, within the reach of the country's land. */
+export interface SeaNotice { count: number; page: boolean; }
+
+/** One country's notices; a source with nothing for it is left out. */
+export interface AdvisoryNotices { easa?: EasaNotice; faa?: FaaNotice; nga?: SeaNotice; ukmto?: SeaNotice; }
+
+/** What the engine says about the notices as a whole (NOTES). */
+export interface AdvisoryNotes {
+  /** The distance of the sea counts from the country's land, in nautical miles, and UKMTO's days. */
+  reachNm: number; days: number;
+  /** The country outlines the sea counts need: read, still being read, or not on this PC. */
+  outlines: "ready" | "loading" | "none";
+  /** Each source in use: [kind, its short name, its state]. */
+  sources: [NoticeKind, string, "live" | "connecting" | "stale" | "error" | "off"][];
+  /** The FAA's areas that are no single country: [name, a ban, how many notices]. */
+  areas: [string, boolean, number][];
+  /** The made-up notices of --source fake. */
+  madeUp: boolean;
+  /** The counts stopped after a fault of the engine's (the governments' advice goes on). */
+  fault: boolean;
+}
+
 /** One country: its key (that of the Countries feature), its name, and each government's column it has. */
-export interface AdvisoryRow { key: string; name: string; advice: Partial<Record<AdvisoryGov, AdvisoryColumn>>; }
+export interface AdvisoryRow {
+  key: string; name: string; advice: Partial<Record<AdvisoryGov, AdvisoryColumn>>;
+  /** For ships and planes: counts of official notices, apart from the governments' advice; absent when none. */
+  notices?: AdvisoryNotices;
+}
 
 /** A rise to a government's top level between two of its answers: [id, gov, key, title, source, changed, seen]. */
 export type AdvisoryAlert = [id: string, gov: AdvisoryGov, key: string, title: string, source: string,
   changed: number, seen: number];
 
 /** The body of the "advisories" message and of GET /api/advisories (with `on`), once checked. */
-export interface AdvisoriesBrief { rev: number; govs: AdvisoryGovInfo[]; rows: AdvisoryRow[]; alerts: AdvisoryAlert[]; }
+export interface AdvisoriesBrief {
+  rev: number; govs: AdvisoryGovInfo[]; rows: AdvisoryRow[]; alerts: AdvisoryAlert[];
+  /** For ships and planes, as a whole; null from an engine without them. */
+  notices?: AdvisoryNotes | null;
+}
 
 /** The setting `advisory_view`: the sort, and per government the least level of its own scale a row must have. */
 export interface AdvisoryView { sort?: AdvisorySort; min?: Partial<Record<AdvisoryGov, AdvisoryLevel>>; }

@@ -157,7 +157,13 @@ What works today:
   Sort and filter by any one government's level. It is advice to
   travellers, not a military alert state, and the three are never added up.
   A country that rises to "do not travel" while the app runs flashes on
-  the alert banner (see "Travel advice").
+  the alert banner (see "Travel advice"). Under each country, a group
+  "For ships and planes" counts the official notices that matter to
+  shipping and flying: EASA's conflict-zone bulletins for airlines, the
+  FAA's flight prohibitions and security notices for US operators, and the
+  navigational warnings (NGA) and UKMTO security reports within 200
+  nautical miles of its land, each with a link: counts of notices, not a
+  measure of danger.
 - **News** (off until you press **N**) gathers what affects the movement of
   cargo: headlines from twelve shipping, air-cargo and oil trade publishers,
   official alerts (strong earthquakes, storms and floods, navigation
@@ -617,7 +623,7 @@ full path holds your Windows user name.
 | Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
 | Race results | [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) (CC BY-NC-SA 4.0), asked only after an F1 race or sprint has finished, every 10 minutes until the result is in | F1 race and sprint results; no series has live timing that may be shown (see "Races", "Standings and results") |
 | Hazards | [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), [NASA EONET](https://eonet.gsfc.nasa.gov/) (wildfires, storms, volcanoes, floods, ice) and the [US National Weather Service](https://www.weather.gov/documentation/services-web-api) (tornado and flood warnings) | Earthquakes of magnitude 2.5 and up and natural events world-wide; warnings in the United States |
-| Travel advice | The [US State Department's travel advisories](https://cadataapi.state.gov/) (public domain), [Global Affairs Canada's travel advice](https://open.canada.ca/data/en/dataset/bef2ebb3-ca9a-485f-aaff-5dc36eb89426) (Open Government Licence - Canada) and the [UK Foreign, Commonwealth & Development Office's foreign travel advice](https://www.gov.uk/foreign-travel-advice), read from the [GOV.UK Content API](https://content-api.publishing.service.gov.uk/) (Open Government Licence v3.0), each read at most every 6 hours while the panel is on (the UK's only the countries that changed) | Each government's level of advice for travellers, country by country |
+| Travel advice | The [US State Department's travel advisories](https://cadataapi.state.gov/) (public domain), [Global Affairs Canada's travel advice](https://open.canada.ca/data/en/dataset/bef2ebb3-ca9a-485f-aaff-5dc36eb89426) (Open Government Licence - Canada) and the [UK Foreign, Commonwealth & Development Office's foreign travel advice](https://www.gov.uk/foreign-travel-advice), read from the [GOV.UK Content API](https://content-api.publishing.service.gov.uk/) (Open Government Licence v3.0), each read at most every 6 hours while the panel is on (the UK's only the countries that changed); for ships and planes, the [FAA's Prohibitions, Restrictions and Notices](https://www.faa.gov/air_traffic/publications/us_restrictions) (public domain, read at most once a day while the panel is on) and the News sources EASA, NGA and UKMTO | Each government's level of advice for travellers, country by country; counts of official notices for ships and planes |
 | Countries | [Wikipedia](https://en.wikipedia.org/) (English), the country's article page, read once when its card first opens and again after 30 days; flags from [flag-icons](https://github.com/lipis/flag-icons), built in | A country's description, capital, population, currency and languages |
 | Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes, ports, airports, seas and country outlines, for reading ships' destinations and for the place search; nothing is asked online while the app runs |
 | Sea floor | [GEBCO_2026 Grid](https://www.gebco.net/) (public domain), its public copy on [Source Cooperative](https://source.coop/), downloaded once by the Map library and converted on this PC | Depths of the whole world's seas, about 460 m apart; not for navigation |
@@ -1826,6 +1832,54 @@ Canada"; the UK's "Contains public sector information licensed under the
 v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)."
 No government endorses Planeteer - MAATS.
 
+### For ships and planes
+
+Under a country's three lines, a group **For ships and planes** lists what
+official bodies publish about its airspace and nearby seas, as counts with
+a link (a country with none shows nothing extra):
+
+- **EASA**: how many of the EU air safety agency's active Conflict Zone
+  Information Bulletins name the country ("EASA: 1 conflict-zone bulletin
+  for airlines"); hover for their names. Advice to airlines, not for flight
+  planning. The button opens EASA's page of bulletins.
+- **FAA**: whether the US Federal Aviation Administration forbids certain
+  flights by US operators there, and under which rule ("FAA: US flight
+  prohibition (SFAR 114)"), and how many of its security notices (KICZ
+  NOTAMs) for US operators name the country. Read from the FAA's page
+  [Prohibitions, Restrictions and
+  Notices](https://www.faa.gov/air_traffic/publications/us_restrictions)
+  at most once a day; the button opens that page at the country. Areas the
+  FAA lists that are no single country (the Persian Gulf and Gulf of Oman,
+  for one) are listed in the notes above the rows, never given to a
+  country.
+- **Navigational warnings (NGA)**: how many of the US NGA's navigational
+  warnings in force, of the kinds the news shows (attacks, mines, firing,
+  GPS interference, wrecks and things adrift), give a position within 200
+  nautical miles of the country's land. No button: NGA's own site is not
+  opened.
+- **UKMTO**: how many UKMTO security reports of the last 30 days give a
+  position within 200 nautical miles of the country's land. The button
+  opens UKMTO's page of recent incidents.
+
+"Within 200 NM of the country's land" is measured to the country outlines
+the map draws (the place lists' Natural Earth outlines, borders included,
+so a country without a coast can have sea counts; Somaliland counts as
+Somalia): it is not the country's own waters. Without the place lists the
+sea counts are not shown, and the panel says so. One line above the rows
+says "For ships and planes: Counts of official notices, not a measure of
+danger."; click it for what is counted, how far, and any source that is
+not live. These are **counts of official notices, not a
+measure of danger**: they are never added up, never turned into a level,
+and they do not change the head line, the sort, the filters or the alert
+banner.
+
+EASA, NGA and UKMTO are the News layer's own sources: what one reads, the
+other uses. While News is off, the panel asks them itself, as often as News
+would and only while the panel is on, and News then starts with what was
+read. A source switched off in the News sources (UKMTO is off until you
+switch it on there, as its service turns the app away) is not asked for
+the panel either.
+
 ## Tests
 
 ```powershell
@@ -2059,6 +2113,18 @@ you to agree once, before the first stream plays.
   Conflict Zone Information Bulletin (not for flight planning); US airport status
   by the [FAA](https://nasstatus.faa.gov/); oil and fuel articles by the
   [U.S. Energy Information Administration](https://www.eia.gov/todayinenergy/).
+- Travel advice: the [US State Department](https://travel.state.gov/)
+  (public domain); [Global Affairs Canada](https://travel.gc.ca/) ("Contains
+  information licensed under the Open Government Licence - Canada."); the
+  UK [Foreign, Commonwealth & Development
+  Office](https://www.gov.uk/foreign-travel-advice) ("Contains public sector
+  information licensed under the Open Government Licence v3.0."). For ships
+  and planes: Prohibitions, Restrictions and Notices for US operators by the
+  [Federal Aviation
+  Administration](https://www.faa.gov/air_traffic/publications/us_restrictions)
+  (public domain, a work of the US Government; not for flight planning),
+  and the EASA, NGA and UKMTO notices credited under Alerts above. No
+  government or agency endorses Planeteer - MAATS.
 - Natural hazards: earthquakes by the [U.S. Geological
   Survey](https://earthquake.usgs.gov/) (public domain); wildfires, storms,
   volcanoes, floods and ice by [NASA's Earth Observatory Natural Event

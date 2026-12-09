@@ -365,3 +365,17 @@ test("the sea floor is credited to GEBCO, not for navigation, while it is drawn;
   assert.equal(plates?.words, PLATES_CREDIT_WORDS);
   assert.equal(plates?.link, PLATES_LINK);
 });
+
+test("Travel advice credits the News sources whose notices it counts, while they are switched on in News", () => {
+  const sources = [
+    source("us-state", "advisories"), source("faa-restrictions", "advisories"),
+    // Their News status says "off" while News is off: Travel advice still uses (and credits) the ones switched on.
+    source("easa", "news", { state: "off", enabled: true }), source("nga", "news", { state: "off", enabled: true }),
+    source("ukmto", "news", { state: "off", enabled: false }), source("gdacs", "news", { state: "off", enabled: true }),
+  ];
+  const groups = groupsOf({ advisories: true }, sources);
+  assert.deepEqual(lines(find(groups, "advisories")).map((line) => line.source),
+    ["us-state", "faa-restrictions", "easa", "nga"]);
+  assert.equal(find(groups, "news"), undefined);
+  assert.equal(find(groupsOf({}, sources), "advisories"), undefined);
+});
