@@ -208,6 +208,35 @@ export function glowingLights(sun: Sun, lights: readonly Light[]): { light: Ligh
   return glowing;
 }
 
+/**
+ * The city lights fade as the map comes closer: seen from far (the world, a continent, a country) they read
+ * as glowing cities; close in (a city's streets) each would be a blurred blotch over the town itself. Full up to
+ * this zoom...
+ */
+export const LIGHTS_FULL_TO_ZOOM = 5;
+/** ...and gone from this one (about a city), the night side still shaded. */
+export const LIGHTS_GONE_AT_ZOOM = 8;
+/** The fade is given to the map in steps this far apart (zoom levels); the map blends between them. */
+export const LIGHTS_FADE_STEP = 0.5;
+
+/** How much of the city lights' glow is left at a zoom: 1 up to LIGHTS_FULL_TO_ZOOM, 0 from LIGHTS_GONE_AT_ZOOM, a smoothstep between. */
+export function lightsFade(zoom: number): number {
+  if (!Number.isFinite(zoom)) return 1;
+  const t = Math.min(1, Math.max(0, (zoom - LIGHTS_FULL_TO_ZOOM) / (LIGHTS_GONE_AT_ZOOM - LIGHTS_FULL_TO_ZOOM)));
+  return 1 - t * t * (3 - 2 * t);
+}
+
+/** The fade as the map's stops: [zoom, how much is left], from LIGHTS_FULL_TO_ZOOM to LIGHTS_GONE_AT_ZOOM. */
+export function lightsFadeStops(): [zoom: number, left: number][] {
+  const stops: [number, number][] = [];
+  const steps = Math.round((LIGHTS_GONE_AT_ZOOM - LIGHTS_FULL_TO_ZOOM) / LIGHTS_FADE_STEP);
+  for (let k = 0; k <= steps; k++) {
+    const zoom = LIGHTS_FULL_TO_ZOOM + k * LIGHTS_FADE_STEP;
+    stops.push([zoom, Math.round(lightsFade(zoom) * 1000) / 1000]);
+  }
+  return stops;
+}
+
 /** What the engine sent, checked: at most `most` lights, each three finite numbers on the earth. */
 export function cleanLights(raw: unknown, most = 20_000): { lists: "full" | "fake" | "none"; lights: Light[] } {
   const body = typeof raw === "object" && raw !== null ? raw as Record<string, unknown> : {};

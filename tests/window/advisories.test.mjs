@@ -34,6 +34,7 @@ import { after, before, test } from "node:test";
 import {
   freePort, goTo, launchBrowser, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
 } from "./harness.mjs";
+import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "advisories";
 const VIEWPORT = { width: 1366, height: 768 };
@@ -61,7 +62,7 @@ async function prepare(p) {
 
 const text = async (selector) => ((await page.textContent(selector)) ?? "").replace(/\s+/g, " ").trim();
 const attr = (selector, name) => page.getAttribute(selector, name);
-const hidden = (selector) => page.isHidden(selector);
+const hidden = async (selector) => { await slidesSettled(page); return page.isHidden(selector); };
 const engineState = () => page.evaluate(async () => (await (await fetch("/api/state")).json()));
 const pointerAway = () => page.mouse.move(30, 700);
 const rowKeys = () => page.$$eval("#advisories-rows > li", (all) => all.map((one) => one.dataset.key));
@@ -124,14 +125,27 @@ after(async () => {
   if (home) rmSync(home, { recursive: true, force: true });
 });
 
-test("a: off at the start, nothing asked; no switch in the left toolbar; the key V and a switch in Settings", async () => {
+/** The left toolbar's Travel advice switch. */
+const SWITCH = '#toolbar-left [data-layer="advisories"]';
+
+test("a: off at the start, nothing asked; a switch in the left toolbar under Hazards, the key V and a switch in Settings", async () => {
   const state = await engineState();
   assert.equal(state.layers.advisories, false);
   assert.equal(state.settings.advisories_on, false);
   assert.ok(await hidden("#advisories"));
   assert.equal(asked.advisories, 0);
+  // The left toolbar's switch, with the other information layers: under Hazards, over Ports and Airports.
   const order = await page.$$eval("#toolbar-left .tool", (all) => all.map((one) => one.dataset.layer));
-  assert.ok(!order.includes("advisories"), JSON.stringify(order));
+  assert.deepEqual(order,
+    ["ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards", "advisories", "ports", "airports"]);
+  assert.equal(await attr(SWITCH, "aria-pressed"), "false");
+  assert.equal(await text(`${SWITCH} .tool-value`), "", "a switch that is off says nothing under its name");
+  assert.equal(await attr(SWITCH, "data-keys"), "V");
+  assert.equal(await attr(SWITCH, "aria-keyshortcuts"), "V");
+  assert.match(await attr(SWITCH, "data-tip"), /travel advice/i);
+  assert.equal(await page.locator(`${SWITCH} svg.icon use[href="#i-advice"]`).count(), 1);
+  assert.match(await text("#start-hint"), /Travel advice/);
+  // The panel itself is not in a toolbar.
   assert.equal(await page.locator("#toolbar-left #advisories, #toolbar-right #advisories").count(), 0);
   // The switch in Settings, Display.
   await page.click("#settings-open");
@@ -145,11 +159,59 @@ test("a: off at the start, nothing asked; no switch in the left toolbar; the key
   await until(async () => (await rowKeys()).length === COUNTRIES, "the made-up advice did not come");
   assert.equal(await attr("#settings-advisories-switch", "aria-checked"), "true");
   await until(async () => /17 countries/.test(await text("#settings-advisories-state")), "Settings did not say how many");
+  // The left toolbar's switch is the same layer: it went on with it, and counts the countries.
+  assert.equal(await attr(SWITCH, "aria-pressed"), "true");
+  await until(async () => (await text(`${SWITCH} .tool-value`)) === String(COUNTRIES), "the switch did not count the countries");
   await page.click("#settings-close");
   // Remembered as a setting, so the next start shows it again.
   await until(async () => (await engineState()).settings.advisories_on === true, "advisories_on was not saved");
   await advice(false);
   assert.equal((await engineState()).settings.advisories_on, false);
+  nothingLeftThisPc();
+});
+
+test("a2: the left toolbar's switch and the key V: one layer, one panel, the Settings switch with them; the toolbar fits", async () => {
+  await advice(false);
+  await page.click(SWITCH);
+  await until(async () => (await engineState()).layers.advisories === true, "the left switch did not switch it on");
+  await page.waitForSelector("#advisories", { state: "visible" });
+  await until(async () => (await text(`${SWITCH} .tool-value`)) === String(COUNTRIES), "the switch did not count the countries");
+  assert.equal(await attr(SWITCH, "aria-pressed"), "true");
+  assert.equal(await attr("#settings-advisories-switch", "aria-checked"), "true");
+  // Its name for screen readers is the whole one, whatever its look in the compact steps ("Advice").
+  assert.match(await page.locator(SWITCH).evaluate((node) => node.textContent.replace(/\s+/g, " ")), /Travel advice/);
+  assert.equal(await page.getByRole("button", { name: /^Travel advice/ }).count(), 1);
+  await shot(page, FOLDER, "a2-switch-on", page.locator("#toolbar-left"));
+  // The key V puts it off again: the switch, the panel and the Settings switch with it.
+  await pointerAway();
+  await page.locator("body").focus();
+  await page.keyboard.press("v");
+  await until(async () => (await engineState()).layers.advisories === false, "the key V did not switch it off");
+  await until(async () => (await attr(SWITCH, "aria-pressed")) === "false", "the switch did not follow the key V");
+  assert.equal(await text(`${SWITCH} .tool-value`), "");
+  await page.waitForSelector("#advisories", { state: "hidden" });
+  assert.equal(await attr("#settings-advisories-switch", "aria-checked"), "false");
+  // And V again on: the switch follows.
+  await page.keyboard.press("v");
+  await until(async () => (await attr(SWITCH, "aria-pressed")) === "true", "the switch did not follow the key V");
+  // Eleven switches that look alike, the whole toolbar in sight, at 1000 x 560 and 1920 x 1080.
+  try {
+    for (const size of [{ width: 1000, height: 560 }, { width: 1920, height: 1080 }]) {
+      await page.setViewportSize(size);
+      await sleep(300);
+      const seen = await page.evaluate(() => {
+        const bar = document.getElementById("toolbar-left");
+        const boxes = [...bar.querySelectorAll(".tool")].map((tool) => tool.getBoundingClientRect())
+          .map((box) => `${Math.round(box.width)}x${Math.round(box.height)}`);
+        return { fits: bar.scrollHeight <= bar.clientHeight, alike: new Set(boxes).size === 1, boxes };
+      });
+      assert.ok(seen.fits && seen.alike, `the left toolbar at ${size.width} x ${size.height}: ${JSON.stringify(seen)}`);
+      await shot(page, FOLDER, `a2-toolbar-${size.width}x${size.height}`, page.locator("#toolbar-left"));
+    }
+  } finally {
+    await page.setViewportSize(VIEWPORT);
+  }
+  await advice(false);
   nothingLeftThisPc();
 });
 

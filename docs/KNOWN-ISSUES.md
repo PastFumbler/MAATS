@@ -4929,9 +4929,12 @@ side (round AD1), and the UK Foreign, Commonwealth & Development Office's
   flash, so a rise that happened while the app was closed, or the panel
   off, is shown in the panel but not on the banner. The banner follows the switch "Flash a banner when serious
   news arrives".
-- **No switch in the left toolbar.** It is full (one more switch would
-  not fit in a small window): the layer is the key V, the switch in Settings,
-  Display, and the panel's own cross.
+- **The left toolbar's switch came later** (9 December 2026, with the
+  toolbar's steps measured again for eleven switches): before that the
+  layer was only the key V, the switch in Settings, Display, and the
+  panel's own cross. In the smaller steps the switch is called "Advice"
+  (its whole name would take two lines); screen readers hear "Travel
+  advice".
 - **The made-up advice of `--source fake` names real countries** with
   invented levels (and, in the UK-shaped column, invented parts); it is
   credited as test data.
@@ -5116,6 +5119,64 @@ side (round AD1), and the UK Foreign, Commonwealth & Development Office's
   out of the arrows' box a few times a second in a fling's fast start, and
   they are worked out afresh each time (MapLibre does not count Spin's
   steps as a move, so the "only at rest" rule does not hold them back).
+
+## The polish round (9 December 2026)
+
+No "off" under the left switches, Travel advice on the left, city lights
+fading with zoom, panels sliding in and out, and the time at the middle of
+the map. Details in docs/ARCHITECTURE.md, "Travel advice", "Day and
+night", "Panels slide in and out" and "The clock: the time at the middle
+of the map".
+
+- **The third time gives way after the weather's words.** Where the top
+  strip has no room for it, the weather readout's name, its "average in
+  view" and then its conditions ("Overcast") are hidden for it first (they
+  are in the readout's tooltip); only where it does not fit even then is
+  the time at the middle of the map not shown, rather than squeezing the
+  name or the counters. Its room is measured, so whether it shows at a
+  given width depends on what the readouts say at that moment: with every
+  readout on it showed from 1080 pixels wide up, and below that sometimes
+  (measured over Tokyo and Buenos Aires).
+- **The zone is the one at the exact middle of the map.** Near a border
+  the time shown is the zone of the point at the centre, which may not be
+  the one most of the view lies in; in a wide view it is only the time at
+  the middle, and the tooltip says so. The zone shapes in the lookup are
+  simplified, so within a few kilometres of a zone border, and in a few
+  small enclaves, it can name the neighbour's zone. Out at sea it shows
+  the nautical zone (one hour per 15 degrees), which ships may not keep.
+- **Disputed borders follow the zone data, which takes no side but has to
+  draw a line.** Where a border is disputed the zone shown is whichever
+  the data puts there: at Kargil, in Ladakh, where clocks keep India's
+  UTC+5:30, it shows "Karachi", UTC+5; the sea off the Paracel Islands
+  shows "Shanghai". The data comes from OpenStreetMap's lines, through
+  timezone-boundary-builder.
+- **Antarctica has no time zones of its own.** The zone data lends parts
+  of it a mainland's zone (South Africa's, Western Australia's,
+  Argentina's); south of 60 degrees south the strip then says
+  "Antarctica", with that zone's time and a note in the tooltip, and a
+  station's own zone ("McMurdo", "Vostok") keeps its name. The time shown
+  is still only the zone data's, not the station's nearest.
+- **The zone names a city, not the place.** "Tokyo" stands for the whole
+  of Japan's time, "Paris" for France's; the tooltip gives the zone's full
+  name. A long city name is cut with "...".
+- **The lights fade by zoom, not by how busy the streets are**: from zoom
+  5 to 8 for every town alike.
+- **Slides, and the panels' own content.** A panel's list or chart is let
+  go only once it has slid away (190 ms), not at the moment it closes. A
+  panel that closes is closed for the keyboard, the pointer and screen
+  readers at once; only its picture lingers. Tests wait for `data-slide`
+  to settle before measuring a panel.
+- **The weather card, the alert banner and the search box do not slide**;
+  the large camera picture only comes in (it goes at once).
+- **The map jumps sideways when the details panel opens or closes.** The
+  map gives the panel its room, or takes it back, at once (about 150
+  pixels for a map centred on the window), while the panel slides; for
+  the first few frames of a slide in, a strip of the window's dark
+  background shows between the map and the panel. The jump was there
+  before the slide; the slide makes it easier to see.
+- **A slide in a window drawing no frames** (hidden or minimised) is called
+  done 1.5 seconds after its length; a page so busy that its first frame
+  comes later than that also has it come to rest at once.
 
 ## Behaviour
 

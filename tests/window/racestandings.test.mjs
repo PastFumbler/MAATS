@@ -290,7 +290,7 @@ test("e: switched off, the form and every table go, the engine asks no more, a l
   heard.socket.send(JSON.stringify({ ...late, rev: 999 }));
   await sleep(300);
   assert.deepEqual((await held()).standings, []);
-  assert.equal(await text(`${BUTTON} .tool-value`), "off");
+  assert.equal(await text(`${BUTTON} .tool-value`), "", "an off switch says nothing under its name");
   nothingLeftThisPc();
 });
 

@@ -30,6 +30,7 @@ import { after, before, test } from "node:test";
 import {
   freePort, goTo, launchBrowser, mapSettled, openPage, PYTHON, ROOT, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
 } from "./harness.mjs";
+import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "seabed";
 const VIEWPORT = { width: 1366, height: 768 };
@@ -68,7 +69,7 @@ const look = () => page.evaluate(() => window.__maats.bus.latest("map:look"));
 const pressed = () => page.$$eval("#toolbar-right button[data-style]", (buttons) =>
   buttons.filter((one) => one.getAttribute("aria-pressed") === "true").map((one) => one.dataset.style));
 const engineSettings = () => page.evaluate(async () => (await (await fetch("/api/state")).json()).settings);
-const visible = (selector) => page.isVisible(selector);
+const visible = async (selector) => { await slidesSettled(page); return page.isVisible(selector); };
 const drawnCount = (layers) => page.evaluate((ids) => window.__maats.map.queryRenderedFeatures({ layers: ids }).length, layers);
 
 async function until(happened, complaint, ms = 20000) {

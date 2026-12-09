@@ -23,6 +23,7 @@ import { after, before, test } from "node:test";
 import {
   frameTimes, freePort, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
 } from "./harness.mjs";
+import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "freelook";
 const VIEWPORT = { width: 1366, height: 768 };
@@ -37,7 +38,7 @@ const extraPages = [];
 
 const save = (name, locator, on = page) => shot(on, FOLDER, name, locator);
 const text = async (selector, on = page) => (await on.textContent(selector)).replace(/\s+/g, " ").trim();
-const visible = (selector, on = page) => on.isVisible(selector);
+const visible = async (selector, on = page) => { await slidesSettled(on); return on.isVisible(selector); };
 const tracked = (on = page) => on.evaluate(() => ({ id: window.__maats.fleet.selectedId, following: window.__maats.fleet.following }));
 const zoomNow = (on = page) => on.evaluate(() => window.__maats.map.getZoom());
 

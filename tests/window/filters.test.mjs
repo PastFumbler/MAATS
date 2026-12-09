@@ -29,6 +29,7 @@ import {
   findLoneObject, freePort, frameTimes, goTo, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine,
   stopEngine, TEST_HOME, whereOnScreen,
 } from "./harness.mjs";
+import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "filters";
 const VIEWPORT = { width: 1366, height: 768 };
@@ -105,7 +106,7 @@ async function prepare(p) {
 
 const save = (name, locator) => shot(page, FOLDER, name, locator);
 const attr = (selector, name) => page.getAttribute(selector, name);
-const visible = (selector) => page.isVisible(selector);
+const visible = async (selector) => { await slidesSettled(page); return page.isVisible(selector); };
 const text = async (selector) => (await page.textContent(selector)).replace(/\s+/g, " ").trim();
 const number = (words) => Number(words.replace(/[^\d]/g, ""));
 const filterNow = () => page.evaluate(() => window.__maats.bus.latest("ship-filter:set") ?? null);

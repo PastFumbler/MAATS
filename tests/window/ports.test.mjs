@@ -165,10 +165,10 @@ after(async () => {
 
 test("a: Ports and Airports are two switches under Hazards, keys O and A, off at the start; nothing is asked; the toolbar fits", async () => {
   const order = await page.$$eval("#toolbar-left .tool", (all) => all.map((one) => one.dataset.layer));
-  assert.deepEqual(order, ["ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards", "ports", "airports"]);
+  assert.deepEqual(order, ["ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards", "advisories", "ports", "airports"]);
   for (const [selector, label, key] of [[PORTS, "Ports", "O"], [AIRPORTS, "Airports", "A"]]) {
     assert.equal(await attr(selector, "aria-pressed"), "false");
-    assert.equal(await text(`${selector} .tool-value`), "off");
+    assert.equal(await text(`${selector} .tool-value`), "");
     assert.equal(await text(`${selector} .tool-label`), label);
     assert.equal(await attr(selector, "data-keys"), key);
     assert.equal(await attr(selector, "aria-keyshortcuts"), key);
@@ -563,8 +563,8 @@ test("h: switched off, everything goes; no page-policy violation, nothing left t
   assert.ok((await probe("outlines")).layers.every((one) => !one.visible), "the outlines stayed");
   await layer("o", "ports", false);
   await until(async () => (await marks()).length === 0, "the ports stayed");
-  assert.equal(await text(`${PORTS} .tool-value`), "off");
-  assert.equal(await text(`${AIRPORTS} .tool-value`), "off");
+  assert.equal(await text(`${PORTS} .tool-value`), "");
+  assert.equal(await text(`${AIRPORTS} .tool-value`), "");
   await until(async () => (await engineState()).settings.ports_on === false && (await engineState()).settings.airports_on === false,
     "off was not saved");
   await mapSettled(page);

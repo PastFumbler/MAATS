@@ -34,6 +34,7 @@ import { after, before, test } from "node:test";
 import {
   frameTimes, freePort, goTo, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
 } from "./harness.mjs";
+import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "hazards";
 const VIEWPORT = { width: 1366, height: 768 };
@@ -64,7 +65,7 @@ async function prepare(p) {
 
 const text = async (selector) => ((await page.textContent(selector)) ?? "").replace(/\s+/g, " ").trim();
 const attr = (selector, name) => page.getAttribute(selector, name);
-const hidden = (selector) => page.isHidden(selector);
+const hidden = async (selector) => { await slidesSettled(page); return page.isHidden(selector); };
 const probe = (what) => page.evaluate((what) => window.__maats.hazards[what](), what);
 const spots = () => probe("spots");
 const spotOf = async (id) => (await spots()).find((spot) => spot.id === id);
@@ -223,9 +224,9 @@ after(async () => {
 
 test("a: Hazards is an eighth switch under Races, key Z, off at the start; nothing is asked; the toolbar fits at 1000 x 560", async () => {
   const order = await page.$$eval("#toolbar-left .tool", (all) => all.map((one) => one.dataset.layer));
-  assert.deepEqual(order, ["ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards", "ports", "airports"]);
+  assert.deepEqual(order, ["ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards", "advisories", "ports", "airports"]);
   assert.equal(await attr(BUTTON, "aria-pressed"), "false");
-  assert.equal(await text(`${BUTTON} .tool-value`), "off");
+  assert.equal(await text(`${BUTTON} .tool-value`), "");
   assert.equal(await text(`${BUTTON} .tool-label`), "Hazards");
   assert.equal(await attr(BUTTON, "data-keys"), "Z");
   assert.equal(await attr(BUTTON, "aria-keyshortcuts"), "Z");

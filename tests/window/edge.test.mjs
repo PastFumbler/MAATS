@@ -271,6 +271,8 @@ test("real feeds are credited by name, and what they have to say can be read", a
         // The feeds are named in full in the credits panel (they left the strip, where they did not all fit).
         panel: (() => {
           bus.emit("credits:open", { open: true });
+          // Where it comes to rest: its slide in (ui/slide.ts) brought to its end at once.
+          for (const movement of document.getElementById("credits-panel").getAnimations()) movement.finish();
           const lines = [...document.querySelectorAll("#credits-list li.credit-line")].map((line) => {
             const link = line.querySelector("a.credit-link");
             return [line.closest("section").dataset.group, line.dataset.source, line.querySelector(".credit-words").textContent,
@@ -312,7 +314,7 @@ test("real feeds are credited by name, and what they have to say can be read", a
       ["planes", "adsbfi", "Plane positions: adsb.fi, a network of volunteer receivers. Routes by callsign: adsbdb.com",
         "adsb.fi", "https://adsb.fi/", "_blank", "noopener noreferrer"],
     ]);
-    assert.deepEqual(seen.panel.lines.filter((line) => line[0] === "map").map((line) => line[1]), ["openstreetmap", "protomaps"]);
+    assert.deepEqual(seen.panel.lines.filter((line) => line[0] === "map").map((line) => line[1]), ["openstreetmap", "protomaps", "timezones"]);
     assert.ok(seen.panel.inside, `the credits panel does not stand on the strip inside the map at ${width} px`);
     assert.ok(seen.panel.closed);
     assert.ok(seen.creditsInside, `the credits do not fit at ${width} px`);

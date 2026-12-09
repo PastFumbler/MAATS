@@ -34,6 +34,7 @@ import { after, before, test } from "node:test";
 import {
   frameTimes, freePort, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
 } from "./harness.mjs";
+import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "charts";
 const VIEWPORT = { width: 1366, height: 768 };
@@ -94,8 +95,8 @@ const save = async (name, locator) => {
 };
 const text = async (selector) => (await page.textContent(selector)).replace(/\s+/g, " ").trim();
 const attr = (selector, name) => page.getAttribute(selector, name);
-const visible = (selector) => page.isVisible(selector);
-const hidden = (selector) => page.isHidden(selector);
+const visible = async (selector) => { await slidesSettled(page); return page.isVisible(selector); };
+const hidden = async (selector) => { await slidesSettled(page); return page.isHidden(selector); };
 const rectOf = (selector) => page.locator(selector).first().evaluate((node) => {
   const box = node.getBoundingClientRect();
   return { left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
@@ -174,6 +175,8 @@ async function openChart(id, { wait = true } = {}) {
   await page.click("#market-card-chart");
   await page.waitForSelector(`#market-chart[data-figure="${id}"]`, { state: "visible" });
   if (wait) await page.waitForSelector('#market-chart[data-state="ready"] path.chart-line');
+  // It slides up into place (ui/slide.ts): measured where it rests.
+  await slidesSettled(page);
 }
 
 async function closeEverything() {
@@ -750,11 +753,14 @@ test("i: nothing is cut at 1920x1080, 1366x768 or 1000 px wide; the plot gives u
   nothingLeftThisPc();
 });
 
-test("j: with less motion asked for the panel just appears; otherwise one short fade; the line is never animated", async () => {
+test("j: with less motion asked for the panel just appears; otherwise one short slide; the line is never animated", async () => {
   await pin("brent");
-  await openChart("brent");
+  // One movement, the panels' slide in (ui/slide.ts, 240 ms), seen the moment it opens.
+  await page.click("#market-card-chart");
   const moves = await page.evaluate(() => document.getElementById("market-chart").getAnimations().map((one) => one.effect.getComputedTiming().duration));
-  assert.ok(moves.length <= 1 && moves.every((ms) => ms <= 150), `the panel moves for ${moves} ms`);
+  assert.ok(moves.length === 1 && moves[0] >= 220 && moves[0] <= 280, `the panel moves for ${moves} ms`);
+  await page.waitForSelector('#market-chart[data-state="ready"] path.chart-line');
+  await slidesSettled(page);
   assert.equal(await page.evaluate(() => document.querySelector("#market-chart-plot path.chart-line").getAnimations().length), 0);
   await page.keyboard.press("Escape");
   await page.emulateMedia({ reducedMotion: "reduce" });

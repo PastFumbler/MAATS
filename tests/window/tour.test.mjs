@@ -20,7 +20,8 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  freePort, launchBrowser, mapSettled, openPage, shot, sleep, startEngine, startTestEngine, stopEngine, TEST_HOME,
+  freePort, launchBrowser, mapSettled, openPage, shot, sleep, slidesSettled, startEngine, startTestEngine, stopEngine,
+  TEST_HOME,
 } from "./harness.mjs";
 
 const FOLDER = "tour";
@@ -336,6 +337,7 @@ test("f: Show the tour again, in Settings, About, by mouse and by keyboard", asy
   await shot(page, FOLDER, "f-about");
   await page.click("#settings-tour");
   await page.waitForSelector("#tour", { state: "visible" });
+  await slidesSettled(page);
   assert.ok(await page.isHidden("#settings-panel"), "Settings stayed open under the tour");
   assert.equal(await stepOf(), "welcome");
   assert.equal(await focusId(), "tour-next");
@@ -359,6 +361,7 @@ test("f: Show the tour again, in Settings, About, by mouse and by keyboard", asy
   await page.keyboard.press("Escape");
   await page.waitForSelector("#tour", { state: "hidden" });
   assert.equal(await focusId(), "settings-open");
+  await slidesSettled(page);
   assert.ok(await page.isHidden("#settings-panel"), "Esc reopened Settings");
   assert.equal(await tourSeen(), true);
 });

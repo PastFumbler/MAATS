@@ -47,6 +47,7 @@ import { initMapLibrary } from "./maplibrary";
 import { chooseStyle, STYLE_IDS, styleAvailable, styleShown } from "./mapbar";
 import { closeMarketChart } from "./marketchart";
 import { showTopicBoxes } from "./newstopics";
+import { slidePanel } from "./slide";
 import { setTip } from "./tooltip";
 import { NOTE_HEAD, noteAgreed, noteWords } from "./youtubenote";
 
@@ -1198,7 +1199,8 @@ export function initSettings(): void {
       opener = active instanceof HTMLElement && active !== document.body ? active : gear;
       byKeyboard = keyboard;
       open = true;
-      panel.hidden = false;
+      // It slides in from the right, out from behind the toolbar's edge, never over the toolbar (ui/slide.ts).
+      slidePanel(panel, true, { side: "right", clip: true });
       panel.dataset.open = "true";
       gear.setAttribute("aria-expanded", "true");
       placeCover();
@@ -1214,7 +1216,7 @@ export function initSettings(): void {
     open = false;
     stopAskingJob();
     emptyKeyBoxes();
-    panel.hidden = true;
+    slidePanel(panel, false, { side: "right", clip: true });
     panel.dataset.open = "false";
     gear.setAttribute("aria-expanded", "false");
     placeCover();
@@ -1242,8 +1244,8 @@ export function initSettings(): void {
       return;
     }
     const map = byId("map").getBoundingClientRect();
-    const sheet = panel.getBoundingClientRect();
-    const cover = `${Math.max(0, Math.ceil(map.right - sheet.left))}px`;
+    // Where the sheet rests (offsetLeft: not where it is while it slides in).
+    const cover = `${Math.max(0, Math.ceil(map.right - panel.offsetLeft))}px`;
     if (root.getPropertyValue("--settings-cover") !== cover) root.setProperty("--settings-cover", cover);
   }
   window.addEventListener("resize", placeCover);

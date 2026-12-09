@@ -123,6 +123,14 @@ export async function openPage(browser, port, viewport, prepare) {
   return { page, context, external, errors, items };
 }
 
+/**
+ * Waits until no panel is sliding in or out (window/src/ui/slide.ts sets data-slide to "in" or "out" while
+ * one moves, "open" or "closed" once it rests): what is on show is then where it stays.
+ */
+export async function slidesSettled(page) {
+  await page.waitForFunction(() => !document.querySelector('[data-slide="in"], [data-slide="out"]'), null, { timeout: 5000 });
+}
+
 /** Waits until the map has drawn everything it was asked to draw. */
 export async function mapSettled(page) {
   await page.waitForFunction(() => {

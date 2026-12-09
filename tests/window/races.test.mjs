@@ -36,7 +36,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 
-import { freePort, launchBrowser, mapSettled, shot, sleep, startTestEngine, stopEngine, TEST_HOME } from "./harness.mjs";
+import {
+  freePort, launchBrowser, mapSettled, shot, sleep, slidesSettled, startTestEngine, stopEngine, TEST_HOME,
+} from "./harness.mjs";
 
 const FOLDER = "races";
 const ZONE = "Asia/Tokyo";
@@ -222,9 +224,10 @@ after(async () => {
 
 test("a: Races is a seventh switch directly under Markets, key R, off at the start; nothing is asked for", async () => {
   const order = await page.$$eval("#toolbar-left .tool", (all) => all.map((one) => one.dataset.layer));
-  assert.deepEqual(order, ["ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards", "ports", "airports"]);
+  assert.deepEqual(order, ["ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards", "advisories", "ports",
+    "airports"]);
   assert.equal(await attr(BUTTON, "aria-pressed"), "false");
-  assert.equal(await text(`${BUTTON} .tool-value`), "off");
+  assert.equal(await text(`${BUTTON} .tool-value`), "", "an off switch says nothing under its name");
   assert.equal(await text(`${BUTTON} .tool-label`), "Races");
   assert.equal(await attr(BUTTON, "data-keys"), "R");
   assert.equal(await attr(BUTTON, "aria-keyshortcuts"), "R");
@@ -240,7 +243,7 @@ test("a: Races is a seventh switch directly under Markets, key R, off at the sta
   // At 768 pixels high the whole switch is in sight without scrolling the toolbar.
   const bar = await page.locator("#toolbar-left").boundingBox();
   assert.ok(boxes[6][3] <= bar.y + bar.height, `the Races switch ends at ${boxes[6][3]}, the toolbar at ${bar.y + bar.height}`);
-  assert.match(await text("#start-hint"), /Races, Hazards, Ports or Airports .*R, Z, O or A\./);
+  assert.match(await text("#start-hint"), /Races, Hazards, Travel advice, Ports or Airports .*R, Z, V, O or A\./);
   // One light in the bottom strip, off, saying what the times are.
   assert.equal(await attr('#sources li[data-source="races"]', "data-state"), "off");
   assert.match(await attr('#sources li[data-source="races"]', "data-tip"),
@@ -467,6 +470,7 @@ test("g: no Watch button for NASCAR; the finished E-Prix's practice button is gr
 test("h: the credits panel has a Races group after Markets with the Test data line", async () => {
   await page.click("#credits-button");
   await page.waitForSelector('#credits-panel[data-open="true"]', { state: "visible" });
+  await slidesSettled(page);
   const groups = await page.$$eval("#credits-list section.credits-group", (all) => all.map((one) => one.dataset.group));
   assert.ok(groups.includes("races"), `no races group: ${groups}`);
   assert.equal(await text('#credits-list section[data-group="races"] h3'), "Races");
@@ -507,7 +511,7 @@ test("j: switched off, the markers, the form and the note go at once", async () 
   await page.waitForSelector("#race-form", { state: "hidden" });
   assert.equal(await page.evaluate(() => window.__maats.bus.latest("race:select")), null);
   assert.ok(await page.isHidden("#races-note"));
-  assert.equal(await text(`${BUTTON} .tool-value`), "off");
+  assert.equal(await text(`${BUTTON} .tool-value`), "", "an off switch says nothing under its name");
   // A message still on its way is dropped (the engine's last one with races, sent once more).
   assert.ok(heard.lastRaces, "no races message was heard from the engine");
   heard.send({ ...JSON.parse(heard.lastRaces), rev: 99 });

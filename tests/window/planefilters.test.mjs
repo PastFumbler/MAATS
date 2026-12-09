@@ -24,6 +24,7 @@ import { after, before, test } from "node:test";
 import {
   freePort, frameTimes, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
 } from "./harness.mjs";
+import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "planefilters";
 const VIEWPORT = { width: 1366, height: 768 };
@@ -87,7 +88,7 @@ async function prepare(p) {
 
 const save = (name, locator) => shot(page, FOLDER, name, locator);
 const attr = (selector, name) => page.getAttribute(selector, name);
-const visible = (selector) => page.isVisible(selector);
+const visible = async (selector) => { await slidesSettled(page); return page.isVisible(selector); };
 const text = async (selector) => (await page.textContent(selector)).replace(/\s+/g, " ").trim();
 const number = (words) => Number(words.replace(/[^\d]/g, ""));
 const fmt = new Intl.NumberFormat("en");

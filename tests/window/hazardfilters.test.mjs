@@ -37,6 +37,7 @@ import { after, before, test } from "node:test";
 import {
   frameTimes, freePort, goTo, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
 } from "./harness.mjs";
+import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "hazardfilters";
 const VIEWPORT = { width: 1366, height: 768 };
@@ -63,7 +64,7 @@ async function prepare(p) {
 
 const text = async (selector) => ((await page.textContent(selector)) ?? "").replace(/\s+/g, " ").trim();
 const attr = (selector, name) => page.getAttribute(selector, name);
-const hidden = (selector) => page.isHidden(selector);
+const hidden = async (selector) => { await slidesSettled(page); return page.isHidden(selector); };
 const probe = (what) => page.evaluate((what) => window.__maats.hazards[what](), what);
 const spots = () => probe("spots");
 const shownIds = async () => (await probe("filtered")).ids.map((id) => id.split(":")[2]).sort();
@@ -249,27 +250,26 @@ test("a: the Filter button under Hazards opens the filters, every kind with its 
   await until(() => page.evaluate(() => document.activeElement?.matches('#hazard-filter-kinds input[data-kind="earthquake"]')),
     "the keyboard did not go to the first box");
   await closeSettings();
-  // The left toolbar still fits, one more row under Hazards (and Ports and Airports under that: ten switches),
-  // with the markets ribbon off and on. Its own height (a container query) chooses its steps: its switches side
-  // by side where the inside of the toolbar is 62.75rem high or less, every row a little lower at 38.6rem or
-  // less, smaller signs and lettering at 32.6rem or less. The heights here are on either side of where that
-  // changes (measured: the lettering grows with the window's width up to 2960 wide, and the ribbon takes
-  // 2.1rem); "side by side" at 1366 x 768 with the ribbon on, which overflowed when the window's height chose
-  // (750 pixels), and the lowest toolbar there is, 3840 x 560 with the ribbon on, which scrolled before.
+  // The left toolbar still fits, one more row under Hazards (and Travel advice, Ports and Airports under that:
+  // eleven switches), with the markets ribbon off and on. Its own height (a container query) chooses its steps:
+  // its switches side by side where the inside of the toolbar is 68.1rem high or less, every row a little lower
+  // at 41.6rem or less, smaller signs and lettering at 35.2rem or less. The heights here are on either side of
+  // where that changes (measured: the lettering grows with the window's width up to 2960 wide, and the ribbon
+  // takes 2.1rem), and the lowest toolbar there is, 3840 x 560 with the ribbon on.
   const SIZES = [
     // [width, height, ribbon on, how the switches stand (null: either, at a switch-over)]
-    [1000, 560, false, "lower"], [1366, 576, false, null], [1366, 578, false, "side by side"],
-    [1280, 720, false, "side by side"], [1366, 768, false, "side by side"], [1366, 890, false, null],
-    [1366, 892, false, "one above the other"], [1366, 900, false, "one above the other"], [1920, 560, false, "lower"],
-    [1920, 637, false, null], [1920, 639, false, "side by side"], [1920, 985, false, null],
-    [1920, 987, false, "one above the other"], [1920, 1080, false, "one above the other"], [3840, 560, false, "smallest"],
-    [3840, 651, false, null], [3840, 653, false, "lower"],
-    [1000, 560, true, "lower"], [1366, 603, true, null], [1366, 605, true, "side by side"],
-    [1366, 768, true, "side by side"], [1366, 918, true, null], [1366, 920, true, "one above the other"],
-    [1920, 560, true, "smallest"], [1920, 581, true, null], [1920, 583, true, "lower"], [1920, 668, true, null],
-    [1920, 670, true, "side by side"], [1920, 1015, true, null], [1920, 1017, true, "one above the other"],
-    [1920, 1080, true, "one above the other"], [2560, 560, true, "smallest"], [2560, 646, true, null],
-    [2560, 648, true, "lower"], [3840, 560, true, "smallest"], [3840, 1300, true, "one above the other"],
+    [1000, 560, false, "lower"], [1366, 615, false, null], [1366, 617, false, "side by side"],
+    [1280, 720, false, "side by side"], [1366, 768, false, "side by side"], [1366, 960, false, null],
+    [1366, 962, false, "one above the other"], [1366, 1000, false, "one above the other"], [1920, 560, false, "smallest"],
+    [1920, 588, false, null], [1920, 590, false, "lower"], [1920, 681, false, null], [1920, 683, false, "side by side"],
+    [1920, 1062, false, null], [1920, 1064, false, "one above the other"], [1920, 1080, false, "one above the other"],
+    [3840, 560, false, "smallest"], [3840, 695, false, null], [3840, 697, false, "lower"],
+    [1000, 560, true, null], [1366, 642, true, null], [1366, 644, true, "side by side"],
+    [1366, 768, true, "side by side"], [1366, 987, true, null], [1366, 989, true, "one above the other"],
+    [1920, 560, true, "smallest"], [1920, 619, true, null], [1920, 621, true, "lower"], [1920, 711, true, null],
+    [1920, 713, true, "side by side"], [1920, 1080, true, "side by side"], [1920, 1092, true, null],
+    [1920, 1094, true, "one above the other"], [2560, 560, true, "smallest"], [2560, 688, true, null],
+    [2560, 690, true, "lower"], [3840, 560, true, "smallest"], [3840, 1300, true, "one above the other"],
   ];
   try {
     for (const [width, height, ribbon, expected] of SIZES) {

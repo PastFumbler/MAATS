@@ -21,8 +21,12 @@ import {
   opensByItself, placeCard, ringBox, STEPS, stepWords, unionBox,
 } from "../tourlogic";
 import { byId, el, icon, watch } from "./kit";
+import { slidePanel } from "./slide";
 import { openMapLibrary, openSettings } from "./settings";
 import { setTip } from "./tooltip";
+
+/** The card rises a little into place as the tour opens, and sinks as it ends (ui/slide.ts). */
+const TOUR_SLIDE = { side: "bottom", rem: 1 } as const;
 
 let openImpl: (byKeyboard: boolean, from: HTMLElement | null) => void = () => { /* not ready yet */ };
 let escapeImpl: () => boolean = () => false;
@@ -43,10 +47,12 @@ export function tourIsOpen(): boolean {
   return isOpenImpl();
 }
 
-/** The box of an element, as tourlogic.ts counts it. */
+/** The box of an element, as tourlogic.ts counts it: where it rests, should it be sliding in (ui/slide.ts). */
 function boxOf(node: Element): Box {
   const box = node.getBoundingClientRect();
-  return { left: box.left, top: box.top, width: box.width, height: box.height };
+  const [x = 0, y = 0] = node instanceof HTMLElement && node.dataset.slide === "in"
+    ? getComputedStyle(node).translate.split(" ").map((part) => parseFloat(part) || 0) : [];
+  return { left: box.left - x, top: box.top - y, width: box.width, height: box.height };
 }
 
 /** The elements of the given selectors that can be seen. */
@@ -54,7 +60,8 @@ function seenOf(selectors: readonly string[]): HTMLElement[] {
   const found: HTMLElement[] = [];
   for (const selector of selectors) {
     for (const node of document.querySelectorAll<HTMLElement>(selector)) {
-      if (node.checkVisibility() && node.getBoundingClientRect().width > 0) found.push(node);
+      // (A panel sliding out is closed already: only its picture is still on its way.)
+      if (node.checkVisibility() && node.getBoundingClientRect().width > 0 && node.dataset.slide !== "out") found.push(node);
     }
   }
   return found;
@@ -219,7 +226,8 @@ export function initTour(): void {
     }
     open = true;
     index = clampStep(at);
-    card.hidden = false;
+    // It rises a little into place (ui/slide.ts); render() places it by its size, which the slide leaves alone.
+    slidePanel(card, true, TOUR_SLIDE);
     render();
     live.textContent = "";
     // The keyboard goes to Next: Enter walks through the tour, Esc skips it.
@@ -240,11 +248,11 @@ export function initTour(): void {
     if (!open) return;
     const keyboardInside = card.contains(document.activeElement);
     open = false;
-    card.hidden = true;
+    // Its buttons go once it has slid away.
+    slidePanel(card, false, { ...TOUR_SLIDE, closed: () => { if (!open) extra.replaceChildren(); } });
     ring.hidden = true;
     card.dataset.step = "";
     live.textContent = "";
-    extra.replaceChildren();
     seen();
     if (how !== "left" && keyboardInside) {
       const target = before?.isConnected && !before.hidden && before.checkVisibility()

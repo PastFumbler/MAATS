@@ -38,6 +38,7 @@ import { CAMERAS_FROM_ZOOM, LIVE_CAMERAS_FROM_ZOOM } from "../protocol";
 import type { SourceStatus, State } from "../protocol";
 import { ago, count } from "./format";
 import { byId, el, icon, watch } from "./kit";
+import { slidePanel } from "./slide";
 import { setTip } from "./tooltip";
 
 const STATE_WORDS: Record<SourceStatus["state"], string> = {
@@ -508,8 +509,9 @@ export function initBottomStrip(): void {
       && document.activeElement.dataset.source === "cameras" && sources.contains(document.activeElement);
     fill(sources, lights);
     if (lightFocused) sources.querySelector<HTMLElement>('li[data-source="cameras"]')?.focus();
-    fill(listArea, listOpen ? cameraList(cameras) : []);
-    listArea.hidden = !listOpen;
+    // It rises from the strip and sinks back into it (ui/slide.ts); emptied once it has gone.
+    if (listOpen) fill(listArea, cameraList(cameras));
+    slidePanel(listArea, listOpen, { side: "bottom", clip: true, closed: () => { if (!listOpen) fill(listArea, []); } });
     if (focused) listArea.querySelector<HTMLElement>(`[data-switch="${CSS.escape(focused)}"]`)?.focus();
     if (listOpen) placeList();
     fill(keptArea, keptCredits(state));

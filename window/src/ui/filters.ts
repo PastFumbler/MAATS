@@ -32,6 +32,7 @@ import type { PlaneChoice } from "../planefilterlogic";
 import type { FilterRule, PlaneFamily, Settings, ShipTypeGroup } from "../protocol";
 import { count } from "./format";
 import { byId, el, watch } from "./kit";
+import { slidePanel } from "./slide";
 import { setTip } from "./tooltip";
 
 let closePanel: () => boolean = () => false;
@@ -641,7 +642,8 @@ export function initFilters(): void {
       byKeyboard = keyboard;
       open = true;
       front = side;
-      panel.hidden = false;
+      // It slides in from the left, the toolbar's side, never over the toolbar (ui/slide.ts).
+      slidePanel(panel, true, { side: "left", clip: true });
       panel.dataset.open = "true";
       built = null;
       // The map side counts at once, and then about once a second while the panel is open.
@@ -656,11 +658,11 @@ export function initFilters(): void {
     const inPanel = active !== null && panel.contains(active);
     const keyboardInside = inPanel && (active as HTMLElement).matches(":focus-visible");
     open = false;
-    panel.hidden = true;
+    // Its rows go once it has slid away (not before: they would vanish from the panel as it leaves).
+    slidePanel(panel, false, { side: "left", clip: true, closed: () => { if (!open) list.replaceChildren(); } });
     panel.dataset.open = "false";
     bus.emit("ship-filter:panel", { open: false, side: front.id });
     rows.clear();
-    list.replaceChildren();
     built = null;
     // Opened again, it starts with every row in sight: "All" and "None" then mean the whole choice.
     for (const one of sides) one.finds.clear();

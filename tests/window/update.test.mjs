@@ -23,6 +23,7 @@ import { after, before, test } from "node:test";
 import {
   freePort, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
 } from "./harness.mjs";
+import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "update";
 const VIEWPORT = { width: 1366, height: 768 };
@@ -39,7 +40,7 @@ async function prepare(p) {
 }
 
 const text = async (selector) => ((await page.textContent(selector)) ?? "").replace(/\s+/g, " ").trim();
-const visible = (selector) => page.isVisible(selector);
+const visible = async (selector) => { await slidesSettled(page); return page.isVisible(selector); };
 const update = () => page.evaluate(async () => (await (await fetch("/api/update", { headers: { "X-MAATS-Page": "1" } })).json()));
 
 async function until(happened, complaint, ms = 10000) {

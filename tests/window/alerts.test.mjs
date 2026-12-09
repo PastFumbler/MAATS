@@ -22,6 +22,7 @@ import {
   freePort, frameTimes, launchBrowser, mapSettled, openPage, pictureFacts, shot, sleep, startTestEngine, stopEngine,
   TEST_HOME,
 } from "./harness.mjs";
+import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "alerts";
 const VIEWPORT = { width: 1366, height: 768 };
@@ -35,8 +36,8 @@ let port, engine, browser, page, external, errors;
 const save = (name, locator) => shot(page, FOLDER, name, locator);
 const text = async (selector) => (await page.textContent(selector)).replace(/\s+/g, " ").trim();
 const attr = (selector, name) => page.getAttribute(selector, name);
-const visible = (selector) => page.isVisible(selector);
-const hidden = (selector) => page.isHidden(selector);
+const visible = async (selector) => { await slidesSettled(page); return page.isVisible(selector); };
+const hidden = async (selector) => { await slidesSettled(page); return page.isHidden(selector); };
 const tab = () => attr("#details", "data-tab");
 const tracked = () => page.evaluate(() => ({ id: window.__maats.fleet.selectedId, following: window.__maats.fleet.following }));
 const view = () => page.evaluate(() => {

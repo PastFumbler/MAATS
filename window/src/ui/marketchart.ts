@@ -27,8 +27,11 @@ import { ARROWS, numberText } from "../marketlogic";
 import { dayWords } from "../newslogic";
 import type { Figure } from "../protocol";
 import { byId, el, watch } from "./kit";
+import { slidePanel } from "./slide";
 
 const SVG = "http://www.w3.org/2000/svg";
+/** The chart rises a little from below as it opens, and sinks as it closes (ui/slide.ts). */
+const CHART_SLIDE = { side: "bottom", rem: 1.5 } as const;
 /** How long the window waits for the engine's answer before it says so. */
 const ASK_FOR_MS = 60000;
 
@@ -162,7 +165,8 @@ export function initMarketChart(): void {
     const again = openId === id && !panel.hidden;
     openId = id;
     panel.dataset.figure = id;
-    panel.hidden = false;
+    // It rises a little into place over the map (ui/slide.ts).
+    slidePanel(panel, true, CHART_SLIDE);
     if (!again) {
       history = null;
       drawnFrom = "";
@@ -185,7 +189,8 @@ export function initMarketChart(): void {
   function hide(): void {
     if (openId === null) return;
     openId = null;
-    panel.hidden = true;
+    // Its drawing goes once it has slid away (not before: it would go blank as it leaves).
+    slidePanel(panel, false, { ...CHART_SLIDE, closed: () => { if (openId === null) plot.replaceChildren(); } });
     delete panel.dataset.figure;
     delete panel.dataset.range;
     history = null;
@@ -193,7 +198,6 @@ export function initMarketChart(): void {
     frame = null;
     drawnFrom = "";
     crossOut = false;
-    plot.replaceChildren();
     cross = null;
   }
 

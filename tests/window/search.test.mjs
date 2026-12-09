@@ -23,6 +23,7 @@ import { after, before, test } from "node:test";
 import {
   freePort, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
 } from "./harness.mjs";
+import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "search";
 const VIEWPORT = { width: 1366, height: 768 };
@@ -39,7 +40,7 @@ const instead = new Map();
 const save = (name, locator) => shot(page, FOLDER, name, locator);
 const text = async (selector) => (await page.textContent(selector)).replace(/\s+/g, " ").trim();
 const attr = (selector, name) => page.getAttribute(selector, name);
-const visible = (selector) => page.isVisible(selector);
+const visible = async (selector) => { await slidesSettled(page); return page.isVisible(selector); };
 const tracked = () => page.evaluate(() => ({ id: window.__maats.fleet.selectedId, following: window.__maats.fleet.following }));
 const rows = () => page.$$eval("#search-results .search-result", (lis) => lis.map((li) => ({
   id: li.dataset.id, kind: li.dataset.kind, from: li.dataset.from, selected: li.getAttribute("aria-selected"),

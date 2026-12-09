@@ -27,6 +27,7 @@ import { after, before, test } from "node:test";
 import {
   frameTimes, freePort, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
 } from "./harness.mjs";
+import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "destinations";
 const VIEWPORT = { width: 1366, height: 768 };
@@ -41,7 +42,7 @@ const missing = [];
 
 const save = (name, locator) => shot(page, FOLDER, name, locator);
 const text = async (selector) => (await page.textContent(selector)).replace(/\s+/g, " ").trim();
-const visible = (selector) => page.isVisible(selector);
+const visible = async (selector) => { await slidesSettled(page); return page.isVisible(selector); };
 const shown = () => page.evaluate(() => window.__maats.places.shown());
 const tracked = () => page.evaluate(() => ({ id: window.__maats.fleet.selectedId, following: window.__maats.fleet.following }));
 

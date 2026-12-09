@@ -146,8 +146,8 @@ What works today:
   (read once and kept on your PC), the ships flagged there and planes
   registered there, and the news that mentions it. **Esc** lets it go. The
   outlines are from the place lists already on your PC (see "Countries").
-- **Travel advice** (Settings, Display, or **V**; off until you switch it
-  on, then remembered) opens a panel over the top right of the map with
+- **Travel advice** (its switch on the left under Hazards, Settings,
+  Display, or **V**; off until you switch it on, then remembered) opens a panel over the top right of the map with
   the official travel advice of three governments, side by side: the US
   State Department's level (1 to 4), Canada's (from "Exercise normal
   security precautions" to "Avoid all travel") and the UK Foreign Office's
@@ -224,6 +224,22 @@ What works today:
   one switch per news source and per camera source, your own Windy webcams
   key and Open Waters token, what is stored on this PC with its size, and a
   button that downloads the place lists (see "Settings").
+- The switches on the left show a number or a word under their name only
+  while they are on (how many ships, "loading", and so on); an off switch
+  is simply unlit.
+- **The clock** at the top right shows the time in UTC, your own time
+  ("Local") and, after them, the time **where the map is looking**: the
+  city of that time zone ("Tokyo", "London"), "Sea" out at sea, or
+  "Antarctica". It changes when the map comes to rest; its tooltip names
+  the time zone and its difference from UTC, and says so when the view is
+  so wide that this is only the time at its middle. When the top strip
+  runs short of room the weather's words (also in its tooltip) make room
+  for it first; only in a narrow window does this third time give way. It
+  is worked out on your PC: nothing is asked of anyone.
+- Panels over the map (Settings, the credits, the ship filter, Travel
+  advice, the camera sources, a market chart, the tour, the details panel)
+  **slide in and out** quickly, like a game's. If Windows is set to show
+  fewer animations, they simply appear and go.
 
 What does not exist yet: charts other than the market figures', kinds of map other than the street
 map, the terrain map, the seabed map and the tectonic plates, and what the foot of each toolbar lists as "later". `docs/ARCHITECTURE.md` is
@@ -1097,7 +1113,9 @@ daylight and which is in night, as Google Earth does:
   darkens bit by bit from sunset until the sun is 12 degrees below the
   horizon (when the sky is dark), so there is no hard edge.
 - **City lights** glow on the dark side, warm and soft, brighter for
-  bigger cities, coming on through dusk. They come from the free place
+  bigger cities, coming on through dusk. They fade away as you zoom in
+  (from zoom 5, gone by zoom 8), so they do not cover the streets; the
+  night shading stays. They come from the free place
   lists (Settings, Data; the same download as place search): the towns of
   20,000 people and more. Without the place lists there are no lights, and
   the switch's tooltip says so; the shading works the same. If the lights
@@ -1770,7 +1788,8 @@ Choosing a country opens its **card** beside the map:
 
 ## Travel advice
 
-With **Travel advice** on (Settings, Display, or the key **V**) a panel over
+With **Travel advice** on (its switch on the left, under Hazards; Settings,
+Display; or the key **V**) a panel over
 the top right of the map lists every country three governments give travel
 advice for: the **US State Department** (levels 1 to 4, "Exercise Normal
 Precautions" to "Do Not Travel"), **Global Affairs Canada** ("Exercise
@@ -2189,6 +2208,12 @@ you to agree once, before the first stream plays.
   Hipparcos catalogue. The Moon's place: the Astronomical Almanac's
   low-precision formulas; the Sun's: NOAA's solar calculator and Jean
   Meeus's "Astronomical Algorithms"; worked out on this PC.
+- The time zone at the middle of the map:
+  [@photostructure/tz-lookup](https://github.com/photostructure/tz-lookup)
+  (CC0 1.0), its zone shapes from Evan Siroky's
+  [timezone-boundary-builder](https://github.com/evansiroky/timezone-boundary-builder),
+  built from © OpenStreetMap contributors
+  ([ODbL](https://www.openstreetmap.org/copyright)).
 - Drawn with [MapLibre GL JS](https://maplibre.org), [deck.gl](https://deck.gl)
   and [PMTiles](https://github.com/protomaps/PMTiles); shown in a window by
   [pywebview](https://pywebview.flowrl.com); served by

@@ -21,6 +21,7 @@ import { bus } from "../bus";
 import { creditGroups, creditsKey, isCreditGroup, wordsAndLinks } from "../creditlogic";
 import type { CreditGroup, CreditGroupName, CreditLine } from "../creditlogic";
 import { byId, el, watch } from "./kit";
+import { slidePanel } from "./slide";
 
 let close: () => boolean = () => false;
 
@@ -173,7 +174,9 @@ export function initCreditsPanel(): void {
   function apply(next: boolean, group?: CreditGroupName): void {
     if (next !== open) {
       open = next;
-      panel.hidden = !open;
+      // It rises from the strip it stands on, and sinks back into it (ui/slide.ts); what it held is let go
+      // once it has gone.
+      slidePanel(panel, open, { side: "bottom", clip: true, closed: () => { if (!open) list.replaceChildren(); } });
       panel.dataset.open = String(open);
       button.setAttribute("aria-expanded", String(open));
       if (open) {
@@ -187,8 +190,7 @@ export function initCreditsPanel(): void {
         byKeyboard = opener.matches(":focus-visible");
         if (byKeyboard) closer.focus();
       } else {
-        // While it is closed nothing is kept built.
-        list.replaceChildren();
+        // While it is closed nothing is kept built (its list goes once it has slid away: above).
         shown = "";
         unfolded = false;
         // The keyboard goes back to where the panel was asked for, unless it has already gone elsewhere.

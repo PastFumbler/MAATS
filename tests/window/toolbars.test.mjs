@@ -289,6 +289,114 @@ test("e: the left toolbar fits too at the smallest and the widest low windows, r
   }
 });
 
+test("e2: the left toolbar's eleven switches fit, off and every one on, at 1000 to 1920 wide and 560 to 900 high and at every step's edge, ribbon off and on", async () => {
+  // The steps (styles.css, container toolbar-left): side by side from 68.1rem inside down, every row lower from
+  // 41.6rem, the smallest from 35.2rem. The window height where each begins, at a width: the strips (2.6rem and
+  // 2.1rem), the ribbon (2.1rem) and the toolbar's padding (1rem) added, in that width's rem.
+  const STEPS = [68.1, 41.6, 35.2];
+  const remAt = (width) => Math.min(17, Math.max(13, 0.0025 * width + 9.6));
+  const standAt = (width, height, ribbon) => {
+    const inside = height / remAt(width) - (2.6 + 2.1 + 1 + (ribbon ? 2.1 : 0));
+    const edges = STEPS.map((step) => Math.abs(inside - step) * remAt(width));
+    if (edges.some((px) => px < 2)) return null;
+    return inside > STEPS[0] ? "one above the other" : inside > STEPS[1] ? "side by side" : inside > STEPS[2] ? "lower" : "smallest";
+  };
+  const sizesFor = (ribbon) => {
+    const all = [];
+    for (const width of [1000, 1366, 1600, 1920]) {
+      const heights = new Set();
+      for (let height = 560; height <= 900; height += 20) heights.add(height);
+      for (const step of STEPS) {
+        const edge = Math.floor((step + 2.6 + 2.1 + 1 + (ribbon ? 2.1 : 0)) * remAt(width));
+        for (const h of [edge - 1, edge, edge + 1, edge + 2]) if (h >= 560 && h <= 1100) heights.add(h);
+      }
+      for (const height of [...heights].sort((a, b) => a - b)) all.push({ width, height });
+    }
+    all.push({ width: 2560, height: 560 }, { width: 3840, height: 560 });
+    return all;
+  };
+  const leftFacts = (page) => page.evaluate(() => {
+    const bar = document.getElementById("toolbar-left");
+    const box = (node) => node.getBoundingClientRect();
+    const name = (node) => node.id || node.dataset.layer || node.className || node.tagName;
+    const check = () => {
+      const edge = box(bar);
+      const top = edge.top + bar.clientTop;
+      const bottom = top + bar.clientHeight;
+      const ribbon = document.getElementById("markets");
+      const floor = ribbon.checkVisibility() && box(ribbon).height > 0 ? Math.min(bottom, box(ribbon).top) : bottom;
+      const problems = [];
+      if (bar.scrollHeight > bar.clientHeight) problems.push(`it scrolls (${bar.scrollHeight} > ${bar.clientHeight})`);
+      const rows = [...bar.children].filter((node) => node.checkVisibility() && box(node).height > 0);
+      rows.forEach((node, index) => {
+        const at = box(node);
+        if (at.top < top - 0.5 || at.bottom > floor + 0.5) problems.push(`${name(node)} is not wholly in sight`);
+        if (index > 0 && box(rows[index - 1]).bottom > at.top + 0.5) problems.push(`${name(rows[index - 1])} lies over ${name(node)}`);
+        for (const part of node.querySelectorAll(".icon, .tool-label, .tool-value")) {
+          const p = box(part);
+          if (p.width === 0 || !part.checkVisibility()) continue;
+          if (p.left < edge.left - 0.5 || p.right > edge.right + 0.5) problems.push(`${name(node)}: its ${part.getAttribute("class")} sticks out sideways`);
+          if (p.top < at.top - 0.5 || p.bottom > at.bottom + 0.5) problems.push(`${name(node)}: its ${part.getAttribute("class")} sticks out of its row`);
+        }
+      });
+      // A value that says nothing shows nothing (not even a sign standing in for the empty line it keeps).
+      for (const value of bar.querySelectorAll(".tool-value")) {
+        if (value.textContent === "" && box(value).width >= 1) problems.push(`an empty value shows something (${box(value).width} px wide)`);
+      }
+      const heights = new Set([...bar.querySelectorAll(".tool")].map((tool) => Math.round(box(tool).height)));
+      if (heights.size !== 1) problems.push(`the switches are not all as high: ${[...heights]}`);
+      return problems;
+    };
+    const off = check();
+    // Every switch on and saying the most it says ("13 of 16"), measured in the same moment and put back.
+    const tools = [...bar.querySelectorAll(".tool")];
+    const kept = tools.map((tool) => [tool.getAttribute("aria-pressed"), tool.querySelector(".tool-value").textContent]);
+    for (const tool of tools) {
+      tool.setAttribute("aria-pressed", "true");
+      tool.querySelector(".tool-value").textContent = "13 of 16";
+    }
+    const on = check();
+    tools.forEach((tool, index) => {
+      tool.setAttribute("aria-pressed", kept[index][0]);
+      tool.querySelector(".tool-value").textContent = kept[index][1];
+    });
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const tool = getComputedStyle(bar.querySelector(".tool"));
+    const stand = parseFloat(getComputedStyle(bar.querySelector(".tool .icon")).width) < 1.25 * rem - 0.5 ? "smallest"
+      : parseFloat(tool.paddingTop) < 0.2 * rem - 0.5 ? "lower"
+      : tool.gridTemplateColumns.split(" ").length > 1 ? "side by side" : "one above the other";
+    const label = document.querySelector('#toolbar-left [data-layer="advisories"] .tool-label');
+    return { off, on, stand, count: tools.length, label: label.getBoundingClientRect().height / rem };
+  });
+  const { page } = full;
+  const failed = [];
+  try {
+    for (const ribbon of [false, true]) {
+      await page.setViewportSize(VIEWPORT);
+      await setRibbon(page, ribbon);
+      for (const { width, height } of sizesFor(ribbon)) {
+        await page.setViewportSize({ width, height });
+        await laidOut(page);
+        const seen = await leftFacts(page);
+        const where = `${width} x ${height}, ribbon ${ribbon ? "on" : "off"}`;
+        assert.equal(seen.count, 11);
+        if (seen.off.length || seen.on.length) failed.push(`${where}: ${JSON.stringify(seen)}`);
+        const expected = standAt(width, height, ribbon);
+        if (expected && seen.stand !== expected) failed.push(`${where}: the switches stand ${seen.stand}, not ${expected}`);
+        // "Travel advice" on one line, whatever the step ("Advice" in the compact ones).
+        if (seen.label > 1.6) failed.push(`${where}: the Travel advice label takes two lines`);
+        if ((width === 1000 && height === 560) || (width === 1920 && height === 900) || (width === 3840 && height === 560)) {
+          await shot(page, FOLDER, `e2-left-${width}x${height}${ribbon ? "-ribbon" : ""}`, page.locator("#toolbar-left"));
+        }
+      }
+    }
+  } finally {
+    await page.setViewportSize(VIEWPORT);
+    await setRibbon(page, false);
+  }
+  assert.deepEqual(failed, [], `the left toolbar does not fit:\n${failed.join("\n")}`);
+});
+
 test("f: nothing left this PC, no page error", async () => {
   await sleep(200);
   for (const { external, errors } of [full, bare]) {

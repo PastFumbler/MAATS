@@ -316,11 +316,28 @@ export function stateWords(on: boolean, brief: AdvisoriesBrief, sources: readonl
   // The governments' sources only: the FAA's list of notices (`notice`) says nothing about their advice.
   const used = sources.filter((source) => source.kind === "advisories" && !source.notice && source.state !== "off");
   if (brief.rows.length) return `${brief.rows.length} countries from ${govsWords(brief.govs)}.`;
-  if (used.some((source) => source.state === "connecting")) return LOADING_WORDS;
+  if (advisoriesLoading(sources)) return LOADING_WORDS;
   if (used.length && used.every((source) => source.state === "error")) {
     return "No government's travel advice could be read. Planeteer - MAATS keeps trying.";
   }
   return "No travel advice yet.";
+}
+
+/**
+ * What the left toolbar's Travel advice switch says under its name while it is on: how many countries have
+ * advice, "loading" while a government is on its first answer with none yet, else nothing (only "on").
+ */
+export function switchWords(countries: number, sources: readonly SourceStatus[]): string {
+  if (countries > 0) return String(countries);
+  return advisoriesLoading(sources) ? "loading" : "";
+}
+
+/**
+ * Whether a government's travel advice is still on its first answer (the panel's line and the switch's word). The
+ * FAA's list of notices (`notice`) is no government's advice: it never makes the layer "loading".
+ */
+export function advisoriesLoading(sources: readonly SourceStatus[]): boolean {
+  return sources.some((source) => source.kind === "advisories" && !source.notice && source.state === "connecting");
 }
 
 /** "A and B", "A, B and C". */

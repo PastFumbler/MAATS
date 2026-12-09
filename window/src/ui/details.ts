@@ -24,7 +24,7 @@ import { I, KIND_PLANE, type Destination, type Item, type ObjectDetail } from ".
 import { MODE_WORDS } from "../camlogic";
 import { ago, className, distance, kindIcon, kindName, latitude, longitude, secondsSince } from "./format";
 import { byId, el, fillPairs, fillProse, valueCell, watch } from "./kit";
-import { setDetailsShown } from "./newstabs";
+import { setDetailsShown, whenDockGone } from "./newstabs";
 import { initPhoto } from "./photo";
 import { hideTooltip } from "./tooltip";
 
@@ -167,9 +167,13 @@ export function initDetails(): void {
    */
   function arrange(): void {
     // A camera, a race, a hazard, a port or airport and a country never share the panel: choosing one closes the others.
-    panel.dataset.form = cameraShown ? "camera" : raceShown ? "race" : hazardShown ? "hazard" : infraShown ? "infra"
-      : countryShown ? "country" : "object";
-    setDetailsShown(cameraShown || raceShown || hazardShown || infraShown || countryShown || selected !== null);
+    const form = (): string => (cameraShown ? "camera" : raceShown ? "race" : hazardShown ? "hazard"
+      : infraShown ? "infra" : countryShown ? "country" : "object");
+    const shown = cameraShown || raceShown || hazardShown || infraShown || countryShown || selected !== null;
+    if (shown) panel.dataset.form = form();
+    setDetailsShown(shown);
+    // Nothing left to show: the panel slides away as it was, and takes its plain form once it has gone.
+    if (!shown) whenDockGone(() => { panel.dataset.form = form(); });
   }
 
   /** The cameras the engine found near the object: each a button that shows that camera. */

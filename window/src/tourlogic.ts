@@ -45,8 +45,8 @@ export const STEPS: readonly TourStep[] = [
   {
     id: "layers", title: "What to show",
     words: [
-      "Switch ships, planes, cameras, weather, news, markets, races, hazards, ports and airports on or off here, "
-      + "or with the keys S, P, C, W, N, M, R, Z, O and A.",
+      "Switch ships, planes, cameras, weather, news, markets, races, hazards, travel advice, ports and airports on or "
+      + "off here, or with the keys S, P, C, W, N, M, R, Z, V, O and A.",
       "Nothing is fetched from the internet until you switch a layer on.",
     ],
     targets: ["#toolbar-left"], sides: ["right"], placing: "beside", extra: "none",

@@ -39,6 +39,7 @@ import {
   findLoneObject, frameTimes, freePort, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine,
   stopEngine, TEST_HOME, whereOnScreen,
 } from "./harness.mjs";
+import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "markets";
 /** The smallest window MAATS is meant for: the ribbon must be readable in it. */
@@ -183,8 +184,8 @@ let port, engine, browser, page, external, errors, stage;
 const save = (name, locator) => shot(page, FOLDER, name, locator);
 const text = async (selector) => (await page.textContent(selector)).replace(/\s+/g, " ").trim();
 const attr = (selector, name) => page.getAttribute(selector, name);
-const visible = (selector) => page.isVisible(selector);
-const hidden = (selector) => page.isHidden(selector);
+const visible = async (selector) => { await slidesSettled(page); return page.isVisible(selector); };
+const hidden = async (selector) => { await slidesSettled(page); return page.isHidden(selector); };
 const rectOf = (selector) => page.locator(selector).first().evaluate((node) => {
   const box = node.getBoundingClientRect();
   return { left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
@@ -291,6 +292,7 @@ function nothingLeftThisPc() {
 async function openCredits() {
   await page.click("#credits-button");
   await page.waitForSelector('#credits-panel[data-open="true"]', { state: "visible" });
+  await slidesSettled(page);
 }
 const groupNames = () => page.$$eval("#credits-list section.credits-group", (all) => all.map((one) => one.dataset.group));
 const groupLines = (name) => page.$$eval(`#credits-list section[data-group="${name}"] li`, (all) => all.map((line) => ({
@@ -325,15 +327,15 @@ test("a: Markets is a sixth switch, off at the start; the ribbon takes no room a
   await mapSettled(page);
   const button = '#toolbar-left [data-layer="markets"]';
   assert.equal(await attr(button, "aria-pressed"), "false");
-  assert.equal(await text(`${button} .tool-value`), "off");
+  assert.equal(await text(`${button} .tool-value`), "");
   assert.equal(await attr(button, "data-keys"), "M");
   assert.equal(await attr(button, "data-tip"), "Show or hide oil prices and the dollar, in a ribbon at the bottom");
-  // Ten switches that look alike (Races, Hazards, Ports and Airports came after it): same size, an icon each.
+  // Eleven switches that look alike (Races, Hazards, Travel advice, Ports and Airports came after it): same size, an icon each.
   const boxes = await page.evaluate(() => [...document.querySelectorAll("#toolbar-left .tool")].map((tool) => {
     const box = tool.getBoundingClientRect();
     return [Math.round(box.width), Math.round(box.height), tool.querySelectorAll("svg.icon use").length];
   }));
-  assert.equal(boxes.length, 10);
+  assert.equal(boxes.length, 11);
   assert.ok(boxes.every((box) => String(box) === String(boxes[0])), `the switches differ: ${JSON.stringify(boxes)}`);
   assert.equal(await page.locator("#i-markets").count(), 1);
 
@@ -980,6 +982,7 @@ test("j: the credits panel lists every credit for what is on, in full, by layer;
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Enter");
   await page.waitForSelector('#credits-panel[data-open="true"]', { state: "visible" });
+  await slidesSettled(page);
   assert.equal(await page.evaluate(() => document.activeElement.id), "credits-close");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
@@ -1228,6 +1231,7 @@ test("r: \"Sources\" puts a pinned card away, so that it does not lie over the c
   await page.waitForSelector('#market-card[data-pinned="true"][data-figure="jet"]', { state: "visible" });
   await page.click("#markets-sources");
   await page.waitForSelector('#credits-panel[data-open="true"]', { state: "visible" });
+  await slidesSettled(page);
   await page.mouse.move(600, 200);
   await page.waitForSelector("#market-card", { state: "hidden" });
   // Nothing lies over the Markets credits now.
@@ -1400,6 +1404,7 @@ test("l: \"Sources\" on the ribbon opens the credits at Markets; the photo on sh
   await sleep(300);
   await page.click("#markets-sources");
   await page.waitForSelector('#credits-panel[data-open="true"]', { state: "visible" });
+  await slidesSettled(page);
   assert.deepEqual(await groupNames(), ["map", "ships", "planes", "photos", "markets", "places"]);
   const list = await rectOf("#credits-list"), markets = await rectOf('#credits-list section[data-group="markets"]');
   assert.ok(markets.top >= list.top - 1 && markets.bottom <= list.bottom + 1, "the Markets group is not in sight");
@@ -1540,7 +1545,7 @@ test("o: Markets off takes the ribbon and everything of it away; the map has its
   assert.equal(await moving(), false);
   assert.equal(await page.locator("#markets-track li").count(), 0);
   assert.equal(await page.evaluate(() => document.getElementById("markets-track").getAnimations().length), 0);
-  assert.equal(await text('#toolbar-left [data-layer="markets"] .tool-value'), "off");
+  assert.equal(await text('#toolbar-left [data-layer="markets"] .tool-value'), "");
   assert.deepEqual(await page.evaluate(() => window.__maats.bus.latest("markets")), { rev: 0, figures: [] });
   const map = await rectOf("#map"), strip = await rectOf("#strip-bottom");
   assert.ok(Math.abs(map.bottom - strip.top) < 0.6, "the map did not get the ribbon's line back");

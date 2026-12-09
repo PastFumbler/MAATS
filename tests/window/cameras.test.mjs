@@ -20,7 +20,7 @@ import { after, before, test } from "node:test";
 
 import {
   findLoneObject, freePort, goTo, launchBrowser, mapSettled, openPage, pictureFacts, shot, sleep,
-  startTestEngine, stopEngine, TEST_HOME, whereOnScreen,
+  slidesSettled, startTestEngine, stopEngine, TEST_HOME, whereOnScreen,
 } from "./harness.mjs";
 
 const FOLDER = "cameras";
@@ -268,6 +268,8 @@ async function choose(id) {
   await page.mouse.click(at.x, at.y);
   const name = CAMERAS.find((one) => one.id === id)?.name ?? stub.cameras.find((one) => one.id === id).name;
   await page.waitForFunction((name) => document.getElementById("camera-title").textContent === name, name);
+  // The docked panel may still be sliding in (ui/slide.ts): measured where it rests.
+  await slidesSettled(page);
 }
 
 /** Only the stand-in addresses may have been asked for besides the engine. */
@@ -301,19 +303,20 @@ test("a: Cameras and Weather are switches like Ships and Planes, off at the star
   await mapSettled(page);
   for (const layer of ["ships", "planes", "cameras", "weather"]) {
     assert.equal(await pressed(layer), "false", `${layer} is on at the start`);
-    assert.equal((await text(`#toolbar-left [data-layer="${layer}"] .tool-value`)).trim(), "off");
+    // Off, a switch says nothing under its name (it used to say "off").
+    assert.equal((await text(`#toolbar-left [data-layer="${layer}"] .tool-value`)).trim(), "");
   }
   assert.equal(await page.getAttribute('#toolbar-left [data-layer="cameras"]', "data-keys"), "C");
   assert.equal(await page.getAttribute('#toolbar-left [data-layer="weather"]', "data-keys"), "W");
   assert.ok(await page.isVisible("#start-hint"));
   assert.match(await text("#start-hint"), /Cameras/);
-  // The ten switches (News is the fifth, Markets the sixth, Races the seventh, Hazards the eighth, Ports and Airports
-  // the ninth and tenth) look alike: same size, an icon each.
+  // The eleven switches (News is the fifth, Markets the sixth, Races the seventh, Hazards the eighth, Travel advice
+  // the ninth, Ports and Airports the tenth and eleventh) look alike: same size, an icon each.
   const boxes = await page.evaluate(() => [...document.querySelectorAll("#toolbar-left .tool")].map((tool) => {
     const box = tool.getBoundingClientRect();
     return [Math.round(box.width), Math.round(box.height), tool.querySelectorAll("svg.icon use").length];
   }));
-  assert.equal(boxes.length, 10);
+  assert.equal(boxes.length, 11);
   assert.ok(boxes.every((box) => String(box) === String(boxes[0])), `the switches differ: ${JSON.stringify(boxes)}`);
 
   // The weather readout is there, dim and empty.
@@ -386,6 +389,7 @@ test("c: zoomed in, the cameras of the view are asked for once and drawn", async
   assert.equal(await page.locator("#credits .credit-group, #credits a, #credits .credit-more").count(), 0);
   await page.click("#credits-button");
   await page.waitForSelector('#credits-panel[data-open="true"]', { state: "visible" });
+  await slidesSettled(page);
   const cameraCredits = await page.$$eval('#credits-list section[data-group="cameras"] li', (all) => all.map((line) => ({
     head: line.classList.contains("credit-head") ? line.textContent : null, source: line.dataset.source ?? null,
     inview: line.dataset.inview === "true", words: line.querySelector(".credit-words")?.textContent ?? null,
@@ -693,6 +697,8 @@ test("i3: a picture of any shape is shown whole; a click shows it large over the
   const centre = await page.evaluate(() => window.__maats.map.getCenter().toArray());
   await page.click("#camera-media img");
   await page.waitForSelector("#camera-media.is-large");
+  // (It comes in with a short movement of its own: measured where it rests.)
+  await page.waitForFunction(() => document.getElementById("camera-media").getAnimations().length === 0);
   box = await rectOf("#camera-media");
   const map = await rectOf("#map");
   assert.ok(Math.abs(box.left - map.left) < 2 && Math.abs(box.right - map.right) < 2 && Math.abs(box.top - map.top) < 2
@@ -907,6 +913,7 @@ test("l: the camera sources: one light, a list with every source, and a switch f
   assert.ok(await page.isHidden("#camera-sources"));
   await light.click();
   await page.waitForSelector("#camera-sources:not([hidden])");
+  await slidesSettled(page);
   assert.equal(await light.getAttribute("aria-expanded"), "true");
   assert.equal(await page.locator("#camera-sources li").count(), 27);
   assert.match(await text("#camera-sources header"), /2,400 cameras from 25 of 27 sources/);
@@ -1041,6 +1048,7 @@ test("n: too many cameras are said to be too many; Cameras off takes everything 
   // No camera source is credited while the layer is off.
   await page.click("#credits-button");
   await page.waitForSelector('#credits-panel[data-open="true"]', { state: "visible" });
+  await slidesSettled(page);
   assert.equal(await page.locator('#credits-list section[data-group="cameras"]').count(), 0);
   assert.equal(await page.locator('#credits-list section[data-group="map"]').count(), 1);
   await page.keyboard.press("Escape");

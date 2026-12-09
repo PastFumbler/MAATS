@@ -9,7 +9,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  cleanLights, DAYNIGHT_TIP, dayNightTip, columnLongitude, glowingLights, LIGHTS_BOTTOM, LIGHTS_TOP, lightsShare, minuteOf, nightLook,
+  cleanLights, DAYNIGHT_TIP, dayNightTip, columnLongitude, glowingLights, LIGHTS_BOTTOM, LIGHTS_FADE_STEP, LIGHTS_FULL_TO_ZOOM,
+  LIGHTS_GONE_AT_ZOOM, LIGHTS_TOP, lightsFade, lightsFadeStops, lightsShare, minuteOf, nightLook,
   nightShare, rowLatitude, shadePixels, shadeTile, shadingTime, subsolar, sunAltitude, sunOf, terminatorLatitude, TWILIGHT_BOTTOM,
   TWILIGHT_TOP, wrap180,
 } from "./sunlogic";
@@ -248,6 +249,40 @@ test("the city lights that glow: only where the sun is down, brighter as it gets
   assert.ok(by.get(95)! > 0 && by.get(95)! < 1, "twilight: some");
   assert.ok(by.get(100)! > by.get(95)!, "darker, brighter");
   for (const { light } of glowing) assert.ok(sunAltitude(sun, light[0], light[1]) < LIGHTS_TOP);
+});
+
+test("the city lights fade as the map comes closer: full to zoom 5, gone at 8, smoothly between", () => {
+  assert.equal(LIGHTS_FULL_TO_ZOOM, 5);
+  assert.equal(LIGHTS_GONE_AT_ZOOM, 8);
+  // Full at the world, a continent, a country.
+  for (const zoom of [0, 1, 2.5, 4, 5]) assert.equal(lightsFade(zoom), 1, `zoom ${zoom}`);
+  // None at a city and closer.
+  for (const zoom of [8, 9, 12, 22]) assert.equal(lightsFade(zoom), 0, `zoom ${zoom}`);
+  // Half way, half; a smoothstep: soft at both ends, steepest in the middle, always going down.
+  assert.equal(lightsFade(6.5), 0.5);
+  near(lightsFade(5.1), 1, 0.01, "just past the start");
+  near(lightsFade(7.9), 0, 0.01, "just before the end");
+  let before = 1;
+  let steepest = 0;
+  let steepestAt = 0;
+  for (let zoom = 5; zoom <= 8.0001; zoom += 0.05) {
+    const now = lightsFade(zoom);
+    assert.ok(now <= before + 1e-12, `it rises at zoom ${zoom}`);
+    if (before - now > steepest) { steepest = before - now; steepestAt = zoom; }
+    before = now;
+  }
+  near(steepestAt, 6.5, 0.1, "the steepest point");
+  // Symmetric about the middle.
+  near(lightsFade(6) + lightsFade(7), 1, 1e-9, "symmetry");
+  // Nothing to go by: the lights stay.
+  assert.equal(lightsFade(Number.NaN), 1);
+  // The map's stops: every half zoom from 5 to 8, from 1 down to 0, each the curve's own value.
+  const stops = lightsFadeStops();
+  assert.equal(stops.length, (8 - 5) / LIGHTS_FADE_STEP + 1);
+  assert.deepEqual(stops[0], [5, 1]);
+  assert.deepEqual(stops.at(-1), [8, 0]);
+  for (const [zoom, left] of stops) near(left, lightsFade(zoom), 0.0005, `the stop at ${zoom}`);
+  assert.ok(stops.every(([zoom], k) => k === 0 || zoom > stops[k - 1]![0]), "the stops are not in order");
 });
 
 test("the engine's lights are checked: malformed ones are dropped, never shown", () => {

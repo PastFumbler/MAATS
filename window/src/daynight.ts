@@ -22,7 +22,12 @@
 //   ball's far side hidden and its poles filled by the map itself.
 // - The lights are a GeoJSON circle layer: the larger towns of the place
 //   lists on this PC (GET /api/lights), each a soft warm glow sized by its
-//   people, only where the sun is down, fading in through the twilight.
+//   people, only where the sun is down, fading in through the twilight. They
+//   fade out as the map comes closer (sunlogic.ts lightsFade: full up to zoom
+//   5, gone from zoom 8): far off they read as glowing cities, close in they
+//   would be blotches over the towns. Only the lights fade: the night side
+//   stays shaded at every zoom. The fade is in the layer's colour (its
+//   alpha, by zoom), so the map does it as it draws, with no work per frame.
 //
 // Nothing is worked out per frame. Once a minute (or when the weather card's
 // chosen time changes) the tile address names the new minute, so the map
@@ -37,8 +42,8 @@ import type {
 
 import { bus } from "./bus";
 import {
-  cleanLights, glowingLights, minuteOf, nightLook, nightShare, shadePixels, shadeTile, shadingTime, subsolar, sunAltitude,
-  sunOf,
+  cleanLights, glowingLights, LIGHTS_GONE_AT_ZOOM, lightsFade, lightsFadeStops, minuteOf, nightLook, nightShare, shadePixels, shadeTile,
+  shadingTime, subsolar, sunAltitude, sunOf,
 } from "./sunlogic";
 import type { Light, Sun } from "./sunlogic";
 import { addToEveryStyle } from "./map";
@@ -50,8 +55,8 @@ const PROTOCOL = "daynight";
 const TILE_SIZE = 256;
 const TILE_MAXZOOM = 4;
 const MINUTE_MS = 60_000;
-/** The lights' colour: a warm sodium glow. */
-const LIGHTS_COLOUR = "#ffcf7a";
+/** The lights' colour: a warm sodium glow (#ffcf7a), its alpha the fade with the zoom. */
+const LIGHTS_RGB = "255, 207, 122";
 
 /** What is drawn, for the tests and the console (window.__maats.daynight.probe()). */
 export interface DayNightProbe {
@@ -66,6 +71,8 @@ export interface DayNightProbe {
   tilesMade: number; tileMs: number;
   /** The lights: from which lists, how many held, how many glow now. */
   lists: "full" | "fake" | "none" | "loading" | "failed"; held: number; glowing: number;
+  /** How much of the lights' glow is left at the map's zoom now (1 far off, 0 close in: sunlogic.ts lightsFade). */
+  lightsFade: number;
   /** The map's layers in their order, ours marked: where the shade and the lights lie. */
   order: { shade: number; lights: number; wx: number; firstName: number; firstBorder: number };
   /** Whether the clock is a test's (window.__maats.daynight.clock). */
@@ -160,7 +167,7 @@ export class DayNight {
       sun: { lon: point.lon, lat: point.lat },
       tiles: this.on ? this.tileAddress() : null, ...nightLook(this.look),
       tilesMade: made.tiles, tileMs: made.tiles ? made.ms / made.tiles : 0,
-      lists: this.lists, held: this.lights.length, glowing: this.glowing,
+      lists: this.lists, held: this.lights.length, glowing: this.glowing, lightsFade: lightsFade(this.map.getZoom()),
       order, testClock: this.clock !== null,
     };
   }
@@ -292,13 +299,16 @@ export class DayNight {
 
   private lightsLayer(): CircleLayerSpecification {
     // Sized by the square root of the people (an area as their number), growing as the map comes closer;
-    // at the whole world only the bigger cities, more of the smaller ones closer in; fainter very close.
+    // at the whole world only the bigger cities, more of the smaller ones closer in; fading out from zoom 5,
+    // gone at 8 (the colour's alpha: sunlogic.ts lightsFadeStops).
     const size = ["sqrt", ["/", ["get", "p"], 100_000]];
     const glow = ["get", "g"];
     return {
-      id: LIGHTS_ID, type: "circle", source: LIGHTS_ID,
+      // Not drawn at all from where they are gone (up to 20,000 circles, each wholly see-through there).
+      id: LIGHTS_ID, type: "circle", source: LIGHTS_ID, maxzoom: LIGHTS_GONE_AT_ZOOM,
       paint: {
-        "circle-color": LIGHTS_COLOUR,
+        "circle-color": ["interpolate", ["linear"], ["zoom"],
+          ...lightsFadeStops().flatMap(([zoom, left]) => [zoom, `rgba(${LIGHTS_RGB}, ${left})`])] as never,
         "circle-blur": 1,
         "circle-pitch-alignment": "map",
         "circle-radius": ["interpolate", ["exponential", 1.6], ["zoom"],

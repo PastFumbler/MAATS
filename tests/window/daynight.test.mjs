@@ -441,6 +441,53 @@ test("d: the city lights glow only on the night side, brighter where it is darke
   await goTo(page, 0, 10, 1.3);
 });
 
+test("d2: the city lights fade as the map comes closer: full to zoom 5, half at 6.5, gone at 8; the night side stays shaded", async () => {
+  await chooseLook("ops");
+  const sun = sunAt(EQUINOX_NOON);
+  const held = await page.evaluate(async (OWN) => (await (await fetch("/api/lights", { headers: OWN })).json()).lights, OWN_FETCH);
+  // The biggest town deep in the night: its light is the brightest there is.
+  const [city] = held.filter(([lon, lat]) => altitude(sun, lon, lat) < -15).sort((a, b) => b[2] - a[2]);
+  const lightsShown = (shown) => page.evaluate((shown) => window.__maats.map.setLayoutProperty("daynight-lights", "visibility",
+    shown ? "visible" : "none"), shown);
+  /** How much the light adds at the town at a zoom: its brightness with the lights over that without them. */
+  const glowAt = async (zoom) => {
+    await goTo(page, city[0], city[1], zoom);
+    await hideNames(true);
+    try {
+      await lightsShown(true);
+      await settled();
+      const [on] = await pixelsAt([[city[0], city[1]]]);
+      await lightsShown(false);
+      await settled();
+      const [off] = await pixelsAt([[city[0], city[1]]]);
+      return { zoom, fade: (await probe()).lightsFade, added: brightness(on.rgb) - brightness(off.rgb), on: on.rgb, off: off.rgb };
+    } finally {
+      await hideNames(false);
+    }
+  };
+  const seen = [];
+  for (const zoom of [3, 5, 6.5, 8, 9]) seen.push(await glowAt(zoom));
+  const [z3, z5, z65, z8, z9] = seen;
+  const said = JSON.stringify(seen);
+  assert.deepEqual(seen.map((one) => one.fade), [1, 1, 0.5, 0, 0], said);
+  assert.ok(z3.added > 30 && z5.added > 30, `the light does not glow far off: ${said}`);
+  assert.ok(z65.added > 3 && z65.added < z5.added * 0.85, `the light is not fading at 6.5: ${said}`);
+  assert.ok(z8.added <= 2 && z9.added <= 2, `the light is still there close in: ${said}`);
+  console.log(`the light at the town: ${seen.map((one) => `zoom ${one.zoom} +${one.added.toFixed(1)}`).join(", ")}`);
+  // The map is told the fade, in the layer's colour: full to 5, nothing from 8.
+  const colour = await page.evaluate(() => JSON.stringify(window.__maats.map.getPaintProperty("daynight-lights", "circle-color")));
+  assert.match(colour, /"interpolate",\["linear"\],\["zoom"\],5,"rgba\(255, 207, 122, 1\)"/);
+  assert.match(colour, /8,"rgba\(255, 207, 122, 0\)"\]$/);
+  // And from 8, where none of them shows, they are not drawn at all.
+  assert.equal(await page.evaluate(() => window.__maats.map.getLayer("daynight-lights").maxzoom), 8);
+  // The night side itself is still drawn close in: the town is darker with Day and night on than off.
+  await goTo(page, city[0], city[1], 8.5);
+  const [dark] = await darkening([[city[0], city[1]]]);
+  assert.ok(dark.share < 0.75, `the night side is not shaded at zoom 8.5: ${JSON.stringify(dark)}`);
+  await shot(page, FOLDER, "d2-close-in-no-lights", page.locator("#map"));
+  await goTo(page, 0, 10, 1.3);
+});
+
 test("e: under the place names and borders, under the weather colours, over a change of look; the fleet is drawn over all of it", async () => {
   for (const id of ["dark", "light", "neon", "terrain", "ops"]) {
     await chooseLook(id);

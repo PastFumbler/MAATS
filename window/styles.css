@@ -49,6 +49,17 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* A panel sliding out (ui/slide.ts; docs/ARCHITECTURE.md, "Panels slide in and out"): closed already (hidden,
+   inert, aria-hidden), only its picture is still drawn, in its own display, until the slide ends. It takes no
+   pointer: nothing can be clicked on a panel that is going. */
+[data-slide="out"][hidden] { display: var(--slide-display, block) !important; pointer-events: none; }
+/* The docked panel slides out over the map, which takes back its room at once: over what stands on the map
+   (its handle, the notes and buttons, z-index 4 and below), under the panels that open over it; cut at the
+   toolbar's edge (ui/slide.ts, clip), so it goes behind the toolbar, never over it. */
+#details[data-slide="out"] {
+  position: fixed; top: var(--strip-top); right: var(--bar); bottom: calc(var(--strip-bottom) + var(--ribbon));
+  z-index: 5;
+}
 
 html, body { height: 100%; margin: 0; }
 
@@ -267,6 +278,15 @@ kbd {
 .clock { margin-left: auto; display: flex; align-items: baseline; gap: 0.45rem; }
 .clock time { font-size: 1.15rem; font-weight: 500; }
 .clock time + .unit { margin-left: 0.9rem; }
+/* The time at the middle of the map: its place's name (at most so wide, the rest in its tooltip) and its time. */
+#clock-centre { display: flex; align-items: baseline; gap: 0.45rem; margin-left: 0.9rem; }
+#clock-centre-name { max-width: 7.5rem; overflow: hidden; text-overflow: ellipsis; }
+/* Where the third time would not fit otherwise (measured: ui/topstrip.ts fit), the weather's name and its
+   "average in view" give way for it, as in any window of 1500 px or less; then its words ("Overcast"), as
+   in one of 1250 px or less (all of them are in its tooltip). */
+#strip-top.is-centre-tight #weather:not(.is-centre) #weather-scope,
+#strip-top.is-centre-tight #weather .readout-name,
+#strip-top.is-centre-tighter #weather-text { display: none; }
 
 /* ---------- toolbars ---------- */
 
@@ -307,10 +327,14 @@ kbd {
 }
 .tool .icon { width: 1.75rem; height: 1.75rem; }
 .tool-label { font-size: 0.92rem; }
+.tool-label-short { display: none; }
 .tool-value { line-height: 1.25rem; }
+/* Off, a switch says nothing under its name (it used to say "off"): the line stays, empty, so that no
+   switch changes its height, and nothing below it moves, when a layer goes on or off. */
+.tool-value:empty::before { content: "\200b"; }
 .tool:hover { background: var(--panel-hover); color: var(--text); }
 
-/* On: a lit bar on the window's outer edge, amber icon, and the count in place of "off". */
+/* On: a lit bar on the window's outer edge, amber icon, and the count (if any) under the name. */
 .tool[aria-pressed="true"] { color: var(--text); background: var(--panel-raised); }
 .tool[aria-pressed="true"]::before {
   content: ""; position: absolute; top: 0.35rem; bottom: 0.35rem; width: 3px;
@@ -326,51 +350,59 @@ kbd {
 .tool[aria-disabled="true"]:hover { background: none; color: var(--faint); }
 .tool[aria-disabled="true"] .swatch { opacity: 0.35; }
 
-/* Where the left toolbar is too low for its ten switches one above the
+/* Where the left toolbar is too low for its eleven switches one above the
    other, each puts its sign beside its name, with the value under both. The
    toolbar's own height decides (a container query), so the ribbon's line and
    the size of the lettering (which grows with the window's width) count:
-   one above the other, the ten switches, the three Filter rows and "1 more
-   later" measure 62.3rem inside the toolbar (measured, at every width), so
-   from 62.75rem inside down they go side by side (then 38.1rem inside). That
-   is a window of 890 pixels high or less at 1366 wide without the ribbon,
-   918 with it; 985 and 1015 at 1920. (With eight switches this step began
-   at 52rem: 750 pixels at 1366 wide.) The rem here is the page's own (it
-   grows with the window's width), as everywhere in a container query; no
-   rule for either toolbar goes by the window's height. */
-@container toolbar-left (max-height: 62.75rem) {
+   one above the other, the eleven switches, the three Filter rows and "1 more
+   later" measure 67.62rem inside the toolbar (measured, at every width; a
+   switch keeps its value's line when it says nothing, so on or off they all
+   measure the same), so from 68.1rem inside down they go side by side (then
+   41.06rem inside). That is a window of 960 pixels high or less at 1366 wide
+   without the ribbon, 987 with it; 1062 and 1092 at 1920. (With ten switches
+   this step began at 62.75rem: 890 pixels at 1366 wide; with eight at 52rem.)
+   The rem here is the page's own (it grows with the window's width), as
+   everywhere in a container query; no rule for either toolbar goes by the
+   window's height. */
+@container toolbar-left (max-height: 68.1rem) {
   #toolbar-left .tool {
     grid-template-columns: auto auto; justify-content: center; align-items: center;
     column-gap: 0.3rem; row-gap: 0; padding: 0.32rem 0.15rem 0.26rem;
   }
   #toolbar-left .tool .icon { width: 1.3rem; height: 1.3rem; }
   #toolbar-left .tool .tool-value { grid-column: 1 / -1; line-height: 1.1rem; }
+  /* "Travel advice" does not fit beside its sign: it says "Advice" (the full name stays for screen readers). */
+  #toolbar-left .tool-label-full {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  #toolbar-left .tool-label-short { display: inline; }
 }
-/* Where not even that fits (38.6rem inside: a window of 576 pixels high or
-   less at 1366 wide without the ribbon, 603 with it; 637 and 668 at 1920):
-   every row a little lower (then 32.1rem inside). (The Filter rows' selector
+/* Where not even that fits (41.6rem inside: a window of 615 pixels high or
+   less at 1366 wide without the ribbon, 642 with it; 681 and 711 at 1920):
+   every row a little lower (then 34.67rem inside). (The Filter rows' selector
    names the toolbar too, so that it outweighs their own rule further down.) */
-@container toolbar-left (max-height: 38.6rem) {
+@container toolbar-left (max-height: 41.6rem) {
   #toolbar-left .section-label { padding: 0.05rem 0 0.15rem; }
   #toolbar-left .tool { padding: 0.15rem 0.15rem 0.1rem; }
   #toolbar-left .tool .tool-value { line-height: 1rem; }
   #toolbar-left :is(#ship-filter-open, #plane-filter-open, #hazard-filter-open) { padding: 0.08rem 0.2rem; margin-bottom: 0.15rem; }
   #toolbar-left .later { padding: 0.15rem 0.2rem 0.1rem; }
 }
-/* And where not even that fits (32.6rem inside): smaller signs and
-   lettering, every row as low as it can be (then 24.6rem inside), so that
-   all of it still fits without scrolling in the lowest toolbar there is: a
-   window of 560 pixels high and 2960 or more wide (where the lettering
-   stops growing) with the ribbon on, 25.1rem inside. Only wide windows
-   come to this: at 1920 wide, 581 pixels high or less with the ribbon on
-   (never without it); at 1366 wide, never from 560 pixels up. */
-@container toolbar-left (max-height: 32.6rem) {
+/* And where not even that fits (35.2rem inside): smaller signs and
+   lettering, every row as low as it can be, the values on lines as low as
+   their letters (then 24.98rem inside), so that all of it still fits without
+   scrolling in the lowest toolbar there is: a window of 560 pixels high and
+   2960 or more wide (where the lettering stops growing) with the ribbon on,
+   25.14rem inside. Only wide windows come to this: at 1920 wide, 588 pixels
+   high or less without the ribbon, 619 with it; at 1366 wide, never from 560
+   pixels up. */
+@container toolbar-left (max-height: 35.2rem) {
   #toolbar-left .section-label { padding: 0 0 0.05rem; line-height: 1.1; }
   #toolbar-left .tool { column-gap: 0.25rem; padding: 0.06rem 0.15rem 0.04rem; }
   #toolbar-left .tool .icon { width: 1rem; height: 1rem; }
   #toolbar-left .tool .tool-label { font-size: 0.85rem; line-height: 1; }
-  #toolbar-left .tool .tool-value { line-height: 0.85rem; }
-  #toolbar-left .tool[aria-pressed="true"] .tool-value { font-size: 0.85rem; }
+  #toolbar-left .tool .tool-value { font-size: 0.72rem; line-height: 0.72rem; }
+  #toolbar-left .tool[aria-pressed="true"] .tool-value { font-size: 0.72rem; }
   #toolbar-left :is(#ship-filter-open, #plane-filter-open, #hazard-filter-open) {
     padding: 0.03rem 0.2rem; margin-bottom: 0.1rem; font-size: 0.72rem; line-height: 1.1;
   }
@@ -958,9 +990,7 @@ kbd {
   box-shadow: 0 0.6rem 2.2rem rgba(0, 0, 0, 0.65);
   container-type: inline-size;
   -webkit-user-select: text; user-select: text;
-  animation: chart-in 140ms ease-out;
 }
-@keyframes chart-in { from { opacity: 0; } }
 /* A new alert stays in sight over the chart. */
 :root:has(#market-chart:not([hidden])) #alerts { z-index: 20; }
 #market-chart-head {
@@ -1304,6 +1334,9 @@ kbd {
   background: rgba(4, 7, 12, 0.92);
 }
 #camera-media.is-large img { object-fit: scale-down; cursor: zoom-out; }
+/* It grows into place from the panel's side, quickly (with less motion asked for, at once: the rule at the end). */
+#camera-media.is-large { animation: large-in 220ms cubic-bezier(0.18, 0.9, 0.32, 1.04); }
+@keyframes large-in { from { opacity: 0; translate: 2.5rem 0; scale: 0.97; } }
 /* The cameras that share one spot. */
 #camera-views { margin-bottom: 0.6rem; }
 .view-count { margin-bottom: 0.35rem; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim); }
@@ -2045,7 +2078,8 @@ kbd {
   #search-open .icon { width: 1rem; height: 1rem; }
   .readout output + .unit { margin-right: 0.2rem; }
   .clock { gap: 0.4rem; }
-  .clock time + .unit { margin-left: 0.45rem; }
+  .clock time + .unit, #clock-centre { margin-left: 0.45rem; }
+  #clock-centre { gap: 0.4rem; }
 }
 @media (max-width: 1250px) {
   #search { margin: 0 -0.2rem; }

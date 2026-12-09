@@ -215,7 +215,11 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         on the map"),
                         countries.test.mjs (the country outlines, see "Countries"),
                         toolbars.test.mjs (the right toolbar fits at every window size,
-                        see "The right toolbar's steps"),
+                        see "The right toolbar's steps"; the left one too),
+                        slides.test.mjs (panels sliding in and out, see "Panels slide
+                        in and out"),
+                        clock.test.mjs (the time at the middle of the map, see "The
+                        clock: the time at the middle of the map"),
                         racestandings.test.mjs (the standings in the race form, see
                         "Live race standings"),
                         weathermaps.test.mjs (the weather maps, see "Weather maps"),
@@ -1485,6 +1489,11 @@ stands at the right edge of the map while the panel is hidden; see "News",
 exactly the panel described here. Whether `#details` is hidden is decided in
 one place, `ui/newstabs.ts` (rules in `newslogic.ts`, `dockStep`):
 `ui/details.ts` only says whether it has something to show.
+The top strip's clock (`.clock`) holds `#clock-utc`, `#clock-local` and
+`#clock-centre` (with `#clock-centre-name` and `#clock-centre-time`: the
+time at the middle of the map; see "The clock: the time at the middle of
+the map"). The panels over the map carry `data-slide` (`in`, `open`,
+`out`, `closed`) while they slide (see "Panels slide in and out").
 
 Credits: the bottom strip always names the map. Every source that is not off
 is named in the credits panel (`#credits-panel`, opened with the "Credits"
@@ -4333,9 +4342,11 @@ figures:
   runs per frame otherwise, so the map's frame rate does not change). With
   the plot focused: Left and Right one day, PageUp and PageDown a tenth of
   the range, Home and End the first and last day. Leaving the plot hides it.
-- **Motion.** The panel appears without a transition, or with one fade of
-  at most 150 ms that `prefers-reduced-motion: reduce` takes away. The line
-  is never animated.
+- **Motion.** The panel slides up 1.5rem into place, fading in (240 ms;
+  out in 190 ms), as every panel over the map does since 9 December 2026
+  (see "Panels slide in and out"; it was one fade of at most 150 ms);
+  `prefers-reduced-motion: reduce` takes it away. The line is never
+  animated.
 - **Opening and closing.** `#market-card-chart` sends `market:chart` with
   the id; the panel opens, the card stays pinned (and so the ticker stays
   still) and the focus goes to the pressed range button. It closes with Esc,
@@ -4899,7 +4910,7 @@ Files: `src/raceslogic.ts` (all the reckoning, no page; tested by
   Markets: `.tool[data-layer="races"]`, `#i-races` (a chequered flag on its
   pole), "Races", key R (`data-keys`, `aria-keyshortcuts`), tip "Show or hide
   motor races around the world: F1, GT, NASCAR, rally and more". Under its
-  name: "off"; "loading" while there is no race yet and a races source is
+  name: nothing while off ("off" until 9 December 2026); "loading" while there is no race yet and a races source is
   `connecting`; "1 now" (2 now, ...) while sessions are scheduled now; else
   how many races are held ("9"). `#start-hint` names Races and R. At 768 px
   high the seven switches and "4 more later" still fit without scrolling.
@@ -5358,7 +5369,7 @@ widths and scrolled out of sight. They now live in a panel.
 
   | `data-group` | Heading | Lines |
   |---|---|---|
-  | `map` | Map | always: the copyright sign and "OpenStreetMap contributors", as the strip writes it (link `https://www.openstreetmap.org/copyright`) and "Protomaps" (link `https://protomaps.com/`) |
+  | `map` | Map | always: the copyright sign and "OpenStreetMap contributors", as the strip writes it (link `https://www.openstreetmap.org/copyright`) and "Protomaps" (link `https://protomaps.com/`). The clock's time zones (9 December 2026) add no line of their own: their shapes are built from OpenStreetMap, which this line already credits; the full credit is in README and THIRD-PARTY-LICENSES.txt (a separate line pushed the News group out of sight at 1366 x 768) |
   | `ships` | Ships | each status entry of kind `ships` that is not `off` and has a `credit`: its `credit_detail` (or `credit`), linked to its `link` |
   | `planes` | Planes | the same for kind `planes` |
   | `cameras` | Cameras | while the layer is on: each camera source that is in use (not `off`) and has a `credit`, with its `licence`; those whose cameras are in view first, marked `data-inview="true"` and headed "In view now"; the others follow, headed "Other sources in use" when there are both. When more than three sources are in use but not in view, their lines are folded away behind that heading, which is then a button (`button.credit-fold[data-fold="cameras"]`, `aria-expanded`, "Other sources in use (23)"): a click opens them, another folds them again, and they are folded again when the panel closes. Otherwise two dozen camera sources from the other side of the world would push Weather, Photos, News and Markets two or three screens down |
@@ -10775,7 +10786,7 @@ first.
 | # | id | Points at | Title | What the card says |
 |---|---|---|---|---|
 | 1 | `welcome` | nothing: the card stands in the middle of the map | Welcome to Planeteer - MAATS | A live map of ships and planes, with cameras, weather, news, markets, motor races, natural hazards, ports and airports. This short tour shows where things are. Skip it at any time with Esc; it is in Settings, About if you want it again. |
-| 2 | `layers` | `#toolbar-left` | What to show | Switch ships, planes, cameras, weather, news, markets, races, hazards, ports and airports on or off here, or with the keys S, P, C, W, N, M, R, Z, O and A. Nothing is fetched from the internet until you switch a layer on. |
+| 2 | `layers` | `#toolbar-left` | What to show | Switch ships, planes, cameras, weather, news, markets, races, hazards, travel advice, ports and airports on or off here, or with the keys S, P, C, W, N, M, R, Z, V, O and A. Nothing is fetched from the internet until you switch a layer on. |
 | 3 | `search` | `#search` and, while it is open, `#search-box` (AMENDED 5 December 2026: the card then stands below the box and off its help line) | Search | Find a ship or plane by name, call sign or number, a place such as a port or a city, or a position such as 59.4, 24.7. Press / or Ctrl+F. Ships and planes are found while their layer is on. Places need the free place lists (Settings, Data). |
 | 4 | `tracking` | `#map` (the card stands inside it, at its top middle) | Follow a ship or plane | Click a ship or plane to track it: the map follows it and its details open on the right. Drag the map to look around; a Center button then takes you back (or press T). Esc stops tracking. |
 | 5 | `maps` | the looks' group, `#maps-open`, `#wxmaps-label` and its group, `#no-map` | Maps | Choose how the map looks here (keys 1 to 4; "1 to 5" while the Terrain look is in the toolbar: the number is counted from the looks shown). The Maps button opens the Map library, to download more maps (key L). Weather maps lay temperature or rain (forecast or radar) over the map, and moving wind (keys H, U and B). Day and night shades where it is night now, with city lights (key D). With no street map installed it says first: "No map is installed yet, so the map is blank. Download one in the Map library: it is used at once, no restart." and offers `#tour-maps` "Open the Map library" |
@@ -12165,6 +12176,15 @@ line by about 50 km, inside the soft band.
   its people, its opacity its `lightsShare`; at the whole world only towns
   of 100,000 people and more show, more of the smaller ones closer in.
   Lights that would not glow are left out of the data.
+- **The lights fade as you zoom in** (9 December 2026): full up to zoom 5
+  (`LIGHTS_FULL_TO_ZOOM`), gone at zoom 8 (`LIGHTS_GONE_AT_ZOOM`), a
+  smoothstep between (`lightsFade`: half at 6.5). Close in, a glow the
+  size of a city would lie over the streets it stands for. It is the
+  circle colour's alpha, a zoom expression of stops every half zoom
+  (`lightsFadeStops`), so the map does it itself as it zooms and nothing
+  is worked out per frame. From zoom 8 on the layer is not drawn at all
+  (its `maxzoom`), so no wholly see-through circles are drawn close in.
+  Only the lights fade: the night's shading stays at every zoom.
 - **Nothing is worked out per frame.** Once a minute (and when the weather
   card's time changes) the tile address names the new minute (`setTiles`:
   the old tiles stay on show until the new ones come), and the lights that
@@ -12254,7 +12274,8 @@ only after a failure).
   turning points; its longitude near 0 at 12:00 UTC; heights at the poles;
   the line between day and night across the 180 degree line; the band's
   softness; tiles' rows and columns, no seam across 180, the small
-  pictures against the big; the lights; the time drawn; the tooltip.
+  pictures against the big; the lights and their fade with zoom; the time
+  drawn; the tooltip.
 - Engine (`tests/engine/test_daynight.py`): the setting (default, saved,
   kept, refused, an old settings file); the lights from a made-up place
   file, merged, kept in memory, capped; none without lists, and none from
@@ -12275,7 +12296,9 @@ only after a failure).
   no policy violation, no blob: or data: address made, the lights asked
   for once for each start of the page with it on, and nothing leaving
   this PC; lights that could not be read said plainly and asked for again
-  at the next minute. Screenshots to `tests/artifacts/daynight/`.
+  at the next minute; the lights fading with zoom (full at zoom 3 and 5,
+  half at 6.5, none at 8 and 9, measured in pixels too) while the night
+  stays dark. Screenshots to `tests/artifacts/daynight/`.
 
 ### Built and tried (6 December 2026)
 
@@ -12946,8 +12969,9 @@ running".
   left toolbar's switches sit side by side with their names when the
   toolbar itself is too low for them one above the other (its own height
   chooses, the markets ribbon and the size of the lettering included: see
-  "Hazard filters"), so all ten (Ports and Airports came after it) and the
-  "1 more later" line fit from 560 pixels high up, at every width.
+  "Hazard filters"), so all eleven (Ports, Airports and Travel advice came
+  after it) and the "1 more later" line fit from 560 pixels high up, at
+  every width.
 - **The symbols** (`src/hazards.ts`, `src/hazardglyphs.ts`): a diamond plate
   in the severity's colour with a dark rim, and on it, in the news symbols'
   dark ink, the glyph of the kind: the news symbols' own earthquake, storm,
@@ -13331,7 +13355,9 @@ hazard_filter = {"kinds_off": ["wildfire", "ice"], "min_severity": 2}
   at 1366 wide, 1366 x 768 among them, and up to 852 at wider windows.)
   Measured at every height from 560 to 1300 pixels, 1000 to 3840 wide,
   ribbon on and off, Ships, Planes and Hazards on and off: it fits at
-  every one, "1 more later" in sight.
+  every one, "1 more later" in sight. (Measured again for eleven switches
+  on 9 December 2026, Travel advice: the steps are now 68.1, 41.6 and
+  35.2rem; see "Travel advice", "The left toolbar's switch".)
 - **The block**, in `#settings-hazards` after its first note:
   `button#hazard-filters-open` (`aria-expanded`, `aria-controls=
   "hazard-filters"`, `data-active`), whose `#hazard-filters-words` say
@@ -14095,7 +14121,8 @@ the card says so plainly ("... by their planned route (of 12 with a known route)
   leaving"); the value is the number of marks drawn, "zoom in" below zoom
   4, "no lists" or "unreadable". The line under them now says "1 more
   later". The toolbar's own height still chooses its steps (see "Hazard
-  filters", measured again for ten): names beside the switches where the
+  filters", measured again for ten; for eleven, see "Travel advice", "The
+  left toolbar's switch"): names beside the switches where the
   inside of the toolbar is 62.75rem high or less (a window of 890 pixels
   at 1366 wide without the ribbon, 985 at 1920), every row lower at 38.6rem,
   and smaller signs and lettering at 32.6rem, so that all ten and the line
@@ -14916,9 +14943,11 @@ The layer switched off takes its alerts off the banner.
   column only (its highest first, the countries it says nothing about
   last); each `min` filters on its own government's column only.
 - The key **V** switches the layer (V for voyage: T is "Center on", A the
-  airports). There is no switch in the left toolbar (it is full); the
-  switch is in Settings, Display, under Countries ("Travel advice",
-  `#settings-advisories-switch`, with `#settings-advisories-state`).
+  airports). Since 9 December 2026 it has a switch in the left toolbar
+  too (below, "The left toolbar's switch"); the Settings switch stays, in
+  Settings, Display, under Countries ("Travel advice",
+  `#settings-advisories-switch`, with `#settings-advisories-state`), and
+  both always show the same.
 - Settings, Data lists the kept files as "Travel advice" (`advisories`).
 
 ### The window
@@ -14957,6 +14986,43 @@ FAA's too, public domain), and the News sources EASA, NGA and UKMTO again
 there, each while it is not switched off in News (`NOTICE_NEWS_IDS` in
 `creditlogic.ts`).
 
+The panel slides in from the right and out again (see "Panels slide in
+and out"); its rows are let go once it has slid away.
+
+### The left toolbar's switch
+
+(9 December 2026.) The eleventh switch of the left toolbar, after Hazards
+and its Filter row, before Ports: `.tool[data-layer="advisories"]`, the
+`#i-advice` sign, "Travel advice", key **V** (`data-keys`,
+`aria-keyshortcuts`), `aria-pressed`, tip "Show or hide the governments'
+travel advice for each country: the US, Canada and the UK side by side".
+It switches the same `advisories` layer as the Settings switch and V.
+Its value (`advisorylogic.switchWords`) is the number of countries ("17"),
+"loading" while a source is connecting and there is no row yet, else
+nothing. `#start-hint` names Travel advice and V, and the tour's "What to
+show" step lists it.
+
+- **No "off".** No switch of the left toolbar says "off" any more: the
+  value under an off switch is empty (its line is kept by a zero-width
+  `::before`, so a switch does not change height when it comes on), and
+  the pressed look says on or off. The Weather switch says nothing while
+  it is on, too (the weather readout says the rest).
+- **The steps, measured again for eleven** (see "Hazard filters" for how
+  they are chosen): `@container toolbar-left (max-height: 68.1rem)` puts
+  the signs beside the names (one above the other the switches, the three
+  Filter rows and "1 more later" measure 67.6rem); `(max-height: 41.6rem)`
+  makes the rows lower (side by side they measure 41.1rem; lower, 34.7rem);
+  `(max-height: 35.2rem)` gives the smallest signs and lettering and
+  values on lines 0.72rem high (25.0rem, for the lowest toolbar there is,
+  25.1rem inside). Side by side from 960 pixels high down at 1366 wide
+  without the ribbon, 987 with it, 1062 and 1092 at 1920; the lower rows
+  from 615 and 642 at 1366, 681 and 711 at 1920; the smallest from 588 and
+  619 at 1920 (never at 1366 from 560 up).
+- **A short name.** From the first step down "Travel advice" would take two
+  lines beside its sign: the switch shows "Advice" there
+  (`.tool-label-short`, `aria-hidden`), and the whole name stays for screen
+  readers (`.tool-label-full`, visually hidden).
+
 ### Bus events
 
 | Event | Sent by | Meaning |
@@ -14993,15 +15059,17 @@ the app. `stop` waits for a kept file being written, so that none is written aft
 | Part | Files |
 |---|---|
 | Engine | `engine/advisories/` (new: `__init__.py`, `base.py`, `codes.py`, `us.py`, `canada.py`, `uk.py` (AD2), `store.py`, `fake.py`); `engine/app.py` (the route, the message, the layer, `/api/open {"advisory"}`, the test route); `engine/protocol.py` (the layer, the settings, `ADVISORY_GOVS`, `ADVISORY_SORTS`, `advisory_view_problem`); `engine/config.py`; `engine/storage.py` |
-| Window | `src/advisorylogic.ts` (new: checking, sorting, filtering, the words, the banner's shape; tested in `src/advisorylogic.test.ts`), `src/ui/advisorypanel.ts` (new); changed: `protocol.ts`, `bus.ts`, `api.ts`, `net.ts`, `creditlogic.ts` and its test, `ui/alerts.ts`, `ui/bottomstrip.ts`, `ui/layers.ts`, `ui/shortcuts.ts`, `ui/index.ts`, `index.html`, `styles.css` |
+| Window | `src/advisorylogic.ts` (new: checking, sorting, filtering, the words, the banner's shape, the left switch's value; tested in `src/advisorylogic.test.ts`), `src/ui/advisorypanel.ts` (new); changed: `protocol.ts`, `bus.ts`, `api.ts`, `net.ts`, `creditlogic.ts` and its test, `ui/alerts.ts`, `ui/bottomstrip.ts`, `ui/layers.ts` (the left switch, 9 December 2026), `ui/shortcuts.ts`, `ui/index.ts`, `tourlogic.ts`, `index.html`, `styles.css` |
 | Tests | `tests/engine/test_advisories.py` (made-up answers in the three shapes, small: the readers, the country keys (the UK's awkward ones too), the rows never mixed, one request at a time and the User-Agent, the 6 hours, the conditional ask, the back-off and `Retry-After`, the UK's rounds of pages and only the changed pages, a UK page failing, gone or unreadable, one that keeps failing never holding up the others, one older than the index asked again, a fault in reading one page never losing the round, long part names and "Some areas" told apart, whole-country alerts named by the row, alerts only on a rise between two answers (the UK's per part and for the whole country, never in its first round of pages), the kept files and the next start asking nobody (or, for a UK round not finished, asking at once), the routes, the settings); `tests/window/advisories.test.mjs` |
 | For ships and planes (AD3) | Engine, new: `engine/advisories/faa.py` (the FAA's page read), `engine/advisories/notices.py` (`Notices`, `Shared`, `easa_keys`), `engine/advisories/reach.py` (the distance to a country's outline); changed: `engine/advisories/base.py` (`notice`), `codes.py` (`name_key`, `OFFICIAL_NAMES`: country names as notices write them), `store.py` (the notices in the picture, the shared sources asked in its loop, the open route's kinds, the FAA's kept extras), `fake.py` (`FakeFaa`, `FakeNotices`), `__init__.py` (the FAA live, the outlines), `engine/app.py` (the outlines given, the poke on a News switch), `engine/news/base.py` (`asking`, `handed`), `engine/news/store.py` (`source_of`, `enabled`, taking handed answers in, never asking a source being asked), `engine/news/sources/easa.py` (`zones`, `active`), `nga.py` (`records`, `in_force`), `ukmto.py` (`reports`, `recent`). Window: `protocol.ts`, `advisorylogic.ts` and its test, `ui/advisorypanel.ts`, `creditlogic.ts` and its test, `index.html`, `styles.css`. Tests: `tests/engine/test_advisory_notices.py` (made-up FAA page, EASA, NGA and UKMTO answers and box-shaped countries: the reader, the kept file, the 24 hours and the validators, EASA's matching, the distance rule and the 180 degree cut, a land with no code folded in, the index of countries against measuring every country, EASA's long official names, the counts on the rows, the open route, a source switched off in News, News running a source, an answer handed to News and not asked twice, the News loop waiting (not spinning) while Travel advice asks and woken after, nothing asked while off, no outlines and looked for again an hour later, a report moved under the same number, a fault in the counts never stopping the governments' advice, the FAA's status entry, the fake); `tests/window/advisories.test.mjs` (g2, g3) |
 
 ### Tests
 
 `advisories.test.mjs` runs against the engine with `--source fake` in a
-scratch data folder of its own: off at the start and nothing asked; no
-switch in the left toolbar; the Settings switch and the key V; the rows and
+scratch data folder of its own: off at the start and nothing asked; the
+left toolbar's switch (its place, sign, key and name, a click and V
+switching it, the Settings switch following, its value, and the toolbar
+fitting at 1000 x 560 and 1920 x 1080); the Settings switch and the key V; the rows and
 each government's line (Russia at all three tops, Palestine with no
 Canadian column, Egypt's UK line with its two parts); nothing that reads as
 a score; sorting and filtering on each scale (the UK's too),
@@ -15018,6 +15086,167 @@ sources' line, the head line and the filters unchanged by it, a page
 opened (204) and NGA's refused (404), and no banner. "g3" checks a short
 window (800 by 500, 420 by 700): the notes one line, the list keeping its
 room, the notes folded out in a few lines of their own. Its screenshots go to `tests/artifacts/advisories/`.
+
+## The clock: the time at the middle of the map
+
+(9 December 2026.) The top strip's clock shows three times: UTC, Local
+(this PC's) and, after them, the time where the map is looking.
+
+- **Elements.** `#clock-centre` (in the strip's `.clock`, after the Local
+  time) holds `#clock-centre-name` (a `.unit` like "UTC" and "Local") and
+  `#clock-centre-time` (a `<time>`, "21:04:09", en-GB like the others).
+  `data-zone` carries the zone ("Asia/Tokyo"), `data-wide` whether the view
+  is wide, `data-room` whether it fitted the last time it was measured.
+- **The zone** comes from `@photostructure/tz-lookup` 11.8.0 (pinned
+  exactly, in the page's bundle; CC0-1.0, its zone shapes from
+  timezone-boundary-builder, which is built from OpenStreetMap; its licence
+  text goes into THIRD-PARTY-LICENSES.txt with the others). It is looked
+  up for the map's centre on the `view` news, that is when the map comes
+  to rest, never while it moves; the time itself ticks every second with
+  the other two. A zone the browser does not know, or a point the lookup
+  cannot answer, gives no third time rather than a wrong one.
+- **The name** (`zonelogic.centreLabel`, `zoneLabel`) is the zone's city
+  with spaces for its underscores ("Tokyo", "London", "Buenos Aires"); at
+  sea, where the lookup gives a nautical zone (`Etc/GMT+2`, `Etc/GMT-9`,
+  `Etc/UTC`), it is "Sea". South of 60 degrees south
+  (`ANTARCTIC_LATITUDE`), where the zone data lends parts of Antarctica a
+  mainland's zone ("Africa/Johannesburg", "Australia/Perth",
+  "America/Argentina/Ushuaia"), it is "Antarctica" (a station's own zone,
+  "Antarctica/McMurdo", keeps its name). At most 7.5rem wide, cut with
+  "...".
+- **The tooltip** (`zonelogic.centreTip`): "Time at the middle of the map:
+  Asia/Tokyo, UTC+9." or "Time at the middle of the map: at sea, the
+  nautical time zone Etc/GMT+2, UTC−2." (a true minus; half and quarter
+  hours as "UTC+5:30"; Greenwich time as "UTC+0"); in Antarctica on a
+  lent zone, "Antarctica, on the time of Africa/Johannesburg, UTC+2.
+  Antarctica has no time zones of its own: each station keeps the time it
+  chooses." The offset is read from `Intl` (`longOffset`) and told again
+  whenever the minute has changed since it was last told (not only at a
+  whole minute: a hidden window's timers tick seldom), so a change of
+  summer time shows. When the
+  view is wide (`isWideView`: its box more than 1,500 km across, the same
+  rule as the weather readout's) it adds "The view is wide: this is the
+  time at its middle only."
+- **Room.** The third time is measured, as the update line is: it shows
+  only where the strip does not overflow with it and no part of the strip
+  but the line of news is narrower for it (the name, the counters, the
+  search, the weather, the update line keep their width). Where it does
+  not fit so, the weather readout's words give way for it first, in two
+  steps (classes on `#strip-top`): `is-centre-tight` hides the readout's
+  name and its "average in view" (as at 1500 pixels and less), then
+  `is-centre-tighter` its conditions ("Overcast", as at 1250 and less); all
+  of them are in the readout's tooltip. Only where it does not fit even
+  then does the third time go. A `ResizeObserver` on the strip and its
+  parts measures it again (once per frame at most); a `view` measures it
+  only when its name changes (a `view` comes a few times a second while
+  the map follows a ship, and the digits are all as wide). Where it shows
+  depends on what the readouts say. Measured with ships, planes, news and
+  the weather on, every 10 pixels from 1000 to 1920, over Tokyo and over
+  Buenos Aires: it shows from 1080 up, with the weather's name and "average
+  in view" hidden for it from 1510 to 1600 (Tokyo) or 1660 (Buenos Aires),
+  where the lettering is larger again, and the conditions too at 1260 to
+  1290 (Buenos Aires); below 1080 it shows or goes by the readouts (shown
+  at 1040 to 1070 over Tokyo, at 1010 and 1020 over Buenos Aires).
+- **Files.** `src/zonelogic.ts` (new: the name, the offset, the words, the
+  wide view; tested in `src/zonelogic.test.ts`), `src/ui/topstrip.ts`,
+  `index.html`, `styles.css`, `package.json`.
+- **Tests.** `tests/window/clock.test.mjs` (`--source fake`, the shared
+  test data folder `tests/data`; it changes no saved setting): Tokyo
+  (name, time, tooltip, the three times in order, ticking), London, the
+  middle of the Atlantic ("Sea", Etc/GMT+2), the zone kept while the map
+  flies and changed when it rests, the wide view's words, the strip
+  fitting at 1000 to 1920 pixels wide with the weather off and on (the
+  name at least 5.9rem wide, the third time shown from 1536, that is a
+  1920 by 1080 screen at 125%, the weather's words given way for it only
+  where needed), and Antarctica ("Antarctica" on a lent zone, "McMurdo" on
+  a station's). Its screenshots go to `tests/artifacts/clock/`.
+
+## Panels slide in and out
+
+(9 December 2026.) The panels that open over the map slide in from their
+own side and slide out again, a little faded, so that they feel part of
+the map rather than popping up. One helper does it for all of them:
+`src/ui/slide.ts`, `slidePanel(panel, open, {side, rem, flat, clip, closed})`,
+in place of `panel.hidden = ...`; `src/slidelogic.ts` holds the states and
+the constants (tested in `src/slidelogic.test.ts`).
+
+| Panel | From | Distance | Cut at its edge |
+|---|---|---|---|
+| Settings (`#settings-panel`) | right | 2.5rem | yes (the right toolbar) |
+| The credits panel (`#credits-panel`) | bottom | 2.5rem | yes (the bottom strip) |
+| The ship filter (`#ship-filter`) | left | 2.5rem | yes (the left toolbar) |
+| Travel advice (`#advisories`) | right | 2.5rem | yes (the details panel or toolbar) |
+| The camera sources (`#camera-sources`) | bottom | 2.5rem | yes (the bottom strip) |
+| The market chart (`#market-chart`) | bottom | 1.5rem | no |
+| The tour's card (`#tour`) | bottom | 1rem | no |
+| The docked details panel (`#details`) | right | 6rem, no overshoot | yes (the right toolbar) |
+
+- **Timing.** In: 240 ms (`SLIDE_IN_MS`), `cubic-bezier(0.18, 0.9, 0.32,
+  1.08)`, a slight overshoot as it comes to rest (the docked panel, which
+  comes out from under the toolbar, `cubic-bezier(0.16, 1, 0.3, 1)`, none).
+  Out: 190 ms (`SLIDE_OUT_MS`), `cubic-bezier(0.4, 0, 0.9, 0.6)`. The
+  opacity goes from 0 to 1 and back with it. Only `translate` and
+  `opacity` move (the Web Animations API on the element), nothing that
+  lays the page out again. Opened again while it slides out (or closed
+  while it slides in), it turns round from where it is.
+- **Cut at its edge** (`clip`). A panel that rests against a toolbar or a
+  strip and is drawn over it would slide over the toolbar for its first
+  moments. Its `clip-path` moves with it (`slidelogic.slideClip`): what
+  stands past its resting edge on its own side is cut away, so it comes
+  out from behind that edge and goes back behind it; its shadow is kept on
+  its other three sides (`CLIP_SHADOW_REM`). The cut is drawn, not laid
+  out, and lasts only while it slides.
+- **The state is kept at once.** The panel's `hidden` attribute follows
+  its state the moment it is asked, both ways, as before: the code, screen
+  readers and the keyboard see a closed panel closed at once. Only its
+  picture lingers while it slides out: `[data-slide="out"][hidden]` keeps
+  it drawn (`display: var(--slide-display)`, `pointer-events: none`), and
+  it is `inert` and `aria-hidden` until the slide ends, so nothing can be
+  clicked or reached in it; then it is gone (`display: none`). The
+  keyboard leaves it as it would leave a hidden panel; where the keyboard
+  goes back to is unchanged. The docked panel slides out from where it
+  stood (`position: fixed` while it goes, `z-index` 5: over the map's notes
+  and its own handle, under the panels that open over the map; cut at the
+  toolbar's edge), so the map does not wait for it; it goes as it was, the
+  news list or the card on show: its tab, `data-has` and the details'
+  `data-form` change once it has gone (`newstabs.whenDockGone`). What a
+  panel empties on closing (its list, its chart) is emptied once it has
+  slid away (`closed`).
+- **`data-slide`** on each panel says where it is: `in`, `open`, `out` or
+  `closed`; the tests wait until none says `in` or `out`
+  (`slidesSettled` in `tests/window/harness.mjs`). A slide is done when
+  its movement finishes; as well, a timer `SLIDE_SPARE_MS` (150 ms) past
+  its length counted from its first frame (the movement's `ready`, never
+  from when it was asked: a page busy for a moment after a click would
+  otherwise have the slide cut short, or called done while it still
+  moves), and, should it never start (a hidden window draws no frames),
+  `SLIDE_START_WAIT_MS` (1.5 s) past its length from when it was asked.
+  When it ends it rests as the panel's `hidden` says then
+  (`slidelogic.slideRest`), should anything else have set it meanwhile.
+- **Less motion** (`prefers-reduced-motion: reduce`): nothing moves; the
+  panel is there, or gone, at once.
+- **Not slid:** the weather card, the alert banner and the search box (they
+  are not panels over the map, or are typed into at once); the large
+  camera picture only comes in (`#camera-media.is-large`, 220 ms, from
+  2.5rem to the right and a little smaller); the market chart's old
+  "chart-in" animation gave way to the slide.
+- **Files.** `src/slidelogic.ts`, `src/ui/slide.ts` (new); `ui/settings.ts`,
+  `ui/creditspanel.ts`, `ui/filters.ts`, `ui/advisorypanel.ts`,
+  `ui/bottomstrip.ts`, `ui/marketchart.ts`, `ui/tour.ts` (its card's place
+  is measured without the slide's offset), `ui/newstabs.ts`, `ui/details.ts`
+  (its form kept until the panel has gone), `styles.css`.
+- **Tests.** `tests/window/slides.test.mjs` (`--source fake`): Settings
+  slides in from the right with a fade and rests within 180 to 450 ms;
+  Esc slides it out, hidden, inert and aria-hidden at once and nothing in
+  it under the pointer; it turns round half-way; the credits panel rises
+  from the bottom and Travel advice (V) comes from the right; with less
+  motion asked for it is all at once; the keyboard reaches the first tab
+  while it slides in and goes back to the gear on Esc; with the page busy
+  for a quarter of a second after Esc it still slides out, and opened so it
+  says "open" only once it has stopped; Settings never covers the right
+  toolbar as it slides; the docked panel slides away with the news list on
+  show (`z-index` 5, cut), Details in front once gone; no page error. Its
+  screenshots go to `tests/artifacts/slides/`.
 
 ## Rendering rules
 
@@ -15326,8 +15555,26 @@ room, the notes folded out in a few lines of their own. Its screenshots go to `t
   scratch data folders of their own (one with the test map and the made-up
   terrain map, one empty): the right toolbar fits whole, the gear and the
   "later" line in sight above the ribbon, on both sides of every step's
-  edge (see "The right toolbar's steps", "Tests"). Nothing is staged in
+  edge (see "The right toolbar's steps", "Tests"), and the left toolbar
+  with its eleven switches at 1000, 1366, 1600 and 1920 wide from 560 to
+  900 pixels high (every 20, and both sides of each step's edge), 2560 and
+  3840 by 560, ribbon off and on, all switches off and all on: nothing
+  scrolls, every part in sight, no "off" and no empty value taking room,
+  "Travel advice" on one line, the step expected away from the edges (see
+  "Travel advice", "The left toolbar's switch"). Nothing is staged in
   it. Its screenshots go to `tests/artifacts/toolbars/`.
+  `slides.test.mjs` runs against the engine with `--source fake` in a
+  scratch data folder of its own: panels sliding in and out, turning
+  round, never catching a click while they go, the keyboard, less motion,
+  a busy page, the cut at the toolbar and the docked panel going as it was
+  (see "Panels slide in and out", "Tests"). Its screenshots go to
+  `tests/artifacts/slides/`.
+  `clock.test.mjs` runs against the engine with `--source fake` in the
+  shared test data folder (it changes no saved setting): the time at the
+  middle of the map in Tokyo, London, the middle of the Atlantic and
+  Antarctica, after a move, a wide view, and the top strip fitting (see
+  "The clock: the time at the middle of the map", "Tests"). Its
+  screenshots go to `tests/artifacts/clock/`.
   `areanews.test.mjs` runs against the engine with `--source fake` (its
   made-up news of two areas and the made-up place list) in a scratch data
   folder of its own: the button "Look for news in this area" on the flat

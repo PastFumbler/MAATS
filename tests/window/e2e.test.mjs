@@ -371,7 +371,7 @@ test("h: switching the layers off removes the objects", async () => {
   await page.click('#toolbar-left [data-layer="ships"]');
   await page.waitForFunction(() => window.__maats.fleet.size().ships === 0);
   assert.equal((await fleet("size()")).planes, 1500);
-  assert.equal(await page.textContent('#toolbar-left [data-layer="ships"] .tool-value'), "off");
+  assert.equal(await page.textContent('#toolbar-left [data-layer="ships"] .tool-value'), "");
   await sleep(1100);
   await save("h-planes-only");
   await page.keyboard.press("p");

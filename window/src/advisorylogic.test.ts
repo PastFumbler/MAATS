@@ -12,7 +12,7 @@ import {
   ADVISORIES_TIP, ADVISORIES_WORDS, alertKey, asBannerAlert, changedWords, cleanAdvisories, cleanAdvisoryAlerts,
   cleanAdvisoryView, cleanNotes, cleanNotices, cleanRow, dayWords, isAdvisoryId, LOADING_WORDS, minWords,
   NO_ADVISORIES, noticeLines, NOTICES_LINE, notesWords, partWords, passes, ROWS_AT_MOST, sameAdvisoryView, stateWords, summaryWords,
-  topCounts, viewRows,
+  switchWords, topCounts, viewRows,
 } from "./advisorylogic";
 import type { AdvisoryGovInfo, AdvisoryRow, SourceStatus } from "./protocol";
 
@@ -196,6 +196,22 @@ test("what Settings says about the layer", () => {
   assert.match(stateWords(true, NO_ADVISORIES, [source("error"), faa("live")]), /No government's travel advice could be read/);
   assert.match(stateWords(true, NO_ADVISORIES, [source("error"), faa("connecting")]), /could be read/);
   assert.equal(stateWords(true, NO_ADVISORIES, [source("connecting"), faa("error")]), LOADING_WORDS);
+});
+
+test("what the left toolbar's Travel advice switch says while on: a count, loading, or nothing (never \"on\")", () => {
+  const source = (state: SourceStatus["state"], kind: SourceStatus["kind"] = "advisories"): SourceStatus => ({
+    id: "fake-us-advice", label: "Test", kind, state, detail: "", count: 0, age: null,
+    credit: "", link: "", credit_detail: "",
+  });
+  assert.equal(switchWords(4, [source("live")]), "4");
+  assert.equal(switchWords(212, [source("connecting")]), "212");
+  assert.equal(switchWords(0, [source("connecting")]), "loading");
+  assert.equal(switchWords(0, [source("error")]), "");
+  assert.equal(switchWords(0, []), "");
+  // Another kind of source on its first answer is not travel advice loading.
+  assert.equal(switchWords(0, [source("connecting", "news")]), "");
+  // Nor is the FAA's list of notices (no government's advice) on its first answer.
+  assert.equal(switchWords(0, [{ ...source("connecting"), id: "faa-notices", notice: true }, source("live")]), "");
 });
 
 // ---------------------------------------------------------------- the UK's column

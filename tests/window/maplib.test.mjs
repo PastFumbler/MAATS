@@ -24,7 +24,8 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  freePort, launchBrowser, mapSettled, openPage, PYTHON, ROOT, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
+  freePort, launchBrowser, mapSettled, openPage, PYTHON, ROOT, shot, sleep, slidesSettled, startTestEngine, stopEngine,
+  TEST_HOME,
 } from "./harness.mjs";
 
 const FOLDER = "maplib";
@@ -52,7 +53,7 @@ async function prepare(p) {
 // ---------------------------------------------------------------- helpers
 
 const text = async (selector) => ((await page.textContent(selector)) ?? "").replace(/\s+/g, " ").trim();
-const visible = (selector) => page.isVisible(selector);
+const visible = async (selector) => { await slidesSettled(page); return page.isVisible(selector); };
 const rowOf = (id) => `#maps-list li[data-map="${id}"]`;
 const isOpen = async () => (await page.getAttribute("#settings-panel", "data-open")) === "true";
 /** The pack the map draws, read from its style. */

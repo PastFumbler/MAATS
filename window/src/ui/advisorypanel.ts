@@ -1,6 +1,6 @@
 // The Travel advice panel (docs/ARCHITECTURE.md, "Travel advice"): over the top
-// right of the map while the layer "advisories" is on (the key V, or its switch
-// in Settings, Display). One row per country; under its name, each
+// right of the map while the layer "advisories" is on (the key V, its switch in
+// the left toolbar, ui/layers.ts, or the one in Settings, Display). One row per country; under its name, each
 // government's advice on a line of its own: that government's level in its own
 // words, the date it last changed it, and a button that opens its own page.
 // Never one number for two governments: each column is sorted and filtered on
@@ -27,6 +27,7 @@ import { ADVISORY_GOVS } from "../protocol";
 import type { AdvisoryGov, AdvisoryLevel, AdvisoryRow, AdvisorySort, AdvisoryView, SourceStatus } from "../protocol";
 import { byId, el, icon, watch } from "./kit";
 import { toggleLayer } from "./layers";
+import { slidePanel } from "./slide";
 import { setTip } from "./tooltip";
 
 /** How long a row chosen on the alert banner stays lit. */
@@ -38,7 +39,7 @@ const SAVE_AFTER_MS = 500;
 /** For this long after a change here, a state still on its way from before it cannot undo it. */
 const OWN_CHANGE_MS = 3000;
 
-/** The key V, and the switch in Settings: the layer (and with it the panel) on or off. */
+/** The key V, and the switch in Settings (the left toolbar's is ui/layers.ts): the layer, and with it the panel, on or off. */
 export function toggleAdvisories(): void {
   toggleLayer("advisories");
 }
@@ -184,12 +185,13 @@ export function initAdvisoryPanel(): void {
 
   function render(): void {
     const shown = on();
-    panel.hidden = !shown;
+    // It slides in from the right, its own side of the map, and back out (ui/slide.ts); its rows go once it
+    // has gone.
+    slidePanel(panel, shown, { side: "right", clip: true, closed: () => { if (!on()) list.replaceChildren(); } });
     setSwitch(shown);
     const now = brief();
     flipState.textContent = stateWords(shown, now, sources());
     if (!shown) {
-      list.replaceChildren();
       drawn = "";
       return;
     }

@@ -32,6 +32,7 @@ import { after, before, test } from "node:test";
 import {
   frameTimes, freePort, goTo, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
 } from "./harness.mjs";
+import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "areanews";
 const VIEWPORT = { width: 1366, height: 768 };
@@ -64,7 +65,7 @@ async function prepare(p) {
 
 const text = async (selector) => ((await page.textContent(selector)) ?? "").replace(/\s+/g, " ").trim();
 const attr = (selector, name) => page.getAttribute(selector, name);
-const hidden = (selector) => page.isHidden(selector);
+const hidden = async (selector) => { await slidesSettled(page); return page.isHidden(selector); };
 const engineState = () => page.evaluate(async () => (await (await fetch("/api/state")).json()));
 const pointerAway = () => page.mouse.move(30, 700);
 const rowIds = () => page.$$eval("#newspanel-list .news-row", (rows) => rows.map((row) => row.dataset.news));

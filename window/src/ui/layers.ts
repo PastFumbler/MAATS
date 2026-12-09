@@ -1,6 +1,10 @@
 // Left toolbar, "what to show": the Ships, Planes, Cameras, Weather, News,
-// Markets, Races, Hazards, Ports and Airports switches, and the hint over the empty map.
+// Markets, Races, Hazards, Travel advice, Ports and Airports switches, and the hint over the empty map.
+//
+// A switch that is off says nothing under its name (its look and aria-pressed say off); one that is on
+// says what it holds (a count, "loading", "zoom in"), or nothing when there is nothing more to say.
 
+import { switchWords as advisorySwitchWords } from "../advisorylogic";
 import { bus } from "../bus";
 import { summariseCameras } from "../camlogic";
 import { isFiltering, NO_HAZARD_FILTER, passingCount } from "../hazardfilterlogic";
@@ -15,12 +19,12 @@ import { count } from "./format";
 import { byId, watch } from "./kit";
 
 /**
- * The left toolbar's switches (the weather maps are in the right toolbar, ui/wxcard.ts; Travel advice has its
- * own panel, ui/advisorypanel.ts, with its switch in Settings).
+ * The left toolbar's switches (the weather maps are in the right toolbar, ui/wxcard.ts). Travel advice is the
+ * layer "advisories", the same one as the key V and its switch in Settings (ui/advisorypanel.ts).
  */
-type LayerName = Exclude<keyof Layers, "temperature" | "rain" | "wind" | "radar" | "advisories">;
+type LayerName = Exclude<keyof Layers, "temperature" | "rain" | "wind" | "radar">;
 const LAYER_NAMES: readonly LayerName[] = ["ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards",
-  "ports", "airports"];
+  "advisories", "ports", "airports"];
 
 /** Asks for a layer to be flipped. The switch itself moves when net.ts publishes the new state. */
 export function toggleLayer(name: keyof Layers): void {
@@ -44,9 +48,13 @@ export function initLayers(): void {
   function render(): void {
     const layers = bus.latest("state")?.layers;
     const counts = bus.latest("fleet:counts");
-    /** What a switch that is on says under its name. */
+    /** What a switch that is on says under its name: "" when there is nothing more to say than "on". */
     const told = (name: LayerName): string => {
-      if (name === "weather") return "on";
+      if (name === "weather") return "";
+      if (name === "advisories") {
+        // How many countries; "loading" while the governments are on their first answer.
+        return advisorySwitchWords(bus.latest("advisories")?.rows.length ?? 0, bus.latest("state")?.sources ?? []);
+      }
       if (name === "news") {
         // How many items are held. None yet while the sources are on their first answer: that is not "no news".
         const total = bus.latest("news")?.total ?? 0;
@@ -90,7 +98,7 @@ export function initLayers(): void {
     for (const { name, button, value } of buttons) {
       const on = layers?.[name] ?? false;
       button.setAttribute("aria-pressed", String(on));
-      const text = on ? told(name) : "off";
+      const text = on ? told(name) : "";
       if (value.textContent !== text) value.textContent = text;
     }
     // The Hazards switch says when the hazard filter is set, whether the layer is on or off.
@@ -110,4 +118,5 @@ export function initLayers(): void {
   watch("hazards", render);
   watch("hazard-filter:set", render);
   watch("infra:shown", render);
+  watch("advisories", render);
 }

@@ -26,8 +26,8 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  findLoneObject, freePort, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine,
-  TEST_HOME, whereOnScreen,
+  findLoneObject, freePort, launchBrowser, mapSettled, openPage, shot, sleep, slidesSettled, startTestEngine,
+  stopEngine, TEST_HOME, whereOnScreen,
 } from "./harness.mjs";
 
 const FOLDER = "photos";
@@ -230,6 +230,8 @@ test("a: hover asks for nothing; a click shows the words at once and the photo w
   // A click: the words are there while the photo is still being looked for.
   await page.mouse.click(at.x, at.y);
   await page.waitForFunction(() => document.querySelectorAll("#details-fields dt").length > 0);
+  // (The docked panel slides in, ui/slide.ts: its places are measured where it rests.)
+  await slidesSettled(page);
   await until(() => stage.asked.photo.length > 0, "the photo was never asked for");
   assert.deepEqual(stage.asked.photo, [id]);
   assert.equal(await state(), "looking");

@@ -15,6 +15,7 @@ import { DOCK_AT_START, dockEscape, dockStep, dockView } from "../newslogic";
 import type { Dock, DockEvent } from "../newslogic";
 import { count } from "./format";
 import { byId, watch } from "./kit";
+import { slidePanel, sliding } from "./slide";
 
 let dock: Dock = DOCK_AT_START;
 const listeners: ((now: Dock, before: Dock) => void)[] = [];
@@ -55,6 +56,23 @@ export function setDetailsShown(has: boolean): void {
   dockDo({ type: "details", has });
 }
 
+/** What waits for the panel to have slid away (whenDockGone). */
+let afterGone: (() => void)[] = [];
+function runAfterGone(): void {
+  const waiting = afterGone;
+  afterGone = [];
+  for (const then of waiting) then();
+}
+
+/**
+ * Runs `then` once the panel has slid away, or now if it is not sliding away: a change to what it shows that
+ * would otherwise be seen on the panel as it leaves (ui/details.ts, its form).
+ */
+export function whenDockGone(then: () => void): void {
+  if (document.getElementById("details")?.dataset.slide === "out") afterGone.push(then);
+  else then();
+}
+
 /**
  * Esc, as far as the news is concerned: from an item back to the list, from
  * the list the news side closes. False when Esc is not the news's to handle.
@@ -76,13 +94,11 @@ export function initNewsTabs(): void {
   const handleCount = byId("dock-handle-count");
   const empty = byId("details-empty");
 
-  render = () => {
+  /** The panel's contents as the dock has them: which tab is in front, and whether there are details. */
+  function showInside(): void {
     const view = dockView(dock);
     panel.dataset.tab = view.tab;
     panel.dataset.has = String(dock.hasDetails);
-    panel.hidden = view.panelHidden;
-    tabs.hidden = !view.tabsShown;
-    handle.hidden = !view.handleShown;
     empty.hidden = !view.emptyShown;
     for (const [tab, name] of [[tabDetails, "details"], [tabNews, "news"]] as const) {
       const front = view.tab === name;
@@ -90,6 +106,28 @@ export function initNewsTabs(): void {
       // One stop for the Tab key; the arrow keys move between the two.
       tab.tabIndex = front ? 0 : -1;
     }
+  }
+
+  render = () => {
+    const view = dockView(dock);
+    // Closing, it slides away as it was (the news list, or the ship's card), not as an empty Details tab: what
+    // it holds changes once it has gone (or at once, if it was not on show).
+    const going = view.panelHidden && (!panel.hidden || sliding(panel));
+    if (!going) {
+      runAfterGone();
+      showInside();
+    }
+    // It slides out from under the right toolbar, and back under it (ui/slide.ts): as far as the toolbar is
+    // wide, so that no part of it ever stands outside the window; no overshoot, which would open a gap there.
+    slidePanel(panel, !view.panelHidden, {
+      side: "right", rem: 6, flat: true, clip: true,
+      closed: () => {
+        runAfterGone();
+        if (dockView(dock).panelHidden) showInside();
+      },
+    });
+    tabs.hidden = !view.tabsShown;
+    handle.hidden = !view.handleShown;
   };
 
   function showCount(): void {

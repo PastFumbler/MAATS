@@ -174,9 +174,13 @@
       <span id="weather-text" hidden></span>
       <span class="unit" id="weather-scope" hidden></span>
     </div>
+    <!-- The clock (ui/topstrip.ts; docs/ARCHITECTURE.md, "The clock"): UTC, this PC's own time, and the time at
+         the middle of the map, named by its zone's place ("Tokyo"), or "Sea" for a nautical zone; its zone and
+         offset in the tooltip. The third is the first to go in a narrow window, measured (ui/topstrip.ts fit). -->
     <div class="clock">
       <span class="unit">UTC</span><time id="clock-utc"></time>
       <span class="unit">Local</span><time id="clock-local"></time>
+      <span id="clock-centre" hidden><span class="unit" id="clock-centre-name"></span><time id="clock-centre-time"></time></span>
     </div>
   </header>
   <!-- What the update line says, for screen readers, whatever its form (also while it waits for room). -->
@@ -188,7 +192,7 @@
             aria-keyshortcuts="S" data-tip="Show or hide ships" data-keys="S">
       <svg class="icon" aria-hidden="true"><use href="#i-ship"/></svg>
       <span class="tool-label">Ships</span>
-      <span class="tool-value">off</span>
+      <span class="tool-value"></span>
     </button>
     <!-- Which ships to show (ui/filters.ts): opens #ship-filter. Disabled while Ships is off. -->
     <button type="button" id="ship-filter-open" data-active="false" aria-expanded="false" aria-controls="ship-filter"
@@ -201,7 +205,7 @@
             aria-keyshortcuts="P" data-tip="Show or hide planes" data-keys="P">
       <svg class="icon" aria-hidden="true"><use href="#i-plane"/></svg>
       <span class="tool-label">Planes</span>
-      <span class="tool-value">off</span>
+      <span class="tool-value"></span>
     </button>
     <!-- Which planes to show (ui/filters.ts): opens #ship-filter on its Planes side. Disabled while Planes is off. -->
     <button type="button" id="plane-filter-open" class="filter-open" data-active="false" aria-expanded="false"
@@ -214,38 +218,38 @@
             aria-keyshortcuts="C" data-tip="Show or hide cameras (they appear when you zoom in)" data-keys="C">
       <svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>
       <span class="tool-label">Cameras</span>
-      <span class="tool-value">off</span>
+      <span class="tool-value"></span>
     </button>
     <button type="button" class="tool" data-layer="weather" aria-pressed="false"
             aria-keyshortcuts="W" data-tip="Show or hide the weather of the area in view, in the top strip" data-keys="W">
       <svg class="icon" aria-hidden="true"><use href="#i-weather"/></svg>
       <span class="tool-label">Weather</span>
-      <span class="tool-value">off</span>
+      <span class="tool-value"></span>
     </button>
     <button type="button" class="tool" data-layer="news" aria-pressed="false"
             aria-keyshortcuts="N" data-tip="Show or hide news that affects cargo" data-keys="N">
       <svg class="icon" aria-hidden="true"><use href="#i-news"/></svg>
       <span class="tool-label">News</span>
-      <span class="tool-value">off</span>
+      <span class="tool-value"></span>
     </button>
     <button type="button" class="tool" data-layer="markets" aria-pressed="false"
             aria-keyshortcuts="M" data-tip="Show or hide oil prices and the dollar, in a ribbon at the bottom" data-keys="M">
       <svg class="icon" aria-hidden="true"><use href="#i-markets"/></svg>
       <span class="tool-label">Markets</span>
-      <span class="tool-value">off</span>
+      <span class="tool-value"></span>
     </button>
     <button type="button" class="tool" data-layer="races" aria-pressed="false"
             aria-keyshortcuts="R" data-tip="Show or hide motor races around the world: F1, GT, NASCAR, rally and more" data-keys="R">
       <svg class="icon" aria-hidden="true"><use href="#i-races"/></svg>
       <span class="tool-label">Races</span>
-      <span class="tool-value">off</span>
+      <span class="tool-value"></span>
     </button>
     <!-- Natural hazards (src/hazards.ts): kept on for the next start, as Ports and Airports are. -->
     <button type="button" class="tool" data-layer="hazards" aria-pressed="false"
             aria-keyshortcuts="Z" data-tip="Show or hide natural hazards: earthquakes, storms, fires, volcanoes, floods, ice, US tornado and flood warnings" data-keys="Z">
       <svg class="icon" aria-hidden="true"><use href="#i-hazards"/></svg>
       <span class="tool-label">Hazards</span>
-      <span class="tool-value">off</span>
+      <span class="tool-value"></span>
     </button>
     <!-- Which hazards to show (ui/hazardfilters.ts): opens Settings on its Hazards tab, the filters unfolded.
          Disabled while Hazards is off. -->
@@ -254,19 +258,30 @@
       <svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg>
       <span id="hazard-filter-open-text">Filter</span>
     </button>
+    <!-- Travel advice (ui/advisorypanel.ts; docs/ARCHITECTURE.md, "Travel advice"): the layer "advisories", the
+         same as the key V and the switch in Settings, Display; on, its panel stands over the top right of the map. -->
+    <button type="button" class="tool" data-layer="advisories" aria-pressed="false"
+            aria-keyshortcuts="V" data-tip="Show or hide the governments' travel advice for each country: the US, Canada and the UK side by side" data-keys="V">
+      <svg class="icon" aria-hidden="true"><use href="#i-advice"/></svg>
+      <!-- Too long for one line beside its sign: in the compact steps (styles.css) it shows "Advice", and
+           "Travel advice" stays for screen readers. -->
+      <span class="tool-label"><span class="tool-label-full">Travel advice</span><span class="tool-label-short"
+            aria-hidden="true">Advice</span></span>
+      <span class="tool-value"></span>
+    </button>
     <!-- Ports and airports (src/infra.ts; docs/ARCHITECTURE.md, "Ports and airports on the map"): marks and names
          from the place lists on this PC; kept on for the next start, as Hazards is. -->
     <button type="button" class="tool" data-layer="ports" aria-pressed="false"
             aria-keyshortcuts="O" data-tip="Show or hide ports: their names, and a card with the ships and planes near and the ships heading there" data-keys="O">
       <svg class="icon" aria-hidden="true"><use href="#i-port"/></svg>
       <span class="tool-label">Ports</span>
-      <span class="tool-value">off</span>
+      <span class="tool-value"></span>
     </button>
     <button type="button" class="tool" data-layer="airports" aria-pressed="false"
             aria-keyshortcuts="A" data-tip="Show or hide airports: outlines, runways, names, and a card with the planes arriving and leaving" data-keys="A">
       <svg class="icon" aria-hidden="true"><use href="#i-airport"/></svg>
       <span class="tool-label">Airports</span>
-      <span class="tool-value">off</span>
+      <span class="tool-value"></span>
     </button>
     <p class="later" tabindex="0"
        data-tip="Not built yet: a switch of its own for military aircraft.">1 more later</p>
@@ -289,8 +304,9 @@
   <!-- Shown over the empty map until a layer is switched on. -->
   <p id="start-hint" hidden>
     Nothing is shown yet. Switch on <b>Ships</b>, <b>Planes</b>, <b>Cameras</b>, <b>Weather</b>, <b>News</b>,
-    <b>Markets</b>, <b>Races</b>, <b>Hazards</b>, <b>Ports</b> or <b>Airports</b> on the left, or press <kbd>S</kbd>,
-    <kbd>P</kbd>, <kbd>C</kbd>, <kbd>W</kbd>, <kbd>N</kbd>, <kbd>M</kbd>, <kbd>R</kbd>, <kbd>Z</kbd>, <kbd>O</kbd> or <kbd>A</kbd>.
+    <b>Markets</b>, <b>Races</b>, <b>Hazards</b>, <b>Travel advice</b>, <b>Ports</b> or <b>Airports</b> on the left, or
+    press <kbd>S</kbd>, <kbd>P</kbd>, <kbd>C</kbd>, <kbd>W</kbd>, <kbd>N</kbd>, <kbd>M</kbd>, <kbd>R</kbd>, <kbd>Z</kbd>,
+    <kbd>V</kbd>, <kbd>O</kbd> or <kbd>A</kbd>.
   </p>
 
   <!-- Over the bottom left corner of the map while Races is on and no race falls in the next 30 days

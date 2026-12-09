@@ -50,6 +50,7 @@ import {
   findLoneObject, frameTimes, freePort, goTo, launchBrowser, mapSettled, openPage, pictureFacts, shot, sleep,
   startTestEngine, stopEngine, TEST_HOME, whereOnScreen,
 } from "./harness.mjs";
+import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "news";
 /** The smallest window MAATS is meant for: the list must be readable in it. */
@@ -360,8 +361,8 @@ let port, engine, browser, page, external, errors, stage;
 const save = (name, locator) => shot(page, FOLDER, name, locator);
 const text = async (selector) => (await page.textContent(selector)).replace(/\s+/g, " ").trim();
 const attr = (selector, name) => page.getAttribute(selector, name);
-const visible = (selector) => page.isVisible(selector);
-const hidden = (selector) => page.isHidden(selector);
+const visible = async (selector) => { await slidesSettled(page); return page.isVisible(selector); };
+const hidden = async (selector) => { await slidesSettled(page); return page.isHidden(selector); };
 const mapOnly = () => page.locator("#map");
 const tab = () => attr("#details", "data-tab");
 const rowIds = () => page.$$eval("#newspanel-list .news-row", (rows) => rows.map((row) => row.dataset.news));
@@ -467,10 +468,10 @@ test("a: News is a fifth switch, off at the start, and nothing is asked for", as
   await mapSettled(page);
   const button = '#toolbar-left [data-layer="news"]';
   assert.equal(await attr(button, "aria-pressed"), "false");
-  assert.equal(await text(`${button} .tool-value`), "off");
+  assert.equal(await text(`${button} .tool-value`), "");
   assert.equal(await attr(button, "data-keys"), "N");
   assert.equal(await attr(button, "data-tip"), "Show or hide news that affects cargo");
-  assert.equal(await page.locator("#toolbar-left .tool").count(), 10);   // (Markets, Races, Hazards, Ports and Airports came after it)
+  assert.equal(await page.locator("#toolbar-left .tool").count(), 11);   // (Markets, Races, Hazards, Travel advice, Ports and Airports came after it)
   assert.match(await text("#start-hint"), /News/);
   // The panel is what it always was: no tabs, no handle, hidden.
   assert.ok(await hidden("#details"));
@@ -1287,7 +1288,7 @@ test("n: switching it off takes the tabs, the handle and the circles away, and e
   await page.waitForSelector("#details", { state: "hidden" });
   assert.deepEqual(stage.asked.layers.at(-1), { news: false });
   assert.equal(await attr('#toolbar-left [data-layer="news"]', "aria-pressed"), "false");
-  assert.equal(await text('#toolbar-left [data-layer="news"] .tool-value'), "off");
+  assert.equal(await text('#toolbar-left [data-layer="news"] .tool-value'), "");
   assert.ok(await hidden("#dock-tabs"));
   assert.ok(await hidden("#dock-handle"));
   assert.equal(await tab(), "details");

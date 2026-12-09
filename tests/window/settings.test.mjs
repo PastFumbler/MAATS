@@ -29,6 +29,7 @@ import { after, before, test } from "node:test";
 import {
   freePort, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
 } from "./harness.mjs";
+import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "settings";
 const VIEWPORT = { width: 1366, height: 768 };
@@ -92,7 +93,7 @@ async function prepare(p) {
 // ---------------------------------------------------------------- helpers
 
 const attr = (selector, name) => page.getAttribute(selector, name);
-const visible = (selector) => page.isVisible(selector);
+const visible = async (selector) => { await slidesSettled(page); return page.isVisible(selector); };
 const text = async (selector) => ((await page.textContent(selector)) ?? "").replace(/\s+/g, " ").trim();
 const isOpen = async () => (await attr("#settings-panel", "data-open")) === "true";
 const focused = () => page.evaluate(() => document.activeElement?.id || document.activeElement?.className || null);
