@@ -36,7 +36,8 @@ def ids(answer):
 async def test_ports_and_airports_are_the_last_two_layers_and_off_at_start(start):
     client = await start(source="fake")
     state = await (await client.get("/api/state")).json()
-    assert list(state["layers"])[-2:] == ["ports", "airports"] and state["layers"] == layers()
+    # (Travel advice comes after them.)
+    assert list(state["layers"])[-3:-1] == ["ports", "airports"] and state["layers"] == layers()
     assert state["settings"]["ports_on"] is False and state["settings"]["airports_on"] is False
     # Nothing while they are off, and no card either.
     answer = await marks(client, f"{WORLD}&zoom=9")

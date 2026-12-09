@@ -1159,6 +1159,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/infra?bbox=w,s,e,n&zoom=z`, `GET /api/infra/<id>` | the marks of the ports and airports in a view, and one place's card (see "Ports and airports on the map"); 400 for a box that cannot be read, 404 for a card while its layer is off. Also `POST /api/open {"place": "wikipedia:<id>" \| "site:<id>"}` (the engine opens that airport's page, checked again) |
 | `GET /api/wx`, `POST /api/wx/time`, `GET /wx/map/...`, `GET /api/wx/field/wind/...`, `GET /wx/radar/...` | the weather maps (see "Weather maps", "Routes", "Wind (round W2)" and "Radar (round W2)") |
 | `GET /api/country/<key>` | one country's card (see "Countries", "The card"): its flag, its description and facts read from Wikipedia and kept on this PC, the ships and planes of that country held now, its news; 404 while the Countries switch is off, for a key not among the shapes and for any query. Also `POST /api/open {"country": "wikipedia:<key>" \| "licence"}` (the engine opens the article it read, or the licence) |
+| `GET /api/advisories` | `{"on": bool, "rev": n, "govs": [GOV, ...], "rows": [ROW, ...], "alerts": [AALERT, ...]}`: the governments' travel advice, one row per country, each government in its own column (see "Travel advice"); `{"on": false, "rev": 0, "govs": [], "rows": [], "alerts": []}` while the layer is off. Also `POST /api/open {"advisory": "<gov>:<KEY>"}` (the engine opens that government's own page) and, with `--source fake` only, `POST /api/test/advisories {"rise": true}` |
 | `GET /api/countries` | `{"lists": "full" \| "fake" \| "none" \| "missing" \| "broken", "credits": [...], "countries": [{"key", "cc", "name", "label": [lon, lat], "wikidata", "parts": [[[lon, lat, ...], ...], ...]}, ...]}`: every country's shape, from the place lists' Natural Earth file, read once and kept in memory; none without the place lists ("none"), without that file ("missing") or when it cannot be read ("broken"); 404 for any query (see "Countries") |
 | `GET /api/lights` | `{"lists": "full" \| "fake" \| "none", "lights": [[lon, lat, people], ...]}`: the city lights of Day and night, from the place lists on this PC, worked out once and kept in memory; none without the place lists or without GeoNames towns in them; 404 for any query (see "Day and night") |
 | `GET /packs/<path>` | a file under the data folder's `packs/`, with correct `Range` support (206, `Accept-Ranges: bytes`, `Content-Range`), `Cache-Control: no-store` for `.pmtiles` |
@@ -1270,6 +1271,11 @@ Engine to window:
                                                        5 seconds), when the Hazards layer is switched,
                                                        and after "status" to a window that connects
                                                        while it is on (see "Natural hazards")
+{"t": "advisories", "rev": n, "govs": [...], "rows": [...], "alerts": [...]}
+                                                       when the travel advice changes (at most every
+                                                       5 seconds), when the layer is switched, and
+                                                       after "status" to a window that connects while
+                                                       it is on (see "Travel advice")
 {"t": "wxmaps", ...WXMAPS}                            the weather maps (see "Weather maps")
 {"t": "markets", "rev": n, "figures": [FIGURE, ...]}   when a market figure changes (at most every
                                                        5 seconds), when the Markets layer is
@@ -1378,7 +1384,7 @@ be now:
 | Event | Sent by | Meaning |
 |---|---|---|
 | `state` | net | answer of `/api/state`, and every later `status` message merged in |
-| `layers:set` | ui | the user toggled a layer: any of `{ships, planes, cameras, weather, news, markets, races, hazards, ports, airports}` as booleans; net posts it (and saves `hazards_on`, `ports_on` or `airports_on` when that layer is switched, see "Natural hazards" and "Ports and airports on the map") |
+| `layers:set` | ui | the user toggled a layer: any of `{ships, planes, cameras, weather, news, markets, races, hazards, ports, airports, advisories}` as booleans; net posts it (and saves `hazards_on`, `ports_on`, `airports_on` or `advisories_on` when that layer is switched, see "Natural hazards", "Ports and airports on the map" and "Travel advice") |
 | `settings:set` | ui | a partial settings object to save (the camera source switches); net puts it |
 | `cameras:shown` | cameras | `{count, more, sources[]}`: the cameras in view, whether the engine held some back, and the ids of their sources |
 | `camera:hover` | cameras | `{id, x, y, kind, mode, name, count} | null` (pointer over a camera marker; `count` is how many cameras share its spot) |
@@ -1419,6 +1425,8 @@ be now:
 | `race:track` | tracks | `{id, state, words, source} | null`: the track asked for the race form (`state` "loading", "found", "none", "rally" or "failed"; `words` the form's line), or null when it is put away (see "Races", "Track outlines") |
 | `hazards` | net | `{rev, hazards, alerts}`: the body of the latest `hazards` message (or the answer of `/api/hazards`), already checked; `rev` 0 and empty while the layer is off (see "Natural hazards", "Bus events") |
 | `hazard:hover` | hazards | `{id, x, y} | null`: pointer over a hazard's symbol |
+| `advisories` | net | `{rev, govs, rows, alerts}`: the latest `advisories` message (or the answer of `/api/advisories`), already checked; empty while the layer is off (see "Travel advice") |
+| `advisory:select` | ui (alerts) | `{key}`: show that country in the Travel advice panel (see "Travel advice", "Alerts") |
 | `hazard:select` | hazards or ui | `{id, from: "map" | "alert"} | null`: show that hazard's card (from an alert the map flies there too); closes `camera:select` and `race:select` and is closed by them; never touches `fleet:select` |
 | `hazard:locate` | ui | `{id}`: the card's "Show on map" |
 | `hazard-filter:set` | ui (hazardfilters) | `{kindsOff, minSeverity}`, checked: the hazard filter in force, from the setting `hazard_filter` at the start and on every change; the hazards, the alert banner and the Hazards switch follow it (see "Hazard filters") |
@@ -5349,6 +5357,7 @@ widths and scrolled out of sight. They now live in a panel.
   | `markets` | Markets | while the layer is on: each markets status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link` |
 | `races` | Races | while the layer is on: each races status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link` (see "Races") |
 | `hazards` | Hazards | while the layer is on: each hazards status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link` (see "Natural hazards") |
+| `advisories` | Travel advice | while the layer is on: each travel advice status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link`, with its `licence` linked to `licence_link` (see "Travel advice") |
 | `countries` | Countries | while a country's card is open (`country:credit`), after Places: the article its words are from, "<name>: description and facts from the Wikipedia article "<title>" by its contributors (shortened, footnotes left out)", licence "CC BY-SA 4.0" linked to `https://creativecommons.org/licenses/by-sa/4.0/`, and the link "The article "<title>" on Wikipedia" (a click has the engine open it, as a photo's page); while a flag shows, "Flags: flag-icons, (c) 2013 Panayiotis Lipiridis", MIT, linked to `github.com/lipis/flag-icons` (see "Countries", "The card"). Made-up words (`--source fake`) are one line, "Test data: made up by Planeteer - MAATS, from nobody." (`fake-countries`), with no article and no link |
 
   A group whose sources are made-up (ids starting with `fake`) has the one
@@ -14492,6 +14501,188 @@ then "More (3)" (the keyboard goes on to the sixth row); Somaliland (no article,
 code) and Antarctica (could not be read), a 1000 by 560 window (the close
 button in sight, nothing wider than the panel), and Esc. Its screenshots go
 to `tests/artifacts/countries/`.
+
+## Travel advice
+
+Government travel advice for travellers, side by side: the US State
+Department's travel advisories and Global Affairs Canada's travel advice
+(round AD1). It is NOT a military alert state, and nothing in the app turns
+it into one: there is no combined score, no average, no "tension" number.
+Each government's advice stays in its own column, on its own scale and in
+its own words. Later rounds may add the UK's FCDO advice (AD2, a third
+column), airspace and sea warnings (AD3, a source of another kind) and a
+tint of the map plus an Advisories part of the country card (AD4, keyed by
+the same two letters as "Countries"); this round builds none of them, but
+nothing below assumes there are only two governments (`ADVISORY_GOVS` in
+`engine/protocol.py` and `src/protocol.ts`).
+
+### The sources (`engine/advisories/`)
+
+| id | Government | Address asked | Licence | Notes |
+|---|---|---|---|---|
+| `us-state` | US State Department (`gov` `us`, levels 1 to 4: "Exercise Normal Precautions", "Exercise Increased Caution", "Reconsider Travel", "Do Not Travel") | `https://cadataapi.state.gov/api/TravelAdvisories` (JSON, no key; listed on the service's own front page) | Public domain (a work of the US Government, 17 U.S.C. 105) | No `robots.txt` on the host (404). The answer carries no ETag or Last-Modified, so each read is a full one. The country is read from the advisory's page address (`.../destination.<ISO3>.html`); for a page of another shape (`.../tonga-travel-advisory.html`) from its `Category` through the full FIPS 10-4 table (with the Department's own letters where they differ: `A1`, `A2`, `GW`, `MF`, `MQ`, `NT`, `SR`, `TA`), only when no other advisory of the answer carries the same code (the Department files Gaza and the West Bank under Israel's `IS`, and Bonaire with Saba under `A1`), else from its name. The level and words from `Title` ("Name - Level N: Words"); the date from `Updated`, else `Published`, only from 1990 to 2100 (else none: "Date not given"). An http address on travel.state.gov is kept as its https one; pages opened: `travel.state.gov` only |
+| `ca-travel` | Global Affairs Canada (`gov` `ca`, four levels: "Exercise normal security precautions", "Exercise a high degree of caution", "Avoid non-essential travel", "Avoid all travel") | `https://data.international.gc.ca/travel-voyage/index-updated.json` (JSON, no key) | Open Government Licence - Canada 2.0 (`https://open.canada.ca/en/open-government-licence-canada`); dataset "Country Travel Advice and Advisories" on open.canada.ca (`bef2ebb3-ca9a-485f-aaff-5dc36eb89426`) | No `robots.txt` on the data host (404). Asked with If-None-Match / If-Modified-Since. The credit carries the licence's statement "Contains information licensed under the Open Government Licence - Canada." and never suggests endorsement. The level is `advisory-state` + 1 (0 to 3 in the feed); `has-regional-advisory` is kept as `regional`; the date is `date-published`. Pages opened: `travel.gc.ca` only (its `robots.txt` disallows `/travel-voyage/` and query addresses: the engine never fetches any travel.gc.ca page, it only opens the country's page in the PC's browser when asked) |
+| `fake-us-advice`, `fake-ca-advice` | made up (`--source fake`, `engine/advisories/fake.py`): 17 countries in both shapes, credited as test data | nothing | none | `rise()` raises the next of Egypt, Kenya, Thailand and Brazil to the US-shaped top level, for the test route |
+
+Both are asked by the news's polite queue (`engine/news/fetch.py`): one
+request at a time across every keyless feed, the app's own User-Agent
+(`MAATS/<version> (desktop tracker)`), nothing that imitates a browser, at
+most once every 6 hours per source, and only while the layer is on. A
+failure waits 15 minutes, doubling up to the 6 hours; a 429 or 503 waits at
+least what `Retry-After` says. Nothing gets round a refusal.
+
+Country keys are the two letters of "Countries" (ISO 3166-1 alpha-2,
+`engine/advisories/codes.py`): the US's three-letter codes and the few FIPS
+codes are turned into them (Kosovo `XK`; the West Bank and Gaza both `PS`;
+the Canary Islands go to Spain, `ES`); Canada's own codes are already two
+letters (a part such as `PT-20`, the Azores, goes to its country). Where one
+government gives several entries for one key (the US for the West Bank and
+for Gaza), its column holds the highest level and lists the parts. The
+engine also keeps, per column, each entry by the source's own key of it
+(`pieces`: the US advisory's name, Canada's code such as `PT-20` or `IC`),
+for the alerts; they are not sent to the window. An entry
+whose country cannot be told is left out and counted in the source's line.
+
+### The layer, the route and the message
+
+- Layer `advisories` (last of `LAYERS`), off at the start. While it is on
+  the store runs; while it is off nothing is asked.
+- `GET /api/advisories`: `{"on": bool, "rev": n, "govs": [GOV, ...],
+  "rows": [ROW, ...], "alerts": [AALERT, ...]}`; `{"on": false, "rev": 0,
+  "govs": [], "rows": [], "alerts": []}` while the layer is off.
+- The message `{"t": "advisories", "rev": n, "govs": [...], "rows": [...],
+  "alerts": [...]}`: when anything a window can see changes (at most every
+  5 seconds, `ADVISORIES_PUSH_SECONDS`), when the layer is switched, and
+  after "status" to a window that connects while it is on.
+- GOV: `{"id": "us" | "ca", "name": "US" | "Canada", "source": <credit>,
+  "levels": [four words, lowest first], "answered": <unix seconds> | null}`.
+- ROW: `{"key": "EG", "name": <the place lists' name, else the feed's>,
+  "advice": {"us": COLUMN, "ca": COLUMN}}`, by name; a government that
+  says nothing about the country has no column.
+- COLUMN: `{"level": 1-4, "words": <the government's own words>,
+  "changed": <unix seconds> | null, "regional": bool, "note": str | null,
+  "parts": [[name, level, words], ...], "page": bool}`. The page's address
+  stays in the engine: `POST /api/open {"advisory": "<gov>:<KEY>"}` opens
+  it (only while the layer is on, only an address read from that
+  government's feed on its own page host; 404 otherwise; the made-up
+  advice notes it and opens nothing, 204).
+- With `--source fake` only, `POST /api/test/advisories {"rise": true}`:
+  the next made-up rise now (200 `{"key", "gov"}`; 409 while the layer is
+  off or none is left; 400 for another body).
+- Status entries of kind `advisories`, one per source, with `licence` and
+  `licence_link`.
+
+### Alerts
+
+An entry of one government (a country, or a part of one such as Gaza or
+the Canary Islands, told apart by the source's own key of it, never by the
+highest of a country's parts) whose advice RISES to that government's top
+level (US Level 4, Canada's "Avoid all travel") between two answers of that
+government is an alert, listed for 10 minutes: AALERT `[id, gov, key,
+title, source, changed, seen]`, the id `a:<gov>:<KEY>:<unix seconds><n>`
+(`n` the entry's place in the column, 0 to 7), the title "<place>:
+<government> travel advice is now <words>", the place the country's name,
+or the part's own name with its country ("Gaza (Palestine)"). Only entries
+in both answers count: one that left an answer and comes back is no rise,
+nor is a country that newly appears already at the top. The kept file and
+the first answer after the layer goes on (every time it goes on) only fill,
+so what changed while the layer was off never flashes.
+
+The window passes them to the alert banner (`src/ui/alerts.ts`) through a
+third `AlertBook` of its own, as the hazards' are: the first message after
+the layer goes on (or the link comes back) only primes it; each alert is
+grave (severity 3, kind "alert", no place), with the sign `#i-advice`;
+choosing it emits `advisory:select` (the panel unfolds on the country, lets
+go of a filter and of the find box that would hide it, and lights its row
+for 6 seconds). It is not news: the News tab does not count it. The setting
+`news_alerts` ("Flash a banner when serious news arrives") governs it too.
+The layer switched off takes its alerts off the banner.
+
+### Settings and key
+
+- `advisories_on`: true or false, default false: the layer was on when it
+  was last switched (restored at the start, as `hazards_on`).
+- `advisory_view`: `{"sort": "name" | "changed" | "us" | "ca", "min":
+  {"us": 2-4, "ca": 2-4}}`, both optional, default `{}`; a level is the
+  whole number 2, 3 or 4 (a government not filtered is left out: no 1, no
+  true, no 2.0); anything else is refused (400). The panel shows a change
+  at once and saves it half a second after the last one; for 3 seconds
+  after a change of its own (and while its save waits) a state that still
+  carries the earlier view does not undo it. Views are compared by what
+  they show, not by the order of their keys (`sameAdvisoryView`). A sort by a government's level orders by that government's
+  column only (its highest first, the countries it says nothing about
+  last); each `min` filters on its own government's column only.
+- The key **V** switches the layer (V for voyage: T is "Center on", A the
+  airports). There is no switch in the left toolbar (it is full); the
+  switch is in Settings, Display, under Countries ("Travel advice",
+  `#settings-advisories-switch`, with `#settings-advisories-state`).
+- Settings, Data lists the kept files as "Travel advice" (`advisories`).
+
+### The window
+
+`#advisories`, over the top right of the map (under `#dock-handle` while
+that shows), outside both toolbars: its head (`#advisories-title`, the
+summary `#advisories-summary`, "17 countries · US: 3 at Level 4 · Canada:
+2 at Avoid all travel", the fold button `#advisories-fold` and the cross
+`#advisories-close`, which switches the layer off), then the words that say
+what this is (`#advisories-what`), the find box, the sort
+(`#advisories-sort`), one filter per government (`#advisories-min-us`,
+`#advisories-min-ca`, in that government's own words), the rows
+(`#advisories-rows > li.advisory-row[data-key][data-top]`, each with
+`h3.advisory-name` and one `div.advisory-line[data-gov][data-level]` per
+government: a step coloured on that government's own scale, its name, its
+words, "Updated 1 Dec 2026" (UTC) and `button.advisory-page`), and the
+sources' line `#advisories-credit`. Folded, the layer stays on. Esc while
+the keyboard is in it empties the find box, else folds it. Every word is
+plain text.
+
+The bottom strip has one light for the sources (`data-source="advisories"`,
+"Travel advice", "17 countries from 2 of 2 sources"); the credits panel a
+group `advisories`, "Travel advice", each source's `credit_detail` with its
+licence linked.
+
+### Bus events
+
+| Event | Sent by | Meaning |
+|---|---|---|
+| `advisories` | net | `{rev, govs, rows, alerts}`: the latest `advisories` message (or the answer of `/api/advisories`), checked (`cleanAdvisories`); empty while the layer is off |
+| `advisory:select` | ui (alerts) | `{key}`: show that country in the Travel advice panel |
+
+### Kept files
+
+`<data folder>\advisories\<source id>.json`: `{"format": 2, "source",
+"answered", "etag", "modified", "entries"}`, the levels, words, dates,
+parts, `pieces` and page addresses read (never the whole answer), written
+whole through a temporary file; read once at the start, every field of
+every entry checked again. A source whose kept answer is younger than 6
+hours is not asked until then. A file that cannot be read at all (any error:
+too deep, wrong types) is as no file; one with an entry that fails its
+checks is shown without that entry, its ETag and Last-Modified are dropped
+and the source is asked again at once, in full (a 304 would keep the hole).
+Should the layer's start ever fail all the same, the layer is put back off
+and the rest of the switches asked for in the same request go ahead.
+
+### Files
+
+| Part | Files |
+|---|---|
+| Engine | `engine/advisories/` (new: `__init__.py`, `base.py`, `codes.py`, `us.py`, `canada.py`, `store.py`, `fake.py`); `engine/app.py` (the route, the message, the layer, `/api/open {"advisory"}`, the test route); `engine/protocol.py` (the layer, the settings, `ADVISORY_GOVS`, `ADVISORY_SORTS`, `advisory_view_problem`); `engine/config.py`; `engine/storage.py` |
+| Window | `src/advisorylogic.ts` (new: checking, sorting, filtering, the words, the banner's shape; tested in `src/advisorylogic.test.ts`), `src/ui/advisorypanel.ts` (new); changed: `protocol.ts`, `bus.ts`, `api.ts`, `net.ts`, `creditlogic.ts` and its test, `ui/alerts.ts`, `ui/bottomstrip.ts`, `ui/layers.ts`, `ui/shortcuts.ts`, `ui/index.ts`, `index.html`, `styles.css` |
+| Tests | `tests/engine/test_advisories.py` (made-up answers in both shapes, small: the readers, the country keys, the rows never mixed, one request at a time and the User-Agent, the 6 hours, the conditional ask, the back-off and `Retry-After`, alerts only on a rise between two answers, the kept files and the next start asking nobody, the routes, the settings); `tests/window/advisories.test.mjs` |
+
+### Tests
+
+`advisories.test.mjs` runs against the engine with `--source fake` in a
+scratch data folder of its own: off at the start and nothing asked; no
+switch in the left toolbar; the Settings switch and the key V; the rows and
+each government's line (Russia at both tops, Palestine with no Canadian
+column); nothing that reads as a score; sorting and filtering on each scale,
+saved in `advisory_view`, and a view the engine refuses; the find box and
+Esc; a page opened through the engine; nothing on the first answer, then a
+rise flashing once with its sign, choosing it lighting the country in the
+unfolded panel, and never again after off and on; the bottom strip's light
+and the credits panel's group; no page-policy violation, nothing leaving
+this PC. Its screenshots go to `tests/artifacts/advisories/`.
 
 ## Rendering rules
 

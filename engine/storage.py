@@ -34,6 +34,9 @@ PARTS = (
      "a weather map is on."),
     ("country-facts", "Country descriptions", "countries",
      "From Wikipedia, each read once when its country's card first opens, and again after 30 days."),
+    ("advisories", "Travel advice", "advisories",
+     "The newest US and Canadian travel advice, so the panel opens at once. Read again every 6 hours at most "
+     "while Travel advice is on."),
     ("tools", "Map tool (pmtiles.exe)", "bin", ""),
 )
 CLEARABLE = "camera-lists"

@@ -10,7 +10,7 @@ import type { MarkerGroupView } from "./markergrouplogic";
 import type { NewsArea } from "./newslogic";
 import type { PlaceShow } from "./placelogic";
 import type {
-  AltitudeBand, CameraKind, CameraMode, HazardsBrief, InfraView, Item, Layers, MapJob, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag,
+  AdvisoriesBrief, AltitudeBand, CameraKind, CameraMode, HazardsBrief, InfraView, Item, Layers, MapJob, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag,
   PlaneFilter, PlaneKind, Projection, RacesBrief, RaceTrack, Settings, ShipFilter, StandingsBrief, State, StormName,
   UpdateState, Weather,
 } from "./protocol";
@@ -266,6 +266,13 @@ export interface Events {
   "hazard:select": { id: string; from: "map" | "alert" } | null;
   /** The card's "Show on map": the map flies to the hazard and marks it for six seconds. */
   "hazard:locate": { id: string };
+  /**
+   * The government travel advice held, already checked (cleanAdvisories): every row and the alerts; rev 0 and
+   * nothing while the layer is off (docs/ARCHITECTURE.md, "Travel advice"). The panel, the banner and the strip listen.
+   */
+  "advisories": AdvisoriesBrief;
+  /** Show that country's row in the Travel advice panel (chosen on the alert banner): unfolded, scrolled to, lit. */
+  "advisory:select": { key: string };
   /**
    * The hazard filter in force from now on (docs/ARCHITECTURE.md, "Hazard filters"), already checked: sent once at
    * the start from the settings and on every change (by ui/hazardfilters.ts, which owns it and saves it). The map,

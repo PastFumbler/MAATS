@@ -110,6 +110,16 @@ export const api = {
   openRace: (id: string) => call<void>("POST", "/api/open", { race: id }),
   openHazard: (id: string) => call<void>("POST", "/api/open", { hazard: id }),
   /**
+   * The government travel advice the engine holds (docs/ARCHITECTURE.md, "Travel advice"), for a window that missed
+   * the "advisories" message. Untrusted: check with cleanAdvisories.
+   */
+  getAdvisories: () => call<unknown>("GET", "/api/advisories"),
+  /**
+   * Asks the engine to open a government's own page of its travel advice for a country in the PC's browser.
+   * Only the government and the country's key are sent: the window never holds the address.
+   */
+  openAdvisory: (gov: string, key: string) => call<void>("POST", "/api/open", { advisory: `${gov}:${key}` }),
+  /**
    * The ports and airports inside a box [west, south, east, north] at a zoom (docs/ARCHITECTURE.md, "Ports and
    * airports on the map"). Untrusted: check with cleanInfraView. `signal` gives the question up.
    */

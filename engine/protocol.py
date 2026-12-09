@@ -44,8 +44,9 @@ CARRY_SECONDS = {KIND_SHIP: 180, KIND_PLANE: 60}
 # wind lines over them and "radar" the rain radar (round W2, the same section).
 # "hazards" is the natural hazards (docs/ARCHITECTURE.md, "Natural hazards"); "ports" and "airports"
 # their names and marks from the place lists ("Ports and airports on the map").
+# "advisories" is the government travel advice and its panel (docs/ARCHITECTURE.md, "Travel advice").
 LAYERS = ("ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards", "temperature", "rain",
-          "wind", "radar", "ports", "airports")
+          "wind", "radar", "ports", "airports", "advisories")
 
 # Every camera is sent from this zoom on.
 CAMERA_MIN_ZOOM = 9
@@ -100,6 +101,10 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # The window filters with it; the engine only keeps it.
 # ports_on, airports_on: the Ports and the Airports layer were on when last switched: the page switches
 # them on again at start, as Hazards (docs/ARCHITECTURE.md, "Ports and airports on the map").
+# advisories_on: the Travel advice layer (its panel, the key V) was on when last switched: the page
+# switches it on again at start, as Hazards (docs/ARCHITECTURE.md, "Travel advice").
+# advisory_view: how the Travel advice panel sorts and filters its rows ({} = by name, every row; see
+# "Travel advice", "The setting advisory_view"). Only the page reads it; the engine only keeps it.
 # youtube_note_ok: the user agreed to the one-time note on YouTube's player (its privacy and its
 # Terms) by pressing its Play; it is not shown again before a stream ("The note before the first
 # stream"). True or false only; only the page reads it.
@@ -110,7 +115,8 @@ DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "seabed_contours": True, "plates": False, "wxmap_opacity": 60, "check_updates": True,
                     "tour_seen": False, "projection": "mercator", "daynight": False, "globe_spin": False,
                     "countries": False, "hazards_on": False, "hazards_off": [], "hazard_filter": {},
-                    "ports_on": False, "airports_on": False, "youtube_note_ok": False}
+                    "ports_on": False, "airports_on": False, "youtube_note_ok": False,
+                    "advisories_on": False, "advisory_view": {}}
 # "terrain" and "seabed" are accepted whatever is installed: the page falls
 # back to "ops" while their map is not there.
 MAP_STYLES = ("ops", "dark", "light", "neon", "terrain", "seabed")
@@ -362,3 +368,35 @@ STANDINGS_PUSH_SECONDS = 2.0    # the "standings" message goes out at most this 
 # HAZARD and the sources are in engine/hazards; a HALERT is
 # [id, severity, kind, title, source, time, seen, lat, lon].
 HAZARDS_PUSH_SECONDS = 5.0      # the "hazards" message goes out at most this often
+
+# Travel advice (docs/ARCHITECTURE.md, "Travel advice"). A ROW is {key, name, advice: {gov: ADVICE}}; a GOV
+# {id, name, source, levels, answered}; an AALERT [id, gov, key, title, source, changed, seen].
+ADVISORIES_PUSH_SECONDS = 5.0   # the "advisories" message goes out at most this often
+ADVISORY_GOVS = ("us", "ca")    # whose advice is read, in the panel's order of columns
+ADVISORY_SORTS = ("name", "changed", *ADVISORY_GOVS)
+ADVISORY_VIEW_KEYS = ("sort", "min")
+
+
+def advisory_view_problem(value) -> str | None:
+    """Why an `advisory_view` setting cannot be accepted, or None if it can: an object with no keys but
+    `sort` (by "name", by the date of the last "changed", or by one government's level: "us", "ca") and
+    `min` (per government, the least level of ITS scale a row must have in its column to be listed: the
+    whole number 2, 3 or 4; a government left out filters nothing). Both are optional; {} sorts by name and
+    lists every row."""
+    if not isinstance(value, dict):
+        return "advisory_view must be an object"
+    for key in value:
+        if key not in ADVISORY_VIEW_KEYS:
+            return f"advisory_view: unknown key {str(key)[:40]!r} (only {', '.join(ADVISORY_VIEW_KEYS)})"
+    if "sort" in value and value["sort"] not in ADVISORY_SORTS:
+        return f"advisory_view.sort must be one of {', '.join(ADVISORY_SORTS)}"
+    if "min" in value:
+        least = value["min"]
+        if not isinstance(least, dict):
+            return "advisory_view.min must be an object of government ids and levels"
+        for gov, level in least.items():
+            if gov not in ADVISORY_GOVS:
+                return f"advisory_view.min: unknown government {str(gov)[:40]!r} (one of {', '.join(ADVISORY_GOVS)})"
+            if type(level) is not int or level not in (2, 3, 4):
+                return f"advisory_view.min.{gov} must be 2, 3 or 4"
+    return None

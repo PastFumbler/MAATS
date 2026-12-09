@@ -4874,6 +4874,59 @@ library)".
   notice is now "Contour lines cannot be drawn on this PC: the map is shown
   without them." (it also covers the Seabed look's depth contours).
 
+## Travel advice (9 December 2026)
+
+The US State Department's and Global Affairs Canada's travel advice, side by
+side (round AD1). Details in docs/ARCHITECTURE.md, "Travel advice".
+
+- **Checked before use, 9 December 2026.** Both lists are answered to a
+  program with no key. Neither data host has a `robots.txt` (404 on
+  `cadataapi.state.gov` and on `data.international.gc.ca`). Canada's list is
+  published on open.canada.ca under the Open Government Licence - Canada
+  2.0, which allows any use with its attribution statement (in the credit)
+  and no suggestion of endorsement. The US list is a work of the US
+  Government (public domain); the service's own front page lists the
+  address. **Not verified:** state.gov's copyright page and travel.state.gov
+  answer a program with 403 or a browser check (Cloudflare); they were not
+  got round, so their terms were not read by the engine's kind of client.
+  The engine never asks travel.state.gov or travel.gc.ca for anything: their
+  pages are only opened in the PC's browser when the user presses a row's
+  button (travel.gc.ca's `robots.txt` disallows `/travel-voyage/` and
+  addresses with a query, which the engine never fetches).
+- **The US list is read in full each time.** It sends no ETag or
+  Last-Modified, so every read (at most every 6 hours, only while the panel
+  is on) is the whole list. Canada's is asked conditionally.
+- **The two scales are not the same**, so the panel never adds, averages or
+  compares them: each government is sorted and filtered on its own scale,
+  and its level is coloured on its own steps 1 to 4. Canada's four levels
+  are ranked 1 to 4 for that, which is the order Canada gives them.
+- **One country, several US entries.** The US gives separate advice for
+  some parts of a country (the West Bank and Gaza, both under `PS`); the
+  column shows the highest and lists the parts. Canada's regional advice
+  inside a country is only flagged (`regional`), not listed.
+- **The US `Category` is not one code per place.** On 9 December 2026 the
+  Department filed Gaza and the West Bank under Israel's FIPS code `IS`,
+  Bonaire and Saba both under `A1`, and used a few letters of its own (`TA`
+  for Tonga's newer page, `SR` for Switzerland, `MF` for Saint Martin where
+  FIPS has Mayotte). So the page address comes first, the code only where
+  one advisory alone carries it, and the name last.
+- **Entries no country key fits are left out** and counted in the source's
+  line (the US's "French West Indies", for one, is several territories).
+- **Dates are each government's own** and shown as a day in UTC: a change
+  late in the evening in Ottawa or Washington may show the next day.
+  Canada's `date-published` also moves for changes that do not touch the
+  level (wording, contacts).
+- **Alerts only for a rise seen while the panel is on.** The advice kept
+  from an earlier run and the first answer after the layer goes on never
+  flash, so a rise that happened while the app was closed, or the panel
+  off, is shown in the panel but not on the banner. The banner follows the switch "Flash a banner when serious
+  news arrives".
+- **No switch in the left toolbar.** It is full (one more switch would
+  not fit in a small window): the layer is the key V, the switch in Settings,
+  Display, and the panel's own cross.
+- **The made-up advice of `--source fake` names real countries** with
+  invented levels; it is credited as test data.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

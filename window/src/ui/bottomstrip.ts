@@ -4,8 +4,8 @@
 // over the corner of the map, where there is room to read it. The camera
 // sources are many: they share one light, and a list that opens from it.
 // The news sources (a dozen publishers and a handful of official services)
-// share one light too, and so do the markets sources; who they are is in the
-// light's tooltip.
+// share one light too, and so do the markets sources, and so do the
+// governments' travel advice services; who they are is in the light's tooltip.
 //
 // Three credits must be in sight for as long as their data is: the map's
 // always, Open-Meteo's while the weather readout shows, and Windy's while its
@@ -29,6 +29,7 @@ import {
   SEABED_WORDS, TERRAIN_SOURCES_WORDS,
   TERRAIN_STRIP_WORDS,
 } from "../creditlogic";
+import { ADVISORIES_TIP } from "../advisorylogic";
 import { HAZARDS_TIP } from "../hazardlogic";
 import { summariseMarkets } from "../marketlogic";
 import { summariseNews } from "../newslogic";
@@ -172,8 +173,39 @@ function marketsLight(sources: SourceStatus[], figures: number): HTMLLIElement {
 
 const racesOf = (state: State): SourceStatus[] => state.sources.filter((source) => source.kind === "races");
 /** Sources that are not of one kind among many, each with a light of its own. */
-const SHARED_KINDS: readonly SourceStatus["kind"][] = ["cameras", "news", "markets", "races", "hazards"];
+const SHARED_KINDS: readonly SourceStatus["kind"][] = ["cameras", "news", "markets", "races", "hazards", "advisories"];
 const hazardsOf = (state: State): SourceStatus[] => state.sources.filter((source) => source.kind === "hazards");
+const advisoriesOf = (state: State): SourceStatus[] => state.sources.filter((source) => source.kind === "advisories");
+
+/**
+ * The one light the governments' travel advice shares: for how many countries, from how many governments
+ * (docs/ARCHITECTURE.md, "Travel advice"). Never a level: the levels are each government's own.
+ */
+function advisoriesLight(sources: SourceStatus[], countries: number): HTMLLIElement {
+  const sum = summariseNews(sources);
+  const item = el("li");
+  item.dataset.state = sum.state;
+  item.dataset.source = "advisories";
+  item.tabIndex = 0;
+  item.append(icon(`state-${sum.state}`), el("span", "source-label", "Travel advice"),
+    el("span", "source-state", STATE_WORDS[sum.state]));
+  const facts = sum.used ? [`${count(countries)} countries from ${sum.answered} of ${sourcesWord(sum.used)}`]
+    : [sourcesWord(sum.total)];
+  if (sum.loading) facts.push(`${sum.loading} still loading`);
+  item.append(el("span", "source-detail", facts.join(", ")));
+  const quiet = sources.filter((source) => source.state === "error" || source.state === "stale");
+  const told = sum.used
+    ? `Travel advice for ${countries === 1 ? "1 country" : `${count(countries)} countries`} from ${sum.answered} of `
+      + `${sourcesWord(sum.used)}: ${sum.names.join(", ")}`
+      + (sum.loading ? `. ${sum.loading} ${sum.loading === 1 ? "has" : "have"} not answered yet` : "")
+      + (quiet.length ? `. ${quiet.map((source) =>
+        (source.detail ? `${source.label}: ${source.detail.replace(/\.$/, "")}` : `${source.label} is not answering`)).join(". ")}` : "")
+      + `. ${ADVISORIES_TIP}`
+    : `${sum.total === 1 ? "1 travel advice source" : `${sum.total} travel advice sources`}, not in use while Travel advice `
+      + `is off. ${ADVISORIES_TIP}`;
+  setTip(item, told.endsWith(".") ? told : `${told}.`);
+  return item;
+}
 
 /** The one light the natural hazards' sources share: how many hazards from how many of them. */
 function hazardsLight(sources: SourceStatus[], hazards: number): HTMLLIElement {
@@ -328,6 +360,12 @@ function notes(state: State): HTMLElement[] {
       lines.push(line("hazards-failing", "Hazards", "No hazards source answered. Planeteer - MAATS keeps trying", true));
     }
   }
+  if (state.layers.advisories) {
+    if (summariseNews(advisoriesOf(state)).state === "error") {
+      lines.push(line("advisories-failing", "Travel advice",
+        "No government's travel advice could be read. Planeteer - MAATS keeps trying", true));
+    }
+  }
   return lines;
 }
 
@@ -459,6 +497,11 @@ export function initBottomStrip(): void {
     if (hazards.length) {
       lights.push(hazardsLight(hazards, state.layers.hazards ? bus.latest("hazards")?.hazards.length ?? 0 : 0));
     }
+    const advisories = advisoriesOf(state);
+    if (advisories.length) {
+      lights.push(advisoriesLight(advisories,
+        state.layers.advisories ? bus.latest("advisories")?.rows.length ?? 0 : 0));
+    }
     // A rebuilt list must not take the keyboard away from the switch just pressed.
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.switch : undefined;
     const lightFocused = document.activeElement instanceof HTMLElement
@@ -550,6 +593,7 @@ export function initBottomStrip(): void {
   bus.on("markets", render);
   bus.on("races", render);
   bus.on("hazards", render);
+  bus.on("advisories", render);
 
   watch("net:link", ({ up }) => {
     link.dataset.link = up ? "up" : "down";

@@ -324,7 +324,7 @@ test("a: Cameras and Weather are switches like Ships and Planes, off at the star
   assert.deepEqual([stub.asked.cameras.length, stub.asked.camera.length, stub.asked.weather], [0, 0, 0]);
   // 27 camera sources are one light in the strip, not 27.
   assert.equal(await page.locator('#sources li[data-source="cameras"]').count(), 1);
-  assert.ok(await page.locator("#sources li").count() <= 8);   // (one more since Hazards)
+  assert.ok(await page.locator("#sources li").count() <= 9);   // (one more since Hazards, one since Travel advice)
   assert.match(await text('#sources li[data-source="cameras"]'), /Cameras\s*off\s*27 sources/);
   await save("a-start");
   nothingLeftThisPc();

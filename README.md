@@ -146,6 +146,16 @@ What works today:
   (read once and kept on your PC), the ships flagged there and planes
   registered there, and the news that mentions it. **Esc** lets it go. The
   outlines are from the place lists already on your PC (see "Countries").
+- **Travel advice** (Settings, Display, or **V**; off until you switch it
+  on, then remembered) opens a panel over the top right of the map with
+  the official travel advice of two governments, side by side: the US
+  State Department's level (1 to 4) and Canada's (from "Exercise normal
+  security precautions" to "Avoid all travel"), each in its own words,
+  with the date it last changed and a button that opens that government's
+  own page. Sort and filter by either government's level. It is advice to
+  travellers, not a military alert state, and the two are never added up.
+  A country that rises to "do not travel" while the app runs flashes on
+  the alert banner (see "Travel advice").
 - **News** (off until you press **N**) gathers what affects the movement of
   cargo: headlines from twelve shipping, air-cargo and oil trade publishers,
   official alerts (strong earthquakes, storms and floods, navigation
@@ -342,7 +352,7 @@ public address, nothing about you. **C** shows cameras (zoom in to
 see them) and **W** the weather readout; **H** and **U** the temperature and rain maps, **B** the wind. **1 2 3 4** choose the map style
 (**5** is Terrain and **6** Seabed, once their maps are installed), **G** switches between the globe and the flat map,
 **D** shades the night side (Day and night), **Z** shows natural hazards,
-**O** the ports and **A** the airports, **Y** the country outlines, **E** the tectonic plates,
+**O** the ports and **A** the airports, **Y** the country outlines, **V** the travel advice, **E** the tectonic plates,
 **/** (or Ctrl+F) opens the search: a ship by its name, IMO or MMSI number
 or call sign ("IMO 1111117" works as well as the bare number), a plane by
 its callsign, registration or ICAO address. Only what is sending its
@@ -606,6 +616,7 @@ full path holds your Windows user name.
 | Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
 | Race results | [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) (CC BY-NC-SA 4.0), asked only after an F1 race or sprint has finished, every 10 minutes until the result is in | F1 race and sprint results; no series has live timing that may be shown (see "Races", "Standings and results") |
 | Hazards | [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), [NASA EONET](https://eonet.gsfc.nasa.gov/) (wildfires, storms, volcanoes, floods, ice) and the [US National Weather Service](https://www.weather.gov/documentation/services-web-api) (tornado and flood warnings) | Earthquakes of magnitude 2.5 and up and natural events world-wide; warnings in the United States |
+| Travel advice | The [US State Department's travel advisories](https://cadataapi.state.gov/) (public domain) and [Global Affairs Canada's travel advice](https://open.canada.ca/data/en/dataset/bef2ebb3-ca9a-485f-aaff-5dc36eb89426) (Open Government Licence - Canada), each read at most every 6 hours while the panel is on | Each government's level of advice for travellers, country by country |
 | Countries | [Wikipedia](https://en.wikipedia.org/) (English), the country's article page, read once when its card first opens and again after 30 days; flags from [flag-icons](https://github.com/lipis/flag-icons), built in | A country's description, capital, population, currency and languages |
 | Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes, ports, airports, seas and country outlines, for reading ships' destinations and for the place search; nothing is asked online while the app runs |
 | Sea floor | [GEBCO_2026 Grid](https://www.gebco.net/) (public domain), its public copy on [Source Cooperative](https://source.coop/), downloaded once by the Map library and converted on this PC | Depths of the whole world's seas, about 460 m apart; not for navigation |
@@ -1741,6 +1752,52 @@ Choosing a country opens its **card** beside the map:
   then **More**.
 
 **Esc** or "Close country" closes it.
+
+## Travel advice
+
+With **Travel advice** on (Settings, Display, or the key **V**) a panel over
+the top right of the map lists every country two governments give travel
+advice for: the **US State Department** (levels 1 to 4, "Exercise Normal
+Precautions" to "Do Not Travel") and **Global Affairs Canada** ("Exercise
+normal security precautions", "Exercise a high degree of caution", "Avoid
+non-essential travel", "Avoid all travel"). This is government travel advice
+for travellers, not a military alert state.
+
+Each country has one line per government: that government's level in its
+own words, the date it last changed its advice, and a button that opens
+that government's own page for the country in your browser. Where one
+government says nothing about a country, its line says so. The two
+governments' scales are not the same and are **never added up or
+averaged**: there is no combined score. Where the US gives separate advice
+for parts of one country (the West Bank and Gaza), the line shows the
+highest and lists the parts under it.
+
+- **Sort** by name, by the last change, or by either government's level
+  (on its own scale only).
+- **Filter** by each government's level: for example only the countries at
+  the US's Level 4, or at Canada's "Avoid all travel".
+- **Find a country** by name or two-letter code.
+- The arrow folds the panel to its head line (the advice stays on); the
+  cross, or **V** again, switches it off. **Esc** in the panel folds it.
+  The sort and the filter are remembered.
+
+A country, or a part of one with advice of its own (Gaza, the Canary
+Islands), whose advice **rises** to "do not travel" (US Level 4, or
+Canada's "Avoid all travel") while the panel is on flashes on the alert
+banner, the same banner the news uses; choose it and the panel shows that
+country. Nothing flashes for the advice already there when the panel is
+switched on, for what changed while it was off, nor for what was kept from
+an earlier run: only a rise seen between two readings. The switch "Flash a banner when serious news
+arrives" (Settings, News) also turns these off.
+
+Each government's list is read at most every 6 hours, one request at a
+time, only while the panel is on, and kept on your PC (Settings, Data,
+"Travel advice") so the panel shows at once next time. Nothing about you is
+sent: only the app's name. The US list is public domain (a work of the US
+Government); Canada's is published under the [Open Government Licence -
+Canada](https://open.canada.ca/en/open-government-licence-canada) and
+"Contains information licensed under the Open Government Licence -
+Canada". Neither government endorses Planeteer - MAATS.
 
 ## Tests
 

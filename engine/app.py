@@ -4,7 +4,8 @@ Besides the feeds of ships and planes it holds the camera store
 (engine/cameras, layer "cameras"), the weather readout (weather.py, layer
 "weather"), the news (engine/news, layer "news"), the market figures
 (engine/markets, layer "markets"), the motor races (engine/races, layer
-"races"), the natural hazards (engine/hazards, layer "hazards"), the weather maps (wxmaps.py, layers "temperature", "rain" and
+"races"), the natural hazards (engine/hazards, layer "hazards"), the government
+travel advice (engine/advisories, layer "advisories"), the weather maps (wxmaps.py, layers "temperature", "rain" and
 "wind"; wxradar.py, layer "radar"),
 the photo look-up for the details
 panel (photos.py), the search of the top strip (search.py), the city
@@ -59,6 +60,7 @@ from .packs import (file_response, is_reparse, list_packs, plates_pack, resolve_
                     terrain_pack)
 from .photos import NOT_FOUND, make_photos
 from .hazards import ID_PATTERN as HAZARD_ID, make_hazards
+from .advisories import ID_PATTERN as ADVISORY_ID, make_advisories
 from . import infra
 from .countries import countries_answer
 from .countrycard import CountryShapes, country_card
@@ -73,7 +75,8 @@ from .races.base import ID_PATTERN as RACE_ID
 from .races.tracks import TRACK_WAIT_SECONDS, answer as track_answer
 from .protocol import (CAMERA_FIRST_ZOOM, CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_ID, I_KIND, I_LAT, I_LON, I_NAME, I_PLANE_SHAPE, I_SPEED,
                        I_TS, KIND_PLANE, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
-                       NEWS_READ_MOST, PROTOCOL_VERSION, RACES_PUSH_SECONDS, HAZARDS_PUSH_SECONDS, plane_types,
+                       NEWS_READ_MOST, PROTOCOL_VERSION, RACES_PUSH_SECONDS, HAZARDS_PUSH_SECONDS, ADVISORIES_PUSH_SECONDS,
+                       plane_types,
                        STANDINGS_PUSH_SECONDS,
                        ship_types)
 from .search import LIMIT_DEFAULT, LIMIT_MAX, Q_MAX, Search
@@ -321,6 +324,13 @@ class Engine:
         self.hazards.on_change = self._hazards_changed
         self._hazards_sent = 0.0                     # when the "hazards" message last went out
         self._hazards_waiting = False
+        # Government travel advice (docs/ARCHITECTURE.md, "Travel advice"): asked for only while its layer is on,
+        # every 6 hours at most, through the same polite queue; what was read is kept in the data folder's
+        # advisories\ for the next start. The fake's open route opens nothing.
+        self.advisories = make_advisories(source, self.news, home / "advisories")
+        self.advisories.on_change = self._advisories_changed
+        self._advisories_sent = 0.0                  # when the "advisories" message last went out
+        self._advisories_waiting = False
         # Descriptions being made right now, by object id: the details and the
         # photo of one object are asked for together and share one of them.
         self._describing: dict[str, asyncio.Task] = {}
@@ -409,6 +419,7 @@ class Engine:
             web.get("/api/races/standings", self._get_race_standings),
             web.get("/api/races/{id}/track", self._get_race_track),
             web.get("/api/hazards", self._get_hazards),
+            web.get("/api/advisories", self._get_advisories),
             web.get("/api/infra", self._get_infra),
             web.get("/api/infra/{id}", self._get_infra_card),
             web.get("/api/search", self._get_search),
@@ -425,6 +436,7 @@ class Engine:
                             web.post("/api/test/markets-history", self._post_test_market_history),
                             web.post("/api/test/races", self._post_test_races),
                             web.post("/api/test/hazards", self._post_test_hazards),
+                            web.post("/api/test/advisories", self._post_test_advisories),
                             web.post("/api/test/update", self._post_test_update)])
         app.cleanup_ctx.append(self._lifetime)
         app.on_shutdown.append(self._close_down)
@@ -455,6 +467,7 @@ class Engine:
         await self.markets.history.stop()
         await self.races.stop()
         await self.hazards.stop()
+        await self.advisories.stop()
         await self.photos.stop()
         await self.country_facts.stop()
         await self.search.close()
@@ -593,6 +606,7 @@ class Engine:
         slow += [self.wxmaps.status()] if self.wxmaps.listed else []
         slow += [self.wxradar.status()] if self.wxradar.listed else []
         slow += self.news.status() + self.markets.status() + self.races.status() + self.hazards.status()
+        slow += self.advisories.status()
         for entry in slow:
             # Camera lists are hours old, the weather, the news and the markets minutes: say the
             # age in whole minutes, or the status would be sent again every second.
@@ -643,6 +657,7 @@ class Engine:
             markets_switched = "markets" in wanted and self.layers["markets"] != wanted["markets"]
             races_switched = "races" in wanted and self.layers["races"] != wanted["races"]
             hazards_switched = "hazards" in wanted and self.layers["hazards"] != wanted["hazards"]
+            advisories_switched = "advisories" in wanted and self.layers["advisories"] != wanted["advisories"]
             wx_switched = any(layer in wanted and self.layers[layer] != wanted[layer]
                               for layer in (*WX_FIELDS, "radar"))
             # A weather map switched off goes last: Temperature to Rain in one request then never passes
@@ -662,6 +677,8 @@ class Engine:
                 await self._send_standings()
             if hazards_switched:
                 await self._send_hazards()
+            if advisories_switched:
+                await self._send_advisories()
             if wx_switched:
                 await self._send({"t": "wxmaps", **self._wx_answer()})
             return self._reply(self.layers)
@@ -696,6 +713,21 @@ class Engine:
         if layer == "hazards":
             # start() returns at once: the feeds are asked in the background, one at a time.
             await (self.hazards.start() if on else self.hazards.stop())
+            return
+        if layer == "advisories":
+            # start() returns once the kept advice is read back: the services are asked in the background.
+            # Should it ever fail, the layer is put back off (never flagged on with nothing running), and
+            # the rest of the switches asked for still go ahead.
+            try:
+                await (self.advisories.start() if on else self.advisories.stop())
+            except Exception:
+                log.exception("the travel advice could not be switched %s", "on" if on else "off")
+                if on:
+                    self.layers["advisories"] = False
+                    try:
+                        await self.advisories.stop()
+                    except Exception:
+                        log.exception("the travel advice could not be stopped either")
             return
         if layer in WX_FIELDS:
             # Returns at once: the forecast is fetched in the background, one field at a time.
@@ -970,7 +1002,9 @@ class Engine:
         camera_id, photo_of, news_id = body.get("camera"), body.get("photo"), body.get("news")
         folder, link, race_id = body.get("folder"), body.get("link"), body.get("race")
         hazard_id, place, country = body.get("hazard"), body.get("place"), body.get("country")
-        named = [value for value in (camera_id, photo_of, news_id, folder, link, race_id, hazard_id, place, country)
+        advisory = body.get("advisory")
+        named = [value for value in (camera_id, photo_of, news_id, folder, link, race_id, hazard_id, place, country,
+                                     advisory)
                  if value is not None]
         if (len(named) != 1 or not isinstance(named[0], str)
                 or (folder is not None and folder != "data")
@@ -983,7 +1017,9 @@ class Engine:
                           '| "release" | "map:<id>"}, '
                           '{"race": "<id>"}, {"hazard": "<id>"}, '
                           '{"place": "wikipedia:<id>" | "site:<id>"}, '
-                          '{"country": "wikipedia:<key>" | "licence"}'}, status=400)
+                          '{"country": "wikipedia:<key>" | "licence"}, {"advisory": "<gov>:<key>"}'}, status=400)
+        if advisory is not None:
+            return await self._open_advisory_page(advisory)
         if country is not None:
             return await self._open_country_page(country)
         if place is not None:
@@ -2245,6 +2281,65 @@ class Engine:
             return web.json_response({"error": "the browser could not be opened"}, status=500)
         return web.Response(status=204)
 
+    # --------------------------------------------------------------- travel advice
+
+    async def _get_advisories(self, request: web.Request) -> web.Response:
+        """The government travel advice (docs/ARCHITECTURE.md, "Travel advice"): one row per country,
+        each government's advice in its own column. As if there were none while the layer is off."""
+        return self._reply(self.advisories.listing())
+
+    async def _open_advisory_page(self, which: str) -> web.Response:
+        """A government's own page of its advice for a country ("us:IR"): only while the layer is on and
+        that government's column holds the country; the address read from its feed, never one from the page.
+        The made-up advice opens nothing."""
+        address = self.advisories.open_address(which) if ADVISORY_ID.match(which) else None
+        if address is None or not self.layers["advisories"]:
+            return web.json_response({"error": "there is no page to open for this travel advice"}, status=404)
+        if not self.advisories.opens:
+            self.advisories.opened.append(address)      # --source fake: noted, never opened
+            return web.Response(status=204)
+        try:
+            await asyncio.to_thread(self.open_in_browser, address)
+        except Exception:
+            log.exception("could not open the browser for the travel advice %s", which)
+            return web.json_response({"error": "the browser could not be opened"}, status=500)
+        return web.Response(status=204)
+
+    async def _post_test_advisories(self, request: web.Request) -> web.Response:
+        """--source fake only: one made-up country's advice rises to the top level now (an alert)."""
+        body = await self._json_object(request)
+        if body != {"rise": True}:
+            return web.json_response({"error": 'wanted: {"rise": true}'}, status=400)
+        if not self.layers["advisories"]:
+            return web.json_response({"error": "the Travel advice layer is off"}, status=409)
+        risen = self.advisories.rise()
+        if risen is None:
+            return web.json_response({"error": "the made-up advice has not come in yet, or has nothing left to raise"},
+                                     status=409)
+        return self._reply(risen)
+
+    def _advisories_changed(self) -> None:
+        """The advisories store's on_change: tell the windows, but at most every 5 seconds."""
+        if self._advisories_waiting:
+            return
+        self._advisories_waiting = True
+        self._soon(self._send_advisories_when_due())
+
+    async def _send_advisories_when_due(self) -> None:
+        try:
+            wait = self._advisories_sent + ADVISORIES_PUSH_SECONDS - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+        finally:
+            self._advisories_waiting = False
+        if self.layers["advisories"]:
+            await self._send_advisories()
+
+    async def _send_advisories(self) -> None:
+        """The "advisories" message: the counter, every row and the alerts."""
+        self._advisories_sent = time.monotonic()
+        await self._send(self.advisories.message())
+
     # --------------------------------------------------------------- ports and airports
 
     def _infra_on(self) -> tuple[bool, bool]:
@@ -2537,6 +2632,8 @@ class Engine:
                 await ws.send_str(self._text(self.races.standings.message()))
             if self.layers["hazards"]:
                 await ws.send_str(self._text(self.hazards.message()))
+            if self.layers["advisories"]:
+                await ws.send_str(self._text(self.advisories.message()))
             if self.wxmaps.on or self.wxradar.on:
                 await ws.send_str(self._text({"t": "wxmaps", **self._wx_answer()}))
             await ws.send_str(self._text({"t": "update", **self.updates.answer()}))

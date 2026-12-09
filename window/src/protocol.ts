@@ -102,11 +102,16 @@ export interface Layers {
    * from the place lists on this PC. An older engine does not send them: off.
    */
   ports?: boolean; airports?: boolean;
+  /**
+   * Government travel advice and its panel (docs/ARCHITECTURE.md, "Travel advice"; the key V). An older engine does
+   * not send it: off.
+   */
+  advisories?: boolean;
 }
 
 export interface SourceStatus {
   id: string; label: string;
-  kind: "ships" | "planes" | "cameras" | "weather" | "news" | "markets" | "races" | "hazards";
+  kind: "ships" | "planes" | "cameras" | "weather" | "news" | "markets" | "races" | "hazards" | "advisories";
   /** "stale" (camera lists only): an older list is shown because the last fetch failed. */
   state: "off" | "connecting" | "live" | "stale" | "error";
   detail: string; count: number; age: number | null;
@@ -114,7 +119,7 @@ export interface SourceStatus {
   credit: string; link: string; credit_detail: string;
   /** Camera sources only: why the last fetch failed, the licence note, and the two switches (`enabled`: news and hazard sources too). */
   error?: string | null; licence?: string; default_on?: boolean; enabled?: boolean;
-  /** Race results (`jolpica-f1`) only, with `licence`: where the licence is written out (https). */
+  /** Race results (`jolpica-f1`) and travel advice, with `licence`: where the licence is written out (https). */
   licence_link?: string | null;
   /**
    * News sources only: true for a source that starts off because its terms allow personal use only;
@@ -329,6 +334,16 @@ export interface Settings {
    * first stream. Settings can show it again, and ask again.
    */
   youtube_note_ok?: boolean;
+  /**
+   * The Travel advice layer (its panel, the key V) was on when last switched: the page switches it on again at
+   * start, as Hazards (docs/ARCHITECTURE.md, "Travel advice"). Default false.
+   */
+  advisories_on?: boolean;
+  /**
+   * How the Travel advice panel sorts and filters its rows (the same section). Default {}: by name, every row.
+   * Untrusted: cleanAdvisoryView.
+   */
+  advisory_view?: AdvisoryView;
 }
 
 /**
@@ -1070,6 +1085,56 @@ export interface PlacesJob {
   started: number; ended: number | null; restart: boolean;
 }
 
+// ---------------------------------------------------------------- travel advice
+
+/**
+ * Whose travel advice (docs/ARCHITECTURE.md, "Travel advice"): the US State Department and Global Affairs Canada.
+ * Each government's levels are its own, 1 (the lowest) to 4 (its "do not travel"), never put on one scale.
+ */
+export const ADVISORY_GOVS = ["us", "ca"] as const;
+export type AdvisoryGov = typeof ADVISORY_GOVS[number];
+export type AdvisoryLevel = 1 | 2 | 3 | 4;
+/** How the panel can sort its rows: by name, by the date of the last change, or by one government's level. */
+export const ADVISORY_SORTS = ["name", "changed", ...ADVISORY_GOVS] as const;
+export type AdvisorySort = typeof ADVISORY_SORTS[number];
+
+/** One government, as the engine describes it: its column's heading, its source, its four levels in its own words. */
+export interface AdvisoryGovInfo {
+  id: AdvisoryGov; name: string; source: string; levels: [string, string, string, string];
+  /** When its service last answered (Unix seconds), or null. */
+  answered: number | null;
+}
+
+/** One government's advice for one country (its column of the row). */
+export interface AdvisoryColumn {
+  level: AdvisoryLevel;
+  /** Its own words: "Level 4: Do Not Travel", "Avoid all travel (with regional advisories)". */
+  words: string;
+  /** When the government last changed it, as it says (Unix seconds), or null. */
+  changed: number | null;
+  /** Parts of the country have a level of their own (Canada's "regional advisories"). */
+  regional: boolean;
+  /** What changed last, in the government's words, or null. */
+  note: string | null;
+  /** Where it gives several for this country (the US for Gaza and the West Bank): each, [name, level, words]. */
+  parts: [string, AdvisoryLevel, string][];
+  /** The government's own page can be opened (POST /api/open {"advisory": "<gov>:<key>"}). */
+  page: boolean;
+}
+
+/** One country: its key (that of the Countries feature), its name, and each government's column it has. */
+export interface AdvisoryRow { key: string; name: string; advice: Partial<Record<AdvisoryGov, AdvisoryColumn>>; }
+
+/** A rise to a government's top level between two of its answers: [id, gov, key, title, source, changed, seen]. */
+export type AdvisoryAlert = [id: string, gov: AdvisoryGov, key: string, title: string, source: string,
+  changed: number, seen: number];
+
+/** The body of the "advisories" message and of GET /api/advisories (with `on`), once checked. */
+export interface AdvisoriesBrief { rev: number; govs: AdvisoryGovInfo[]; rows: AdvisoryRow[]; alerts: AdvisoryAlert[]; }
+
+/** The setting `advisory_view`: the sort, and per government the least level of its own scale a row must have. */
+export interface AdvisoryView { sort?: AdvisorySort; min?: Partial<Record<AdvisoryGov, AdvisoryLevel>>; }
+
 /** The fixed addresses the engine opens in the PC's browser (POST /api/open {"link": id}). */
 export type LinkId = "windy-keys" | "openwaters-token" | "openwaters-token-page" | "project" | "release"
   | `map:${string}`;
@@ -1085,6 +1150,8 @@ export type FromEngine =
   | ({ t: "races" } & RacesBrief)
   | ({ t: "standings" } & StandingsBrief)
   | ({ t: "hazards" } & HazardsBrief)
+  // Government travel advice (docs/ARCHITECTURE.md, "Travel advice"): every row, every time. Untrusted: cleanAdvisories.
+  | ({ t: "advisories" } & Record<string, unknown>)
   // The weather maps (docs/ARCHITECTURE.md, "Weather maps"): checked by cleanWx before anything uses it.
   | ({ t: "wxmaps" } & Record<string, unknown>)
   // After a map was installed or removed: what is in the packs folder now (docs/ARCHITECTURE.md, "Map library").

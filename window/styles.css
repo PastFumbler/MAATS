@@ -2623,6 +2623,98 @@ kbd {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 
+/* ---------- Travel advice (ui/advisorypanel.ts; docs/ARCHITECTURE.md, "Travel advice") ---------- */
+
+/* Over the top right of the map while the layer is on; under the details panel's handle when that shows.
+   Each government's level is coloured on its own scale (1 to 4), on a line of its own: never one colour
+   for two governments. */
+#advisories {
+  --advice-1: var(--up);
+  --advice-2: var(--news-1);
+  --advice-3: var(--news-2);
+  --advice-4: var(--news-3);
+  grid-area: 2 / 2; z-index: 8; align-self: start; justify-self: end;
+  display: flex; flex-direction: column;
+  width: min(25rem, calc(100% - 2.4rem)); max-height: calc(100% - 4.5rem); margin: 0.9rem 1.2rem;
+  background: rgba(9, 14, 22, 0.95);
+  border: 1px solid var(--line-lit); border-top: 2px solid var(--accent);
+  box-shadow: 0 0.5rem 1.6rem rgba(0, 0, 0, 0.55);
+  font-size: 0.88rem;
+}
+:root:has(#dock-handle:not([hidden])) #advisories { margin-top: 3.6rem; max-height: calc(100% - 7.2rem); }
+.advisories-head {
+  flex: none; display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; column-gap: 0.45rem;
+  padding: 0.45rem 0.5rem 0.4rem 0.65rem;
+}
+.advisories-head > .icon { grid-row: 1 / 3; width: 1.3rem; height: 1.3rem; color: var(--accent); }
+#advisories-title { grid-area: 1 / 2; margin: 0; font-size: 0.95rem; font-weight: 600; }
+#advisories-summary {
+  grid-area: 2 / 2; margin: 0; min-width: 0; color: var(--dim); font-size: 0.8rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#advisories-fold, #advisories-close {
+  grid-row: 1 / 3; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; padding: 0;
+  border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
+}
+#advisories-fold:hover, #advisories-close:hover { background: var(--panel-hover); color: var(--text); }
+#advisories-fold .icon, #advisories-close .icon { width: 1.1rem; height: 1.1rem; }
+/* The fold arrow points up while open, down while folded. */
+#advisories-fold .icon { transform: rotate(90deg); transition: transform 120ms; }
+#advisories[data-folded="true"] #advisories-fold .icon { transform: rotate(-90deg); }
+#advisories-body {
+  display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line);
+}
+#advisories-what { margin: 0.4rem 0.65rem 0; color: var(--dim); font-size: 0.8rem; }
+.advisories-tools {
+  flex: none; display: flex; flex-wrap: wrap; gap: 0.35rem 0.5rem; align-items: center; padding: 0.45rem 0.65rem;
+}
+#advisories-find {
+  flex: 1 1 100%; min-width: 0; padding: 0.25rem 0.45rem;
+  border: 1px solid var(--line-lit); border-radius: 2px; background: var(--ink); color: var(--text); font: inherit;
+  -webkit-user-select: text; user-select: text;
+}
+#advisories-find::placeholder { color: var(--faint); }
+.advisories-tool { display: flex; align-items: center; gap: 0.3rem; color: var(--dim); font-size: 0.8rem; }
+.advisories-tool select {
+  max-width: 9.5rem; padding: 0.15rem 0.25rem;
+  border: 1px solid var(--line-lit); border-radius: 2px; background: var(--ink); color: var(--text); font: inherit;
+}
+#advisories-rows {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0; padding: 0 0.3rem 0.3rem; list-style: none;
+  border-top: 1px solid var(--line);
+}
+.advisory-row {
+  padding: 0.4rem 0.35rem 0.45rem; border-bottom: 1px solid var(--line);
+  transition: background-color 300ms;
+}
+.advisory-row[data-lit="true"] { background: var(--panel-hover); box-shadow: inset 3px 0 0 var(--accent); }
+.advisory-name { margin: 0 0 0.2rem; font-size: 0.9rem; font-weight: 600; overflow-wrap: anywhere; }
+.advisory-line {
+  display: grid; grid-template-columns: 0.55rem 3.6rem 1fr auto auto; align-items: center; column-gap: 0.4rem;
+  min-height: 1.6rem;
+}
+.advisory-step { grid-column: 1; width: 0.55rem; height: 0.55rem; border-radius: 1px; background: var(--faint); }
+.advisory-line[data-level="1"] .advisory-step { background: var(--advice-1); }
+.advisory-line[data-level="2"] .advisory-step { background: var(--advice-2); }
+.advisory-line[data-level="3"] .advisory-step { background: var(--advice-3); }
+.advisory-line[data-level="4"] .advisory-step { background: var(--advice-4); }
+.advisory-gov { grid-column: 2; color: var(--dim); font-size: 0.8rem; }
+.advisory-words { grid-column: 3; min-width: 0; overflow-wrap: anywhere; }
+.advisory-line[data-level="4"] .advisory-words { color: var(--advice-4); font-weight: 600; }
+.advisory-none { color: var(--faint); font-size: 0.82rem; }
+.advisory-date { grid-column: 4; color: var(--dim); font-size: 0.78rem; white-space: nowrap; }
+.advisory-page {
+  grid-column: 5; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; padding: 0;
+  border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
+}
+.advisory-page:hover { background: var(--panel-hover); color: var(--text); }
+.advisory-page .icon { width: 0.95rem; height: 0.95rem; }
+.advisory-parts {
+  grid-column: 3 / -1; margin: 0.1rem 0 0.15rem; padding: 0 0 0 0.9rem; color: var(--dim); font-size: 0.78rem;
+}
+#advisories-empty { margin: 0.6rem 0.65rem; color: var(--dim); }
+#advisories-credit { flex: none; margin: 0; padding: 0.35rem 0.65rem 0.45rem; color: var(--faint); font-size: 0.75rem; }
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }

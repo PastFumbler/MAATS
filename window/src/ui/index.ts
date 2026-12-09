@@ -2,6 +2,7 @@
 // It talks to the rest of the window only through bus.ts and api.ts (and the
 // Settings panel through net.ts's saveSettingsNow, to say "Saved" once the engine has).
 
+import { initAdvisoryPanel } from "./advisorypanel";
 import { initAlerts } from "./alerts";
 import { initAreaNews } from "./areanews";
 import { initBottomStrip } from "./bottomstrip";
@@ -75,6 +76,8 @@ export function initUi(): void {
   initAlerts();
   // After the ship filter and the credits panel: Settings closes them when it opens.
   initSettings();
+  // After Settings: its switch in Settings, Display is the panel's too.
+  initAdvisoryPanel();
   // After Settings: its Hazards tab holds the folded filters, and the toolbar's Filter button opens it there.
   initHazardFilters();
   // After Settings: it opens the panel at the Map library.

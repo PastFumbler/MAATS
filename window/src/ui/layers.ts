@@ -14,13 +14,16 @@ import { wxAny } from "../wxlogic";
 import { count } from "./format";
 import { byId, watch } from "./kit";
 
-/** The left toolbar's switches (the weather maps are in the right toolbar, ui/wxcard.ts). */
-type LayerName = Exclude<keyof Layers, "temperature" | "rain" | "wind" | "radar">;
+/**
+ * The left toolbar's switches (the weather maps are in the right toolbar, ui/wxcard.ts; Travel advice has its
+ * own panel, ui/advisorypanel.ts, with its switch in Settings).
+ */
+type LayerName = Exclude<keyof Layers, "temperature" | "rain" | "wind" | "radar" | "advisories">;
 const LAYER_NAMES: readonly LayerName[] = ["ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards",
   "ports", "airports"];
 
 /** Asks for a layer to be flipped. The switch itself moves when net.ts publishes the new state. */
-export function toggleLayer(name: LayerName): void {
+export function toggleLayer(name: keyof Layers): void {
   const state = bus.latest("state");
   if (state) bus.emit("layers:set", { [name]: !state.layers[name] });
 }

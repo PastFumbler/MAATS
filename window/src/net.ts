@@ -5,6 +5,7 @@ import { api } from "./api";
 import { bus } from "./bus";
 import { syncClock } from "./clock";
 import { cleanPacks } from "./maplibrarylogic";
+import { cleanAdvisories, NO_ADVISORIES } from "./advisorylogic";
 import { cleanHazardAlerts, cleanHazards } from "./hazardlogic";
 import { cleanFigures } from "./marketlogic";
 import { cleanAlerts, cleanSinkings } from "./newslogic";
@@ -81,6 +82,8 @@ export function startNet(fleet: FleetSink): Promise<void> {
     // Ports and Airports are kept the same way (docs/ARCHITECTURE.md, "Ports and airports on the map").
     if (typeof patch.ports === "boolean") saveSettings({ ports_on: patch.ports });
     if (typeof patch.airports === "boolean") saveSettings({ airports_on: patch.airports });
+    // And Travel advice (docs/ARCHITECTURE.md, "Travel advice").
+    if (typeof patch.advisories === "boolean") saveSettings({ advisories_on: patch.advisories });
   });
   bus.on("style:set", saveStyle);
   bus.on("settings:set", saveSettings);
@@ -181,6 +184,26 @@ function askHazards(): void {
   }), 0);
 }
 
+/** Tells the panel, the banner and the strip what travel advice the engine holds; rev 0 and nothing while off. */
+function publishAdvisories(raw: unknown): void {
+  bus.emit("advisories", cleanAdvisories(raw));
+}
+
+/** Asks for the travel advice, as askHazards does: the safety net for a window that was not listening. */
+function askAdvisories(): void {
+  window.setTimeout(() => void layerQueue.then(async () => {
+    if (state?.layers.advisories !== true) return;
+    try {
+      const answer = await api.getAdvisories() as Record<string, unknown> | null;
+      const held = bus.latest("advisories")?.rev ?? 0;
+      const rev = typeof answer?.rev === "number" ? answer.rev : 0;
+      if (state?.layers.advisories === true && answer?.on === true && rev >= held) publishAdvisories(answer);
+    } catch (error) {
+      console.warn("could not read the travel advice", error);
+    }
+  }), 0);
+}
+
 /**
  * Asks for the races, as askMarkets does: the safety net for a window that was
  * not listening when the engine sent them. Never before a switch it follows.
@@ -251,6 +274,7 @@ function publish(next: State): void {
   const marketsWas = state?.layers.markets === true;
   const racesWas = state?.layers.races === true;
   const hazardsWas = state?.layers.hazards === true;
+  const advisoriesWas = state?.layers.advisories === true;
   state = next;
   bus.emit("state", next);
   // Off: the circles and the count go at once, without waiting for the engine to say so.
@@ -269,6 +293,10 @@ function publish(next: State): void {
   const hazardsIs = next.layers.hazards === true;
   if (hazardsWas && !hazardsIs && bus.latest("hazards")?.rev !== 0) publishHazards(0, [], []);
   if (hazardsIs && !hazardsWas) askHazards();
+  // And the travel advice: off, the panel empties at once.
+  const advisoriesIs = next.layers.advisories === true;
+  if (advisoriesWas && !advisoriesIs && bus.latest("advisories")?.rev !== 0) bus.emit("advisories", { ...NO_ADVISORIES });
+  if (advisoriesIs && !advisoriesWas) askAdvisories();
   // The weather maps the same way: off, the colours, the wind and the card go at once.
   const wxIs = wxAny(next.layers);
   const wxHeld = bus.latest("wxmaps");
@@ -345,6 +373,7 @@ function restoreHazards(): void {
   if (settings.hazards_on === true && state.layers.hazards !== true) patch.hazards = true;
   if (settings.ports_on === true && state.layers.ports !== true) patch.ports = true;
   if (settings.airports_on === true && state.layers.airports !== true) patch.airports = true;
+  if (settings.advisories_on === true && state.layers.advisories !== true) patch.advisories = true;
   if (Object.keys(patch).length === 0) hazardsRestored = true;
   else hazardsRestored = setLayers(patch);
 }
@@ -404,6 +433,7 @@ function connect(fleet: FleetSink): void {
       if (state?.layers.markets) askMarkets();
       if (state?.layers.races) askRaces();
       if (state?.layers.hazards) askHazards();
+      if (state?.layers.advisories) askAdvisories();
       if (wxAny(state?.layers)) askWx();
     }
     wasConnected = true;
@@ -477,6 +507,11 @@ function receive(message: FromEngine, fleet: FleetSink): void {
       // The same: the whole list and the alerts, every time.
       if (state !== undefined && state.layers.hazards !== true) break;
       publishHazards(message.rev, message.hazards, message.alerts);
+      break;
+    case "advisories":
+      // The same: every row and the alerts, every time.
+      if (state !== undefined && state.layers.advisories !== true) break;
+      publishAdvisories(message);
       break;
     case "wxmaps":
       publishWx(message);

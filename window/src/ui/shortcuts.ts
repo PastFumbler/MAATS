@@ -8,6 +8,7 @@ import { closeCameraRing } from "./camgroups";
 import { centerAgain } from "./centerbutton";
 import { closeCredits } from "./creditspanel";
 import { stopFollowing } from "./details";
+import { foldAdvisories, toggleAdvisories } from "./advisorypanel";
 import { closeShipFilter, toggleShipFilter } from "./filters";
 import { toggleLayer } from "./layers";
 import { chooseStyle, STYLE_IDS, toggleDayNight, toggleGlobe } from "./mapbar";
@@ -35,6 +36,9 @@ const ACTIONS: Record<string, () => void> = {
   r: () => toggleLayer("races"),
   // Natural hazards (docs/ARCHITECTURE.md, "Natural hazards"). Z for haZards: H is the heat map.
   z: () => toggleLayer("hazards"),
+  // The governments' travel advice: its panel, and the banner on a rise to "do not travel"
+  // (docs/ARCHITECTURE.md, "Travel advice"). V for voyage: T is "Center on", A the airports.
+  v: toggleAdvisories,
   // Ports and airports (docs/ARCHITECTURE.md, "Ports and airports on the map"). O for pOrts (P is Planes); A for airports.
   o: () => toggleLayer("ports"),
   a: () => toggleLayer("airports"),
@@ -66,7 +70,8 @@ const ACTIONS: Record<string, () => void> = {
   // One step back at a time: the first-open tour, while it is open (Esc skips
   // it; docs/ARCHITECTURE.md, "The first-open tour"); the ring menu of a camera group, or of a group of
   // hazards and news (its "+N more" list first; only one is ever open); the alert banner, while the keyboard is in it
-  // (and nothing else); the search box, while the keyboard is in it; while the
+  // (and nothing else); the search box, while the keyboard is in it; the Travel
+// advice panel, while the keyboard is in it (it folds); while the
   // keyboard is in the Settings panel, a key box with text in it is emptied,
   // else the panel closes (Esc in its text boxes is handled by the panel
   // itself); the ship filter panel; the Settings panel; the chart of a market
@@ -91,6 +96,8 @@ const ACTIONS: Record<string, () => void> = {
       return;
     }
     if (active && document.getElementById("search")?.contains(active) && closeSearch()) return;
+    // The Travel advice panel, while the keyboard is in it: it folds (the layer stays on).
+    if (active && document.getElementById("advisories")?.contains(active) && foldAdvisories()) return;
     if (settingsEscape()) return;
     if (closeShipFilter() || closeSettings() || closeMarketChart() || closeCredits() || closeMarketCard()) return;
     // (The race form, the hazard form and the port and airport form close at the camera's step: they never share the panel.)

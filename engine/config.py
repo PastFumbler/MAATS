@@ -7,8 +7,8 @@ import os
 import re
 from pathlib import Path
 
-from .protocol import (DEFAULT_SETTINGS, MAP_STYLES, hazard_filter_problem, news_topics_problem,
-                       plane_filter_problem, projection_problem, ship_filter_problem)
+from .protocol import (DEFAULT_SETTINGS, MAP_STYLES, advisory_view_problem, hazard_filter_problem,
+                       news_topics_problem, plane_filter_problem, projection_problem, ship_filter_problem)
 
 # The built page. The only folder outside the data folder that is ever served.
 WINDOW_DIST = Path(__file__).resolve().parent.parent / "window" / "dist"
@@ -66,7 +66,8 @@ def _problem(key: str, value) -> str | None:
     if key == "units":
         return None if value in UNITS else f"units must be one of {', '.join(UNITS)}"
     if key in ("news_alerts", "terrain_contours", "terrain_tints", "terrain_seabed", "seabed_contours", "plates",
-               "check_updates", "tour_seen", "daynight", "globe_spin", "countries", "hazards_on", "ports_on", "airports_on", "youtube_note_ok"):
+               "check_updates", "tour_seen", "daynight", "globe_spin", "countries", "hazards_on", "ports_on", "airports_on", "youtube_note_ok",
+               "advisories_on"):
         return None if isinstance(value, bool) else f"{key} must be true or false"
     if key == "wxmap_opacity":
         ok = isinstance(value, int) and not isinstance(value, bool) and 20 <= value <= 100
@@ -112,6 +113,9 @@ def _problem(key: str, value) -> str | None:
     if key == "hazard_filter":
         # Replaced whole by a PUT; nothing inside it is merged (docs/ARCHITECTURE.md, "Hazard filters").
         return hazard_filter_problem(value)
+    if key == "advisory_view":
+        # Replaced whole by a PUT; nothing inside it is merged (docs/ARCHITECTURE.md, "Travel advice").
+        return advisory_view_problem(value)
     return f"unknown setting: {key[:40]}"
 
 

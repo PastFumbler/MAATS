@@ -11,7 +11,8 @@ import { creditedNews, isHttps } from "./newslogic";
 import type { PlaceCredit, Places, SourceStatus, State } from "./protocol";
 
 export const CREDIT_GROUPS = [
-  "map", "ships", "planes", "cameras", "weather", "photos", "news", "markets", "races", "hazards", "places", "countries",
+  "map", "ships", "planes", "cameras", "weather", "photos", "news", "markets", "races", "hazards", "advisories", "places",
+  "countries",
 ] as const;
 export type CreditGroupName = typeof CREDIT_GROUPS[number];
 
@@ -21,7 +22,8 @@ export function isCreditGroup(name: unknown): name is CreditGroupName {
 
 const HEADINGS: Record<CreditGroupName, string> = {
   map: "Map", ships: "Ships", planes: "Planes", cameras: "Cameras", weather: "Weather", photos: "Photos",
-  news: "News", markets: "Markets", races: "Races", hazards: "Hazards", places: "Places", countries: "Countries",
+  news: "News", markets: "Markets", races: "Races", hazards: "Hazards", advisories: "Travel advice", places: "Places",
+  countries: "Countries",
 };
 
 /** One credit: whose it is, what its terms ask to be said, and where they are written. */
@@ -324,6 +326,18 @@ export function creditGroups(
   }
   // The natural hazards' services, each in its own words (each event's own sources are named on its card).
   if (layers.hazards) add("hazards", rowsOf(used("hazards"), full));
+  // The governments' travel advice, each in its own full words, with its licence linked to where it is written out
+  // (Canada's Open Government Licence asks for its statement; docs/ARCHITECTURE.md, "Travel advice").
+  if (layers.advisories) {
+    add("advisories", rowsOf(used("advisories"), (source) => {
+      const made = full(source);
+      if (made && source.licence) {
+        made.licence = source.licence;
+        made.licenceLink = isHttps(source.licence_link) ? source.licence_link : null;
+      }
+      return made;
+    }));
+  }
   // The place lists read the ships' destinations: credited while the Ships layer is on.
   if (layers.ships) add("places", placeRows(state.places));
   // The open country card: Wikipedia's words with their licence, and the flags.
