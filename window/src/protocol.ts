@@ -1088,10 +1088,11 @@ export interface PlacesJob {
 // ---------------------------------------------------------------- travel advice
 
 /**
- * Whose travel advice (docs/ARCHITECTURE.md, "Travel advice"): the US State Department and Global Affairs Canada.
- * Each government's levels are its own, 1 (the lowest) to 4 (its "do not travel"), never put on one scale.
+ * Whose travel advice (docs/ARCHITECTURE.md, "Travel advice"): the US State Department, Global Affairs Canada and
+ * the UK's Foreign, Commonwealth & Development Office. Each government's levels are its own, 1 (the lowest) to 4
+ * (its "do not travel"), never put on one scale.
  */
-export const ADVISORY_GOVS = ["us", "ca"] as const;
+export const ADVISORY_GOVS = ["us", "ca", "uk"] as const;
 export type AdvisoryGov = typeof ADVISORY_GOVS[number];
 export type AdvisoryLevel = 1 | 2 | 3 | 4;
 /** How the panel can sort its rows: by name, by the date of the last change, or by one government's level. */
@@ -1116,7 +1117,10 @@ export interface AdvisoryColumn {
   regional: boolean;
   /** What changed last, in the government's words, or null. */
   note: string | null;
-  /** Where it gives several for this country (the US for Gaza and the West Bank): each, [name, level, words]. */
+  /**
+   * Where it gives several for this country (the US for Gaza and the West Bank, the UK for the parts it names):
+   * each, [name, level, words].
+   */
   parts: [string, AdvisoryLevel, string][];
   /** The government's own page can be opened (POST /api/open {"advisory": "<gov>:<key>"}). */
   page: boolean;

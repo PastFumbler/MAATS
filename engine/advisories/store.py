@@ -20,7 +20,8 @@ start and nobody is asked again before the 6 hours are up.
 
 Alerts (docs/ARCHITECTURE.md, "Travel advice", "Alerts"): a country whose
 advice from one government RISES to that government's top level (the US
-"Level 4: Do Not Travel", Canada's "Avoid all travel") between two answers
+"Level 4: Do Not Travel", Canada's "Avoid all travel", the UK's "against
+all travel" to the whole country or to a part it names) between two answers
 of that government read while this engine runs is listed as an alert for 10
 minutes. The first answer after a start only fills: neither the kept file nor
 a first answer ever flashes. A country that newly appears already at the top
@@ -372,14 +373,15 @@ class AdvisoriesStore:
         now = self._clock()
         source.entries = held
         source.answered = min(answered, now)
-        whole = len(held) == len(entries)
+        # (A kept file from a round the source had not finished, `complete` false, is asked again now too.)
+        whole = len(held) == len(entries) and kept.get("complete") is not False
         if whole:
             source.next_at = source.answered + source.period
             source.validators = {name: kept.get(name) if isinstance(kept.get(name), str) and len(kept.get(name)) <= 200
                                  else None for name in ("etag", "modified")}
         else:
-            # Some of it could not be used: shown meanwhile, but asked again now, in full (a 304 would
-            # leave the missing entries missing).
+            # Some of it could not be used, or some was never read: shown meanwhile, but asked again now, in
+            # full (a 304 would leave the missing entries missing).
             source.next_at = 0.0
             source.validators = {"etag": None, "modified": None}
 
@@ -390,7 +392,7 @@ class AdvisoriesStore:
             return
         body = {"format": CACHE_FORMAT, "source": source.id, "answered": source.answered,
                 "etag": source.validators.get("etag"), "modified": source.validators.get("modified"),
-                "entries": source.entries}
+                "complete": bool(source.complete), "entries": source.entries}
         draft = path.with_suffix(".json.tmp")
         try:
             path.parent.mkdir(parents=True, exist_ok=True)

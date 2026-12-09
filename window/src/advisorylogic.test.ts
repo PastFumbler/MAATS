@@ -49,7 +49,7 @@ test("what arrives is checked: hostile and broken parts are left out, words are 
       { key: "BB", name: "Betaland", advice: { us: { level: 9, words: "Off the scale" } } },         // no column left
       { key: "CC", name: "Gammaland", advice: { ca: { level: 3, words: "Avoid needless trips", changed: "yesterday" } } },
       { key: "DD", name: "", advice: { us: { level: 1, words: "Normal care" } } },
-      { key: "EE", name: "Epsilonland", advice: { uk: { level: 4, words: "Not ours" } } },
+      { key: "EE", name: "Epsilonland", advice: { xx: { level: 4, words: "Not ours" } } },
       "not a row", null, 42,
     ],
     alerts: "not a list",
@@ -91,13 +91,17 @@ test("the alerts are checked: an id of the travel advice, a known government, a 
   const alerts = cleanAdvisoryAlerts([
     good,
     ["n:press:1", "us", "BB", "News, not advice", "", DEC_1, DEC_1],
-    ["a:us:BB:1", "uk", "BB", "Not a known government", "", DEC_1, DEC_1],
+    ["a:us:BB:1", "xx", "BB", "Not a known government", "", DEC_1, DEC_1],
     ["a:us:bb:1", "us", "bb", "Lower case key", "", DEC_1, DEC_1],
     ["a:us:BB:2", "us", "BB", "", "", DEC_1, DEC_1],
     ["a:us:BB:3", "us", "BB", "No date", "", "today", DEC_1],
     "not an alert",
   ]);
   assert.equal(alerts.length, 1);
+  // The UK's, for a part or for the whole country: its id carries the piece's number after the time.
+  const uk = ["a:uk:BB:17961264000", "uk", "BB",
+    "North Testarea (Betaland): UK travel advice is now Advises against all travel", "Test UK advice", DEC_1, DEC_1 + 60];
+  assert.deepEqual(cleanAdvisoryAlerts([uk]), [uk]);
   assert.ok(isAdvisoryId("a:ca:DD:1796126400"));
   assert.ok(!isAdvisoryId("h:gdacs:1") && !isAdvisoryId("n:a:1") && !isAdvisoryId(undefined));
   assert.equal(alertKey("a:us:BB:1796126400"), "BB");
@@ -132,7 +136,7 @@ test("each filter judges its own government's column only", () => {
 });
 
 test("the head line counts each government's top level on its own", () => {
-  assert.deepEqual(topCounts(ROWS), { us: 1, ca: 1 });
+  assert.deepEqual(topCounts(ROWS), { us: 1, ca: 1, uk: 0 });
   assert.equal(summaryWords(ROWS, GOVS, 4), "4 countries · US: 1 at Level 4 · Canada: 1 at Avoid every trip");
   assert.equal(summaryWords(ROWS, GOVS, 2), "2 of 4 countries · US: 1 at Level 4 · Canada: 1 at Avoid every trip");
   // No word of a sum, a score or a military alert state.
@@ -156,7 +160,12 @@ test("the words of the filters, the dates and the parts", () => {
 });
 
 test("the setting advisory_view is checked: only known sorts, levels 2 to 4 of known governments", () => {
-  assert.deepEqual(cleanAdvisoryView({ sort: "us", min: { us: 3, ca: 1, uk: 4 } }), { sort: "us", min: { us: 3 } });
+  assert.deepEqual(cleanAdvisoryView({ sort: "us", min: { us: 3, ca: 1, xx: 4 } }), { sort: "us", min: { us: 3 } });
+  // The UK's column is one more of its own: its sort, its least level, whole numbers 2 to 4 only.
+  assert.deepEqual(cleanAdvisoryView({ sort: "uk", min: { uk: 4 } }), { sort: "uk", min: { uk: 4 } });
+  assert.deepEqual(cleanAdvisoryView({ min: { uk: 2.5, ca: 3 } }), { min: { ca: 3 } });
+  assert.deepEqual(cleanAdvisoryView({ min: { uk: "3" } }), {});
+  assert.deepEqual(cleanAdvisoryView({ min: { uk: true } }), {});
   assert.deepEqual(cleanAdvisoryView({ sort: "tension", min: { us: 7 } }), {});
   assert.deepEqual(cleanAdvisoryView([1, 2]), {});
   assert.deepEqual(cleanAdvisoryView(null), {});
@@ -180,4 +189,56 @@ test("what Settings says about the layer", () => {
   assert.match(stateWords(true, NO_ADVISORIES, [source("error")]), /could be read/);
   assert.equal(stateWords(true, { ...NO_ADVISORIES, govs: GOVS, rows: ROWS }, [source("live")]),
     "4 countries from Test US advice and Test Canada advice.");
+});
+
+// ---------------------------------------------------------------- the UK's column
+
+/** The UK's own four steps (made-up words in its shape). */
+const UK_GOV: AdvisoryGovInfo = { id: "uk", name: "UK", source: "Test UK advice", answered: DEC_1,
+  levels: ["No advice against going", "Advises against going to parts", "Advises against needless trips to the whole country",
+    "Advises against every trip to the whole country"] };
+
+const UK_ROWS: AdvisoryRow[] = [
+  { key: "AA", name: "Alphaland", advice: { us: column(1, "Normal care", 30),
+    uk: { ...column(2, "Advises against every trip to parts", 3), regional: true,
+      parts: [["The north", 4, "Advises against every trip"], ["The coast", 3, "Advises against needless trips"]] } } },
+  { key: "BB", name: "Betaland", advice: { us: column(4, "Do not go", 5),
+    uk: column(4, "Advises against every trip to the whole country", 8) } },
+  { key: "CC", name: "Gammaland", advice: { uk: column(1, "No advice against going", 1) } },
+  { key: "DD", name: "Deltaland", advice: { ca: column(4, "Avoid every trip", 9) } },
+];
+
+test("the UK's column is checked, kept, sorted and filtered on its own scale only", () => {
+  const brief = cleanAdvisories({ rev: 3, govs: [...GOVS, UK_GOV], rows: UK_ROWS });
+  assert.deepEqual(brief.govs.map((gov) => gov.id), ["us", "ca", "uk"]);
+  const alpha = brief.rows.find((row) => row.key === "AA")!;
+  assert.deepEqual(Object.keys(alpha.advice).sort(), ["uk", "us"]);
+  assert.equal(alpha.advice.uk!.level, 2);
+  assert.deepEqual(alpha.advice.uk!.parts.map(partWords), ["The north: Advises against every trip",
+    "The coast: Advises against needless trips"]);
+  // The UK's own steps: its top first, the country it says nothing about (Deltaland) last.
+  assert.deepEqual(names(viewRows(UK_ROWS, { sort: "uk" })), ["Betaland", "Alphaland", "Gammaland", "Deltaland"]);
+  // A part at the UK's "every trip" is not the country at it: only Betaland is at the UK's top.
+  assert.deepEqual(names(viewRows(UK_ROWS, { min: { uk: 4 } })), ["Betaland"]);
+  assert.deepEqual(names(viewRows(UK_ROWS, { min: { uk: 2 } })), ["Alphaland", "Betaland"]);
+  // Two filters, each on its own government's column.
+  assert.deepEqual(names(viewRows(UK_ROWS, { min: { uk: 2, us: 4 } })), ["Betaland"]);
+  assert.deepEqual(topCounts(UK_ROWS), { us: 1, ca: 1, uk: 1 });
+  assert.ok(sameAdvisoryView({ sort: "uk", min: { uk: 3 } }, { min: { uk: 3 }, sort: "uk" }));
+  assert.ok(!sameAdvisoryView({ min: { uk: 3 } }, { min: { ca: 3 } }));
+});
+
+test("the UK's words: its filter, its count in the head line, and the sources named", () => {
+  const govs = [...GOVS, UK_GOV];
+  assert.equal(minWords(govs, "uk", 2), "Advises against going to parts or higher");
+  assert.equal(minWords(govs, "uk", 4), "Advises against every trip to the whole country");
+  assert.equal(summaryWords(UK_ROWS, govs, 4),
+    "4 countries · US: 1 at Level 4 · Canada: 1 at Avoid every trip · UK: 1 against every trip to the whole country");
+  // A government whose top is not "Advises ..." keeps the "at".
+  assert.equal(summaryWords(UK_ROWS, [{ ...UK_GOV, levels: ["a", "b", "c", "Stay home"] }], 4),
+    "4 countries · UK: 1 at Stay home");
+  const live: SourceStatus = { id: "uk-fcdo", label: "Test", kind: "advisories", state: "live", detail: "", count: 0,
+    age: null, credit: "", link: "", credit_detail: "" };
+  assert.equal(stateWords(true, { ...NO_ADVISORIES, govs, rows: UK_ROWS }, [live]),
+    "4 countries from Test US advice, Test Canada advice and Test UK advice.");
 });

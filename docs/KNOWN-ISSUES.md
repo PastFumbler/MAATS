@@ -4877,7 +4877,8 @@ library)".
 ## Travel advice (9 December 2026)
 
 The US State Department's and Global Affairs Canada's travel advice, side by
-side (round AD1). Details in docs/ARCHITECTURE.md, "Travel advice".
+side (round AD1), and the UK Foreign, Commonwealth & Development Office's
+(round AD2). Details in docs/ARCHITECTURE.md, "Travel advice".
 
 - **Checked before use, 9 December 2026.** Both lists are answered to a
   program with no key. Neither data host has a `robots.txt` (404 on
@@ -4925,7 +4926,92 @@ side (round AD1). Details in docs/ARCHITECTURE.md, "Travel advice".
   not fit in a small window): the layer is the key V, the switch in Settings,
   Display, and the panel's own cross.
 - **The made-up advice of `--source fake` names real countries** with
-  invented levels; it is credited as test data.
+  invented levels (and, in the UK-shaped column, invented parts); it is
+  credited as test data.
+
+### The UK's column (round AD2)
+
+- **Checked before use, 9 December 2026.** GOV.UK's `robots.txt` disallows
+  only `/*/print$` and `/search/all*` to every agent (and names a few
+  crawlers, none of them this app); the
+  Content API's paths (`/api/content/...`) are allowed. The Content API is
+  documented as public, for "building services, tools and products which
+  incorporate content from GOV.UK", with no key, no sign-up and "a maximum
+  limit of 10 requests per second per client"; the app asks one every 2
+  seconds at most. The advice is under the Open Government Licence v3.0:
+  the credit carries its statement "Contains public sector information
+  licensed under the Open Government Licence v3.0.", links the licence and
+  says the FCDO does not endorse the app. The licence page's host
+  (nationalarchives.gov.uk) is only linked, never asked by the engine.
+- **The first reading is long and large.** GOV.UK's index of the advice
+  carries no level, only each page's date, so every country's page (226 on
+  9 December 2026, 60 to 135 kB each, about 25 MB in all) is read once, in
+  rounds of 40 a minute apart: about a quarter of an hour before the UK's
+  lines are all there (the source's line counts the countries still to
+  read). After that only the pages whose date changed are read, and the
+  index is asked "only if changed". The pages offer an ETag too, but a page
+  is only asked when its date says it changed, so it is not sent.
+- **A change the UK does not date is missed until the next dated one.** The
+  index gives `public_updated_at`, which the FCDO moves for changes it
+  publishes; a page edited without it (its `updated_at` moves, seen on some
+  pages) is not read again. A change of the level itself has always come
+  with a published change note in what was seen, but that is not promised.
+- **The parts are read from the page's headings.** The flags say only
+  "parts" or "the whole country"; which parts is read from the headings
+  under "Areas where FCDO advises against ... travel" in the page's
+  "Warnings and insurance" part, with the advice the text under each gives.
+  Their wording is the FCDO's and not always a place name ("All parts",
+  "Parts further than 50km from the border with Belarus", "All other
+  regions of Ukraine"). A heading under which the page gives both kinds of
+  advice (Kenya's "Kenya-Somalia border and northern parts of the east
+  coast" on 9 December 2026) is taken at "all travel", and "Some areas"
+  stands in for the other kind when no heading of its own gives it. The
+  flags, never the text, set the column's step: a part the text gives an
+  advice no flag confirms is left out.
+- **A part newly named at "all travel" does not flash.** As in AD1, only a
+  part in both readings counts as a rise (a part's name is its key; a name
+  longer than 40 characters is told by its start and a digest of the
+  whole). "Some areas" is a part of its own at each advice, so it does
+  not flash when a named part at "all travel" can no longer be read. When
+  the FCDO adds an area at "all travel" under a new heading, the panel
+  shows it but the banner does not; when an existing area moves up to "all
+  travel" under the same heading, it flashes. A renamed heading is a new
+  part.
+- **Israel and Palestine both list the same areas.** The UK's two pages
+  (one row each, `IL` and `PS`) named the same areas on 9 December 2026
+  (Gaza, the West Bank, northern Israel and the occupied Golan Heights), so
+  both rows list them and a rise there would flash twice, named "Gaza
+  (Israel)" and "Gaza (Palestine)" after the page it came from. The app
+  repeats the UK's pages as they are and does not judge which country an
+  area belongs to.
+- **Pages about several places fill several rows.** The UK's one page for
+  the Cook Islands, Tokelau and Niue gives each of the three rows the same
+  advice, as does the one for St Martin and St Barthelemy. Places the UK
+  covers inside another country's page (Greenland and the Faroe Islands on
+  Denmark's, Puerto Rico and Guam on the USA's, the Canary Islands on
+  Spain's) have no UK line of their own: the page's other names are not
+  used to place it, as some are not countries at all ("Sahel") or name
+  another place ("Christmas Island" on Kiribati's).
+- **A page with an unknown flag is left out**, not shown as "no advice",
+  and counted in the source's line, until the app knows the flag.
+- **A page that keeps failing is left for 6 hours.** A UK page that fails
+  goes to the back of the queue; after three failures it is left until
+  the next reading of the index, 6 hours on, and counted in the source's
+  line meanwhile. Its country keeps what was held for it (or has no UK
+  line yet). While any page was missed, that next reading asks for the
+  whole index (about 300 kB) rather than "only if changed", so the page is
+  asked again; the same happens for a page that is gone, cannot be read,
+  or reads older than the index said (GOV.UK can serve an older copy of a
+  page for a few minutes after a change): such a page is seen up to 6
+  hours late.
+- **A whole-country rise on a page about several places flashes once per
+  row**, each named as its row is ("Cook Islands", "Tokelau", "Niue"):
+  each row's advice did rise.
+- **The UK's top is the whole country.** The head line and the filter's
+  last step count only "against all travel to the whole country"; a
+  country where the UK advises against all travel to parts is at step 2
+  (or 3 with "all but essential" to the whole country), and its parts at
+  "all travel" are listed under the line.
 
 ## Behaviour
 

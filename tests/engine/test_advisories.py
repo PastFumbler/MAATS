@@ -1,9 +1,10 @@
-"""Government travel advice: the two readers, the store's pacing and kept
+"""Government travel advice: the three readers, the store's pacing and kept
 files, the alerts and the routes (docs/ARCHITECTURE.md, "Travel advice").
 
-No network: the State Department's and Canada's services are played by a
-stand-in server on 127.0.0.1. Every advisory below is made up, small and in
-the shape of the real answers; no real list is copied here.
+No network: the State Department's, Canada's and GOV.UK's services are
+played by a stand-in server on 127.0.0.1. Every advisory below is made up,
+small and in the shape of the real answers; no real list or page is copied
+here.
 """
 
 import asyncio
@@ -14,10 +15,11 @@ import pytest
 from aiohttp import web
 
 from engine import user_agent
-from engine.advisories import LIVE_IDS, TOP, AdvisoriesStore, GlobalAffairsCanada, StateDepartment, make_advisories
-from engine.advisories import canada, us
-from engine.advisories.base import FIRST_RETRY
-from engine.advisories.codes import FIPS, ISO3, canada_key, us_key, us_page
+from engine.advisories import (LIVE_IDS, TOP, AdvisoriesStore, ForeignOffice, GlobalAffairsCanada, StateDepartment,
+                               make_advisories)
+from engine.advisories import canada, uk, us
+from engine.advisories.base import FIRST_RETRY, PARTS_MOST
+from engine.advisories.codes import FIPS, ISO3, UK_SLUGS, canada_key, uk_keys, us_key, us_page
 from engine.advisories.store import ALERT_LIST_SECONDS, CACHE_FORMAT
 from engine.cameras.base import SourceError
 from engine.destination import country_name
@@ -563,13 +565,15 @@ def test_make_advisories_and_the_view_setting(tmp_path):
         fetcher = None
     assert [source.id for source in make_advisories("live", News(), tmp_path).sources] == list(LIVE_IDS)
     assert make_advisories("none", News(), tmp_path).sources == []
-    assert [source.gov for source in make_advisories("fake", News(), tmp_path).sources] == ["us", "ca"]
-    for good in ({}, {"sort": "name"}, {"sort": "ca", "min": {"us": 3}}, {"min": {"us": 2, "ca": 4}}):
+    assert [source.gov for source in make_advisories("fake", News(), tmp_path).sources] == ["us", "ca", "uk"]
+    for good in ({}, {"sort": "name"}, {"sort": "ca", "min": {"us": 3}}, {"min": {"us": 2, "ca": 4}},
+                 {"sort": "uk", "min": {"uk": 2}}, {"min": {"us": 4, "ca": 3, "uk": 4}}):
         assert advisory_view_problem(good) is None
     # Only the whole numbers 2 to 4: no 1 (it filters nothing: left out instead), no bools, no floats.
-    for bad in ([], {"sort": "score"}, {"min": {"uk": 2}}, {"min": {"us": 5}}, {"min": {"us": True}}, {"min": []},
+    for bad in ([], {"sort": "score"}, {"min": {"fr": 2}}, {"min": {"us": 5}}, {"min": {"us": True}}, {"min": []},
                 {"order": "name"}, {"min": {"us": 1}}, {"min": {"ca": 3.0}}, {"min": {"us": 2.5}}, {"min": {"us": "3"}},
-                {"min": {"ca": False}}):
+                {"min": {"ca": False}}, {"min": {"uk": 1}}, {"min": {"uk": 5}}, {"min": {"uk": 2.0}},
+                {"min": {"uk": True}}, {"min": {"uk": "4"}}, {"min": {"uk": None}}, {"sort": "gb"}):
         assert advisory_view_problem(bad)
 
 
@@ -581,19 +585,25 @@ async def test_the_layer_the_route_and_the_message(start):
     assert state["layers"] == layers() and list(state["layers"])[-1] == "advisories"
     assert state["settings"]["advisories_on"] is False and state["settings"]["advisory_view"] == {}
     entries = [entry for entry in state["sources"] if entry["kind"] == "advisories"]
-    assert [entry["id"] for entry in entries] == ["fake-us-advice", "fake-ca-advice"]
+    assert [entry["id"] for entry in entries] == ["fake-us-advice", "fake-ca-advice", "fake-uk-advice"]
     assert all(entry["state"] == "off" for entry in entries)
     assert await (await client.get("/api/advisories")).json() == {"on": False, "rev": 0, "govs": [], "rows": [],
                                                                   "alerts": []}
     ws = await open_ws(client)
     assert await (await client.post("/api/layers", json={"advisories": True})).json() == layers(advisories=True)
     message = await next_message(ws, "advisories")
-    # Both made-up governments answered (one at a time: the US-shaped rows may come first).
-    while len(message["rows"]) < 17 or sum("ca" in row["advice"] for row in message["rows"]) < 16:
+    # The three made-up governments answered (one at a time: the US-shaped rows may come first).
+    while (len(message["rows"]) < 17 or sum("ca" in row["advice"] for row in message["rows"]) < 16
+           or sum("uk" in row["advice"] for row in message["rows"]) < 17):
         message = await next_message(ws, "advisories", timeout=8)
-    assert [gov["id"] for gov in message["govs"]] == ["us", "ca"] and message["alerts"] == []
+    assert [gov["id"] for gov in message["govs"]] == ["us", "ca", "uk"] and message["alerts"] == []
+    assert message["govs"][2]["levels"] == list(uk.LEVELS) and message["govs"][2]["name"] == "UK"
     russia = next(row for row in message["rows"] if row["key"] == "RU")
     assert russia["advice"]["us"]["level"] == 4 and russia["advice"]["ca"]["words"] == "Avoid all travel"
+    assert russia["advice"]["uk"]["words"] == "Advises against all travel to the whole country"
+    egypt = next(row for row in message["rows"] if row["key"] == "EG")["advice"]["uk"]
+    assert egypt["level"] == 2 and egypt["regional"] is True and [part[0] for part in egypt["parts"]] == [
+        "Made-up border area", "Made-up desert"]
     assert "ca" not in next(row for row in message["rows"] if row["key"] == "PS")["advice"]
     listing = await (await client.get("/api/advisories")).json()
     assert listing["on"] is True and listing["rows"] == message["rows"]
@@ -624,17 +634,602 @@ async def test_the_open_route_and_the_settings(start):
     client = await start(source="fake")
     assert (await client.post("/api/open", json={"advisory": "us:FR"})).status == 404          # layer off
     await client.post("/api/layers", json={"advisories": True})
-    await wait_for(lambda: client.engine.advisories.sources[1].fetched)
+    await wait_for(lambda: all(source.fetched for source in client.engine.advisories.sources))
     assert (await client.post("/api/open", json={"advisory": "us:FR"})).status == 204
     assert (await client.post("/api/open", json={"advisory": "ca:FR"})).status == 204
-    assert client.engine.advisories.opened == ["https://advice.example/us/fr", "https://advice.example/ca/fr"]
-    for wrong in ("ca:PS", "us:ZZ", "uk:FR", "https://elsewhere.example/", "us:fr"):
+    assert (await client.post("/api/open", json={"advisory": "uk:FR"})).status == 204
+    assert client.engine.advisories.opened == ["https://advice.example/us/fr", "https://advice.example/ca/fr",
+                                               "https://advice.example/uk/fr"]
+    for wrong in ("ca:PS", "us:ZZ", "gb:FR", "uk:ZZ", "https://elsewhere.example/", "us:fr", "uk:fr"):
         assert (await client.post("/api/open", json={"advisory": wrong})).status == 404
     assert (await client.post("/api/open", json={"advisory": 3})).status == 400
-    for good in ({"advisories_on": True}, {"advisory_view": {"sort": "us", "min": {"ca": 3}}}):
+    for good in ({"advisories_on": True}, {"advisory_view": {"sort": "uk", "min": {"uk": 2}}},
+                 {"advisory_view": {"sort": "us", "min": {"ca": 3}}}):
         assert (await client.put("/api/settings", json=good)).status == 200
-    for bad in ({"advisories_on": "yes"}, {"advisory_view": {"sort": "danger"}}, {"advisory_view": None}):
+    for bad in ({"advisories_on": "yes"}, {"advisory_view": {"sort": "danger"}}, {"advisory_view": None},
+                {"advisory_view": {"min": {"uk": 2.0}}}):
         assert (await client.put("/api/settings", json=bad)).status == 400
     state = await (await client.get("/api/state")).json()
     assert state["settings"]["advisories_on"] is True
     assert state["settings"]["advisory_view"] == {"sort": "us", "min": {"ca": 3}}
+
+
+# ------------------------------------------------------------------ the UK (FCDO, GOV.UK's Content API)
+
+def uk_child(slug, name, updated="2026-12-01T11:49:27Z", **extra):
+    """One country of the made-up index, in the shape of GOV.UK's (no advice in it: only the date)."""
+    return {"api_path": f"/api/content/foreign-travel-advice/{slug}", "base_path": f"/foreign-travel-advice/{slug}",
+            "document_type": "travel_advice", "schema_name": "travel_advice", "title": f"{name} travel advice",
+            "details": {"country": {"name": name, "slug": slug, "synonyms": []}, "change_description": "Made up."},
+            "public_updated_at": updated, "withdrawn": False, **extra}
+
+
+def uk_index(*children) -> bytes:
+    return json.dumps({"base_path": "/foreign-travel-advice", "document_type": "travel_advice_index",
+                       "details": {"max_cache_time": 10}, "links": {"children": list(children)}}).encode()
+
+
+def areas(all_travel=(), essential=()) -> str:
+    """A made-up "Warnings and insurance" part in the page's shape: its parts under their two headings."""
+    body = ('<div role="note" class="application-notice help-notice"><p>Your travel insurance could be '
+            'invalidated if you travel against advice.</p></div>')
+    if all_travel:
+        body += ('<h2 id="areas-where-fcdo-advises-against-travel">Areas where <abbr title="Foreign, Commonwealth '
+                 '&amp; Development Office">FCDO</abbr> advises against travel</h2>')
+        for name in all_travel:
+            body += f'<h3 id="x">{name}</h3>\n<p><abbr title="x">FCDO</abbr> advises against all travel to {name}.</p>'
+    if essential:
+        body += ('<h2>Areas where <abbr title="x">FCDO</abbr> advises against all but essential travel</h2>'
+                 '<p>FCDO advises against all but essential travel to:</p>')
+        for name in essential:
+            body += f"<h3>{name}:</h3><ul><li>A made-up district</li></ul>"
+    return body + "<h2>Before you travel</h2><h3>Travel insurance</h3><p>No travel can be guaranteed safe.</p>"
+
+
+def uk_page(slug, name, flags=(), warnings="", updated="2026-12-01T11:49:27Z", note="Made-up change.") -> bytes:
+    """One country's made-up page, in the shape of GOV.UK's."""
+    return json.dumps({
+        "base_path": f"/foreign-travel-advice/{slug}", "document_type": "travel_advice", "schema_name": "travel_advice",
+        "title": f"{name} travel advice", "public_updated_at": updated,
+        "details": {"alert_status": list(flags), "change_description": note,
+                    "country": {"name": name, "slug": slug, "synonyms": []}, "max_cache_time": 10,
+                    "parts": [{"slug": "warnings-and-insurance", "title": "Warnings and insurance", "body": warnings},
+                              {"slug": "entry-requirements", "title": "Entry requirements", "body": "<p>Made up.</p>"}]},
+    }).encode()
+
+
+LATER = "2026-12-05T10:00:00Z"
+
+
+def uk_files(strip=3, france=(), palestine_updated="2026-12-01T11:49:27Z", france_updated="2026-12-01T11:49:27Z"):
+    """The made-up service: an index of four pages (one about three places) and the pages."""
+    essential = ["The Made-up Strip"] if strip == 3 else []
+    return {
+        "/uk": uk_index(uk_child("palestine", "Palestine", palestine_updated), uk_child("israel", "Israel"),
+                        uk_child("france", "France", france_updated),
+                        uk_child("cook-islands-tokelau-and-niue", "Cook Islands, Tokelau and Niue")),
+        "/uk/palestine": uk_page("palestine", "Palestine", [uk.ALL_PARTS, uk.ESSENTIAL_PARTS],
+                                 areas(["North Testarea"] + (["The Made-up Strip"] if strip == 4 else []), essential),
+                                 updated=palestine_updated),
+        "/uk/israel": uk_page("israel", "Israel", [uk.ALL_PARTS], areas(["Areas near the made-up line"])),
+        "/uk/france": uk_page("france", "France", france, updated=france_updated),
+        "/uk/cook-islands-tokelau-and-niue": uk_page("cook-islands-tokelau-and-niue", "Cook Islands, Tokelau and Niue"),
+    }
+
+
+def uk_source(service, per_round=40):
+    fcdo = ForeignOffice()
+    fcdo.index_url, fcdo.page_url = f"{service.base}/uk", f"{service.base}/uk/{{}}"
+    fcdo.hosts = LOCAL
+    fcdo.pages_per_round = per_round
+    service.tagged.add("/uk")           # GOV.UK's index sends an ETag and answers 304 to it
+    return fcdo
+
+
+def test_the_uk_pages_and_their_country_keys():
+    # Israel and Palestine: pages, and rows, of their own (whatever parts each page names).
+    assert uk_keys("israel", "Israel") == ("IL",) and uk_keys("palestine", "Palestine") == ("PS",)
+    # Renamed, or written otherwise than the place lists write them.
+    assert uk_keys("czechia", "Czechia") == ("CZ",) and uk_keys("eswatini", "Eswatini") == ("SZ",)
+    assert uk_keys("myanmar", "Myanmar (Burma)") == ("MM",) and uk_keys("turkey", "Turkey") == ("TR",)
+    assert uk_keys("naoero", "Naoero") == ("NR",) and uk_keys("cape-verde", "Cape Verde") == ("CV",)
+    assert uk_keys("usa", "USA") == ("US",) and uk_keys("the-gambia", "The Gambia") == ("GM",)
+    assert uk_keys("cote-d-ivoire", "Côte d'Ivoire") == ("CI",) and uk_keys("kosovo", "Kosovo") == ("XK",)
+    # The two Congos are never mixed up.
+    assert uk_keys("congo", "Congo") == ("CG",) and uk_keys("democratic-republic-of-the-congo",
+                                                              "Democratic Republic of the Congo") == ("CD",)
+    # Territories, and pages about several places: a row for each.
+    assert uk_keys("cook-islands-tokelau-and-niue", "Cook Islands, Tokelau and Niue") == ("CK", "TK", "NU")
+    assert uk_keys("st-martin-and-st-barthelemy", "St Martin and St Barthélemy") == ("MF", "BL")
+    assert uk_keys("antarctica-british-antarctic-territory", "Antarctica/British Antarctic Territory") == ("AQ",)
+    assert uk_keys("bonaire-sint-eustatius-saba", "Bonaire/Sint Eustatius/Saba") == ("BQ",)
+    assert uk_keys("st-helena-ascension-and-tristan-da-cunha", "St Helena, Ascension and Tristan da Cunha") == ("SH",)
+    assert uk_keys("hong-kong", "Hong Kong") == ("HK",) and uk_keys("reunion", "Réunion") == ("RE",)
+    # Anything else by its name, else by its address's word read as a name; never by a page's other names.
+    assert uk_keys("ghana", "Ghana") == ("GH",) and uk_keys("sierra-leone", None) == ("SL",)
+    assert uk_keys("kiribati", "Kiribati") == ("KI",)
+    for nowhere in (("atlantis", "Atlantis"), ("../evil", "France"), ("France", "France"), (None, "France"), (3, None)):
+        assert uk_keys(*nowhere) == ()
+    assert all(len(keys) >= 1 and all(country_name(key) or key == "XK" for key in keys) for keys in UK_SLUGS.values())
+
+
+def test_the_uk_index_reader():
+    listed, unplaced = uk.read_index(uk_index(
+        uk_child("palestine", "Palestine"), uk_child("cook-islands-tokelau-and-niue", "Cook Islands, Tokelau and Niue"),
+        uk_child("atlantis", "Atlantis"),                                   # no such country: counted
+        uk_child("../evil", "France"),                                      # no address: counted
+        uk_child("old-page", "Old Testland", withdrawn=True),               # withdrawn: not a country to show
+        uk_child("palestine-again", "Palestine"),                           # a key already given: counted
+        {**uk_child("ghana", "Ghana"), "base_path": "/elsewhere/ghana"},    # not one of the advice's pages
+        uk_child("japan", "Japan", updated="2200-01-01T00:00:00Z"),         # a date that cannot be: none
+        "nonsense",
+    ))
+    assert listed == {"palestine": (("PS",), datetime(2026, 12, 1, 11, 49, 27, tzinfo=timezone.utc).timestamp()),
+                      "cook-islands-tokelau-and-niue": (("CK", "TK", "NU"), listed["cook-islands-tokelau-and-niue"][1]),
+                      "japan": (("JP",), None)}
+    assert unplaced == 5
+    for body in (b"not json", b"[]", b'{"links": {}}', uk_index(), uk_index(uk_child("atlantis", "Atlantis"))):
+        with pytest.raises(SourceError):
+            uk.read_index(body)
+
+
+def test_the_uk_page_reader():
+    when = datetime(2026, 12, 1, 11, 49, 27, tzinfo=timezone.utc).timestamp()
+    # Parts named under both headings; a heading's own text says "all travel" even under the second.
+    israel = uk.read_page(uk_page("israel", "Israel", [uk.ALL_PARTS, uk.ESSENTIAL_PARTS],
+                                  areas(["North Testarea", "The &lt;b&gt;Made-up&lt;/b&gt; Strip"], ["West Testbank"])),
+                          "israel")
+    assert israel["level"] == 2 and israel["regional"] is True
+    assert israel["words"] == "Advises against all travel to parts, and all but essential travel to other parts"
+    assert israel["parts"] == [["North Testarea", 4, "Advises against all travel"],
+                               ["The Made-up Strip", 4, "Advises against all travel"],     # markup: none kept
+                               ["West Testbank", 3, "Advises against all but essential travel"]]
+    assert israel["link"] == "https://www.gov.uk/foreign-travel-advice/israel" and israel["changed"] == when
+    assert israel["name"] == "Israel" and israel["note"] == "Made-up change."
+    # Each part, and the whole country, is a piece of its own on the place's own scale.
+    assert israel["pieces"]["the whole country"] == ["Israel", 1, "No advice against travel to the whole country"]
+    assert israel["pieces"]["north testarea"][1] == TOP and israel["pieces"]["west testbank"][1] == 3
+    # The whole country, at the top; and at "all but essential", with parts at "all travel".
+    russia = uk.read_page(uk_page("russia", "Russia", [uk.ALL_WHOLE], "<h2>FCDO advises against all travel to Russia</h2>"),
+                          "russia")
+    assert (russia["level"], russia["words"], russia["parts"]) == (TOP, "Advises against all travel to the whole country", [])
+    ukraine = uk.read_page(uk_page("ukraine", "Ukraine", [uk.ESSENTIAL_WHOLE, uk.ALL_PARTS], areas(["Crimea-like"])),
+                           "ukraine")
+    assert ukraine["level"] == 3
+    assert ukraine["words"] == "Advises against all travel to parts, and all but essential travel to the whole country"
+    assert ukraine["parts"] == [["Crimea-like", 4, "Advises against all travel"],
+                                ["Ukraine", 3, "Advises against all but essential travel to the whole country"]]
+    # No flag: no advice against travel, whatever the text says; a part's advice no flag gives is not kept.
+    france = uk.read_page(uk_page("france", "France", [], areas(["Somewhere"])), "france")
+    assert (france["level"], france["words"], france["parts"], france["regional"]) == (1, "No advice against travel", [],
+                                                                                       False)
+    kenya = uk.read_page(uk_page("kenya", "Kenya", [uk.ESSENTIAL_PARTS], areas(["Not flagged"], ["The coast"])), "kenya")
+    assert kenya["parts"] == [["The coast", 3, "Advises against all but essential travel"]]
+    # A flag no part was read for: "Some areas" stands in, at that advice.
+    egypt = uk.read_page(uk_page("egypt", "Egypt", [uk.ALL_PARTS], "<p>Made-up words with no headings.</p>"), "egypt")
+    assert egypt["parts"] == [["Some areas", 4, "Advises against all travel"]] and egypt["level"] == 2
+    # Never more pieces than a column holds, with room kept for "Some areas".
+    many = uk.read_page(uk_page("chad", "Chad", [uk.ALL_PARTS, uk.ESSENTIAL_PARTS],
+                                areas([f"Area {n}" for n in range(12)])), "chad")
+    assert len(many["pieces"]) == PARTS_MOST and many["pieces"]["some areas|3"][1] == 3
+    assert many["pieces"]["the whole country"][0] == "Chad"
+    # Not this page, no level, a flag this does not know (never shown as "no advice"), not JSON: none.
+    for body, slug in ((uk_page("israel", "Israel"), "palestine"), (b"<html>", "chad"), (b"[]", "chad"),
+                       (uk_page("chad", "Chad", ["avoid_all_travel_to_the_moon"]), "chad"),
+                       (json.dumps({"base_path": "/foreign-travel-advice/chad", "details": {}}).encode(), "chad"),
+                       (uk_page("chad", "", []), "chad"),
+                       (b"[" * 100_000, "chad")):                                   # too deep to read: none
+        with pytest.raises(SourceError):
+            uk.read_page(body, slug)
+    # The made-up warnings are read as text only: markup in a heading is text, a script is nothing.
+    assert uk.read_parts('<h2>Areas where FCDO advises against travel</h2><h3>A<script>x</script></h3>'
+                         '<p>FCDO advises against all travel.</p>') == [("Ax", TOP)]
+    assert uk.read_parts(None) == [] and uk.read_parts("<h3>Orphan</h3><p>advises against all travel</p>") == []
+
+
+async def test_the_uk_pages_are_read_a_round_at_a_time_and_only_when_changed(service, fetcher):
+    clock = Clock()
+    fcdo = uk_source(service, per_round=2)
+    service.files.update(uk_files())
+    store = AdvisoriesStore([fcdo], fetcher=fetcher, clock=clock)
+    store._task = object()
+    try:
+        await store._poll(fcdo)                                           # the index and two pages
+        assert service.paths() == ["/uk", "/uk/palestine", "/uk/israel"] and not service.overlapped
+        assert fcdo.pending == ["france", "cook-islands-tokelau-and-niue"] and not fcdo.complete
+        assert not fcdo.fetched and fcdo.due_at() == NOW + uk.NEXT_ROUND_SECONDS
+        assert store.status()[0]["state"] == "live" and store.status()[0]["detail"] == "2 countries still to read"
+        clock.now += uk.NEXT_ROUND_SECONDS
+        await store._poll(fcdo)                                           # the rest: not the index again
+        assert service.paths()[3:] == ["/uk/france", "/uk/cook-islands-tokelau-and-niue"]
+        assert fcdo.fetched and fcdo.complete and fcdo.due_at() == clock.now + 6 * HOUR
+        assert store.status()[0]["detail"] == ""
+        assert all(request.headers["User-Agent"] == user_agent() and request.headers.get("Accept") == "application/json"
+                   for request in service.seen)
+        listing = store.listing()
+        assert listing["govs"] == [{"id": "uk", "name": "UK", "source": "UK Foreign, Commonwealth & Development Office",
+                                    "levels": list(uk.LEVELS), "answered": clock.now}]
+        rows = {row["key"]: row["advice"]["uk"] for row in listing["rows"]}
+        assert set(rows) == {"PS", "IL", "FR", "CK", "TK", "NU"}
+        assert rows["CK"] == rows["NU"] and rows["CK"]["level"] == 1 and rows["CK"]["page"] is True
+        assert rows["PS"]["parts"] == [["North Testarea", 4, "Advises against all travel"],
+                                       ["The Made-up Strip", 3, "Advises against all but essential travel"]]
+        assert store.open_address("uk:PS") == "https://www.gov.uk/foreign-travel-advice/palestine"
+        # 6 hours on, nothing changed: the index alone, "only if changed".
+        clock.now += 6 * HOUR
+        asked = len(service.seen)
+        await store._poll(fcdo)
+        assert service.paths()[asked:] == ["/uk"] and service.seen[asked].headers.get("If-None-Match")
+        # One page changed: the index, then that page only.
+        service.files.update(uk_files(france=[uk.ESSENTIAL_WHOLE], france_updated=LATER))
+        clock.now += 6 * HOUR
+        await store._poll(fcdo)
+        assert service.paths()[asked + 1:] == ["/uk", "/uk/france"]
+        assert store.listing()["rows"][[row["key"] for row in store.listing()["rows"]].index("FR")]["advice"]["uk"][
+            "words"] == "Advises against all but essential travel to the whole country"
+        # A page that leaves the index takes its country out of the rows.
+        service.files["/uk"] = uk_index(uk_child("palestine", "Palestine"), uk_child("israel", "Israel"),
+                                        uk_child("france", "France", LATER))
+        clock.now += 6 * HOUR
+        await store._poll(fcdo)
+        assert {row["key"] for row in store.listing()["rows"]} == {"PS", "IL", "FR"}
+        status = store.status()[0]
+        assert status["licence"] == "Open Government Licence v3.0"
+        assert status["licence_link"] == "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+        assert "Contains public sector information licensed under the Open Government Licence v3.0." in status[
+            "credit_detail"]
+        assert "not a military alert state" in status["credit_detail"]
+    finally:
+        store._task = None
+
+
+async def test_uk_rises_flash_per_part_and_for_the_whole_country_never_in_the_first_round(service, fetcher):
+    clock = Clock()
+    fcdo = uk_source(service, per_round=1)
+    service.files.update(uk_files())
+    store = AdvisoriesStore([fcdo], fetcher=fetcher, clock=clock)
+    store._task = object()
+
+    async def answer(files=None, step=6 * HOUR):
+        clock.now += step
+        if files:
+            service.files.update(files)
+        await store._poll(fcdo)
+        return [alert[3] for alert in store.listing()["alerts"]]
+    try:
+        assert await answer(step=0) == []                                 # the index and Palestine: the strip at 3
+        # The strip rises while the first round of pages is still being read: that round only fills.
+        service.files.update(uk_files(strip=4, palestine_updated=LATER))
+        for _ in range(3):
+            assert await answer(step=uk.NEXT_ROUND_SECONDS) == []
+        assert fcdo.fetched and fcdo.complete
+        # The next round reads the changed page: the strip rose, and flashes by its own name with its country.
+        assert await answer() == [f"The Made-up Strip ({country_name('PS')}): UK travel advice is now "
+                                  "Advises against all travel"]
+        alert = store.listing()["alerts"][0]
+        assert alert[1:3] == ["uk", "PS"] and alert[0].startswith(f"a:uk:PS:{int(clock.now)}")
+        assert alert[4] == "UK Foreign, Commonwealth & Development Office"
+        # The whole country rises to "all travel": its own alert.
+        clock.now += ALERT_LIST_SECONDS
+        assert await answer(uk_files(strip=4, palestine_updated=LATER, france=[uk.ALL_WHOLE],
+                                     france_updated=LATER)) == [
+            "France: UK travel advice is now Advises against all travel to the whole country"]
+        # A part newly named at "all travel" is no rise (it was not in the answer before); nor is staying there.
+        clock.now += ALERT_LIST_SECONDS
+        files = uk_files(strip=4, palestine_updated="2026-12-07T10:00:00Z", france=[uk.ALL_WHOLE], france_updated=LATER)
+        files["/uk/palestine"] = uk_page("palestine", "Palestine", [uk.ALL_PARTS],
+                                         areas(["North Testarea", "The Made-up Strip", "A New Testarea"]),
+                                         updated="2026-12-07T10:00:00Z")
+        assert await answer(files) == [] and store.alerted == 2
+    finally:
+        store._task = None
+
+
+async def test_a_uk_page_that_fails_or_cannot_be_read(service, fetcher):
+    clock = Clock()
+    fcdo = uk_source(service, per_round=5)
+    service.files.update(uk_files())
+    service.status["/uk/israel"] = 500
+    store = AdvisoriesStore([fcdo], fetcher=fetcher, clock=clock)
+    store._task = object()
+    try:
+        await store._poll(fcdo)                       # Palestine read, Israel fails: the round ends there, no failure
+        assert fcdo.failures == 0 and set(fcdo.entries) == {"PS"}
+        assert fcdo.pending == ["france", "cook-islands-tokelau-and-niue", "israel"]      # Israel: after the others
+        assert fcdo.due_at() == NOW + uk.NEXT_ROUND_SECONDS
+        service.status["/uk/france"] = 500
+        clock.now = fcdo.due_at()
+        await store._poll(fcdo)                       # nothing read at all: a failed round, which backs off
+        assert fcdo.failures == 1 and fcdo.due_at() == clock.now + FIRST_RETRY
+        assert fcdo.pending == ["cook-islands-tokelau-and-niue", "israel", "france"]
+        assert store._state(fcdo)[0] == "stale" and "trying again" in store._state(fcdo)[1]
+        del service.status["/uk/france"]
+        clock.now = fcdo.due_at()
+        await store._poll(fcdo)                       # the Cook Islands read; Israel fails a second time
+        assert fcdo.failures == 0 and fcdo.pending == ["france", "israel"]
+        clock.now = fcdo.due_at()
+        await store._poll(fcdo)                       # France read; Israel's third failure: left until the next index
+        assert fcdo.failures == 0 and fcdo.complete and fcdo.fetched
+        assert set(fcdo.entries) == {"PS", "FR", "CK", "TK", "NU"}
+        assert store.status()[0]["detail"] == "1 page could not be read"
+        assert service.paths().count("/uk/israel") == uk.PAGE_TRIES
+        assert fcdo.validators["etag"] is None        # not every page was read: the next index is asked in full
+        # 6 hours on: the whole index again (no ETag), and Israel again. Gone (404): its country leaves the rows;
+        # a page that cannot be read (here, too deep to read at all): what was held stays, not shown anew, counted.
+        service.status["/uk/israel"] = 404
+        service.files.update(uk_files(france_updated=LATER))
+        service.files["/uk/france"] = b"[" * 100_000
+        clock.now += 6 * HOUR
+        asked = len(service.seen)
+        await store._poll(fcdo)
+        assert service.paths()[asked:] == ["/uk", "/uk/israel", "/uk/france"]
+        assert "If-None-Match" not in service.seen[asked].headers
+        assert fcdo.failures == 0 and fcdo.complete
+        assert set(fcdo.entries) == {"PS", "FR", "CK", "TK", "NU"}
+        assert store.status()[0]["detail"] == "2 pages could not be read"
+        # A busy service (429) while pages are being read: what was read stands, and the next round waits.
+        del service.status["/uk/israel"]
+        service.files.update(uk_files(palestine_updated=LATER))
+        service.files["/uk"] = uk_index(uk_child("palestine", "Palestine", LATER), uk_child("israel", "Israel"),
+                                        uk_child("france", "France"))
+        service.status["/uk/israel"] = 429
+        service.headers["/uk/israel"] = {"Retry-After": "900"}
+        clock.now += 6 * HOUR
+        await store._poll(fcdo)
+        assert fcdo.failures == 0 and fcdo.pending == ["israel", "france"] and fcdo.due_at() == clock.now + 900
+    finally:
+        store._task = None
+
+
+async def test_a_uk_page_that_keeps_failing_never_holds_up_the_others(service, fetcher):
+    clock = Clock()
+    fcdo = uk_source(service, per_round=1)
+    service.files.update(uk_files())
+    service.status["/uk/israel"] = 500                # first in the queue after Palestine, and never answers
+    store = AdvisoriesStore([fcdo], fetcher=fetcher, clock=clock)
+    store._task = object()
+    flashed = []
+
+    async def until_read(most=12):
+        for _ in range(most):
+            clock.now = max(clock.now, fcdo.due_at())
+            await store._poll(fcdo)
+            flashed.extend(alert[3] for alert in store.listing()["alerts"] if alert[3] not in flashed)
+            if fcdo.complete:
+                return
+        raise AssertionError(f"still to read: {fcdo.pending}")
+    try:
+        await until_read()
+        # Every other page was read, the first reading is done (so rises flash from now on), Israel is counted.
+        assert set(fcdo.entries) == {"PS", "FR", "CK", "TK", "NU"} and fcdo.fetched
+        assert service.paths().count("/uk/israel") == uk.PAGE_TRIES and fcdo.unread == {"israel"}
+        # France rises while Israel still fails: noticed at the next reading of the index, which is asked in full.
+        service.files.update(uk_files(france=[uk.ALL_WHOLE], france_updated=LATER))
+        clock.now += 6 * HOUR
+        asked = len(service.seen)
+        await until_read()
+        assert "If-None-Match" not in service.seen[asked].headers
+        assert "/uk/france" in service.paths()[asked:]
+        assert flashed == ["France: UK travel advice is now Advises against all travel to the whole country"]
+        # Israel answers again: read at the next reading of the index, after which the index's ETag is used.
+        del service.status["/uk/israel"]
+        clock.now += 6 * HOUR
+        await until_read()
+        assert "IL" in fcdo.entries and not fcdo.unread and fcdo.validators["etag"]
+        clock.now += 6 * HOUR
+        asked = len(service.seen)
+        await store._poll(fcdo)
+        assert service.paths()[asked:] == ["/uk"] and service.seen[asked].headers.get("If-None-Match")
+    finally:
+        store._task = None
+
+
+async def test_a_uk_page_older_than_the_index_said_is_asked_again(service, fetcher):
+    clock = Clock()
+    fcdo = uk_source(service)
+    service.files.update(uk_files())
+    store = AdvisoriesStore([fcdo], fetcher=fetcher, clock=clock)
+    store._task = object()
+    try:
+        await store._poll(fcdo)
+        assert fcdo.complete and fcdo.validators["etag"]
+        # The index already has France's new date; its page is still the copy from before.
+        service.files["/uk"] = uk_files(france_updated=LATER)["/uk"]
+        clock.now += 6 * HOUR
+        await store._poll(fcdo)
+        assert fcdo.complete and fcdo.validators["etag"] is None
+        # So the next reading asks for the whole index, and France again, now renewed.
+        service.files.update(uk_files(france=[uk.ESSENTIAL_WHOLE], france_updated=LATER))
+        clock.now += 6 * HOUR
+        asked = len(service.seen)
+        await store._poll(fcdo)
+        assert service.paths()[asked:] == ["/uk", "/uk/france"] and "If-None-Match" not in service.seen[asked].headers
+        assert fcdo.entries["FR"]["level"] == 3 and fcdo.validators["etag"]
+    finally:
+        store._task = None
+
+
+async def test_a_uk_page_that_breaks_the_reader_never_loses_the_round(service, fetcher, monkeypatch):
+    clock = Clock()
+    fcdo = uk_source(service)
+    service.files.update(uk_files())
+    store = AdvisoriesStore([fcdo], fetcher=fetcher, clock=clock)
+    store._task = object()
+    reader = uk.read_page
+
+    def broken(body, slug):
+        if slug == "france":
+            raise RuntimeError("made-up fault")
+        return reader(body, slug)
+    try:
+        await store._poll(fcdo)
+        monkeypatch.setattr(uk, "read_page", broken)
+        service.files.update(uk_files(strip=4, palestine_updated=LATER, france_updated=LATER))
+        clock.now += 6 * HOUR
+        await store._poll(fcdo)
+        assert fcdo.failures == 0 and fcdo.unread == {"france"}
+        assert [alert[3] for alert in store.listing()["alerts"]] == [
+            f"The Made-up Strip ({country_name('PS')}): UK travel advice is now Advises against all travel"]
+    finally:
+        store._task = None
+
+
+async def test_a_busy_or_unreachable_uk_page_is_not_given_up(service, fetcher, monkeypatch):
+    clock = Clock()
+    fcdo = uk_source(service)
+    service.files.update(uk_files())
+    service.status["/uk/israel"] = 503                # told to slow down, more times than PAGE_TRIES
+    store = AdvisoriesStore([fcdo], fetcher=fetcher, clock=clock)
+    store._task = object()
+    try:
+        for _ in range(uk.PAGE_TRIES + 1):
+            clock.now = max(clock.now, fcdo.due_at())
+            await store._poll(fcdo)
+            assert fcdo.pending[0] == "israel" and "israel" not in fcdo.unread    # still first, never given up
+        assert not fcdo.complete and fcdo.failures >= 1
+        # The network down while asking for Israel: no try counted either.
+        del service.status["/uk/israel"]
+        ask = fetcher.get
+
+        async def down(url, *args, **kwargs):
+            if url.endswith("/israel"):
+                failure = SourceError("could not reach the service (ClientConnectorError)")
+                failure.unreachable = True
+                raise failure
+            return await ask(url, *args, **kwargs)
+        monkeypatch.setattr(fetcher, "get", down)
+        for _ in range(uk.PAGE_TRIES + 1):
+            clock.now = max(clock.now, fcdo.due_at())
+            await store._poll(fcdo)
+        assert fcdo.pending[0] == "israel" and "israel" not in fcdo.unread
+        monkeypatch.setattr(fetcher, "get", ask)
+        while not fcdo.complete:
+            clock.now = max(clock.now, fcdo.due_at())
+            await store._poll(fcdo)
+        assert "IL" in fcdo.entries and not fcdo.unread and fcdo.validators["etag"]
+    finally:
+        store._task = None
+
+
+async def test_a_uk_page_stopped_mid_request_is_still_read(service, fetcher, monkeypatch):
+    clock = Clock()
+    fcdo = uk_source(service)
+    service.files.update(uk_files())
+    store = AdvisoriesStore([fcdo], fetcher=fetcher, clock=clock)
+    store._task = object()
+    ask = fetcher.get
+
+    async def stopped(url, *args, **kwargs):
+        if url.endswith("/israel"):
+            raise asyncio.CancelledError      # the layer switched off while Israel was being asked
+        return await ask(url, *args, **kwargs)
+    try:
+        monkeypatch.setattr(fetcher, "get", stopped)
+        with pytest.raises(asyncio.CancelledError):
+            await store._poll(fcdo)
+        assert fcdo.pending[0] == "israel"
+        monkeypatch.setattr(fetcher, "get", ask)
+        while not fcdo.complete:
+            clock.now = max(clock.now, fcdo.due_at())
+            await store._poll(fcdo)
+        assert "IL" in fcdo.entries and fcdo.validators["etag"]
+    finally:
+        store._task = None
+
+
+async def test_uk_whole_country_alerts_name_the_row_not_the_page(service, fetcher):
+    clock = Clock()
+    fcdo = uk_source(service)
+    congo = ("democratic-republic-of-the-congo", "Democratic Republic of the Congo")
+    service.files.update(uk_files())
+    service.files["/uk"] = uk_index(uk_child(*congo), uk_child("cook-islands-tokelau-and-niue",
+                                                               "Cook Islands, Tokelau and Niue"))
+    service.files["/uk/" + congo[0]] = uk_page(*congo, [uk.ESSENTIAL_WHOLE])
+    store = AdvisoriesStore([fcdo], fetcher=fetcher, clock=clock)
+    store._task = object()
+    try:
+        await store._poll(fcdo)
+        assert fcdo.fetched and set(fcdo.entries) == {"CD", "CK", "TK", "NU"}
+        service.files["/uk"] = uk_index(uk_child(*congo, LATER),
+                                        uk_child("cook-islands-tokelau-and-niue", "Cook Islands, Tokelau and Niue", LATER))
+        service.files["/uk/" + congo[0]] = uk_page(*congo, [uk.ALL_WHOLE], updated=LATER)
+        service.files["/uk/cook-islands-tokelau-and-niue"] = uk_page(
+            "cook-islands-tokelau-and-niue", "Cook Islands, Tokelau and Niue", [uk.ALL_WHOLE], updated=LATER)
+        clock.now += 6 * HOUR
+        await store._poll(fcdo)
+        assert sorted(alert[3] for alert in store.listing()["alerts"]) == sorted(
+            f"{country_name(key)}: UK travel advice is now Advises against all travel to the whole country"
+            for key in ("CD", "CK", "TK", "NU"))
+        assert country_name("CD") != congo[1]      # (the page's name is not the row's)
+    finally:
+        store._task = None
+
+
+def test_uk_parts_are_told_apart_by_their_whole_name_and_some_areas_by_its_level():
+    north = "Within 10km of the border with Testland in the north"
+    south = "Within 10km of the border with Testland in the south"
+    assert north[:40] == south[:40] and uk.part_key(north) != uk.part_key(south)
+    assert len(uk.part_key(north)) <= 40 and uk.part_key("Gaza") == "gaza"
+
+    def kenya(all_travel=(), essential=(), flags=(uk.ALL_PARTS, uk.ESSENTIAL_PARTS)):
+        return uk.read_page(uk_page("kenya", "Kenya", list(flags), areas(all_travel, essential)), "kenya")
+
+    def alerts(before, after):
+        fcdo = ForeignOffice()
+        store = AdvisoriesStore([fcdo])
+        fcdo.entries = {"KE": after}
+        store._took(fcdo, {"KE": before}, True, NOW)
+        return [alert[3] for alert in store._alerts]
+    first = kenya([north], [south])
+    assert len(first["pieces"]) == 3 and sorted(piece[1] for piece in first["pieces"].values()) == [1, 3, 4]
+    # The south part rises: its own alert, by its own name.
+    assert alerts(first, kenya([north, south])) == [
+        f"{south} (Kenya): UK travel advice is now Advises against all travel"]
+    # The south part goes: no rise of the north part (once one piece with the south's level).
+    assert alerts(first, kenya([north], flags=(uk.ALL_PARTS,))) == []
+    # "Some areas" stands in at one level, then at the other, with the same flags: no rise.
+    border, coast = kenya(["Border"]), kenya([], ["Coast"])
+    assert border["pieces"]["some areas|3"][1] == 3 and coast["pieces"]["some areas|4"][1] == TOP
+    assert alerts(border, coast) == []
+
+
+def kept_complete(path) -> bool:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))["complete"] is True
+    except (OSError, ValueError, KeyError):
+        return False                # (being swapped in just now)
+
+
+async def test_a_uk_round_not_finished_is_asked_again_at_the_next_start(service, fetcher, tmp_path):
+    folder = tmp_path / "advisories"
+    clock = Clock()
+    service.files.update(uk_files())
+    store = AdvisoriesStore([uk_source(service, per_round=1)], folder=folder, fetcher=fetcher, clock=clock)
+    await store.start()
+    try:
+        await wait_for(lambda: (folder / "uk-fcdo.json").exists())
+    finally:
+        await store.stop()
+    kept = json.loads((folder / "uk-fcdo.json").read_text(encoding="utf-8"))
+    assert kept["complete"] is False and set(kept["entries"]) == {"PS"} and "body" not in json.dumps(kept)
+    # The next start: what was read is on show, and the rest is asked for at once, in full (no 304).
+    later = AdvisoriesStore([uk_source(service, per_round=40)], folder=folder, fetcher=fetcher, clock=clock)
+    later._load(later.sources[0])
+    source = later.sources[0]
+    assert set(source.entries) == {"PS"} and source.due_at() == 0 and source.validators["etag"] is None
+    asked = len(service.seen)
+    await later.start()
+    try:
+        await wait_for(lambda: source.fetched)
+        assert service.paths()[asked:] == ["/uk", "/uk/israel", "/uk/france", "/uk/cook-islands-tokelau-and-niue"]
+        assert "If-None-Match" not in service.seen[asked].headers
+        assert later.listing()["alerts"] == []
+        # Finished: kept as complete.
+        await wait_for(lambda: kept_complete(folder / "uk-fcdo.json"))
+    finally:
+        await later.stop()
+    # The start after that asks nobody for 6 hours.
+    third = AdvisoriesStore([uk_source(service)], folder=folder, fetcher=fetcher, clock=clock)
+    third._load(third.sources[0])
+    assert third.sources[0].due_at() == NOW + 6 * HOUR and third.sources[0].validators["etag"]
+    assert len(third.sources[0].entries) == 6

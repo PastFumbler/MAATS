@@ -34,7 +34,7 @@ export const ADVISORIES_TIP = `${ADVISORIES_WORDS} Each government's levels are 
 export const LOADING_WORDS = "Reading the governments' travel advice…";
 
 /** What a government is called where the engine did not say (an older engine). */
-const GOV_NAMES: Record<AdvisoryGov, string> = { us: "US", ca: "Canada" };
+const GOV_NAMES: Record<AdvisoryGov, string> = { us: "US", ca: "Canada", uk: "UK" };
 
 /** The made-up advice of --source fake says so; a feed's words are kept as they were sent. */
 export const NO_ADVISORIES: AdvisoriesBrief = { rev: 0, govs: [], rows: [], alerts: [] };
@@ -222,14 +222,19 @@ export function minWords(govs: readonly AdvisoryGovInfo[], gov: AdvisoryGov, lev
   return gov === "us" ? `Level ${level}+` : `${words}${level < TOP_LEVEL ? " or higher" : ""}`;
 }
 
-/** The panel's head line: "17 countries · US: 3 at Level 4 · Canada: 3 at Avoid all travel". */
+/**
+ * The panel's head line: "17 countries · US: 3 at Level 4 · Canada: 3 at Avoid all travel · UK: 2 against all
+ * travel to the whole country" (the UK's top in its own words, less its "Advises").
+ */
 export function summaryWords(rows: readonly AdvisoryRow[], govs: readonly AdvisoryGovInfo[], shown: number): string {
   const counts = topCounts(rows);
   const parts = [shown === rows.length ? `${rows.length} ${rows.length === 1 ? "country" : "countries"}`
     : `${shown} of ${rows.length} countries`];
   for (const gov of govs) {
     const top = gov.levels[TOP_LEVEL - 1];
-    parts.push(`${gov.name}: ${counts[gov.id]} at ${gov.id === "us" ? `Level ${TOP_LEVEL}` : top}`);
+    const advises = /^Advises (against .+)$/.exec(top ?? "");
+    parts.push(gov.id === "us" ? `${gov.name}: ${counts[gov.id]} at Level ${TOP_LEVEL}`
+      : advises ? `${gov.name}: ${counts[gov.id]} ${advises[1]}` : `${gov.name}: ${counts[gov.id]} at ${top}`);
   }
   return parts.join(" · ");
 }
@@ -246,8 +251,12 @@ export function stateWords(on: boolean, brief: AdvisoriesBrief, sources: readonl
   return "No travel advice yet.";
 }
 
-const govsWords = (govs: readonly AdvisoryGovInfo[]): string =>
-  govs.map((gov) => gov.source || gov.name).join(" and ") || "the governments";
+/** "A and B", "A, B and C". */
+function govsWords(govs: readonly AdvisoryGovInfo[]): string {
+  const said = govs.map((gov) => gov.source || gov.name);
+  if (!said.length) return "the governments";
+  return said.length === 1 ? said[0]! : `${said.slice(0, -1).join(", ")} and ${said.at(-1)!}`;
+}
 
 /** The alert as the banner takes it: always grave (a "do not travel" stays until dismissed), placed nowhere. */
 export function asBannerAlert(alert: AdvisoryAlert): NewsAlert {

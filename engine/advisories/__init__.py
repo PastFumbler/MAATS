@@ -1,8 +1,8 @@
 """Government travel advice: the layer "advisories" (the Travel advice panel).
 
-The US State Department's travel advisories (Level 1 to 4) and Canada's
-travel advice and advisories, each country's level from each government in
-its own column, with the date of its last change and a link to the
+The US State Department's travel advisories (Level 1 to 4), Canada's
+travel advice and advisories and the UK's foreign travel advice (the FCDO's,
+from GOV.UK), each country's level from each government in its own column, with the date of its last change and a link to the
 government's own page. Free, no key, no sign-up; asked only while the layer
 is on, every 6 hours at most, through the news's one polite queue; what was
 read is kept in the data folder's advisories\\ for the next start.
@@ -18,10 +18,9 @@ state, and the app never blends the governments' levels into one number.
     advisories.open_address(id)    # what POST /api/open {"advisory": "<gov>:<key>"} opens, or None
     await advisories.stop()        # the layer was switched off
 
-Later rounds add a government (the UK's FCDO: one more AdvisorySource, one
-more column), airspace and sea warnings per country, a tint of the map and
-a section of the country card; the rows are keyed by the same country keys
-as the Countries feature for that.
+Later rounds add airspace and sea warnings per country, a tint of the map
+and a section of the country card; the rows are keyed by the same country
+keys as the Countries feature for that.
 """
 
 from pathlib import Path
@@ -30,12 +29,13 @@ from .base import TOP, AdvisorySource
 from .canada import GlobalAffairsCanada
 from .fake import FakeAdvisories
 from .store import ID_PATTERN, OFF_MESSAGE, AdvisoriesStore, off_listing
+from .uk import ForeignOffice
 from .us import StateDepartment
 
-LIVE_IDS = ("us-state", "ca-travel")
+LIVE_IDS = ("us-state", "ca-travel", "uk-fcdo")
 
 __all__ = ["ID_PATTERN", "LIVE_IDS", "OFF_MESSAGE", "TOP", "AdvisoriesStore", "AdvisorySource", "FakeAdvisories",
-           "GlobalAffairsCanada", "StateDepartment", "make_advisories", "off_listing"]
+           "ForeignOffice", "GlobalAffairsCanada", "StateDepartment", "make_advisories", "off_listing"]
 
 
 def make_advisories(choice: str, news, folder: Path) -> AdvisoriesStore:
@@ -44,5 +44,6 @@ def make_advisories(choice: str, news, folder: Path) -> AdvisoriesStore:
     if choice == "fake":
         return FakeAdvisories(fetcher=news.fetcher)
     if choice == "live":
-        return AdvisoriesStore([StateDepartment(), GlobalAffairsCanada()], folder=folder, fetcher=news.fetcher)
+        return AdvisoriesStore([StateDepartment(), GlobalAffairsCanada(), ForeignOffice()], folder=folder,
+                              fetcher=news.fetcher)
     return AdvisoriesStore([], fetcher=news.fetcher)

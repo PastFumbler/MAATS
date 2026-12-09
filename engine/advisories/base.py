@@ -27,7 +27,9 @@ with what `entry()` makes. It raises SourceError when the answer cannot be
 used: what the source held stays, and it tries again later.
 
 Every government ranks its advice in four steps, here 1 (the lowest) to 4
-(the top: the US "Level 4: Do Not Travel", Canada's "Avoid all travel").
+(the top: the US "Level 4: Do Not Travel", Canada's "Avoid all travel", the
+UK's "Advises against all travel to the whole country"; the UK's steps are
+read from its own flags, engine/advisories/uk.py).
 The number is only a position on THAT government's scale, for sorting and
 filtering its own column; the page never shows one government's number
 beside another's as if they were the same thing.
@@ -142,6 +144,9 @@ class AdvisorySource:
     hosts: tuple[str, ...] = ()       # of its data service: nothing else is ever asked
     page_hosts: tuple[str, ...] = ()  # of its own pages: the only addresses the open route opens
     period = 6 * 3600.0
+    # Everything the source last listed is held (the UK's, read a page at a time, is not until its round of
+    # pages is done): kept with the cache, so that a start after a half-read round asks again at once.
+    complete = True
 
     def __init__(self):
         # Owned by the store (see the top of this file).

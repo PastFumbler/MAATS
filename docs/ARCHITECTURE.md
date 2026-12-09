@@ -14506,15 +14506,16 @@ to `tests/artifacts/countries/`.
 
 Government travel advice for travellers, side by side: the US State
 Department's travel advisories and Global Affairs Canada's travel advice
-(round AD1). It is NOT a military alert state, and nothing in the app turns
-it into one: there is no combined score, no average, no "tension" number.
-Each government's advice stays in its own column, on its own scale and in
-its own words. Later rounds may add the UK's FCDO advice (AD2, a third
-column), airspace and sea warnings (AD3, a source of another kind) and a
-tint of the map plus an Advisories part of the country card (AD4, keyed by
-the same two letters as "Countries"); this round builds none of them, but
-nothing below assumes there are only two governments (`ADVISORY_GOVS` in
-`engine/protocol.py` and `src/protocol.ts`).
+(round AD1), and the UK Foreign, Commonwealth & Development Office's
+foreign travel advice (round AD2, a third column). It is NOT a military
+alert state, and nothing in the app turns it into one: there is no combined
+score, no average, no "tension" number. Each government's advice stays in
+its own column, on its own scale and in its own words. Later rounds may add
+airspace and sea warnings (AD3, a source of another kind) and a tint of the
+map plus an Advisories part of the country card (AD4, keyed by the same two
+letters as "Countries"); nothing below assumes a number of governments
+(`ADVISORY_GOVS` in `engine/protocol.py` and `src/protocol.ts`: `us`, `ca`,
+`uk`, the panel's order of columns).
 
 ### The sources (`engine/advisories/`)
 
@@ -14522,26 +14523,93 @@ nothing below assumes there are only two governments (`ADVISORY_GOVS` in
 |---|---|---|---|---|
 | `us-state` | US State Department (`gov` `us`, levels 1 to 4: "Exercise Normal Precautions", "Exercise Increased Caution", "Reconsider Travel", "Do Not Travel") | `https://cadataapi.state.gov/api/TravelAdvisories` (JSON, no key; listed on the service's own front page) | Public domain (a work of the US Government, 17 U.S.C. 105) | No `robots.txt` on the host (404). The answer carries no ETag or Last-Modified, so each read is a full one. The country is read from the advisory's page address (`.../destination.<ISO3>.html`); for a page of another shape (`.../tonga-travel-advisory.html`) from its `Category` through the full FIPS 10-4 table (with the Department's own letters where they differ: `A1`, `A2`, `GW`, `MF`, `MQ`, `NT`, `SR`, `TA`), only when no other advisory of the answer carries the same code (the Department files Gaza and the West Bank under Israel's `IS`, and Bonaire with Saba under `A1`), else from its name. The level and words from `Title` ("Name - Level N: Words"); the date from `Updated`, else `Published`, only from 1990 to 2100 (else none: "Date not given"). An http address on travel.state.gov is kept as its https one; pages opened: `travel.state.gov` only |
 | `ca-travel` | Global Affairs Canada (`gov` `ca`, four levels: "Exercise normal security precautions", "Exercise a high degree of caution", "Avoid non-essential travel", "Avoid all travel") | `https://data.international.gc.ca/travel-voyage/index-updated.json` (JSON, no key) | Open Government Licence - Canada 2.0 (`https://open.canada.ca/en/open-government-licence-canada`); dataset "Country Travel Advice and Advisories" on open.canada.ca (`bef2ebb3-ca9a-485f-aaff-5dc36eb89426`) | No `robots.txt` on the data host (404). Asked with If-None-Match / If-Modified-Since. The credit carries the licence's statement "Contains information licensed under the Open Government Licence - Canada." and never suggests endorsement. The level is `advisory-state` + 1 (0 to 3 in the feed); `has-regional-advisory` is kept as `regional`; the date is `date-published`. Pages opened: `travel.gc.ca` only (its `robots.txt` disallows `/travel-voyage/` and query addresses: the engine never fetches any travel.gc.ca page, it only opens the country's page in the PC's browser when asked) |
-| `fake-us-advice`, `fake-ca-advice` | made up (`--source fake`, `engine/advisories/fake.py`): 17 countries in both shapes, credited as test data | nothing | none | `rise()` raises the next of Egypt, Kenya, Thailand and Brazil to the US-shaped top level, for the test route |
+| `uk-fcdo` | UK Foreign, Commonwealth & Development Office (`gov` `uk`, four steps of its own, read from each page's flags: "No advice against travel", "Advises against travel to parts", "Advises against all but essential travel to the whole country", "Advises against all travel to the whole country") | The GOV.UK Content API (documented at `https://content-api.publishing.service.gov.uk/`; public, no key, no sign-up; at most 10 requests a second per client): the index `https://www.gov.uk/api/content/foreign-travel-advice` (each country's page and its `public_updated_at`, no advice), then `https://www.gov.uk/api/content/foreign-travel-advice/<slug>` for each country whose date is newer than held (or not held) | Open Government Licence v3.0 (`https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/`), Crown copyright | GOV.UK's `robots.txt` (9 December 2026) disallows only `/*/print$` and `/search/all*` to every agent and names no other path for any agent this app could be taken for; `/api/content/` is allowed. The index is asked with If-None-Match (it sends a weak ETag and answers 304). Pages: at most 40 in a round (`PAGES_PER_ROUND`), the next round a minute later (`NEXT_ROUND_SECONDS`) until all are read, so the first reading (226 pages, about 25 MB, on 9 December 2026) takes about a quarter of an hour; afterwards only the pages that changed. The level is read from `details.alert_status` (`avoid_all_travel_to_whole_country`, `avoid_all_but_essential_travel_to_whole_country`, `avoid_all_travel_to_parts`, `avoid_all_but_essential_travel_to_parts`; a page with a flag not in this list, or with none of the field, is not shown and is counted); the parts from the headings (h3) under "Areas where FCDO advises against ... travel" (h2) in the page's "Warnings and insurance" part, each with the advice its own text gives, else its heading's (see below). The date is `public_updated_at`; the note `change_description`. The credit carries the licence's statement "Contains public sector information licensed under the Open Government Licence v3.0.", links the licence, and says the app is not endorsed by the FCDO. Pages opened: `www.gov.uk/foreign-travel-advice/<slug>` only |
+| `fake-us-advice`, `fake-ca-advice`, `fake-uk-advice` | made up (`--source fake`, `engine/advisories/fake.py`): 17 countries in the three shapes (the UK-shaped column with made-up parts: Egypt and Palestine at "all travel" to a part and "all but essential" to another, Kenya with one part, Thailand with "Some areas", Peru at "all but essential" to the whole country, Russia and Yemen at the top), credited as test data | nothing | none | `rise()` raises the next of Egypt, Kenya, Thailand and Brazil to the US-shaped top level, for the test route |
 
-Both are asked by the news's polite queue (`engine/news/fetch.py`): one
-request at a time across every keyless feed, the app's own User-Agent
-(`MAATS/<version> (desktop tracker)`), nothing that imitates a browser, at
-most once every 6 hours per source, and only while the layer is on. A
-failure waits 15 minutes, doubling up to the 6 hours; a 429 or 503 waits at
-least what `Retry-After` says. Nothing gets round a refusal.
+All are asked by the news's polite queue (`engine/news/fetch.py`): one
+request at a time across every keyless feed (two seconds apart at least),
+the app's own User-Agent (`MAATS/<version> (desktop tracker)`), nothing that
+imitates a browser, at most once every 6 hours per source (the UK's index;
+its pages only after an index that says they changed, in rounds as above),
+and only while the layer is on. A failure waits 15 minutes, doubling up to
+the 6 hours; a 429 or 503 waits at least what `Retry-After` says. Nothing
+gets round a refusal. A UK page that fails ends that round (what was read
+stands; the rest waits for the next round, as long as a `Retry-After` asks
+if longer) and goes to the back of the pages still to read, so one page
+never holds up the others; a round that reads nothing at all is a failure.
+A page that has failed three times (`PAGE_TRIES`) is left until the next
+reading of the index; being told to slow down (429, 503) or finding the
+network down is not the page's fault, so it is no try and the page stays
+first. A page being asked when the layer is switched off stays first too.
+A page that is gone (404, 410) takes its countries
+out of the rows; one that cannot be read (whatever is wrong with it) leaves
+what was held for it. All three are counted in the source's line ("2 pages
+could not be read"), as is how many countries are still to read during a
+round of pages, and are asked again at the next reading of the index. That
+index's ETag is used only once every page it named was read, each as new
+as the index said (a page that reads older, a copy not yet renewed, does
+not count): until then the next reading asks for the whole index, so that
+a page missed is not left behind by a 304.
 
 Country keys are the two letters of "Countries" (ISO 3166-1 alpha-2,
 `engine/advisories/codes.py`): the US's three-letter codes and the few FIPS
 codes are turned into them (Kosovo `XK`; the West Bank and Gaza both `PS`;
 the Canary Islands go to Spain, `ES`); Canada's own codes are already two
-letters (a part such as `PT-20`, the Azores, goes to its country). Where one
-government gives several entries for one key (the US for the West Bank and
-for Gaza), its column holds the highest level and lists the parts. The
+letters (a part such as `PT-20`, the Azores, goes to its country). The UK's
+pages are placed by the last word of their address where `UK_SLUGS` gives
+it (the renamed and differently written, "naoero", "czechia", "myanmar",
+"the-gambia", "kosovo" `XK`, the two Congos, and the pages about several
+places, each a row of its own: "cook-islands-tokelau-and-niue" `CK`, `TK`,
+`NU`; "st-martin-and-st-barthelemy" `MF`, `BL`), else by the page's name,
+else by the word read as a name; never by the page's other names (its
+`synonyms`: Kiribati's "Christmas Island" is not Australia's). The UK keeps
+Israel (`IL`) and Palestine (`PS`) on pages of their own, each a row, and
+each page names the parts it names (on 9 December 2026 the two pages named
+the same areas). A key is given to the first page that claims it. Where
+one government gives several entries for one key (the US for the West Bank
+and for Gaza), its column holds the highest level and lists the parts.
+The UK's column is the exception: its step and words are its page's flags
+(see "The UK's column"), and its parts are listed beneath. The
 engine also keeps, per column, each entry by the source's own key of it
 (`pieces`: the US advisory's name, Canada's code such as `PT-20` or `IC`),
 for the alerts; they are not sent to the window. An entry
 whose country cannot be told is left out and counted in the source's line.
+
+#### The UK's column
+
+Each page carries up to four flags (`alert_status`). The column's step and
+words come from them, in the UK's terms:
+
+| Flags | Step | Words |
+|---|---|---|
+| `avoid_all_travel_to_whole_country` | 4 | Advises against all travel to the whole country |
+| `avoid_all_but_essential_travel_to_whole_country` and `avoid_all_travel_to_parts` | 3 | Advises against all travel to parts, and all but essential travel to the whole country |
+| `avoid_all_but_essential_travel_to_whole_country` | 3 | Advises against all but essential travel to the whole country |
+| both `..._to_parts` | 2 | Advises against all travel to parts, and all but essential travel to other parts |
+| `avoid_all_travel_to_parts` | 2 | Advises against all travel to parts |
+| `avoid_all_but_essential_travel_to_parts` | 2 | Advises against all but essential travel to parts |
+| none | 1 | No advice against travel |
+
+So the UK's top (4, counted in the head line, the filter's last choice) is
+"against all travel" to the whole country only. The pieces are on the
+place's own scale: the whole country (its own key `the whole country`: 4
+for all travel, 3 for all but essential, 1 for neither) and each part the
+page names (its key the part's name in lower case, or for a name longer
+than a key's 40 characters its start and a digest of the whole name, so
+that two long names that start alike stay two pieces: 4 "Advises against
+all travel", 3 "Advises against all but essential travel"). A part is kept
+only at an advice a `..._to_parts` flag gives; for such a flag with no part
+read, "Some areas" stands in at that advice, with a key of its own for each
+advice (`some areas|4`, `some areas|3`), so it never rises only because a
+part at the other advice could, or could no longer, be read. Each row of
+a page has its own copy of the column, its whole country named as the row
+is ("DR Congo", "Tokelau"), so that its alert names the row, not the page. Seven parts at most (those at "all
+travel" first), with room kept for "Some areas", so the whole country is
+always a piece. `parts` lists the parts and, only where it has advice of
+its own, the whole country; `regional` is true when a `..._to_parts` flag
+is set. Part names are the page's headings as they are ("Border with
+Belarus", "All parts"); a heading under which both kinds of advice are
+given is taken at the higher.
 
 ### The layer, the route and the message
 
@@ -14554,11 +14622,12 @@ whose country cannot be told is left out and counted in the source's line.
   "alerts": [...]}`: when anything a window can see changes (at most every
   5 seconds, `ADVISORIES_PUSH_SECONDS`), when the layer is switched, and
   after "status" to a window that connects while it is on.
-- GOV: `{"id": "us" | "ca", "name": "US" | "Canada", "source": <credit>,
-  "levels": [four words, lowest first], "answered": <unix seconds> | null}`.
+- GOV: `{"id": "us" | "ca" | "uk", "name": "US" | "Canada" | "UK", "source":
+  <credit>, "levels": [four words, lowest first], "answered": <unix seconds>
+  | null}`.
 - ROW: `{"key": "EG", "name": <the place lists' name, else the feed's>,
-  "advice": {"us": COLUMN, "ca": COLUMN}}`, by name; a government that
-  says nothing about the country has no column.
+  "advice": {"us": COLUMN, "ca": COLUMN, "uk": COLUMN}}`, by name; a
+  government that says nothing about the country has no column.
 - COLUMN: `{"level": 1-4, "words": <the government's own words>,
   "changed": <unix seconds> | null, "regional": bool, "note": str | null,
   "parts": [[name, level, words], ...], "page": bool}`. The page's address
@@ -14577,16 +14646,22 @@ whose country cannot be told is left out and counted in the source's line.
 An entry of one government (a country, or a part of one such as Gaza or
 the Canary Islands, told apart by the source's own key of it, never by the
 highest of a country's parts) whose advice RISES to that government's top
-level (US Level 4, Canada's "Avoid all travel") between two answers of that
-government is an alert, listed for 10 minutes: AALERT `[id, gov, key,
+level (US Level 4, Canada's "Avoid all travel", the UK's "against all
+travel" to the whole country, or to a part it names, see "The UK's column")
+between two answers of that government is an alert, listed for 10 minutes: AALERT `[id, gov, key,
 title, source, changed, seen]`, the id `a:<gov>:<KEY>:<unix seconds><n>`
 (`n` the entry's place in the column, 0 to 7), the title "<place>:
 <government> travel advice is now <words>", the place the country's name,
 or the part's own name with its country ("Gaza (Palestine)"). Only entries
 in both answers count: one that left an answer and comes back is no rise,
-nor is a country that newly appears already at the top. The kept file and
-the first answer after the layer goes on (every time it goes on) only fill,
-so what changed while the layer was off never flashes.
+nor is a country that newly appears already at the top (nor a part the UK
+newly names already at "all travel"). The kept file and the first answer
+after the layer goes on (every time it goes on) only fill, so what changed
+while the layer was off never flashes. For the UK, "the first answer" is
+the whole first round of pages after the layer goes on, however many
+rounds of 40 it takes: a page read in its third round is compared with
+nothing. Alerts of the UK read "The Made-up Strip (Palestine): UK travel
+advice is now Advises against all travel".
 
 The window passes them to the alert banner (`src/ui/alerts.ts`) through a
 third `AlertBook` of its own, as the hazards' are: the first message after
@@ -14602,8 +14677,8 @@ The layer switched off takes its alerts off the banner.
 
 - `advisories_on`: true or false, default false: the layer was on when it
   was last switched (restored at the start, as `hazards_on`).
-- `advisory_view`: `{"sort": "name" | "changed" | "us" | "ca", "min":
-  {"us": 2-4, "ca": 2-4}}`, both optional, default `{}`; a level is the
+- `advisory_view`: `{"sort": "name" | "changed" | "us" | "ca" | "uk",
+  "min": {"us": 2-4, "ca": 2-4, "uk": 2-4}}`, both optional, default `{}`; a level is the
   whole number 2, 3 or 4 (a government not filtered is left out: no 1, no
   true, no 2.0); anything else is refused (400). The panel shows a change
   at once and saves it half a second after the last one; for 3 seconds
@@ -14623,11 +14698,13 @@ The layer switched off takes its alerts off the banner.
 `#advisories`, over the top right of the map (under `#dock-handle` while
 that shows), outside both toolbars: its head (`#advisories-title`, the
 summary `#advisories-summary`, "17 countries · US: 3 at Level 4 · Canada:
-2 at Avoid all travel", the fold button `#advisories-fold` and the cross
+2 at Avoid all travel · UK: 2 against all travel to the whole country" (a
+government whose top words begin "Advises" is counted without its
+"Advises" and the "at"; the line wraps), the fold button `#advisories-fold` and the cross
 `#advisories-close`, which switches the layer off), then the words that say
 what this is (`#advisories-what`), the find box, the sort
 (`#advisories-sort`), one filter per government (`#advisories-min-us`,
-`#advisories-min-ca`, in that government's own words), the rows
+`#advisories-min-ca`, `#advisories-min-uk`, in that government's own words), the rows
 (`#advisories-rows > li.advisory-row[data-key][data-top]`, each with
 `h3.advisory-name` and one `div.advisory-line[data-gov][data-level]` per
 government: a step coloured on that government's own scale, its name, its
@@ -14637,7 +14714,7 @@ the keyboard is in it empties the find box, else folds it. Every word is
 plain text.
 
 The bottom strip has one light for the sources (`data-source="advisories"`,
-"Travel advice", "17 countries from 2 of 2 sources"); the credits panel a
+"Travel advice", "17 countries from 3 of 3 sources"); the credits panel a
 group `advisories`, "Travel advice", each source's `credit_detail` with its
 licence linked.
 
@@ -14651,11 +14728,14 @@ licence linked.
 ### Kept files
 
 `<data folder>\advisories\<source id>.json`: `{"format": 2, "source",
-"answered", "etag", "modified", "entries"}`, the levels, words, dates,
+"answered", "etag", "modified", "complete", "entries"}`, the levels, words, dates,
 parts, `pieces` and page addresses read (never the whole answer), written
 whole through a temporary file; read once at the start, every field of
 every entry checked again. A source whose kept answer is younger than 6
-hours is not asked until then. A file that cannot be read at all (any error:
+hours is not asked until then, unless its `complete` is false (the UK's,
+kept in the middle of a round of pages): then it is shown, its ETag
+dropped, and the source asked again at once (a file without the field is
+complete). A file that cannot be read at all (any error:
 too deep, wrong types) is as no file; one with an entry that fails its
 checks is shown without that entry, its ETag and Last-Modified are dropped
 and the source is asked again at once, in full (a 304 would keep the hole).
@@ -14666,17 +14746,18 @@ and the rest of the switches asked for in the same request go ahead.
 
 | Part | Files |
 |---|---|
-| Engine | `engine/advisories/` (new: `__init__.py`, `base.py`, `codes.py`, `us.py`, `canada.py`, `store.py`, `fake.py`); `engine/app.py` (the route, the message, the layer, `/api/open {"advisory"}`, the test route); `engine/protocol.py` (the layer, the settings, `ADVISORY_GOVS`, `ADVISORY_SORTS`, `advisory_view_problem`); `engine/config.py`; `engine/storage.py` |
+| Engine | `engine/advisories/` (new: `__init__.py`, `base.py`, `codes.py`, `us.py`, `canada.py`, `uk.py` (AD2), `store.py`, `fake.py`); `engine/app.py` (the route, the message, the layer, `/api/open {"advisory"}`, the test route); `engine/protocol.py` (the layer, the settings, `ADVISORY_GOVS`, `ADVISORY_SORTS`, `advisory_view_problem`); `engine/config.py`; `engine/storage.py` |
 | Window | `src/advisorylogic.ts` (new: checking, sorting, filtering, the words, the banner's shape; tested in `src/advisorylogic.test.ts`), `src/ui/advisorypanel.ts` (new); changed: `protocol.ts`, `bus.ts`, `api.ts`, `net.ts`, `creditlogic.ts` and its test, `ui/alerts.ts`, `ui/bottomstrip.ts`, `ui/layers.ts`, `ui/shortcuts.ts`, `ui/index.ts`, `index.html`, `styles.css` |
-| Tests | `tests/engine/test_advisories.py` (made-up answers in both shapes, small: the readers, the country keys, the rows never mixed, one request at a time and the User-Agent, the 6 hours, the conditional ask, the back-off and `Retry-After`, alerts only on a rise between two answers, the kept files and the next start asking nobody, the routes, the settings); `tests/window/advisories.test.mjs` |
+| Tests | `tests/engine/test_advisories.py` (made-up answers in the three shapes, small: the readers, the country keys (the UK's awkward ones too), the rows never mixed, one request at a time and the User-Agent, the 6 hours, the conditional ask, the back-off and `Retry-After`, the UK's rounds of pages and only the changed pages, a UK page failing, gone or unreadable, one that keeps failing never holding up the others, one older than the index asked again, a fault in reading one page never losing the round, long part names and "Some areas" told apart, whole-country alerts named by the row, alerts only on a rise between two answers (the UK's per part and for the whole country, never in its first round of pages), the kept files and the next start asking nobody (or, for a UK round not finished, asking at once), the routes, the settings); `tests/window/advisories.test.mjs` |
 
 ### Tests
 
 `advisories.test.mjs` runs against the engine with `--source fake` in a
 scratch data folder of its own: off at the start and nothing asked; no
 switch in the left toolbar; the Settings switch and the key V; the rows and
-each government's line (Russia at both tops, Palestine with no Canadian
-column); nothing that reads as a score; sorting and filtering on each scale,
+each government's line (Russia at all three tops, Palestine with no
+Canadian column, Egypt's UK line with its two parts); nothing that reads as
+a score; sorting and filtering on each scale (the UK's too),
 saved in `advisory_view`, and a view the engine refuses; the find box and
 Esc; a page opened through the engine; nothing on the first answer, then a
 rise flashing once with its sign, choosing it lighting the country in the

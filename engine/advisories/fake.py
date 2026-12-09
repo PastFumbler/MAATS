@@ -1,13 +1,16 @@
-"""Made-up travel advice for --source fake: a handful of countries, two
-made-up governments' columns in the shapes of the real ones. Nothing is
-contacted and nothing is kept on disk. The levels are invented: they are
-test data, credited as such, and say nothing about any real country.
+"""Made-up travel advice for --source fake: a handful of countries, three
+made-up governments' columns in the shapes of the real ones (the US's,
+Canada's and the UK's, the last with made-up parts of countries). Nothing
+is contacted and nothing is kept on disk. The levels and the parts are
+invented: they are test data, credited as such, and say nothing about any
+real country.
 
 `rise()` (the test route POST /api/test/advisories) raises one made-up
 column to the top level, as if a second answer had come: the alert the
 window tests watch flash.
 """
 
+from . import uk
 from .base import TOP, AdvisorySource, entry, merge
 from .store import AdvisoriesStore
 
@@ -29,6 +32,15 @@ NAMES = {"FR": "France", "DE": "Germany", "JP": "Japan", "BR": "Brazil", "EG": "
          "MX": "Mexico", "NO": "Norway", "RU": "Russia", "YE": "Yemen", "KE": "Kenya", "PE": "Peru",
          "TH": "Thailand", "AU": "Australia", "CN": "China", "ZA": "South Africa", "PS": "Palestine"}
 RISES = ("EG", "KE", "TH", "BR")    # the countries rise() raises, in turn
+# The UK-shaped column: key -> (its flags, its made-up parts [(name, 4 or 3)]); every other made-up country
+# has no flag ("No advice against travel"). "TH" has a flag and no part read: "Some areas" stands in.
+UK_MADE_UP = {
+    "RU": ({uk.ALL_WHOLE}, []), "YE": ({uk.ALL_WHOLE}, []),
+    "PS": ({uk.ALL_PARTS, uk.ESSENTIAL_PARTS}, [("Made-up strip", 4), ("Made-up hills", 3)]),
+    "EG": ({uk.ALL_PARTS, uk.ESSENTIAL_PARTS}, [("Made-up border area", 4), ("Made-up desert", 3)]),
+    "KE": ({uk.ESSENTIAL_PARTS}, [("Made-up coast", 3)]), "TH": ({uk.ESSENTIAL_PARTS}, []),
+    "PE": ({uk.ESSENTIAL_WHOLE}, []),
+}
 
 
 class FakeAdvice(AdvisorySource):
@@ -82,12 +94,41 @@ class FakeCanada(FakeAdvice):
         super().__init__(1)
 
 
+class FakeUk(AdvisorySource):
+    """The made-up column in the UK's shape: its own four steps, read from made-up flags, with parts."""
+    id, gov, name = "fake-uk-advice", "uk", "UK"
+    label, credit, link = "Test travel advice (UK shape)", "Made-up travel advice", ""
+    credit_detail = "Made-up travel advice for trying the app out: no real government's."
+    levels = uk.LEVELS
+    page_hosts = PAGE_HOSTS
+    period = 6 * 3600.0
+
+    def __init__(self):
+        super().__init__()
+        self.start: float | None = None
+
+    async def fetch(self, fetcher, now: float) -> None:
+        if self.start is None:
+            self.start = now
+        self.entries = self.made_up()
+
+    def made_up(self) -> dict[str, dict]:
+        columns = {}
+        for key, levels in MADE_UP.items():
+            flags, parts = UK_MADE_UP.get(key, (set(), []))
+            made = uk.advice_entries(NAMES[key], flags, parts, changed=(self.start or 0) - (levels[2] + 1) * DAY,
+                                     link=f"{SITE}uk/{key.lower()}", hosts=PAGE_HOSTS)
+            if made:
+                columns[key] = uk.page_column(made, flags)
+        return columns
+
+
 class FakeAdvisories(AdvisoriesStore):
     """The store with the made-up columns; its open route notes the address and opens nothing."""
     opens = False
 
     def __init__(self, fetcher=None):
-        super().__init__([FakeUs(), FakeCanada()], folder=None, fetcher=fetcher)
+        super().__init__([FakeUs(), FakeCanada(), FakeUk()], folder=None, fetcher=fetcher)
         self.opened: list[str] = []
 
     async def start(self) -> None:

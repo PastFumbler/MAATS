@@ -2648,10 +2648,8 @@ kbd {
 }
 .advisories-head > .icon { grid-row: 1 / 3; width: 1.3rem; height: 1.3rem; color: var(--accent); }
 #advisories-title { grid-area: 1 / 2; margin: 0; font-size: 0.95rem; font-weight: 600; }
-#advisories-summary {
-  grid-area: 2 / 2; margin: 0; min-width: 0; color: var(--dim); font-size: 0.8rem;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
+/* The head line wraps: with three governments' counts it no longer fits on one line. */
+#advisories-summary { grid-area: 2 / 2; margin: 0; min-width: 0; color: var(--dim); font-size: 0.8rem; }
 #advisories-fold, #advisories-close {
   grid-row: 1 / 3; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; padding: 0;
   border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;

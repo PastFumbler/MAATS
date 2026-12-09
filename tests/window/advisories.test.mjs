@@ -1,12 +1,13 @@
 // Travel advice (docs/ARCHITECTURE.md, "Travel advice"): the real page in
 // headless Edge against the real engine with --source fake, whose made-up
-// travel advice (engine/advisories/fake.py) comes in two columns shaped like
-// the US State Department's and Global Affairs Canada's.
+// travel advice (engine/advisories/fake.py) comes in three columns shaped like
+// the US State Department's, Global Affairs Canada's and the UK's FCDO's.
 //
 //   - off at the start, nothing asked; no switch in the left toolbar (it
 //     must still fit): the key V, and a switch in Settings, Display;
 //   - one row per country, each government's level on a line of its own, in
 //     its own words, with its date and its own page; never a combined number;
+//     the UK's line with the parts it names;
 //   - sorting and filtering, each government on its own scale, kept in the
 //     setting `advisory_view`; the find box; Esc folds the panel;
 //   - a country's page opens through the engine (the fake notes it, opens nothing);
@@ -152,7 +153,8 @@ test("b: one row per country; each government's level on its own line, in its ow
   await advice(true);
   assert.ok(!(await hidden("#advisories")));
   assert.match(await text("#advisories-what"), /Government travel advice for travellers, not military alert states/);
-  assert.equal(await text("#advisories-summary"), "17 countries · US: 3 at Level 4 · Canada: 2 at Avoid all travel");
+  assert.equal(await text("#advisories-summary"),
+    "17 countries · US: 3 at Level 4 · Canada: 2 at Avoid all travel · UK: 2 against all travel to the whole country");
   // By name at the start.
   const keys = await rowKeys();
   assert.equal(keys[0], "AU");
@@ -163,11 +165,23 @@ test("b: one row per country; each government's level on its own line, in its ow
   assert.equal(await text(`${russia} .advisory-line[data-gov="us"] .advisory-words`), "Level 4: Do Not Travel");
   assert.equal(await text(`${russia} .advisory-line[data-gov="ca"] .advisory-words`), "Avoid all travel");
   assert.match(await text(`${russia} .advisory-line[data-gov="us"] .advisory-date`), /^Updated \d{1,2} [A-Z][a-z]{2} \d{4}$/);
-  assert.equal(await page.locator(`${russia} .advisory-page`).count(), 2);
+  assert.equal(await text(`${russia} .advisory-line[data-gov="uk"] .advisory-words`),
+    "Advises against all travel to the whole country");
+  assert.equal(await attr(`${russia} .advisory-line[data-gov="uk"]`, "data-level"), "4");
+  assert.equal(await page.locator(`${russia} .advisory-page`).count(), 3);
   // Egypt: two governments, two levels, side by side and each its own.
   const egypt = '#advisories-rows li[data-key="EG"]';
   assert.equal(await attr(`${egypt} .advisory-line[data-gov="us"]`, "data-level"), "3");
   assert.equal(await attr(`${egypt} .advisory-line[data-gov="ca"]`, "data-level"), "2");
+  // The UK's line: its own step (against travel to parts), its own words, and the parts it names.
+  assert.equal(await attr(`${egypt} .advisory-line[data-gov="uk"]`, "data-level"), "2");
+  assert.equal(await text(`${egypt} .advisory-line[data-gov="uk"] .advisory-words`),
+    "Advises against all travel to parts, and all but essential travel to other parts");
+  assert.deepEqual(await page.$$eval(`${egypt} .advisory-line[data-gov="uk"] .advisory-parts li`,
+    (all) => all.map((one) => one.textContent)),
+  ["Made-up border area: Advises against all travel", "Made-up desert: Advises against all but essential travel"]);
+  assert.deepEqual(await page.$$eval(`${egypt} .advisory-line`, (all) => all.map((one) => one.dataset.gov)),
+    ["us", "ca", "uk"]);
   // A country one government says nothing about says so; nothing is made up in its place.
   assert.match(await text('#advisories-rows li[data-key="PS"] .advisory-line[data-gov="ca"]'), /No advice published/);
   assert.equal(await page.locator('#advisories-rows li[data-key="PS"] .advisory-line[data-gov="ca"] .advisory-page').count(), 0);
@@ -189,20 +203,35 @@ test("c: sorting and filtering, each government on its own scale, kept in adviso
   assert.deepEqual((await rowKeys()).slice(0, 2), ["RU", "YE"]);
   // Palestine: Canada's column says nothing, so it goes last on Canada's scale.
   assert.equal((await rowKeys()).at(-1), "PS");
+  // The UK's own scale: its two "against all travel to the whole country" first, then Peru (the whole
+  // country, all but essential), then the countries with parts.
+  await page.selectOption("#advisories-sort", "uk");
+  await until(async () => (await engineState()).settings.advisory_view.sort === "uk", "the UK sort was not saved");
+  assert.deepEqual((await rowKeys()).slice(0, 7), ["RU", "YE", "PE", "EG", "KE", "PS", "TH"]);
   await page.selectOption("#advisories-sort", "changed");
   assert.equal((await rowKeys())[0], "MX");
   // The filters: the US's own level 4, then Canada's own "Avoid all travel".
   assert.equal(await page.locator("#advisories-min-us option").count(), 4);
   assert.match(await text('#advisories-min-ca option[value="3"]'), /Avoid non-essential travel or higher/);
+  assert.equal(await page.locator("#advisories-min-uk option").count(), 4);
+  assert.match(await text('#advisories-min-uk option[value="2"]'), /Advises against travel to parts or higher/);
+  assert.match(await attr("#advisories-min-uk", "aria-label"), /^UK: show only countries at this level of its own scale/);
   await page.selectOption("#advisories-min-us", "4");
   await until(async () => (await engineState()).settings.advisory_view.min?.us === 4, "the filter was not saved");
   assert.deepEqual((await rowKeys()).sort(), ["PS", "RU", "YE"]);
   assert.match(await text("#advisories-summary"), /^3 of 17 countries/);
   await page.selectOption("#advisories-min-ca", "4");
   assert.deepEqual((await rowKeys()).sort(), ["RU", "YE"]);
-  // Back to all, by name.
+  // The UK's filter alone: its own least step, judged on its own column only.
   await page.selectOption("#advisories-min-us", "1");
   await page.selectOption("#advisories-min-ca", "1");
+  await page.selectOption("#advisories-min-uk", "3");
+  await until(async () => (await engineState()).settings.advisory_view.min?.uk === 3, "the UK filter was not saved");
+  assert.deepEqual((await rowKeys()).sort(), ["PE", "RU", "YE"]);
+  await page.selectOption("#advisories-min-uk", "2");
+  assert.deepEqual((await rowKeys()).sort(), ["EG", "KE", "PE", "PS", "RU", "TH", "YE"]);
+  // Back to all, by name.
+  await page.selectOption("#advisories-min-uk", "1");
   await page.selectOption("#advisories-sort", "name");
   await until(async () => JSON.stringify((await engineState()).settings.advisory_view) === JSON.stringify({ sort: "name" }),
     "the view was not saved back");
@@ -343,7 +372,7 @@ test("g: the credits panel and the bottom strip name the sources as travel advic
   await until(async () => (await page.locator(light).count()) === 1, "no Travel advice light");
   assert.match(await attr(light, "data-tip"), /not in use while Travel advice is off/);
   await advice(true);
-  await until(async () => /17 countries from 2 of 2/.test(await text(light)), async () => `the light says ${await text(light)}`);
+  await until(async () => /17 countries from 3 of 3/.test(await text(light)), async () => `the light says ${await text(light)}`);
   assert.match(await attr(light, "data-tip"), /not military alert states/);
   await page.click("#credits-button");
   const group = '#credits-list section[data-group="advisories"]';

@@ -61,7 +61,8 @@ export function initAdvisoryPanel(): void {
   // The switch in Settings, Display.
   const flip = byId<HTMLButtonElement>("settings-advisories-switch");
   const flipState = byId("settings-advisories-state");
-  byId("settings-advisories-words").textContent = `${ADVISORIES_WORDS} The US State Department's and Canada's, side by side.`;
+  byId("settings-advisories-words").textContent =
+    `${ADVISORIES_WORDS} The US State Department's, Canada's and the UK's, side by side.`;
   what.textContent = ADVISORIES_WORDS;
 
   let view: AdvisoryView = {};
@@ -80,7 +81,7 @@ export function initAdvisoryPanel(): void {
   const brief = () => bus.latest("advisories") ?? { rev: 0, govs: [], rows: [], alerts: [] };
   const sources = (): SourceStatus[] => bus.latest("state")?.sources.filter((source) => source.kind === "advisories") ?? [];
 
-  /** The choices of the two filters, in each government's own words (they come with the engine's first answer). */
+  /** The choices of the filters, one per government, in its own words (they come with the engine's first answer). */
   function fillChoices(): void {
     const govs = brief().govs;
     for (const gov of ADVISORY_GOVS) {
@@ -100,7 +101,7 @@ export function initAdvisoryPanel(): void {
       box.value = String(view.min?.[gov] ?? 1);
     }
     for (const option of sortBox.options) {
-      if (option.value === "us" || option.value === "ca") {
+      if ((ADVISORY_GOVS as readonly string[]).includes(option.value)) {
         option.textContent = `${govName(govs, option.value as AdvisoryGov)} level`;
       }
     }

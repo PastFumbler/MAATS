@@ -12,6 +12,15 @@ Ireland "EI"), where that code is its alone in the answer, else by its name.
 Canada's feed is keyed by two letters already; its few entries for a part
 of a country ("PT-20", the Azores; "IC", the Canary Islands) belong to that
 country's row (PARENTS).
+
+The UK's pages (the FCDO's, on GOV.UK) are named by the last word of their
+address ("/foreign-travel-advice/the-gambia") and by a name ("The Gambia").
+A page is placed by that word where UK_SLUGS gives it (the names the place
+lists do not know, the renamed and the shared: "Naoero", "Czechia", one page
+for the Cook Islands, Tokelau and Niue), else by its name, else by the word
+read as a name. The UK keeps Israel and Palestine on pages of their own
+("israel", "palestine"), each a row of its own, whatever parts each page
+names.
 """
 
 import re
@@ -86,6 +95,24 @@ FIPS.update({
 
 # Canada's entries for a part of a country: the country whose row they join.
 PARENTS = {"IC": "ES"}              # the Canary Islands, Spain
+# The UK's pages that their name alone does not place (or that are pinned here so that a change of
+# the place lists' spellings cannot move them): the last word of the page's address -> its keys.
+# A page about several places fills a row for each.
+UK_SLUGS = {
+    "the-gambia": ("GM",), "the-bahamas": ("BS",), "naoero": ("NR",), "federated-states-of-micronesia": ("FM",),
+    "kosovo": ("XK",), "democratic-republic-of-the-congo": ("CD",), "congo": ("CG",),
+    "israel": ("IL",), "palestine": ("PS",), "western-sahara": ("EH",),
+    "usa": ("US",), "czechia": ("CZ",), "myanmar": ("MM",), "cape-verde": ("CV",), "eswatini": ("SZ",),
+    "turkey": ("TR",), "cote-d-ivoire": ("CI",), "timor-leste": ("TL",), "north-korea": ("KP",),
+    "south-korea": ("KR",), "macao": ("MO",), "hong-kong": ("HK",), "taiwan": ("TW",),
+    "pitcairn-island": ("PN",), "st-kitts-and-nevis": ("KN",), "st-lucia": ("LC",),
+    "st-pierre-and-miquelon": ("PM",), "st-vincent-and-the-grenadines": ("VC",),
+    "st-helena-ascension-and-tristan-da-cunha": ("SH",), "bonaire-sint-eustatius-saba": ("BQ",),
+    "st-martin-and-st-barthelemy": ("MF", "BL"), "cook-islands-tokelau-and-niue": ("CK", "TK", "NU"),
+    "antarctica-british-antarctic-territory": ("AQ",), "curacao": ("CW",), "sint-maarten": ("SX",),
+    "reunion": ("RE",),
+}
+_UK_SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+){0,12}$")
 _SUBDIVISION = re.compile(r"^([A-Z]{2})-[A-Z0-9]{1,3}$")    # "PT-20", the Azores
 _TWO = re.compile(r"^[A-Z]{2}$")
 _DESTINATION = re.compile(r"/destination\.([a-z]{3})\.html$", re.IGNORECASE)
@@ -134,3 +161,20 @@ def canada_key(code) -> str | None:
         return code
     part = _SUBDIVISION.match(code)
     return part.group(1) if part else None
+
+
+def uk_keys(slug, name=None) -> tuple[str, ...]:
+    """The country keys of one of the UK's pages: by the last word of its address where UK_SLUGS gives it,
+    else by its name ("Ghana"), else by that word read as a name ("sierra-leone"); none when it cannot be
+    placed. Never by the page's other names (its "synonyms": Kiribati's "Christmas Island" is not Australia's)."""
+    if not isinstance(slug, str) or not _UK_SLUG.match(slug):
+        return ()
+    if slug in UK_SLUGS:
+        return UK_SLUGS[slug]
+    spellings = country_spellings()
+    for words in (name, slug.replace("-", " ")):
+        if isinstance(words, str) and words.strip():
+            key = spellings.get(normalise(words))
+            if key:
+                return (key,)
+    return ()

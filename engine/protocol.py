@@ -372,14 +372,14 @@ HAZARDS_PUSH_SECONDS = 5.0      # the "hazards" message goes out at most this of
 # Travel advice (docs/ARCHITECTURE.md, "Travel advice"). A ROW is {key, name, advice: {gov: ADVICE}}; a GOV
 # {id, name, source, levels, answered}; an AALERT [id, gov, key, title, source, changed, seen].
 ADVISORIES_PUSH_SECONDS = 5.0   # the "advisories" message goes out at most this often
-ADVISORY_GOVS = ("us", "ca")    # whose advice is read, in the panel's order of columns
+ADVISORY_GOVS = ("us", "ca", "uk")    # whose advice is read, in the panel's order of columns
 ADVISORY_SORTS = ("name", "changed", *ADVISORY_GOVS)
 ADVISORY_VIEW_KEYS = ("sort", "min")
 
 
 def advisory_view_problem(value) -> str | None:
     """Why an `advisory_view` setting cannot be accepted, or None if it can: an object with no keys but
-    `sort` (by "name", by the date of the last "changed", or by one government's level: "us", "ca") and
+    `sort` (by "name", by the date of the last "changed", or by one government's level: "us", "ca", "uk") and
     `min` (per government, the least level of ITS scale a row must have in its column to be listed: the
     whole number 2, 3 or 4; a government left out filters nothing). Both are optional; {} sorts by name and
     lists every row."""
