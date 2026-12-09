@@ -205,6 +205,8 @@ test("the layers: the fill, every outline, the chosen edge; fainter close in onl
   assert.ok(Array.isArray(line!.paint["line-opacity"]), "no fading with the map's own borders");
   const [, alone] = countryLayers(countryInk(undefined, undefined, false), false) as unknown as { paint: Record<string, unknown> }[];
   assert.equal(typeof alone!.paint["line-opacity"], "number");
+  // The country under the pointer is only barely tinted; the chosen one stays clearly marked.
+  assert.deepEqual(fill!.paint["fill-opacity"], ["match", ["get", "role"], "chosen", 0.22, 0.05]);
 });
 
 test("where the countries lie: above the weather and the night, under the warnings, airports, borders and names", () => {

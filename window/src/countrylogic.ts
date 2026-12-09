@@ -288,6 +288,9 @@ export function countryInk(earth: unknown, border: unknown, street: boolean): Co
   };
 }
 
+/** How much the country under the pointer is tinted: barely, so the look stays as it is (the owner's choice). */
+export const HOVER_OPACITY = 0.05;
+
 /** A paint property of a layer of a style as built (undefined when the layer or the property is not there). */
 export function paintOf(layers: readonly LayerSpecification[], id: string, property: string): unknown {
   const layer = layers.find((one) => one.id === id);
@@ -312,7 +315,7 @@ export function countryLayers(ink: CountryInk, streetMap: boolean): LayerSpecifi
       filter: ["in", role, ["literal", ["hover", "chosen"]]] as never,
       paint: {
         "fill-color": ["match", role, "chosen", ink.chosen, ink.hover] as never,
-        "fill-opacity": ["match", role, "chosen", 0.22, 0.14] as never,
+        "fill-opacity": ["match", role, "chosen", 0.22, HOVER_OPACITY] as never,
       },
     },
     {
