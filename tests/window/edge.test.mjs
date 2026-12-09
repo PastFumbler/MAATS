@@ -82,9 +82,9 @@ test("S and P pressed together at the start give both whole fleets", async () =>
   await fleetIs(3000, 1500);
   const state = await engineState();
   // (News is the fifth layer, Markets the sixth, Races the seventh and Hazards the eighth, Ports and Airports the ninth and
-  // tenth, Temperature, Rain, Wind and Radar the weather maps; they are off here either way.)
+  // tenth, Temperature, Rain, Wind and Radar the weather maps, then Travel advice; they are off here either way.)
   const { news = false, markets = false, races = false, hazards = false, temperature = false, rain = false, wind = false,
-    radar = false, ports = false, airports = false, ...four } = state.layers;
+    radar = false, ports = false, airports = false, advisories = false, ...four } = state.layers;
   assert.deepEqual(four, { ships: true, planes: true, cameras: false, weather: false });
   assert.equal(news, false);
   assert.equal(hazards, false);
@@ -92,6 +92,7 @@ test("S and P pressed together at the start give both whole fleets", async () =>
   assert.equal(airports, false);
   assert.equal(markets, false);
   assert.equal(races, false);
+  assert.equal(advisories, false);
   assert.equal(temperature, false);
   assert.equal(rain, false);
   assert.equal(wind, false);
