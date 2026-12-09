@@ -97,7 +97,7 @@ declare global {
        * under it), and a clock for the tests (milliseconds since 1970, or null for the real one).
        */
       sky: { probe: () => SkyProbe; clock: (ms: number | null) => void };
-      /** Spin ("Sky and spin"): whether the globe turns now and why not, and how many steps it has taken. */
+      /** Spin ("Sky and spin"): whether the globe turns now (and how fast, which way) or why not, its steps and flings. */
       spin: () => SpinProbe;
       /**
        * Countries ("Countries"): what is drawn (the switch, the shapes, the country lit up and the chosen one, its
@@ -117,9 +117,10 @@ const { map, ready, stateTried } = startMap();
 const wxmaps = new WxMapLayer(map);
 // Day and night: the night side and the city lights, layers of the map's style too, under the weather colours.
 const daynight = new DayNight(map);
-// The globe's sky: the stars, the Moon and the Sun, on a canvas of its own under the map's. And Spin, which turns the globe.
+// The globe's sky: the stars, the Moon and the Sun, on a canvas of its own under the map's. And Spin, which turns the
+// globe after a fling (but not while the camera follows a ship or plane: asked only at a fling, the fleet made by then).
 const sky = new Sky(map);
-const spin = new Spin(map);
+const spin = new Spin(map, () => fleet.following);
 const fleet = new Fleet(map);
 // The countries ("Countries"): their outlines in the map's own style; the chosen one's name lowest of all in the
 // fleet's overlay; and the pointer, only where nothing else of the overlay is under it (fleet.ts, the ground).

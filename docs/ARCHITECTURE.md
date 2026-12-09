@@ -1398,7 +1398,7 @@ be now:
 | `style:set` | ui | the user chose a map style id; map applies it, net saves the setting |
 | `daynight:set` | ui (mapbar, the key D) | `boolean`: Day and night on or off; daynight follows it, net saves the setting `daynight` (see "Day and night") |
 | `daynight:shown` | daynight | `{on, ms, follows: "now" \| "weather", lights: "on" \| "none" \| "loading" \| "failed"}`: what Day and night draws now; the switch's tooltip and the weather card's line follow it |
-| `spin:shown` | spin | `{state}`: what Spin does now, `"turning"` or why not (`"off"`, `"reduced-motion"`, `"slow"`, `"flat"`, `"hidden"`, `"following"`, `"resting"`); the Settings switch's line follows it (see "Sky and spin") |
+| `spin:shown` | spin | `{state}`: what Spin does now: `"flung"` (slowing down after a fling), `"turning"` (at the slow speed), `"hidden"` (paused), `"still"`, or why a fling cannot start it (`"reduced-motion"`, `"slow"`, `"flat"`); net sends the view at its usual pace again when it stops, and once when a fling has slowed down (`"flung"` to `"turning"`) (see "Sky and spin") |
 | `sky:hover` | sky | `{body, x, y, lat, lon, km} \| null`: the pointer on the Moon or the Sun beside the globe (or a click on it; `body` is `"moon"` or `"sun"`), with the point on the earth under it and its true distance; the hover card shows it (see "Sky and spin") |
 | `projection:set` | ui (mapbar, the key G) | `"mercator" | "globe"`: the flat map or the ball; map applies it, net saves the setting `projection`, wxmaps switches to the globe's own weather tiles or back (see "Globe") |
 | `map:look` | map | `{ style, wanted, fellBack }`: the look the map draws now, each time it builds its style; `fellBack` when the chosen look's map is missing and Operations is drawn (see "Terrain"); the toolbar, Settings and the credits follow it |
@@ -2398,8 +2398,19 @@ more than the text above said:
   after a step), 1.3 pixels wide, in the look's own label ink (dark on
   Light, pale on the dark looks) with the strength of the wind (25 m/s and
   more: full) as its opacity.
-- **While the map moves** (dragged, zoomed, flying) nothing is drawn; at
-  rest the particles start again from new places in the new view.
+- **While the map moves** (dragged, zoomed, flying) the lines go on
+  moving and are drawn (the owner asked for this on 9 December 2026): they
+  lie on the ground, so they go with it; one that leaves the view starts
+  again inside it, and a zoom by more than 0.35 of a level since they were
+  last spread (`RESCATTER_ZOOM`) spreads them all afresh over the new view.
+  The first 90 frames are watched only at rest, and not while Spin turns
+  the globe fast just after a fling (`spinningFast()`: its own jumps are no
+  move to MapLibre, and the fast start brings tiles in quickly; tiles coming
+  in are no fault of the lines). At Spin's slow speed after it they are
+  watched as at rest. The still arrows are worked out again only at rest,
+  or when Spin's turning carries the view out of the box they were worked
+  out for (its steps are no move to MapLibre): a few times a second in a
+  fling's fast start, now and then at the slow speed.
 - **Still arrows** (`LineLayer` "wind-arrows", a shaft and a two-stroke
   head, 10 to 34 pixels long by the speed, none under 0.5 m/s, on a grid
   56 pixels apart, at most 1,500) stand in for the lines when the PC
@@ -2556,8 +2567,8 @@ more than the text above said:
 - Window, real (`tests/window/windradar.test.mjs`, `--source fake`): the
   third switch and the toolbar at 1000 x 560; the lines under the ships and
   planes on dark and light looks; units and slider; no wind for a step
-  that will not come; over Temperature and Rain; nothing drawn while
-  panning; arrows with reduced motion, not worked out again while the
+  that will not come; over Temperature and Rain; the lines drawn and
+  moving while panning and zooming, spread afresh after a zoom out; arrows with reduced motion, not worked out again while the
   camera follows (jumpTo every frame); on the ball (near side only, across
   the 180 degree line) and on the flat map across it (both sides, both
   halves of the screen, every head on the canvas as the map places it); the
@@ -8666,9 +8677,13 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
   (AMENDED 4 December 2026: a fifth choice, Terrain, and the Terrain
   switches; see "Terrain".)
   (AMENDED 8 December 2026: under Terrain, the group `#settings-globe`
-  "Globe" with the switch "Spin the globe slowly"; see "Sky and spin".)
+  "Globe" with the switch "Spin the globe slowly"; see "Sky and spin".
+  AMENDED 9 December 2026: the group and its switch are gone; a fling sets
+  the globe turning.)
   (AMENDED 8 December 2026: under Globe, the group `#settings-countries`
-  "Countries" with the switch "Country outlines"; see "Countries".)
+  "Countries" with the switch "Country outlines"; see "Countries".
+  AMENDED 9 December 2026: there is no Globe group any more; Countries
+  comes after Seabed.)
 - **Units**: three choices in `#settings-units` (`data-units`): "Metric
   (km/h, °C)", "Nautical (knots, °C)", "Imperial (mph, °F)", saved as
   `units`. Under them, `#settings-units-note`: "For now this changes only
@@ -12299,7 +12314,11 @@ turns the globe slowly", "a starry sky: real bright stars at their true
 places in the sky, turning with the Earth" and "the Moon as a plain grey
 sphere in the direction it really is right now, worked out on this PC"). The
 Sun was added the same day (the owner asked: "add a sun to the globe too.
-Use the current scale of the moon to place the sun"). On the ball only: the
+Use the current scale of the moon to place the sun"). AMENDED 9 December
+2026: Spin has no switch any more; a fling sets the globe turning (the owner
+asked: "instead of enabling globe rotation in settings, make the globe start
+rotating when the user drags it ... The spin and let go should enable the
+rotation"). On the ball only: the
 flat map is as before. `src/skylogic.ts` and
 `src/spinlogic.ts` hold everything that is worked out (tested without a
 browser), `src/sky.ts` draws the sky, `src/spin.ts` turns the globe, and
@@ -12472,72 +12491,135 @@ browser), `src/sky.ts` draws the sky, `src/spin.ts` turns the globe, and
 
 ### Spin
 
-- **The switch:** Settings, Display, under the heading "Globe": "Spin the
-  globe slowly" (`#settings-spin`, `role="switch"`, saved at once as the
-  setting `globe_spin`, with "Saved" beside it), and under it what it does
-  (`#settings-spin-words`: "On the globe: about one turn in four minutes,
-  eastward as the earth turns. It stops while you use the map, follow a
-  ship or plane, or the window is hidden, and goes on after a few seconds
-  of rest.") and, when it is not plain to see, why the globe stays still
-  (`#settings-spin-said`, `spinNote`). Off at first. It is not on the right
-  toolbar: that is full (see "The right toolbar's steps").
-- **How fast, which way:** at world zoom one turn in 240 seconds, 1.5
-  degrees of longitude a second; closer in never more than 10 pixels a
-  second at the middle of the window (`spinDegreesPerSecond`; the middle
-  moves 512 x 2^zoom / 360 pixels a degree at any latitude). Eastward as the
-  earth: the ground moves right, the middle of the map comes to lie further
-  west (`spunLongitude`). The latitude, zoom and bearing are left alone. A
-  step at most every 33 ms (`map.jumpTo` of the middle, about 30 a second:
-  0.2 to 0.3 pixel a step).
-- **When (`spinState`, the first that holds):** `reduced-motion` (Windows
-  asks for less motion: it never turns, said even while switched off),
-  `off`, `slow`, `flat` (the flat map, or zoom 12 and beyond), `hidden`
-  (the page is hidden, or the engine said the window was minimised:
-  `window:minimised`, heeded only while switched on; there is no word when
-  it comes back, so the window getting the focus, the page shown again, the
-  pointer on the map, or switching Spin on ends it), `following` (a ship or plane is selected: following wins),
-  `resting` (the user touched the map less than 5 seconds ago), `turning`.
-- **Never fighting the user:** a pointer pressed or moved on the map, the
-  wheel, a key on the map or the page (not typing in a panel), and any move
-  of the map that is not Spin's own (a drag, a zoom, the arrow keys,
-  MapLibre's glide after a drag, a flight from News, Hazards, the search
-  box or "Show on map", the camera following something) stop it at once
-  and start a rest of 5 seconds (`REST_MS`); it goes on only when the rest
-  is over with nothing new. Its own steps are told apart from all others by
-  a flag set around its `jumpTo`. A touch while it already rests only moves
-  the rest's start on: the one timer pending works out, when it comes, how
-  much rest is left (a moving pointer is not a new timer 60 times a second).
-- **Too slow a PC:** the first 90 frames while it turns are watched, as the
-  wind's are; a median frame over 34 ms stops it for the page's life, and
-  the switch says "Stopped: this PC drew the map too slowly while it
-  turned. It tries again when the app is opened again."
-- **Cost:** switched off it adds nothing: no listener, no timer, no frame.
-  While it turns the map is drawn again about 30 times a second (as while a
-  ship is followed); `moveend` comes with each step, so the Ports and
-  Airports names are placed from the `view` event (4 a second) while it
+AMENDED 9 December 2026: the switch "Spin the globe slowly" (Settings,
+Display, under "Globe") is gone. A fling sets the globe turning instead.
+
+- **A fling starts it:** on the ball (zoom below 12), drag the map and let
+  go while still moving it. `flingOf` in `spinlogic.ts` looks at the middle
+  of the map during the drag (its longitude at MapLibre's `dragstart`, each
+  `drag` and the `dragend`): the last move at most 100 ms before the release
+  (`FLING_WINDOW_MS`), and the middle moving at least 250 pixels a second
+  across the window (`FLING_LEAST_PIXELS_A_SECOND`), measured over the moves
+  of the last 100 ms (never fewer than the last two) up to the release, as
+  MapLibre measures its own glide (a drag held still before it is let go is
+  slower, down to no fling). A degree of longitude is 512 x 2^zoom / 360
+  pixels at the middle at any latitude (`pixelsPerDegree`). Each sample is
+  timed by the input event behind it (the `originalEvent`'s `timeStamp`,
+  on `performance.now()`'s clock; `inputTime`), the release by the pointer
+  coming up, not by the frame in which MapLibre tells of them: MapLibre
+  tells of the release in its next frame, which may come hundreds of
+  milliseconds late while tiles come in, and timed by that frame a real
+  fling would be lost.
+- **Which way:** the fling's left-right part only (the latitude stays where
+  the drag left it, the zoom and bearing too). A fling to the left turns the
+  ground west (the middle of the map comes to lie further east), to the
+  right east, as the earth turns (`SpinWay`, `turnedLongitude`). It keeps
+  that way for good.
+- **How fast:** it starts at the speed it was let go at, at most 1,400
+  pixels a second at the middle (`FLING_MOST_PIXELS_A_SECOND`, MapLibre's own
+  cap for its glide), and slows smoothly: the speed above the slow speed
+  falls as e^(-t / 1.5 s) (`FLING_EASE_SECONDS`; `flingSpeed`, and
+  `flingDistance` its sum, so a step moves exactly as far as the speed says
+  over its time). Within 0.5 pixel a second of the slow speed
+  (`FLING_SETTLED_PIXELS_A_SECOND`, about 12 seconds after the fastest
+  fling) it goes on at the slow speed for good: at world zoom one turn in 240
+  seconds, 1.5 degrees of longitude a second; closer in never more than 10
+  pixels a second at the middle (`spinDegreesPerSecond`,
+  `spinPixelsPerSecond`).
+- **Steps:** a `map.jumpTo` of the middle every animation frame while it is
+  faster than the slow speed (smooth at 1,400 pixels a second: about 23
+  pixels a frame at 60 frames a second), and at most every 33 ms
+  (`STEP_MS`) at the slow speed. A late frame moves it at most 0.1 second's
+  worth, and the slowing has its own clock, which does not run on meanwhile.
+- **MapLibre's glide:** a drag let go slowly (no fling) gets MapLibre's own
+  small glide as before, and the globe stays still. After a fling MapLibre
+  starts its glide in the same frame as the `dragend`; Spin ends it with
+  `map.stop()` in a microtask, before its first frame, and carries the
+  motion on itself, so the two never fight (the glide would also carry the
+  drag's up and down part on). The glide would also have turned the map
+  back to north when it was let go less than MapLibre's `bearingSnap` (7
+  degrees) off it; Spin does that instead, easing the bearing to 0 in its
+  steps (`snapsNorth`, `bearingToNorth`: a time constant of 0.1 second).
+  Turned further, the map keeps its bearing.
+- **What it does (`spinState`, the first that holds):** `reduced-motion`
+  (Windows asks for less motion: no fling starts it, and it stops), `slow`,
+  `flat` (the flat map, or zoom 12 and beyond), `still` (waiting for a
+  fling), `hidden` (paused), `flung` (slowing down), `turning`.
+- **What stops it** (still until the next fling): a pointer pressed on the
+  map (a click, or the start of a new drag, whose own release may set it
+  going again), the wheel, any move of the map that is not its own (a zoom,
+  the arrow and + - keys, a flight from News, Hazards, the search box or
+  "Show on map", the camera following something), a ship or plane selected
+  (`fleet:select`), the flat map or a zoom past 12, and less motion asked
+  for. A fling with a ship or plane selected counts: the drag lets go of
+  the followed object, which stays selected (see "Tracking and looking
+  around"); only while the camera still follows one (`fleet.following`)
+  is a fling left to the camera. Its own steps are told apart from all
+  other moves by a flag set around its `jumpTo`. A move that leaves the
+  camera (middle, zoom, bearing, pitch) where Spin last put it, with no
+  movement of MapLibre's own under way, is no move: MapLibre's
+  `map.resize()` tells of a `movestart` and a `move` when only the map's
+  size changes (the window resized, maximised, minimised and restored, or a
+  side panel shown), and those leave it turning. A flight or a key's glide
+  is under way at its `movestart` (`map.isMoving()`), so it still stops
+  Spin at once, before Spin's next `jumpTo` could cut it. The pointer
+  only moved over the map, or a key that moves nothing, leaves it turning
+  (the owner asked for this on 9 December 2026); they only end `hidden`.
+- **Paused, not stopped,** while the page is hidden or the engine said the
+  window was minimised (`window:minimised`; there is no word when it comes
+  back, so the window getting the focus, the page shown again, or the
+  pointer or a key on the map ends it). Back, it goes on at once at the slow
+  speed, the same way.
+- **Too slow a PC:** the first 90 frames while it turns at the slow speed
+  are watched, as the wind's are, once a page; a median frame over 34 ms
+  stops it, and no fling starts it again for the page's life. The fast
+  start after a fling is not watched: tiles come in quickly then, which is
+  no fault of the PC's, and one big fling would otherwise stop flings for
+  good on a PC that turns the globe well at the slow speed. There is no
+  switch to say so: `console.info` says why.
+- **Cost:** still, it adds a few passive listeners and nothing else: no
+  timer, no frame. While it turns the map is drawn again each frame (as
+  while a ship is followed); `moveend` comes with each step, so the Ports
+  and Airports names are placed from the `view` event (4 a second) while it
   turns, and News and Hazards choose which pins and symbols show at most
   once a second (`FOLLOW_CHOOSE_MS`; else they would wait for the map to
   rest, and the part of the world turning into view would have none), as
-  while following (`spinning()` in `spin.ts`).
-- **The engine hears of the view at most every 15 seconds while it turns**
-  (`SPIN_VIEW_INTERVAL_MS` in `net.ts`), and at once (the usual twice a
-  second) when it stops. Told twice a second, the planes' feed would plan
-  its circles afresh each time: the middle moves 0.75 degree, about 45
-  nautical miles, in half a second at world zoom, more than a circle may
-  move and keep its times (`SAME_CIRCLE_SHARE`, see "The real feeds"), so
-  every circle would be "never asked", the middle one asked again and again
-  as fast as adsb.fi allows, the others and the world lists (military,
-  emergencies) never. Every 15 seconds, each new flower of seven circles is
-  asked in about 8 seconds and the world lists keep their turn.
-- `window.__maats.spin()` gives `{state, steps, reducedMotion, slow,
-  listening}`.
+  while following (`spinning()` in `spin.ts`). In the fast start after a
+  fling (`spinningFast()`, the state `flung`) they, and the marker groups
+  (`RESTLESS_MS` in `markergroups.ts`), do so four times a second
+  (`FLUNG_CHOOSE_MS`, 250 ms): at once a second a fast fling turned the
+  globe 50 to 140 degrees between two choices. The wind does not watch its
+  frames in the fast start (see "Wind"). The stars, the Moon and the Sun
+  follow the map's own frames, so they keep up at any speed.
+- **The engine hears of the view at most every 15 seconds while it turns**,
+  the fast start included (`SPIN_VIEW_INTERVAL_MS` in `net.ts`: `spinning()`
+  is true from the fling on, and `spin:shown` tells net.ts to wait again),
+  and at once (the usual twice a second) when it stops. When a fling's fast
+  start has slowed to the slow speed (`spin:shown` going from `"flung"` to
+  `"turning"`) the view is sent once at the usual pace too: the fast start
+  may have turned the globe half way round, and the planes' feed would
+  otherwise go on asking for the part of the world left behind for up to 15
+  seconds. Told twice a second,
+  the planes' feed would plan its circles afresh each time: the middle moves
+  0.75 degree, about 45 nautical miles, in half a second at world zoom, more
+  than a circle may move and keep its times (`SAME_CIRCLE_SHARE`, see "The
+  real feeds"), so every circle would be "never asked", the middle one asked
+  again and again as fast as adsb.fi allows, the others and the world lists
+  (military, emergencies) never. Every 15 seconds, each new flower of seven
+  circles is asked in about 8 seconds and the world lists keep their turn.
+- `window.__maats.spin()` gives `{state, speed, way, steps, flings,
+  reducedMotion, slow, listening}` (`speed` in pixels a second at the middle,
+  0 when still; `way` `"east"` or `"west"` while it is going, else null;
+  `listening` is always true now).
 
 ### Settings and bus
 
 - Setting `globe_spin` (bool, default false; `engine/protocol.py`,
   `engine/config.py`: anything but true or false is refused with 400
   "globe_spin must be true or false", and a hand-edited value keeps the
-  default). Only the page reads it.
+  default). AMENDED 9 December 2026: the window no longer reads it (there
+  is no switch); the engine still keeps it so that settings files that
+  have it load as before.
 - Bus `spin:shown` (spin) and `sky:hover` (sky): see "The window's
   internal contract".
 - `window.__maats.sky`: `probe()` (drawn or not, the stars drawn, the
@@ -12566,27 +12648,57 @@ browser), `src/sky.ts` draws the sky, `src/spin.ts` turns the globe, and
   edge), pointing at it (its crescent at the ball's edge too), bigger than
   the Moon from the camera, its card's words; which card the pointer shows
   (the Moon's in front of the Sun, none through the rim of a Moon at the
-  ball's edge). `src/spinlogic.test.ts`: the speed at each zoom (never over
-  10 pixels a second), eastward, across 180, the states in order, the
-  frames watched, the words. `src/creditlogic.test.ts`: the stars' credit
-  on the ball only.
+  ball's edge). `src/spinlogic.test.ts`: the slow speed at each zoom (never
+  over 10 pixels a second), east and west, across 180; a fling from drag
+  samples (its speed and way, let go a little late, across 180), and none
+  when too slow, held still before the release, too few moves or a fast
+  start with a slow end; the cap at 1,400 pixels a second, at any zoom; the
+  slowing (1/e of the extra speed after 1.5 seconds, never below the slow
+  speed, the distance the sum of the speed, settled after about 12
+  seconds); the states in order; the frames watched; back to north within
+  the bearing snap only, eased; a fling timed by its input events (a
+  release told 260 ms late still a fling), and `inputTime`'s fallback to
+  now for a missing, future or old time.
+  `src/creditlogic.test.ts`: the stars' credit on the ball only.
 - Engine (`tests/engine/test_spin_settings.py`): the setting's default,
   saved and kept, refused, an old or hand-edited settings file.
   `tests/engine/test_adsbfi.py`: a spinning globe's views (one every 15
   seconds, 22.5 degrees apart at world zoom) get every circle of every
   flower asked, and the world lists too.
 - Window (`tests/window/sky.test.mjs`, `--source fake`, a scratch data
-  folder, the sky's clock set by the test): Spin off at first and listening
-  to nothing; switched on it turns eastward at about 1.5 degrees a second,
-  remembered over a reload; a drag, the wheel, a key and a flight stop it
-  and it goes on after the rest; a click on a plane tracks it and Spin
-  waits while it is selected; the minimised word stops it until the window
-  has the focus again, and an old minimise from while it was off is not
-  heeded; less motion keeps it still and the switch says so; the flat map
-  and back; the page hidden and shown again (a stand-in `document.hidden`);
-  it turns under a pointer resting on the map; while it turns the engine is
+  folder, the sky's clock set by the test, flings made with the mouse, a
+  pause of 16 ms between moves, about 35 ms apart with Playwright's own
+  time): no Spin switch in Settings, still at first on
+  the globe, and the old setting saved on changes nothing; a fast fling to
+  the left (and a little down) turns it west, MapLibre's glide not under
+  way after the release, the latitude the same every frame after it and
+  the longitude moving one way only, a little every frame, slower a second
+  later, then the slow speed for the zoom (about 1.5 degrees a second) still
+  westward, and the view sent to the engine within 1.5 seconds of slowing
+  down to it; a click, the wheel, an arrow key and a flight stop it and it
+  stays still (the flight not cut), a fling to the right turns it east; a
+  new drag stops it at the press, and let go slowly or held still before
+  the release it stays still, with MapLibre's own glide after the slow one;
+  a plane selected stops it at once, and a fling with it selected (the
+  drag letting the camera go, the plane still selected) sets it going; the
+  minimised word pauses it, and the focus or the pointer brings it back at
+  the slow speed, the same way; less motion stops it and no fling starts
+  it, and it stays still after; the flat map and a zoom past 12 stop it,
+  and it stays still back on the ball; the page hidden (a stand-in
+  `document.hidden`) pauses it; it keeps turning while the pointer moves
+  over the map and a key that moves nothing is pressed; while it turns, the
+  fast start included, the engine is
   told of the view once in 15 seconds at the most (the views noted on their
-  way out) and at once when it stops, and News and Hazards choose again;
+  way out) and at once when it stops, and News and Hazards choose again (at
+  least four times in 1.5 seconds of the fast start); the window resized
+  smaller and back, the map made narrower (as by a side panel), and the
+  window minimised, made small and restored leave it turning; the + key
+  stops it; let go 4 degrees off north it is north 0.6 second later, still
+  turning, and let go 30 degrees off it keeps its bearing; the page kept
+  busy for 250 ms at the release (MapLibre telling of it over 200 ms late)
+  still flings it; in a page of its own, 6 seconds of 45 ms frames in the
+  fast start do not stop it, but the same at the slow speed does, for good,
+  with the console saying why, and a fling then does nothing;
   the stars only on the ball, the earth's disc the same to the pixel with
   and without the sky, nothing on the sky's own canvas inside the disc (but
   the Moon behind the earth), the disc where MapLibre's own projection and

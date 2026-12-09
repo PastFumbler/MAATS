@@ -89,8 +89,9 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # docs/ARCHITECTURE.md, "Globe"). Only the page reads it.
 # daynight: the Day and night switch, the night side shaded with city lights
 # (docs/ARCHITECTURE.md, "Day and night"). True or false only; only the page reads it.
-# globe_spin: the Spin switch, the globe turning slowly by itself while the map is left alone
-# (docs/ARCHITECTURE.md, "Sky and spin"). True or false only; only the page reads it.
+# globe_spin: the old Spin switch (docs/ARCHITECTURE.md, "Sky and spin"). True or false only.
+# Kept so that settings files that have it still load; the page no longer reads it (a fling sets the
+# globe turning, with no switch).
 # countries: the Countries switch (Settings, Display, or the key Y): every country's outline on the
 # map, the one under the pointer lit up, the one clicked chosen (docs/ARCHITECTURE.md, "Countries").
 # True or false only; off at first; only the page reads it.

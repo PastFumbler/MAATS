@@ -52,7 +52,8 @@ import { PLACE_PING_MS, placePingAt } from "./placelogic";
 import type { Hazard, HazardKind } from "./protocol";
 import { mapScale } from "./scale";
 import { ringLayer } from "./selection";
-import { spinning } from "./spin";
+import { spinning, spinningFast } from "./spin";
+import { FLUNG_CHOOSE_MS } from "./spinlogic";
 import { hazardAreasBefore } from "./wxlogic";
 
 type Rgba = [number, number, number, number];
@@ -418,7 +419,8 @@ export class Hazards implements Underlay {
     const now = performance.now();
     const still = now - this.movedAt >= SETTLE_MS;
     const due = this.chooseNow || (this.settling && still)
-      || (!still && (this.fleet.following || spinning()) && now - this.chosenAt >= FOLLOW_CHOOSE_MS)
+      || (!still && (this.fleet.following || spinning())
+        && now - this.chosenAt >= (spinningFast() ? FLUNG_CHOOSE_MS : FOLLOW_CHOOSE_MS))
       || (still && Math.abs(zoom - this.lastZoom) >= ZOOM_STEP);
     if (!due) return;
     this.chooseNow = false;

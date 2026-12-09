@@ -130,9 +130,9 @@ What works today:
   from the Sun's side and drawn much nearer than it is so that it fits on
   the screen, and the Sun as a pale glowing disc drawn at the Moon's scale,
   seen beside the ball when you look at the night side; point at either for
-  where it is overhead. All worked out on this PC. **Spin** (Settings,
-  Display, "Spin the globe slowly"; off until you switch it on, then
-  remembered) turns the globe slowly eastward, about once in four minutes
+  where it is overhead. All worked out on this PC. **Spin:** fling the
+  globe (drag it and let go while still moving) and it keeps turning that
+  way, slowing down to about once in four minutes, until you click or zoom
   (see "Sky and spin").
 - **Day and night** (right toolbar, under Globe, or **D**) shades the side
   of the world where it is night now, like Google Earth: a deep blue-black
@@ -515,8 +515,7 @@ lists** or a map's **Download**. It has eight tabs:
 - **Display**: the map style (the toolbar's looks; Terrain and Seabed are
   listed always, and each says where to get it until its map is installed),
   the Terrain look's switches (**Contour lines**, **Height colours**, **Sea
-  floor in Terrain**), the Seabed look's (**Depth contours**), the Globe's
-  switch (**Spin the globe slowly**, see "Sky and spin"), the Countries
+  floor in Terrain**), the Seabed look's (**Depth contours**), the Countries
   switch (**Country outlines**, see "Countries"), the **Tectonic plates**
   switch (see "Maps"), and the units:
   metric, nautical or imperial. For now the units change only the weather
@@ -1134,15 +1133,23 @@ round the ball:
   overhead and its true distance. This works on any part of it you can see,
   even when it is half hidden at the edge of the ball. The card needs a
   pointer: the keyboard does not reach it.
-- **Spin:** Settings, Display, under "Globe": **Spin the globe slowly**
-  (off until you switch it on, then remembered). The globe turns eastward
-  as the earth does, about once in four minutes zoomed out, slower closer
-  in. It stops the moment you press, move the pointer, scroll or use a key
-  on the map, while anything else moves the map (a flight to a news item,
-  a search), while a ship or plane is selected, and while the window is
-  hidden or minimised; it goes on after five seconds of rest. If Windows is
-  set to show less motion it never turns, and the switch says so; if this
-  PC draws the map too slowly while it turns, it stops and says that.
+- **Spin:** fling the globe to set it turning: drag it sideways and let go
+  while you are still moving it. It keeps turning the way you flung it,
+  fast at first, then slower and slower down to about once in four minutes
+  zoomed out (slower closer in), and keeps that speed and that way. Only
+  the sideways part of the fling counts: the globe does not tip up or
+  down. A drag you let go of slowly leaves the globe still, with the
+  map's usual short glide. It stops, and stays still until the next fling,
+  when you click or press on the map, scroll or zoom, use a key that moves
+  the map, when anything else moves the map (a flight to a news item, a
+  search), when a ship or plane is selected, and on the flat map. Moving
+  the mouse over the map does not stop it, and nor does resizing the
+  window or opening a side panel. While the window is hidden or minimised
+  it waits, and goes on at the slow speed when you are back.
+  There is no switch for it in Settings any more. If Windows is set to
+  show less motion it never turns; if this PC draws the map too slowly
+  while it turns, it stops, and a fling does not start it again until the
+  app is opened again.
 - Nothing is downloaded for it: the stars come with the app, and the
   Moon's and the Sun's places and the turning of the earth are worked out
   on this PC.

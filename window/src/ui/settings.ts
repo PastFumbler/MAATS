@@ -39,7 +39,6 @@ import {
 } from "../settingslogic";
 import type { KeyPlace, NewsSourceRow, Section } from "../settingslogic";
 import { COUNTRIES_WORDS, countriesKeyWords, countriesWords, countryHeard, needsLists } from "../countrylogic";
-import { SPIN_WORDS, spinNote } from "../spinlogic";
 import { closeCredits } from "./creditspanel";
 import { closeShipFilter, openShipFilter } from "./filters";
 import { ago, count } from "./format";
@@ -242,9 +241,6 @@ export function initSettings(): void {
   byId("settings-plates-words").textContent = PLATES_WORDS;
   const platesState = byId("settings-plates-state");
   const platesGet = byId<HTMLButtonElement>("settings-plates-get");
-  const spinSwitch = byId<HTMLButtonElement>("settings-spin");
-  byId("settings-spin-words").textContent = SPIN_WORDS;
-  const spinSaid = byId("settings-spin-said");
   const countriesSwitch = byId<HTMLButtonElement>("settings-countries-switch");
   byId("settings-countries-words").textContent = COUNTRIES_WORDS;
   const countriesState = byId("settings-countries-state");
@@ -371,7 +367,6 @@ export function initSettings(): void {
     setSwitch(depthContoursSwitch, state?.settings.seabed_contours !== false);
     setSwitch(platesSwitch, state?.settings.plates === true);
     sayPlates();
-    setSwitch(spinSwitch, state?.settings.globe_spin === true);
     setSwitch(countriesSwitch, state?.settings.countries === true);
     const units = state?.settings.units ?? "metric";
     for (const button of unitButtons) button.setAttribute("aria-checked", String(button.dataset.units === units));
@@ -428,17 +423,6 @@ export function initSettings(): void {
       void saveNow({ [key]: !on } as Partial<Settings>, said).then(renderDisplay);
     });
   }
-  // Spin (docs/ARCHITECTURE.md, "Sky and spin"): saved at once, spin.ts follows the state; the line under it
-  // says plainly why the globe stays still when that is not plain to see (less motion asked for, too slow a PC).
-  const spinFlipSaid = spinSwitch.parentElement!.querySelector<HTMLElement>(".setting-said")!;
-  spinSwitch.addEventListener("click", () => {
-    const on = bus.latest("state")?.settings.globe_spin === true;
-    setSwitch(spinSwitch, !on);
-    void saveNow({ globe_spin: !on }, spinFlipSaid).then(renderDisplay);
-  });
-  const sayWhySpinStill = (): void => setText(spinSaid, spinNote(bus.latest("spin:shown")?.state ?? "off"));
-  bus.on("spin:shown", sayWhySpinStill);
-  sayWhySpinStill();
   // Countries (docs/ARCHITECTURE.md, "Countries"): saved at once, countries.ts follows the state; the line under it
   // says how many are drawn, or why none (the place lists are not on this PC: a button opens the Data tab).
   const countriesFlipSaid = countriesSwitch.parentElement!.querySelector<HTMLElement>(".setting-said")!;

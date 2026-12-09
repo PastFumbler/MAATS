@@ -329,19 +329,49 @@ test("d: Wind over Temperature, and over Rain: the colours under the names, the 
   assert.equal((await wind()).mode, "particles");
 });
 
-test("e: while the map is dragged nothing moves; at rest the lines start again from new places", async () => {
+test("e: while the map is dragged or zoomed the lines go on moving and are drawn; at rest all are in the view", async () => {
   await goTo(page, 10, 40, 3.5);
   const resting = await wind();
-  assert.equal(resting.paused, false);
+  assert.equal(resting.moving, false);
   await pan();
   await sleep(400);
   const moving = await wind();
-  assert.equal(moving.paused, true);
+  assert.equal(moving.moving, true);
+  assert.ok(moving.lines > 100, `only ${moving.lines} lines while the map moves`);
   const drawnWhileMoving = await page.evaluate(() => window.__maats.fleet.overlay._deck.props.layers.map((one) => one.id));
-  assert.ok(!drawnWhileMoving.includes("wind-lines"), "the lines are drawn while the map moves");
+  assert.ok(drawnWhileMoving.includes("wind-lines"), "the lines are not drawn while the map moves");
+  // They go on moving: steps are made during the pan.
+  const steps = (await wind()).steps;
+  await sleep(500);
+  assert.ok((await wind()).moving, "the pan ended too soon for the test");
+  assert.ok((await wind()).steps > steps + 5, "the lines stood still while the map moved");
   await mapSettled(page);
-  await until(async () => !(await wind()).paused && (await wind()).lines > 100, "the lines did not come back");
-  assert.equal((await wind()).outside, 0);
+  await until(async () => !(await wind()).moving && (await wind()).lines > 100, "the lines were lost after the pan");
+  await until(async () => (await wind()).outside === 0, "lines outside the view after the pan", 3000);
+  // A zoom out: they are spread afresh over the wider view, drawn all the while (looked at on every frame of it).
+  const zooming = await page.evaluate(() => new Promise((done) => {
+    const { map } = window.__maats;
+    let frames = 0, least = Infinity;
+    const frame = () => {
+      const now = window.__maats.wind();
+      if (map.isMoving() && now.moving) {
+        frames++;
+        least = Math.min(least, now.lines);
+      }
+      if (map.isMoving() || frames === 0) requestAnimationFrame(frame);
+      else done({ frames, least });
+    };
+    map.zoomTo(1.8, { duration: 1500 });
+    requestAnimationFrame(frame);
+  }));
+  assert.ok(zooming.frames > 10, `only ${zooming.frames} frames seen while zooming`);
+  assert.ok(zooming.least > 100, `only ${zooming.least} lines at one moment while zooming`);
+  await mapSettled(page);
+  const spread = await wind();
+  assert.equal(spread.moving, false);
+  await until(async () => (await wind()).outside === 0, "lines outside the view after the zoom", 3000);
+  const lons = (await wind()).sample.map(([lon]) => lon);
+  assert.ok(Math.max(...lons) - Math.min(...lons) > 60, `the lines stayed bunched after the zoom out: ${Math.min(...lons)} to ${Math.max(...lons)}`);
 });
 
 test("f: with reduced motion the wind is still arrows on a thinned grid; back to lines without it", async () => {
@@ -360,7 +390,7 @@ test("f: with reduced motion the wind is still arrows on a thinned grid; back to
   const followed = await follow(1500);
   assert.equal(followed.moving, false);
   const after = await wind();
-  assert.equal(after.paused, false);
+  assert.equal(after.moving, false);
   assert.ok(after.arrowBuilds - builds <= 1, `the arrows were worked out ${after.arrowBuilds - builds} times in 1.5 s`);
   assert.ok(after.arrows >= 50, String(after.arrows));
   await goTo(page, 10, 40, 3.5);
@@ -375,7 +405,7 @@ test("f: with reduced motion the wind is still arrows on a thinned grid; back to
 test("g: on the ball the lines move on the near side only, across the 180 degree line too; arrows too", async () => {
   await globe(true);
   await goTo(page, 10, 30, 1.6);
-  await until(async () => (await wind()).lines > 100 && !(await wind()).paused, "no lines on the ball");
+  await until(async () => (await wind()).lines > 100 && !(await wind()).moving, "no lines on the ball");
   for (let k = 0; k < 5; k++) {
     assert.equal(await farHeads(), 0, "a particle behind the ball");
     assert.equal((await wind()).outside, 0);
@@ -385,7 +415,7 @@ test("g: on the ball the lines move on the near side only, across the 180 degree
   await shot(page, FOLDER, "g-ball-whole", page.locator("#map"));
   // The date line: lines on both sides of it, none jumping across the world.
   await goTo(page, 180, 20, 3);
-  await until(async () => (await wind()).lines > 100 && !(await wind()).paused, "no lines at the date line");
+  await until(async () => (await wind()).lines > 100 && !(await wind()).moving, "no lines at the date line");
   await sleep(800);
   const heads = (await wind()).sample;
   assert.ok(bothSidesOfTheDateLine(heads), "the lines are on one side of the date line only");
@@ -399,7 +429,7 @@ test("g: on the ball the lines move on the near side only, across the 180 degree
   await globe(false);
   // The flat map across the date line.
   await goTo(page, 180, 20, 3);
-  await until(async () => (await wind()).lines > 100 && !(await wind()).paused, "no lines at the date line, flat");
+  await until(async () => (await wind()).lines > 100 && !(await wind()).moving, "no lines at the date line, flat");
   await sleep(800);
   assert.equal((await wind()).outside, 0);
   // Over the whole screen, on both sides of the line (not one half of it left empty).

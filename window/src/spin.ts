@@ -1,110 +1,192 @@
-// Spin (docs/ARCHITECTURE.md, "Sky and spin"): the globe turns slowly by
-// itself, eastward as the earth does, while nobody uses the map. The switch is
-// in Settings, Display (the setting `globe_spin`, off at first).
+// Spin (docs/ARCHITECTURE.md, "Sky and spin"): a fling sets the globe
+// turning. On the ball, drag the map and let go while still moving it (the
+// last move at most FLING_WINDOW_MS before the release, the middle of the map
+// moving at least FLING_LEAST_PIXELS_A_SECOND across the window): the globe
+// goes on turning the way of the fling's left-right part (the latitude stays
+// where the drag left it), from the speed it was let go at (at most
+// FLING_MOST_PIXELS_A_SECOND), slowing smoothly down to the slow speed
+// (spinDegreesPerSecond) and turning on at that speed that way. A drag let go
+// slowly leaves it still, and MapLibre's own small glide comes as usual; after
+// a fling that glide is ended before its first frame, so the two never fight.
+// There is no switch (the owner asked for this on 9 December 2026).
 //
-// It never fights the user: a pointer pressed or moved on the map, the wheel,
-// a key on the map, any move of the map that is not its own (a drag, a zoom,
-// a flight to a news item, the camera following a ship) stops it at once,
-// and it goes on only after REST_MS of quiet. It does not turn while a ship
-// or plane is selected (following wins), while the window is hidden or
-// minimised (the engine's "window:minimised"; it goes on once the window is
-// seen or used again), on the flat map, or at all when Windows asks for less
-// motion. Should the map be drawn too slowly while it turns (the wind's rule:
-// the median of the first 90 frames over 34 ms), it stops for this page's
-// life and the switch says why.
+// A fling is timed by its input events (the pointer's moves and its release),
+// not by the frames MapLibre tells of them in: a frame drawn late (tiles
+// coming in) does not lose it. Let go a little off north (within MapLibre's
+// bearingSnap), the map eases back to north as it would after a drag.
 //
-// Switched off it costs nothing: no listener, no timer, no frame.
+// It stops, and stays still until the next fling: a pointer pressed on the
+// map (a click, the start of a drag), the wheel, any move of the map that is
+// not its own (a zoom, the arrow or + - keys, a flight to a news item, the
+// camera following a ship), a ship or plane selected, the flat map, or less
+// motion asked for. A move that leaves the camera where Spin put it (the map
+// resized: the window resized or maximised, a side panel opened) is no move.
+// The pointer only moved over the map, or a key that moves nothing, leaves it
+// turning. It is paused, not stopped, while the window is hidden or minimised
+// (the engine's "window:minimised"), and goes on at the slow speed once the
+// window is seen or used again. Should the map be drawn too slowly while it
+// turns at the slow speed (the wind's rule: the median of the first 90 frames
+// over 34 ms; the fast start, when tiles come in quickly, is not watched), it
+// stops and no fling starts it for this page's life.
+//
+// Still, it costs nothing but a few passive listeners: no timer, no frame.
 
 import type { Map as MapLibreMap, MapLibreEvent } from "maplibre-gl";
 
 import { bus } from "./bus";
 import { drawnProjection } from "./map";
-import { REST_MS, spinState, spunLongitude, STEP_MS, tooSlow, WATCH_FRAMES } from "./spinlogic";
-import type { SpinState } from "./spinlogic";
+import {
+  bearingToNorth, flingDistance, flingOf, flingSettled, flingSpeed, inputTime, pixelsPerDegree, snapsNorth,
+  spinPixelsPerSecond, spinState, STEP_MS, tooSlow, turnedLongitude, WATCH_FRAMES,
+} from "./spinlogic";
+import type { DragSample, SpinState, SpinWay } from "./spinlogic";
+
+/** The drag's last moves kept to measure a fling by (a move a frame: more than FLING_WINDOW_MS of them). */
+const KEEP_SAMPLES = 16;
+/** MapLibre's own bearingSnap (its default), should the map not say. */
+const BEARING_SNAP = 7;
 
 let turningNow = false;
+let fastNow = false;
 
 /** True while the globe turns by itself: the map's moves are Spin's, not the user's (infra.ts places its names less often). */
 export function spinning(): boolean {
   return turningNow;
 }
 
+/**
+ * True while it turns faster than the slow speed, just after a fling: News, Hazards and the marker groups choose
+ * more often (FLUNG_CHOOSE_MS), and the wind does not judge its frames (tiles come in quickly then).
+ */
+export function spinningFast(): boolean {
+  return fastNow;
+}
+
+/** An event of MapLibre's with the input event behind it (a drag's). */
+interface InputEvent {
+  originalEvent?: { timeStamp?: number } | null;
+}
+
+/** Where the camera is: Spin's own moves leave it as Spin put it. */
+interface Camera {
+  lng: number;
+  lat: number;
+  zoom: number;
+  bearing: number;
+  pitch: number;
+}
+
 /** What Spin does, for the tests and the console (window.__maats.spin()). */
 export interface SpinProbe {
   state: SpinState;
+  /** How fast it turns now: pixels a second at the middle of the window (0 when it does not turn). */
+  speed: number;
+  /** Which way the ground turns while it is going ("east": to the right, as the earth turns), else null. */
+  way: SpinWay | null;
   /** Steps taken since the page opened (each moves the map a little). */
   steps: number;
+  /** Flings that set it going since the page opened. */
+  flings: number;
   reducedMotion: boolean;
   slow: boolean;
-  /** Listening to the map and the page (only while switched on). */
+  /** Listening to the map and the page (always: there is no switch). */
   listening: boolean;
 }
 
 export class Spin {
   private readonly calm = window.matchMedia("(prefers-reduced-motion: reduce)");
-  private wanted = false;
-  private state: SpinState = "off";
+  private state: SpinState = "still";
   private slow = false;
   private minimised = false;
-  /** When the user last touched the map, or the map last moved by anyone's doing but Spin's (performance.now()). */
-  private touchedAt = -Infinity;
+  /** A fling set it going, and nothing has stopped it since. */
+  private going = false;
+  private way: SpinWay = "east";
+  /** The fling's speed at the release (pixels a second at the middle); 0 once it has slowed to the slow speed. */
+  private flungAt = 0;
+  /** Seconds of the fling's slowing gone by: its own clock, which does not run on while a frame is late. */
+  private flungFor = 0;
+  private speedNow = 0;
   private frame = 0;
-  private timer: number | undefined;
   private lastFrameAt = 0;
   private lastStepAt = 0;
   private readonly gaps: number[] = [];
   private ours = false;
   private steps = 0;
-  private listening = false;
+  private flings = 0;
+  private samples: DragSample[] = [];
   private said: SpinState | null = null;
+  /** The camera as Spin last left it (at the fling, after each step): a move that leaves it there is no move. */
+  private camera: Camera | null = null;
+  /** Easing back to north, after a fling let go a little off it. */
+  private northing = false;
 
-  constructor(private readonly map: MapLibreMap) {
-    bus.on("state", (state) => this.want(state.settings.globe_spin === true));
+  /** `following`: whether the camera follows a ship or plane now (fleet.ts): a fling then leaves it to the camera. */
+  constructor(private readonly map: MapLibreMap, private readonly following: () => boolean = () => false) {
+    const container = map.getContainer();
+    container.addEventListener("pointerdown", this.onPress, { capture: true, passive: true });
+    container.addEventListener("wheel", this.onPress, { capture: true, passive: true });
+    container.addEventListener("pointermove", this.onWake, { capture: true, passive: true });
+    document.addEventListener("keydown", this.onWake, { capture: true, passive: true });
+    document.addEventListener("visibilitychange", this.onSeen);
+    window.addEventListener("focus", this.onSeen);
+    map.on("movestart", this.onMove);
+    map.on("move", this.onMove);
+    map.on("dragstart", this.onDragStart);
+    map.on("drag", this.onDrag);
+    map.on("dragend", this.onDragEnd);
+    // A new style (the ball or the flat map, after a change of look) is drawn a moment after it is asked for.
+    map.on("styledata", this.onStyle);
     bus.on("projection:set", () => this.check());
-    // A ship or plane chosen, or let go: the camera's business first, then a rest.
-    bus.on("fleet:select", () => this.touched(true));
-    // Heeded only while switched on: what says the window is back (the focus, the pointer) is listened to only then.
+    // A ship or plane chosen: the camera's business (following wins).
+    bus.on("fleet:select", (selection) => { if (selection) this.halt(); });
     bus.on("window:minimised", () => {
-      if (!this.listening) return;
       this.minimised = true;
       this.check();
     });
     this.calm.addEventListener("change", () => this.check());
-    // Said at once: the switch tells of less motion asked for even before it is switched on.
     this.check();
   }
 
   probe(): SpinProbe {
+    // What changed without an event (less motion asked for no longer, a style drawn) is heeded first.
+    if (this.current() !== this.state) this.check();
+    let speed = 0;
+    if (this.frame) speed = this.flungAt > 0 ? this.speedNow || this.flungAt : spinPixelsPerSecond(this.map.getZoom());
     return {
-      state: this.state, steps: this.steps, reducedMotion: this.calm.matches, slow: this.slow, listening: this.listening,
+      state: this.state, speed: Math.round(speed * 10) / 10, way: this.going ? this.way : null,
+      steps: this.steps, flings: this.flings, reducedMotion: this.calm.matches, slow: this.slow, listening: true,
     };
   }
 
   // ------------------------------------------------------------------ inside
 
-  private want(on: boolean): void {
-    if (on === this.wanted) return;
-    this.wanted = on;
-    // Whatever was minimised before is over: someone is at the PC (switched on with a click, or the page just opened).
+  /** A pointer pressed on the map, or the wheel: someone is at the PC, and it stops. */
+  private readonly onPress = (): void => {
+    const wasMinimised = this.minimised;
     this.minimised = false;
-    this.listen(on);
+    if (this.going) this.halt();
+    else if (wasMinimised) this.check();
+  };
+
+  /** The pointer moved over the map, or a key was pressed: someone is at the PC, but it goes on turning. */
+  private readonly onWake = (): void => {
+    if (!this.minimised) return;
+    this.minimised = false;
     this.check();
-  }
-
-  private readonly onTouch = (): void => {
-    // Someone is at the PC: the window is not minimised any more.
-    this.minimised = false;
-    this.touched();
   };
 
-  private readonly onKey = (event: KeyboardEvent): void => {
-    // Keys on the map (its arrows, + and -) or on the page itself, not typing in a panel.
-    const target = event.target;
-    if (target === document.body || (target instanceof Node && this.map.getContainer().contains(target))) this.onTouch();
-  };
-
+  /**
+   * A move of the map's not Spin's own stops it. MapLibre also tells of a
+   * move when the map is only resized (the window resized, maximised or
+   * restored, a side panel opened), with the camera unchanged and no
+   * movement of its own under way: that is none. (A flight or a key's glide
+   * tells of its start with the camera unchanged too, but under way: it stops
+   * Spin at once, before Spin's next step could cut it.)
+   */
   private readonly onMove = (_event: MapLibreEvent): void => {
-    if (!this.ours) this.touched();
+    if (this.ours || !this.going) return;
+    if (this.camera && !this.map.isMoving() && sameCamera(this.camera, this.cameraNow())) return;
+    this.halt();
   };
 
   private readonly onStyle = (): void => {
@@ -112,80 +194,99 @@ export class Spin {
   };
 
   private readonly onSeen = (): void => {
-    if (document.hidden) {
-      this.check();
-      return;
-    }
-    this.minimised = false;
+    if (!document.hidden) this.minimised = false;
     this.check();
   };
 
-  /** Listens only while switched on. */
-  private listen(on: boolean): void {
-    if (on === this.listening) return;
-    this.listening = on;
-    const container = this.map.getContainer();
-    if (on) {
-      container.addEventListener("pointerdown", this.onTouch, { capture: true });
-      container.addEventListener("pointermove", this.onTouch, { capture: true, passive: true });
-      container.addEventListener("wheel", this.onTouch, { capture: true, passive: true });
-      document.addEventListener("keydown", this.onKey, { capture: true });
-      document.addEventListener("visibilitychange", this.onSeen);
-      window.addEventListener("focus", this.onSeen);
-      this.map.on("movestart", this.onMove);
-      this.map.on("move", this.onMove);
-      // A new style (the ball or the flat map, after a change of look) is drawn a moment after it is asked for.
-      this.map.on("styledata", this.onStyle);
-    } else {
-      container.removeEventListener("pointerdown", this.onTouch, { capture: true });
-      container.removeEventListener("pointermove", this.onTouch, { capture: true });
-      container.removeEventListener("wheel", this.onTouch, { capture: true });
-      document.removeEventListener("keydown", this.onKey, { capture: true });
-      document.removeEventListener("visibilitychange", this.onSeen);
-      window.removeEventListener("focus", this.onSeen);
-      this.map.off("movestart", this.onMove);
-      this.map.off("move", this.onMove);
-      this.map.off("styledata", this.onStyle);
-    }
-  }
+  private readonly onDragStart = (event: InputEvent): void => {
+    this.samples = [{ at: inputTime(event.originalEvent?.timeStamp, performance.now()), lng: this.map.getCenter().lng }];
+  };
+
+  /** A frame of the drag: the middle of the map where the pointer's moves up to now put it (timed by the last). */
+  private readonly onDrag = (event: InputEvent): void => {
+    this.samples.push({ at: inputTime(event.originalEvent?.timeStamp, performance.now()), lng: this.map.getCenter().lng });
+    if (this.samples.length > KEEP_SAMPLES) this.samples.shift();
+  };
 
   /**
-   * The user (or anyone but Spin) moved the map: stop now, and look again once
-   * it has been quiet long enough. Already resting with that look pending,
-   * nothing more is done (a moving pointer or a drag comes 60 times a second):
-   * the look works out the rest still to go. `always`: look again now all the
-   * same (a ship or plane chosen changes more than the rest).
+   * The drag let go: a fling sets the globe going. MapLibre starts its own
+   * glide just after this event, in the same frame; it is ended before its
+   * first frame (a microtask), and Spin carries the motion on instead. Timed
+   * by the release itself (the pointer coming up), which may be well before
+   * this frame when the frame is late.
    */
-  private touched(always = false): void {
-    this.touchedAt = performance.now();
-    if (!this.wanted) return;
-    if (!always && this.state === "resting" && this.timer !== undefined) return;
+  private readonly onDragEnd = (event: InputEvent): void => {
+    const releasedAt = inputTime(event.originalEvent?.timeStamp, performance.now());
+    const lng = this.map.getCenter().lng;
+    const samples = this.samples;
+    this.samples = [];
+    // The map moved since the last drag event (the release's own last move): that counts too.
+    if (samples.length > 0 && samples[samples.length - 1]!.lng !== lng) samples.push({ at: releasedAt, lng });
+    const fling = flingOf(samples, releasedAt, this.map.getZoom());
+    if (!fling) return;
+    // (A drag lets go of what the camera followed, the object staying selected: the fling then counts.)
+    if (this.following()) return;
+    // Only where it may turn: on the ball, zoomed out, in sight, with motion allowed and a PC fast enough.
+    this.going = true;
+    this.flungAt = fling.pixelsPerSecond;
+    const may = this.current();
+    if (may !== "flung" && may !== "turning") {
+      this.going = false;
+      this.flungAt = 0;
+      return;
+    }
+    this.way = fling.way;
+    this.flungFor = 0;
+    this.flings++;
+    // MapLibre's glide would turn the map back to north when it is let go a little off it: Spin does so instead.
+    const snap = (this.map as unknown as { _bearingSnap?: number })._bearingSnap ?? BEARING_SNAP;
+    this.northing = snapsNorth(this.map.getBearing(), snap);
+    this.camera = this.cameraNow();
+    queueMicrotask(() => {
+      if (this.going && this.flungAt > 0) this.map.stop();
+    });
+    this.check();
+  };
+
+  private cameraNow(): Camera {
+    const { lng, lat } = this.map.getCenter();
+    return { lng, lat, zoom: this.map.getZoom(), bearing: this.map.getBearing(), pitch: this.map.getPitch() };
+  }
+
+  /** Stopped by the user or anything else: still until the next fling. */
+  private halt(): void {
+    if (!this.going) return;
+    this.going = false;
+    this.flungAt = 0;
+    this.northing = false;
+    this.camera = null;
     this.check();
   }
 
   private current(): SpinState {
-    const selection = bus.latest("fleet:select");
     return spinState({
-      wanted: this.wanted, reducedMotion: this.calm.matches, slow: this.slow,
+      reducedMotion: this.calm.matches, slow: this.slow,
       globe: drawnProjection(this.map) === "globe", zoom: this.map.getZoom(),
-      hidden: document.hidden || this.minimised,
-      selected: selection !== undefined && selection !== null,
-      quietMs: performance.now() - this.touchedAt,
+      going: this.going, hidden: document.hidden || this.minimised, fast: this.flungAt > 0,
     });
   }
 
-  /** Brings the loop and the timer in line with what may happen now, and tells the switch. */
+  /** Brings the loop in line with what may happen now, and tells the bus when that changes. */
   private check(): void {
     const state = this.current();
-    this.state = state;
-    window.clearTimeout(this.timer);
-    this.timer = undefined;
-    if (state === "turning") this.start();
-    else this.stop();
-    // Resting: look again once the rest is over (a newer touch moves this on).
-    if (state === "resting") {
-      this.timer = window.setTimeout(() => this.check(), Math.max(50, REST_MS - (performance.now() - this.touchedAt) + 20));
+    // Less motion asked for, too slow a PC, the flat map: stopped, until the next fling.
+    if (state === "reduced-motion" || state === "slow" || state === "flat") {
+      this.going = false;
+      this.flungAt = 0;
+      this.northing = false;
+      this.camera = null;
     }
+    // Paused: back in sight it goes on at the slow speed.
+    if (state === "hidden") this.flungAt = 0;
+    this.state = state;
+    if (state === "flung" || state === "turning") this.start();
+    else this.stop();
+    fastNow = state === "flung";
     if (state !== this.said) {
       this.said = state;
       bus.emit("spin:shown", { state });
@@ -202,30 +303,61 @@ export class Spin {
 
   private stop(): void {
     turningNow = false;
+    this.speedNow = 0;
     if (!this.frame) return;
     cancelAnimationFrame(this.frame);
     this.frame = 0;
   }
 
+  /** Each animation frame while it turns: a step every frame while it is faster than the slow speed, then every STEP_MS. */
   private readonly step = (time: number): void => {
     this.frame = requestAnimationFrame(this.step);
-    // Whatever changed without an event of its own (the zoom, the window hidden) ends it here.
-    if (this.current() !== "turning") {
+    // Whatever changed without an event of its own (the zoom, the window hidden) is heeded here.
+    if (this.current() !== this.state) {
       this.check();
-      return;
+      if (!this.frame) return;
     }
-    if (this.watch(time)) return;
-    if (time - this.lastStepAt < STEP_MS) return;
-    const seconds = Math.min(0.1, (time - this.lastStepAt) / 1000);
+    const fast = this.flungAt > 0;
+    // Watched at the slow speed only: in the fast start tiles come in quickly, no fault of the PC's.
+    if (fast) this.lastFrameAt = 0;
+    else if (this.watch(time)) return;
+    if (!fast && time - this.lastStepAt < STEP_MS) return;
+    const seconds = Math.min(0.1, Math.max(0, time - this.lastStepAt) / 1000);
     this.lastStepAt = time;
+    if (seconds === 0) return;
+    const zoom = this.map.getZoom();
+    const slowSpeed = spinPixelsPerSecond(zoom);
+    let pixels: number;
+    let settled = false;
+    if (fast) {
+      const from = this.flungFor;
+      this.flungFor += seconds;
+      pixels = flingDistance(this.flungAt, slowSpeed, this.flungFor) - flingDistance(this.flungAt, slowSpeed, from);
+      this.speedNow = flingSpeed(this.flungAt, slowSpeed, this.flungFor);
+      settled = flingSettled(this.flungAt, slowSpeed, this.flungFor);
+    } else {
+      pixels = slowSpeed * seconds;
+      this.speedNow = slowSpeed;
+    }
     const centre = this.map.getCenter();
+    const center: [number, number] = [turnedLongitude(centre.lng, this.way, pixels / pixelsPerDegree(zoom)), centre.lat];
+    let bearing: number | undefined;
+    if (this.northing) {
+      bearing = bearingToNorth(this.map.getBearing(), seconds);
+      if (bearing === 0) this.northing = false;
+    }
     this.ours = true;
     try {
-      this.map.jumpTo({ center: [spunLongitude(centre.lng, this.map.getZoom(), seconds), centre.lat] });
+      this.map.jumpTo(bearing === undefined ? { center } : { center, bearing });
     } finally {
       this.ours = false;
     }
+    this.camera = this.cameraNow();
     this.steps++;
+    if (settled) {
+      this.flungAt = 0;
+      this.check();
+    }
   };
 
   /** The first frames while it turns, once a page: too slow a PC stops it (true: stopped). */
@@ -235,8 +367,14 @@ export class Spin {
     this.lastFrameAt = time;
     if (!tooSlow(this.gaps)) return false;
     this.slow = true;
-    console.info(`spin: stopped, the map was drawn too slowly while it turned (${this.gaps.length} frames watched)`);
+    console.info(`spin: stopped, the map was drawn too slowly while the globe turned (${this.gaps.length} frames `
+      + "watched); a fling will not set it turning again until the app is opened again");
     this.check();
     return true;
   }
+}
+
+/** The same camera (Spin's own, unchanged by a resize). */
+function sameCamera(a: Camera, b: Camera): boolean {
+  return a.lng === b.lng && a.lat === b.lat && a.zoom === b.zoom && a.bearing === b.bearing && a.pitch === b.pitch;
 }

@@ -7,8 +7,11 @@
 // second (a bilinear look-up each, windlogic.ts), and their lines are handed
 // to deck.gl as ready-made number columns (binary attributes) only when they
 // moved; the frames between draw the same columns again. While the map is
-// dragged, zoomed or flies, nothing is drawn; once it rests, the particles
-// start again from new places in the view.
+// dragged, zoomed or flies they go on moving and are drawn (the owner asked
+// for this on 9 December 2026): they lie on the ground, so they go with it;
+// one that leaves the view starts again inside it, and a zoom by more than
+// RESCATTER_ZOOM spreads them all afresh over the new view (else a zoom out
+// would leave them bunched in the old one).
 //
 // Still arrows on a thinned grid stand in for them when Windows asks for
 // less motion (prefers-reduced-motion) or when the frames got too slow with
@@ -34,6 +37,7 @@ import type { Underlay } from "./fleet";
 import { FAR_SIDE } from "./globe";
 import { drawnProjection, horizon, nearSide } from "./map";
 import type { Ink } from "./palette";
+import { spinningFast } from "./spin";
 import {
   ARROW_MARGIN, arrowSpacing, ARROWS_MOST, particleCount, Particles, readWindField, STEPS_PER_SECOND, strength, TRAIL,
   trailLines, viewHolds, widenView, windArrows, windView,
@@ -52,6 +56,8 @@ const FRAME_BUDGET_MS = 34;
 const WATCH_FRAMES = 90;
 /** The particles' own work per step, on average over the watched frames, may not be more than this. */
 const STEP_BUDGET_MS = 6;
+/** A zoom by more than this (in either direction) since they were last spread spreads them afresh. */
+const RESCATTER_ZOOM = 0.35;
 
 export type WindMode = "particles" | "arrows";
 
@@ -60,8 +66,8 @@ export interface WindProbe {
   mode: WindMode;
   /** Why arrows: the PC asks for less motion, or the particles were too slow. Null with particles. */
   reason: "reduced-motion" | "slow" | null;
-  /** The numbers drawn: their address and the time they are for; whether the map is moving (nothing drawn). */
-  field: string | null; valid: number | null; paused: boolean;
+  /** The numbers drawn: their address and the time they are for; whether the map is moving (the lines go on). */
+  field: string | null; valid: number | null; moving: boolean;
   particles: number; lines: number; arrows: number;
   /** How many times the arrows were worked out since the wind came on. */
   arrowBuilds: number;
@@ -90,7 +96,9 @@ export class WindLayer implements Underlay {
   private data: { length: number; attributes: Record<string, unknown> } | null = null;
   private drawnLines = 0;
   private view: WindView | null = null;
-  private moving = true;
+  private moving = false;
+  /** Degrees per pixel when the particles were last spread over the view. */
+  private spreadAt = 0;
   private lastStep = 0;
   private steps = 0;
   private stepTime = 0;
@@ -137,7 +145,7 @@ export class WindLayer implements Underlay {
     }
     return {
       mode: this.mode(), reason: this.reason(), field: this.fieldUrl, valid: this.field?.valid ?? null,
-      paused: this.moving, particles: particles?.count ?? 0, lines: this.mode() === "particles" ? this.drawnLines : 0,
+      moving: this.moving, particles: particles?.count ?? 0, lines: this.mode() === "particles" ? this.drawnLines : 0,
       arrows: this.mode() === "arrows" ? this.arrowCount : 0, arrowBuilds: this.arrowBuilds, steps: this.steps,
       stepMs: this.steps ? this.stepTime / this.steps : 0, outside, sample,
     };
@@ -156,14 +164,12 @@ export class WindLayer implements Underlay {
   layers(zoom: number, scale: number, ink: Ink): Layer[] {
     if (!this.on || !this.field) return [];
     const now = performance.now();
-    // While the map moves by hand or flies, nothing is drawn; at rest the particles start afresh.
-    if (this.map.isMoving()) {
-      this.moving = true;
+    // While the map moves by hand or flies the lines go on; the arrows are worked out again only at rest.
+    this.moving = this.map.isMoving();
+    if (this.moving && this.mode() === "arrows") {
       this.lastFrame = 0;
-      return this.mode() === "arrows" && this.arrowData ? [this.arrowLayer(ink, scale)] : [];
+      return this.arrowData ? [this.arrowLayer(ink, scale)] : [];
     }
-    const rested = this.moving;
-    this.moving = false;
     const view = this.currentView(zoom);
     if (this.mode() === "arrows") {
       // Not the exact view: the arrows lie on the ground, and are kept while the view stays inside their box.
@@ -174,7 +180,11 @@ export class WindLayer implements Underlay {
       }
       return this.arrowData ? [this.arrowLayer(ink, scale)] : [];
     }
-    this.watchFrames(now);
+    // Frames are watched only at rest: a drag, a flight or the fast start of the globe spun by a fling (spin.ts: its
+    // own jumps are no move to MapLibre) brings tiles in quickly, which is no fault of the lines. At Spin's slow
+    // speed after it they are watched as at rest.
+    if (this.moving || spinningFast()) this.lastFrame = 0;
+    else this.watchFrames(now);
     const canvas = this.map.getCanvas();
     if (!this.particles) {
       this.particles = new Particles(particleCount(canvas.clientWidth, canvas.clientHeight));
@@ -184,9 +194,11 @@ export class WindLayer implements Underlay {
       });
       this.columns = [columns(), columns()];
       this.particles.scatter(view);
+      this.spreadAt = view.degreesPerPixel;
       this.lastStep = 0;
-    } else if (rested) {
+    } else if (Math.abs(Math.log2(view.degreesPerPixel / this.spreadAt)) > RESCATTER_ZOOM) {
       this.particles.scatter(view);
+      this.spreadAt = view.degreesPerPixel;
     }
     this.view = view;
     const colour = [...ink.label.slice(0, 3), OPACITY];
@@ -368,6 +380,6 @@ export class WindLayer implements Underlay {
     this.lastFrame = 0;
     this.steps = 0;
     this.stepTime = 0;
-    this.moving = true;
+    this.moving = false;
   }
 }

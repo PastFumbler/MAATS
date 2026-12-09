@@ -275,8 +275,8 @@ export interface Settings {
    */
   daynight?: boolean;
   /**
-   * Spin: the globe turns slowly by itself while the map is left alone (docs/ARCHITECTURE.md, "Sky and spin").
-   * Default false; an older engine does not send it (off).
+   * The old Spin switch (docs/ARCHITECTURE.md, "Sky and spin"). Still kept by the engine (default false), but the
+   * window no longer reads it: a fling sets the globe turning, with no switch.
    */
   globe_spin?: boolean;
   /**

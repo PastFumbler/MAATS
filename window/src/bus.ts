@@ -44,8 +44,9 @@ export interface Events {
    */
   "daynight:shown": { on: boolean; ms: number; follows: "now" | "weather"; lights: "on" | "none" | "loading" | "failed" };
   /**
-   * What Spin does now (spin.ts; docs/ARCHITECTURE.md, "Sky and spin"), whenever it changes: turning, or why
-   * not ("off", "reduced-motion", "slow", "flat", "hidden", "following", "resting"). The Settings switch's line follows it.
+   * What Spin does now (spin.ts; docs/ARCHITECTURE.md, "Sky and spin"), whenever it changes: "flung" (slowing
+   * down after a fling), "turning" (at the slow speed), "hidden" (paused), "still", or why a fling cannot start
+   * it ("reduced-motion", "slow", "flat"). net.ts sends the view at its usual pace again when it stops.
    */
   "spin:shown": { state: SpinState };
   /**

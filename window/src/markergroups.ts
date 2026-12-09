@@ -17,7 +17,8 @@
 // every turn of the ball), never per frame; per frame there are only a few
 // comparisons. "At rest" is still for SETTLE_MS: the camera following a ship
 // and Spin move the map by small jumps, each a whole move of its own, and
-// while they keep on the groups are worked out at most once a RESTLESS_MS.
+// while they keep on the groups are worked out at most once a RESTLESS_MS
+// (FLUNG_CHOOSE_MS while the globe turns fast just after a fling).
 // The group markers are a handful of small layers whose data changes only
 // when the groups do; an unread circle or sinking marker in a group has its
 // ring drawn round the group's marker, as news.ts draws it.
@@ -45,6 +46,8 @@ import { NEWS_CHOSEN_RIM } from "./palette";
 import type { Ink } from "./palette";
 import type { HazardKind, NewsSymbol } from "./protocol";
 import { mapScale } from "./scale";
+import { spinningFast } from "./spin";
+import { FLUNG_CHOOSE_MS } from "./spinlogic";
 
 /** The unseen disc round a group's marker that the pointer finds. */
 const HALO_RADIUS = 13;
@@ -344,7 +347,8 @@ export class MarkerGroups implements Underlay, MarkerGrouping {
       const scale = mapScale();
       const projection = drawnProjection(this.map);
       const now = performance.now();
-      const resting = !moving && (now - this.movedAt >= SETTLE_MS || now - this.groupedAt >= RESTLESS_MS);
+      const restless = spinningFast() ? FLUNG_CHOOSE_MS : RESTLESS_MS;
+      const resting = !moving && (now - this.movedAt >= SETTLE_MS || now - this.groupedAt >= restless);
       const rested = resting && (this.map.getZoom() !== this.groupedZoom || scale !== this.groupedScale
         || projection !== this.groupedProjection || (projection === "globe" && this.turned));
       if (changed || rested) this.regroup(moving, scale, projection, now);

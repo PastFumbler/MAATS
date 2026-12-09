@@ -5017,6 +5017,30 @@ side (round AD1), and the UK Foreign, Commonwealth & Development Office's
   (or 3 with "all but essential" to the whole country), and its parts at
   "all travel" are listed under the line.
 
+## Globe spin by a fling (9 December 2026)
+
+- **No way to set the globe turning from the keyboard.** A fling needs a
+  mouse, a pen or a finger. The old Settings switch could be reached with
+  the keyboard; it is gone, as the owner asked.
+- **Tried with a mouse only.** A finger's fling goes through the same
+  MapLibre drag events, but no touch screen was tried. In the browser tests
+  Playwright's mouse moves come about 35 ms apart, so how fast a fling
+  starts there depends on the PC's load (350 to 1,370 pixels a second in
+  the runs so far); the cap at 1,400 itself is tested in the unit tests
+  only.
+- **The engine still keeps `globe_spin`.** Nothing reads it now; it stays so
+  that settings files that have it load as before.
+- **The fast start is not judged on a slow PC.** Only the frames at the slow
+  speed are watched, so a PC that draws the fast start badly stutters for
+  those few seconds after each fling. Judging the fast start (when tiles
+  come in quickly) stopped flings for good on PCs that turn the globe well
+  at the slow speed, so it was left.
+- **The wind's still arrows are worked out again while the globe turns.**
+  On a PC that fell back to the arrows, Spin's turning carries the view
+  out of the arrows' box a few times a second in a fling's fast start, and
+  they are worked out afresh each time (MapLibre does not count Spin's
+  steps as a move, so the "only at rest" rule does not hold them back).
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

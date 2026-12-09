@@ -61,7 +61,8 @@ import { PLACE_PING_MS, placePingAt } from "./placelogic";
 import type { NewsPin, NewsSink, NewsSymbol, NewsTag, StormName } from "./protocol";
 import { mapScale } from "./scale";
 import { ringLayer } from "./selection";
-import { spinning } from "./spin";
+import { spinning, spinningFast } from "./spin";
+import { FLUNG_CHOOSE_MS } from "./spinlogic";
 
 /** The dot is about 12 pixels across: a little larger than a plane's. */
 /** (16 pixels across since "News symbols": room for the glyph of what happened.) */
@@ -827,15 +828,17 @@ export class News implements Underlay {
    * Which pins show is worked out again only when something changed (the
    * pins, the topics, the item open), when the map has come to rest after a
    * move or a zoom, and at most once a second while the camera keeps it
-   * moving by following something or the globe spins (spin.ts), so that the
-   * part of the world turning into view gets its pins. Never per frame:
+   * moving by following something or the globe spins (spin.ts; four times a
+   * second while it turns fast just after a fling), so that the part of the
+   * world turning into view gets its pins. Never per frame:
    * nothing pops in or out while the map sits still.
    */
   private chooseIfDue(zoom: number, scale: number): void {
     const now = performance.now();
     const still = now - this.movedAt >= SETTLE_MS;
     const due = this.chooseNow || (this.settling && still)
-      || (!still && (this.fleet.following || spinning()) && now - this.chosenAt >= FOLLOW_CHOOSE_MS);
+      || (!still && (this.fleet.following || spinning())
+        && now - this.chosenAt >= (spinningFast() ? FLUNG_CHOOSE_MS : FOLLOW_CHOOSE_MS));
     if (!due) return;
     this.chooseNow = false;
     if (still) this.settling = false;
