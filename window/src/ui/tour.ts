@@ -76,13 +76,12 @@ function seenOf(selectors: readonly string[]): HTMLElement[] {
 const PANELS = ["#settings-panel", "#ship-filter", "#credits-panel", "#whats-new"] as const;
 
 /**
- * The last key of the map looks the toolbar shows: 4, 5 while the Terrain look
- * is there, 6 while the Seabed look is (its key is 6, with Terrain or without).
+ * The keys of the map looks the toolbar shows, in order: "1" (Operations, always there), and "2", "5", "6" while
+ * the Satellite, Terrain and Seabed looks are there.
  */
-function looksShown(): number {
-  const keys = seenOf(['#toolbar-right [aria-labelledby="style-label"] [data-style]'])
-    .map((node) => Number(node.dataset.keys)).filter((key) => Number.isInteger(key));
-  return keys.length ? Math.max(4, ...keys) : 4;
+function looksShown(): string[] {
+  return seenOf(['#toolbar-right [aria-labelledby="style-label"] [data-style]'])
+    .map((node) => node.dataset.keys ?? "").filter((key) => /^\d$/.test(key)).sort();
 }
 
 export function initTour(): void {
@@ -108,7 +107,7 @@ export function initTour(): void {
   let before: HTMLElement | null = null;
   /** What the Maps step's words were drawn with: a street map installed or not, and how many looks. */
   let drawnWith = "";
-  const wordsKey = (): string => `${mapInstalled()}/${looksShown()}`;
+  const wordsKey = (): string => `${mapInstalled()}/${looksShown().join(",")}`;
 
   const mapInstalled = (): boolean => chooseStreetPack(bus.latest("state")?.packs) !== undefined;
 
@@ -320,9 +319,11 @@ export function initTour(): void {
   const resized = new ResizeObserver(() => place());
   // The search box grows with its list and its help line while the search step's ring takes it in.
   for (const node of [card, map, byId("search-box")]) resized.observe(node);
-  // A panel opens or closes (the card stands off it), the search opens, the Terrain or Seabed look comes or goes.
+  // A panel opens or closes (the card stands off it), the search opens, the Satellite, Terrain or Seabed look comes
+  // or goes.
   const changed = new MutationObserver(() => refresh());
   for (const node of [...PANELS.map((selector) => document.querySelector(selector)), byId("search-box"),
+    document.querySelector('#toolbar-right [data-style="satellite"]'),
     document.querySelector('#toolbar-right [data-style="terrain"]'),
     document.querySelector('#toolbar-right [data-style="seabed"]')]) {
     if (node) changed.observe(node, { attributes: true, attributeFilter: ["hidden", "data-open"] });

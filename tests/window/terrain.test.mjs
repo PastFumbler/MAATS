@@ -25,13 +25,14 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  freePort, frameTimes, goTo, launchBrowser, mapSettled, openPage, pictureFacts, PYTHON, ROOT, shot, sleep,
+  freePort, frameTimes, goTo, launchBrowser, LOOK_KEYS, mapSettled, openPage, pictureFacts, PYTHON, ROOT, shot, sleep,
   startTestEngine, stopEngine, TEST_HOME,
 } from "./harness.mjs";
 
 const FOLDER = "terrain";
 const VIEWPORT = { width: 1366, height: 768 };
-const STREET_LOOKS = ["ops", "dark", "light", "neon"];
+// The look drawn from the street map alone (the Dark, Light and Neon looks were taken out in 0.3.26).
+const STREET_LOOKS = ["ops"];
 const FALLBACK = "The Terrain map is not installed: showing Operations.";
 const DAMAGED = "The Terrain map looks damaged: remove it in Data → Map library and download it again.";
 const CONTOURS_OFF = "Contour lines cannot be drawn on this PC: the map is shown without them.";
@@ -124,7 +125,7 @@ after(async () => {
   for (const folder of [home, staging]) if (folder) rmSync(folder, { recursive: true, force: true });
 });
 
-/** The four street looks as they are before any terrain map, to compare with afterwards. */
+/** Operations as it is before any terrain map, to compare with afterwards. */
 const before4 = {};
 
 test("a: without a terrain map there is no Terrain button; Display lists it, disabled, and says where to get it", async () => {
@@ -187,10 +188,10 @@ test("b: a terrain map that arrives brings the Terrain button at once, without a
 
 test("c: the Terrain look: shaded mountains, height colours and contour lines, with the names and borders on top", async () => {
   await goTo(page, MOUNTAIN[0], MOUNTAIN[1], 7.4);
-  const lightShot = await shot(page, FOLDER, "c-light-same-view", page.locator("#map"));
-  await chooseLook("light");
-  const plain = await shot(page, FOLDER, "c-light", page.locator("#map"));
-  await page.keyboard.press("5");                  // the key of the fifth look
+  const firstShot = await shot(page, FOLDER, "c-before-same-view", page.locator("#map"));
+  await chooseLook("ops");
+  const plain = await shot(page, FOLDER, "c-ops", page.locator("#map"));
+  await page.keyboard.press(LOOK_KEYS.terrain);
   await until(async () => (await look())?.style === "terrain", "key 5 did not choose Terrain");
   await mapSettled(page);
   await until(async () => (await contours()).tiles > 0, "no contour tile was made");
@@ -221,8 +222,8 @@ test("c: the Terrain look: shaded mountains, height colours and contour lines, w
   const terrain = await shot(page, FOLDER, "c-terrain", page.locator("#map"));
   await shot(page, FOLDER, "c-terrain-window");
   const changed = await pictureFacts(page, terrain, plain);
-  assert.ok(changed.changed > 0.2, `the terrain changed only ${(changed.changed * 100).toFixed(1)} % of the light map`);
-  assert.ok(lightShot.length > 0);
+  assert.ok(changed.changed > 0.2, `the terrain changed only ${(changed.changed * 100).toFixed(1)} % of the Operations map`);
+  assert.ok(firstShot.length > 0);
   // Closer: the 100 m band and labelled index lines.
   await goTo(page, MOUNTAIN[0] + 0.5, MOUNTAIN[1] - 0.3, 9.3);
   await until(async () => (await page.evaluate(() => window.__maats.map.queryRenderedFeatures(
@@ -290,12 +291,12 @@ test("e: the credits follow the look: Mapterhorn and Copernicus while Terrain is
   await until(async () => !(await page.isVisible(kept)), "the terrain credit stayed with Operations");
 });
 
-test("f: the four other looks are what they were before any terrain map", async () => {
+test("f: Operations is what it was before any terrain map", async () => {
   for (const id of STREET_LOOKS) {
     await chooseLook(id);
     assert.deepEqual(await styleFacts(), before4[id], `${id} changed`);
   }
-  await shot(page, FOLDER, "f-neon-unchanged", page.locator("#map"));
+  await shot(page, FOLDER, "f-ops-unchanged", page.locator("#map"));
 });
 
 test("g: the frame cost with hillshade and contour lines on, panning over the mountains", async () => {
@@ -305,9 +306,9 @@ test("g: the frame cost with hillshade and contour lines on, panning over the mo
     map.panBy([240, 90], { duration: 1800 });
     setTimeout(() => map.panBy([-240, -90], { duration: 1800 }), 1850);
   });
-  await chooseLook("light");
+  await chooseLook("ops");
   await pan();
-  const light = await frameTimes(page, 3.4);
+  const ops = await frameTimes(page, 3.4);
   await mapSettled(page);
   await chooseLook("terrain");
   const before = await contours();
@@ -316,13 +317,13 @@ test("g: the frame cost with hillshade and contour lines on, panning over the mo
   await mapSettled(page);
   const after = await contours();
   const tiles = after.tiles - before.tiles;
-  console.log(`frames while panning, light: median ${light.median.toFixed(1)} ms, 99th ${light.p99.toFixed(1)} ms, `
-    + `worst ${light.worst.toFixed(1)} ms; terrain (hillshade, tints, contours): median ${terrain.median.toFixed(1)} ms, `
+  console.log(`frames while panning, Operations: median ${ops.median.toFixed(1)} ms, 99th ${ops.p99.toFixed(1)} ms, `
+    + `worst ${ops.worst.toFixed(1)} ms; terrain (hillshade, tints, contours): median ${terrain.median.toFixed(1)} ms, `
     + `99th ${terrain.p99.toFixed(1)} ms, worst ${terrain.worst.toFixed(1)} ms; contour tiles made: ${after.tiles} in all, `
     + `${tiles} while panning, ${(after.ms / Math.max(1, after.tiles)).toFixed(1)} ms each on average (in the ${after.where}), `
     + `slowest ${after.slowest.toFixed(1)} ms; ${after.given_up} given up by the map before they were made`);
-  assert.ok(terrain.median <= Math.max(20, light.median + 6),
-    `Terrain costs frames: ${terrain.median.toFixed(1)} ms against ${light.median.toFixed(1)} ms`);
+  assert.ok(terrain.median <= Math.max(20, ops.median + 6),
+    `Terrain costs frames: ${terrain.median.toFixed(1)} ms against ${ops.median.toFixed(1)} ms`);
 });
 
 test("h: the terrain map removed while Terrain is chosen: Operations is drawn, and that is said once", async () => {

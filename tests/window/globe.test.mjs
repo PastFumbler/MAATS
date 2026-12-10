@@ -1,8 +1,8 @@
 // The globe in the window (docs/ARCHITECTURE.md, "Globe"): the real page in
 // headless Edge against the real engine with --source fake, in a scratch data
 // folder of its own: a COPY of the test pack's fonts, symbols and small street
-// map (world-z5), and the made-up terrain pack of tests/helpers/tinypacks.py,
-// so that all five looks can be drawn. Nothing is written to tests/data, and
+// map (world-z5), and the made-up satellite and terrain packs of
+// tests/helpers/tinypacks.py, so that Operations, Satellite and Terrain can be drawn. Nothing is written to tests/data, and
 // the folder is deleted at the end.
 //
 // Staged inside the test, each marked where it is used: POST /api/open is
@@ -15,24 +15,22 @@
 // Screenshots go to tests/artifacts/globe/.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  freePort, frameTimes, goTo, launchBrowser, mapSettled, openPage, PYTHON, ROOT, shot, sleep, startTestEngine,
-  stopEngine, TEST_HOME,
+  freePort, frameTimes, goTo, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine,
+  stopEngine, TEST_HOME, tinyPacks,
 } from "./harness.mjs";
 
 const FOLDER = "globe";
 const VIEWPORT = { width: 1366, height: 768 };
-const LOOKS = ["ops", "dark", "light", "neon", "terrain"];
+const LOOKS = ["ops", "satellite", "terrain"];
 /** The air at zoom 0 and the space round the ball, by look (globelogic.ts AIR, styles.css). */
-const AIR = { ops: 0.45, dark: 0.4, light: 0.7, neon: 0.75, terrain: 0.6 };
-const SPACE = { ops: "rgb(2, 5, 10)", dark: "rgb(8, 9, 11)", light: "rgb(12, 21, 36)", neon: "rgb(22, 8, 34)",
-  terrain: "rgb(11, 21, 32)" };
+const AIR = { ops: 0.45, satellite: 0.5, terrain: 0.6 };
+const SPACE = { ops: "rgb(2, 5, 10)", satellite: "rgb(3, 7, 13)", terrain: "rgb(11, 21, 32)" };
 const MOUNTAIN = [8, 46];
 
 let port, home, engine, browser, page, external, errors;
@@ -305,9 +303,7 @@ before(async () => {
   mkdirSync(join(home, "packs"));
   cpSync(join(TEST_HOME, "packs", "assets"), join(home, "packs", "assets"), { recursive: true });
   copyFileSync(join(TEST_HOME, "packs", "world-z5.pmtiles"), join(home, "packs", "world-z5.pmtiles"));
-  const made = spawnSync(PYTHON, [join(ROOT, "tests", "helpers", "tinypacks.py"), join(home, "packs"),
-    "terrain-z7:terrain:7"], { encoding: "utf8" });
-  assert.equal(made.status, 0, made.stderr);
+  tinyPacks(join(home, "packs"), "satellite-z10:satellite:10", "terrain-z7:terrain:7");
   port = await freePort();
   engine = await startTestEngine(port, home);
   browser = await launchBrowser();
@@ -347,7 +343,7 @@ test("a: the Globe button stands under the map styles, key G, off; the flat map 
         gearSeen: box(document.getElementById("settings-open")).bottom <= box(bar).bottom + 0.5,
       };
     });
-    assert.deepEqual(facts, { fits: true, looks: 5, underLooks: true, aboveMaps: true, gearSeen: true },
+    assert.deepEqual(facts, { fits: true, looks: 3, underLooks: true, aboveMaps: true, gearSeen: true },
       `at ${width} x ${height}`);
     await shot(page, FOLDER, `a-toolbar-${width}x${height}`, page.locator("#toolbar-right"));
   }

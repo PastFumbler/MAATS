@@ -164,7 +164,7 @@ async def test_the_setting_is_saved_replaced_whole_and_refused_when_bad(start, h
     assert (await answer.json())["ship_filter"] == {"class": {"only": ["B"]}}
     # Anything malformed: 400 with the reason, and nothing changes (not even the good keys beside it).
     for bad, reason in BAD_FILTERS:
-        answer = await client.put("/api/settings", json={"map_style": "dark", "ship_filter": bad})
+        answer = await client.put("/api/settings", json={"map_style": "terrain", "ship_filter": bad})
         assert answer.status == 400 and reason in (await answer.json())["error"], bad
     state = await (await client.get("/api/state")).json()
     assert state["settings"] == {**ALL_SETTINGS, "ship_filter": {"class": {"only": ["B"]}}}

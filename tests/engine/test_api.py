@@ -295,24 +295,24 @@ async def test_followed_object_reports_often(start):
 
 async def test_settings_merge_persist_and_reject(start, home):
     client = await start()
-    reply = await client.put("/api/settings", json={"map_style": "dark", "units": "nautical"})
+    reply = await client.put("/api/settings", json={"map_style": "terrain", "units": "nautical"})
     assert reply.status == 200
-    assert await reply.json() == {**ALL_SETTINGS, "map_style": "dark", "units": "nautical"}
-    assert json.loads((home / "settings.json").read_text(encoding="utf-8"))["map_style"] == "dark"
+    assert await reply.json() == {**ALL_SETTINGS, "map_style": "terrain", "units": "nautical"}
+    assert json.loads((home / "settings.json").read_text(encoding="utf-8"))["map_style"] == "terrain"
 
     for bad in ({"colour": "red"}, {"map_style": "sunset"}, {"units": "furlongs"}, {"units": 1},
-                {"sound": False}, {"chart": ""}, {"chart": 7}, {"map_style": "light", "nope": 1},
+                {"sound": False}, {"chart": ""}, {"chart": 7}, {"map_style": "terrain", "nope": 1},
                 ["map_style"]):
         assert (await client.put("/api/settings", json=bad)).status == 400, bad
     assert (await client.put("/api/settings", data=b"null",
                              headers={"Content-Type": "application/json"})).status == 400
     state = await (await client.get("/api/state")).json()
-    assert state["settings"]["map_style"] == "dark"  # a refused change alters nothing
+    assert state["settings"]["map_style"] == "terrain"  # a refused change alters nothing
 
     # A new engine on the same data folder reads the saved settings back.
     again = await start()
     state = await (await again.get("/api/state")).json()
-    assert state["settings"] == {**ALL_SETTINGS, "map_style": "dark", "units": "nautical"}
+    assert state["settings"] == {**ALL_SETTINGS, "map_style": "terrain", "units": "nautical"}
 
 
 # ------------------------------------------------- places and destinations

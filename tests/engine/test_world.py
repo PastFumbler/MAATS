@@ -125,10 +125,10 @@ def test_settings_survive_a_damaged_file(home):
     path = home / "settings.json"
     path.write_text("{ this is not json", encoding="utf-8")
     assert Settings(path).values["map_style"] == "ops"
-    path.write_text(json.dumps({"map_style": "light", "units": "furlongs", "extra": 1}),
+    path.write_text(json.dumps({"map_style": "terrain", "units": "furlongs", "extra": 1}),
                     encoding="utf-8")
     settings = Settings(path)
-    assert settings.values == {"map_style": "light", "chart": "none", "units": "metric",
+    assert settings.values == {"map_style": "terrain", "chart": "none", "units": "metric",
                                "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_on": [],
                                "news_alerts": True, "ship_filter": {}, "plane_filter": {}, "news_topics_off": [],
                                "terrain_contours": True, "terrain_tints": True, "terrain_seabed": True,
@@ -140,17 +140,30 @@ def test_settings_survive_a_damaged_file(home):
                                "ports_on": False, "airports_on": False, "youtube_note_ok": False,
                                "advisories_on": False, "advisory_view": {}}
     with pytest.raises(ValueError):
-        settings.merge({"map_style": "dark", "extra": 1})
-    assert settings.values["map_style"] == "light"
+        settings.merge({"map_style": "satellite", "extra": 1})
+    assert settings.values["map_style"] == "terrain"
 
 
-def test_the_neon_map_style_is_accepted_and_kept(home):
+@pytest.mark.parametrize("old", ["dark", "light", "neon", "bogus"])
+def test_a_look_taken_out_loads_as_operations_and_the_next_save_writes_it(home, old):
+    # The Dark, Light and Neon looks were taken out in 0.3.26: a saved one opens as Operations, every other
+    # setting kept, and the file is not written until the next save.
     path = home / "settings.json"
+    text = json.dumps({"map_style": old, "units": "nautical", "daynight": True})
+    path.write_text(text, encoding="utf-8")
     settings = Settings(path)
-    settings.merge({"map_style": "neon"})
-    assert Settings(path).values["map_style"] == "neon"
+    assert (settings.values["map_style"], settings.values["units"], settings.values["daynight"]) == \
+        ("ops", "nautical", True)
+    assert path.read_text(encoding="utf-8") == text
+    settings.merge({"plates": True})
+    assert json.loads(path.read_text(encoding="utf-8"))["map_style"] == "ops"
     with pytest.raises(ValueError):
-        settings.merge({"map_style": "neon "})
+        settings.merge({"map_style": old})
+    for look in ("ops", "satellite", "terrain", "seabed"):
+        settings.merge({"map_style": look})
+        assert Settings(path).values["map_style"] == look
+    with pytest.raises(ValueError):
+        settings.merge({"map_style": "satellite "})
 
 
 def test_a_hand_added_token_is_kept_but_never_handed_out(home):
@@ -161,9 +174,9 @@ def test_a_hand_added_token_is_kept_but_never_handed_out(home):
     assert "openwaters_token" not in settings.values          # so it never reaches the page
     with pytest.raises(ValueError):
         settings.merge({"openwaters_token": "other"})         # and the page cannot set it
-    settings.merge({"map_style": "dark"})
+    settings.merge({"map_style": "terrain"})
     stored = json.loads(path.read_text(encoding="utf-8"))
-    assert stored["openwaters_token"] == "made-up-token" and stored["map_style"] == "dark"
+    assert stored["openwaters_token"] == "made-up-token" and stored["map_style"] == "terrain"
     assert Settings(path).private("openwaters_token") == "made-up-token"
 
 

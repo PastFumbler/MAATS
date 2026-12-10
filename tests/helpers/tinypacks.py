@@ -19,9 +19,18 @@ draw contours from. And the made-up TECTONIC PLATES file (`plates_file`): a
 few made-up boundary lines of each kind and two plates' names, in the form
 tools/make_plates.py writes.
 
+And the made-up SATELLITE pack (`satellite_pack`): 512-pixel PNG tiles of
+two plain made-up colours, SAT_LAND and SAT_SEA, round a made-up point
+(SAT_POINT): the whole world to zoom 2 (sea, the point's tile land), then the
+3 x 3 tiles round the point to zoom 8 (the middle one land, the ring sea), and
+only the middle tile (land) at zoom 9 and on, as the real file has the open
+sea only to zoom 8. Named satellite-z10 (or satellite-z9) it is the
+catalogue's satellite map, so the Satellite look has pictures to draw.
+
     python tests/helpers/tinypacks.py <folder> world-z13:vector:13 satellite-z14:webp:14
     python tests/helpers/tinypacks.py <folder> terrain-z8:terrain:6
     python tests/helpers/tinypacks.py <folder> seabed-z7:seabed:2 plates-pb2002:plates:0
+    python tests/helpers/tinypacks.py <folder> satellite-z10:satellite:10
 
 Standard library only (the window tests run it too).
 """
@@ -353,6 +362,51 @@ def terrain_pack(path: Path, maxzoom: int, pixels: int = TILE_PIXELS) -> Path:
     return path
 
 
+# ------------------------------------------------------- the satellite pack
+
+SAT_LAND = (52, 110, 60)
+SAT_SEA = (14, 44, 92)
+SAT_POINT = (8.5, 46.5)                               # lon, lat
+SAT_SEA_TO = 8                                        # the open sea's last zoom (as the real file's)
+
+
+def _tile_of(z: int, lon: float, lat: float) -> tuple[int, int]:
+    side = 2 ** z
+    x = int((lon + 180.0) / 360.0 * side)
+    y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * side)
+    return min(side - 1, max(0, x)), min(side - 1, max(0, y))
+
+
+def plain_tile(colour: tuple[int, int, int], pixels: int = TILE_PIXELS) -> bytes:
+    """A PNG tile of one colour."""
+    row = bytes(colour) * pixels
+    return _png(pixels, pixels, [row] * pixels)
+
+
+def satellite_pack_bytes(maxzoom: int = 10, pixels: int = TILE_PIXELS) -> bytes:
+    """A small made-up satellite pack: PNG tiles of zoom 0 to `maxzoom` (see the module's words)."""
+    land, sea = plain_tile(SAT_LAND, pixels), plain_tile(SAT_SEA, pixels)
+    tiles = []
+    for z in range(maxzoom + 1):
+        cx, cy = _tile_of(z, *SAT_POINT)
+        if z <= 2:
+            near = [(x, y) for x in range(2 ** z) for y in range(2 ** z)]
+        elif z <= SAT_SEA_TO:
+            near = [(cx + dx, cy + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+        else:
+            near = [(cx, cy)]
+        for x, y in near:
+            tiles.append((zxy_to_tileid(z, x, y), land if (x, y) == (cx, cy) else sea))
+    return _pack_of(tiles, "png", maxzoom, "made-up satellite pack", (-180.0, -85.05, 180.0, 85.05), SAT_POINT)
+
+
+def satellite_pack(path: Path, maxzoom: int = 10, pixels: int = TILE_PIXELS) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(satellite_pack_bytes(maxzoom, pixels))
+    return path
+
+
 def main(arguments: list[str]) -> int:
     folder = Path(arguments[0])
     for spec in arguments[1:]:
@@ -361,6 +415,8 @@ def main(arguments: list[str]) -> int:
             terrain_pack(folder / f"{name}.pmtiles", int(maxzoom))
         elif tiles == "seabed":
             seabed_pack(folder / f"{name}.pmtiles", int(maxzoom))
+        elif tiles == "satellite":
+            satellite_pack(folder / f"{name}.pmtiles", int(maxzoom))
         elif tiles == "plates":
             plates_file(folder / f"{name}.geojson")
         else:

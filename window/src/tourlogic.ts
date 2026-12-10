@@ -28,7 +28,7 @@ export interface TourStep {
   extra: Extra;
 }
 
-/** Stands in a step's words for the last key of the map looks shown (4; 5 with Terrain; 6 with Seabed): see stepWords. */
+/** Stands in a step's words for the keys of the map looks shown ("key 1", "keys 1 and 2", ...): see stepWords. */
 export const LOOKS = "{looks}";
 
 export const STEPS: readonly TourStep[] = [
@@ -73,7 +73,7 @@ export const STEPS: readonly TourStep[] = [
   {
     id: "maps", title: "Maps",
     words: [
-      `Choose how the map looks here (keys 1 to ${LOOKS}).`,
+      `Choose how the map looks here (${LOOKS}).`,
       "The Maps button opens the Map library, to download more maps (key L).",
       "Weather maps lay temperature or rain (forecast or radar) over the map, and moving wind (keys H, U and B). "
       + "Day and night shades where it is night now, with city lights (key D).",
@@ -151,12 +151,22 @@ export function nextWords(index: number): string {
 }
 
 /**
- * A step's lines as shown: the Maps step says first that no map is installed,
- * when none is, and names the keys of the looks the toolbar shows (`looks`:
- * 4, 5 while the Terrain look is there, 6 while the Seabed look is).
+ * The keys of the looks shown, in words: "key 1", "keys 1 and 2", "keys 1, 2, 5 and 6" (Operations is key 1,
+ * Satellite 2, Terrain 5, Seabed 6). None: "key 1" (Operations is always in the toolbar).
  */
-export function stepWords(step: TourStep, mapInstalled: boolean, looks = 4): string[] {
-  const lines = step.words.map((line) => line.replace(LOOKS, String(looks)));
+export function keysWords(keys: readonly string[]): string {
+  const all = keys.length ? [...keys] : ["1"];
+  if (all.length === 1) return `key ${all[0]}`;
+  return `keys ${all.slice(0, -1).join(", ")} and ${all[all.length - 1]}`;
+}
+
+/**
+ * A step's lines as shown: the Maps step says first that no map is installed,
+ * when none is, and names the keys of the looks the toolbar shows (`keys`, in
+ * order: "1" alone, "1" and "2" with Satellite, and so on).
+ */
+export function stepWords(step: TourStep, mapInstalled: boolean, keys: readonly string[] = ["1"]): string[] {
+  const lines = step.words.map((line) => line.replace(LOOKS, keysWords(keys)));
   if (step.id === "maps" && !mapInstalled) return [NO_MAP_WORDS, ...lines];
   return lines;
 }

@@ -11,7 +11,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
-  freePort, goTo, launchBrowser, mapSettled, openPage, shot, sleep, startEngine, stopEngine,
+  freePort, goTo, launchBrowser, LOOK_KEYS, mapSettled, openPage, shot, sleep, startEngine, stopEngine,
 } from "./harness.mjs";
 
 const FOLDER = "showcase";
@@ -60,10 +60,11 @@ try {
       await save(`${place.name}-ops`);
     }
 
-    // The other two styles, at the place with most to see.
+    // The other looks whose maps are installed, at the place with most to see.
     await goTo(page, PLACES[0].lon, PLACES[0].lat, PLACES[0].zoom);
-    for (const [key, style] of [["2", "dark"], ["3", "light"], ["4", "neon"]]) {
-      await page.keyboard.press(key);
+    for (const style of ["satellite", "terrain", "seabed"]) {
+      if (!(await page.isVisible(`#toolbar-right [data-style="${style}"]`))) continue;
+      await page.keyboard.press(LOOK_KEYS[style]);
       await mapSettled(page);
       await save(`${PLACES[0].name}-${style}`);
     }

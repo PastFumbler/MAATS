@@ -26,7 +26,7 @@ import { api, EngineSaid } from "../api";
 import { bus } from "../bus";
 import { switchCameraSource } from "../camlogic";
 import {
-  choosePlatesPack, chooseStreetPack, fallbackWords, GET_SEABED_WORDS, GET_TERRAIN_WORDS, NOT_FOR_NAVIGATION_WORDS,
+  choosePlatesPack, chooseStreetPack, fallbackWords, GET_SATELLITE_WORDS, GET_SEABED_WORDS, GET_TERRAIN_WORDS, NOT_FOR_NAVIGATION_WORDS,
 } from "../maplibrarylogic";
 import { platesKeyWords, platesStateWords, PLATES_WORDS } from "../plateslogic";
 import { saveSettingsNow } from "../net";
@@ -230,6 +230,11 @@ export function initSettings(): void {
   const contoursSwitch = byId<HTMLButtonElement>("settings-contours");
   const tintsSwitch = byId<HTMLButtonElement>("settings-tints");
   byId("settings-style-terrain-note").textContent = GET_TERRAIN_WORDS;
+  // The Satellite look is listed too; without its map it says where to get it (docs/ARCHITECTURE.md, "Satellite
+  // (Map library)").
+  const satelliteMissing = byId("settings-style-satellite");
+  const satelliteGet = byId<HTMLButtonElement>("settings-style-satellite-get");
+  byId("settings-style-satellite-note").textContent = GET_SATELLITE_WORDS;
   // The Seabed look is listed too; without its map it says where to get it (docs/ARCHITECTURE.md, "Seabed (Map
   // library)"). Its depth contours, and the sea floor under Terrain's land, are switches of their own.
   const seabedMissing = byId("settings-style-seabed");
@@ -353,7 +358,7 @@ export function initSettings(): void {
 
   function renderDisplay(): void {
     const state = bus.latest("state");
-    // The look the map draws (Operations while Terrain falls back for want of its map).
+    // The look the map draws (Operations while Satellite, Terrain or Seabed falls back for want of its map).
     const style = styleShown();
     const installed = mapInstalled();
     for (const button of styleButtons) {
@@ -362,6 +367,7 @@ export function initSettings(): void {
     }
     styleNone.hidden = installed;
     // Every look is listed; one whose map is missing says where to get it.
+    satelliteMissing.hidden = !installed || styleAvailable("satellite");
     terrainMissing.hidden = !installed || styleAvailable("terrain");
     seabedMissing.hidden = !installed || styleAvailable("seabed");
     setSwitch(contoursSwitch, state?.settings.terrain_contours !== false);
@@ -474,6 +480,7 @@ export function initSettings(): void {
   bus.on("countries:shown", sayCountries);
   sayCountries();
   countriesGet.addEventListener("click", (event) => openImpl("data", event.detail === 0));
+  satelliteGet.addEventListener("click", (event) => openImpl("data", event.detail === 0));
   terrainGet.addEventListener("click", (event) => openImpl("data", event.detail === 0));
   seabedGet.addEventListener("click", (event) => openImpl("data", event.detail === 0));
   // Said once, beside the looks too, when the chosen look's map is missing (ui/mapbar.ts says it in the toolbar).

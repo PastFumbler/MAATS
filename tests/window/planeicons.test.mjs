@@ -30,6 +30,7 @@ import { after, before, test } from "node:test";
 
 import {
   ARTIFACTS, chromium, frameTimes, freePort, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
+  tinyPacks,
 } from "./harness.mjs";
 
 const FOLDER = "planeicons";
@@ -260,6 +261,8 @@ before(async () => {
   // A data folder of the tests' own: the map pack is COPIED (never linked), so deleting it touches nothing else.
   home = mkdtempSync(join(tmpdir(), "maats-planeicons-"));
   cpSync(join(TEST_HOME, "packs"), join(home, "packs"), { recursive: true });
+  // The made-up satellite and terrain maps (tests/helpers/tinypacks.py): a dark photo ground and a light one.
+  tinyPacks(join(home, "packs"), "satellite-z10:satellite:10", "terrain-z7:terrain:7");
   port = await freePort();
   engine = await startTestEngine(port, home);
   // The harness's browser, with the garbage collector within reach (for the heap in g).
@@ -323,8 +326,8 @@ test("b: dots below zoom 8.5, each plane its shape from 8.5", async () => {
 });
 
 test("c: on a screenshot each plane of the flight line looks most like its own shape, and no two alike", async () => {
-  // The whole line, as the user sees it, on the four map styles (pictures; the checks are on Operations).
-  for (const [key, style] of [["2", "dark"], ["3", "light"], ["4", "neon"], ["1", "ops"]]) {
+  // The whole line, as the user sees it, on every look (pictures; the checks are on Operations).
+  for (const [key, style] of [["2", "satellite"], ["5", "terrain"], ["1", "ops"]]) {
     await page.keyboard.press(key);
     await page.waitForFunction((style) => document.querySelector(`#toolbar-right [data-style="${style}"]`)
       .getAttribute("aria-pressed") === "true", style);

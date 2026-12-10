@@ -78,8 +78,8 @@ export function playsLive(mode: CameraMode): boolean {
  * Such a camera is a deep crimson with a pale outline, whatever its kind, on
  * the map and in the ring menu. The crimson is kept well apart from the other
  * reds of the map (military planes, severe news, hazard areas, sinking ships),
- * and the pale outline keeps it easy to see on the dark and neon looks; on
- * the pale Light and Terrain looks the crimson itself stands out. Colour is never the only sign: the hover card and the ring menu say
+ * and the pale outline keeps it easy to see on the dark looks (Operations, and
+ * Satellite's photos); on the pale Terrain and Seabed looks the crimson itself stands out. Colour is never the only sign: the hover card and the ring menu say
  * "live" in words. The same crimson is --live in styles.css.
  */
 export const LIVE_COLOUR: [number, number, number] = [184, 14, 60];

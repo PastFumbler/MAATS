@@ -211,7 +211,8 @@ export interface Weather {
 /**
  * One map pack in the data folder (docs/ARCHITECTURE.md, "Map library"). Only a
  * vector pack is `kind: "basemap"`: a picture map (terrain, seabed, satellite) is
- * never drawn as the street map. The tectonic plates are one GeoJSON file
+ * never drawn as the street map; `kind: "satellite"` is the Satellite look's
+ * photos (WebP or PNG tiles). The tectonic plates are one GeoJSON file
  * (`kind: "plates"`, `tiles: "geojson"`). The last three fields are
  * optional: an engine older than the Map library does not send them.
  */
@@ -222,6 +223,7 @@ export interface Pack {
 
 /** One map of the Map library's catalogue, and how it stands on this PC (GET /api/maps). */
 export interface MapRow {
+  /** `group`: "street", "satellite", "landscape", "sea" or "geology" (GROUP_ORDER); another is shown under Street map. */
   id: string; group: string; name: string; about: string; sharp_to: number; sharp_words: string;
   bytes: number; licence: string; credit: string; publisher: string; adds: string[]; needs: string[];
   /** "paused": a map downloaded in ranges whose download is paused (docs/ARCHITECTURE.md, "Seabed (Map library)"). */
@@ -257,7 +259,11 @@ export type Projection = "mercator" | "globe";
 
 export interface Settings {
   /** `chart` is kept for sea charts later; nothing reads it and the Settings panel does not show it. */
-  map_style: "ops" | "dark" | "light" | "neon" | "terrain" | "seabed"; chart: string; units: "metric" | "nautical" | "imperial";
+  /**
+   * The look (docs/ARCHITECTURE.md, "Satellite (Map library)"). The Dark, Light and Neon looks were taken out in
+   * 0.3.26: the engine loads a saved one as "ops".
+   */
+  map_style: "ops" | "satellite" | "terrain" | "seabed"; chart: string; units: "metric" | "nautical" | "imperial";
   /** The Terrain look's two switches (docs/ARCHITECTURE.md, "Terrain"). Default true: an older engine means "on". */
   terrain_contours?: boolean; terrain_tints?: boolean;
   /**

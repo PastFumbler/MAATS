@@ -424,14 +424,14 @@ test("with no map installed the window says what to do, and fits at its smallest
     const small = opened.page;
     assert.ok(await small.isVisible("#no-map"));
     assert.match(await small.getAttribute("#no-map-open", "data-tip"), /get_pack\.py/);
-    for (const style of ["ops", "dark", "light", "neon"]) {
-      assert.equal(await small.getAttribute(`[data-style="${style}"]`, "aria-disabled"), "true");
-    }
-    // A style cannot be chosen: there is nothing it would change.
-    await small.keyboard.press("3");
-    await small.click('[data-style="dark"]', { force: true });
-    assert.equal(await small.getAttribute('[data-style="ops"]', "aria-pressed"), "true");
-    assert.equal(await small.getAttribute('[data-style="light"]', "aria-pressed"), "false");
+    assert.equal(await small.getAttribute('#toolbar-right [data-style="ops"]', "aria-disabled"), "true");
+    // The Satellite button shows only once a satellite map is installed.
+    assert.ok(await small.isHidden('#toolbar-right [data-style="satellite"]'));
+    // A look cannot be chosen: there is nothing it would change. Key 2 (Satellite) does nothing without its map.
+    for (const key of ["2", "3"]) await small.keyboard.press(key);
+    await small.click('#toolbar-right [data-style="ops"]', { force: true });
+    assert.equal(await small.getAttribute('#toolbar-right [data-style="ops"]', "aria-pressed"), "true");
+    assert.equal(await small.getAttribute('#toolbar-right [data-style="satellite"]', "aria-pressed"), "false");
 
     await small.keyboard.press("s");
     await small.waitForFunction(() => window.__maats.fleet.size().ships === 3000);

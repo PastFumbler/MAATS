@@ -13,6 +13,7 @@ import {
   isNearSide, otherProjection, projectionOf, skyFor, withProjection,
 } from "./globelogic";
 import type { Settings } from "./protocol";
+import { satelliteStyleLayers } from "./styles/satellite";
 import { streetLayers } from "./styles/street";
 import { terrainStyleLayers } from "./styles/terrain";
 
@@ -28,7 +29,7 @@ test("the setting: only 'globe' is the globe; anything else, or nothing (an olde
 });
 
 test("the air: every look has its own, it fades with the zoom and is gone from zoom 6", () => {
-  for (const look of ["ops", "dark", "light", "neon", "terrain", "none"] as const) {
+  for (const look of ["ops", "satellite", "terrain", "seabed", "none"] as const) {
     const blend = skyFor(look)["atmosphere-blend"] as unknown[];
     assert.deepEqual(blend.slice(0, 3), ["interpolate", ["linear"], ["zoom"]]);
     const [z0, a0, z3, a3, zGone, aGone] = blend.slice(3) as number[];
@@ -37,17 +38,18 @@ test("the air: every look has its own, it fades with the zoom and is gone from z
     assert.ok(a3! < a0! && a3! > 0, `${look}: ${a3} at zoom 3`);
     assert.ok(a0! > 0 && a0! <= 1);
   }
-  // The bright looks carry more air than the dark ones, where a strong glow would glare.
-  assert.ok(AIR.light > AIR.ops && AIR.neon > AIR.dark);
+  // The brighter looks carry more air than Operations, where a strong glow would glare.
+  assert.ok(AIR.terrain > AIR.satellite && AIR.satellite > AIR.ops);
+  assert.equal(AIR.satellite, 0.5);
 });
 
 test("a style keeps all it had and gains the projection and the sky", () => {
   const style: StyleSpecification = {
     version: 8, sources: {}, layers: [{ id: "background", type: "background", paint: { "background-color": "#000" } }],
   };
-  const globe = withProjection(style, "globe", "neon");
+  const globe = withProjection(style, "globe", "satellite");
   assert.deepEqual(globe.projection, { type: "globe" });
-  assert.deepEqual(globe.sky, skyFor("neon"));
+  assert.deepEqual(globe.sky, skyFor("satellite"));
   assert.equal(globe.layers, style.layers);
   assert.equal(globe.version, 8);
   assert.deepEqual(withProjection(style, "mercator", "ops").projection, { type: "mercator" });
@@ -57,11 +59,12 @@ test("a style keeps all it had and gains the projection and the sky", () => {
 });
 
 test("on the ball a street map gets the Antarctic ice band in the look's ice, above the water; the flat map nothing", () => {
-  const ice: Record<string, string> = { ops: "#161e27", dark: "rgba(43, 43, 43, 1)", light: "rgba(255, 255, 255, 1)", neon: "#fbf8f3" };
-  for (const look of ["ops", "dark", "light", "neon"] as const) {
+  // Operations, and the Light street layers (drawn only inside the Satellite look).
+  const ice: Record<string, string> = { ops: "#161e27", light: "rgba(255, 255, 255, 1)" };
+  for (const look of ["ops", "light"] as const) {
     const style: StyleSpecification = { version: 8, sources: {}, layers: streetLayers(look) };
     assert.equal(iceColourOf(style.layers), ice[look], look);
-    const made = withProjection(style, "globe", look);
+    const made = withProjection(style, "globe", look === "light" ? "satellite" : look);
     const ids = made.layers.map((layer) => layer.id);
     assert.equal(ids.indexOf(ICE_BAND), ids.indexOf("water") + 1, `${look}: the band lies directly above the water`);
     assert.equal(made.layers.length, style.layers.length + 1);
@@ -75,7 +78,7 @@ test("on the ball a street map gets the Antarctic ice band in the look's ice, ab
     assert.deepEqual([Math.min(...lons), Math.max(...lons)], [-180, 180], "all the way round");
     assert.equal(style.layers.length, streetLayers(look).length, "the style built is not changed");
     // The flat map: the same layers and sources as before the globe.
-    const flat = withProjection(style, "mercator", look);
+    const flat = withProjection(style, "mercator", look === "light" ? "satellite" : look);
     assert.equal(flat.layers, style.layers);
     assert.equal(flat.sources, style.sources);
   }
@@ -85,6 +88,12 @@ test("on the ball a street map gets the Antarctic ice band in the look's ice, ab
   const terrainIds = terrain.layers.map((layer) => layer.id);
   assert.equal(terrainIds.indexOf(ICE_BAND), terrainIds.indexOf("water") + 1);
   assert.equal(iceColourOf(terrain.layers), "#ffffff");
+  // The Satellite look: the band above its (Light) water, so under the photos.
+  const satellite = withProjection({ version: 8, sources: {}, layers: satelliteStyleLayers({ from: 10, to: 11.5 }) },
+    "globe", "satellite");
+  const satelliteIds = satellite.layers.map((layer) => layer.id);
+  assert.equal(satelliteIds.indexOf(ICE_BAND), satelliteIds.indexOf("water") + 1);
+  assert.ok(satelliteIds.indexOf(ICE_BAND) < satelliteIds.indexOf("satellite-sea"));
   // A landcover layer of one colour, or none at all: no band (nothing is guessed).
   assert.equal(iceColourOf([{ id: "landcover", type: "fill", source: "x", paint: { "fill-color": "#123456" } }]), null);
   assert.equal(iceColourOf([]), null);

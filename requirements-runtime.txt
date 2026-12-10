@@ -1,9 +1,10 @@
 # What the installed app runs on, for the release zip (tools/make_release.py):
 # Windows x64, Python 3.14 (the python.org embeddable package). Each file is
 # named by its address on PyPI and checked by its SHA-256; nothing else is used.
-# pywebview and aiohttp with everything they need at run time, and Pillow,
-# numpy and pmtiles for the seabed converter (tools/make_seabed.py); nothing for
-# the tests. Developers keep using requirements.txt.
+# pywebview and aiohttp with everything they need at run time, Pillow, numpy
+# and pmtiles for the seabed converter (tools/make_seabed.py), and brotli for
+# the satellite's reader (tools/versatiles.py); nothing for the tests.
+# Developers keep using requirements.txt.
 #
 # proxy_tools has no wheel on PyPI: its source is taken and its one folder of
 # plain Python is copied in.
@@ -18,6 +19,8 @@ attrs @ https://files.pythonhosted.org/packages/64/b4/17d4b0b2a2dc85a6df63d1157e
     --hash=sha256:c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309
 bottle @ https://files.pythonhosted.org/packages/e2/6c/8c8b179c5056c278d83fa087cb1b0eec264ee3c9b8dfe374038ea75b79fb/bottle-0.13.5-py2.py3-none-any.whl \
     --hash=sha256:34b4b21ca35a387d7870a5d05550620eb4eedc19210b8746040f809358f7ffa8
+brotli @ https://files.pythonhosted.org/packages/24/5e/80cd38322263da5e92ea4935423f1d3cfa2509201673dce77b772c47b997/brotli-1.2.1-cp314-cp314-win_amd64.whl \
+    --hash=sha256:972a2e19dbaab47d0aa77c1d07f71c930bdc53538f2b33decc905e92a4be5cbd
 cffi @ https://files.pythonhosted.org/packages/a7/06/1c3e01e3ba14c39f6d10bfbac52753b7e22259e38088e5cfe1d704918690/cffi-2.1.1-cp314-cp314-win_amd64.whl \
     --hash=sha256:3222ba5d678f80a030e6afbcc33dc1ae5cb45facabb61cee2c7016b8432fde48
 clr_loader @ https://files.pythonhosted.org/packages/5e/da/ec1a6e36624000b6df0dd61183c42342ee5814c073315e802cadaad04d2f/clr_loader-0.3.1-py3-none-any.whl \

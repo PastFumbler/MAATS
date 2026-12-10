@@ -619,7 +619,7 @@ def test_a_pause_for_a_refused_token_ends_with_a_new_token():
 
 
 def settings_file(home, **values):
-    (home / "settings.json").write_text(json.dumps({"map_style": "dark", **values}), encoding="utf-8")
+    (home / "settings.json").write_text(json.dumps({"map_style": "terrain", **values}), encoding="utf-8")
 
 
 def stored(home, name):
@@ -632,7 +632,7 @@ async def test_the_token_moves_from_settings_to_keys_at_start(start, home, caplo
     (home / "keys.json").write_text(json.dumps({"windy_webcams": WINDY_A}), encoding="utf-8")
     client = await start(source="live")
     assert stored(home, "keys.json") == {"windy_webcams": WINDY_A, "openwaters_token": OW_GOOD}
-    assert stored(home, "settings.json") == {**ALL_SETTINGS, "map_style": "dark"}
+    assert stored(home, "settings.json") == {**ALL_SETTINGS, "map_style": "terrain"}
     assert feed_of(client.engine)._token == OW_GOOD
     assert OW_GOOD not in caplog.text and "moved" in caplog.text
     # Started again: nothing more to move.

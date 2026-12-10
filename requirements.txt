@@ -5,6 +5,8 @@ aiohttp==3.14.5
 Pillow==13.0.0
 numpy==2.5.5
 pmtiles==3.8.1
+# The satellite's reader (tools/versatiles.py: its indexes are packed with Brotli).
+brotli==1.2.1
 
 # Tests only (tests/engine).
 pytest==9.2.0

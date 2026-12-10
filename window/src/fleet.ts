@@ -19,7 +19,7 @@ import type { LabelRow } from "./layers";
 import { drawnProjection, mapTone, nearSide, viewBox } from "./map";
 import type { Tone } from "./map";
 import type { FleetSink } from "./net";
-import { INK_ON_DARK, INK_ON_LIGHT, INK_ON_NEON } from "./palette";
+import { INK_ON_DARK, INK_ON_LIGHT } from "./palette";
 import type { Ink } from "./palette";
 import { ALTITUDE_BANDS, I, KIND_PLANE, KIND_SHIP, PLANE_KINDS } from "./protocol";
 import type { AltitudeBand, Item, Layers, PlaneFilter, PlaneKind, ShipFilter } from "./protocol";
@@ -31,7 +31,7 @@ import { FleetStore } from "./store";
 
 /** How close the pointer must be to an object to count as on it, in pixels. */
 /** The ink over each kind of map (the tone map.ts puts on the map). */
-const INKS: Record<Tone, Ink> = { dark: INK_ON_DARK, light: INK_ON_LIGHT, neon: INK_ON_NEON };
+const INKS: Record<Tone, Ink> = { dark: INK_ON_DARK, light: INK_ON_LIGHT };
 const PICK_RADIUS_PIXELS = 5;
 const COUNTS_EVERY_MS = 1000;
 const LABELS_EVERY_MS = 500;

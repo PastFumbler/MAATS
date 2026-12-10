@@ -27,7 +27,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  freePort, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
+  freePort, launchBrowser, LOOK_KEYS, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME, tinyPacks,
 } from "./harness.mjs";
 import { slidesSettled } from "./harness.mjs";
 
@@ -171,6 +171,8 @@ before(async () => {
   // A data folder of the tests' own: the map pack is COPIED (never linked), so deleting it touches nothing else.
   home = mkdtempSync(join(tmpdir(), "maats-settings-"));
   cpSync(join(TEST_HOME, "packs"), join(home, "packs"), { recursive: true });
+  // The made-up satellite map, so that the Satellite look can be chosen here (tests/helpers/tinypacks.py).
+  tinyPacks(join(home, "packs"), "satellite-z10:satellite:10");
   port = await freePort();
   origin = `http://127.0.0.1:${port}/`;
   engine = await startTestEngine(port, home);
@@ -324,23 +326,26 @@ test("b: the tabs, in their order, with the arrow keys; a click on the map leave
 test("c: Display: a map style and the units from the panel, in step with the toolbar; saved at once", async () => {
   await openAt("display");
   assert.deepEqual(await page.$$eval("#settings-style [role=radio]", (buttons) => buttons.map((one) => one.dataset.style)),
-    ["ops", "dark", "light", "neon", "terrain", "seabed"]);
-  // Terrain and Seabed are listed, but need their maps (tests/window/terrain.test.mjs, seabed.test.mjs).
+    ["ops", "satellite", "terrain", "seabed"]);
+  // Terrain and Seabed are listed, but need their maps (tests/window/terrain.test.mjs, seabed.test.mjs); the made-up
+  // satellite map is installed here (tests/window/satellite.test.mjs has the look without it).
   assert.ok(await page.isDisabled('#settings-style [data-style="terrain"]'));
   assert.ok(await page.isDisabled('#settings-style [data-style="seabed"]'));
+  assert.ok(!(await page.isDisabled('#settings-style [data-style="satellite"]')));
+  assert.ok(!(await visible("#settings-style-satellite")), "Satellite says where to get it, but it is installed");
   assert.equal(await attr("#settings-style", "role"), "radiogroup");
   assert.ok(!(await visible("#settings-style-none")), "a map is installed");
-  await page.click('#settings-style [data-style="light"]');
-  await page.waitForFunction(() => document.querySelector('#toolbar-right [data-style="light"]').getAttribute("aria-pressed") === "true");
-  assert.equal(await attr('#settings-style [data-style="light"]', "aria-checked"), "true");
+  await page.click('#settings-style [data-style="satellite"]');
+  await page.waitForFunction(() => document.querySelector('#toolbar-right [data-style="satellite"]').getAttribute("aria-pressed") === "true");
+  assert.equal(await attr('#settings-style [data-style="satellite"]', "aria-checked"), "true");
   await until(async () => (await text("#settings-style-said")) === "Saved", "the style was never said to be saved");
-  assert.equal((await state()).settings.map_style, "light");
-  // The toolbar's own choice (the key 2) shows here too.
+  assert.equal((await state()).settings.map_style, "satellite");
+  // The toolbar's own choice (the key 1) shows here too.
   await page.focus("#settings-tab-display");
-  await page.keyboard.press("2");
-  await page.waitForFunction(() => document.querySelector('#settings-style [data-style="dark"]').getAttribute("aria-checked") === "true");
-  assert.equal(await attr('#settings-style [data-style="light"]', "aria-checked"), "false");
-  await until(async () => (await state()).settings.map_style === "dark", "the toolbar's choice was not saved");
+  await page.keyboard.press(LOOK_KEYS.ops);
+  await page.waitForFunction(() => document.querySelector('#settings-style [data-style="ops"]').getAttribute("aria-checked") === "true");
+  assert.equal(await attr('#settings-style [data-style="satellite"]', "aria-checked"), "false");
+  await until(async () => (await state()).settings.map_style === "ops", "the toolbar's choice was not saved");
   // "Saved" goes after two seconds.
   await sleep(2300);
   assert.equal(await text("#settings-style-said"), "");

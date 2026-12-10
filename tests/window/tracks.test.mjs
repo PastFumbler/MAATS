@@ -11,7 +11,7 @@
 //   - no shape, a rally, or a download that failed: the map does not move,
 //     the form says so plainly, nothing is drawn;
 //   - while a ship is tracked: the camera lets go, and "Center on" brings it back;
-//   - a track across the 180 degree line, and all four map styles.
+//   - a track across the 180 degree line, and every map look (Operations, Satellite, Terrain).
 //
 // The engine answers everything itself, but two things: POST /api/open is
 // answered here (as in every window test, so that no tab can open on this
@@ -28,17 +28,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 
-import { freePort, launchBrowser, mapSettled, shot, sleep, startTestEngine, stopEngine, TEST_HOME } from "./harness.mjs";
+import {
+  freePort, launchBrowser, LOOK_KEYS, mapSettled, shot, sleep, startTestEngine, stopEngine, TEST_HOME, tinyPacks,
+} from "./harness.mjs";
 
 const FOLDER = "tracks";
 const VIEWPORT = { width: 1366, height: 768 };
 const WORLD = { center: [20, 25], zoom: 1.4 };
-const STYLES = ["ops", "dark", "light", "neon"];
+// The looks the outline is seen on (tiny made-up satellite and terrain maps join the street map). At the track's
+// zoom the Satellite look has faded into its light street map, so its tone there is light.
+const STYLES = ["ops", "satellite", "terrain"];
 const R = (own) => `r:fake-races:${own}`;
 const PILOT = "s:200000003";
 const TRACK_ROUTE = /\/api\/races\/[^/]+\/track$/;
 /** The ring colour of each tone (palette.ts): the outline is drawn in it. */
-const INK = { dark: [255, 184, 77], light: [150, 78, 0], neon: [61, 242, 255] };
+const INK = { dark: [255, 184, 77], light: [150, 78, 0] };
 
 let home, port, engine, browser, page, context;
 let external = [], errors = [], asked = [], staged = new Map();
@@ -172,6 +176,7 @@ before(async () => {
     "the test map pack is missing: run tools/get_pack.py --home tests/data --maxzoom 5");
   home = mkdtempSync(join(tmpdir(), "maats-tracks-"));
   cpSync(join(TEST_HOME, "packs"), join(home, "packs"), { recursive: true });
+  tinyPacks(join(home, "packs"), "satellite-z10:satellite:10", "terrain-z7:terrain:7");
   port = await freePort();
   engine = await startTestEngine(port, home);
   browser = await launchBrowser();
@@ -366,7 +371,7 @@ test("e: while a ship is tracked: the camera lets go, the map flies to the track
 
 // ---------------------------------------------------------------- 5. the 180 degree line, the styles
 
-test("f: a track across the 180 degree line is drawn whole; the outline reads on all four map styles", async () => {
+test("f: a track across the 180 degree line is drawn whole; the outline reads on every map look", async () => {
   await clickFlag(R("dateline"));
   await answered("found");
   const { lon, zoom } = await view();
@@ -382,8 +387,8 @@ test("f: a track across the 180 degree line is drawn whole; the outline reads on
     await context.close();
     await openPage(viewport);
     await racesOn();
-    for (const [index, style] of STYLES.entries()) {
-      await page.keyboard.press(String(index + 1));
+    for (const style of STYLES) {
+      await page.keyboard.press(LOOK_KEYS[style]);
       await page.waitForFunction((style) =>
         document.querySelector(`#toolbar-right [data-style="${style}"]`)?.getAttribute("aria-pressed") === "true", style);
       await clickFlag(R("now-gp"));

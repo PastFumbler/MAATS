@@ -533,9 +533,12 @@ test("k: a panel or the search box opened during the tour: the card stands off i
     assert.equal(await focusId(), "tour-next");
     // Step 5: the Maps button opens the Map library; the card stands off it and the shade goes.
     while ((await stepOf()) !== "maps") await nextStep();
-    const looks = await page.evaluate(() => [...document.querySelectorAll(
-      '#toolbar-right [aria-labelledby="style-label"] [data-style]')].filter((node) => node.checkVisibility()).length);
-    assert.match(await text("#tour-words"), new RegExp(`\\(keys 1 to ${looks}\\)`));
+    // The keys of the looks shown, in words: "(key 1)", "(keys 1 and 2)", "(keys 1, 2, 5 and 6)".
+    const keys = await page.evaluate(() => [...document.querySelectorAll(
+      '#toolbar-right [aria-labelledby="style-label"] [data-style]')].filter((node) => node.checkVisibility())
+      .map((node) => node.dataset.keys).sort());
+    const keyWords = keys.length === 1 ? `key ${keys[0]}` : `keys ${keys.slice(0, -1).join(", ")} and ${keys.at(-1)}`;
+    assert.ok((await text("#tour-words")).includes(`(${keyWords})`), `the Maps step does not say (${keyWords})`);
     assert.equal(await page.getAttribute("#tour-ring", "data-plain"), "false");
     await page.click("#maps-open");
     await until(async () => (await page.getAttribute("#settings-panel", "data-open")) === "true", "the Map library did not open");

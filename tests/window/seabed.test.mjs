@@ -28,13 +28,15 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  freePort, goTo, launchBrowser, mapSettled, openPage, PYTHON, ROOT, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
+  freePort, goTo, launchBrowser, LOOK_KEYS, mapSettled, openPage, PYTHON, ROOT, shot, sleep, startTestEngine, stopEngine,
+  TEST_HOME,
 } from "./harness.mjs";
 import { slidesSettled } from "./harness.mjs";
 
 const FOLDER = "seabed";
 const VIEWPORT = { width: 1366, height: 768 };
-const STREET_LOOKS = ["ops", "dark", "light", "neon"];
+// The look drawn from the street map alone (the Dark, Light and Neon looks were taken out in 0.3.26).
+const STREET_LOOKS = ["ops"];
 const FALLBACK = "The Seabed map is not installed: showing Operations.";
 const GEBCO = "Sea floor: GEBCO Compilation Group (2026) GEBCO_2026 Grid "
   + "(doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa). Not for navigation.";
@@ -294,10 +296,10 @@ test("c: Resume carries on from where it stopped; the seabed map that arrives br
 
 test("d: the Seabed look: depth colours, shading and contours on the water, the land and names on top", async () => {
   await goTo(page, SEA_VIEW[0], SEA_VIEW[1], 4);
-  await chooseLook("light");
-  const light = await shot(page, FOLDER, "d-light", page.locator("#map"));
+  await chooseLook("ops");
+  const ops = await shot(page, FOLDER, "d-ops", page.locator("#map"));
   await page.mouse.move(683, 400);
-  await page.keyboard.press("6");                  // the key of the sixth look
+  await page.keyboard.press(LOOK_KEYS.seabed);
   await until(async () => (await look())?.style === "seabed", "key 6 did not choose Seabed");
   await mapSettled(page);
   const facts = await styleFacts();
@@ -316,8 +318,8 @@ test("d: the Seabed look: depth colours, shading and contours on the water, the 
   assert.equal(await page.evaluate(() => window.__maats.map.getSource("seabed-dem").maxzoom), 4);
   const seabed = await shot(page, FOLDER, "d-seabed-z4", page.locator("#map"));
   await shot(page, FOLDER, "d-seabed-window");
-  const changed = await changedShare(light, seabed);
-  assert.ok(changed > 0.5, `only ${(changed * 100).toFixed(1)} % of the map changed from the light look`);
+  const changed = await changedShare(ops, seabed);
+  assert.ok(changed > 0.5, `only ${(changed * 100).toFixed(1)} % of the map changed from Operations`);
   // The depth contours (every 1,000 m at zoom 4), labelled in metres.
   await until(async () => (await drawnCount(["seabed-contours-1000"])) > 0, "no depth contours at zoom 4");
   const labels = await page.evaluate(() => window.__maats.map.queryRenderedFeatures({ layers: ["seabed-contour-labels"] })
@@ -383,7 +385,7 @@ test("g: the credits follow what is drawn: GEBCO, not for navigation, while the 
   await until(async () => !(await page.isVisible(kept)), "the sea floor credit stayed with Operations");
 });
 
-test("h: the four street looks are what they were before any seabed map", async () => {
+test("h: Operations is what it was before any seabed map", async () => {
   for (const id of STREET_LOOKS) {
     await chooseLook(id);
     assert.deepEqual(await styleFacts(), before4[id], `${id} changed`);

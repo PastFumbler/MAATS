@@ -91,9 +91,7 @@ body {
 /* The globe (docs/ARCHITECTURE.md, "Globe"): round the ball, space in the look's own dark. */
 #map[data-projection="globe"] { --space: #05080d; background: radial-gradient(circle at 50% 50%, var(--space) 0%, #000 140%); }
 #map[data-projection="globe"][data-look="ops"] { --space: #02050a; }
-#map[data-projection="globe"][data-look="dark"] { --space: #08090b; }
-#map[data-projection="globe"][data-look="light"] { --space: #0c1524; }
-#map[data-projection="globe"][data-look="neon"] { --space: #160822; }
+#map[data-projection="globe"][data-look="satellite"] { --space: #03070d; }
 #map[data-projection="globe"][data-look="terrain"] { --space: #0b1520; }
 #map[data-projection="globe"][data-look="seabed"] { --space: #0a1626; }
 /* The globe's sky (docs/ARCHITECTURE.md, "Sky and spin"): stars and the Moon on a canvas of their own, first in
@@ -430,9 +428,8 @@ kbd {
 }
 .swatch .icon { width: 1.2rem; height: 1.2rem; stroke-width: 2.4; visibility: hidden; }
 .swatch-ops { background: linear-gradient(140deg, #18222f 0 46%, #0a1a30 47%); color: var(--accent); }
-.swatch-dark { background: linear-gradient(140deg, #34383f 0 46%, #1b1e23 47%); color: var(--accent); }
-.swatch-light { background: linear-gradient(140deg, #f1f0e8 0 46%, #a5c6e6 47%); color: #1c2a3a; }
-.swatch-neon { background: linear-gradient(140deg, #f1dfbf 0 46%, #0b5d78 47%); color: #ff1482; }
+/* Satellite: green-brown land seen from space over a deep blue sea. */
+.swatch-satellite { background: linear-gradient(140deg, #5e6b3c 0 46%, #10294a 47%); color: var(--accent); }
 /* Terrain: cream land with a brown-shaded ridge, a soft blue sea. */
 .swatch-terrain {
   background: linear-gradient(140deg, #d9c3a0 0 22%, #f4f1e8 23% 46%, #aac9de 47%); color: #5b4a3a;
@@ -478,11 +475,6 @@ kbd {
 #maps-busy[hidden] { display: none; }
 @keyframes maps-busy { 50% { opacity: 0.45; } }
 
-/* Six looks (Terrain and Seabed both installed: docs/ARCHITECTURE.md, "Seabed (Map library)"): each look a little lower, at every
-   step below too, so that the six take no more room than five did and the steps' edges stay where they were. */
-#toolbar-right:has([data-style="terrain"]:not([hidden])):has([data-style="seabed"]:not([hidden])) [data-style] { gap: 0; padding-top: 0.3rem; padding-bottom: 0.2rem; }
-#toolbar-right:has([data-style="terrain"]:not([hidden])):has([data-style="seabed"]:not([hidden])) [data-style] .swatch { height: 1.45rem; margin-bottom: 0.1rem; }
-
 /* The right toolbar's steps. Like the left toolbar's, they go by the
    toolbar's own height (a container query), so the ribbon's line and the
    size of the lettering (which grows with the window's width) count, and the
@@ -490,9 +482,11 @@ kbd {
    height (820 and 640 pixels), and in wide windows, or with the ribbon on,
    the toolbar was then taller than its room: the Settings gear at its foot
    was partly cut off (at 1600 x 700, or 1920 wide and less than about 850
-   pixels high). Measured at every width with the most it can hold (the
-   Terrain look, or "No map installed" under the weather maps), everything
-   one above the other takes 56.7rem inside the toolbar. So from 57.1rem
+   pixels high). Measured at every width with the most it could hold then
+   (five looks, or "No map installed" under the weather maps), everything
+   one above the other takes 56.7rem inside the toolbar. Since 0.3.26 four
+   looks are the most (Operations, Satellite, Terrain, Seabed: the Dark, Light
+   and Neon looks were taken out), so every step has room to spare. So from 57.1rem
    inside down, the Globe, Day and night and Maps buttons put their sign
    beside their words (Day and night's on two short lines; then 49.6rem
    inside). That is a window of 817 pixels high or less at 1366 wide without
@@ -533,8 +527,6 @@ kbd {
     grid-template-columns: auto auto; align-items: center; column-gap: 0.25rem;
     padding: 0.3rem 0.25rem; text-align: left;
   }
-  #toolbar-right:has([data-style="terrain"]:not([hidden])):has([data-style="seabed"]:not([hidden])) [data-style] { padding-top: 0.14rem; padding-bottom: 0.1rem; }
-  #toolbar-right:has([data-style="terrain"]:not([hidden])):has([data-style="seabed"]:not([hidden])) [data-style] .swatch { height: 1rem; }
 }
 /* Where not even that fits (37.75rem inside: 565 pixels high or less at
    1366 wide without the ribbon, 592 with it; 625 and 655 at 1920): lower
@@ -557,8 +549,6 @@ kbd {
   }
   #toolbar-right #settings-open .icon { width: 1.3rem; height: 1.3rem; }
   #no-map-open { padding: 0.2rem 0.25rem; line-height: 1.1; }
-  #toolbar-right:has([data-style="terrain"]:not([hidden])):has([data-style="seabed"]:not([hidden])) [data-style] { padding-top: 0.06rem; padding-bottom: 0.04rem; }
-  #toolbar-right:has([data-style="terrain"]:not([hidden])):has([data-style="seabed"]:not([hidden])) [data-style] .swatch { height: 0.8rem; margin-bottom: 0.05rem; }
 }
 /* And where not even that fits (30rem inside): smaller signs and
    lettering, every row as low as it can be (then 24.1rem inside), so that
@@ -592,8 +582,6 @@ kbd {
      low as these rows. */
   #toolbar-right .tool[aria-pressed="true"]::before,
   #toolbar-right #settings-open[aria-expanded="true"]::before { top: 0.15rem; bottom: 0.15rem; }
-  #toolbar-right:has([data-style="terrain"]:not([hidden])):has([data-style="seabed"]:not([hidden])) [data-style] { padding-top: 0.03rem; padding-bottom: 0.02rem; }
-  #toolbar-right:has([data-style="terrain"]:not([hidden])):has([data-style="seabed"]:not([hidden])) [data-style] .swatch { height: 0.75rem; margin-bottom: 0.04rem; }
 }
 
 /* ---------- start hint ---------- */

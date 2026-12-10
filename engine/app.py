@@ -56,8 +56,8 @@ from .news.readmarks import ReadMarks
 from . import mapcatalog
 from . import mapjob
 from .mapjob import MapJobs
-from .packs import (file_response, is_reparse, list_packs, plates_pack, resolve_inside, seabed_pack, street_pack,
-                    terrain_pack)
+from .packs import (file_response, is_reparse, list_packs, plates_pack, resolve_inside, satellite_pack, seabed_pack,
+                    street_pack, terrain_pack)
 from .photos import NOT_FOUND, make_photos
 from .hazards import ID_PATTERN as HAZARD_ID, make_hazards
 from .advisories import ID_PATTERN as ADVISORY_ID, make_advisories
@@ -170,6 +170,17 @@ def _free_space(path: Path) -> int:
     return shutil.disk_usage(path).free
 
 
+# --source fake: the made-up free space of the Map library (2 TB), so that no test depends on the disk it runs on.
+FAKE_FREE_BYTES = 2_000_000_000_000
+
+
+def _fake_free_space(path: Path) -> int:
+    """--source fake: a made-up free space (MAATS_FAKE_FREE_BYTES, digits only, else 2 TB), never this PC's
+    disk, so that no test depends on the disk it runs on. Read on every answer."""
+    raw = os.environ.get("MAATS_FAKE_FREE_BYTES", "").strip()
+    return int(raw) if raw.isascii() and raw.isdigit() and len(raw) <= 16 else FAKE_FREE_BYTES
+
+
 SAID_TOKEN_STAYS = ("Not removed: settings.json still holds a copy of the token and could not be changed, "
                     "so the token would come back at the next start. Close any program that has "
                     "settings.json open, then try again.")
@@ -241,10 +252,10 @@ class Engine:
         self._accepted_salt = os.urandom(32)
         self.place_jobs = PlaceJobs(home, source, redact=self.keys.redact)
         # The Map library: one map download at a time; maps being removed stay
-        # out of every list; the free space of the data folder's real disk
-        # (the tests put their own function here).
+        # out of every list; the free space of the data folder's real disk, or
+        # with --source fake a made-up one (the tests put their own function here).
         self.map_jobs = MapJobs(home, source, self.place_jobs.scrub, on_finished=self._map_job_ended)
-        self.free_space = _free_space
+        self.free_space = _fake_free_space if source == "fake" else _free_space
         self.remove_wait = REMOVE_WAIT_SECONDS
         self._removing: set[str] = set()         # out of every list: being removed, or at the next start
         self._removing_now: set[str] = set()     # being removed by a request that has not answered yet
@@ -1681,10 +1692,10 @@ class Engine:
     def _map_rows(self, packs: list[dict], free: int | None) -> list[dict]:
         """MAPROW of the contract, one per entry offered."""
         by_file = {pack["file"]: pack for pack in packs}
-        # What each look draws: the deepest street map, terrain map (Terrain) and seabed map (Seabed, and
-        # Terrain beneath its land); and the tectonic plates' file (the overlay).
-        drawn = {"basemap": street_pack(packs), "terrain": terrain_pack(packs), "seabed": seabed_pack(packs),
-                 "plates": plates_pack(packs)}
+        # What each look draws: the deepest street map, satellite map (Satellite), terrain map (Terrain) and
+        # seabed map (Seabed, and Terrain beneath its land); and the tectonic plates' file (the overlay).
+        drawn = {"basemap": street_pack(packs), "satellite": satellite_pack(packs), "terrain": terrain_pack(packs),
+                 "seabed": seabed_pack(packs), "plates": plates_pack(packs)}
         job = self.map_jobs.job if self.map_jobs.running else None
         rows = []
         for entry in mapcatalog.ready():
@@ -1725,7 +1736,8 @@ class Engine:
                 "in_use": (installed and drawn.get(entry["kind"]) is not None
                            and drawn[entry["kind"]]["file"] == name and state == "installed"),
                 "blocked": blocked, "installed_bytes": pack["bytes"] if installed else None,
-                # Pause and Resume: only a map downloaded in ranges (the seabed). What a paused one holds so far.
+                # Pause and Resume: only a map downloaded in ranges (the seabed, the satellite). What a paused one
+                # holds so far.
                 "resumable": mapcatalog.can_resume(entry),
                 "paused_bytes": paused["done"] if paused else None,
                 "paused_total": paused["total"] if paused else None,

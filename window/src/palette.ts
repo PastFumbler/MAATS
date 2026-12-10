@@ -57,17 +57,6 @@ export const INK_ON_LIGHT: Ink = {
 };
 
 /**
- * The neon map: white words on a deep purple halo, as its place names are; the
- * ring is bright cyan (hot pink would blend with the motorways). Ships are
- * blue on a teal sea, so they get a white outline;
- * planes are amber on sand, so they keep the dark one.
- */
-export const INK_ON_NEON: Ink = {
-  label: [255, 255, 255, 255], halo: [59, 21, 80, 240], ring: [61, 242, 255, 250],
-  shipRim: [255, 255, 255, 235], planeRim: RIM_COLOUR,
-};
-
-/**
  * News circles, by severity: 1 a notice (yellow), 2 a warning (orange), 3
  * severe (red). Kept apart from the ships' blues, the planes' ambers and the
  * cameras' greens; the same three are in styles.css as --news-1 to --news-3.

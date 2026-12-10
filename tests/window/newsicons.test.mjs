@@ -5,7 +5,7 @@
 //
 //   - each kind shows its own glyph on its circle, and the circle keeps its
 //     severity's colour;
-//   - legible on the four map styles: the contrast of the glyph on its dot,
+//   - legible on every look: the contrast of the glyph on its dot,
 //     and of the dot against the map, measured on screenshots;
 //   - with reduced motion nothing moves, the glyphs included;
 //   - the hover card and the item view name what happened (a storm by the
@@ -27,7 +27,7 @@ import { after, before, test } from "node:test";
 
 import {
   ARTIFACTS, frameTimes, freePort, launchBrowser, mapSettled, openPage, pictureFacts, shot, sleep, startTestEngine,
-  stopEngine, TEST_HOME,
+  stopEngine, TEST_HOME, tinyPacks,
 } from "./harness.mjs";
 
 const FOLDER = "newsicons";
@@ -171,6 +171,8 @@ before(async () => {
   // A data folder of the tests' own: the map pack is COPIED (never linked), so deleting it touches nothing else.
   home = mkdtempSync(join(tmpdir(), "maats-newsicons-"));
   cpSync(join(TEST_HOME, "packs"), join(home, "packs"), { recursive: true });
+  // The made-up satellite and terrain maps (tests/helpers/tinypacks.py): a dark photo ground and a light one.
+  tinyPacks(join(home, "packs"), "satellite-z10:satellite:10", "terrain-z7:terrain:7");
   port = await freePort();
   origin = `http://127.0.0.1:${port}/`;
   engine = await startTestEngine(port, home);
@@ -306,13 +308,13 @@ test("b2: every symbol in every severity's colour: the thin glyphs on red too", 
   nothingLeftThisPc();
 });
 
-test("c: legible on all four map styles: the glyph on its dot, and the dot against the map", async () => {
+test("c: legible on every look: the glyph on its dot, and the dot against the map", async () => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const bySeverity = {};
   for (const two of Object.values(crowdBySymbol)) for (const pin of two) bySeverity[pin[3]] ??= pin;
   assert.deepEqual(Object.keys(bySeverity).sort(), ["1", "2", "3"]);
   const lines = [];
-  for (const [key, style] of [["1", "ops"], ["2", "dark"], ["3", "light"], ["4", "neon"]]) {
+  for (const [key, style] of [["1", "ops"], ["2", "satellite"], ["5", "terrain"]]) {
     await page.keyboard.press(key);
     await page.waitForFunction((style) => document.querySelector(`#toolbar-right [data-style="${style}"]`)
       .getAttribute("aria-pressed") === "true", style);
@@ -332,7 +334,7 @@ test("c: legible on all four map styles: the glyph on its dot, and the dot again
     lines.push(`${style} (${facts.join("; ")})`);
     await save(`c-${style}`, page.locator("#map"));
   }
-  console.log(`contrast on the four map styles, glyph to dot and dot (or its rim) to the map: ${lines.join(" | ")}`);
+  console.log(`contrast on every look, glyph to dot and dot (or its rim) to the map: ${lines.join(" | ")}`);
   await page.keyboard.press("1");
   await page.emulateMedia({ reducedMotion: "no-preference" });
 });

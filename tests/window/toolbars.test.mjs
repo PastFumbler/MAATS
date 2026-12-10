@@ -8,9 +8,10 @@
 // measuring found them, with the ribbon off and on.
 //
 // The most the toolbar can hold, tried here for real:
-//   - six looks: a data folder with a COPY of the test map pack (world-z5) and
-//     the made-up terrain and seabed maps (tests/helpers/tinypacks.py), so
-//     Terrain and Seabed show;
+//   - the most looks (four since 0.3.26, when the Dark, Light and Neon looks
+//     were taken out): a data folder with a COPY of the test map pack
+//     (world-z5) and the made-up satellite, terrain and seabed maps
+//     (tests/helpers/tinypacks.py), so Satellite, Terrain and Seabed show;
 //   - "No map installed" under the weather maps: an empty data folder.
 // Both folders are deleted at the end; nothing is written to tests/data.
 //
@@ -19,14 +20,13 @@
 // Screenshots go to tests/artifacts/toolbars/.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  freePort, launchBrowser, openPage, PYTHON, ROOT, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
+  freePort, launchBrowser, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME, tinyPacks,
 } from "./harness.mjs";
 
 const FOLDER = "toolbars";
@@ -178,15 +178,14 @@ async function tryEverySize(page, what, check) {
 before(async () => {
   assert.ok(existsSync(join(TEST_HOME, "packs", "world-z5.pmtiles")),
     "the test map pack is missing: run tools/get_pack.py --home tests/data --maxzoom 5");
-  // A data folder of the test's own: every file COPIED (never linked), and the made-up terrain and seabed maps.
+  // A data folder of the test's own: every file COPIED (never linked), and the made-up satellite, terrain and
+  // seabed maps.
   const home = mkdtempSync(join(tmpdir(), "maats-toolbars-"));
   homes.push(home);
   mkdirSync(join(home, "packs"));
   cpSync(join(TEST_HOME, "packs", "assets"), join(home, "packs", "assets"), { recursive: true });
   cpSync(join(TEST_HOME, "packs", "world-z5.pmtiles"), join(home, "packs", "world-z5.pmtiles"));
-  const made = spawnSync(PYTHON, [join(ROOT, "tests", "helpers", "tinypacks.py"), join(home, "packs"), "terrain-z7:terrain:7",
-    "seabed-z7:seabed:2"], { encoding: "utf8" });
-  assert.equal(made.status, 0, `the made-up terrain and seabed maps could not be made: ${made.stderr}`);
+  tinyPacks(join(home, "packs"), "satellite-z10:satellite:10", "terrain-z7:terrain:7", "seabed-z7:seabed:2");
   // An empty one: a fresh install without a map.
   const empty = mkdtempSync(join(tmpdir(), "maats-toolbars-bare-"));
   homes.push(empty);
@@ -198,6 +197,7 @@ before(async () => {
     await opened.page.evaluate(() => document.fonts.ready);
     set(opened);
   }
+  await full.page.waitForSelector('#toolbar-right [data-style="satellite"]', { state: "visible", timeout: 10000 });
   await full.page.waitForSelector('#toolbar-right [data-style="terrain"]', { state: "visible", timeout: 10000 });
   await full.page.waitForSelector('#toolbar-right [data-style="seabed"]', { state: "visible", timeout: 10000 });
   await bare.page.waitForSelector("#no-map", { state: "visible", timeout: 10000 });
@@ -209,16 +209,16 @@ after(async () => {
   for (const folder of homes) rmSync(folder, { recursive: true, force: true });
 });
 
-test("a: six looks (Terrain and Seabed installed): everything fits, the gear and the \"later\" line in sight, at every step's edge", async () => {
-  await tryEverySize(full.page, "six looks", (seen) => {
-    assert.equal(seen.looks, 6);
+test("a: the most looks (Satellite, Terrain and Seabed installed): everything fits, the gear and the \"later\" line in sight, at every step's edge", async () => {
+  await tryEverySize(full.page, "four looks", (seen) => {
+    assert.equal(seen.looks, 4);
     assert.equal(seen.noMap, false);
   });
 });
 
 test("b: no map installed: the note under the weather maps, and still everything fits at every step's edge", async () => {
   await tryEverySize(bare.page, "no map", (seen) => {
-    assert.equal(seen.looks, 4);
+    assert.equal(seen.looks, 1);
     assert.equal(seen.noMap, true);
   });
 });

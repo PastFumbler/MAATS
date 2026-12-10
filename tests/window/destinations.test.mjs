@@ -406,12 +406,8 @@ test("g: SILVER TESTWAVE: 'probably' on the map too, and both shown though a tho
   assert.ok((await onPage(-5.44, 36.14)).inside && (await onPage(...ship)).inside);
   await page.waitForFunction(() => window.__maats.places.shown()?.pinging === false, null, { timeout: 8000 });
   await save("g-probably-estro");
-  // The same on the light map: the white is edged in dark, the words stand on their dark box.
-  await page.keyboard.press("3");
-  await mapSettled(page);
-  await save("g-light-map");
-  await page.keyboard.press("1");
-  await mapSettled(page);
+  // (On a light ground the white is edged in dark, the words stand on their dark box: the test data folder has no
+  // picture map, so the light ground is checked in tracks.test.mjs and newsicons.test.mjs.)
   await page.keyboard.press("Escape");
   await stopTracking();
 });

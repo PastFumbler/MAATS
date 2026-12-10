@@ -64,7 +64,7 @@ async def test_saved_kept_and_a_bad_one_means_no_filter(start, home):
     # A hand-edited value that fails is ignored at the start (no filter); the other settings stay.
     stored = json.loads((home / "settings.json").read_text(encoding="utf-8"))
     for broken in ({"kinds_off": ["sandstorm"]}, {"min_severity": 9}, "all", {"kinds_off": ["ice", "ice"]}):
-        (home / "settings.json").write_text(json.dumps({**stored, "map_style": "dark", "hazard_filter": broken}),
+        (home / "settings.json").write_text(json.dumps({**stored, "map_style": "terrain", "hazard_filter": broken}),
                                             encoding="utf-8")
         values = Settings(home / "settings.json").values
-        assert values["hazard_filter"] == {} and values["map_style"] == "dark", broken
+        assert values["hazard_filter"] == {} and values["map_style"] == "terrain", broken

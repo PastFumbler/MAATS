@@ -57,6 +57,7 @@ def news_source_ids() -> frozenset[str]:
 def _problem(key: str, value) -> str | None:
     """Why this setting cannot be accepted, or None if it can."""
     if key == "map_style":
+        # A saved "dark", "light" or "neon" (looks taken out in 0.3.26) is refused here, so it loads as "ops".
         return None if value in MAP_STYLES else f"map_style must be one of {', '.join(MAP_STYLES)}"
     if key == "projection":
         # The flat map or the ball (docs/ARCHITECTURE.md, "Globe").

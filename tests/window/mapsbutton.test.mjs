@@ -1,8 +1,9 @@
 // The right toolbar's Maps button (docs/ARCHITECTURE.md, "The Maps button"):
 // the real page in headless Edge against the real engine with --source fake,
 // in a scratch data folder of its own. Into it go a COPY of the test pack's
-// fonts, symbols and small street map (world-z5), and the made-up terrain pack
-// (tests/helpers/tinypacks.py), so that all five looks are in the toolbar.
+// fonts, symbols and small street map (world-z5), and the made-up satellite and
+// terrain packs (tests/helpers/tinypacks.py), so that Operations, Satellite and
+// Terrain are in the toolbar.
 // The stand-in download is the engine's made-up one (--source fake): it takes
 // about six seconds and writes nothing. A second engine with an empty data
 // folder shows the "No map installed" note. Both folders are deleted at the
@@ -13,19 +14,18 @@
 // Screenshots go to tests/artifacts/mapsbutton/.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  freePort, launchBrowser, mapSettled, openPage, PYTHON, ROOT, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
+  freePort, launchBrowser, LOOK_KEYS, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME, tinyPacks,
 } from "./harness.mjs";
 
 const FOLDER = "mapsbutton";
 const VIEWPORT = { width: 1366, height: 768 };
-const LOOKS = ["ops", "dark", "light", "neon", "terrain"];
+const LOOKS = ["ops", "satellite", "terrain"];
 const TIP = "Maps: see, download and remove maps (Settings, Data, Map library)";
 
 let port, home, bare, engine, browser, page, context, external, errors;
@@ -103,10 +103,8 @@ before(async () => {
   mkdirSync(join(home, "packs"));
   cpSync(join(TEST_HOME, "packs", "assets"), join(home, "packs", "assets"), { recursive: true });
   cpSync(join(TEST_HOME, "packs", "world-z5.pmtiles"), join(home, "packs", "world-z5.pmtiles"));
-  // The made-up terrain pack: the fifth look.
-  const made = spawnSync(PYTHON, [join(ROOT, "tests", "helpers", "tinypacks.py"), join(home, "packs"),
-    "terrain-z7:terrain:7"], { encoding: "utf8" });
-  assert.equal(made.status, 0, made.stderr);
+  // The made-up satellite and terrain packs: the Satellite and Terrain looks.
+  tinyPacks(join(home, "packs"), "satellite-z10:satellite:10", "terrain-z7:terrain:7");
   bare = mkdtempSync(join(tmpdir(), "maats-mapsbutton-bare-"));
   port = await freePort();
   engine = await startTestEngine(port, home);
@@ -138,7 +136,7 @@ test("a: the Maps button stands directly under the map styles, above the weather
   assert.equal(placed.after, "style-label", "the Maps button does not follow the map styles, the Globe and Day and night buttons");
   assert.equal(placed.sign, "#i-maps");
   const facts = await toolbarFacts();
-  assert.equal(facts.looks, 5);
+  assert.equal(facts.looks, 3);
   assert.ok(facts.under && facts.above, `the Maps button is not between the looks and the weather maps: ${JSON.stringify(facts)}`);
   assert.equal(await text("#maps-open"), "Maps");
   assert.equal(await page.getAttribute("#maps-open", "aria-keyshortcuts"), "L");
@@ -153,10 +151,10 @@ test("a: the Maps button stands directly under the map styles, above the weather
   await page.mouse.move(683, 400);
 });
 
-test("b: a click opens Settings on the Data tab at the Map library, the focus on it, on each of the five looks", async () => {
-  for (const [index, look] of LOOKS.entries()) {
+test("b: a click opens Settings on the Data tab at the Map library, the focus on it, on every look", async () => {
+  for (const look of LOOKS) {
     await page.mouse.move(683, 400);
-    await page.keyboard.press(String(index + 1));
+    await page.keyboard.press(LOOK_KEYS[look]);
     await until(async () => (await pressed()).join() === look, async () => `the looks pressed: ${await pressed()}`);
     // Settings left on another tab first: the button brings the Data tab to the front.
     await page.click("#settings-open");
@@ -282,12 +280,12 @@ test("e: a download that was running before a reload is marked when the page sta
   await page.waitForSelector("#maps-busy", { state: "hidden", timeout: 6000 });
 });
 
-test("f: the right toolbar fits without scrolling at 1000 x 560 and 1366 x 768 with five looks", async () => {
+test("f: the right toolbar fits without scrolling at 1000 x 560 and 1366 x 768 with three looks", async () => {
   for (const [width, height] of [[1000, 560], [1366, 768]]) {
     await page.setViewportSize({ width, height });
     await sleep(300);
     const facts = await toolbarFacts();
-    assert.equal(facts.looks, 5);
+    assert.equal(facts.looks, 3);
     assert.ok(facts.fits, `the right toolbar scrolls at ${width} x ${height}: ${facts.scroll} > ${facts.client}`);
     assert.ok(facts.under && facts.above && facts.inBar && facts.gearSeen,
       `at ${width} x ${height}: ${JSON.stringify(facts)}`);
@@ -318,7 +316,7 @@ test("g: with no map installed, the note opens the library too, and the toolbar 
     try {
       await small.waitForSelector("#no-map", { state: "visible" });
       const facts = await toolbarFacts(small);
-      assert.equal(facts.looks, 4);
+      assert.equal(facts.looks, 1);
       assert.ok(facts.fits && facts.under && facts.above && facts.gearSeen,
         `with no map at 1000 x 560: ${JSON.stringify(facts)}`);
       assert.equal(await text("#no-map-open", small), "No map installed");

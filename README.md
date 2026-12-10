@@ -24,12 +24,14 @@ What works today:
   is fetched from anywhere until you switch a layer on, with one exception
   you can switch off: once a day the app asks GitHub whether a newer version
   exists (see "Updates" below).
-- The map is drawn from a map file on your own disk, in four styles
-  (Operations, Dark, Light, Neon), a fifth, **Terrain** (shaded
-  mountains, contour lines and height colours), once a terrain map is
-  downloaded too, and a sixth, **Seabed** (the sea floor's depths, shading
-  and depth contours), once a seabed map is. With a seabed map, Terrain
-  draws the sea floor beneath its land too.
+- The map is drawn from a map file on your own disk, in the
+  **Operations** look, plus **Satellite** (photos of the whole earth from
+  space, fading into the street map as you zoom in to a city) once a
+  satellite map is downloaded too, **Terrain** (shaded mountains, contour
+  lines and height colours) once a terrain map is, and **Seabed** (the sea
+  floor's depths, shading and depth contours) once a seabed map is. With a
+  seabed map, Terrain draws the sea floor beneath its land too. (The Dark,
+  Light and Neon looks were taken out in 0.3.26.)
 - **Tectonic plates** (key **E**): where the earth's plates meet, ridges,
   trenches and faults, with the plates' names, over any look, once the
   small plates map is downloaded.
@@ -243,7 +245,7 @@ What works today:
   fewer animations, they simply appear and go.
 
 What does not exist yet: charts other than the market figures', kinds of map other than the street
-map, the terrain map, the seabed map and the tectonic plates, and what the foot of each toolbar lists as "later". `docs/ARCHITECTURE.md` is
+map, the satellite map, the terrain map, the seabed map and the tectonic plates, and what the foot of each toolbar lists as "later". `docs/ARCHITECTURE.md` is
 the contract the code is built
 against; `docs/KNOWN-ISSUES.md` lists what is known to be unfinished.
 
@@ -382,8 +384,8 @@ a photo service for one photo of it (Planespotters.net, Wikimedia Commons or
 Airport-Data.com): that service then sees your internet address and which
 ship or plane you looked at, and it is told the app's name and the project's
 public address, nothing about you. **C** shows cameras (zoom in to
-see them) and **W** the weather readout; **H** and **U** the temperature and rain maps, **B** the wind. **1 2 3 4** choose the map style
-(**5** is Terrain and **6** Seabed, once their maps are installed), **G** switches between the globe and the flat map,
+see them) and **W** the weather readout; **H** and **U** the temperature and rain maps, **B** the wind. **1** chooses the Operations look
+(**2** is Satellite, **5** Terrain and **6** Seabed, once their maps are installed; **3** and **4** do nothing now), **G** switches between the globe and the flat map,
 **D** shades the night side (Day and night), **Z** shows natural hazards,
 **O** the ports and **A** the airports, **Y** the country outlines, **V** the travel advice, **E** the tectonic plates,
 **/** (or Ctrl+F) opens the search: a ship by its name, IMO or MMSI number
@@ -447,7 +449,36 @@ publisher's page, and one button:
 - **Installed · Remove** asks first, inside the row. If Windows still holds
   the file, it is removed at the next start.
 
-**Terrain** (the Landscape group) adds a fifth look to the map toolbar:
+**Satellite** (the Satellite group) adds a look of photos of the whole
+earth from space, with the street map's names, borders and roads on top.
+Zoomed in past the satellite map's sharpest zoom, the photos fade into the
+plain street map (from zoom 10 to 11.5 with the recommended map, 9 to 10.5
+with the small one): a sharper street map shows more streets there. It
+needs a street map too, so its button waits for one. The pictures are
+VersaTiles' world file (the Sentinel-2 Global Mosaic, CC BY 4.0, and NASA's
+Blue Marble; the credit is shown while Satellite is on).
+
+| Satellite map | Download | Kept on disk | Sharp to |
+|---|---|---|---|
+| Satellite, small | 2.65 GB | about 2.65 GB | zoom 9: countries and regions |
+| **Satellite** (recommended) | 8.49 GB | about 8.49 GB | zoom 10: a region or a large city |
+
+- Only the parts of VersaTiles' world file that the map needs are
+  downloaded (three ranges, from `download.versatiles.org`), then the
+  pictures are copied unchanged into one map file **on this PC** (the bar
+  says "Converting"). While it is converted the disk holds the download and
+  the map at once: about 5.30 GB (small) or 16.9 GB, plus the 4.65 GB that
+  must stay free. The download is deleted afterwards.
+- It can **Pause** and **Resume**, as the seabed map can (below): it
+  carries on where it stopped, also after Planeteer - MAATS was closed. If
+  VersaTiles rebuilt its file meanwhile, it starts again from zero and says
+  so. A rebuilt file more than a quarter bigger than the catalogue says is
+  refused (the download would grow on a metered line) until a newer
+  Planeteer - MAATS knows it.
+- If the satellite map is removed while Satellite is chosen, the map shows
+  Operations and says so once.
+
+**Terrain** (the Landscape group) adds a look to the map toolbar:
 shaded mountains, contour lines every 500, 200 or 100 m depending on the
 zoom, and gentle height colours, with the street map's names and borders on
 top. It needs a street map for those names, so its button waits for one.
@@ -475,7 +506,7 @@ land only: the sea floor is flat.
   Operations and says so once; Terrain comes back by itself when a terrain
   map is installed again.
 
-**Seabed** (the Sea group) adds a sixth look: the sea floor's depths as
+**Seabed** (the Sea group) adds a look: the sea floor's depths as
 colours (light blue shelves to a deep navy at 11,000 m), its shading, and
 depth contours every 200 m (every 1,000 m when zoomed out) with the
 1,000 m lines labelled in metres. On land it shows the Terrain map's land
@@ -524,6 +555,7 @@ same catalogue):
 ```powershell
 .venv\Scripts\python.exe tools\get_pack.py --pack world-z11 --dry-run   # only the size
 .venv\Scripts\python.exe tools\get_pack.py --pack world-z11
+.venv\Scripts\python.exe tools\get_pack.py --pack satellite-z10      # the satellite map (--resume carries one on)
 .venv\Scripts\python.exe tools\get_pack.py --pack terrain-z8         # the terrain map
 .venv\Scripts\python.exe tools\get_pack.py --pack seabed-z7          # the seabed map (--resume carries one on)
 .venv\Scripts\python.exe tools\get_pack.py --pack plates-pb2002      # the tectonic plates
@@ -543,8 +575,9 @@ cross or **Esc** close it. Opening it contacts nothing: a service is asked
 only when you press **Test**, **Test and save**, **Download place
 lists** or a map's **Download**. It has eight tabs:
 
-- **Display**: the map style (the toolbar's looks; Terrain and Seabed are
-  listed always, and each says where to get it until its map is installed),
+- **Display**: the map style (the toolbar's looks; Satellite, Terrain and
+  Seabed are listed always, and each says where to get it until its map is
+  installed),
   the Terrain look's switches (**Contour lines**, **Height colours**, **Sea
   floor in Terrain**), the Seabed look's (**Depth contours**), the Countries
   switch (**Country outlines**, see "Countries"), the **Tectonic plates**
@@ -652,6 +685,7 @@ full path holds your Windows user name.
 | Travel advice | The [US State Department's travel advisories](https://cadataapi.state.gov/) (public domain), [Global Affairs Canada's travel advice](https://open.canada.ca/data/en/dataset/bef2ebb3-ca9a-485f-aaff-5dc36eb89426) (Open Government Licence - Canada) and the [UK Foreign, Commonwealth & Development Office's foreign travel advice](https://www.gov.uk/foreign-travel-advice), read from the [GOV.UK Content API](https://content-api.publishing.service.gov.uk/) (Open Government Licence v3.0), each read at most every 6 hours while the panel is on (the UK's only the countries that changed); for ships and planes, the [FAA's Prohibitions, Restrictions and Notices](https://www.faa.gov/air_traffic/publications/us_restrictions) (public domain, read at most once a day while the panel is on) and the News sources EASA, NGA and UKMTO | Each government's level of advice for travellers, country by country; counts of official notices for ships and planes |
 | Countries | [Wikipedia](https://en.wikipedia.org/) (English), the country's article page, read once when its card first opens and again after 30 days; flags from [flag-icons](https://github.com/lipis/flag-icons), built in | A country's description, capital, population, currency and languages |
 | Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes, ports, airports, seas and country outlines, for reading ships' destinations and for the place search; nothing is asked online while the app runs |
+| Satellite pictures | [VersaTiles](https://versatiles.org/sources/)' satellite-raster world file (Sentinel-2 Global Mosaic, CC BY 4.0; NASA Blue Marble, public domain), downloaded once by the Map library | Photos of the whole earth, about 76 m a pixel at zoom 10; fades into the street map past it |
 | Sea floor | [GEBCO_2026 Grid](https://www.gebco.net/) (public domain), its public copy on [Source Cooperative](https://source.coop/), downloaded once by the Map library and converted on this PC | Depths of the whole world's seas, about 460 m apart; not for navigation |
 | Tectonic plates | [PB2002](https://github.com/fraxen/tectonicplates) by Peter Bird, as data by Hugo Ahlenius and Nordpil (ODC-By 1.0), downloaded once by the Map library | The boundaries of 52 plates by kind, and the plates' names |
 
@@ -1118,7 +1152,7 @@ you switch it on, then remembered) shows which part of the world is in
 daylight and which is in night, as Google Earth does:
 
 - **The night side** is gently darkened in a deep blue-black, a little
-  darker on the dark looks. Day is left as it is.
+  darker on the Operations and Satellite looks. Day is left as it is.
 - **Dusk** is a soft band along the line between day and night: the map
   darkens bit by bit from sunset until the sun is 12 degrees below the
   horizon (when the sky is dark), so there is no hard edge.
@@ -1951,8 +1985,10 @@ files, a stand-in for the publisher's server on this PC and a stand-in for
 the pmtiles tool. The Terrain tests use a small made-up terrain map of two
 cone-shaped mountains (`tests/helpers/tinypacks.py`), made on the spot; the
 Seabed tests made-up depths, made-up GEBCO files (`tests/helpers/madecog.py`)
-and a stand-in for Source Cooperative's server on this PC; the plates tests
-made-up boundaries and a stand-in for GitHub's.
+and a stand-in for Source Cooperative's server on this PC; the Satellite
+tests a small made-up VersaTiles file of noise pictures
+(`tests/helpers/madeversatiles.py`) and a stand-in for VersaTiles' server
+on this PC; the plates tests made-up boundaries and a stand-in for GitHub's.
 No real forecast is in the repository: the weather map tests play NOAA's
 server on this PC with made-up forecast files written by
 `tests/helpers/gribmaker.py`, and the window uses the engine's made-up fields.
@@ -2224,6 +2260,12 @@ you to agree once, before the first stream plays.
   Public domain; converted into map tiles on the PC (land set to 0 m from
   GEBCO's Type Identifier grid). Depths are for looking, not for navigation.
   The app is not endorsed by GEBCO, IHO or IOC.
+- Satellite pictures (the Satellite look, when its map is downloaded):
+  Imagery: [VersaTiles](https://versatiles.org/sources/) · Contains
+  modified Copernicus Sentinel data (Sentinel-2 Global Mosaic, CC BY 4.0) ·
+  NASA Earth Observatory (Blue Marble). VersaTiles uses open sources only;
+  nearly all of the aerial photos some places have at closer zooms are left
+  out (the maps stop at zoom 10). Copied unchanged into one map file on the PC.
 - Plate boundaries (when the tectonic plates are downloaded): Bird (2003),
   data by Hugo Ahlenius, Nordpil and Peter Bird, ODC-By 1.0
   ([fraxen/tectonicplates](https://github.com/fraxen/tectonicplates); Bird,

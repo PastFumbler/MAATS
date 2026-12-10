@@ -308,9 +308,13 @@ test("the time drawn: now, or the weather card's chosen time while a forecast ma
 });
 
 test("the night by look: darker and a little stronger on the dark looks, the deep blue itself on the light ones", () => {
-  assert.ok(nightLook("ops").opacity >= nightLook("light").opacity);
-  assert.ok(nightLook("ops").brightness < nightLook("light").brightness);
-  for (const look of ["ops", "dark", "light", "neon", "terrain", "none", undefined, "other"]) {
+  assert.ok(nightLook("ops").opacity >= nightLook("terrain").opacity);
+  assert.ok(nightLook("ops").brightness < nightLook("terrain").brightness);
+  // The Satellite look's photos are dark: drawn as on Operations.
+  assert.deepEqual(nightLook("satellite"), nightLook("ops"));
+  // A look of an older version is drawn as with no look at all.
+  for (const old of ["dark", "light", "neon"]) assert.deepEqual(nightLook(old), nightLook("none"), old);
+  for (const look of ["ops", "satellite", "terrain", "seabed", "none", undefined, "other"]) {
     const { opacity, brightness } = nightLook(look);
     assert.ok(opacity >= 0.35 && opacity <= 0.6, String(look));
     assert.ok(brightness > 0 && brightness <= 1, String(look));

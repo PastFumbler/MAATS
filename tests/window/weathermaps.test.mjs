@@ -1,8 +1,8 @@
 // The weather maps in the window (docs/ARCHITECTURE.md, "Weather maps"): the
 // real page in headless Edge against the real engine with --source fake, in a
 // scratch data folder of its own: a COPY of the test pack's fonts, symbols and
-// small street map (world-z5), and the made-up terrain pack of
-// tests/helpers/tinypacks.py, so that all five looks can be drawn. The
+// small street map (world-z5), and the made-up satellite and terrain packs of
+// tests/helpers/tinypacks.py, so that every look can be drawn. The
 // engine's made-up weather fields are worked out from the place and the hour;
 // nothing is fetched from NOAA or anywhere else, and nothing is written to
 // tests/data. The folder is deleted at the end.
@@ -27,7 +27,7 @@ import {
 
 const FOLDER = "weathermaps";
 const VIEWPORT = { width: 1366, height: 768 };
-const LOOKS = ["ops", "dark", "light", "neon", "terrain"];
+const LOOKS = ["ops", "satellite", "terrain"];
 const TEST_WORDS = "Test data: made up by Planeteer - MAATS, from nobody.";
 
 let port, home, engine, browser, page, external, errors;
@@ -104,7 +104,7 @@ before(async () => {
   cpSync(join(TEST_HOME, "packs", "assets"), join(home, "packs", "assets"), { recursive: true });
   copyFileSync(join(TEST_HOME, "packs", "world-z5.pmtiles"), join(home, "packs", "world-z5.pmtiles"));
   const made = spawnSync(PYTHON, [join(ROOT, "tests", "helpers", "tinypacks.py"), join(home, "packs"),
-    "terrain-z7:terrain:7"], { encoding: "utf8" });
+    "satellite-z10:satellite:10", "terrain-z7:terrain:7"], { encoding: "utf8" });
   assert.equal(made.status, 0, made.stderr);
   port = await freePort();
   engine = await startTestEngine(port, home);
@@ -200,7 +200,7 @@ test("c: Rain switches Temperature off (one colour map at a time); pressed again
   await until(async () => (await drawn()) === null, "H did not take the temperature map away");
 });
 
-test("d: on all five looks the colours stay under the names and borders, and a change of look keeps them", async () => {
+test("d: on every look the colours stay under the names and borders, and a change of look keeps them", async () => {
   for (const layer of ["temperature", "rain"]) {
     await mapOn(layer);
     for (const id of LOOKS) {
@@ -211,23 +211,19 @@ test("d: on all five looks the colours stay under the names and borders, and a c
       assert.deepEqual(order.namesBelow, [], `${layer} on ${id}: names under the colours`);
       assert.deepEqual(order.bordersBelow, [], `${layer} on ${id}: borders under the colours`);
       assert.ok(order.namesAbove > 0, `${layer} on ${id}: no names over the colours`);
-      // The Light look's pale grey country names are darkened over the colours; the other looks keep their own.
-      const ink = (await drawn()).countryInk;
-      if (id === "light") assert.equal(ink, "#3d3d3d", `${layer} on light: the country names keep their pale grey`);
-      else assert.notEqual(ink, "#3d3d3d", `${layer} on ${id}: the country names were changed`);
+      // Only a look with pale grey names on a light halo has them darkened over the colours: none of these.
+      assert.notEqual((await drawn()).countryInk, "#3d3d3d", `${layer} on ${id}: the country names were changed`);
       await mapSettled(page);
       await shot(page, FOLDER, `d-${id}-${layer}`, page.locator("#map"));
     }
   }
-  // Close in, where the names are many: Europe at zoom 4 on the light look.
-  await chooseLook("light");
+  // Close in, where the names are many: Europe at zoom 4 on a light look.
+  await chooseLook("terrain");
   await goTo(page, 12, 48, 4.2);
-  await shot(page, FOLDER, "d-light-rain-europe", page.locator("#map"));
+  await shot(page, FOLDER, "d-terrain-rain-europe", page.locator("#map"));
   await mapOn("temperature");
-  await shot(page, FOLDER, "d-light-temperature-europe", page.locator("#map"));
-  // Switched off on the Light look: its country names get their own grey back.
+  await shot(page, FOLDER, "d-terrain-temperature-europe", page.locator("#map"));
   await bothOff();
-  assert.equal(await page.evaluate(() => window.__maats.map.getPaintProperty("places_country", "text-color")), "#a3a3a3");
   await chooseLook("ops");
   await goTo(page, 10, 30, 2.2);
 });

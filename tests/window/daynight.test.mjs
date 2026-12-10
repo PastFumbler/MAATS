@@ -1,8 +1,8 @@
 // Day and night in the window (docs/ARCHITECTURE.md, "Day and night"): the
 // real page in headless Edge against the real engine with --source fake, in a
 // scratch data folder of its own (a COPY of the test pack's fonts, symbols and
-// small street map, and the made-up terrain pack of tests/helpers/tinypacks.py,
-// so that all five looks can be drawn). The city lights are the engine's
+// small street map, and the made-up satellite and terrain packs of
+// tests/helpers/tinypacks.py, so that every look can be drawn). The city lights are the engine's
 // made-up ones; nothing is fetched from anywhere, and nothing is written to
 // tests/data. The folder is deleted at the end.
 //
@@ -271,7 +271,7 @@ before(async () => {
   cpSync(join(TEST_HOME, "packs", "assets"), join(home, "packs", "assets"), { recursive: true });
   copyFileSync(join(TEST_HOME, "packs", "world-z5.pmtiles"), join(home, "packs", "world-z5.pmtiles"));
   const made = spawnSync(PYTHON, [join(ROOT, "tests", "helpers", "tinypacks.py"), join(home, "packs"),
-    "terrain-z7:terrain:7"], { encoding: "utf8" });
+    "satellite-z10:satellite:10", "terrain-z7:terrain:7"], { encoding: "utf8" });
   assert.equal(made.status, 0, made.stderr);
   port = await freePort();
   engine = await startTestEngine(port, home);
@@ -370,8 +370,8 @@ test("b: on and off with the switch and with D, remembered over a new start of t
   await settled();
 });
 
-test("c: the dark side is where the sun is down; the twilight band is soft; daylight is untouched (Light look, the March equinox at noon UTC)", async () => {
-  await chooseLook("light");
+test("c: the dark side is where the sun is down; the twilight band is soft; daylight is untouched (Terrain look, the March equinox at noon UTC)", async () => {
+  await chooseLook("terrain");
   await goTo(page, 0, 10, 1.3);
   await settled();
   const sun = sunAt(EQUINOX_NOON);
@@ -410,7 +410,7 @@ test("c: the dark side is where the sun is down; the twilight band is soft; dayl
     if (said === 0) assert.ok(one.share > 0.97);
     if (said === 1) assert.ok(one.share < 0.75);
   }
-  await shot(page, FOLDER, "c-equinox-light", page.locator("#map"));
+  await shot(page, FOLDER, "c-equinox-terrain", page.locator("#map"));
 });
 
 test("d: the city lights glow only on the night side, brighter where it is darker, and warm", async () => {
@@ -489,7 +489,7 @@ test("d2: the city lights fade as the map comes closer: full to zoom 5, half at 
 });
 
 test("e: under the place names and borders, under the weather colours, over a change of look; the fleet is drawn over all of it", async () => {
-  for (const id of ["dark", "light", "neon", "terrain", "ops"]) {
+  for (const id of ["satellite", "terrain", "ops"]) {
     await chooseLook(id);
     await until(async () => (await probe()).order.shade >= 0, `Day and night is gone on ${id}`);
     const order = await layerOrder();
@@ -516,7 +516,7 @@ test("e: under the place names and borders, under the weather colours, over a ch
   await dayNight(true);
   const again = await layerOrder();
   assert.ok(again.wx > again.lights && again.shade >= 0, `again: ${JSON.stringify(again)}`);
-  await chooseLook("dark");
+  await chooseLook("satellite");
   const otherLook = await layerOrder();
   assert.ok(otherLook.wx > otherLook.lights && otherLook.shade >= 0, `another look: ${JSON.stringify(otherLook)}`);
   assert.deepEqual([otherLook.roadsOverShade, otherLook.roadsOverWx], [[], []], "roads over the night or the colours");
@@ -572,7 +572,7 @@ test("f: the flat map across the 180 degree line and on its world copies: the sa
   // 06:30 UTC: the sun over 84 E, so the 180 degree line is in the twilight band.
   const evening = Date.parse("2026-03-20T06:30:00Z");
   await setClock(evening);
-  await chooseLook("light");
+  await chooseLook("terrain");
   await goTo(page, 180, -10, 3);
   await settled();
   const sun = sunAt(evening);
@@ -609,14 +609,14 @@ test("f: the flat map across the 180 degree line and on its world copies: the sa
 
 test("g: on the ball: the night side on the near side, the lights there only, no seam at the 180 degree line or round the poles", async () => {
   await globe(true);
-  await chooseLook("light");
+  await chooseLook("terrain");
   await setClock(EQUINOX_NOON);
   await goTo(page, 60, 10, 1.6);
   await settled();
   assert.equal((await probe()).order.shade >= 0, true);
   const sun = sunAt(EQUINOX_NOON);
   const seen = await darkening([[20, 0], [30, 30], [100, 0], [110, 20], [80, -30]]);
-  await shot(page, FOLDER, "g-ball-light", page.locator("#map"));
+  await shot(page, FOLDER, "g-ball-terrain", page.locator("#map"));
   console.log(`on the ball: ${seen.map((one) => `${one.lon},${one.lat} at ${Math.round(one.x)},${Math.round(one.y)}: `
     + `${one.share.toFixed(2)} ${one.rgb} / ${one.off}`).join("; ")}`);
   for (const one of seen) {
@@ -729,18 +729,18 @@ test("i: worked out once a minute, never per frame: still, the map makes no tile
   console.log(`tiles: ${next.tilesMade - still.tilesMade} for a new minute, ${next.tileMs.toFixed(1)} ms each on average`);
 });
 
-test("j: the screenshots: Europe's evening on the flat map, a dark look and the Light look", async () => {
+test("j: the screenshots: Europe's evening on the flat map, a dark look and a light one", async () => {
   await setClock(EUROPE_EVENING);
   await goTo(page, 15, 45, 2.6);
-  for (const id of ["ops", "dark", "light", "neon", "terrain"]) {
+  for (const id of ["ops", "satellite", "terrain"]) {
     await chooseLook(id);
     await shot(page, FOLDER, `j-europe-evening-${id}`, page.locator("#map"));
   }
   await goTo(page, 20, 25, 1.3);
-  await chooseLook("light");
-  await shot(page, FOLDER, "j-world-evening-light", page.locator("#map"));
-  await chooseLook("dark");
-  await shot(page, FOLDER, "j-world-evening-dark", page.locator("#map"));
+  await chooseLook("terrain");
+  await shot(page, FOLDER, "j-world-evening-terrain", page.locator("#map"));
+  await chooseLook("satellite");
+  await shot(page, FOLDER, "j-world-evening-satellite", page.locator("#map"));
   await chooseLook("ops");
   await shot(page, FOLDER, "j-world-evening-ops", page.locator("#map"));
 });

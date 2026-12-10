@@ -1,6 +1,6 @@
 // Tests of the Terrain look's style (docs/ARCHITECTURE.md, "Terrain"): its
 // sources, the order of its layers (the street map's names and borders on
-// top), the two switches, and that the four street looks are unchanged. Run
+// top), the two switches, and that the street layers are unchanged. Run
 // with "npm test". Every pack here is made up.
 
 import assert from "node:assert/strict";
@@ -107,22 +107,22 @@ test("the two switches: contour lines and height colours each come and go alone"
   assert.deepEqual(ids(neither).filter((id) => id.startsWith("terrain-")), ["terrain-hillshade"]);
 });
 
-test("the four street looks are what they were, and never hold anything of the terrain", () => {
-  for (const look of ["ops", "dark", "light", "neon"] as const) {
+test("the street layers (Operations, and the Light ones inside Satellite) are what they were, and never hold anything of the terrain", () => {
+  for (const look of ["ops", "light"] as const) {
     const style = streetStyle(look, street, ORIGIN);
     assert.deepEqual(Object.keys(style.sources), [SOURCE]);
     assert.deepEqual(style.layers, streetLayers(look));
     assert.ok(!style.layers.some((layer) => layer.id.startsWith("terrain")));
-    assert.equal(style.sprite, `${ORIGIN}/packs/assets/sprites/v4/${look === "light" || look === "neon" ? "light" : "dark"}`);
+    assert.equal(style.sprite, `${ORIGIN}/packs/assets/sprites/v4/${look === "light" ? "light" : "dark"}`);
   }
-  // The ops and neon looks keep places and waters only, as before.
+  // The ops look keeps places and waters only, as before.
   assert.ok(!streetLayers("ops").some((layer) => layer.id === "pois" || layer.id === "roads_labels_major"));
   assert.ok(streetLayers("light").some((layer) => layer.id === "pois"));
 });
 
 test("every road, bridges too, lies under the point the weather colours and the night side go in, in every look", () => {
   const looks = {
-    ops: streetLayers("ops"), dark: streetLayers("dark"), light: streetLayers("light"), neon: streetLayers("neon"),
+    ops: streetLayers("ops"), light: streetLayers("light"),
     terrain: terrainStyleLayers({ contours: true, tints: true }),
   };
   for (const [look, layers] of Object.entries(looks)) {

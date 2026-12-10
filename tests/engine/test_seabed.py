@@ -144,6 +144,7 @@ async def live_seabed(start, host, free=500 * GB):
     engine.maps_base_url = host.base
     engine.map_jobs.retry_waits = "0.05,0.05,0.05"
     engine.map_jobs.convert_maxzoom = 1
+    engine.map_jobs.test_free_bytes = free          # the tool too: no test needs this PC's real free space
     engine.free_space = lambda path: free
     engine.remove_wait = 0.05
     return client
@@ -152,7 +153,8 @@ async def live_seabed(start, host, free=500 * GB):
 def run_tool(home, host, *arguments, waits="0.05,0.05,0.05", pack=SEABED):
     return subprocess.run(
         [sys.executable, str(ROOT / "tools" / "get_pack.py"), "--pack", pack, *arguments, "--home", str(home),
-         "--base-url", host.base, "--retry-waits", waits, "--convert-maxzoom", "1"],
+         "--base-url", host.base, "--retry-waits", waits, "--convert-maxzoom", "1",
+         "--test-free-bytes", str(500 * GB)],
         capture_output=True, text=True, encoding="utf-8", timeout=120)
 
 
@@ -221,8 +223,10 @@ def test_the_seabed_entries_are_complete_read_in_ranges_and_credit_gebco():
     assert mapcatalog.NOT_FOR_NAVIGATION == "Depths are for looking, not for navigation."
     assert mapcatalog.download_name(SEABED) == "seabed-z7.source.part"
     assert mapcatalog.download_note_name(SEABED) == "seabed-z7.download.json"
-    # Only the seabed pauses; the tool reads the very same catalogue and takes --pack seabed-z7 --resume.
-    assert [one["id"] for one in mapcatalog.ENTRIES if mapcatalog.can_resume(one)] == ["seabed-z6", SEABED]
+    # Only the satellite and the seabed pause; the tool reads the very same catalogue and takes --pack seabed-z7
+    # --resume.
+    assert [one["id"] for one in mapcatalog.ENTRIES if mapcatalog.can_resume(one)] == [
+        "satellite-z9", "satellite-z10", "seabed-z6", SEABED]
     tool = load_tool()
     assert tool.mapcatalog.ENTRIES == mapcatalog.ENTRIES
     assert tool.parse_arguments(["--pack", SEABED, "--resume"]).resume is True
@@ -230,7 +234,8 @@ def test_the_seabed_entries_are_complete_read_in_ranges_and_credit_gebco():
     spec = importlib.util.spec_from_file_location("make_release_for_seabed", ROOT / "tools" / "make_release.py")
     make_release = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(make_release)
-    assert {"tools/make_seabed.py", "tools/cogtiff.py", "tools/make_plates.py"} <= set(make_release.APP_TOOLS)
+    assert {"tools/make_seabed.py", "tools/cogtiff.py", "tools/make_plates.py", "tools/versatiles.py",
+            "tools/make_satellite.py"} <= set(make_release.APP_TOOLS)
     assert not any("atlas" in one for one in make_release.APP_TOOLS)
 
 
@@ -408,7 +413,7 @@ async def test_a_download_kept_when_the_app_closed_resumes_after_a_restart(home,
     ready_home(home)
     source_coop.slow = True
     jobs = MapJobs(home, "live", scrub=lambda text: text)
-    jobs.base_url, jobs.convert_maxzoom = source_coop.base, 1
+    jobs.base_url, jobs.convert_maxzoom, jobs.test_free_bytes = source_coop.base, 1, 500 * GB
     job = jobs.start(mapcatalog.entry(SEABED))
     await until(lambda: job.step == "Downloading" and job.done > 600_000, timeout=30)
     await jobs.stop()                                      # the app closes
@@ -422,7 +427,7 @@ async def test_a_download_kept_when_the_app_closed_resumes_after_a_restart(home,
     again = MapJobs(home, "live", scrub=lambda text: text)
     assert sorted(again.clean_left_parts()) == ["seabed-z7.pmtiles.part", "seabed-z7.tiles.part"]
     assert again.paused(mapcatalog.entry(SEABED)) == {"done": have, "total": note_of(home)["size"]}
-    again.base_url, again.convert_maxzoom = source_coop.base, 1
+    again.base_url, again.convert_maxzoom, again.test_free_bytes = source_coop.base, 1, 500 * GB
     source_coop.slow = False
     before = len(source_coop.requests)
     resumed = again.start(mapcatalog.entry(SEABED), resume=True)
@@ -508,7 +513,7 @@ async def test_a_refusal_on_resume_pauses_and_keeps_what_arrived(home, source_co
 async def test_a_pause_before_anything_arrived_leaves_nothing_to_resume(home, source_coop):
     ready_home(home)
     jobs = MapJobs(home, "live", scrub=lambda text: text)
-    jobs.base_url, jobs.convert_maxzoom = source_coop.base, 1
+    jobs.base_url, jobs.convert_maxzoom, jobs.test_free_bytes = source_coop.base, 1, 500 * GB
     job = jobs.start(mapcatalog.entry(SEABED))
     job.pausing = True
     await jobs.stop()                                      # stopped at once, before the first GET is answered

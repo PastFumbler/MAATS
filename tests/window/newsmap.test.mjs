@@ -11,7 +11,7 @@
 //   - "Show on map" while a ship is tracked: the camera lets go, the map
 //     flies there and marks the spot, and "Center on" brings the ship back;
 //   - an item opened and closed is read: its circle stops pulsing, also
-//     after a reload, also with reduced motion, on all four map styles;
+//     after a reload, also with reduced motion, on every look;
 //   - what it costs in frames.
 //
 // A data folder of its own (a COPY of the test map pack, deleted
@@ -29,7 +29,7 @@ import { after, before, test } from "node:test";
 
 import {
   frameTimes, freePort, launchBrowser, mapSettled, openPage, pictureFacts, shot, sleep, startTestEngine, stopEngine,
-  TEST_HOME,
+  TEST_HOME, tinyPacks,
 } from "./harness.mjs";
 
 const FOLDER = "newsmap";
@@ -152,6 +152,8 @@ before(async () => {
   // A data folder of the tests' own: the map pack is COPIED (never linked), so deleting it touches nothing else.
   home = mkdtempSync(join(tmpdir(), "maats-newsmap-"));
   cpSync(join(TEST_HOME, "packs"), join(home, "packs"), { recursive: true });
+  // The made-up satellite and terrain maps (tests/helpers/tinypacks.py): a dark photo ground and a light one.
+  tinyPacks(join(home, "packs"), "satellite-z10:satellite:10", "terrain-z7:terrain:7");
   port = await freePort();
   origin = `http://127.0.0.1:${port}/`;
   engine = await startTestEngine(port, home);
@@ -454,12 +456,12 @@ test("h: with reduced motion a read circle has no ring and an unread one keeps i
   await page.emulateMedia({ reducedMotion: "no-preference" });
 });
 
-test("i: a read circle stays visible on all four map styles", async () => {
+test("i: a read circle stays visible on every look", async () => {
   await goTo(page, 116, 18.5, 6);
   const spot = (await spots()).find((one) => one.ids.includes(A(1)));
   assert.equal(spot.read, true);
   const facts = [];
-  for (const [key, style] of [["1", "ops"], ["2", "dark"], ["3", "light"], ["4", "neon"]]) {
+  for (const [key, style] of [["1", "ops"], ["2", "satellite"], ["5", "terrain"]]) {
     await page.keyboard.press(key);
     await page.waitForFunction((style) => document.querySelector(`#toolbar-right [data-style="${style}"]`)
       .getAttribute("aria-pressed") === "true", style);

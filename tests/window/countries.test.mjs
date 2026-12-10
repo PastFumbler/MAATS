@@ -39,8 +39,8 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  frameTimes, freePort, goTo, launchBrowser, mapSettled, openPage, pictureFacts, shot, sleep, startEngine, startTestEngine,
-  stopEngine, TEST_HOME,
+  frameTimes, freePort, goTo, launchBrowser, LOOK_KEYS, mapSettled, openPage, pictureFacts, shot, sleep, startEngine,
+  startTestEngine, stopEngine, TEST_HOME, tinyPacks,
 } from "./harness.mjs";
 
 const FOLDER = "countries";
@@ -179,6 +179,8 @@ before(async () => {
     "the test map pack is missing: run tools/get_pack.py --home tests/data --maxzoom 5");
   home = mkdtempSync(join(tmpdir(), "maats-countries-"));
   cpSync(join(TEST_HOME, "packs"), join(home, "packs"), { recursive: true });
+  // The made-up satellite and terrain maps (tests/helpers/tinypacks.py): the other looks of test g.
+  tinyPacks(join(home, "packs"), "satellite-z10:satellite:10", "terrain-z7:terrain:7");
   port = await freePort();
   engine = await startTestEngine(port, home);
   browser = await launchBrowser();
@@ -457,8 +459,8 @@ test("g: another look and the globe: drawn in the look's own colours, found on t
   const ops = await probe();
   await clickAt(134, -25);
   await until(async () => (await probe()).chosen?.key === "AU", "Australia was not chosen");
-  // The Light look: the style is built again with the outlines and the chosen country in it.
-  await look("3", "light");
+  // The Terrain look (a light one): the style is built again with the outlines and the chosen country in it.
+  await look(LOOK_KEYS.terrain, "terrain");
   await drawn();
   let seen = await probe();
   assert.notEqual(seen.lineColour, ops.lineColour, "the outlines kept the dark look's colour on the light one");
@@ -468,11 +470,14 @@ test("g: another look and the globe: drawn in the look's own colours, found on t
   await pointAt(140, -30, "AU");
   await pointerAway();
   await sleep(300);
-  await shot(page, FOLDER, "g-light-chosen", page.locator(MAP));
-  await look("4", "neon");
+  await shot(page, FOLDER, "g-terrain-chosen", page.locator(MAP));
+  await look(LOOK_KEYS.satellite, "satellite");
   await drawn();
-  await shot(page, FOLDER, "g-neon", page.locator(MAP));
-  await look("1", "ops");
+  seen = await probe();
+  assert.equal(seen.chosen?.key, "AU");
+  assert.ok(seen.order.chosen < seen.order.firstBorder && seen.order.chosen < seen.order.firstName, JSON.stringify(seen.order));
+  await shot(page, FOLDER, "g-satellite", page.locator(MAP));
+  await look(LOOK_KEYS.ops, "ops");
   // The globe: the same layers on the ball; a point on it is found, a point beside it is not.
   await globe(true);
   await goTo(page, 134, -25, 1.6);

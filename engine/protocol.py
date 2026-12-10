@@ -121,9 +121,12 @@ DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "countries": False, "hazards_on": False, "hazards_off": [], "hazard_filter": {},
                     "ports_on": False, "airports_on": False, "youtube_note_ok": False,
                     "advisories_on": False, "advisory_view": {}}
-# "terrain" and "seabed" are accepted whatever is installed: the page falls
-# back to "ops" while their map is not there.
-MAP_STYLES = ("ops", "dark", "light", "neon", "terrain", "seabed")
+# "satellite", "terrain" and "seabed" are accepted whatever is installed: the
+# page falls back to "ops" while their map is not there. "dark", "light" and
+# "neon" were taken out in 0.3.26: a settings.json still naming one loads as
+# "ops" (config.py drops a value it does not accept), and the next save
+# writes "ops".
+MAP_STYLES = ("ops", "satellite", "terrain", "seabed")
 # The two ways the map is drawn (the setting `projection`).
 PROJECTIONS = ("mercator", "globe")
 

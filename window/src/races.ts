@@ -24,7 +24,6 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { bus } from "./bus";
 import type { Underlay } from "./fleet";
 import { SDF_TEXT } from "./glyphs";
-import { INK_ON_NEON } from "./palette";
 import type { Ink } from "./palette";
 import type { Race } from "./protocol";
 import { labelOf, looksOf, MOVING_RINGS_AT_MOST, pulseAt, spotsOf } from "./raceslogic";
@@ -179,7 +178,7 @@ export class Races implements Underlay, RacesProbe {
   layers(_zoom: number, scale: number, ink: Ink, frame: number): Layer[] {
     if (!this.on || this.drawn.length === 0) return [];
     this.picture ??= drawFlag();
-    const onLight = ink.label[0] < 128 || ink === INK_ON_NEON;
+    const onLight = ink.label[0] < 128;
     const green = onLight ? GREEN_ON_LIGHT : GREEN;
     if (this.tagOffset[1] !== TAG_OFFSET * scale) this.tagOffset = [0, TAG_OFFSET * scale];
     if (this.tickOffset[0] !== TICK_OFFSET * scale) this.tickOffset = [TICK_OFFSET * scale, TICK_OFFSET * scale];

@@ -300,7 +300,7 @@ async def test_the_setting_is_saved_replaced_whole_refused_when_bad_and_remember
     answer = await client.put("/api/settings", json={"plane_filter": {"kind": {"only": ["cargo"]}}})
     assert (await answer.json())["plane_filter"] == {"kind": {"only": ["cargo"]}}
     for bad, reason in BAD_FILTERS:
-        answer = await client.put("/api/settings", json={"map_style": "dark", "plane_filter": bad})
+        answer = await client.put("/api/settings", json={"map_style": "terrain", "plane_filter": bad})
         assert answer.status == 400 and reason in (await answer.json())["error"], bad
     state = await (await client.get("/api/state")).json()
     assert state["settings"] == {**ALL_SETTINGS, "plane_filter": {"kind": {"only": ["cargo"]}}}

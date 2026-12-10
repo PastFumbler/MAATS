@@ -7,6 +7,7 @@ import pytest
 
 import engine.updates
 from engine.app import Engine
+from engine.mapjob import MapJobs
 
 TOKEN = "test-token"
 
@@ -25,6 +26,19 @@ def no_github(monkeypatch):
     """No test ever asks GitHub, even by mistake: the update check's address
     is a closed port on this PC (the tests of updates.py use their own stand-in)."""
     monkeypatch.setattr(engine.updates, "API_URL", "http://127.0.0.1:9/repos/PastFumbler/MAATS/releases/latest")
+
+
+@pytest.fixture(autouse=True)
+def no_map_server(monkeypatch):
+    """No test ever asks a map's server (download.versatiles.org, Protomaps, Source.coop...), even by
+    mistake: every map job starts with a closed port on this PC as its stand-in; the tests of a download
+    put their own stand-in there."""
+    made = MapJobs.__init__
+
+    def guarded(self, *args, **kwargs):
+        made(self, *args, **kwargs)
+        self.base_url = "http://127.0.0.1:9/"
+    monkeypatch.setattr(MapJobs, "__init__", guarded)
 
 
 @pytest.fixture

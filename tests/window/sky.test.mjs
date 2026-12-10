@@ -1,7 +1,8 @@
 // The globe's sky and Spin in the window (docs/ARCHITECTURE.md, "Sky and
 // spin"): the real page in headless Edge against the real engine with
 // --source fake, in a scratch data folder of its own (a COPY of the test
-// pack's fonts, symbols and small street map). Nothing is written to
+// pack's fonts, symbols and small street map, and the made-up terrain pack of
+// tests/helpers/tinypacks.py, for a light look). Nothing is written to
 // tests/data, and the folder is deleted at the end.
 //
 // Spin is set going by real flings: the mouse pressed, moved with a pause of
@@ -30,7 +31,7 @@ import { after, before, test } from "node:test";
 
 import {
   findLoneObject, freePort, frameTimes, goTo, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine,
-  stopEngine, TEST_HOME, whereOnScreen,
+  stopEngine, TEST_HOME, tinyPacks, whereOnScreen,
 } from "./harness.mjs";
 
 const FOLDER = "sky";
@@ -229,6 +230,7 @@ before(async () => {
   mkdirSync(join(home, "packs"));
   cpSync(join(TEST_HOME, "packs", "assets"), join(home, "packs", "assets"), { recursive: true });
   copyFileSync(join(TEST_HOME, "packs", "world-z5.pmtiles"), join(home, "packs", "world-z5.pmtiles"));
+  tinyPacks(join(home, "packs"), "terrain-z7:terrain:7");
   port = await freePort();
   engine = await startTestEngine(port, home);
   browser = await launchBrowser();
@@ -642,13 +644,13 @@ test("g: the stars: only on the globe, behind the earth (never over its disc), a
     `Sirius is drawn at ${best.at}, expected at ${expected.x.toFixed(1)}, ${expected.y.toFixed(1)}`);
   await shot(page, FOLDER, "g-sirius");
 
-  // Subtle on the light look too, and gone when zoomed in far enough that the ball fills the window.
-  await page.click('#toolbar-right button[data-style="light"]');
-  await until(async () => (await page.evaluate(() => window.__maats.bus.latest("map:look")))?.style === "light", "Light was not drawn");
+  // Subtle on a light look (Terrain) too, and gone when zoomed in far enough that the ball fills the window.
+  await page.click('#toolbar-right button[data-style="terrain"]');
+  await until(async () => (await page.evaluate(() => window.__maats.bus.latest("map:look")))?.style === "terrain", "Terrain was not drawn");
   await goTo(page, 10, 25, 1.6);
   await pointerAway();
   assert.equal((await sky()).drawn, true);
-  await shot(page, FOLDER, "g-stars-light");
+  await shot(page, FOLDER, "g-stars-terrain");
   await page.click('#toolbar-right button[data-style="ops"]');
   await goTo(page, 10, 25, 6);
   assert.equal((await sky()).drawn, false);
@@ -810,9 +812,9 @@ test("i: the Sun: a pale disc with a soft glow beside the ball when the view loo
   assert.equal(await page.evaluate(() => window.__maats.bus.latest("sky:hover")), null);
   await pointerAway();
 
-  // On the Light look: the same Sun, its glow weaker.
-  await page.click('#toolbar-right button[data-style="light"]');
-  await until(async () => (await page.evaluate(() => window.__maats.bus.latest("map:look")))?.style === "light", "Light was not drawn");
+  // On the Terrain look: the same Sun, its glow weaker.
+  await page.click('#toolbar-right button[data-style="terrain"]');
+  await until(async () => (await page.evaluate(() => window.__maats.bus.latest("map:look")))?.style === "terrain", "Terrain was not drawn");
   await pointerAway();
   await mapSettled(page);
   const light = await sky();
@@ -822,9 +824,9 @@ test("i: the Sun: a pale disc with a soft glow beside the ball when the view loo
   const lightWithout = await mapPixels();
   await skyHidden(false);
   const lightGlow = brightness(pixel(lightWith, ...glowAt), 0) - brightness(pixel(lightWithout, ...glowAt), 0);
-  console.log(`the glow at 1.3 radii adds ${glow} of brightness on Operations, ${lightGlow} on Light`);
-  assert.ok(lightGlow > 0 && lightGlow < glow, `the glow on Light adds ${lightGlow}, on Operations ${glow}`);
-  await shot(page, FOLDER, "i-sun-light");
+  console.log(`the glow at 1.3 radii adds ${glow} of brightness on Operations, ${lightGlow} on Terrain`);
+  assert.ok(lightGlow > 0 && lightGlow < glow, `the glow on Terrain adds ${lightGlow}, on Operations ${glow}`);
+  await shot(page, FOLDER, "i-sun-terrain");
   await page.click('#toolbar-right button[data-style="ops"]');
   await until(async () => (await page.evaluate(() => window.__maats.bus.latest("map:look")))?.style === "ops", "Operations was not drawn");
 

@@ -1,6 +1,7 @@
 // Keyboard shortcuts. The same keys are shown in the tooltips (data-keys in index.html).
 
 import { bus } from "../bus";
+import { STYLE_KEYS } from "../maplibrarylogic";
 import { moonEscape } from "../moon";
 import { dismissAlerts } from "./alerts";
 import { closeCameraSources } from "./bottomstrip";
@@ -133,9 +134,8 @@ function closeCountry(): boolean {
   return true;
 }
 
-STYLE_IDS.forEach((id, index) => {
-  ACTIONS[String(index + 1)] = () => chooseStyle(id);
-});
+// 1 Operations, 2 Satellite, 5 Terrain, 6 Seabed; 3 and 4 (the old Light and Neon) do nothing.
+for (const id of STYLE_IDS) ACTIONS[STYLE_KEYS[id]] = () => chooseStyle(id);
 
 /** Input types that take no typing: a shortcut pressed on one of them is still a shortcut. */
 const NOT_TYPED = ["checkbox", "radio", "button", "submit", "reset"];

@@ -122,15 +122,14 @@ export const NIGHT_RGB: readonly [number, number, number] = [3, 8, 30];
 /**
  * How the night is drawn on each look: its opacity at full night, and how far
  * its colour is darkened further (the raster's `raster-brightness-max`). On
- * the dark looks the night's own blue would be lighter than their dark land
+ * the dark looks (Operations, and Satellite's photos) the night's own blue would be lighter than their dark land
  * and sea, so there it is darkened nearly to black, and a little stronger, so
  * that the night side still reads as darker; on the light looks it is the deep
  * blue-black itself, a little weaker. Never so strong that the map cannot be
  * read under it.
  */
 export const NIGHT_LOOKS: Readonly<Record<string, { opacity: number; brightness: number }>> = {
-  ops: { opacity: 0.6, brightness: 0.3 }, dark: { opacity: 0.6, brightness: 0.3 },
-  light: { opacity: 0.45, brightness: 1 }, neon: { opacity: 0.5, brightness: 1 },
+  ops: { opacity: 0.6, brightness: 0.3 }, satellite: { opacity: 0.6, brightness: 0.3 },
   terrain: { opacity: 0.45, brightness: 1 }, seabed: { opacity: 0.45, brightness: 1 },
   none: { opacity: 0.6, brightness: 0.3 },
 };

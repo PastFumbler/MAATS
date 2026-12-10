@@ -240,17 +240,18 @@ test("only a camera that plays live here is crimson, whatever its kind; the othe
   for (const mode of ["image", "hls", "link"] as const) assert.doesNotMatch(MODE_WORDS[mode], /live/i, mode);
 });
 
-test("the live crimson is told apart from the map's other reds, its pale outline reads on dark and neon looks, and it reads on the pale ones", () => {
+test("the live crimson is told apart from the map's other reds, its pale outline reads on the dark looks, and it reads on the pale ones", () => {
   const others: [string, readonly number[]][] = [
     ["military plane", classColour(1, 4)], ["severe news", NEWS_SEVERE], ["hazard area", [224, 40, 40]],
     ["sinking ship", SINKING], ["business jet", classColour(1, 5)],
   ];
   for (const [what, colour] of others) assert.ok(apart(LIVE_COLOUR, colour) > 20, `too close to ${what}`);
   for (const kind of Object.values(KIND_COLOURS)) assert.ok(apart(LIVE_COLOUR, kind) > 40);
-  // The pale outline against the crimson, and against the dark (Operations), neon and light grounds.
+  // The pale outline against the crimson, and against the dark grounds (Operations; the Satellite look's
+  // photos, under the dark ground they load on); the crimson against a light ground.
   assert.ok(contrast(LIVE_COLOUR, LIVE_RIM.slice(0, 3)) > 4.5);
   assert.ok(contrast(LIVE_RIM.slice(0, 3), [5, 8, 13]) > 7);
-  assert.ok(contrast(LIVE_RIM.slice(0, 3), [59, 21, 80]) > 7);
+  assert.ok(contrast(LIVE_RIM.slice(0, 3), [11, 26, 43]) > 7);
   assert.ok(contrast(LIVE_COLOUR, [242, 242, 238]) > 4.5);
   // The Terrain look (styles/terrain.ts): its land, and its sea (at least 3 to 1, as for any shape on a map).
   assert.ok(contrast(LIVE_COLOUR, [244, 241, 232]) > 4.5);

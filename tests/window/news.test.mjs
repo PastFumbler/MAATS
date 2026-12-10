@@ -884,12 +884,8 @@ test("i: with reduced motion no ring moves: every unread circle has one still ri
   const unread = (await spots()).filter((spot) => !spot.read).length;
   assert.ok(unread >= 1 && unread < 7, `${unread} unread circles`);
   assert.equal(await moving(), unread);
-  // For the eye: on the light map the dots keep their dark rim and the rings are drawn deeper.
-  await page.keyboard.press("3");
-  await mapSettled(page);
-  await save("i-light-map", mapOnly());
-  await page.keyboard.press("1");
-  await mapSettled(page);
+  // (On a light ground the dots keep their dark rim and the rings are drawn deeper: the test data folder has no
+  // picture map, so that is checked in newsicons.test.mjs and newsmap.test.mjs.)
 });
 
 test("j: the tabs never take a tracked ship away: Details and News side by side", async () => {

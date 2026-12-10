@@ -21,7 +21,7 @@ export function otherProjection(projection: Projection): Projection {
 
 /** How strong MapLibre's atmosphere is round the ball at zoom 0, by look. */
 export const AIR: Readonly<Record<Look, number>> = {
-  ops: 0.45, dark: 0.4, light: 0.7, neon: 0.75, terrain: 0.6, seabed: 0.6, none: 0.35,
+  ops: 0.45, satellite: 0.5, terrain: 0.6, seabed: 0.6, none: 0.35,
 };
 /** At zoom 3 the air is this share of its strength; from AIR_GONE_ZOOM on there is none. */
 export const AIR_AT_3 = 0.7;

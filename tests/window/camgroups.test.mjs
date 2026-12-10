@@ -19,8 +19,8 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  freePort, frameTimes, goTo, launchBrowser, mapSettled, openPage, pictureFacts, shot, sleep, startTestEngine,
-  stopEngine, TEST_HOME,
+  frameTimes, freePort, goTo, launchBrowser, mapSettled, openPage, pictureFacts, shot, sleep, startTestEngine,
+  stopEngine, TEST_HOME, tinyPacks,
 } from "./harness.mjs";
 
 const FOLDER = "camgroups";
@@ -239,6 +239,8 @@ before(async () => {
   // A data folder of the test's own: the map pack is COPIED (never linked), so deleting it touches nothing else.
   home = mkdtempSync(join(tmpdir(), "maats-camgroups-"));
   cpSync(join(TEST_HOME, "packs"), join(home, "packs"), { recursive: true });
+  // The made-up satellite and terrain maps (tests/helpers/tinypacks.py): a dark photo ground and a light one.
+  tinyPacks(join(home, "packs"), "satellite-z10:satellite:10", "terrain-z7:terrain:7");
   port = await freePort();
   engine = await startTestEngine(port, home);
   browser = await launchBrowser();
@@ -676,9 +678,9 @@ test("j: zooming in splits the groups when the map comes to rest, never while it
   nothingLeftThisPc();
 });
 
-test("k: the ring and the badges on all four map styles", async () => {
+test("k: the ring and the badges on every look", async () => {
   await page.mouse.move(10, 450);
-  for (const [key, style] of [["1", "ops"], ["2", "dark"], ["3", "light"], ["4", "neon"]]) {
+  for (const [key, style] of [["1", "ops"], ["2", "satellite"], ["5", "terrain"]]) {
     await page.keyboard.press(key);
     await sleep(400);
     await mapSettled(page);

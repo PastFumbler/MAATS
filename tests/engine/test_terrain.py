@@ -98,7 +98,8 @@ def test_the_terrain_entries_are_complete_and_credit_mapterhorn_and_copernicus()
     for address in (mapcatalog.MAPTERHORN_FILE, entries[0]["link"]):
         assert address.split("/")[2] in mapcatalog.HOSTS
     # Every street entry says it is not the recommended one; only terrain-z8 is (and seabed-z7 of the Sea).
-    assert [entry["id"] for entry in mapcatalog.ENTRIES if entry["recommended"]] == ["terrain-z8", "seabed-z7"]
+    assert [entry["id"] for entry in mapcatalog.ENTRIES if entry["recommended"]] == [
+        "satellite-z10", "terrain-z8", "seabed-z7"]
     # The words of the credits, the Copernicus sentence word for word.
     assert mapcatalog.TERRAIN_CREDIT_DETAIL.endswith(COPERNICUS)
     assert "mapterhorn.com/attribution" in mapcatalog.TERRAIN_CREDIT_DETAIL
@@ -161,9 +162,11 @@ async def test_the_landscape_rows_follow_the_street_rows_with_their_words(start,
     status, body = await answer(await client.get("/api/maps", headers=page(client, write=False)))
     assert status == 200
     ids = [row["id"] for row in body["maps"]]
-    # Then the Sea and Geology rows (test_seabed.py, test_plates.py).
+    # Then the Sea and Geology rows (test_seabed.py, test_plates.py); before them the street maps and the
+    # Satellite (test_satellite.py).
     assert ids[-6:] == [*TERRAIN_IDS, "seabed-z6", "seabed-z7", "plates-pb2002"]
-    assert all(one.startswith("world-") for one in ids[:-6])
+    assert ids[-8:-6] == ["satellite-z9", "satellite-z10"]
+    assert all(one.startswith("world-") for one in ids[:-8])
     rows = {row["id"]: row for row in body["maps"]}
     assert (rows["terrain-z8"]["state"], rows["terrain-z8"]["in_use"], rows["terrain-z8"]["recommended"]) == \
         ("installed", True, True)

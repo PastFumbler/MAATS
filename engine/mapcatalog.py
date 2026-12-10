@@ -13,8 +13,12 @@ parts needed are downloaded, with ranges, so the download can pause and
 resume; then converted on this PC by tools/make_seabed.py) and the Geology
 group the tectonic plates (two small files, converted by
 tools/make_plates.py): docs/ARCHITECTURE.md, "Seabed (Map library)" and
-"Tectonic plates (Map library)". Atlas, Explorer and Satellite were taken off
-the plan by the owner on 9 December 2026.
+"Tectonic plates (Map library)". The Satellite group adds VersaTiles' world
+file of satellite pictures at two levels: only the bytes of zoom 0 to 9 or
+10 are downloaded, with ranges, so it can pause and resume; then copied tile
+by tile into a map pack on this PC by tools/make_satellite.py
+(docs/ARCHITECTURE.md, "Satellite (Map library)"). Atlas and Explorer were
+taken off the plan by the owner on 9 December 2026.
 """
 
 # Disk space that must stay free after a map lands: the rule of get_pack.py.
@@ -51,12 +55,31 @@ PLATES_FILES = (
      "sha256": "840dd47195723826ad5c918925edf66734e5227d776a6f027bcb02d28cb5865a"},
 )
 
+# VersaTiles' world file of satellite pictures ("Satellite Imagery (Alpha)"):
+# a VersaTiles version 2 file, 512-pixel WebP tiles (no extra packing), zoom
+# 0 to 19, made from the Sentinel-2 Global Mosaic (CC BY 4.0) and NASA's Blue
+# Marble (public domain), with aerial photos of some countries at the closest
+# zooms (nearly all left out: the maps stop at zoom 10). Asked on 10 December 2026
+# with a few small Range reads: 1,716,911,593,666 bytes, the ETag below (an
+# upload in parts: not an MD5), Accept-Ranges: bytes, no Last-Modified. The
+# blocks of zoom 0 to 10 lie in one run of bytes from byte 493, in zoom
+# order (zoom 0 to 9 end at byte 2,849,621,415; zoom 10 at 9,120,113,287); the
+# open sea has tiles only to zoom 8. Only download.versatiles.org is ever
+# asked (its tile server's robots rules forbid robots). A download whose ETag
+# is not this one is not refused (VersaTiles rebuilds the file now and then),
+# but one that grew by more than SATELLITE_GROW_LIMIT is (tools/get_pack.py).
+VERSATILES_FILE = "https://download.versatiles.org/satellite-raster/satellite-raster.versatiles"
+VERSATILES_ETAG = '"ca9ae31dbd7b37478abf8b848449a580-344"'
+VERSATILES_BYTES = 1_716_911_593_666
+SATELLITE_GROW_LIMIT = 1.25
+
 # The hosts an entry's address or link may name.
 HOSTS = ("build-metadata.protomaps.dev", "build.protomaps.com", "protomaps.com",
          "download.mapterhorn.com", "mapterhorn.com", "data.source.coop", "www.gebco.net",
-         "raw.githubusercontent.com", "github.com")
+         "raw.githubusercontent.com", "github.com", "download.versatiles.org", "versatiles.org")
 
-GROUPS = {"street": "Street map", "landscape": "Landscape", "sea": "Sea", "geology": "Geology"}
+GROUPS = {"street": "Street map", "satellite": "Satellite", "landscape": "Landscape", "sea": "Sea",
+          "geology": "Geology"}
 
 # What the credits say of a terrain map, word for word (the page holds the
 # same words). Mapterhorn names no single licence: its sources are all open,
@@ -80,13 +103,23 @@ NOT_FOR_NAVIGATION = "Depths are for looking, not for navigation."
 PLATES_CREDIT = "Bird (2003); Hugo Ahlenius, Nordpil and Peter Bird"
 PLATES_CREDIT_DETAIL = "Plate boundaries: Bird (2003), data by Hugo Ahlenius, Nordpil and Peter Bird, ODC-By 1.0"
 
+# What the credits say of the satellite pictures, word for word (the page
+# holds the same words; the pack's own metadata carries the long line).
+# VersaTiles lists the sources and their licences at versatiles.org/sources;
+# Copernicus asks for "Contains modified Copernicus Sentinel data", NASA for
+# "NASA Earth Observatory".
+SATELLITE_CREDIT = "VersaTiles; contains modified Copernicus Sentinel data; NASA Earth Observatory"
+SATELLITE_CREDIT_DETAIL = (
+    "Imagery: VersaTiles (versatiles.org/sources) · Contains modified Copernicus Sentinel data "
+    "(Sentinel-2 Global Mosaic, CC BY 4.0) · NASA Earth Observatory (Blue Marble)")
+
 _STREET = {
     "group": "street", "kind": "basemap", "tiles": "vector", "method": "extract",
     "address": {"protomaps": "newest"}, "measured_on": "2026-12-03", "check": "header",
     "licence": "Open data, credit required",
     "credit": "© OpenStreetMap contributors, Protomaps",
     "publisher": "Protomaps", "link": "https://protomaps.com/",
-    "adds": ["ops", "dark", "light", "neon"], "needs": [], "recommended": False, "ready": True,
+    "adds": ["ops"], "needs": [], "recommended": False, "ready": True,
 }
 
 _TERRAIN = {
@@ -117,6 +150,30 @@ _SEABED = {
     "publisher": "GEBCO", "link": "https://www.gebco.net/",
     "adds": ["seabed"], "needs": ["street"], "recommended": False, "ready": True,
 }
+
+# The satellite: only the blocks of zoom 0 to `maxzoom` of VersaTiles' file are
+# downloaded, in long runs of ranges ("ranges+convert": the file's header, its
+# block index, then the blocks), so it can pause and resume; then its tiles
+# are copied unchanged, in the order of a PMTiles file, into the map pack.
+# `bytes` is the download, measured from the file's block index on 10
+# December 2026 (the 66-byte header, the 33,103-byte block index and the
+# blocks); `kept_bytes` the pack (the different pictures and their directory:
+# an estimate, plus or minus 1 MB); `work_bytes` the most the disk holds at
+# once (the download and the pack, before the download is deleted): exactly
+# twice the download, the rule the tool keeps too. The free-space rule counts
+# `work_bytes`. A pack may also hold PNG tiles: only the tests' own do.
+_SATELLITE = {
+    "group": "satellite", "kind": "satellite", "tiles": "webp", "tiles_also": ["png"],
+    "method": "ranges+convert", "address": {"imagery": VERSATILES_FILE}, "etags": {"imagery": VERSATILES_ETAG},
+    "measured_on": "2026-12-10", "check": "etag",
+    "licence": "Open data (CC BY 4.0 and public domain), credit required", "credit": SATELLITE_CREDIT,
+    "publisher": "VersaTiles", "link": "https://versatiles.org/sources/",
+    "adds": ["satellite"], "needs": ["street"], "recommended": False, "ready": True,
+}
+ABOUT_9 = ("Photos of the whole earth from space, sharp to zoom 9. Zoomed in to a region, they fade into the "
+           "street map. Downloaded once in parts that can pause, then kept on this PC.")
+ABOUT_10 = ("Photos of the whole earth from space, sharp to zoom 10. Zoomed in to a city, they fade into the "
+            "street map. Downloaded once in parts that can pause, then kept on this PC.")
 
 # The tectonic plates: two small files, checked by SHA-256 and turned on this
 # PC into one GeoJSON file of boundary lines by kind and the plates' names.
@@ -158,6 +215,16 @@ def _seabed(maxzoom: int, level: int, name: str, sharp_words: str, kept: str, si
             "adds": list(_SEABED["adds"]), "needs": list(_SEABED["needs"])}
 
 
+def _satellite(maxzoom: int, name: str, sharp_words: str, about: str, size: int, kept_bytes: int,
+               work_bytes: int, recommended: bool = False) -> dict:
+    return {**_SATELLITE, "id": f"satellite-z{maxzoom}", "name": name, "about": about, "sharp_to": maxzoom,
+            "sharp_words": sharp_words, "maxzoom": maxzoom, "bytes": size, "kept_bytes": kept_bytes,
+            "work_bytes": work_bytes, "recommended": recommended,
+            "tiles_also": list(_SATELLITE["tiles_also"]), "address": dict(_SATELLITE["address"]),
+            "etags": dict(_SATELLITE["etags"]), "adds": list(_SATELLITE["adds"]),
+            "needs": list(_SATELLITE["needs"])}
+
+
 # Sizes measured with `pmtiles extract --dry-run` on 3 December 2026 (decimal
 # bytes); they grow slowly as OpenStreetMap grows. The tool measures again
 # before every download.
@@ -172,6 +239,14 @@ ENTRIES = (
             "the streets of a town", 17_900_000_000),
     _street(13, "Street level", "Harbour basins, runways and main streets.", "a harbour basin",
             36_200_000_000),
+    # Downloads measured from VersaTiles' block index on 10 December 2026: the
+    # header (66 bytes), the block index (33,103 bytes) and the blocks of zoom
+    # 0 to 9 (2,849,620,922 bytes) or 0 to 10 (9,120,112,794 bytes). The room
+    # needed while it is made is twice the download (the download and the pack).
+    _satellite(9, "Satellite, small", "countries and regions", ABOUT_9, 2_849_654_091, 2_849_300_000,
+               5_699_308_182),
+    _satellite(10, "Satellite", "a region or a large city", ABOUT_10, 9_120_145_963, 9_119_200_000,
+               18_240_291_926, recommended=True),
     # Sizes from `pmtiles extract --dry-run` and the directory read of 1 and
     # 3 December 2026 (decimal bytes).
     _terrain(7, "Terrain, small", "continents and countries", 948_000_000),
@@ -203,7 +278,7 @@ def file_name(entry_id: str) -> str:
 
 
 def can_resume(entry_: dict) -> bool:
-    """A map downloaded in ranges of its own (the seabed): it can pause and resume. A cut cannot."""
+    """A map downloaded in ranges of its own (the seabed, the satellite): it can pause and resume. A cut cannot."""
     return entry_["method"] == "ranges+convert"
 
 

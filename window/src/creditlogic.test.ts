@@ -6,7 +6,8 @@ import { test } from "node:test";
 
 import {
   articleAddress, countryRows, CREDIT_GROUPS, creditGroups, creditsKey, FLAGS_LINK, FLAGS_WORDS, FOLD_ABOVE, isCreditGroup,
-  MOON_LICENCE_LINK, MOON_LINK, MOON_WORDS, placeRows, PLATES_CREDIT_WORDS, PLATES_LINK, SEABED_WORDS, siteWords,
+  MOON_LICENCE_LINK, MOON_LINK, MOON_WORDS, placeRows, PLATES_CREDIT_WORDS, PLATES_LINK, SATELLITE_LINK,
+  SATELLITE_STRIP_WORDS, SATELLITE_WORDS, SEABED_WORDS, siteWords,
   STARS_LICENCE_LINK, STARS_LINK, STARS_WORDS, TEST_DATA_WORDS, WIKIPEDIA_LICENCE_LINK, wordsAndLinks,
 } from "./creditlogic";
 import type { CountryCredit, CreditGroup, CreditLine, PhotoShown } from "./creditlogic";
@@ -381,9 +382,27 @@ test("the sea floor is credited to GEBCO, not for navigation, while it is drawn;
   for (const line of seabed) assert.doesNotMatch(line.words, /endorse|approved|official/i);
   // The plates, over any look.
   assert.ok(!sources({ look: "ops" }).includes("pb2002"));
-  const plates = map({ look: "dark", plates: true }).find((line) => line.source === "pb2002");
+  const plates = map({ look: "ops", plates: true }).find((line) => line.source === "pb2002");
   assert.equal(plates?.words, PLATES_CREDIT_WORDS);
   assert.equal(plates?.link, PLATES_LINK);
+});
+
+test("the Satellite look's photos are credited while it is drawn; OpenStreetMap and Protomaps stay for the streets", () => {
+  const empty = { state: { layers: OFF, sources: [] }, camerasInView: [], photo: null };
+  const map = (input: Partial<Parameters<typeof creditGroups>[0]>): CreditLine[] =>
+    lines(creditGroups({ ...empty, ...input }).find((group) => group.name === "map"));
+  assert.equal(SATELLITE_WORDS, "Imagery: VersaTiles (versatiles.org/sources) · Contains modified Copernicus Sentinel "
+    + "data (Sentinel-2 Global Mosaic, CC BY 4.0) · NASA Earth Observatory (Blue Marble)");
+  assert.equal(SATELLITE_STRIP_WORDS, "Contains modified Copernicus Sentinel data · VersaTiles · NASA");
+  assert.equal(SATELLITE_LINK, "https://versatiles.org/sources/");
+  const satellite = map({ look: "satellite" });
+  assert.deepEqual(satellite.map((line) => line.source), ["openstreetmap", "protomaps", "versatiles"]);
+  assert.deepEqual(satellite[2], { source: "versatiles", words: SATELLITE_WORDS, link: SATELLITE_LINK,
+    linkWords: "versatiles.org/sources" });
+  for (const look of ["ops", "terrain", "seabed"] as const) {
+    assert.ok(!map({ look }).some((line) => line.source === "versatiles"), look);
+  }
+  assert.ok(!map({}).some((line) => line.source === "versatiles"), "before the map says its look");
 });
 
 test("Travel advice credits the News sources whose notices it counts, while they are switched on in News", () => {

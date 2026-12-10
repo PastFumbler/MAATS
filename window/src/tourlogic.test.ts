@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import type { Box, Size } from "./tourlogic";
 import {
-  clampStep, countWords, GAP, KEY_HELP, LOOKS, MARGIN, NO_MAP_WORDS, nextWords, opensByItself, overlap, placeCard,
+  clampStep, countWords, GAP, KEY_HELP, keysWords, LOOKS, MARGIN, NO_MAP_WORDS, nextWords, opensByItself, overlap, placeCard,
   RING_PAD, ringBox, STEPS, stepWords, unionBox,
 } from "./tourlogic";
 
@@ -45,7 +45,7 @@ test("the counter and the forward button's words", () => {
 
 test("the Maps step says first that no map is installed, only when none is", () => {
   const maps = STEPS.find((step) => step.id === "maps")!;
-  const shown = maps.words.map((line) => line.replace(LOOKS, "4"));
+  const shown = maps.words.map((line) => line.replace(LOOKS, "key 1"));
   assert.deepEqual(stepWords(maps, true), shown);
   assert.deepEqual(stepWords(maps, false), [NO_MAP_WORDS, ...shown]);
   assert.match(NO_MAP_WORDS, /^No map is installed yet/);
@@ -57,14 +57,20 @@ test("the Maps step says first that no map is installed, only when none is", () 
   assert.equal(layers.words.length, 2);
 });
 
-test("the Maps step names the keys of the looks the toolbar shows: 1 to 4, or 1 to 5 with Terrain", () => {
+test("the Maps step names the keys of the looks the toolbar shows: key 1, keys 1 and 2, keys 1, 2, 5 and 6", () => {
+  assert.equal(keysWords(["1"]), "key 1");
+  assert.equal(keysWords(["1", "2"]), "keys 1 and 2");
+  assert.equal(keysWords(["1", "5"]), "keys 1 and 5");
+  assert.equal(keysWords(["1", "2", "5", "6"]), "keys 1, 2, 5 and 6");
+  assert.equal(keysWords([]), "key 1", "Operations is always there");
   const maps = STEPS.find((step) => step.id === "maps")!;
-  assert.equal(stepWords(maps, true, 4)[0], "Choose how the map looks here (keys 1 to 4).");
-  assert.equal(stepWords(maps, true, 5)[0], "Choose how the map looks here (keys 1 to 5).");
-  assert.equal(stepWords(maps, false, 4)[1], "Choose how the map looks here (keys 1 to 4).");
+  assert.equal(stepWords(maps, true, ["1"])[0], "Choose how the map looks here (key 1).");
+  assert.equal(stepWords(maps, true, ["1", "2"])[0], "Choose how the map looks here (keys 1 and 2).");
+  assert.equal(stepWords(maps, true, ["1", "2", "5", "6"])[0], "Choose how the map looks here (keys 1, 2, 5 and 6).");
+  assert.equal(stepWords(maps, false, ["1"])[1], "Choose how the map looks here (key 1).");
   // No step's words show the stand-in.
   for (const step of STEPS) {
-    for (const line of stepWords(step, false, 5)) assert.ok(!line.includes(LOOKS), `${step.id}: ${line}`);
+    for (const line of stepWords(step, false, ["1", "5"])) assert.ok(!line.includes(LOOKS), `${step.id}: ${line}`);
   }
 });
 

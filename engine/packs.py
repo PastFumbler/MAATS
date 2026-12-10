@@ -71,7 +71,8 @@ def list_packs(packs_dir: Path, leave_out: frozenset[str] | set[str] = frozenset
     is what broke the map before every pack was called a basemap. A terrain
     entry of the catalogue, with a tile type that entry allows, is "terrain"
     (the Terrain look draws it), a seabed entry "seabed" (the Seabed look
-    draws it, and Terrain beneath its land); any other picture map, and a
+    draws it, and Terrain beneath its land), a satellite entry "satellite"
+    (the Satellite look draws it); any other picture map, and a
     vector file named after a catalogue entry that is not a street map, is
     "other", never drawn.
 
@@ -97,7 +98,7 @@ def list_packs(packs_dir: Path, leave_out: frozenset[str] | set[str] = frozenset
         if tiles == "vector" and (entry is None or entry["kind"] == "basemap"):
             # A vector file named after a terrain entry is not a street map, however deep.
             kind = "basemap"
-        elif catalog is not None and entry["kind"] in ("terrain", "seabed"):
+        elif catalog is not None and entry["kind"] in ("terrain", "seabed", "satellite"):
             kind = entry["kind"]
         else:
             kind = "other"
@@ -141,6 +142,12 @@ def seabed_pack(packs: list[dict]) -> dict | None:
     """The pack the Seabed look draws (and Terrain beneath its land): the deepest seabed pack."""
     seabeds = [pack for pack in packs if pack["kind"] == "seabed"]
     return min(seabeds, key=lambda pack: (-pack["maxzoom"], pack["file"]), default=None)
+
+
+def satellite_pack(packs: list[dict]) -> dict | None:
+    """The pack the Satellite look draws: the deepest satellite pack (ties: the first by file name)."""
+    satellites = [pack for pack in packs if pack["kind"] == "satellite"]
+    return min(satellites, key=lambda pack: (-pack["maxzoom"], pack["file"]), default=None)
 
 
 def plates_pack(packs: list[dict]) -> dict | None:

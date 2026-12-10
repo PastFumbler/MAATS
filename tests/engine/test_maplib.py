@@ -245,9 +245,9 @@ async def test_the_state_and_the_window_never_get_a_picture_map_as_the_street_ma
 
 def test_the_catalogue_is_words_addresses_and_numbers_and_every_entry_is_complete():
     ids = [entry["id"] for entry in mapcatalog.ENTRIES]
-    # The street maps; the terrain maps of round 2 are checked in test_terrain.py, the seabed in test_seabed.py
-    # and the tectonic plates in test_plates.py.
-    assert ids == ["world-z8", "world-z10", "world-z11", "world-z12", "world-z13",
+    # The street maps; the satellite is checked in test_satellite.py, the terrain maps of round 2 in
+    # test_terrain.py, the seabed in test_seabed.py and the tectonic plates in test_plates.py.
+    assert ids == ["world-z8", "world-z10", "world-z11", "world-z12", "world-z13", "satellite-z9", "satellite-z10",
                    "terrain-z7", "terrain-z8", "terrain-z9", "seabed-z6", "seabed-z7", "plates-pb2002"]
     assert len(set(ids)) == len(ids)
     assert len({mapcatalog.file_name(one) for one in ids}) == len(ids)
@@ -256,7 +256,8 @@ def test_the_catalogue_is_words_addresses_and_numbers_and_every_entry_is_complet
         assert entry["link"].startswith("https://") and entry["link"].split("/")[2] in mapcatalog.HOSTS
         assert entry["bytes"] > 100_000_000 and entry["maxzoom"] == entry["sharp_to"]
         assert entry["group"] in mapcatalog.GROUPS and entry["ready"] is True
-        assert set(entry["adds"]) <= {"ops", "dark", "light", "neon"}
+        # Operations only: the Dark, Light and Neon looks were taken out in 0.3.26.
+        assert entry["adds"] == ["ops"]
         assert entry["method"] == "extract" and entry["address"] == {"protomaps": "newest"}
         assert entry["tiles"] == "vector" and entry["kind"] == "basemap"
     for address in (mapcatalog.PROTOMAPS_BUILDS, mapcatalog.PROTOMAPS_HOST):
@@ -371,8 +372,8 @@ async def test_the_library_answer_lists_every_street_map_with_its_words(start, h
     assert body["folder"] == "the folder named by MAATS_HOME"
     assert body["used"] == sum(pack["bytes"] for pack in list_packs(home / "packs"))
     rows = {row["id"]: row for row in body["maps"]}
-    assert list(rows) == ["world-z8", "world-z10", "world-z11", "world-z12", "world-z13",
-                          "terrain-z7", "terrain-z8", "terrain-z9", "seabed-z6", "seabed-z7", "plates-pb2002"]
+    assert list(rows) == ["world-z8", "world-z10", "world-z11", "world-z12", "world-z13", "satellite-z9",
+                          "satellite-z10", "terrain-z7", "terrain-z8", "terrain-z9", "seabed-z6", "seabed-z7", "plates-pb2002"]
     basic = rows["world-z8"]
     assert set(basic) == {"id", "group", "name", "about", "sharp_to", "sharp_words", "bytes", "licence",
                           "credit", "publisher", "adds", "needs", "state", "in_use", "blocked", "installed_bytes",
@@ -414,7 +415,8 @@ async def test_downloads_are_refused_with_the_engines_own_sentence(start, home):
 
 
 async def test_the_free_space_is_read_from_the_real_disk_of_the_data_folder(start, home, monkeypatch):
-    client = await start(source="fake")
+    # --source live (--source fake makes one up: test_satellite.py).
+    client = await start(source="live")
     asked = []
     real = app_module.shutil.disk_usage
 

@@ -2,7 +2,7 @@
 // process, opens its page in headless Edge, and watches that nothing the page
 // asks for leaves this machine.
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
@@ -19,6 +19,21 @@ const require = createRequire(join(ROOT, "window", "package.json"));
 export const { chromium } = require("playwright");
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Each look's key (window/src/maplibrarylogic.ts STYLE_KEYS): 3 and 4 are no look's since the Dark, Light and
+ * Neon looks were taken out in 0.3.26.
+ */
+export const LOOK_KEYS = { ops: "1", satellite: "2", terrain: "5", seabed: "6" };
+
+/**
+ * Writes tiny made-up packs (tests/helpers/tinypacks.py) into `folder`: specs such as "terrain-z7:terrain:7" or
+ * "satellite-z10:satellite:10". Throws when the helper fails.
+ */
+export function tinyPacks(folder, ...specs) {
+  const made = spawnSync(PYTHON, [join(ROOT, "tests", "helpers", "tinypacks.py"), folder, ...specs], { encoding: "utf8" });
+  if (made.status !== 0) throw new Error(`tinypacks.py failed: ${made.stderr}`);
+}
 
 export function freePort() {
   return new Promise((resolve, reject) => {

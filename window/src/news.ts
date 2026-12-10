@@ -55,7 +55,7 @@ import {
 } from "./newslogic";
 import type { NewsSpot, SinkSpot } from "./newslogic";
 import { ATLAS_MAPPING, glyphAtlas, glyphAtlasDraws } from "./newsglyphs";
-import { INK_ON_NEON, NEWS_CHOSEN_RIM, NEWS_COLOURS, NEWS_GLYPH_INK, RIM_COLOUR, SINKING } from "./palette";
+import { NEWS_CHOSEN_RIM, NEWS_COLOURS, NEWS_GLYPH_INK, RIM_COLOUR, SINKING } from "./palette";
 import type { Ink } from "./palette";
 import { PLACE_PING_MS, placePingAt } from "./placelogic";
 import type { NewsPin, NewsSink, NewsSymbol, NewsTag, StormName } from "./protocol";
@@ -133,8 +133,8 @@ export function newsRingColour(severity: number, onLight: boolean): Rgba {
 }
 const fill = (spot: NewsSpot): Rgba => newsRingColour(spot.severity, false);
 const deep = (spot: NewsSpot): Rgba => newsRingColour(spot.severity, true);
-/** Whether the rings are drawn as on a light map (the neon map has white words but pale sand land: drawn as on a light map). */
-export const ringsOnLight = (ink: Ink): boolean => ink.label[0] < 128 || ink === INK_ON_NEON;
+/** Whether the rings are drawn as on a light map (its words are dark). */
+export const ringsOnLight = (ink: Ink): boolean => ink.label[0] < 128;
 const position = (spot: NewsSpot): [number, number] => [spot.lon, spot.lat];
 const NO_MARKERS: readonly MarkerItem[] = [];
 const NO_SPOTS: NewsSpot[] = [];

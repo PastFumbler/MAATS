@@ -123,11 +123,14 @@ test("a: a deeper picture map is never drawn; the library lists the street maps 
   assert.ok(await page.isHidden("#no-map"));
   await openData();
   assert.deepEqual(await page.$$eval("#maps-list li", (rows) => rows.map((li) => li.dataset.map)), ROWS);
-  assert.match(await text("#maps-top"), /^Maps use \d[\d.]* MB · \d[\d.]* (GB|TB) free on this disk$/);
-  assert.match(await text("#maps-rule"), /^A download needs its own size plus 4\.65 GB to stay free\. One map downloads at a time\./);
+  // The free space is made up under --source fake (2 TB, shown the Windows way: 1.81 TB), never this PC's disk:
+  // the rows do not depend on how full the disk the tests run on is.
+  assert.match(await text("#maps-top"), /^Maps use \d[\d.]* MB · 1\.81 TB free on this disk$/);
+  assert.match(await text("#maps-rule"), /^A download needs room for itself, and for some maps about the same again while the map is made, plus 4\.65 GB to stay free\. One map downloads at a time\./);
   assert.equal(await text("#maps-street-head"), "Street map");
   // (Terrain came in round 2: tests/window/terrain.test.mjs.)
-  // Nothing is promised for later: the owner took Atlas, Explorer and Satellite off the plan (9 December 2026).
+  // Nothing is promised for later: the owner took Atlas and Explorer off the plan (9 December 2026). Satellite came
+  // back in 0.3.26 as a group of its own (tests/window/satellite.test.mjs); a webp pack of another name is not one.
   assert.ok(await page.isHidden("#maps-later"));
   assert.equal(await text("#maps-later"), "");
   const others = await page.$$eval("#maps-others li", (rows) => rows.map((li) => li.textContent));

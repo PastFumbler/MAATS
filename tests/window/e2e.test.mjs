@@ -83,56 +83,43 @@ test("a: the window starts empty, with both toolbars and both strips", async () 
   noExternalRequests();
 });
 
-test("b: the four map styles draw real tiles with labels from the pack", async () => {
+test("b: the Operations look draws real tiles with labels from the pack", async () => {
   await goTo(page, 8, 48, 4.2);
-  const pictures = {};
-  for (const style of ["ops", "dark", "light", "neon"]) {
-    await page.click(`#toolbar-right [data-style="${style}"]`);
-    await mapSettled(page);
-    assert.equal(await page.getAttribute(`#toolbar-right [data-style="${style}"]`, "aria-pressed"), "true");
-    const drawn = await page.evaluate(() => {
-      const { map } = window.__maats;
-      const symbols = map.getStyle().layers.filter((layer) => layer.type === "symbol").map((layer) => layer.id);
-      return {
-        labels: map.queryRenderedFeatures({ layers: symbols }).length,
-        shapes: map.queryRenderedFeatures().length,
-      };
-    });
-    assert.ok(drawn.shapes > 100, `${style}: only ${drawn.shapes} map features drawn`);
-    assert.ok(drawn.labels >= 5, `${style}: only ${drawn.labels} labels drawn`);
-    pictures[style] = await save(`b-style-${style}`, mapOnly());
-    const facts = await pictureFacts(page, pictures[style]);
-    assert.ok(facts.colours > 200, `${style}: the map has only ${facts.colours} colours`);
-  }
-  const dark = await pictureFacts(page, pictures.dark, pictures.light);
-  const light = await pictureFacts(page, pictures.light);
-  assert.ok(light.brightness > dark.brightness + 60, "the light style is not lighter than the dark one");
-  assert.ok(dark.changed > 0.9, "light and dark look the same");
-  const ops = await pictureFacts(page, pictures.ops, pictures.dark);
-  assert.ok(ops.changed > 0.3, "ops and dark look the same");
-
-  // The style chosen last is the one saved.
-  const state = await page.evaluate(() => fetch("/api/state").then((reply) => reply.json()));
-  assert.equal(state.settings.map_style, "neon");
-  // Neon is its own look: warm sand and a teal sea, not like light, dark or ops.
-  const colours = await page.evaluate(() => {
+  // Only the street map is installed: Operations is the one look (the Dark, Light and Neon looks were taken out in
+  // 0.3.26; Satellite, Terrain and Seabed each need their own map).
+  await page.click('#toolbar-right [data-style="ops"]');
+  await mapSettled(page);
+  assert.equal(await page.getAttribute('#toolbar-right [data-style="ops"]', "aria-pressed"), "true");
+  const drawn = await page.evaluate(() => {
     const { map } = window.__maats;
+    const symbols = map.getStyle().layers.filter((layer) => layer.type === "symbol").map((layer) => layer.id);
     return {
-      sea: map.getPaintProperty("background", "background-color"),
-      land: map.getPaintProperty("earth", "fill-color"),
+      labels: map.queryRenderedFeatures({ layers: symbols }).length,
+      shapes: map.queryRenderedFeatures().length,
       tone: map.getContainer().dataset.tone,
     };
   });
-  assert.deepEqual(colours, { sea: "#0b5d78", land: "#f1dfbf", tone: "neon" });
-  const neon = await pictureFacts(page, pictures.neon, pictures.light);
-  assert.ok(neon.changed > 0.5, "neon and light look the same");
-  await page.keyboard.press("3");
-  await mapSettled(page);
-  await page.keyboard.press("4");
-  await mapSettled(page);
-  assert.equal(await page.getAttribute('#toolbar-right [data-style="neon"]', "aria-pressed"), "true");
+  assert.ok(drawn.shapes > 100, `ops: only ${drawn.shapes} map features drawn`);
+  assert.ok(drawn.labels >= 5, `ops: only ${drawn.labels} labels drawn`);
+  assert.equal(drawn.tone, "dark");
+  const picture = await save("b-style-ops", mapOnly());
+  const facts = await pictureFacts(page, picture);
+  assert.ok(facts.colours > 200, `ops: the map has only ${facts.colours} colours`);
+
+  // Keys 3 and 4 belonged to the old Light and Neon looks: now they do nothing.
+  const looks = await page.evaluate(() => window.__maats.bus.latest("map:look")?.style);
+  for (const key of ["3", "4"]) {
+    await page.keyboard.press(key);
+    await mapSettled(page);
+    assert.equal(await page.evaluate(() => window.__maats.bus.latest("map:look")?.style), looks, `key ${key} changed the look`);
+  }
+  assert.equal(await page.getAttribute('#toolbar-right [data-style="ops"]', "aria-pressed"), "true");
   await page.keyboard.press("1");
   await mapSettled(page);
+
+  // The look chosen is the one saved.
+  const state = await page.evaluate(() => fetch("/api/state").then((reply) => reply.json()));
+  assert.equal(state.settings.map_style, "ops");
   await save("b-style-ops-full-window");
   noExternalRequests();
 });

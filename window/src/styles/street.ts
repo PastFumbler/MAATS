@@ -1,7 +1,8 @@
-// The four street looks (ops, dark, light, neon), all drawn from one installed
-// vector pack. Moved here unchanged from map.ts (docs/ARCHITECTURE.md,
-// "Terrain"): pure functions of the pack and the page's address, so that they
-// can be tested without a browser.
+// The Operations look, and the Light street layers the Satellite look fades
+// into (the Dark, Light and Neon looks were taken out in 0.3.26), all drawn
+// from one installed vector pack (docs/ARCHITECTURE.md, "Terrain" and
+// "Satellite (Map library)"): pure functions of the pack and the page's
+// address, so that they can be tested without a browser.
 
 import { layers as basemapLayers, namedFlavor } from "@protomaps/basemaps";
 import type { Flavor } from "@protomaps/basemaps";
@@ -10,8 +11,11 @@ import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
 import type { Pack, Settings } from "../protocol";
 
 export type StyleId = Settings["map_style"];
-/** The looks drawn from the street map alone. */
-export type StreetStyleId = Exclude<StyleId, "terrain" | "seabed">;
+/**
+ * The street layers: "ops" is the Operations look; "light" is drawn only inside
+ * the Satellite look, as the street map its photos fade into at city zoom.
+ */
+export type StreetStyleId = "ops" | "light";
 
 export const SOURCE = "basemap";
 
@@ -37,7 +41,7 @@ const OPS_COLOURS: Partial<Flavor> = {
     barren: "#12171c", urban_area: "#141b23", glacier: "#161e27",
   },
 };
-/** The only labels the ops and neon styles keep: places and waters, no roads or points of interest. */
+/** The only labels the ops style keeps: places and waters, no roads or points of interest. */
 const CLEAN_LABELS = new Set(["places_country", "places_region", "places_locality",
   "places_subplace", "water_label_ocean", "water_label_lakes", "earth_label_islands",
   "water_waterway_label"]);
@@ -52,50 +56,6 @@ function opsFlavour(): Flavor {
     else if (/^(tunnel|bridges)_|^(other|minor|link)/.test(key)) (flavour[key] as string) = OPS_ROAD;
   }
   return { ...flavour, ...OPS_COLOURS };
-}
-
-// The neon style: a bright sunset-coast postcard. Warm sand land, a deep
-// tropical sea, lush green parks, hot pink motorways and white side streets.
-// Bright on purpose, but the words stay legible: white places on a deep purple halo.
-const NEON_SEA = "#0b5d78";
-const NEON_SEA_NEAR = "#117b95";
-const NEON_LAND = "#f1dfbf";
-const NEON_HALO = "#3b1550";
-const NEON_GREEN = "#58b96f";
-const NEON_COLOURS: Partial<Flavor> = {
-  background: NEON_SEA, water: NEON_SEA_NEAR, earth: NEON_LAND,
-  park_a: NEON_GREEN, park_b: "#6cc47c", wood_a: "#49a862", wood_b: "#49a862",
-  scrub_a: "#97cf82", scrub_b: "#97cf82", zoo: "#7bc98a",
-  hospital: "#f6c6b4", school: "#f6d2b6", industrial: "#cdb7e0", military: "#c8aed8",
-  pedestrian: "#f8ead2", glacier: "#fbf8f3", sand: "#f9eccb", beach: "#fcf1d3",
-  aerodrome: "#e4d2f0", runway: "#a98cc4", pier: "#e6c8a4", buildings: "#f08a76",
-  railway: "#8d63b4", boundaries: "#c93f97",
-  ocean_label: "#c4f6ff", country_label: "#ffffff", state_label: "#ffe9f6",
-  city_label: "#ffffff", subplace_label: "#ffeef8",
-  city_label_halo: NEON_HALO, state_label_halo: NEON_HALO, subplace_label_halo: NEON_HALO,
-  landcover: {
-    grassland: "#a6d683", farmland: "#dbe09f", forest: "#58b96f", scrub: "#c3d98b",
-    barren: "#efd8aa", urban_area: "#f6cbb0", glacier: "#fbf8f3",
-  },
-};
-
-/** Roads by kind: motorways hot pink, main roads coral, the rest white; casings a darker shade. */
-function neonRoad(key: string): string | undefined {
-  if (!/^(tunnel_|bridges_)?(other|minor|link|major|highway)/.test(key)) return undefined;
-  const casing = key.includes("casing");
-  const tunnel = key.startsWith("tunnel_");
-  if (key.includes("highway")) return casing ? "#a3135c" : tunnel ? "#f58ab5" : "#ff3d8b";
-  if (key.includes("major")) return casing ? "#b9503c" : tunnel ? "#f7b79b" : "#ff8a5c";
-  return casing ? "#e3cba8" : tunnel ? "#f3e9de" : "#ffffff";
-}
-
-function neonFlavour(): Flavor {
-  const flavour: Flavor = { ...namedFlavor("light") };
-  for (const key of Object.keys(flavour) as (keyof Flavor)[]) {
-    const colour = typeof flavour[key] === "string" ? neonRoad(key) : undefined;
-    if (colour) (flavour[key] as string) = colour;
-  }
-  return { ...flavour, ...NEON_COLOURS };
 }
 
 const BRIDGE = /^roads_bridges_/;
@@ -117,12 +77,11 @@ export function bridgesUnderBorders(layers: LayerSpecification[]): LayerSpecific
 }
 
 export function streetLayers(style: StreetStyleId): LayerSpecification[] {
-  if (style === "dark" || style === "light") return bridgesUnderBorders(basemapLayers(SOURCE, namedFlavor(style), { lang: "en" }));
-  const neon = style === "neon";
-  return bridgesUnderBorders(basemapLayers(SOURCE, neon ? neonFlavour() : opsFlavour(), { lang: "en" })
+  if (style === "light") return bridgesUnderBorders(basemapLayers(SOURCE, namedFlavor("light"), { lang: "en" }));
+  return bridgesUnderBorders(basemapLayers(SOURCE, opsFlavour(), { lang: "en" })
     .filter((layer) => layer.type !== "symbol" || CLEAN_LABELS.has(layer.id))
     .map((layer) => {
-      const width = neon ? undefined : OPS_BORDER_WIDTHS[layer.id];
+      const width = OPS_BORDER_WIDTHS[layer.id];
       if (layer.type !== "line" || width === undefined) return layer;
       return { ...layer, paint: { ...layer.paint, "line-width": width } };
     }));
@@ -148,8 +107,8 @@ export function sharedParts(origin: string, symbols: "light" | "dark"): Pick<Sty
 export function streetStyle(style: StreetStyleId, pack: Pack, origin: string): StyleSpecification {
   return {
     version: 8,
-    // The ops style is a dark one, so it uses the dark symbols; neon is bright, so the light ones.
-    ...sharedParts(origin, style === "light" || style === "neon" ? "light" : "dark"),
+    // The ops style is a dark one, so it uses the dark symbols; the Light street layers the light ones.
+    ...sharedParts(origin, style === "light" ? "light" : "dark"),
     sources: {
       [SOURCE]: { type: "vector", url: packUrl(origin, pack) },
     },

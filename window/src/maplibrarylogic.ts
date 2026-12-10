@@ -12,7 +12,13 @@ export const MAP_JOB_ASK_MS = 1000;
 export const LATER_WORDS = "";
 export const RULE_WORDS_AFTER = "One map downloads at a time. It carries on while Settings is closed and stops "
   + "when Planeteer - MAATS closes.";
-export const STREET_GROUP_WORDS = "Every look in the toolbar is drawn from it; the sharpest one installed is used.";
+export const STREET_GROUP_WORDS = "Operations is drawn from it, and the other looks take their names and borders from "
+  + "it; the sharpest one installed is used.";
+/** The Satellite group (docs/ARCHITECTURE.md, "Satellite (Map library)"). */
+export const SATELLITE_GROUP_WORDS = "Adds the Satellite look to the map toolbar: photos of the earth from space. "
+  + "Zoomed in close they fade into the street map, which also gives the names and borders, so it needs one; "
+  + "a sharper street map shows more streets when zoomed in. While it downloads and is made, it needs about twice "
+  + "its size free on the disk.";
 export const LANDSCAPE_GROUP_WORDS = "Adds the Terrain look to the map toolbar. Names and borders come from the street "
   + "map, so it needs one.";
 /** The Sea group (docs/ARCHITECTURE.md, "Seabed (Map library)"). */
@@ -32,12 +38,17 @@ export const ONLY_TERRAIN_WORDS = "The Terrain look goes with it.";
 export const SEABED_INSTALLED_WORDS = "Installed. The Seabed look is now in the map toolbar.";
 export const ONLY_SEABED_WORDS = "The Seabed look, and the sea floor under Terrain, go with it.";
 export const NOT_USED_SEABED_WORDS = "Not used: a sharper seabed map is installed";
+export const SATELLITE_INSTALLED_WORDS = "Installed. The Satellite look is now in the map toolbar.";
+export const ONLY_SATELLITE_WORDS = "The Satellite look goes with it.";
+export const NOT_USED_SATELLITE_WORDS = "Not used: a sharper satellite map is installed";
 export const PLATES_INSTALLED_WORDS = "Installed. Turn on Tectonic plates in Settings, Display (or press E).";
 export const ONLY_PLATES_WORDS = "The Tectonic plates switch goes with it.";
 export const FALLBACK_WORDS = "The Terrain map is not installed: showing Operations.";
 export const SEABED_FALLBACK_WORDS = "The Seabed map is not installed: showing Operations.";
+export const SATELLITE_FALLBACK_WORDS = "The Satellite map is not installed: showing Operations.";
 export const GET_TERRAIN_WORDS = "Download Terrain in Data → Map library";
 export const GET_SEABED_WORDS = "Download Seabed in Data → Map library";
+export const GET_SATELLITE_WORDS = "Download Satellite in Data → Map library";
 export const GET_PLATES_WORDS = "Download Tectonic plates in Data → Map library";
 /** A paused download (a map downloaded in ranges: docs/ARCHITECTURE.md, "Seabed (Map library)"). */
 export const PAUSED_WORDS = "Paused. Press Resume to carry on from here.";
@@ -45,10 +56,13 @@ export const PAUSED_WORDS = "Paused. Press Resume to carry on from here.";
 export const DAMAGED_WORDS = "The Terrain map looks damaged: remove it in Data → Map library and download it again.";
 /** The same, of the seabed map. */
 export const DAMAGED_SEABED_WORDS = "The Seabed map looks damaged: remove it in Data → Map library and download it again.";
+/** The same, of the satellite map. */
+export const DAMAGED_SATELLITE_WORDS = "The Satellite map looks damaged: remove it in Data → Map library and download it "
+  + "again.";
 /** Said once when the contour worker cannot run: Terrain (or Seabed) is drawn without contour lines. */
 export const CONTOURS_OFF_WORDS = "Contour lines cannot be drawn on this PC: the map is shown without them.";
 /** The groups of the Map library, in the panel's order. */
-export const GROUP_ORDER = ["street", "landscape", "sea", "geology"] as const;
+export const GROUP_ORDER = ["street", "satellite", "landscape", "sea", "geology"] as const;
 export const LATER_REMOVE_WORDS = "Removed when Planeteer - MAATS next starts.";
 export const CANCELLED_WORDS = "Cancelled. Nothing was kept.";
 export const CANCELLED_KEPT_WORDS = "Cancelled too late: the map was already installed, so it is kept.";
@@ -67,7 +81,7 @@ function plain(value: unknown, most: number): string | null {
 
 /**
  * The pack the map draws as its street map: the deepest VECTOR pack. A picture
- * map (terrain, satellite) is never one, however deep: drawing one as the
+ * map (terrain, seabed, satellite) is never one, however deep: drawing one as the
  * street map is what broke the map before. Ties: the first in the list (the
  * engine sends them by file name).
  */
@@ -80,7 +94,7 @@ export function chooseStreetPack(packs: readonly Pack[] | undefined): Pack | und
   return best;
 }
 
-/** The tile types a terrain pack may hold: terrarium WebP (Mapterhorn) or PNG. A seabed pack: the same two. */
+/** The tile types a terrain pack may hold: terrarium WebP (Mapterhorn) or PNG. A seabed or satellite pack: the same two. */
 const TERRAIN_TILES = ["webp", "png"];
 
 /**
@@ -110,39 +124,60 @@ export function chooseSeabedPack(packs: readonly Pack[] | undefined): Pack | und
   return best;
 }
 
+/**
+ * The pack the Satellite look draws: the deepest SATELLITE pack (photos, of
+ * WebP tiles; PNG in the tests' tiny pack). Ties: the first in the list.
+ */
+export function chooseSatellitePack(packs: readonly Pack[] | undefined): Pack | undefined {
+  let best: Pack | undefined;
+  for (const pack of packs ?? []) {
+    if (pack.kind !== "satellite" || (pack.tiles !== undefined && !TERRAIN_TILES.includes(pack.tiles))) continue;
+    if (best === undefined || pack.maxzoom > best.maxzoom) best = pack;
+  }
+  return best;
+}
+
 /** The tectonic plates' file the overlay draws (one GeoJSON file of the catalogue), or undefined. */
 export function choosePlatesPack(packs: readonly Pack[] | undefined): Pack | undefined {
   return (packs ?? []).find((pack) => pack.kind === "plates" && pack.tiles === "geojson" && /\.geojson$/.test(pack.file));
 }
 
 type StyleId = Settings["map_style"];
-/** Every look, in the toolbar's order (keys 1 to 6). */
-export const ALL_STYLES: readonly StyleId[] = ["ops", "dark", "light", "neon", "terrain", "seabed"];
+/**
+ * Every look, in the toolbar's order. The Dark, Light and Neon looks were taken
+ * out in 0.3.26 (the Light street map lives on inside the Satellite look).
+ */
+export const ALL_STYLES: readonly StyleId[] = ["ops", "satellite", "terrain", "seabed"];
 /** The looks that need a map of their own besides the street map. */
-export const PICTURE_STYLES: readonly StyleId[] = ["terrain", "seabed"];
+export const PICTURE_STYLES: readonly StyleId[] = ["satellite", "terrain", "seabed"];
+/** Each look's key: 2 is Satellite; 3 and 4 (the old Light and Neon) do nothing; Terrain and Seabed keep 5 and 6. */
+export const STYLE_KEYS: Readonly<Record<StyleId, string>> = { ops: "1", satellite: "2", terrain: "5", seabed: "6" };
 
 /**
- * The looks that can be drawn now: the four street looks with a street map,
- * Terrain with a terrain map too, Seabed with a seabed map too.
+ * The looks that can be drawn now: Operations with a street map, and
+ * Satellite, Terrain and Seabed with their own maps too.
  */
 export function availableStyles(packs: readonly Pack[] | undefined): StyleId[] {
   if (!chooseStreetPack(packs)) return [];
-  const looks: StyleId[] = ["ops", "dark", "light", "neon"];
+  const looks: StyleId[] = ["ops"];
+  if (chooseSatellitePack(packs)) looks.push("satellite");
   if (chooseTerrainPack(packs)) looks.push("terrain");
   if (chooseSeabedPack(packs)) looks.push("seabed");
   return looks;
 }
 
-/** The look the map draws for the one chosen: Terrain and Seabed fall back to Operations without their maps. */
+/** The look the map draws for the one chosen: Satellite, Terrain and Seabed fall back to Operations without their maps. */
 export function lookToDraw(wanted: StyleId, street: Pack | undefined, terrain: Pack | undefined,
-  seabed?: Pack | undefined): StyleId {
+  seabed?: Pack | undefined, satellite?: Pack | undefined): StyleId {
   if (wanted === "terrain" && (!street || !terrain)) return "ops";
   if (wanted === "seabed" && (!street || !seabed)) return "ops";
+  if (wanted === "satellite" && (!street || !satellite)) return "ops";
   return ALL_STYLES.includes(wanted) ? wanted : "ops";
 }
 
 /** What is said, once, when the chosen look's own map is missing and Operations is drawn instead. */
 export function fallbackWords(wanted: StyleId | undefined): string {
+  if (wanted === "satellite") return SATELLITE_FALLBACK_WORDS;
   return wanted === "seabed" ? SEABED_FALLBACK_WORDS : FALLBACK_WORDS;
 }
 
@@ -237,9 +272,13 @@ export function topWords(answer: Pick<MapsAnswer, "used" | "free">): string {
   return `Maps use ${windowsSize(answer.used)}${free}`;
 }
 
-/** "A download needs its own size plus 4.65 GB to stay free." */
+/**
+ * "A download needs room for itself, and for some maps about the same again while the map is made, plus 4.65 GB to
+ * stay free." (the Seabed and the Satellite need about twice their download while they are made).
+ */
 export function ruleWords(spare: number): string {
-  return `A download needs its own size plus ${windowsSize(spare)} to stay free. ${RULE_WORDS_AFTER}`;
+  return `A download needs room for itself, and for some maps about the same again while the map is made, plus `
+    + `${windowsSize(spare)} to stay free. ${RULE_WORDS_AFTER}`;
 }
 
 /** "11.3 MB/s". */
@@ -365,21 +404,25 @@ export function buttonWords(row: MapRow): ButtonWords {
 }
 
 /**
- * What a row of the other groups adds: the Terrain look (Landscape), the
- * Seabed look (Sea), the Tectonic plates switch (Geology); null for a street map.
+ * What a row of the other groups adds: the Satellite look (Satellite), the
+ * Terrain look (Landscape), the Seabed look (Sea), the Tectonic plates switch
+ * (Geology); null for a street map.
  */
-export function addedLook(row: { group?: string; adds?: readonly string[] }): "terrain" | "seabed" | "plates" | null {
+export function addedLook(row: { group?: string; adds?: readonly string[] }):
+  "satellite" | "terrain" | "seabed" | "plates" | null {
+  if (row.group === "satellite" || row.adds?.includes("satellite")) return "satellite";
   if (row.group === "landscape") return "terrain";
   if (row.group === "sea" || row.adds?.includes("seabed")) return "seabed";
   if (row.group === "geology" || row.adds?.includes("plates")) return "plates";
   return null;
 }
 
-/** "In use" or "Not used: a sharper street (or terrain, or seabed) map is installed"; empty for a row not installed. */
+/** "In use" or "Not used: a sharper street (or satellite, terrain, seabed) map is installed"; empty for a row not installed. */
 export function useWords(row: Pick<MapRow, "state" | "in_use"> & { group?: string; adds?: readonly string[] }): string {
   if (row.state !== "installed") return "";
   if (row.in_use) return IN_USE_WORDS;
   const look = addedLook(row);
+  if (look === "satellite") return NOT_USED_SATELLITE_WORDS;
   return look === "seabed" ? NOT_USED_SEABED_WORDS : look === "terrain" ? NOT_USED_TERRAIN_WORDS : NOT_USED_WORDS;
 }
 
@@ -414,8 +457,8 @@ export function isOnlyStreetMap(answer: Pick<MapsAnswer, "maps" | "others">,
 }
 
 /**
- * Whether removing this row takes what it adds away (the Terrain look, the
- * Seabed look, the Tectonic plates switch): it is the map of that in use, and
+ * Whether removing this row takes what it adds away (the Satellite look, the
+ * Terrain look, the Seabed look, the Tectonic plates switch): it is the map of that in use, and
  * the only one installed.
  */
 export function isOnlyTerrainMap(answer: Pick<MapsAnswer, "maps">,
@@ -432,7 +475,9 @@ export function removeQuestion(row: Pick<MapRow, "name" | "bytes" | "installed_b
   if (onlyStreet) return `${question} ${ONLY_STREET_WORDS}`;
   if (!onlyTerrain) return question;
   const look = addedLook(row);
-  return `${question} ${look === "seabed" ? ONLY_SEABED_WORDS : look === "plates" ? ONLY_PLATES_WORDS : ONLY_TERRAIN_WORDS}`;
+  const only = look === "satellite" ? ONLY_SATELLITE_WORDS : look === "seabed" ? ONLY_SEABED_WORDS
+    : look === "plates" ? ONLY_PLATES_WORDS : ONLY_TERRAIN_WORDS;
+  return `${question} ${only}`;
 }
 
 /**
@@ -467,6 +512,9 @@ export function endWords(job: MapJob, row: MapRow | undefined): { words: string;
   if (row?.state !== "installed") return { words: job.line || "Done.", refused: false };
   const look = addedLook(row);
   if (look === "plates") return { words: PLATES_INSTALLED_WORDS, refused: false };
+  if (look === "satellite") {
+    return { words: row.in_use ? SATELLITE_INSTALLED_WORDS : `Installed. ${NOT_USED_SATELLITE_WORDS}.`, refused: false };
+  }
   if (look === "seabed") {
     return { words: row.in_use ? SEABED_INSTALLED_WORDS : `Installed. ${NOT_USED_SEABED_WORDS}.`, refused: false };
   }

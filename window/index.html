@@ -868,20 +868,11 @@
         <span class="swatch swatch-ops"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
         <span class="tool-label">Operations</span>
       </button>
-      <button type="button" class="tool" data-style="dark" aria-pressed="false"
-              aria-keyshortcuts="2" data-tip="Dark: a neutral dark map" data-keys="2">
-        <span class="swatch swatch-dark"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
-        <span class="tool-label">Dark</span>
-      </button>
-      <button type="button" class="tool" data-style="light" aria-pressed="false"
-              aria-keyshortcuts="3" data-tip="Light: a bright daytime map" data-keys="3">
-        <span class="swatch swatch-light"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
-        <span class="tool-label">Light</span>
-      </button>
-      <button type="button" class="tool" data-style="neon" aria-pressed="false"
-              aria-keyshortcuts="4" data-tip="Neon: a bright sunset-coast map" data-keys="4">
-        <span class="swatch swatch-neon"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
-        <span class="tool-label">Neon</span>
+      <!-- Only while a satellite map is installed (docs/ARCHITECTURE.md, "Satellite (Map library)"). -->
+      <button type="button" class="tool" data-style="satellite" aria-pressed="false" hidden
+              aria-keyshortcuts="2" data-tip="Satellite: photos of the earth from space; zoomed in close they fade into a light street map" data-keys="2">
+        <span class="swatch swatch-satellite"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+        <span class="tool-label">Satellite</span>
       </button>
       <!-- Only while a terrain map is installed (docs/ARCHITECTURE.md, "Terrain"). -->
       <button type="button" class="tool" data-style="terrain" aria-pressed="false" hidden
@@ -1055,20 +1046,10 @@
           <span class="swatch swatch-ops"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
           <span>Operations</span>
         </button>
-        <button type="button" role="radio" data-style="dark" aria-checked="false"
-                data-tip="Dark: a neutral dark map" data-keys="2">
-          <span class="swatch swatch-dark"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
-          <span>Dark</span>
-        </button>
-        <button type="button" role="radio" data-style="light" aria-checked="false"
-                data-tip="Light: a bright daytime map" data-keys="3">
-          <span class="swatch swatch-light"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
-          <span>Light</span>
-        </button>
-        <button type="button" role="radio" data-style="neon" aria-checked="false"
-                data-tip="Neon: a bright sunset-coast map" data-keys="4">
-          <span class="swatch swatch-neon"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
-          <span>Neon</span>
+        <button type="button" role="radio" data-style="satellite" aria-checked="false"
+                data-tip="Satellite: photos of the earth from space; zoomed in close they fade into a light street map" data-keys="2">
+          <span class="swatch swatch-satellite"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></span>
+          <span>Satellite</span>
         </button>
         <button type="button" role="radio" data-style="terrain" aria-checked="false"
                 data-tip="Terrain: shaded mountains, contour lines and height colours" data-keys="5">
@@ -1082,6 +1063,10 @@
         </button>
       </div>
       <p id="settings-style-none" class="settings-note" hidden>No map installed: see Data, Map library</p>
+      <p id="settings-style-satellite" class="settings-note" hidden>
+        <span id="settings-style-satellite-note"></span>
+        <button type="button" id="settings-style-satellite-get" class="link-button">Open the Map library</button>
+      </p>
       <p id="settings-style-terrain" class="settings-note" hidden>
         <span id="settings-style-terrain-note"></span>
         <button type="button" id="settings-style-get" class="link-button">Open the Map library</button>
@@ -1295,6 +1280,11 @@
           <h4 id="maps-street-head">Street map</h4>
           <p id="maps-street-note" class="settings-note"></p>
           <ul id="maps-list"></ul>
+        </section>
+        <section class="maps-group" data-group="satellite" aria-labelledby="maps-satellite-head">
+          <h4 id="maps-satellite-head">Satellite</h4>
+          <p id="maps-satellite-note" class="settings-note"></p>
+          <ul id="maps-satellite-list"></ul>
         </section>
         <section class="maps-group" data-group="landscape" aria-labelledby="maps-landscape-head">
           <h4 id="maps-landscape-head">Landscape</h4>

@@ -2216,7 +2216,7 @@ folder, made-up keys only, about 5 minutes; at 1920 by 1080 and 1366 by
 - The gear, **,** and **Ctrl+,** open and close the panel at both sizes.
 - **Display:** Neon chosen in the panel is saved and the toolbar follows.
   The units change the live weather readout (7.6 °C and 6 km/h; 3 kn
-  nautical; 45.7 °F and 4 mph imperial).
+  nautical; 45.7 °F and 4 mph imperial). (The Dark, Light and Neon looks were taken out in 0.3.26.)
 - **News:** gCaptain switched off: its 12 headlines left the engine's list
   and the page at once; switched on again.
 - **Cameras:** ALERTCalifornia (1,263 cameras) switched off and on; the
@@ -2530,7 +2530,7 @@ fetched and which sources are on did not change.
 - **A read circle keeps its colour at 75 % opacity with its rim**: on the
   four map styles a read dot still differs from the map beside it in 27 %
   (Operations), 45 % (Dark), 50 % (Light) and 46 % (Neon) of the pixels of
-  an 18 px square round it (tests/window/newsmap.test.mjs i).
+  an 18 px square round it (tests/window/newsmap.test.mjs i). (The Dark, Light and Neon looks were taken out in 0.3.26.)
 
 **What was measured** (headless Edge, the made-up news and a made-up crowd
 of 150 pins spread over the world, `tests/window/newsmap.test.mjs`):
@@ -2650,7 +2650,7 @@ in which every symbol takes its turn, `tests/window/newsicons.test.mjs`):
 - **Contrast of the dot (or its dark rim) against the map round it**:
   Operations 13.6, 7.8 and 5.8 (yellow, orange, red); Dark 11.8, 6.8, 3.7;
   Light 10.0, 10.0, 9.0; Neon 8.0, 8.0, 3.5. The weakest is a red dot on the
-  Neon and Dark maps, where its dark rim is what shows it.
+  Neon and Dark maps, where its dark rim is what shows it. (The Dark, Light and Neon looks were taken out in 0.3.26.)
 - **Frames** with 3,000 fake ships, 1,500 planes and a crowd of 200 pins
   at 1366 by 768: world view median 10.0 ms with the news and its glyphs
   and 10.0 ms without; zoom 4 over Europe the same; 99th percentile 10.7 to
@@ -3856,6 +3856,8 @@ made-up fields and, once, with NOAA's real forecast.
 - **On the Light look the country names turn dark grey** while a weather map
   is on (their own pale grey vanished over the cyans and greens); they get
   their grey back when it goes. The other looks keep their names as they are.
+  (The Light look was taken out in 0.3.26; on the Satellite look, past the
+  fade, the same pale names are not darkened: see "Satellite (round SAT)".)
 - **The forecasts folder** is a few MB as a rule, about 76 MB at the very
   most (every time of both maps looked at, for two runs; about 96 MB with
   the wind, since round W2).
@@ -4574,10 +4576,10 @@ in docs/ARCHITECTURE.md, "Day and night".
 - **Lights only with the place lists:** without them there are none (the
   switch's tooltip says so). After the place lists are downloaded the
   lights come at the next start, as place search does.
-- **On the Operations and Dark looks the night is subtle:** the map is
+- **On the Operations and Satellite looks the night is subtle:** the map is
   dark already; the night there is darkened nearly to black at a little
-  more strength, and the lights make the dark side stand out. On the Light
-  and Terrain looks it is plain to see.
+  more strength, and the lights make the dark side stand out. On the
+  Terrain and Seabed looks it is plain to see. (The Dark, Light and Neon looks were taken out in 0.3.26.)
 - **The made-up lights of `--source fake`** are scattered over rough boxes
   of land, so some lie over the sea; only the tests and trials use them.
 - **The time drawn moves by whole minutes:** the night side steps once a
@@ -4823,7 +4825,8 @@ A country's card (round 19d). Details in docs/ARCHITECTURE.md, "Countries",
 ## Seabed and tectonic plates (9 December 2026)
 
 The Map library's Seabed look and the tectonic plates. Atlas, Explorer and
-Satellite were taken off the plan by the owner. Details in
+Satellite were taken off the plan by the owner (Satellite came back in
+0.3.26: "Satellite (round SAT)"). Details in
 docs/ARCHITECTURE.md, "Seabed (Map library)" and "Tectonic plates (Map
 library)".
 
@@ -5238,6 +5241,67 @@ Details in docs/ARCHITECTURE.md, "The Moon" and "Looking at the Moon".
 - **The pictures add about 1.5 MB to the install** (2K and 4K colour maps
   and the 2K relief map, WebP). `tools/make_moon.py`, which makes them, needs
   `tifffile` and `imagecodecs` installed by hand; the app never runs it.
+
+## Satellite (round SAT)
+
+The Satellite look and its two maps in the Map library, and the Dark, Light
+and Neon looks taken out (10 December 2026, 0.3.26). Details in
+docs/ARCHITECTURE.md, "Satellite (Map library)".
+
+- **The real download and conversion were tried by the developers once.**
+  Every test uses a small made-up VersaTiles file on a stand-in server on
+  this PC. On 10 December 2026 the real "Satellite, small" map (2.85 GB)
+  was downloaded end to end with the app's own code, paused once and
+  resumed: about 9.3 minutes on a connection of about 3 to 8 MB a second,
+  and about 8 seconds to copy into the pack on an SSD. The 9.12 GB
+  "Satellite" map was not downloaded for real; it uses the same code and
+  the same single run of bytes.
+- **Copying the pictures is slower on an older hard disk.** The pictures
+  are copied in the order the pack needs, which jumps about inside one part
+  of the download at a time: quick on an SSD, slower on a spinning disk.
+- **VersaTiles may rebuild its satellite file** (it is marked "Alpha"). The
+  sizes shown may then drift a little; a download is not refused for that,
+  and the app says so. A rebuilt file more than 25 % bigger than this
+  version of the app offers is refused until a newer version offers it. If
+  the file changes during a download or while it is paused, the download
+  starts again from zero.
+- **Near coasts, a square edge may show in the water** while the photos
+  fade out (zoom 10 to 11.5 with the bigger map, 9 to 10.5 with the small
+  one). The open sea's photos come from zoom 8 and lie under the coast's
+  photos of zoom 9 or 10; while they fade, both are half see-through, so
+  inside a coast photo's square the photo fades more slowly than in the
+  open sea next to it (at zoom 10.75 about three quarters of the photo
+  against a half). Fading the street map's water from the photo's own sea
+  colour keeps the step small, but it cannot remove it. It was seen on a
+  real coast (Lisbon, about half way through the fade) as a straight edge
+  in the sea that shows only while zooming through. The planned fix, for a
+  later round, is to keep the photos solid and fade the street map in
+  above them instead.
+- **Airport outlines keep the colours meant for dark maps** (lavender) on
+  the Satellite look, also past zoom 11.5 where the pale street map shows.
+  They stay readable there.
+- **With a small street map the streets are few.** Past zoom 11.5 the
+  Satellite look shows the street map; with the Basic street map (zoom 8)
+  it is stretched and shows few streets. A sharper street map shows more.
+  The fade does not move for it.
+- **An app update stops a running satellite download**, as it does any
+  download: press Resume afterwards. It carries on from where it stopped.
+- **The open sea past zoom 8 needs the file's sea pictures to zoom 8.** If
+  VersaTiles changes that, the sea past zoom 8 shows the street map's pale
+  blue.
+- **The photos look a little soft at their top zoom** on screens scaled to
+  125 % to 200 %.
+- **The street map's pale country names are not darkened over the weather
+  colours on the Satellite look** (past zoom 10.75, where they show): the
+  rule that darkens them reads plain colours only.
+- **On the globe, the ice band lies under the photos**, so it does not show
+  on the Satellite look.
+- **Keys 3 and 4 do nothing now.** They were the Dark, Light and Neon looks'
+  (with 2); nothing says so on the map (there is no room for a line in the
+  toolbar); What's new tells.
+- **No Satellite without a street map:** like Terrain and Seabed it takes
+  its names and borders from the street map, so a fresh install needs a
+  street map first.
 
 ## Behaviour
 

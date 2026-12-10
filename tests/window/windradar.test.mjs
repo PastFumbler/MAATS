@@ -1,8 +1,8 @@
 // The wind and the rain radar in the window (docs/ARCHITECTURE.md, "Weather
 // maps", round W2): the real page in headless Edge against the real engine
 // with --source fake, in a scratch data folder of its own (a COPY of the test
-// pack's fonts, symbols and small street map, and the made-up terrain pack of
-// tests/helpers/tinypacks.py, so that all five looks can be drawn). The
+// pack's fonts, symbols and small street map, and the made-up satellite and terrain
+// packs of tests/helpers/tinypacks.py, so that every look can be drawn). The
 // engine makes up a smooth wind field and the radar's frames and pictures;
 // nothing is fetched from NOAA, RainViewer or anywhere else, and nothing is
 // written to tests/data. The folder is deleted at the end.
@@ -172,7 +172,7 @@ before(async () => {
   cpSync(join(TEST_HOME, "packs", "assets"), join(home, "packs", "assets"), { recursive: true });
   copyFileSync(join(TEST_HOME, "packs", "world-z5.pmtiles"), join(home, "packs", "world-z5.pmtiles"));
   const made = spawnSync(PYTHON, [join(ROOT, "tests", "helpers", "tinypacks.py"), join(home, "packs"),
-    "terrain-z7:terrain:7"], { encoding: "utf8" });
+    "satellite-z10:satellite:10", "terrain-z7:terrain:7"], { encoding: "utf8" });
   assert.equal(made.status, 0, made.stderr);
   port = await freePort();
   engine = await startTestEngine(port, home);
@@ -262,10 +262,10 @@ test("b: Wind over the made-up fleet: moving lines under the ships and planes, i
   assert.equal(await attr(SWITCH("wind"), "aria-pressed"), "true");
   assert.ok(await page.isHidden("#start-hint"));
   await shot(page, FOLDER, "b-card-wind", page.locator("#wxcard"));
-  // The light look: dark lines.
-  await chooseLook("light");
+  // A light look (Terrain): dark lines.
+  await chooseLook("terrain");
   await sleep(500);
-  await shot(page, FOLDER, "b-wind-light", page.locator("#map"));
+  await shot(page, FOLDER, "b-wind-terrain", page.locator("#map"));
   await chooseLook("ops");
 });
 
@@ -395,8 +395,8 @@ test("f: with reduced motion the wind is still arrows on a thinned grid; back to
   assert.ok(after.arrows >= 50, String(after.arrows));
   await goTo(page, 10, 40, 3.5);
   await shot(page, FOLDER, "f-arrows-ops", page.locator("#map"));
-  await chooseLook("light");
-  await shot(page, FOLDER, "f-arrows-light", page.locator("#map"));
+  await chooseLook("terrain");
+  await shot(page, FOLDER, "f-arrows-terrain", page.locator("#map"));
   await chooseLook("ops");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await until(async () => (await wind())?.mode === "particles", "the lines did not come back");
@@ -541,7 +541,7 @@ test("i: Rain's radar: the card chooses it; RainViewer's pictures (made up) unde
 });
 
 test("j: the radar stays under the names over a change of look and on the ball; with no frames, 'No radar now'", async () => {
-  for (const id of ["dark", "light", "neon", "terrain", "ops"]) {
+  for (const id of ["satellite", "terrain", "ops"]) {
     await chooseLook(id);
     await until(async () => ((now) => now?.layer === "radar" && now.loaded)(await drawn()), `the radar is gone on ${id}`);
     const order = await layerOrder();

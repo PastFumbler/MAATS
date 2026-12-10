@@ -101,7 +101,8 @@ PTH_LINES = ("python314.zip", ".", r"Lib\site-packages", r"..\app", "import site
 
 INSTALLER_FILES = ("Install.cmd", "install.ps1", "uninstall.ps1", "README-FIRST.txt")
 APP_TOOLS = ("tools/get_pack.py", "tools/get_places.py",     # started by the engine (mapjob, placejob)
-             "tools/cogtiff.py", "tools/make_seabed.py",     # and by get_pack.py (the seabed
+             "tools/cogtiff.py", "tools/make_seabed.py",     # and by get_pack.py (the seabed,
+             "tools/versatiles.py", "tools/make_satellite.py",  # the satellite
              "tools/make_plates.py")                        # and the tectonic plates)
 DOWNLOAD_HOSTS = ("https://files.pythonhosted.org/", "https://www.python.org/ftp/python/")
 MOST_BYTES = 200 * 1024 * 1024                              # no single download is near this

@@ -194,6 +194,21 @@ export function seabedCreditLines(): CreditLine[] {
   ];
 }
 
+/**
+ * The Satellite look's credit (docs/ARCHITECTURE.md, "Satellite (Map library)"), word for word; the engine's
+ * catalogue and the pack's own attribution hold the same. The strip keeps the words the Sentinel data's terms ask
+ * for; the full line is in its tooltip and the credits panel.
+ */
+export const SATELLITE_STRIP_WORDS = "Contains modified Copernicus Sentinel data · VersaTiles · NASA";
+export const SATELLITE_LINK = "https://versatiles.org/sources/";
+export const SATELLITE_WORDS = "Imagery: VersaTiles (versatiles.org/sources) · Contains modified Copernicus Sentinel "
+  + "data (Sentinel-2 Global Mosaic, CC BY 4.0) · NASA Earth Observatory (Blue Marble)";
+
+/** The line the Map group adds while the Satellite look is drawn (OpenStreetMap and Protomaps stay: the streets). */
+export function satelliteCreditLines(): CreditLine[] {
+  return [{ source: "versatiles", words: SATELLITE_WORDS, link: SATELLITE_LINK, linkWords: "versatiles.org/sources" }];
+}
+
 /** The tectonic plates' credit (docs/ARCHITECTURE.md, "Tectonic plates (Map library)"), as ODC-By 1.0 asks. */
 export const PLATES_STRIP_WORDS = "Plates: Bird (2003)";
 export const PLATES_LINK = "https://github.com/fraxen/tectonicplates";
@@ -240,7 +255,10 @@ export function moonCreditLine(): CreditLine {
 export interface CreditsInput {
   /** `places` (the place lists that read the ships' destinations) is optional: an older engine does not send it. */
   state: Pick<State, "layers" | "sources"> & { places?: Places | null };
-  /** The look the map draws now ("map:look"); Terrain and Seabed add their own credits. Optional: before the map says. */
+  /**
+   * The look the map draws now ("map:look"); Satellite, Terrain and Seabed add their own credits. Optional: before
+   * the map says.
+   */
   look?: State["settings"]["map_style"];
   /**
    * The heights the look draws ("map:look"): the Seabed look can draw the Terrain pack's land, and Terrain the sea
@@ -275,6 +293,7 @@ export function creditGroups(
     { source: "openstreetmap", words: "© OpenStreetMap contributors",
       link: "https://www.openstreetmap.org/copyright", linkWords: "openstreetmap.org/copyright" },
     { source: "protomaps", words: "Protomaps", link: "https://protomaps.com/", linkWords: "protomaps.com" },
+    ...(look === "satellite" ? satelliteCreditLines() : []),
     ...((heights ? heights.terrain : look === "terrain") ? terrainCreditLines() : []),
     ...((heights ? heights.seabed : look === "seabed") ? seabedCreditLines() : []),
     ...(plates ? platesCreditLines() : []),

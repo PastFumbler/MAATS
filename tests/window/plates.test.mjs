@@ -23,11 +23,13 @@ import { after, before, test } from "node:test";
 
 import {
   freePort, goTo, launchBrowser, mapSettled, openPage, PYTHON, ROOT, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
+  tinyPacks,
 } from "./harness.mjs";
 
 const FOLDER = "plates";
 const VIEWPORT = { width: 1366, height: 768 };
-const STREET_LOOKS = ["ops", "dark", "light", "neon"];
+// Operations, and Satellite (a tiny made-up satellite map): the Dark, Light and Neon looks were taken out in 0.3.26.
+const STREET_LOOKS = ["ops", "satellite"];
 const ROW = '#maps-geology-list li[data-map="plates-pb2002"]';
 const NEED = "Needs the Tectonic plates map: download it in Data → Map library.";
 const CREDIT = "Plate boundaries: Bird (2003), data by Hugo Ahlenius, Nordpil and Peter Bird, ODC-By 1.0";
@@ -103,6 +105,7 @@ before(async () => {
   mkdirSync(join(home, "packs"));
   cpSync(join(TEST_HOME, "packs", "assets"), join(home, "packs", "assets"), { recursive: true });
   cpSync(join(TEST_HOME, "packs", "world-z5.pmtiles"), join(home, "packs", "world-z5.pmtiles"));
+  tinyPacks(join(home, "packs"), "satellite-z10:satellite:10");
   staging = mkdtempSync(join(tmpdir(), "maats-plates-file-"));
   const made = spawnSync(PYTHON, [join(ROOT, "tests", "helpers", "tinypacks.py"), staging, "plates-pb2002:plates:0"],
     { encoding: "utf8" });
@@ -195,7 +198,7 @@ test("c: over every look, under its names; the names are gone past zoom 5", asyn
     assertUnderNames((await probe()).order, id);
     await until(async () => (await drawn(LINES)).length > 0, `no boundary drawn on ${id}`);
   }
-  await shot(page, FOLDER, "c-plates-neon", page.locator("#map"));
+  await shot(page, FOLDER, "c-plates-satellite", page.locator("#map"));
   await chooseLook("ops");
   await goTo(page, 142, 38, 6);
   await mapSettled(page);

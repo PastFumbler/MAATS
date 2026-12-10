@@ -24,7 +24,7 @@ import {
   endWords, GEOLOGY_GROUP_WORDS, GROUP_ORDER, isOnlyStreetMap, isOnlyTerrainMap, LANDSCAPE_GROUP_WORDS,
   LATER_REMOVE_WORDS, LATER_WORDS, linkLabel, MAP_JOB_ASK_MS, NOT_FOR_NAVIGATION_WORDS, otherWords, pauseLabel, pausedJob,
   pausedWords, progressWords, publisherWords, RECOMMENDED_WORDS, removeQuestion, resumeLabel, rowSize, ruleWords,
-  SEA_GROUP_WORDS, sharpWords, STREET_GROUP_WORDS, topWords, useWords,
+  SATELLITE_GROUP_WORDS, SEA_GROUP_WORDS, sharpWords, STREET_GROUP_WORDS, topWords, useWords,
 } from "../maplibrarylogic";
 import type { MapJob, MapRow, MapsAnswer, Pack } from "../protocol";
 import { SAID_FOR_MS } from "../settingslogic";
@@ -102,9 +102,10 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
   const top = byId("maps-top");
   const rule = byId("maps-rule");
   const problem = byId("maps-problem");
-  // One list per group: the street maps, the landscape (terrain) maps, the sea (seabed) maps, the geology (plates).
+  // One list per group: the street maps, the satellite maps, the landscape (terrain) maps, the sea (seabed) maps,
+  // the geology (plates).
   const lists: Record<(typeof GROUP_ORDER)[number], HTMLElement> = {
-    street: byId("maps-list"), landscape: byId("maps-landscape-list"), sea: byId("maps-sea-list"),
+    street: byId("maps-list"), satellite: byId("maps-satellite-list"), landscape: byId("maps-landscape-list"), sea: byId("maps-sea-list"),
     geology: byId("maps-geology-list"),
   };
   const others = byId("maps-others");
@@ -113,6 +114,7 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
   later.textContent = LATER_WORDS;
   later.hidden = LATER_WORDS === "";
   byId("maps-street-note").textContent = STREET_GROUP_WORDS;
+  byId("maps-satellite-note").textContent = SATELLITE_GROUP_WORDS;
   byId("maps-landscape-note").textContent = LANDSCAPE_GROUP_WORDS;
   byId("maps-sea-note").textContent = SEA_GROUP_WORDS;
   byId("maps-geology-note").textContent = GEOLOGY_GROUP_WORDS;

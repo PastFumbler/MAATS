@@ -25,8 +25,8 @@
 import { bus } from "../bus";
 import { summariseCameras, switchCameraSource } from "../camlogic";
 import {
-  COPERNICUS_WORDS, GEBCO_LINK, MAPTERHORN_LINK, PLATES_CREDIT_WORDS, PLATES_LINK, PLATES_STRIP_WORDS, SEABED_STRIP_WORDS,
-  SEABED_WORDS, TERRAIN_SOURCES_WORDS,
+  COPERNICUS_WORDS, GEBCO_LINK, MAPTERHORN_LINK, PLATES_CREDIT_WORDS, PLATES_LINK, PLATES_STRIP_WORDS,
+  SATELLITE_LINK, SATELLITE_STRIP_WORDS, SATELLITE_WORDS, SEABED_STRIP_WORDS, SEABED_WORDS, TERRAIN_SOURCES_WORDS,
   TERRAIN_STRIP_WORDS,
 } from "../creditlogic";
 import { ADVISORIES_TIP } from "../advisorylogic";
@@ -391,6 +391,14 @@ function keptCredits(state: State): HTMLElement[] {
   // The Terrain pack's heights: Mapterhorn and Copernicus, while they are drawn (docs/ARCHITECTURE.md, "Terrain"):
   // the Terrain look, or the Seabed look's land.
   const look = bus.latest("map:look");
+  // The Satellite look's photos: VersaTiles, Copernicus Sentinel, NASA, while they are drawn (docs/ARCHITECTURE.md,
+  // "Satellite (Map library)"); the full line is in its tip and the credits panel.
+  if (look?.style === "satellite") {
+    const satellite = el("span", "credit-group");
+    satellite.dataset.credit = "satellite";
+    satellite.append(creditLink(SATELLITE_STRIP_WORDS, SATELLITE_LINK, SATELLITE_WORDS));
+    lines.push(satellite);
+  }
   if (look?.heights ? look.heights.terrain : look?.style === "terrain") {
     const terrain = el("span", "credit-group");
     terrain.dataset.credit = "terrain";

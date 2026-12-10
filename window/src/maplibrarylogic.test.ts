@@ -7,11 +7,12 @@ import { test } from "node:test";
 
 import {
   addedLook, ALL_STYLES, availableStyles, barLabel, barValueWords, buttonWords, cancelLabel, CANCELLED_KEPT_WORDS,
-  cancelQuestion, choosePlatesPack, chooseSeabedPack, chooseStreetPack, chooseTerrainPack, cleanMapJob, cleanMapJobAnswer,
+  cancelQuestion, choosePlatesPack, chooseSatellitePack, chooseSeabedPack, chooseStreetPack, chooseTerrainPack, cleanMapJob, cleanMapJobAnswer,
   cleanMaps, cleanPacks, creditWords, endWords, failedWords, FALLBACK_WORDS, fallbackWords, GROUP_ORDER, isOnlyStreetMap,
   isOnlyTerrainMap, LATER_WORDS, leftWords, linkLabel, lookToDraw, NOT_FOR_NAVIGATION_WORDS,
   MAPS_TIP_WORDS, mapsTipWords, otherWords, pauseLabel, pausedJob, pausedWords, progressWords, publisherWords,
-  removeQuestion, resumeLabel, rowSize, ruleWords, sharpWords, speedWords, topWords, useWords,
+  removeQuestion, resumeLabel, rowSize, ruleWords, SATELLITE_FALLBACK_WORDS, SATELLITE_GROUP_WORDS, sharpWords,
+  speedWords, STREET_GROUP_WORDS, STYLE_KEYS, topWords, useWords,
 } from "./maplibrarylogic";
 import type { MapJob, MapRow, Pack } from "./protocol";
 
@@ -73,7 +74,8 @@ test("the library's answer is checked, and a full path is never shown", () => {
 test("the top line, the rule and the words of a download", () => {
   assert.equal(topWords({ used: 8_120_679_024, free: 176_000_000_000 }), "Maps use 7.56 GB · 163 GB free on this disk");
   assert.equal(topWords({ used: 0, free: null }), "Maps use 0 bytes");
-  assert.match(ruleWords(5_000_000_000), /^A download needs its own size plus 4\.65 GB to stay free\. One map downloads/);
+  assert.match(ruleWords(5_000_000_000), new RegExp("^A download needs room for itself, and for some maps about the same "
+    + "again while the map is made, plus 4\\.65 GB to stay free\\. One map downloads"));
   assert.equal(speedWords(11_800_000), "11.2 MB/s");
   assert.equal(leftWords(30), "less than a minute left");
   assert.equal(leftWords(170), "about 3 min left");
@@ -201,16 +203,18 @@ test("the Terrain look draws the deepest TERRAIN pack, and appears only with a s
   assert.equal(chooseTerrainPack([pack("terrain-z9", 9, "jpeg", "terrain")]), undefined);
   // A terrain pack is never the street map.
   assert.equal(chooseStreetPack([street, terrain8])?.id, "world-z5");
-  assert.deepEqual(availableStyles([street]), ["ops", "dark", "light", "neon"]);
-  assert.deepEqual(availableStyles([street, terrain8]), ["ops", "dark", "light", "neon", "terrain"]);
+  assert.deepEqual(availableStyles([street]), ["ops"]);
+  assert.deepEqual(availableStyles([street, terrain8]), ["ops", "terrain"]);
   assert.deepEqual(availableStyles([terrain8]), [], "no street map: no look at all");
   assert.deepEqual(availableStyles(undefined), []);
-  assert.deepEqual(ALL_STYLES, ["ops", "dark", "light", "neon", "terrain", "seabed"]);
-  // The fallback: Terrain without its maps draws Operations; the four others are drawn as chosen.
+  assert.deepEqual(ALL_STYLES, ["ops", "satellite", "terrain", "seabed"]);
+  // The fallback: Terrain without its maps draws Operations; Operations is drawn as chosen.
   assert.equal(lookToDraw("terrain", street, terrain8), "terrain");
   assert.equal(lookToDraw("terrain", street, undefined), "ops");
   assert.equal(lookToDraw("terrain", undefined, terrain8), "ops");
-  for (const look of ["ops", "dark", "light", "neon"] as const) assert.equal(lookToDraw(look, street, undefined), look);
+  assert.equal(lookToDraw("ops", street, undefined), "ops");
+  // A look of an older version (Dark, Light, Neon) is drawn as Operations.
+  for (const old of ["dark", "light", "neon"]) assert.equal(lookToDraw(old as "ops", street, undefined), "ops");
   assert.equal(FALLBACK_WORDS, "The Terrain map is not installed: showing Operations.");
 });
 
@@ -265,8 +269,8 @@ test("the Seabed look draws the deepest seabed pack, and appears only with a str
   assert.equal(chooseSeabedPack([pack("seabed-x", 6, "jpeg", "seabed")]), undefined, "a tile type no seabed map has");
   assert.equal(chooseTerrainPack([seabed7]), undefined, "a seabed map is not a terrain map");
   assert.equal(chooseStreetPack([street, seabed7])?.id, "world-z5", "nor ever the street map");
-  assert.deepEqual(availableStyles([street, seabed7]), ["ops", "dark", "light", "neon", "seabed"]);
-  assert.deepEqual(availableStyles([street, terrain8, seabed7]), ["ops", "dark", "light", "neon", "terrain", "seabed"]);
+  assert.deepEqual(availableStyles([street, seabed7]), ["ops", "seabed"]);
+  assert.deepEqual(availableStyles([street, terrain8, seabed7]), ["ops", "terrain", "seabed"]);
   assert.deepEqual(availableStyles([seabed7]), [], "no street map: no look at all");
   assert.equal(lookToDraw("seabed", street, undefined, seabed7), "seabed");
   assert.equal(lookToDraw("seabed", street, terrain8, undefined), "ops");
@@ -286,11 +290,11 @@ test("the plates file: one GeoJSON file of the catalogue, never a tile pack or a
   // The engine's list is checked as for any pack: a .geojson file is allowed, a path never.
   assert.deepEqual(cleanPacks([plates, { ...plates, id: "x", file: "../plates.geojson" }]), [plates]);
   assert.equal(chooseStreetPack([plates]), undefined, "the plates are never the street map");
-  assert.deepEqual(availableStyles([pack("world-z5", 5, "vector"), plates]), ["ops", "dark", "light", "neon"]);
+  assert.deepEqual(availableStyles([pack("world-z5", 5, "vector"), plates]), ["ops"]);
 });
 
-test("the groups: Street, Landscape, Sea, Geology; depths are for looking", () => {
-  assert.deepEqual(GROUP_ORDER, ["street", "landscape", "sea", "geology"]);
+test("the groups: Street, Satellite, Landscape, Sea, Geology; depths are for looking", () => {
+  assert.deepEqual(GROUP_ORDER, ["street", "satellite", "landscape", "sea", "geology"]);
   assert.equal(NOT_FOR_NAVIGATION_WORDS, "Depths are for looking, not for navigation.");
 });
 
@@ -362,4 +366,83 @@ test("while a seabed map is converted, the row counts in percent, never in bytes
   assert.equal(barValueWords(converting), "Converting: 49% · about 2 min left");
   assert.equal(progressWords({ ...converting, left_s: null }), "49%");
   assert.equal(progressWords(job({ step: "Downloading" })), "1.21 GB of 16.6 GB · 11.2 MB/s · about 23 min left");
+});
+
+// ------------------------------------------------------------------ Satellite
+
+const satelliteRow = (more: Partial<MapRow> = {}): MapRow => row({
+  id: "satellite-z10", group: "satellite", name: "Satellite", adds: ["satellite"], needs: ["street"],
+  sharp_to: 10, sharp_words: "a region or a large city", bytes: 9_120_145_963,
+  licence: "Open data (CC BY 4.0 and public domain), credit required",
+  credit: "VersaTiles; contains modified Copernicus Sentinel data; NASA Earth Observatory", publisher: "VersaTiles",
+  recommended: true, resumable: true, ...more,
+});
+
+test("the Satellite look draws the deepest satellite pack, and appears only with a street map and a satellite map", () => {
+  const street = pack("world-z5", 5, "vector");
+  const satellite10 = pack("satellite-z10", 10, "webp", "satellite");
+  const satellite9 = pack("satellite-z9", 9, "webp", "satellite");
+  const terrain8 = pack("terrain-z8", 8, "webp", "terrain");
+  const seabed7 = pack("seabed-z7", 7, "webp", "seabed");
+  assert.equal(chooseSatellitePack([street, satellite9, satellite10])?.id, "satellite-z10");
+  assert.equal(chooseSatellitePack([satellite10, satellite9])?.id, "satellite-z10");
+  assert.equal(chooseSatellitePack([pack("satellite-z10", 10, "png", "satellite")])?.id, "satellite-z10", "the tests' PNG");
+  assert.equal(chooseSatellitePack([pack("satellite-z10", 10, "jpeg", "satellite")]), undefined, "a tile type it never has");
+  assert.equal(chooseSatellitePack([pack("satellite-z10", 10, "webp", "other")]), undefined, "the engine decides the kind");
+  assert.equal(chooseSatellitePack([street, terrain8, seabed7]), undefined);
+  assert.equal(chooseStreetPack([street, satellite10])?.id, "world-z5", "never the street map");
+  assert.equal(chooseTerrainPack([satellite10]), undefined);
+  assert.equal(chooseSeabedPack([satellite10]), undefined);
+  assert.deepEqual(availableStyles([street, satellite10]), ["ops", "satellite"]);
+  assert.deepEqual(availableStyles([street, seabed7, terrain8, satellite10]), ["ops", "satellite", "terrain", "seabed"]);
+  assert.deepEqual(availableStyles([satellite10]), [], "no street map: no look at all");
+  assert.equal(lookToDraw("satellite", street, undefined, undefined, satellite10), "satellite");
+  assert.equal(lookToDraw("satellite", street, terrain8, seabed7, undefined), "ops");
+  assert.equal(lookToDraw("satellite", undefined, undefined, undefined, satellite10), "ops");
+  assert.equal(lookToDraw("terrain", street, undefined, undefined, satellite10), "ops", "no stand-in for Terrain");
+  assert.equal(fallbackWords("satellite"), "The Satellite map is not installed: showing Operations.");
+  assert.equal(SATELLITE_FALLBACK_WORDS, fallbackWords("satellite"));
+});
+
+test("the keys: 1 Operations, 2 Satellite, 5 Terrain, 6 Seabed; 3 and 4 are no look's", () => {
+  assert.deepEqual(STYLE_KEYS, { ops: "1", satellite: "2", terrain: "5", seabed: "6" });
+  assert.deepEqual(ALL_STYLES.map((id) => STYLE_KEYS[id]), ["1", "2", "5", "6"]);
+  assert.ok(!Object.values(STYLE_KEYS).includes("3") && !Object.values(STYLE_KEYS).includes("4"));
+});
+
+test("the satellite rows: their group, in use, the words after a download and before a removal", () => {
+  assert.equal(addedLook(satelliteRow()), "satellite");
+  assert.equal(addedLook(row({ group: "other", adds: ["satellite"] })), "satellite");
+  assert.equal(addedLook(row()), null, "a street map adds no look of its own");
+  assert.equal(sharpWords(satelliteRow()), "Sharp to zoom 10 (a region or a large city)");
+  assert.equal(rowSize(satelliteRow()), "8.49 GB");
+  assert.equal(rowSize(satelliteRow({ bytes: 2_849_654_091 })), "2.65 GB");
+  assert.equal(buttonWords(satelliteRow()).words, "Download · 8.49 GB");
+  assert.equal(creditWords(satelliteRow()), "Open data (CC BY 4.0 and public domain), credit required · VersaTiles; "
+    + "contains modified Copernicus Sentinel data; NASA Earth Observatory");
+  assert.equal(publisherWords(satelliteRow()), "VersaTiles' page");
+  assert.equal(linkLabel(satelliteRow()), "VersaTiles' page, for Satellite");
+  assert.equal(useWords(satelliteRow({ state: "installed", in_use: true })), "In use");
+  assert.equal(useWords(satelliteRow({ state: "installed" })), "Not used: a sharper satellite map is installed");
+  const installed = satelliteRow({ state: "installed", in_use: true });
+  assert.equal(endWords(job({ id: "satellite-z10", state: "done" }), installed).words,
+    "Installed. The Satellite look is now in the map toolbar.");
+  assert.equal(endWords(job({ id: "satellite-z9", state: "done" }), satelliteRow({ id: "satellite-z9", state: "installed" })).words,
+    "Installed. Not used: a sharper satellite map is installed.");
+  const small = satelliteRow({ id: "satellite-z9", name: "Satellite, small", state: "installed" });
+  assert.equal(isOnlyTerrainMap({ maps: [installed, small] }, installed), false, "the small one stays");
+  assert.equal(isOnlyTerrainMap({ maps: [installed, satelliteRow({ id: "satellite-z9" })] }, installed), true);
+  assert.equal(isOnlyStreetMap({ maps: [installed], others: [] }, installed), false);
+  assert.equal(removeQuestion({ ...installed, installed_bytes: null }, false, true),
+    "Remove Satellite (8.49 GB)? You can download it again later. The Satellite look goes with it.");
+});
+
+test("the group words: what the Satellite group adds, and that Operations is drawn from the street map", () => {
+  assert.equal(STREET_GROUP_WORDS, "Operations is drawn from it, and the other looks take their names and borders "
+    + "from it; the sharpest one installed is used.");
+  assert.equal(SATELLITE_GROUP_WORDS, "Adds the Satellite look to the map toolbar: photos of the earth from space. "
+    + "Zoomed in close they fade into the street map, which also gives the names and borders, so it needs one; a "
+    + "sharper street map shows more streets when zoomed in. While it downloads and is made, it needs about twice its "
+    + "size free on the disk.");
+  for (const words of [STREET_GROUP_WORDS, SATELLITE_GROUP_WORDS]) assert.doesNotMatch(words, /Dark|Neon|Light look/);
 });

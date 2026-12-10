@@ -9,9 +9,9 @@ Settings → Data → Map library (or by hand with a small tool).
 ## What a pack is
 
 A pack is one `.pmtiles` file holding the whole world as vector map data
-(the Protomaps basemap, made from OpenStreetMap). Every map style in Planeteer - MAATS
-(operations, dark, light) is drawn from the same file, so changing the look
-costs no extra space.
+(the Protomaps basemap, made from OpenStreetMap). The Operations look, and the
+names, borders and streets of the Satellite, Terrain and Seabed looks, are
+drawn from the same file, so changing the look costs no extra space.
 
 A pack is cut at a "deepest zoom". You can still zoom in past it; the map
 just gets coarser instead of sharper.
@@ -78,11 +78,14 @@ another folder. To remove a pack, press Remove in the Map library (or, with
 the app closed, delete its file). Beside each pack the tool writes a small
 `<name>.json` saying which build it came from.
 
-Only a vector pack is ever drawn as the street map. A picture map (terrain,
-seabed) dropped into the folder is listed and never drawn in its place.
-(Terrain and seabed maps of the Map library are drawn as their own looks;
-the seabed maps, `seabed-z6.pmtiles` and `seabed-z7.pmtiles`, are converted
-on this PC from GEBCO's grid by `tools/make_seabed.py`. While one downloads,
+Only a vector pack is ever drawn as the street map. A picture map (satellite,
+terrain, seabed) dropped into the folder is listed and never drawn in its place.
+(Satellite, terrain and seabed maps of the Map library are drawn as their own
+looks; the satellite maps, `satellite-z9.pmtiles` and `satellite-z10.pmtiles`,
+are VersaTiles' pictures copied unchanged on this PC by
+`tools/make_satellite.py`; the seabed maps, `seabed-z6.pmtiles` and
+`seabed-z7.pmtiles`, are converted on this PC from GEBCO's grid by
+`tools/make_seabed.py`. While either downloads,
 `<id>.source.part` and `<id>.download.json` stay in `packs\` for Resume.
 The tectonic plates are one small file, `plates-pb2002.geojson`.)
 
@@ -107,6 +110,13 @@ The tectonic plates are one small file, `plates-pb2002.geojson`.)
   Shown on the map while the sea floor is drawn. Depths are for looking, not
   for navigation. Downloaded from the public copy on Source Cooperative
   (`data.source.coop`), never from GEBCO's own host.
+- **Satellite pictures: VersaTiles**, <https://versatiles.org/sources/>:
+  "Imagery: VersaTiles (versatiles.org/sources) · Contains modified
+  Copernicus Sentinel data (Sentinel-2 Global Mosaic, CC BY 4.0) · NASA
+  Earth Observatory (Blue Marble)". Shown on the map while the Satellite look is on. Downloaded
+  only from `download.versatiles.org` (whose robots rules allow it), never
+  from its tile server; only zoom 0 to 9 or 10 of the world file, in three
+  ranges. If you pass the file on, the credit must go with it.
 - **Tectonic plates: PB2002**, Open Data Commons Attribution License 1.0,
   <https://github.com/fraxen/tectonicplates>: "Plate boundaries: Bird
   (2003), data by Hugo Ahlenius, Nordpil and Peter Bird, ODC-By 1.0". Shown

@@ -33,7 +33,8 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  frameTimes, freePort, goTo, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine, TEST_HOME,
+  frameTimes, freePort, goTo, launchBrowser, LOOK_KEYS, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine,
+  TEST_HOME, tinyPacks,
 } from "./harness.mjs";
 
 const FOLDER = "ports";
@@ -150,6 +151,8 @@ before(async () => {
     "the test map pack is missing: run tools/get_pack.py --home tests/data --maxzoom 5");
   home = mkdtempSync(join(tmpdir(), "maats-ports-"));
   cpSync(join(TEST_HOME, "packs"), join(home, "packs"), { recursive: true });
+  // The made-up satellite map (tests/helpers/tinypacks.py): another look to change to.
+  tinyPacks(join(home, "packs"), "satellite-z10:satellite:10");
   port = await freePort();
   engine = await startTestEngine(port, home);
   browser = await launchBrowser();
@@ -281,7 +284,9 @@ test("c: A brings the airports: a code from their mark's zoom, the name later; t
     if (outlines.firstBorder >= 0) assert.ok(one.at < outlines.firstBorder, `${one.id} lies over the borders`);
   }
   // A change of look keeps them, shown.
-  await page.keyboard.press("3");
+  await page.keyboard.press(LOOK_KEYS.satellite);
+  await until(async () => (await page.evaluate(() => window.__maats.bus.latest("map:look")?.style)) === "satellite",
+    "key 2 did not choose Satellite");
   await mapSettled(page);
   await until(async () => (await probe("outlines")).layers.every((one) => one.at >= 0 && one.visible), "a new look lost them");
   await page.keyboard.press("1");

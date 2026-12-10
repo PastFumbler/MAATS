@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { satelliteStyleLayers } from "./styles/satellite";
 import { streetLayers } from "./styles/street";
 import {
   ageWarns, ageWords, cleanWx, clockWords, keepsLastPicture, legendView, NO_WX, olderWx, opacityOf, radarWarns, radarWords,
@@ -172,8 +173,9 @@ test("an answer older than the one held is put aside, the radar's changes counte
 });
 
 test("the colours go under the first place name or border of every street look", () => {
-  for (const look of ["ops", "dark", "light", "neon"] as const) {
-    const layers = streetLayers(look);
+  // Operations, the Light street layers, and the Satellite look (over its photos, under its borders and names).
+  const looks = { ops: streetLayers("ops"), light: streetLayers("light"), satellite: satelliteStyleLayers({ from: 10, to: 11.5 }) };
+  for (const [look, layers] of Object.entries(looks)) {
     const before = wxBeforeLayer(layers);
     assert.ok(before, look);
     const at = layers.findIndex((layer) => layer.id === before);
@@ -181,6 +183,7 @@ test("the colours go under the first place name or border of every street look",
     assert.ok(!layers.slice(at).some((layer) => ["earth", "water", "background"].includes(layer.id)), look);
     assert.ok(layers.slice(at).some((layer) => layer.type === "symbol"), look);
     assert.ok(!layers.slice(0, at).some((layer) => layer.type === "symbol"), look);
+    assert.ok(!layers.slice(at).some((layer) => layer.type === "raster"), `${look}: the photos are under the colours`);
   }
   assert.equal(wxBeforeLayer([{ id: "background", type: "background" }]), undefined);
 });
@@ -263,10 +266,12 @@ test("when nothing can be shown the card says why, never 'Loading' for ever", ()
     temperature: { ...sample().layers.temperature, problem: "<b>" } } }).layers.temperature.problem, null);
 });
 
-test("over the colours, the Light look's grey country names are darkened; the other looks keep theirs", () => {
+test("over the colours, the Light street layers' grey country names are darkened; the looks keep theirs", () => {
   const light = wxLabelInk(streetLayers("light"));
   assert.deepEqual(light, { id: "places_country", was: "#a3a3a3", ink: WX_COUNTRY_INK });
-  for (const look of ["ops", "dark", "neon"] as const) assert.equal(wxLabelInk(streetLayers(look)), null, look);
+  assert.equal(wxLabelInk(streetLayers("ops")), null, "ops");
+  // The Satellite look's names switch with the zoom (an expression): left as they are.
+  assert.equal(wxLabelInk(satelliteStyleLayers({ from: 10, to: 11.5 })), null, "satellite");
   const terrainLike = { id: "places_country", type: "symbol", paint: { "text-color": "#5a534b", "text-halo-color": "#f4f1e8" } };
   assert.equal(wxLabelInk([terrainLike]), null, "Terrain's dark brown names already read well");
   assert.equal(wxLabelInk([{ id: "places_country", type: "symbol", paint: { "text-color": ["get", "x"] } }]), null);

@@ -12,7 +12,7 @@
 //     and where the dates come from;
 //   - the credits group and the bottom strip's light; the map's note when no
 //     race falls in the 30 days; everything gone when the layer goes off;
-//   - all four map styles at 1920x1080 and 1366x768, and a 1000 px window.
+//   - every map look (Operations, Satellite, Terrain) at 1920x1080 and 1366x768, and a 1000 px window.
 //
 // The engine answers everything itself: the layer switch, GET /api/races, the
 // "races" message, the status entry "fake-races" and the made-up races of
@@ -37,7 +37,8 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  freePort, launchBrowser, mapSettled, shot, sleep, slidesSettled, startTestEngine, stopEngine, TEST_HOME,
+  freePort, launchBrowser, LOOK_KEYS, mapSettled, shot, sleep, slidesSettled, startTestEngine, stopEngine, TEST_HOME,
+  tinyPacks,
 } from "./harness.mjs";
 
 const FOLDER = "races";
@@ -45,7 +46,8 @@ const ZONE = "Asia/Tokyo";
 const VIEWPORT = { width: 1366, height: 768 };
 const WORLD = { center: [20, 25], zoom: 1.4 };
 const HOUR = 3600, DAY = 86400;
-const STYLES = ["ops", "dark", "light", "neon"];
+// The looks the markers are seen on (tiny made-up satellite and terrain maps join the street map).
+const STYLES = ["ops", "satellite", "terrain"];
 
 /** About when the engine started (its made-up races count from that moment). */
 const T0 = Math.floor(Date.now() / 1000);
@@ -205,6 +207,7 @@ before(async () => {
   // A data folder of the tests' own: the map pack is COPIED (never linked), so deleting it touches nothing else.
   home = mkdtempSync(join(tmpdir(), "maats-races-"));
   cpSync(join(TEST_HOME, "packs"), join(home, "packs"), { recursive: true });
+  tinyPacks(join(home, "packs"), "satellite-z10:satellite:10", "terrain-z7:terrain:7");
   port = await freePort();
   engine = await startTestEngine(port, home);
   browser = await launchBrowser();
@@ -542,14 +545,14 @@ test("k: with reduced motion the green ring stands still, doubled", async () => 
   nothingLeftThisPc();
 });
 
-test("l: all four map styles at 1920x1080 and 1366x768, and the form in a 1000 px window", async () => {
+test("l: every map look at 1920x1080 and 1366x768, and the form in a 1000 px window", async () => {
   for (const viewport of [{ width: 1920, height: 1080 }, { width: 1366, height: 768 }]) {
     await context.close();
     await openTokyoPage(viewport);
     await racesOn();
     await until(async () => (await spots()).length === 8, "the markers did not come");
-    for (const [index, style] of STYLES.entries()) {
-      await page.keyboard.press(String(index + 1));
+    for (const style of STYLES) {
+      await page.keyboard.press(LOOK_KEYS[style]);
       await page.waitForFunction((style) =>
         document.querySelector(`#toolbar-right [data-style="${style}"]`)?.getAttribute("aria-pressed") === "true", style);
       const gp = await spotOf(R("now-gp"));

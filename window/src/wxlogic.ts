@@ -291,7 +291,8 @@ export function lightness(colour: unknown): number | null {
 
 /**
  * The country names to darken while a colour map is on: on a look that writes
- * them in a mid grey on a light halo (the Light look), that grey is lost over
+ * them in a mid grey on a light halo (the Light street layers, as the old Light
+ * look drew them; no look shown today does), that grey is lost over
  * the middle of the colours (the cyans and greens of 0 to 15 °C). Dark names,
  * and light names on a dark halo, are left as they are. Null: nothing to do.
  */

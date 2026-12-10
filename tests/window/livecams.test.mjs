@@ -15,8 +15,8 @@
 // the PC's browser, its player always the time-lapse.
 //
 // The real page in headless Edge against the real engine with the fake fleet,
-// in a data folder of the test's own, with the made-up terrain pack of
-// tests/helpers/tinypacks.py for the fifth look. The camera routes are
+// in a data folder of the test's own, with the made-up satellite and terrain
+// packs of tests/helpers/tinypacks.py for the Satellite and Terrain looks. The camera routes are
 // answered by a stand-in written here, with made-up cameras, and YouTube's
 // and Windy's players and the pictures are stand-ins answered here before any
 // request is sent: nothing leaves this PC. The window being minimised is the
@@ -367,9 +367,9 @@ before(async () => {
   // A data folder of the test's own: the map pack is COPIED (never linked), so deleting it touches nothing else.
   home = mkdtempSync(join(tmpdir(), "maats-livecams-"));
   cpSync(join(TEST_HOME, "packs"), join(home, "packs"), { recursive: true });
-  // The made-up terrain pack: the fifth look, Terrain.
+  // The made-up satellite and terrain packs: the Satellite and Terrain looks.
   const made = spawnSync(PYTHON, [join(ROOT, "tests", "helpers", "tinypacks.py"), join(home, "packs"),
-    "terrain-z7:terrain:7"], { encoding: "utf8" });
+    "satellite-z10:satellite:10", "terrain-z7:terrain:7"], { encoding: "utf8" });
   assert.equal(made.status, 0, made.stderr);
   port = await freePort();
   engine = await startTestEngine(port, home);
@@ -391,10 +391,10 @@ after(async () => {
 
 // ---------------------------------------------------------------- the tests
 
-test("a: only the camera that plays live here is crimson, with a pale outline, on all five map looks", async () => {
+test("a: only the camera that plays live here is crimson, with a pale outline, on every look", async () => {
   await page.mouse.move(10, 450);
   await page.waitForSelector('#toolbar-right button[data-style="terrain"]', { state: "attached" });
-  for (const [key, look] of [["1", "ops"], ["2", "dark"], ["3", "light"], ["4", "neon"], ["5", "terrain"]]) {
+  for (const [key, look] of [["1", "ops"], ["2", "satellite"], ["5", "terrain"]]) {
     await page.keyboard.press(key);
     await page.waitForFunction((look) => document
       .querySelector(`#toolbar-right button[data-style="${look}"]`)?.getAttribute("aria-pressed") === "true", look);

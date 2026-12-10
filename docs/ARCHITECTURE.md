@@ -455,7 +455,7 @@ on GitHub):
 4. Downloads, each pinned and checked by its SHA-256, kept in `<out>\cache`
    so a second build asks nobody: the embeddable Python (address and hash in
    `make_release.py`; the hash is the one on python.org's release page) and
-   the 17 packages of `requirements-runtime.txt` (pywebview, aiohttp and
+   the 21 packages of `requirements-runtime.txt` (pywebview, aiohttp and
    what they need at run time; `name @ <files.pythonhosted.org address>
    --hash=sha256:...`, the cp314 win_amd64 wheels). Only those two hosts.
    proxy_tools has no wheel on PyPI: its source is checked the same way and
@@ -1643,7 +1643,7 @@ was checked live.
   button's tooltip and screen-reader name end "live stream", and the panel's
   facts say "Shows: Live stream". `MODE_WORDS`: "Still picture", "Still of a
   video camera" (`hls`: never "live" while it cannot play), "Live stream",
-  "Link to its page".
+  "Link to its page". (The Dark, Light and Neon looks were taken out in 0.3.26.)
 - **The record** (`GET /api/camera/<id>`): `url` is the picture's address,
   for `youtube` the bare video id (11 characters) or channel id (`UC` and 22
   more), for `link` the page's address. `still_url` is a still to show in
@@ -2434,7 +2434,7 @@ more than the text above said:
   attributes (`LineLayer` "wind-lines", two sets in turn, a new set only
   after a step), 1.3 pixels wide, in the look's own label ink (dark on
   Light, pale on the dark looks) with the strength of the wind (25 m/s and
-  more: full) as its opacity.
+  more: full) as its opacity. (The Dark, Light and Neon looks were taken out in 0.3.26.)
 - **While the map moves** (dragged, zoomed, flying) the lines go on
   moving and are drawn (the owner asked for this on 9 December 2026): they
   lie on the ground, so they go with it; one that leaves the view starts
@@ -2612,7 +2612,7 @@ more than the text above said:
   frame times with about
   4,500 ships and planes; the radar under the names, kept over a change of
   look and on the ball, "No radar now"; no request leaves the PC, no
-  page-policy violation. Screenshots to `tests/artifacts/windradar/`.
+  page-policy violation. Screenshots to `tests/artifacts/windradar/`. (The Dark, Light and Neon looks were taken out in 0.3.26.)
 
 ### Built and tried (6 December 2026, round W2)
 
@@ -4959,7 +4959,7 @@ Files: `src/raceslogic.ts` (all the reckoning, no page; tested by
   |---|---|
   | `upcoming` | flag at 55 % (`looksOf`), tag a little faded, no ring |
   | `weekend` | full flag, one still white ring on a dark edge (reads on the light maps) |
-  | `now` | full flag, a green ring (`--racing`, #2ed660; deeper on the light and neon maps) that grows and fades every 2 s, over a still green ring; at most 20 moving. With `prefers-reduced-motion: reduce`: two still green rings, nothing moves |
+  | `now` | full flag, a green ring (`--racing`, #2ed660; deeper on the light and neon maps) that grows and fades every 2 s, over a still green ring; at most 20 moving. With `prefers-reduced-motion: reduce`: two still green rings, nothing moves. (The Dark, Light and Neon looks were taken out in 0.3.26.) |
   | `done` | flag at 45 %, a small tick on its own disc at its lower right, no ring |
 
   The marker whose races are open in the form gets a white rim drawn above
@@ -5327,7 +5327,7 @@ flight), small parts of `api.ts` (`getRaceTrack`), `bus.ts` (`race:track`),
   square (16 px, painted once, nothing fetched) with a white rim. A path is
   put together across the 180 degree line (no longitude jumps more than 180
   degrees from the one before), and moved by 360 degrees as a whole so that
-  the middle of its box lies within -180..180.
+  the middle of its box lies within -180..180. (The Dark, Light and Neon looks were taken out in 0.3.26.)
 - **The form** (`#race-track`, a line at the top of `#race-form`,
   `role="status"`, `data-state` "loading|found|none|rally|failed"):
 
@@ -8715,6 +8715,8 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
   four are disabled and the line reads "No map installed: see Data".
   (AMENDED 4 December 2026: a fifth choice, Terrain, and the Terrain
   switches; see "Terrain".)
+  (AMENDED 10 December 2026: Dark, Light and Neon are gone; the choices are
+  Operations, Satellite, Terrain and Seabed; see "Satellite (Map library)".)
   (AMENDED 8 December 2026: under Terrain, the group `#settings-globe`
   "Globe" with the switch "Spin the globe slowly"; see "Sky and spin".
   AMENDED 9 December 2026: the group and its switch are gone; a fling sets
@@ -9414,7 +9416,7 @@ maps). Terrain, Atlas, Explorer and Satellite are later rounds: the panel
 only says they are coming, and no code for them exists yet. (AMENDED 9 December 2026: taken off the plan by the owner. Atlas, Explorer
 and Satellite will not be built; the Map library's later rounds are the
 Seabed look and the tectonic plates, see "Seabed (Map library)" and
-"Tectonic plates (Map library)". `#maps-later` is empty and hidden.) Where this
+"Tectonic plates (Map library)". `#maps-later` is empty and hidden.) (AMENDED 10 December 2026: Satellite came back in 0.3.26, as its own group of the Map library: see "Satellite (Map library)". Atlas and Explorer stay off the plan.) Where this
 section and an older part of this file disagree, this section is right:
 "Settings panel" (Data: map packs could not be downloaded or deleted from
 the panel; they now can), the `packs` list of `GET /api/state` (it gains
@@ -9487,7 +9489,9 @@ ENTRY = {"id", "group": "street", "name", "about", "sharp_to": 8,
 ```
 
 The file of an entry is `<id>.pmtiles`. `ready: false` would hide an entry
-(none in round 1). Every address is https on a named host.
+(none in round 1). Every address is https on a named host. (AMENDED 10
+December 2026: a street map's `adds` is `["ops"]`: the Dark, Light and Neon
+looks were taken out in 0.3.26.)
 
 ### The tool (`tools/get_pack.py fetch --pack <id> --progress`)
 
@@ -9719,7 +9723,7 @@ tells it when the Data tab is shown or left.
   (AMENDED 9 December 2026: taken off the plan by the owner. Atlas, Explorer
   and Satellite will not be built; the Map library's later rounds are the
   Seabed look and the tectonic plates, see "Seabed (Map library)" and
-  "Tectonic plates (Map library)". `#maps-later` is empty and hidden.)
+  "Tectonic plates (Map library)". `#maps-later` is empty and hidden.) (AMENDED 10 December 2026: Satellite came back in 0.3.26, as its own group of the Map library: see "Satellite (Map library)". Atlas and Explorer stay off the plan.)
 - The page asks `GET /api/maps` when the tab is shown and when a job ends;
   `GET /api/maps/download` once a second while a job runs and the Data tab
   is in front. The job goes on when the panel closes; its progress shows
@@ -9796,7 +9800,7 @@ looks to come (Atlas, Explorer, Satellite: later rounds, no code for them).
 (AMENDED 9 December 2026: taken off the plan by the owner. Atlas, Explorer
 and Satellite will not be built; the Map library's later rounds are the
 Seabed look and the tectonic plates, see "Seabed (Map library)" and
-"Tectonic plates (Map library)". `#maps-later` is empty and hidden.)
+"Tectonic plates (Map library)". `#maps-later` is empty and hidden.) (AMENDED 10 December 2026: Satellite came back in 0.3.26, as its own group of the Map library: see "Satellite (Map library)". Atlas and Explorer stay off the plan.)
 
 The same rules as round 1: nothing downloads unless the user presses
 Download, one map at a time, nothing streams from the internet while the map
@@ -9981,6 +9985,9 @@ pack's own heights, in the page, no download:
 
 - `availableStyles(packs)` (`maplibrarylogic.ts`): the four street looks
   with a street map, plus `terrain` when a terrain pack is installed too.
+  (AMENDED 10 December 2026: Operations with a street map, then
+  `satellite`, `terrain` and `seabed` while their pack is there, in that
+  order; the Dark, Light and Neon looks were taken out in 0.3.26.)
 - **Toolbar**: a fifth button, `button[data-style="terrain"]` "Terrain"
   (swatch `swatch-terrain`, key `5`, tip "Terrain: shaded mountains,
   contour lines and height colours"), hidden while Terrain is not
@@ -10030,7 +10037,7 @@ pack's own heights, in the page, no download:
   (AMENDED 9 December 2026: taken off the plan by the owner. Atlas, Explorer
   and Satellite will not be built; the Map library's later rounds are the
   Seabed look and the tectonic plates, see "Seabed (Map library)" and
-  "Tectonic plates (Map library)". `#maps-later` is empty and hidden.) (AMENDED 9 December 2026 too: the
+  "Tectonic plates (Map library)". `#maps-later` is empty and hidden.) (AMENDED 10 December 2026: Satellite came back in 0.3.26, as its own group of the Map library: see "Satellite (Map library)". Atlas and Explorer stay off the plan.) (AMENDED 9 December 2026 too: the
   Landscape group's line is still "Adds the Terrain look to the map
   toolbar. ...", and the Sea and Geology groups follow it.)
 
@@ -10056,7 +10063,7 @@ pack's own heights, in the page, no download:
   tile given up, and a hill on the 180° line: the last tile of a row takes
   its neighbour from x = 0 and the lines meet there), and
   `maplibrarylogic.test.ts` (`chooseTerrainPack`, `availableStyles`, the
-  landscape words).
+  landscape words). (The Dark, Light and Neon looks were taken out in 0.3.26.)
 - Window (`tests/window/terrain.test.mjs`, `--source fake`, a scratch data
   folder with copies of the test pack's fonts, symbols and `world-z5`, and
   the made-up terrain pack): Terrain appears only when the pack is
@@ -10081,7 +10088,7 @@ more than the text above said:
 - **The four street looks are byte for byte what they were**: their styles
   were built by the old `map.ts` code and the new `styles/street.ts` and
   compared as JSON, all four the same; the window test compares each
-  look's sources and layers before and after a terrain map arrives.
+  look's sources and layers before and after a terrain map arrives. (The Dark, Light and Neon looks were taken out in 0.3.26.)
 - **`tests/helpers/standin_pmtiles.py`** now writes its made-up pack with
   the source's own tile type (vector for a street map, webp for a terrain
   map), so the tool's check of the tile type is tested for both.
@@ -10114,7 +10121,7 @@ round 2)" or "Map styles" disagree, this section is right: the catalogue
 has a third group, a pack can be `kind: "seabed"`, `map_style` may be
 `seabed`, MAPROW and MAPJOB gain a `paused` state, and `#maps-later` is
 empty and hidden (Atlas, Explorer and Satellite were taken off the plan by
-the owner on 9 December 2026; no code for them remains).
+the owner on 9 December 2026; no code for them remains). (AMENDED 10 December 2026: Satellite came back in 0.3.26, as its own group of the Map library: see "Satellite (Map library)". Atlas and Explorer stay off the plan.)
 
 The same rules as before: nothing downloads unless the user presses
 Download, one map at a time, nothing streams from the internet while the map
@@ -10245,7 +10252,16 @@ bar: "Measuring", "Checking the disk", "Downloading", "Checking",
    reason, prints `PAUSED: <reason>` and ends with code 3. Any other HTTP
    error (a 403, a 404 ...) pauses too, "the map's server answered with an
    error (HTTP n); press Resume to try again later": what arrived is still
-   good, and the refusal may pass.
+   good, and the refusal may pass. (AMENDED 10 December 2026: the tries are
+   counted afresh once a range is whole, and also once an attempt brought
+   at least 64 MB (`GOOD_ATTEMPT_BYTES`) before its connection dropped: the
+   satellite's pictures come in one range of several GB, which a few drops
+   over an hour or two must not pause. If the files changed while a
+   download was paused, what arrived is deleted at once, before measuring
+   again; after a change during a download the disk is asked again for the
+   new size. A converter that ends with code 1 without a `FAILED:` line, a
+   crash of its own, keeps the download for Resume; only a `FAILED:` line
+   with code 1 throws it away.)
 5. **Checking**: the part must be exactly the size of the ranges.
 6. **Converting**: `make_seabed.py` (below). The download stays until the
    pack is in place: a Pause, a close or a disk error while the pack is
@@ -10462,7 +10478,7 @@ functions unit-tested in `src/styles/seabed.test.ts`.
   floor and its switch; the credits; the four street looks unchanged; the
   fallback after Remove; no page-policy violation, no request leaving the
   PC, no page error. `toolbars.test.mjs` holds six looks with Terrain and
-  Seabed.
+  Seabed. (The Dark, Light and Neon looks were taken out in 0.3.26.)
 
 ### Built and tried (9 December 2026)
 
@@ -10474,6 +10490,352 @@ functions unit-tested in `src/styles/seabed.test.ts`.
 - **Not tried on the real files**: only a HEAD and the first 256 kB of each
   were read, which confirmed the layout and the ranges above. The first real
   download is the first test of the real grid and of the pack's size.
+
+## Satellite (Map library)
+
+Added 10 December 2026 (version 0.3.26). The owner asked (9 December): "The
+Light, Neon and Dark looks go; a Satellite look comes in its place, as a map
+you download once and keep. Zoomed in to city level it fades into the Light
+street map. Sources checked first for a licence that allows keeping the
+pictures on your PC." So the Map library gains a **Satellite** group with
+two maps, and the toolbar a **Satellite** look; the Dark, Light and Neon
+looks are taken out of every place a user can choose a look. Where this
+section and "Map library", "Terrain (Map library, round 2)", "Seabed (Map
+library)", "Map styles", "Keys" or "The first-open tour" disagree, this
+section is right: the catalogue has a `satellite` group, a pack can be
+`kind: "satellite"`, `map_style` is one of `ops`, `satellite`, `terrain`
+and `seabed`, and the street maps add only `ops`.
+
+The same rules as before: nothing downloads unless the user presses
+Download, one map at a time, nothing streams from the internet while the map
+is used, and no map data ever goes into the repository.
+
+### The source and its terms
+
+VersaTiles' world file of satellite pictures, "Satellite Imagery (Alpha)"
+on download.versatiles.org:
+
+- `VERSATILES_FILE`
+  `https://download.versatiles.org/satellite-raster/satellite-raster.versatiles`
+  (engine/mapcatalog.py, the one place of the address, with
+  `VERSATILES_ETAG` `"ca9ae31dbd7b37478abf8b848449a580-344"` and
+  `VERSATILES_BYTES` 1,716,911,593,666, measured on 10 December 2026 with a
+  few small Range reads). A VersaTiles version 2 file of 512-pixel WebP
+  tiles, no extra packing, zoom 0 to 19. Accept-Ranges: bytes; no
+  Last-Modified (the pack's build is the day it was downloaded); every
+  answer carries `Cache-Control: public, max-age=300`.
+- Its pictures are the Sentinel-2 Global Mosaic (Copernicus, CC BY 4.0) and
+  NASA's Blue Marble Next Generation (public domain); at the closest zooms
+  (from about zoom 12 in places) aerial photos of some countries' mapping
+  agencies. The maps stop at zoom 10, so nearly all of those are left out
+  (they were seen at zoom 12 and perhaps 11; zoom 10 and below were only
+  sampled); the credit's link to versatiles.org/sources covers any left.
+  VersaTiles lists every source and its licence at
+  https://versatiles.org/sources/ ("VersaTiles uses exclusively open and
+  freely licensed data sources").
+- Only **download.versatiles.org** is ever asked (no robots rules there).
+  VersaTiles' tile server, tiles.versatiles.org, is **never** used: its
+  robots.txt forbids robots, and its terms ask that large areas be fetched
+  from the download server instead. No code of the app names it (a test
+  checks `engine/`, `tools/` and `window/src/`).
+- The file is "Alpha" and is rebuilt now and then: its ETag then changes
+  (see "The ETag rule").
+
+### The file's layout (read on 10 December 2026)
+
+- **Header**, 66 bytes, big-endian: `versatiles_v02`, the tile format (u8,
+  `0x12` WebP), the packing (u8, 0 none), the lowest and highest zoom, the
+  bounds (4 x i32, degrees x 1e7), the metadata's offset and length, the
+  block index's offset and length (u64 each). The block index lies at the
+  very end: byte 1,716,911,560,563, 33,103 bytes.
+- **Block index**, Brotli: 1,733 entries of 33 bytes: zoom (u8), block
+  column and row (u32 each; a block is 256 x 256 tiles), the first and last
+  column and row of tiles it holds (u8 each), where its tiles begin (u64),
+  their length (u64), the length of its tile index (u32).
+- **Tile index** of a block, Brotli, right after its tiles: 12 bytes per
+  tile of the block's range, row by row: where the tile begins, counted
+  from the block's start (u64), and its length (u32; 0: no tile). Two tiles
+  may point at the same bytes (the same picture: z6 4 pairs, z7 94, z8 687,
+  z9 2,015, z10 8,527).
+- **The blocks of zoom 0 to 10 are one run of bytes from byte 493**, in
+  zoom order: zoom 0 to 9 end at byte 2,849,621,415 (13 blocks), zoom 0 to
+  10 at 9,120,113,287 (25 blocks). So a download is three ranges: the
+  header, the block index and one long run. (The code still joins blocks
+  into runs generally and never assumes one run.)
+- Tiles: every tile of zoom 0 to 8 (the open sea too), and from zoom 9 on
+  the land only (z9 65,080, z10 248,854). Zoom 0 to 9: 152,461 tiles; zoom 0
+  to 10: 401,315. The largest is 144,464 bytes.
+
+`tools/versatiles.py` reads all this (standard library; Brotli imported only
+when an index is unpacked): `read_header`, `unbrotli` (NoBrotli when this
+Python lacks it), `read_blocks`, `needed(blocks, maxzoom)` (the blocks of
+zoom 0 to maxzoom in file order; a zoom without a block, or two blocks that
+overlap, is refused), `plan_runs` (blocks that follow one another without a
+gap are one range) and `tiles_of(block, index)` (x, y, where in the file,
+length; a slot of length 0 left out; a tile outside its block refused).
+`NotUsable` (a ValueError) carries one plain reason.
+
+### The catalogue: the Satellite group
+
+`GROUPS` gains `"satellite": "Satellite"` (after `street`); `HOSTS` gains
+`download.versatiles.org` and `versatiles.org`. Two entries, after the five
+street maps and before the terrain maps:
+
+| id | name | sharp to | download (decimal) | shown | `kept_bytes` (estimate) | `work_bytes` |
+|---|---|---|---|---|---|---|
+| `satellite-z9` | Satellite, small | zoom 9 (countries and regions) | 2,849,654,091 | 2.65 GB | 2,849,300,000 | 5,699,308,182 |
+| `satellite-z10` | Satellite, **recommended** | zoom 10 (a region or a large city) | 9,120,145,963 | 8.49 GB | 9,119,200,000 | 18,240,291,926 |
+
+```
+ENTRY (satellite) = {"id": "satellite-z10", "group": "satellite", "kind": "satellite", "tiles": "webp",
+    "tiles_also": ["png"], "method": "ranges+convert", "address": {"imagery": VERSATILES_FILE},
+    "etags": {"imagery": VERSATILES_ETAG}, "measured_on": "2026-12-10", "check": "etag",
+    "name": "Satellite", "about": "Photos of the whole earth from space, sharp to zoom 10. Zoomed in to a
+        city, they fade into the street map. Downloaded once in parts that can pause, then kept on this PC.",
+    "sharp_to": 10, "sharp_words": "a region or a large city", "maxzoom": 10, "bytes": 9120145963,
+    "kept_bytes": 9119200000, "work_bytes": 18240291926,
+    "licence": "Open data (CC BY 4.0 and public domain), credit required",
+    "credit": "VersaTiles; contains modified Copernicus Sentinel data; NASA Earth Observatory",
+    "publisher": "VersaTiles", "link": "https://versatiles.org/sources/", "adds": ["satellite"],
+    "needs": ["street"], "recommended": true, "ready": true}
+```
+
+- `bytes` is the download: 66 + 33,103 + the blocks (2,849,620,922 or
+  9,120,112,794 bytes). The owner was told the decimal sizes (2.85 GB and
+  9.12 GB); the page writes sizes the Windows way (2.65 GB and 8.49 GB):
+  the same files.
+- `work_bytes` is **exactly twice the download**: the download and the
+  pack lie on the disk together until the download is deleted, and the
+  pack is about as big as the download (the same pictures, unchanged). The
+  rows' rule (`room_needed` + `SPARE_BYTES`) then reads "Needs 21.6 GB free;
+  only N is free" (z10) and "Needs 9.96 GB free; only N is free" (z9), and
+  the tool's own rule agrees (below).
+- No `level` (the note's level is 0). `etags` is a field only the
+  satellite has. `SATELLITE_GROW_LIMIT` is 1.25.
+- The credits, word for word: `SATELLITE_CREDIT_DETAIL` "Imagery:
+  VersaTiles (versatiles.org/sources) · Contains modified Copernicus
+  Sentinel data (Sentinel-2 Global Mosaic, CC BY 4.0) · NASA Earth
+  Observatory (Blue Marble)" (one line; the page's `SATELLITE_WORDS` and
+  the pack's metadata `attribution` hold the same words); the row's credit
+  `SATELLITE_CREDIT`. The publisher button (`map:satellite-z10`) opens
+  https://versatiles.org/sources/.
+- No THIRD-PARTY-LICENSES entry: no picture ships with the app (as Terrain
+  and Seabed); the credit lives in the catalogue, the credits strip and
+  panel, and the README's Credits. Brotli (MIT) brings its licence into
+  THIRD-PARTY-NOTICES.txt by itself (its wheel carries it).
+
+### The packs: `kind: "satellite"`
+
+As a seabed pack: `list_packs` calls a pack `kind: "satellite"` when its
+file name is a satellite entry's and its header's tile type is `webp` or
+`png` (the tests' tiny pack holds PNG tiles); else `kind: "other"`.
+`satellite_pack(packs)` (engine) and `chooseSatellitePack(packs)` (page)
+take the deepest one. Only `satellite-z9` and `satellite-z10` exist, so they
+never tie. A row's `in_use` follows `drawn["satellite"]`.
+
+### The download: in ranges, with Pause and Resume
+
+`get_pack.py fetch --pack satellite-z10 --progress [--resume]`, the seabed's
+machinery (`fetch_ranges`, `download_ranges`, the note, retries, Pause,
+Resume, Cancel) with its own measuring and converter. Steps: "Measuring",
+"Checking the disk", "Downloading", "Checking", "Converting", "Installing".
+
+1. **Measuring** (`measure_satellite`): exactly two small reads: the
+   header (`Range: bytes=0-65`, which also gives the ETag and the size),
+   then the block index (`read_range`, guarded by `If-Range`). The header
+   must say WebP, no packing, zoom 0 to at least the entry's, a block index
+   of at most 4 MB inside the file; else the plain sentence "the satellite
+   file on the map's server is not laid out the way this app reads it;
+   nothing was downloaded (a newer version of the app may read it)"
+   (`SAID_SAT_LAYOUT`). Without Brotli: "this copy of Planeteer - MAATS
+   lacks a part it needs to read the satellite file (brotli); install the
+   app again". The segments are the header, the block index and the runs of
+   blocks; the two reads are the download's first two ranges (written from
+   memory).
+2. **The ETag rule.** An ETag other than `VERSATILES_ETAG` is **not
+   refused** (VersaTiles rebuilds the file; refusing would break the button
+   for good): the tool says "VersaTiles has updated its satellite file since
+   this version of the app was made; the download may be a little bigger or
+   smaller than shown." (`SAID_SAT_NEWER`) and goes on, the layout checked
+   as above. **But a rebuilt file that has grown** is refused: when the
+   measured download is more than `SATELLITE_GROW_LIMIT` (1.25) times the
+   entry's `bytes`, the tool stops after the two small reads, before any
+   tile byte, with "the satellite file on the map's server has grown by
+   more than a quarter since this version of the app was made; nothing was
+   downloaded (a newer version of the app may offer it)" (`SAID_SAT_GROW`;
+   no sizes in it, because the tool counts sizes in decimal and the row the
+   Windows way; the two sizes go on a detail line above it). The ETag the download
+   began with is kept in the note and used for every `If-Range`; if it
+   changes during or after a pause, the download starts again from zero
+   (the seabed's rule), three changes in a row fail with "the map's files
+   kept changing on the server while they were downloaded; press Download
+   to try again later". A change between the two small reads measures again
+   (three times at most: "the satellite file on the map's server kept
+   changing while it was measured; ...").
+3. **Never the body of a non-206.** A Range read whose `If-Range` does not
+   match is answered 200 with the WHOLE file (1.7 TB here; checked on the
+   real server). `read_range` and `fetch_segment` close any answer that is
+   not a 206 of exactly the bytes asked, of a file of the note's size,
+   without reading its body (a test streams 50 MB to such an answer and
+   checks the tool took less than 1 MB).
+4. **Checking the disk** (the tool's rule): `room = max(room_needed(entry),
+   2 x the measured download) - what a paused download holds`, plus 5 GB
+   spare (`SPARE_BYTES`); for the catalogue's file this is exactly the
+   rows' rule. Not enough: "not enough disk space: the map needs X GB while
+   it is converted, plus 5.00 GB spare, and Y GB is free".
+5. **Downloading**: three ranges (the long run read in 1 MB pieces), the
+   note written at least every 5 seconds; Pause, Resume (one HEAD: ETag
+   and size, then on from the byte it stopped at), retries after 30 s,
+   2 min and 5 min, then a pause by itself (exit code 3). The row line:
+   "VersaTiles satellite file: 9.12 GB to download (3 ranges), copied on
+   this PC into a map to zoom 10".
+6. **Converting**: `make_satellite.py` (below), "Copying the pictures into
+   the map on this PC (a few minutes; longer on an older hard disk) ...".
+   Exit 1 with a `FAILED:` line: the download is thrown away; any other
+   failure (also a crash of the converter itself) keeps it for Resume.
+7. **Installing**: the pack's header must be WebP and the entry's zoom; the
+   sidecar `{"catalog", "build", "source": "versatiles", "bytes",
+   "fetched"}` (the build is today: no Last-Modified), the rename, then
+   `<id>.source.part` and `<id>.download.json` are deleted.
+
+**Requests**: 2 + 1 GETs for a download in one go (4 with a gap between
+blocks), plus one HEAD at each resume that still has bytes to fetch.
+**Disk at most**: the download and the pack (about twice the download);
+the download is deleted once the pack is in place. No second copy is
+spooled.
+
+### The converter: `tools/make_satellite.py`
+
+`make_satellite.py <source.part> <download.json> <out.pmtiles.part>
+[--maxzoom 10] [--delete-source] [--progress]`. pmtiles and Brotli only
+(pinned in `requirements.txt`; hash-pinned for Windows x64 CPython 3.14 in
+`requirements-runtime.txt`: `brotli==1.2.1`); `tools/versatiles.py` and
+`tools/make_satellite.py` are in the release's `APP_TOOLS`.
+
+1. The header and the block index are read back from the download's first
+   two ranges, then each needed block's tile index from the end of the
+   block (through the note's ranges, as the seabed's `Download`).
+2. Every tile of zoom 0 to `--maxzoom` is put in **tile-id order**
+   (PMTiles' Hilbert order, clustered). A picture VersaTiles stores once (two
+   slots, one place) is stored once; run-length entries join neighbours
+   that show the same picture.
+3. The tiles are **copied as they are**, no picture decoded or packed again,
+   straight from the download into the pack: no second spool. Each must
+   start `RIFF....WEBP`, else "the downloaded pictures are damaged; the
+   download was not kept; press Download to try again" (exit 1).
+4. The PMTiles v3 file: clustered, gzip directories, tiles not packed,
+   tile type WebP, zoom 0 to maxzoom, bounds from the file's (clamped to
+   +-85.0511), centre 0/0 zoom 0; metadata `name` "VersaTiles satellite
+   imagery", `description`, `attribution` = `SATELLITE_CREDIT_DETAIL`,
+   `type: "baselayer"`, `format: "webp"`, `tileSize: 512`.
+5. An aligned block of 256 x 256 tiles is one unbroken run of tile ids, so
+   the reads stay inside one block of the download at a time: random only
+   within a block of at most a few hundred MB. Quick on an SSD, slower on a
+   spinning disk. Memory: about 400,000 small tuples (tens of MB).
+
+Progress in pictures ("Converting"). Exit codes as `make_seabed.py`: 0 done;
+1 what was downloaded cannot be used (`NotUsable`, a tile not WebP, the
+download shorter than its note, a ValueError); 4 this PC (an OSError, memory,
+Ctrl+C, no Brotli), the download kept. The output is deleted on any failure.
+
+### The engine
+
+- `map_style` accepts `ops`, `satellite`, `terrain`, `seabed`
+  (`protocol.MAP_STYLES`, in that order); `satellite`, `terrain` and
+  `seabed` are accepted with no pack installed (the page falls back to
+  Operations and says so). `PUT /api/settings {"map_style": "neon"}`: 400
+  "map_style must be one of ops, satellite, terrain, seabed", nothing
+  changed. A settings.json holding `dark`, `light`, `neon` or any value not
+  accepted loads as `ops` (config.py keeps only what is valid), every other
+  setting kept; the file is not written at load; the next save writes
+  `ops`.
+- `GET /api/maps`: the two rows (`resumable: true`), `drawn["satellite"] =
+  satellite_pack(packs)`; the job's `can_pause` is true for them.
+- **Made-up free space (`--source fake`)**: `GET /api/maps` `"free"` is
+  2,000,000,000,000 (the page shows "1.81 TB free on this disk"), or the
+  environment variable `MAATS_FAKE_FREE_BYTES` (digits only, at most 16)
+  read on every answer; never the PC's disk, so that no test depends on the
+  disk it runs on (`_fake_free_space` in app.py). `--source live` reads the
+  real disk as before; `"spare"` stays 5,000,000,000. The made-up job of a
+  satellite row pauses and resumes and writes nothing, as the seabed's.
+
+### The window (built by the window part; the facts the docs keep)
+
+- **Keys**: 1 Operations, 2 Satellite, 5 Terrain, 6 Seabed; 3 and 4 do
+  nothing now (`STYLE_KEYS` in `maplibrarylogic.ts`, one table). Toolbar
+  order: Operations, Satellite, Terrain, Seabed. The Satellite button is
+  hidden until a satellite pack is installed; Settings, Display always lists
+  it, disabled, with "Download Satellite in Data → Map library" and "Open
+  the Map library". Only Operations is always there.
+- **The style** (`src/styles/satellite.ts`): the Light street layers (the
+  Light look of 0.3.25, kept only inside the Satellite look), with two
+  raster sources on the same pack: `satellite` (the pack's own top zoom)
+  and `satellite-sea` (zoom 8 at most, drawn underneath: the open sea has
+  tiles only to zoom 8, and MapLibre draws a missing tile as nothing). Order:
+  the street map's ground layers, `satellite-sea`, `satellite`, the
+  borders, the names; the weather, the night side, the country outlines
+  and the airport outlines go in before the first border (above the
+  pictures, under borders and names).
+- **The fade**: the photo is fully drawn to the pack's top zoom and fades
+  out over 1.5 zoom levels while the Light street layers fade in: 10.0 to
+  11.5 with the zoom-10 pack, 9.0 to 10.5 with the zoom-9 pack. The ground
+  starts as the photo's colours (the water as the photo's own open-sea
+  colour), so tile edges at coasts show little. Borders fade smoothly;
+  names switch from white-on-dark to the Light colours at 10.75 (or 9.75)
+  in one step, together with the ships' and planes' ink (the tone, "dark"
+  then "light").
+- Airport outlines use the colours meant for dark maps (lavender) on the
+  Satellite look. On the globe the Satellite look's air is 0.5 and its
+  space `#03070d`; the night side as on Operations.
+- **Credits** while the Satellite look is on: the strip "Contains modified
+  Copernicus Sentinel data · VersaTiles · NASA" (linked to
+  https://versatiles.org/sources/, its tooltip and the credits panel the
+  full line), beside the street map's own OpenStreetMap and Protomaps.
+- **The Map library**: the Satellite group (heading "Satellite") after the
+  Street map; group order Street map, Satellite, Landscape, Sea, Geology.
+  The library's rule line: "A download needs room for itself, and for some
+  maps about the same again while the map is made, plus 4.65 GB to stay
+  free. ..."
+- **The tour's Maps step** names the keys of the looks shown: "key 1",
+  "keys 1 and 2", "keys 1, 2, 5 and 6".
+- Without a satellite pack the Satellite look behaves as Terrain or Seabed
+  without theirs: Operations is drawn and "The Satellite map is not
+  installed: showing Operations." is said.
+
+### Tests (no test reaches the internet)
+
+- `tests/engine/conftest.py`: an autouse guard `no_map_server` gives every
+  new `MapJobs` a closed port on this PC as its `base_url`, so a test that
+  forgets its stand-in can never reach download.versatiles.org (or any map
+  server); the tests of a download put their own stand-in there.
+- Test-only free space reaches the tool through a hidden switch,
+  `--test-free-bytes N` (only with `--base-url`; `MapJobs.test_free_bytes`
+  passes it), so no engine test needs real free disk space.
+- `tests/helpers/madeversatiles.py`: a made-up VersaTiles file (real small
+  WebP noise pictures; zoom 0 to 2 the whole world, then 3 x 3 tiles round a
+  made-up point to zoom 12; a shared picture at zoom 5, a missing tile at
+  zoom 6; variants with a gap, a wrong magic, PNG tiles, packed tiles, or a
+  block claiming 1 TB), a made-up download and note, a tiny raster pack.
+- `tests/engine/test_satellite.py`: a stand-in for download.versatiles.org
+  (ranges, If-Range, ETag, HEAD; slow, dropped, refused, changed, a 200
+  with 50 MB to a range): the catalogue; the kinds; a download through the
+  engine byte for byte (every tile of zoom 0 to 10, the shared picture
+  once, the missing tile absent, no byte of zoom 11 or 12 asked); the small
+  map asks nothing of zoom 10; two small reads to measure; the newer line;
+  the grown file refused; Pause and Resume with If-Range; the file changed
+  while paused or during the download; a file this app cannot read; two
+  runs; not enough room (rows, 507, the tool, the real disk without the
+  switch); retries then a pause; Cancel; Remove; the made-up job; the
+  made-up free space.
+- `tests/engine/test_make_satellite.py`: the converter alone (order, bytes,
+  header, metadata, only the zooms asked, damaged downloads, exit code 4
+  with the download kept, no Brotli) and the reader.
+- `tests/engine/test_world.py`: a saved `dark`, `light`, `neon` or unknown
+  look loads as `ops`, the next save writes `ops`.
+
+### Not done, not checked
+
+See docs/KNOWN-ISSUES.md, "Satellite (round SAT)".
 
 ## Tectonic plates (Map library)
 
@@ -10817,7 +11179,7 @@ first.
 | 2 | `layers` | `#toolbar-left` | What to show | Switch ships, planes, cameras, weather, news, markets, races, hazards, travel advice, ports and airports on or off here, or with the keys S, P, C, W, N, M, R, Z, V, O and A. Nothing is fetched from the internet until you switch a layer on. |
 | 3 | `search` | `#search` and, while it is open, `#search-box` (AMENDED 5 December 2026: the card then stands below the box and off its help line) | Search | Find a ship or plane by name, call sign or number, a place such as a port or a city, or a position such as 59.4, 24.7. Press / or Ctrl+F. Ships and planes are found while their layer is on. Places need the free place lists (Settings, Data). |
 | 4 | `tracking` | `#map` (the card stands inside it, at its top middle) | Follow a ship or plane | Click a ship or plane to track it: the map follows it and its details open on the right. Drag the map to look around; a Center button then takes you back (or press T). Esc stops tracking. |
-| 5 | `maps` | the looks' group, `#maps-open`, `#wxmaps-label` and its group, `#no-map` | Maps | Choose how the map looks here (keys 1 to 4; "1 to 5" while the Terrain look is in the toolbar: the number is counted from the looks shown). The Maps button opens the Map library, to download more maps (key L). Weather maps lay temperature or rain (forecast or radar) over the map, and moving wind (keys H, U and B). Day and night shades where it is night now, with city lights (key D). With no street map installed it says first: "No map is installed yet, so the map is blank. Download one in the Map library: it is used at once, no restart." and offers `#tour-maps` "Open the Map library" |
+| 5 | `maps` | the looks' group, `#maps-open`, `#wxmaps-label` and its group, `#no-map` | Maps | Choose how the map looks here (keys 1 to 4; "1 to 5" while the Terrain look is in the toolbar: the number is counted from the looks shown; AMENDED 10 December 2026: the keys of the looks shown, "(key 1)", "(keys 1 and 2)" up to "(keys 1, 2, 5 and 6)"). The Maps button opens the Map library, to download more maps (key L). Weather maps lay temperature or rain (forecast or radar) over the map, and moving wind (keys H, U and B). Day and night shades where it is night now, with city lights (key D). With no street map installed it says first: "No map is installed yet, so the map is blank. Download one in the Map library: it is used at once, no restart." and offers `#tour-maps` "Open the Map library" |
 | 6 | `filters` | `#ship-filter-open`, `#plane-filter-open` | Filters | Each Filter button chooses which ships or planes the map shows: by flag, type, airline, country, altitude and more. Switch Ships or Planes on first. F opens the ship filter. |
 | 7 | `settings` | `#settings-open` | Settings | The gear (or the , key) opens Settings: the map's look and units, news and camera sources, your own keys, the maps and data on this PC, and About. |
 | 8 | `keys` | `#settings-open` | Free keys for more | Planeteer - MAATS works without any key. Two free ones add more. **Open Waters token**: adds more ships at once. No account needed: on the token page, copy the long token that starts with ak1., then paste it in Settings, Your keys, and press Test and save. `#tour-openwaters` "Get an Open Waters token". **Windy webcams key**: adds Windy's cameras. Make a free account at api.windy.com/keys, then paste the key in Settings, Your keys, and press Save. `#tour-windy` "Get a Windy key". And `#tour-keys` "Open Your keys". |
@@ -11418,7 +11780,7 @@ Rules without a page in `src/newslogic.ts` (`rankPins`, `pinBudget`,
   moving rings go to unread circles only. A sinking marker that is read
   keeps its disc and glyph and loses its ring. With `prefers-reduced-motion:
   reduce` an unread circle has its one still ring and a read one has none:
-  the difference stays without motion.
+  the difference stays without motion. (The Dark, Light and Neon looks were taken out in 0.3.26.)
 - **In the list**, rows carry `data-read="true|false"`; the marker glyph of
   a read row shows its dot without the ring (`.news-pin.is-read`); the
   sinking glyph of a read sinking row is paler (opacity 0.55), as its marker
@@ -11774,7 +12136,7 @@ called a hurricane.
   the dark ink on the severity's colour, whatever the map. The contrast of
   ink and colour is at least 4.5 to 1 for all three colours (worked out in
   the unit tests from the colours themselves, and measured on screenshots
-  of all four map styles in `tests/window/newsicons.test.mjs`).
+  of all four map styles in `tests/window/newsicons.test.mjs`). (The Dark, Light and Neon looks were taken out in 0.3.26.)
 - **The hover card** shows the pin's sign (the glyph on its colour) and its
   second line names the symbol first: "Strike. Press headline, notice",
   "Typhoon. Official alert, severe", "Canal or strait. Ship traffic count,
@@ -12000,7 +12362,11 @@ drawn from the street map and a terrain pack, and the styles now live in
 `src/styles/`; see "Terrain". AMENDED 9 December 2026: a sixth look,
 `seabed`, drawn from the street map and a seabed pack, see "Seabed (Map
 library)"; Atlas, Explorer and Satellite were taken off the plan by the
-owner.)
+owner. AMENDED 10 December 2026 (0.3.26): the Dark, Light and Neon looks
+were taken out and a Satellite look came in; the looks are now `ops`,
+`satellite`, `terrain` and `seabed`, and the Light street style lives on
+only inside the Satellite look, as the street map it fades into; see
+"Satellite (Map library)".)
 
 One vector basemap pack (Protomaps schema), every style drawn from it:
 `ops` (the default: near-black land, deep blue sea, thin borders, few labels),
@@ -12116,6 +12482,8 @@ sends (`view`) is the box of what is seen, on the ball as on the flat map.
   (Operations 0.45, Dark 0.4, Light 0.7, Neon 0.75, Terrain 0.6, no map
   0.35) at zoom 0, 70 % of that at zoom 3, gone from zoom 6, so that it
   never tints what is looked at closely (`skyFor` in `globelogic.ts`).
+  (AMENDED 10 December 2026: Dark, Light and Neon were taken out; the
+  Satellite look's space is `#03070d` and its air 0.5.)
 - **"In view" on the ball** means on the side facing the viewer:
   `nearSide(map)` in map.ts (the rule, `horizonOf` and `isNearSide` in
   `globelogic.ts`: the ball's radius at this zoom and latitude as MapLibre
@@ -12330,7 +12698,9 @@ line by about 50 km, inside the soft band.
     colour may be (`raster-opacity` and `raster-brightness-max`,
     `nightLook`): 0.45 on Light and Terrain, 0.5 on Neon, and 0.6 with the
     colour darkened nearly to black on Operations and Dark (a blue night
-    over a dark map looked bluer, not darker).
+    over a dark map looked bluer, not darker). (AMENDED 10 December 2026:
+    Satellite as Operations, Seabed as Terrain; the Dark, Light and Neon
+    looks were taken out in 0.3.26.)
 - **The lights are a GeoJSON circle layer:** one soft warm glow
   (`#ffcf7a`, `circle-blur` 1) per town, its size by the square root of
   its people, its opacity its `lightsShare`; at the whole world only towns
@@ -12467,7 +12837,7 @@ only after a failure).
   sun 5.8 degrees up to 16 degrees down, went 1.00, 1.00, 1.00, 0.98, 0.92,
   0.85, 0.78, 0.70, 0.63, 0.58, 0.57, 0.57 of the day's: untouched in day,
   no step anywhere, an even night from -12 degrees. The sun's height there
-  was worked out in the test by a formula of its own, not the app's.
+  was worked out in the test by a formula of its own, not the app's. (The Dark, Light and Neon looks were taken out in 0.3.26.)
 - **Tiles:** 35 tiles for a new minute at 1366 x 768, 1.4 ms each on
   average (64 pixels across from zoom 2). Made 256 across at every zoom
   they took 16.8 ms each, about 0.6 s of the page's time every minute and
@@ -12550,7 +12920,9 @@ browser), `src/sky.ts` draws the sky, `src/spin.ts` turns the globe, and
 - **Size and brightness by magnitude:** six groups (`STAR_GROUPS`), from a
   disc 2.8 pixels across at full strength (the ten brightest) to a square
   of 1 pixel at 40 %, a cool white. On the lighter spaces round the ball
-  (Light 70 %, Neon and Terrain 80 %) they are fainter.
+  (Light 70 %, Neon and Terrain 80 %) they are fainter. (AMENDED 10
+  December 2026: Terrain and Seabed 80 %, Operations and Satellite full; the
+  Light and Neon looks were taken out in 0.3.26.)
 
 ### The Moon
 
@@ -12742,7 +13114,8 @@ listeners on `#map`).
 - **How:** a pale yellow-white disc (`#fff4d6`) with a soft glow round it to
   3 of its radii (`SUN_GLOW_RADII`; `rgb(255, 232, 176)`, 34 % at its edge
   fading to nothing, weaker on the lighter spaces: Light 18 %, Neon and
-  Terrain 26 %). No rays, no lens flare. The glow is one radial gradient
+  Terrain 26 %; AMENDED 10 December 2026: Terrain and Seabed 26 %, the
+  others 34 %, the Light and Neon looks taken out). No rays, no lens flare. The glow is one radial gradient
   made for a Sun of radius 1 and scaled to the Sun's, so it is made again
   only when the look changes. Drawn after the stars and before the Moon
   (which may pass in front of it), cut to the window outside the ball's disc
@@ -14664,7 +15037,7 @@ own.
   under everything in the fleet's overlay (ships, planes, news, cameras,
   hazards, races, ports, airports) and the panels. `wxBeforeLayer` now also
   stops at `countries-*`, so that the weather colours and the night side
-  switched on later go under them.
+  switched on later go under them. (The Dark, Light and Neon looks were taken out in 0.3.26.)
 - **Two sources**: `countries-outlines` (every outline, one MultiLineString
   per country without the cuts, made once when the shapes arrive) and
   `countries-marks` (only the country lit up and the chosen one with its
@@ -14958,7 +15331,7 @@ nothing opened), the credits panel's article and licence links, five rows
 then "More (3)" (the keyboard goes on to the sixth row); Somaliland (no article, no flag, no
 code) and Antarctica (could not be read), a 1000 by 560 window (the close
 button in sight, nothing wider than the panel), and Esc. Its screenshots go
-to `tests/artifacts/countries/`.
+to `tests/artifacts/countries/`. (The Dark, Light and Neon looks were taken out in 0.3.26.)
 
 ## Travel advice
 
@@ -15919,6 +16292,7 @@ the constants (tested in `src/slidelogic.test.ts`).
    and both toolbars visible.
 2. With a real pack installed, the map draws from disk in `ops`, `dark`,
    `light` and `neon`, with labels, and no request leaves the machine.
+   (The Dark, Light and Neon looks were taken out in 0.3.26.)
 3. Switching Ships and Planes on (fake source) shows thousands of objects that
    glide without jumping, at 60 frames a second or the screen's rate.
 4. Hover shows a card; click follows the object, shows its trail and opens the

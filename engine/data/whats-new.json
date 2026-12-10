@@ -1,4 +1,9 @@
 {"notes": [
+  {"version": "0.3.26", "date": "2026-12-10", "lines": [
+    "The Light, Neon and Dark looks are gone. In their place comes Satellite: photos of the whole earth from space, kept on your PC.",
+    "Get it in the Map library (the Maps button, or L): 8.49 GB, sharp to zoom 10, or a small one of 2.65 GB.",
+    "Zoomed in to a city, the photos fade into a light street map. Names, borders, ships and planes stay on top.",
+    "Keys: 1 Operations, 2 Satellite, 5 Terrain, 6 Seabed. A saved Light, Neon or Dark look now opens as Operations."]},
   {"version": "0.3.25", "date": "2026-12-10", "lines": [
     "The Moon on the globe is now the real Moon, with NASA's pictures of its surface, lit by the Sun as it really is.",
     "It can sit in front of the earth. While you drag or turn the globe it fades, so you can see what is under it.",

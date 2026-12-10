@@ -369,7 +369,7 @@ def test_the_deny_list_catches_what_must_never_be_shipped(tmp_path):
 def test_the_runtime_packages_are_pinned_by_address_and_hash():
     pins = make_release.parse_requirements((REPO / "requirements-runtime.txt").read_text(encoding="utf-8"))
     names = {pin.name for pin in pins}
-    assert names == {"aiohappyeyeballs", "aiohttp", "aiosignal", "attrs", "bottle", "cffi", "clr_loader", "frozenlist",
+    assert names == {"aiohappyeyeballs", "aiohttp", "aiosignal", "attrs", "bottle", "brotli", "cffi", "clr_loader", "frozenlist",
                      "idna", "multidict", "numpy", "pillow", "pmtiles", "propcache", "proxy_tools", "pycparser",
                      "pythonnet", "pywebview", "typing_extensions", "yarl"}
     for pin in pins:
@@ -379,7 +379,7 @@ def test_the_runtime_packages_are_pinned_by_address_and_hash():
     developer = (REPO / "requirements.txt").read_text(encoding="utf-8")
     for name, prefix, said in (("pywebview", "pywebview-", "pywebview"), ("aiohttp", "aiohttp-", "aiohttp"),
                                ("pillow", "pillow-", "Pillow"), ("numpy", "numpy-", "numpy"),
-                               ("pmtiles", "pmtiles-", "pmtiles")):
+                               ("pmtiles", "pmtiles-", "pmtiles"), ("brotli", "brotli-", "brotli")):
         [pin] = [pin for pin in pins if pin.name == name]
         version = pin.filename[len(prefix):].split("-")[0]
         assert f"{said}=={version}" in developer

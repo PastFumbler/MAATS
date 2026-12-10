@@ -1,7 +1,7 @@
-// The MapLibre map: one installed vector pack, drawn in the four street
-// looks, plus the Terrain look when a terrain pack is installed too, and the
-// Seabed look when a seabed pack is (which Terrain also draws beneath its
-// land); the styles are built in src/styles/. Everything it loads comes from the engine
+// The MapLibre map: one installed vector pack, drawn in the Operations look,
+// plus the Satellite look when a satellite pack is installed too, the Terrain
+// look when a terrain pack is, and the Seabed look when a seabed pack is (which
+// Terrain also draws beneath its land); the styles are built in src/styles/. Everything it loads comes from the engine
 // on this machine. A pack installed or removed while the window is open (the
 // Map library) is taken at once: the state's packs change, and the style is
 // built again.
@@ -16,13 +16,15 @@ import { startContours } from "./contours";
 import { horizonOf, ICE_BAND, isNearSide, projectionOf, withProjection } from "./globelogic";
 import type { Horizon, Look } from "./globelogic";
 import {
-  chooseSeabedPack, chooseStreetPack, chooseTerrainPack, DAMAGED_SEABED_WORDS, DAMAGED_WORDS, lookToDraw,
+  chooseSatellitePack, chooseSeabedPack, chooseStreetPack, chooseTerrainPack, DAMAGED_SATELLITE_WORDS,
+  DAMAGED_SEABED_WORDS, DAMAGED_WORDS, lookToDraw,
 } from "./maplibrarylogic";
 import { wrapLon } from "./motion";
 import type { Pack, Projection, State } from "./protocol";
 import { readViewNote, RELOAD_VIEW } from "./settingslogic";
 import type { KeptView } from "./settingslogic";
 import { seabedTileFailed } from "./styles/depths";
+import { fadeOf, satelliteStyle, satelliteTileFailed, toneAt } from "./styles/satellite";
 import { seabedStyle } from "./styles/seabed";
 import { streetStyle } from "./styles/street";
 import type { StyleId } from "./styles/street";
@@ -75,10 +77,9 @@ export function addToEveryStyle(addition: StyleAddition): void {
 }
 
 /** How the map shown looks, so that what is drawn over it picks ink that stays legible. */
-export type Tone = "dark" | "light" | "neon";
+export type Tone = "dark" | "light";
 export function mapTone(map: MapLibreMap): Tone {
-  const tone = map.getContainer().dataset.tone;
-  return tone === "light" || tone === "neon" ? tone : "dark";
+  return map.getContainer().dataset.tone === "light" ? "light" : "dark";
 }
 
 /** The visible area as [west, south, east, north]; west is greater than east across the 180 degree line. */
@@ -173,6 +174,7 @@ export function startMap(): MapSide {
   let street: Pack | undefined;
   let terrain: Pack | undefined;
   let seabed: Pack | undefined;
+  let satellite: Pack | undefined;
   // A terrain map with a good header but tiles that cannot be read draws no
   // relief at all: after a few failed tiles of the same map, the toolbar says once that it looks damaged.
   let failedTiles = 0;
@@ -181,31 +183,41 @@ export function startMap(): MapSide {
   map.on("error", (event) => {
     console.warn("map:", event.error?.message ?? event);
     const failed = event as Parameters<typeof terrainTileFailed>[0];
-    // The terrain map's tiles, or the seabed map's (the same rule, its own words).
-    const pack = terrain && terrainTileFailed(failed) ? terrain : seabed && seabedTileFailed(failed) ? seabed : undefined;
+    // The terrain map's tiles, or the seabed map's, or the satellite map's (the same rule, their own words).
+    const pack = terrain && terrainTileFailed(failed) ? terrain : seabed && seabedTileFailed(failed) ? seabed
+      : satellite && satelliteTileFailed(failed) ? satellite : undefined;
     if (!pack) return;
     const of = `${pack.file} ${pack.bytes}`;
     if (of !== failedOf) [failedOf, failedTiles] = [of, 0];
     if (++failedTiles < DAMAGED_AFTER || damagedSaid.has(of)) return;
     damagedSaid.add(of);
-    bus.emit("map:note", { words: pack === seabed ? DAMAGED_SEABED_WORDS : DAMAGED_WORDS });
+    bus.emit("map:note", {
+      words: pack === seabed ? DAMAGED_SEABED_WORDS : pack === satellite ? DAMAGED_SATELLITE_WORDS : DAMAGED_WORDS,
+    });
   });
   let options: TerrainOptions = { contours: true, tints: true, seabed: true, depthContours: true };
   // The flat map or the ball (docs/ARCHITECTURE.md, "Globe"): the saved setting, then the user's choice.
   let projection: Projection | undefined;
   let shown: string | undefined;
+  // The Satellite look's tone follows the zoom: dark on the photos, light once they have half faded.
+  let satelliteDrawn: Pack | undefined;
+  const toneNow = (drawn: string): "dark" | "light" => {
+    if (!street) return "dark";
+    if (drawn === "satellite" && satellite) return toneAt(map.getZoom(), fadeOf(satellite));
+    return drawn === "terrain" || drawn === "seabed" ? "light" : "dark";
+  };
   const show = (): void => {
     const wanted = style ?? "ops";
-    // Terrain only with a terrain pack, Seabed only with a seabed pack (and both with a street map for their
-    // names): else Operations, said once (ui/mapbar.ts). Terrain draws the sea floor too, with a seabed pack and
-    // its switch on; Seabed draws the terrain's land when there is a terrain pack.
-    const drawn = lookToDraw(wanted, street, terrain, seabed);
+    // Satellite only with a satellite pack, Terrain only with a terrain pack, Seabed only with a seabed pack (and
+    // each with a street map for their names): else Operations, said once (ui/mapbar.ts). Terrain draws the sea
+    // floor too, with a seabed pack and its switch on; Seabed draws the terrain's land when there is a terrain pack.
+    const drawn = lookToDraw(wanted, street, terrain, seabed, satellite);
     const seabedKey = seabed ? `${seabed.file} ${seabed.bytes}` : "-";
     const terrainKey = drawn === "terrain"
       ? `${terrain?.file} ${terrain?.bytes} ${options.contours} ${options.tints} ${options.seabed !== false ? seabedKey : "-"}`
       : drawn === "seabed"
         ? `${seabedKey} ${terrain ? `${terrain.file} ${terrain.bytes}` : "-"} ${options.depthContours} ${options.tints}`
-        : "";
+        : drawn === "satellite" && satellite ? `${satellite.file} ${satellite.bytes}` : "";
     const drawnAs = projection ?? "mercator";
     const key = `${drawn} ${street?.file ?? ""} ${street?.bytes ?? ""} ${terrainKey} ${drawnAs}`;
     if (key === shown) return;
@@ -218,7 +230,8 @@ export function startMap(): MapSide {
     else if (drawn === "seabed" && seabed) {
       made = seabedStyle(street, seabed, terrain, { contours: options.depthContours !== false, tints: options.tints }, origin);
     }
-    else made = streetStyle(drawn === "terrain" || drawn === "seabed" ? "ops" : drawn, street, origin);
+    else if (drawn === "satellite" && satellite) made = satelliteStyle(street, satellite, origin);
+    else made = streetStyle("ops", street, origin);
     for (const addition of additions) made = addition(made);
     // The projection and the air round the ball go with every style, so that a change of look keeps the ball.
     const look: Look = street ? drawn : "none";
@@ -242,8 +255,8 @@ export function startMap(): MapSide {
     }
     const container = map.getContainer();
     // Whatever is drawn over the map (labels, the selection ring) reads this to stay legible.
-    const light = street && (drawn === "light" || drawn === "neon" || drawn === "terrain" || drawn === "seabed");
-    container.dataset.tone = light ? (drawn === "neon" ? "neon" : "light") : "dark";
+    satelliteDrawn = street && drawn === "satellite" ? satellite : undefined;
+    container.dataset.tone = toneNow(drawn);
     // The space round the ball is painted by styles.css, in the look's own dark.
     container.dataset.look = look;
     container.dataset.projection = drawnAs;
@@ -258,6 +271,7 @@ export function startMap(): MapSide {
     street = chooseStreetPack(state.packs);
     terrain = chooseTerrainPack(state.packs);
     seabed = chooseSeabedPack(state.packs);
+    satellite = chooseSatellitePack(state.packs);
     options = {
       contours: state.settings.terrain_contours !== false, tints: state.settings.terrain_tints !== false,
       seabed: state.settings.terrain_seabed !== false, depthContours: state.settings.seabed_contours !== false,
@@ -276,6 +290,13 @@ export function startMap(): MapSide {
     show();
   });
   const stateTried = (): void => { if (shown === undefined) show(); };
+  // While the Satellite look is drawn, its tone changes with the zoom (fleet.ts reads it every frame).
+  map.on("zoom", () => {
+    if (!satelliteDrawn) return;
+    const container = map.getContainer();
+    const tone = toneAt(map.getZoom(), fadeOf(satelliteDrawn));
+    if (container.dataset.tone !== tone) container.dataset.tone = tone;
+  });
 
   let viewTimer: number | undefined;
   const announceView = (): void => {

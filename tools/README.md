@@ -5,9 +5,11 @@
 Downloads a map pack and the fonts and map symbols into the Planeteer - MAATS data
 folder. What packs are, their sizes and the licences: [docs/PACKS.md](../docs/PACKS.md).
 
-Python standard library only (the seabed and the tectonic plates are then
-converted by `make_seabed.py` and `make_plates.py`, below, which need numpy,
-Pillow and pmtiles). Windows 64-bit only. Run it with the project's own
+Python standard library only (the seabed, the satellite and the tectonic
+plates are then converted by `make_seabed.py`, `make_satellite.py` and
+`make_plates.py`, below, which need numpy, Pillow, pmtiles or brotli; the
+satellite's measuring step needs brotli too, to read the file's block
+index). Windows 64-bit only. Run it with the project's own
 Python:
 
 ```
@@ -20,17 +22,17 @@ are in `engine/mapcatalog.py`, which the tool reads too.
 
 | Argument | Meaning |
 |---|---|
-| `--pack ID` | A map of the Map library: `world-z8`, `world-z10`, `world-z11`, `world-z12`, `world-z13` (street maps, from Protomaps); `terrain-z7`, `terrain-z8`, `terrain-z9` (terrain maps for the Terrain look, cut from Mapterhorn's world file; its first step reads only that file's 127-byte header); `seabed-z6`, `seabed-z7` (the Seabed look: only the needed parts of GEBCO's grid, downloaded in ranges and converted on this PC by `make_seabed.py`); `plates-pb2002` (the tectonic plates: two small files checked by their SHA-256, converted by `make_plates.py`). |
+| `--pack ID` | A map of the Map library: `world-z8`, `world-z10`, `world-z11`, `world-z12`, `world-z13` (street maps, from Protomaps); `terrain-z7`, `terrain-z8`, `terrain-z9` (terrain maps for the Terrain look, cut from Mapterhorn's world file; its first step reads only that file's 127-byte header); `seabed-z6`, `seabed-z7` (the Seabed look: only the needed parts of GEBCO's grid, downloaded in ranges and converted on this PC by `make_seabed.py`); `satellite-z9`, `satellite-z10` (the Satellite look: only zoom 0 to 9 or 10 of VersaTiles' world file, downloaded in ranges and copied into a map on this PC by `make_satellite.py`); `plates-pb2002` (the tectonic plates: two small files checked by their SHA-256, converted by `make_plates.py`). |
 | `--maxzoom N` | Deepest zoom to store, 0 to 15; the same as `--pack world-zN`. One of the two is needed unless `--assets-only`. |
 | `--dry-run` | Print the pack's size and free disk space, download no map data. |
-| `--resume` | Only with a map downloaded in ranges (`seabed-z6`, `seabed-z7`): carry on an unfinished download from where it stopped, if GEBCO's files are still the same ones (their ETags). Without it, an unfinished download is thrown away first. |
+| `--resume` | Only with a map downloaded in ranges (`seabed-z6`, `seabed-z7`, `satellite-z9`, `satellite-z10`): carry on an unfinished download from where it stopped, if the publisher's files are still the same ones (their ETags). Without it, an unfinished download is thrown away first. |
 | `--assets-only` | Fetch only the fonts and map symbols. |
 | `--home <folder>` | Data folder. Default: `MAATS_HOME`, else `%LOCALAPPDATA%\MAATS`. |
 | `--progress` | Also print `@progress <done> <total> <step>` lines (the Map library's progress bar). |
 | `list` | Show installed packs: zoom range, kind, size. |
 
 It asks no questions. The last line is `SUCCESS` (exit code 0) or
-`FAILED: <reason>` (exit code 1), or, for a seabed map whose download could
+`FAILED: <reason>` (exit code 1), or, for a seabed or satellite map whose download could
 not go on (the connection kept dropping, or the server refused),
 `PAUSED: <reason>` (exit code 3: run it again with `--resume`).
 
@@ -99,6 +101,28 @@ requests are the tool's own, one at a time on one connection:
    note are deleted once the map is installed (kept if the conversion is
    stopped or the disk fails, so `--resume` converts again).
 
+A satellite map (`--pack satellite-z10`, `satellite-z9`) goes the same way,
+from VersaTiles' world file of satellite pictures
+(`download.versatiles.org/satellite-raster/satellite-raster.versatiles`,
+1.7 TB; never its tile server):
+
+1. "Measuring": the file's 66-byte header and its block index (about
+   33 kB), read by `versatiles.py`: the layout (VersaTiles v2, WebP
+   pictures, no packing) and where the blocks of zoom 0 to 9 or 10 lie.
+   The ETag the download begins with is kept; if VersaTiles has rebuilt
+   the file since the catalogue was measured, the tool says so in one line
+   and goes on, unless the download has grown by more than a quarter (then
+   it stops before any picture is fetched). Then the disk check: twice the
+   download (it and the map at once), plus 5 GB.
+2. The download into `<data>\packs\<id>.source.part`, in three ranges
+   today (the header, the block index and one long run of blocks), with
+   `<id>.download.json` beside it, exactly as for the seabed: `--resume`
+   carries on with `If-Range`; an answer that is not the exact range asked
+   for is never read (a stale `If-Range` is answered with the whole 1.7 TB
+   file), and the download starts again from zero instead.
+3. `make_satellite.py` copies the pictures into `<id>.pmtiles`; the
+   download and its note are deleted once the map is installed.
+
 The tectonic plates (`--pack plates-pb2002`) are two small files of
 `github.com/fraxen/tectonicplates`, each checked against the SHA-256 the
 catalogue pins, then converted by `make_plates.py` into
@@ -141,6 +165,42 @@ Exit code 0 done, 1 the download cannot be used, 4 memory, disk or
 interrupted (keep the download and try again). A made-up grid of 10,800 x
 5,400 cells to zoom 4 took 26 s on a 20-thread PC; the real seabed-z7
 should take about 25 to 35 minutes on an ordinary PC.
+
+## versatiles.py
+
+Reads the layout of a VersaTiles v2 file from its first 66 bytes and its
+block index: the zooms, the blocks (256 x 256 tiles each) and, from a
+block's own tile index, where each picture lies. `needed` lists the blocks
+of zoom 0 to N (refusing a file that lacks a zoom), `plan_runs` joins them
+into ranges to download. Python standard library plus brotli, imported only
+when an index is unpacked; used by `get_pack.py` and `make_satellite.py`.
+
+## make_satellite.py
+
+Turns what `get_pack.py` downloaded of VersaTiles' file into the satellite
+map: every picture of zoom 0 to N copied unchanged (WebP, checked to be
+one), in tile-id order, into one clustered PMTiles v3 file; a picture two
+tiles share is stored once. Needs pmtiles and brotli (`requirements.txt`).
+`get_pack.py` runs it; by hand:
+
+```
+.venv\Scripts\python.exe tools\make_satellite.py satellite-z10.source.part satellite-z10.download.json satellite-z10.pmtiles --maxzoom 10 --progress
+```
+
+| Argument | Meaning |
+|---|---|
+| `source` | The download (`<id>.source.part`). |
+| `note` | Its note (`<id>.download.json`): the file, its ETag and the ranges. |
+| `out` | The PMTiles file to write. |
+| `--maxzoom N` | Deepest zoom, 0 to 12 (default 10). |
+| `--delete-source` | Delete the download once the pack is written (get_pack.py deletes it itself once the pack is in place). |
+| `--progress` | Also print `@progress` lines ("Converting", in tiles). |
+
+Exit code 0 done, 1 the download cannot be used (damaged pictures or
+layout; the half-written map is deleted), 4 memory, disk, interrupted or
+brotli missing (keep the download and try again). Its reads go block by
+block in tile-id order, random only within one block: fine on an SSD,
+slower on a spinning disk.
 
 ## make_plates.py
 

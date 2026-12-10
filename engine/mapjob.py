@@ -15,8 +15,9 @@ the "Downloading" progress of the last 20 s. A street map is a cut from a
 remote file: it cannot pause or resume, so Cancel ends the tool (and with it
 pmtiles) and throws the .part file away.
 
-The seabed is downloaded in ranges of its own (docs/ARCHITECTURE.md,
-"Seabed (Map library)"): Pause ends the tool too, but keeps
+The seabed and the satellite are downloaded in ranges of their own
+(docs/ARCHITECTURE.md, "Seabed (Map library)" and "Satellite (Map
+library)"): Pause ends the tool too, but keeps
 <id>.source.part and <id>.download.json, and Resume starts the tool again
 with --resume, which carries on where the download stopped. So does closing
 the app: the download is kept, and the next start offers Resume. The tool
@@ -86,7 +87,7 @@ class MapJob:
         self.started, self.ended = time.time(), None
         self.cancelling = False
         self.pausing = False
-        # A map downloaded in ranges of its own (the seabed) can pause and resume; a cut cannot.
+        # A map downloaded in ranges of its own (the seabed, the satellite) can pause and resume; a cut cannot.
         self.resumable = mapcatalog.can_resume(entry)
         self.resume = False
         self.fake_speed: int | None = None
@@ -177,6 +178,7 @@ class MapJobs:
         self.retry_waits: str | None = None     # tests only: the waits before a range is tried again
         self.convert_maxzoom: int | None = None  # tests only: a shallower seabed, converted in a moment
         self.test_pins: str | None = None       # tests only: "part=sha256,..." of the stand-in's made-up files
+        self.test_free_bytes: int | None = None  # tests only: the free disk space the tool is told
         # A made-up paused download, per map id: (bytes so far, total). The made-up job writes no files.
         self._fake_paused: dict[str, tuple[int, int]] = {}
         self.job: MapJob | None = None
@@ -268,6 +270,8 @@ class MapJobs:
             command += ["--tool", self.tool]
         if self.test_pins and self.base_url:
             command += ["--test-pins", self.test_pins]
+        if self.test_free_bytes is not None and self.base_url:
+            command += ["--test-free-bytes", str(self.test_free_bytes)]
         return command
 
     async def _run(self, job: MapJob) -> None:
