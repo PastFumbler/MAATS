@@ -314,7 +314,8 @@ test("real feeds are credited by name, and what they have to say can be read", a
       ["planes", "adsbfi", "Plane positions: adsb.fi, a network of volunteer receivers. Routes by callsign: adsbdb.com",
         "adsb.fi", "https://adsb.fi/", "_blank", "noopener noreferrer"],
     ]);
-    assert.deepEqual(seen.panel.lines.filter((line) => line[0] === "map").map((line) => line[1]), ["openstreetmap", "protomaps", "timezones"]);
+    assert.deepEqual(seen.panel.lines.filter((line) => line[0] === "map").map((line) => line[1]), ["openstreetmap", "protomaps"]);
+    // (The clock's time zones add no line of their own: they are built from OpenStreetMap, credited above.)
     assert.ok(seen.panel.inside, `the credits panel does not stand on the strip inside the map at ${width} px`);
     assert.ok(seen.panel.closed);
     assert.ok(seen.creditsInside, `the credits do not fit at ${width} px`);
