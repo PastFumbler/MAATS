@@ -16,6 +16,7 @@ import type {
 } from "./protocol";
 import type { SpinState } from "./spinlogic";
 import type { TrackLineState } from "./tracklogic";
+import type { WhatsNewMode } from "./whatsnewlogic";
 import type { WxMaps } from "./wxlogic";
 
 export interface Events {
@@ -340,6 +341,17 @@ export interface Events {
    * the keyboard goes to its Next button when `byKeyboard`. See docs/ARCHITECTURE.md, "The first-open tour".
    */
   "tour:open": { byKeyboard: boolean };
+  /**
+   * Open What's new (docs/ARCHITECTURE.md, "What's new"): "all" from Settings, About; "since" from the top strip's
+   * "Updated to"; "coming" from the update offer (what the offered version brings). The keyboard goes into its list
+   * when `byKeyboard`; `from` is the button pressed (the keyboard goes back to it, or to Settings' button when it was
+   * in Settings). ui/whatsnew.ts opens it.
+   */
+  "whatsnew:open": { mode: WhatsNewMode; byKeyboard: boolean; from: HTMLElement | null };
+  /** What's new closed (ui/whatsnew.ts): after "since", the top strip's "Updated to" note goes too. */
+  "whatsnew:closed": { mode: WhatsNewMode };
+  /** Update pressed in What's new, for that version (ui/update.ts starts it as its own Update button does). */
+  "update:install": { version: string };
 }
 
 type Handler<K extends keyof Events> = (payload: Events[K]) => void;

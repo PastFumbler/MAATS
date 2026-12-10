@@ -244,6 +244,12 @@ export const api = {
    */
   installUpdate: (version: string, stopDownloads = false) =>
     ask<unknown>("POST", "/api/update/install", { version, stop_downloads: stopDownloads }),
+
+  // ------------------------------------------------------------ What's new
+  // docs/ARCHITECTURE.md, "What's new". Untrusted: whatsnewlogic.ts (cleanNotes) checks it.
+
+  /** The app's own notes, newest first, and the version whose notes had been seen when this run started. */
+  whatsNew: () => ask<unknown>("GET", "/api/whats-new"),
 };
 
 /** The engine's plain sentence in a refusal, or null when it gave none. */

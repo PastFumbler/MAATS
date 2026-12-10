@@ -261,6 +261,23 @@ def test_a_reinstall_goes_through_the_swap_code_and_clears_what_an_update_left(p
     assert "installed 0.2.1 into Planeteer-MAATS" in (places.data / "logs" / "update.log").read_text(encoding="utf-8")
 
 
+def test_the_app_is_told_the_version_it_replaced_only_over_an_older_one(places, tmp_path):
+    """--updated-from on the start line ("What's new"): only when a newer version goes over an older one."""
+    def start_line(zip_folder: Path, *extra: str) -> str:
+        done = places.run_install(zip_folder / "install.ps1", "-StartAnswer", "Y", "-ShowStart", *extra)
+        assert done.returncode == 0, done.stdout + done.stderr
+        [line] = [line for line in done.stdout.splitlines() if line.startswith("Start: ")]
+        return line
+
+    run_py = f'"{places.target / "app" / "run.py"}"'
+    older = _extracted(tmp_path / "zip-0.3.9", "0.3.9")
+    assert start_line(older) == f"Start: {run_py}"                                     # the first install
+    newer = _extracted(tmp_path / "zip-0.3.24", "0.3.24")
+    assert start_line(newer) == f"Start: {run_py} --updated-from 0.3.9"                # numbers, not text
+    assert start_line(newer) == f"Start: {run_py}"                                     # the same again
+    assert start_line(older, "-OlderAnswer", "Y") == f"Start: {run_py}"                # an older one over it
+
+
 def test_a_folder_without_the_swap_code_asks_to_extract_again(places, tmp_path):
     source = _extracted(tmp_path / "zip", "0.2.0")
     (source / "app" / "engine" / "updater.py").unlink()

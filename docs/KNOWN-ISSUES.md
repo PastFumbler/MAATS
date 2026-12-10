@@ -5178,6 +5178,32 @@ of the map".
   done 1.5 seconds after its length; a page so busy that its first frame
   comes later than that also has it come to rest at once.
 
+## What's new (10 December 2026, 0.3.24)
+
+A few plain lines per version, shown once after an update, again from
+Settings, About, and for a version on offer. Details in
+docs/ARCHITECTURE.md, "What's new".
+
+- **0.3.23 and older offer 0.3.24 the old way.** Their What's new opens the
+  release's page in the browser; only from 0.3.24 on does an offer show
+  what the new version brings in the window. After the update to 0.3.24
+  the panel shows by itself, as it should.
+- **Going back below 0.3.24 forgets what was seen.** An older version does
+  not know the setting `whats_new_seen` and drops it the next time it saves
+  the settings; updated again later, the notes since the version updated
+  from show once more. (Going back to 0.3.24 or later keeps it: a version
+  gone back to never shows by itself.)
+- **Only the newest release's notes show in the offer.** GitHub's answer
+  names one release; a copy several versions behind sees the newest one's
+  lines on offer, and every version's after the update.
+- **"Start now? N" in Install gives no hint.** Running Install over an older
+  copy and answering N, the next start by hand has no `--updated-from`: the
+  engine then takes the newest version below this one as seen (so only
+  this version's notes show), unless settings.json already says otherwise.
+- **A copy set up from the source never opens it by itself.** It shares the
+  data folder with an installed copy and would mark the notes as seen for
+  it; Settings, About, What's new works there as everywhere.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

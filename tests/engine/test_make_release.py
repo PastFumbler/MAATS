@@ -30,6 +30,12 @@ def _git(repo: Path, *args: str) -> None:
                     "-c", "commit.gpgsign=false", *args], check=True, capture_output=True)
 
 
+# The stand-in's notes ("What's new"): its one version's entry.
+STAND_IN_NOTES = json.dumps({"notes": [
+    {"version": "1.2.3", "date": "2026-12-10", "lines": ["A stand-in version, for the tests."]},
+    {"version": "1.2.2", "date": "2026-12-09", "lines": ["The version before it."]}]})
+
+
 @pytest.fixture
 def stand_in_repo(tmp_path):
     """A tiny repository shaped like the real one, with private files beside it."""
@@ -42,6 +48,7 @@ def stand_in_repo(tmp_path):
         "engine/__init__.py": '__version__ = "1.2.3"\n',
         "engine/a.py": "A = 1\n",
         "engine/data/places.json": "{}\n",
+        "engine/data/whats-new.json": STAND_IN_NOTES,
         "tools/get_pack.py": "# get_pack\n",
         "tools/get_places.py": "# get_places\n",
         "tools/cogtiff.py": "# cogtiff\n",
@@ -136,12 +143,83 @@ def test_check_tag_answers_without_building(stand_in_repo, tmp_path, capsys):
     assert "does not match" in capsys.readouterr().err and not out.exists()
 
 
+@needs_git
+def test_a_version_without_its_notes_is_neither_checked_nor_built(stand_in_repo, tmp_path, capsys):
+    """Every release carries its own entry in engine/data/whats-new.json ("What's new")."""
+    notes = stand_in_repo / "engine" / "data" / "whats-new.json"
+    for broken, said in ((json.dumps({"notes": json.loads(STAND_IN_NOTES)["notes"][1:]}),
+                          "there is no entry for 1.2.3 at the top"),
+                         ("not json", "could not be read as JSON"),
+                         ("[" * 100_000, "could not be read as JSON"),       # nested too deep for Python
+                         (json.dumps({"notes": [{"version": "1.2.3", "date": "2026-12-10", "lines": ["<b>bold</b>."]}]}),
+                          "a line holds one of"),
+                         (None, "has no entry for 1.2.3: the file is missing")):
+        if broken is None:
+            notes.unlink()
+        else:
+            notes.write_text(broken, encoding="utf-8")
+        assert make_release.main(["--check-tag", "v1.2.3", "--repo", str(stand_in_repo)]) == 1
+        assert said in capsys.readouterr().out
+        out = tmp_path / "out"
+        assert make_release.main(["--tag", "v1.2.3", "--repo", str(stand_in_repo), "--out", str(out)]) == 1
+        assert said in capsys.readouterr().err and not out.exists()
+        assert make_release.main(["--release-notes", "v1.2.3", "--repo", str(stand_in_repo), "--out", str(out)]) == 1
+        assert said in capsys.readouterr().err and not out.exists()
+
+
+@needs_git
+def test_the_notes_are_judged_by_the_rules_of_the_copy_being_built(stand_in_repo, capsys):
+    rules = stand_in_repo / "engine" / "whatsnew.py"
+    rules.write_text((REPO / "engine" / "whatsnew.py").read_text(encoding="utf-8")
+                     + "\n\ndef notes_problems(raw, version=None):\n    return ['judged by its own rules']\n",
+                     encoding="utf-8")
+    assert make_release.main(["--check-tag", "v1.2.3", "--repo", str(stand_in_repo)]) == 1
+    assert "judged by its own rules" in capsys.readouterr().out
+    rules.unlink()      # none of its own: this tool's copy judges them
+    assert make_release.main(["--check-tag", "v1.2.3", "--repo", str(stand_in_repo)]) == 0
+
+
+@needs_git
+def test_the_release_text_is_the_versions_notes_between_the_markers_the_app_reads(stand_in_repo, tmp_path):
+    from engine.whatsnew import notes_from_release
+    out = tmp_path / "out"
+    assert make_release.main(["--release-notes", "v1.2.4", "--repo", str(stand_in_repo), "--out", str(out)]) == 1
+    assert make_release.main(["--release-notes", "v1.2.3", "--repo", str(stand_in_repo), "--out", str(out)]) == 0
+    written = (out / "release-notes.md").read_bytes()
+    assert b"\r" not in written
+    text = written.decode("utf-8")
+    assert text.startswith("<!-- maats-notes 1.2.3 -->\nWhat's new in 1.2.3:\n\n- A stand-in version, for the tests.\n"
+                           "<!-- /maats-notes -->\n")
+    assert "download MAATS-windows-x64.zip below" in text and "The version before it" not in text
+    # What the app reads back from GitHub's copy of it: the same lines, as plain text.
+    assert notes_from_release(text, "1.2.3") == ["A stand-in version, for the tests."]
+    assert notes_from_release(text.replace("\n", "\r\n"), "1.2.3") == ["A stand-in version, for the tests."]
+
+
+def test_the_release_workflow_writes_the_release_text_from_the_notes():
+    """GitHub's generated notes never; the text made from engine/data/whats-new.json, and still only the two files."""
+    workflow = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert "--generate-notes" not in workflow
+    assert 'python tools/make_release.py --release-notes "$env:TAG"' in workflow
+    assert workflow.index("--release-notes") < workflow.index("gh release create")
+    create = workflow[workflow.index("gh release create"):workflow.index("gh release edit")]
+    assert "--notes-file dist-release/release-notes.md" in create
+    assert [part for part in create.split() if part.startswith("dist-release/") and part != "dist-release/release-notes.md"] == [
+        "dist-release/MAATS-windows-x64.zip", "dist-release/SHA256SUMS.txt"]
+    assert 'python tools/make_release.py --check-tag "$env:TAG"' in workflow
+
+
+def test_the_real_notes_pass_the_check_the_release_makes():
+    assert make_release.notes_problem(REPO, engine.__version__) is None
+
+
 # ---------------------------------------------------------------- the app's files
 
 @needs_git
 def test_only_the_apps_files_known_to_git_go_in(stand_in_repo):
     files, commit = make_release.app_files(stand_in_repo, allow_dirty=False)
-    assert files == ["LICENSE", "engine/__init__.py", "engine/a.py", "engine/data/places.json", "run.py",
+    assert files == ["LICENSE", "engine/__init__.py", "engine/a.py", "engine/data/places.json",
+                     "engine/data/whats-new.json", "run.py",
                      "tools/cogtiff.py", "tools/get_pack.py", "tools/get_places.py", "tools/make_plates.py",
                      "tools/make_seabed.py"]
     assert len(commit) == 40

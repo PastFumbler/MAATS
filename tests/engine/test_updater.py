@@ -190,6 +190,25 @@ def test_a_refused_swap_with_restart_starts_the_old_version_again(scene):
 
 # ---------------------------------------------------------------- the swap
 
+def test_the_new_version_is_told_the_version_it_replaced_only_when_that_is_a_version(scene, tmp_path):
+    """--updated-from goes only to the new version's start, and only with a --from-version of the form X.Y.Z."""
+    started = []
+    for given in (None, "", "0.2", "v0.2.0", "0.2.0; del"):
+        swap = scene.swap(restart=True)
+        swap.from_version = given
+        swap.launch = lambda command, folder: started.append(command) or subprocess.Popen(
+            [str(PYTHON), "-c", "pass"], creationflags=subprocess.CREATE_NO_WINDOW)
+        swap.health_seconds = 0.5
+        assert not swap._started()
+        assert "--updated-from" not in started[-1] and "--after-update" in started[-1], given
+    swap = scene.swap(restart=True)
+    swap.launch = lambda command, folder: started.append(command) or subprocess.Popen(
+        [str(PYTHON), "-c", "pass"], creationflags=subprocess.CREATE_NO_WINDOW)
+    swap.health_seconds = 0.5
+    swap._started()
+    assert started[-1][-4:] == ["--after-update", str(swap.ok_file), "--updated-from", "0.2.0"]
+
+
 def test_a_good_update_swaps_starts_the_new_version_and_keeps_the_old_until_the_next_start(scene, tmp_path):
     (scene.program / "app" / "left-over.txt").write_text("from 0.2.0", encoding="utf-8")
     swap = scene.swap(restart=True)
@@ -198,8 +217,9 @@ def test_a_good_update_swaps_starts_the_new_version_and_keeps_the_old_until_the_
     assert version_in(updater.aside(scene.program, ".old")) == "0.2.0"      # kept until the new one started once
     assert not scene.new.exists()
     runs = scene.runs()
+    # Started with the version it replaced, for its What's new ("What's new").
     assert [(run["version"], run["args"]) for run in runs] == [
-        ("0.2.1", ["--after-update", str(updater.update_folder(scene.program) / "ok")])]
+        ("0.2.1", ["--after-update", str(updater.update_folder(scene.program) / "ok"), "--updated-from", "0.2.0"])]
     result = result_of(scene.program)
     assert result["result"] == "ok" and result["version"] == "0.2.1"
     assert scene.data_untouched()
@@ -226,6 +246,7 @@ def test_a_new_version_that_does_not_start_is_rolled_back_and_the_old_one_starte
         assert not updater.aside(scene.program, ".old").exists()
         runs = [(run["version"], run["args"][0]) for run in scene.runs()]
         assert runs == [("0.2.1", "--after-update"), ("0.2.0", "--update-failed")]
+        # The old version is started with --update-failed alone: never --updated-from, which its run.py does not know.
         assert scene.runs()[1]["args"] == ["--update-failed", "0.2.1"]
         assert result_of(scene.program)["result"] == "not-started"
         assert scene.data_untouched()
@@ -543,7 +564,8 @@ def test_a_copy_installed_before_the_rename_is_moved_to_the_new_names_by_its_upd
     assert not program.exists() and version_in(target) == "0.2.1" and not before.scene.new.exists()
     assert version_in(updater.aside(target, ".old")) == "0.2.0"
     ok = updater.update_folder(target) / "ok"
-    assert [(run["version"], run["args"]) for run in before.scene.runs()] == [("0.2.1", ["--after-update", str(ok)])]
+    assert [(run["version"], run["args"]) for run in before.scene.runs()] == [
+        ("0.2.1", ["--after-update", str(ok), "--updated-from", "0.2.0"])]
     assert result_of(target)["result"] == "ok"
     # The shortcuts: the new name, opening the new folder with the new icon.
     for folder in (before.start_menu, before.desktop):
@@ -685,7 +707,7 @@ def test_a_step_of_the_move_that_fails_is_undone_and_the_update_goes_on_in_place
         for folder in before.links:
             assert not (folder / "Planeteer - MAATS.lnk").exists()
         assert [(run["version"], run["args"]) for run in before.scene.runs()] == [
-            ("0.2.1", ["--after-update", str(updater.update_folder(before.program) / "ok")])]
+            ("0.2.1", ["--after-update", str(updater.update_folder(before.program) / "ok"), "--updated-from", "0.2.0"])]
         assert "the move is undone, and the folder keeps its name" in (
             before.scene.data / "logs" / "update.log").read_text(encoding="utf-8")
     finally:

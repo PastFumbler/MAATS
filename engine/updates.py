@@ -12,6 +12,12 @@ That answer never includes drafts or pre-releases. Nothing is downloaded
 here: this module says whether a newer version exists, and whether Update
 may run for it.
 
+The only text of GitHub's shown in the window is the notes block of the
+offered release's body, which our own release workflow writes from
+engine/data/whats-new.json: plain text, at most 8 lines of 200 characters,
+never as HTML (engine/whatsnew.py, notes_from_release). The release's name
+and its page address in the answer are never read.
+
 When: a minute after the start if the last question is over a day old, then
 once a day while the app is open; and Settings > About's "Check now", at most
 once a minute (counting every question). An answer of "wait" (403 or 429)
@@ -27,7 +33,8 @@ The one-button update itself (download, check, unpack) is updatejob.py; the
 swap is updater.py. This module says whether it may run (an installed copy,
 a newer version, not one that failed) and what the window is told about it.
 
---source fake: a made-up GitHub that has 9.9.9, asked only by "Check now"
+--source fake: a made-up GitHub that has 9.9.9 (with one line of made-up
+notes, or the lines POST /api/test/update gave), asked only by "Check now"
 (never by itself, so that the window tests see no line they did not ask
 for), and nothing is written; Update runs a made-up job that installs
 nothing. --source none: nothing is ever asked.
@@ -48,6 +55,7 @@ import aiohttp
 
 from . import PROJECT_URL, __version__, updatejob, updater, user_agent
 from .install import is_installed, program_folder, version_tuple
+from .whatsnew import notes_from_release, offer_notes_ok, release_body
 
 log = logging.getLogger(__name__)
 
@@ -74,6 +82,7 @@ MOST_REDIRECTS = 3
 MOST_ZIP_BYTES = 200 * 1024 * 1024          # a release zip is about 16 MB
 FAKE_VERSION = "9.9.9"
 FAKE_SECONDS = 0.3
+FAKE_NOTES = ["A made-up version, for the tests."]
 
 # The answer's states (CHECK of the contract).
 OFF, NEVER, CHECKING = "off", "never", "checking"
@@ -121,7 +130,8 @@ def read_release(body: bytes) -> dict | None:
     """The parts of GitHub's "latest release" answer the app uses, checked; or
     None when it names nothing the app could offer (a tag not of the form
     vX.Y.Z, no MAATS-windows-x64.zip at its one allowed address, a draft or a
-    pre-release, or not JSON at all)."""
+    pre-release, or not JSON at all). Its `notes`: the lines between the
+    notes markers of its body, as plain text (engine/whatsnew.py), or None."""
     try:
         data = json.loads(body)
     except ValueError:
@@ -142,12 +152,15 @@ def read_release(body: bytes) -> dict | None:
     if not isinstance(size, int) or isinstance(size, bool) or not 0 < size <= MOST_ZIP_BYTES:
         return None
     digest = asset.get("digest")
-    return {"tag": tag, "version": found.group(1), "page": page_address(tag), "zip": zip_address(tag),
-            "size": size, "digest": digest if isinstance(digest, str) and _DIGEST.fullmatch(digest) else None}
+    version = found.group(1)
+    return {"tag": tag, "version": version, "page": page_address(tag), "zip": zip_address(tag),
+            "size": size, "digest": digest if isinstance(digest, str) and _DIGEST.fullmatch(digest) else None,
+            "notes": notes_from_release(data.get("body"), version)}
 
 
 def _release_ok(value) -> bool:
-    """A release as kept in update-check.json (a hand-edited file must not stop the app)."""
+    """A release as kept in update-check.json (a hand-edited file must not stop the app). A file
+    written before 0.3.24 has no `notes`: read as none."""
     if not isinstance(value, dict):
         return False
     tag = value.get("tag")
@@ -157,7 +170,8 @@ def _release_ok(value) -> bool:
     return (found is not None and value.get("version") == found.group(1)
             and value.get("page") == page_address(tag) and value.get("zip") == zip_address(tag)
             and isinstance(size, int) and not isinstance(size, bool) and 0 < size <= MOST_ZIP_BYTES
-            and (digest is None or (isinstance(digest, str) and _DIGEST.fullmatch(digest) is not None)))
+            and (digest is None or (isinstance(digest, str) and _DIGEST.fullmatch(digest) is not None))
+            and offer_notes_ok(value.get("notes")))
 
 
 def _time_ok(value) -> bool:
@@ -229,11 +243,16 @@ async def ask_github(api: str, etag: str | None, seconds: float = ASK_SECONDS) -
     raise aiohttp.ClientError("too many redirects")
 
 
-async def ask_fake(api: str, etag: str | None, seconds: float = ASK_SECONDS) -> Answer:
-    """--source fake: a made-up GitHub that has 9.9.9. Contacts nothing."""
+async def ask_fake(api: str, etag: str | None, seconds: float = ASK_SECONDS,
+                   notes: list[str] | None = None) -> Answer:
+    """--source fake: a made-up GitHub that has 9.9.9, its body written as the
+    release workflow writes it (with `notes`, FAKE_NOTES unless given; None:
+    a body with no notes). Contacts nothing."""
     await asyncio.sleep(FAKE_SECONDS)
     tag = f"v{FAKE_VERSION}"
+    lines = FAKE_NOTES if notes is None else notes
     body = json.dumps({"tag_name": tag, "draft": False, "prerelease": False,
+                       "body": release_body(FAKE_VERSION, lines) if lines else "Made-up notes with no markers.",
                        "assets": [{"name": ZIP_NAME, "browser_download_url": zip_address(tag), "size": 16_200_000,
                                    "digest": None}]})
     return Answer(200, {}, body.encode())
@@ -253,7 +272,9 @@ class UpdateCheck:
         self.folder = (folder or program_folder()) if self.installed else None
         self.clock = clock
         self.api = API_URL
-        self.ask = ask_fake if source == "fake" else ask_github
+        # --source fake: the made-up release's notes (POST /api/test/update can change them; [] for none).
+        self.fake_notes: list[str] = list(FAKE_NOTES)
+        self.ask = self._ask_fake if source == "fake" else ask_github
         # Told when the answer changes (the engine sends it to the windows).
         self.on_change = lambda: None
         self.checked_at: float | None = None      # when GitHub last answered with a release (or none)
@@ -358,7 +379,9 @@ class UpdateCheck:
         # release is still there. Only GitHub's next real answer replaces it.
         if (check in (AVAILABLE, CHECKING, WAIT, OFFLINE) and self.latest is not None
                 and is_newer(self.latest["version"], self.current)):
-            latest = {"version": self.latest["version"], "size": self.latest["size"]}
+            # Its notes: plain text from between the markers of the release's text, or None.
+            latest = {"version": self.latest["version"], "size": self.latest["size"],
+                      "notes": self.latest.get("notes")}
         return {
             "current": self.current,
             "installed": self.installed,
@@ -377,6 +400,18 @@ class UpdateCheck:
             "after_update": self.after_update,
             "not_updated": self.not_updated,
         }
+
+    async def _ask_fake(self, api: str, etag: str | None, seconds: float = ASK_SECONDS) -> Answer:
+        return await ask_fake(api, etag, seconds, notes=self.fake_notes)
+
+    def set_fake_notes(self, lines: list[str]) -> None:
+        """--source fake (POST /api/test/update): the made-up release's notes from now on, also for the
+        release already found (read back through the markers, as a real one would be)."""
+        self.fake_notes = list(lines)
+        if self.latest is not None and self.latest["version"] == FAKE_VERSION:
+            self.latest = {**self.latest, "notes": notes_from_release(release_body(FAKE_VERSION, lines), FAKE_VERSION)
+                           if lines else None}
+            self.on_change()
 
     def release_page(self) -> str | None:
         """The page "What's new" opens: the newest release's, only under the project's releases."""

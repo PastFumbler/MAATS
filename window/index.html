@@ -1346,6 +1346,9 @@
         </button>
         <!-- The first-open tour again (ui/tour.ts; docs/ARCHITECTURE.md, "The first-open tour"). -->
         <button type="button" id="settings-tour" class="settings-button" aria-controls="tour">Show the tour again</button>
+        <!-- What's new (ui/whatsnew.ts; docs/ARCHITECTURE.md, "What's new"): every version's notes. -->
+        <button type="button" id="settings-whats-new" class="settings-button" aria-controls="whats-new"
+                data-tip="Every version's changes, newest first">What's new</button>
       </div>
       <p id="settings-about-said" class="setting-said" role="status"></p>
 
@@ -1451,6 +1454,35 @@
     <p id="market-chart-note" hidden></p>
     <p id="market-chart-credit"></p>
   </section>
+
+  <!-- What's new (ui/whatsnew.ts; docs/ARCHITECTURE.md, "What's new"): centred over the map, a few plain lines per
+       version. Opens by itself once after an update; from Settings, About; and from the top strip's update line.
+       Not modal. Every word is put in as plain text. -->
+  <section id="whats-new" role="dialog" aria-modal="false" aria-labelledby="whats-new-title"
+           aria-describedby="whats-new-lead" hidden>
+    <header id="whats-new-head">
+      <h2 id="whats-new-title">What's new</h2>
+      <button type="button" id="whats-new-close" aria-label="Close" title="Close (Esc)">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </header>
+    <p id="whats-new-lead"></p>
+    <div id="whats-new-body" tabindex="0" aria-label="Changes"></div>
+    <div id="whats-new-foot">
+      <p id="whats-new-note" class="setting-said" role="status"></p>
+      <div class="settings-buttons">
+        <button type="button" id="whats-new-page" class="link-button" hidden
+                data-tip="Opens the release's page in your browser"><svg class="icon" aria-hidden="true"><use
+                href="#i-open"/></svg><span>Its page on GitHub</span></button>
+        <button type="button" id="whats-new-install" class="settings-button is-main" hidden
+                data-tip="Downloads the new version and restarts the app on it">Update</button>
+        <button type="button" id="whats-new-done" class="settings-button">Close</button>
+      </div>
+    </div>
+  </section>
+  <!-- What a screen reader hears when What's new opens by itself: outside the panel, so that it is there (empty)
+       before the panel opens, and its words are heard. -->
+  <p id="whats-new-said" class="only-heard" role="status"></p>
 
   <!-- Every camera source and its state; opened from "Cameras" in the bottom strip. -->
   <section id="camera-sources" aria-label="Camera sources" hidden></section>

@@ -11,8 +11,10 @@ the code still say "MAATS" for short.
 
 # The one true version of the app: the release zip, its release.json, the
 # name given to the services and Settings > About all take it from here.
-# X.Y.Z, only ever going up (docs/ARCHITECTURE.md, "Installing").
-__version__ = "0.3.23"
+# X.Y.Z, only ever going up (docs/ARCHITECTURE.md, "Installing"). Every version
+# has its entry at the top of engine/data/whats-new.json ("What's new"): the
+# tests and the release build refuse a version without one.
+__version__ = "0.3.24"
 
 APP_NAME = "Planeteer - MAATS"
 

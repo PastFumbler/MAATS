@@ -9,8 +9,10 @@ pythonw.exe, with no console. Its log lines then go to a file in the data
 folder, and what the user must know goes into a message box.
 
 The swap of the one-button update (engine/updater.py) starts it with
---after-update <ok-file> (the new version) or --update-failed <version> (the
-old one again); see docs/ARCHITECTURE.md, "Starting" and "Installing".
+--after-update <ok-file> --updated-from <version> (the new version) or
+--update-failed <version> (the old one again); see docs/ARCHITECTURE.md,
+"Starting" and "Installing". Install.cmd starts a newer version over an older
+one with --updated-from <version> too ("What's new").
 """
 
 import argparse
@@ -70,10 +72,17 @@ def parse_arguments() -> argparse.Namespace:
                         help="started by an update: write this file once the page has connected")
     parser.add_argument("--update-failed", metavar="VERSION",
                         help="started again after the update to VERSION did not happen")
+    # Given only by the swap (the new version's start) and by Install.cmd, never by a person.
+    parser.add_argument("--updated-from", metavar="VERSION",
+                        help="the version this one replaced: What's new lists every version since")
     parser.add_argument("--tour", action="store_true",
                         help="offer the first-open tour even with --source fake (tests and pictures only)")
     parser.add_argument("--no-tour", action="store_true",
                         help="never open the first-open tour by itself (pictures with the real data folder)")
+    parser.add_argument("--whats-new", action="store_true",
+                        help="open What's new by itself in a copy set up from the source too (tests and pictures only)")
+    parser.add_argument("--no-whats-new", action="store_true",
+                        help="never open What's new by itself (pictures with the real data folder)")
     return parser.parse_args()
 
 
@@ -199,7 +208,8 @@ def main() -> int:
     token = args.token or secrets.token_urlsafe(24)
     url = f"http://127.0.0.1:{port}/?token={token}"
     maats = Engine(token=token, source=args.source, seed=args.seed, tour=args.tour,
-                   no_tour=args.no_tour)
+                   no_tour=args.no_tour, updated_from=args.updated_from, whats_new=args.whats_new,
+                   no_whats_new=args.no_whats_new)
     # A second net: whatever writes a log line, the user's keys are blanked out of it.
     guard_logs(maats.keys)
     # The one-button update (docs/ARCHITECTURE.md, "The one-button update"): the run the

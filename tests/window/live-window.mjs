@@ -21,8 +21,10 @@ const GULF = { center: [24.85, 59.85], zoom: 9.2 };
 
 const started = Date.now();
 const elapsed = () => `${((Date.now() - started) / 1000).toFixed(1)} s`;
-// --no-tour: the real data folder is used, and its one first-open tour is not to be used up here.
-const app = spawn(PYTHON, ["run.py", "--debug-port", String(DEBUG_PORT), "--no-tour"], { cwd: ROOT, stdio: "ignore" });
+// --no-tour, --no-whats-new: the real data folder is used, and its one first-open tour and its What's new
+// notes are not to be used up here.
+const app = spawn(PYTHON, ["run.py", "--debug-port", String(DEBUG_PORT), "--no-tour", "--no-whats-new"],
+  { cwd: ROOT, stdio: "ignore" });
 // Whatever happens, the window does not stay open.
 const guard = setTimeout(() => void stopEngine(app), 57000);
 

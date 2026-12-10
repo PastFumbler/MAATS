@@ -228,10 +228,13 @@ export function pictureFacts(page, png, otherPng) {
 
 /** Frame times over a number of seconds, in milliseconds. */
 export function frameTimes(page, seconds) {
-  return page.evaluate((seconds) => new Promise((resolve) => {
+  return page.evaluate((seconds) => new Promise((resolve, reject) => {
     const gaps = [];
     let last;
     const started = performance.now();
+    // A page that stops drawing (a stalled browser under load) fails the test in seconds; it never waits all night.
+    const limit = setTimeout(() => reject(new Error(
+      `the page drew ${gaps.length} frames, then stopped: no frame for ${seconds + 20} s`)), (seconds + 20) * 1000);
     const frame = (time) => {
       if (last !== undefined) gaps.push(time - last);
       last = time;
@@ -239,6 +242,7 @@ export function frameTimes(page, seconds) {
       else {
         gaps.sort((x, y) => x - y);
         const at = (share) => gaps[Math.min(gaps.length - 1, Math.floor(share * gaps.length))];
+        clearTimeout(limit);
         resolve({ frames: gaps.length, median: at(0.5), p99: at(0.99), worst: gaps[gaps.length - 1] });
       }
     };

@@ -109,6 +109,9 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # youtube_note_ok: the user agreed to the one-time note on YouTube's player (its privacy and its
 # Terms) by pressing its Play; it is not shown again before a stream ("The note before the first
 # stream"). True or false only; only the page reads it.
+# whats_new_seen: the newest version whose What's new notes were shown ("X.Y.Z"; docs/ARCHITECTURE.md,
+# "What's new"). NOT in DEFAULT_SETTINGS: absent until it is first saved, so that its absence says "never
+# saved" (the engine then works out a value once, engine/whatsnew.py resolve_seen). Accepted by config.py.
 DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "cameras_on": [], "cameras_off": [], "news_off": ["eia", "gdacs"], "news_on": [],
                     "news_alerts": True, "ship_filter": {}, "plane_filter": {}, "news_topics_off": [],

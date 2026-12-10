@@ -4,12 +4,18 @@
 #   git tag v0.2.0
 #   git push origin v0.2.0
 #
-# The tag must be vX.Y.Z and equal __version__ in engine/__init__.py, or nothing
-# is built. On a clean Windows machine of GitHub's: the tests, then
+# The tag must be vX.Y.Z and equal __version__ in engine/__init__.py, and
+# engine/data/whats-new.json must have that version's entry at its top, or
+# nothing is built. On a clean Windows machine of GitHub's: the tests, then
 # tools/make_release.py (the same steps as on a PC), then a DRAFT release with
 # MAATS-windows-x64.zip and SHA256SUMS.txt, then the draft is published as the
 # latest release. Draft first: with release immutability on, a published
 # release can take no more files.
+#
+# The release's text is made from that entry (make_release.py --release-notes),
+# its lines between two markers that the app reads back to show what an offered
+# version brings (docs/ARCHITECTURE.md, "What's new"): never GitHub's generated
+# notes.
 #
 # Only GitHub's own token is used, with "contents: write" on this one job and
 # nothing at the top. Every action is pinned by its commit (the version is the
@@ -55,7 +61,7 @@ jobs:
         with:
           node-version: "24"
 
-      - name: The tag must name this version
+      - name: The tag must name this version, and the notes must have its entry
         run: python tools/make_release.py --check-tag "$env:TAG"
 
       - name: Engine packages and test tools
@@ -78,11 +84,15 @@ jobs:
       - name: Build the zip (deny list, smoke test, checksums)
         run: python tools/make_release.py --tag "$env:TAG"
 
+      - name: The release's text, from the version's notes
+        run: python tools/make_release.py --release-notes "$env:TAG"
+
       - name: Draft the release with its two files, then publish it
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$env:TAG" --draft --verify-tag --title "Planeteer - MAATS $env:TAG" --generate-notes `
+          gh release create "$env:TAG" --draft --verify-tag --title "Planeteer - MAATS $env:TAG" `
+            --notes-file dist-release/release-notes.md `
             dist-release/MAATS-windows-x64.zip dist-release/SHA256SUMS.txt
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           gh release edit "$env:TAG" --draft=false --latest

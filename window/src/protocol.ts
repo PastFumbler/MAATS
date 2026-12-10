@@ -346,6 +346,11 @@ export interface Settings {
    * Untrusted: cleanAdvisoryView.
    */
   advisory_view?: AdvisoryView;
+  /**
+   * The newest version whose What's new notes were shown (docs/ARCHITECTURE.md, "What's new"). Absent until it
+   * is first saved: the engine's GET /api/whats-new then says which version was seen (`since`).
+   */
+  whats_new_seen?: string;
 }
 
 /**
@@ -384,6 +389,11 @@ export interface State {
    * --source fake (unless started with --tour). Optional: an older engine (read as false).
    */
   tour_auto?: boolean;
+  /**
+   * Open What's new by itself once this version is newer than the one whose notes were seen: only an installed
+   * copy (or one started with --whats-new, the tests), never with --no-whats-new. Optional: an older engine.
+   */
+  whats_new_auto?: boolean;
 }
 
 /**
@@ -405,8 +415,11 @@ export interface UpdateState {
   checked_at: number | null;
   /** When the once-a-day timer asks next; null when it does not run. */
   next_at: number | null;
-  /** Only while `check` is "available". */
-  latest: { version: string; size: number } | null;
+  /**
+   * Only while `check` is "available". `notes`: what it brings, the lines of the notes block of the release's
+   * text on GitHub, plain text (docs/ARCHITECTURE.md, "What's new"); null when it has none.
+   */
+  latest: { version: string; size: number; notes: string[] | null } | null;
   /** The version "Later" was said to. */
   dismissed: string | null;
   /** Whether Update may be pressed for `latest` (an installed copy, not a version whose update did not start). */

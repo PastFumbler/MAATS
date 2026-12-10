@@ -272,7 +272,11 @@ the fake fleet), `--debug-port N` (WebView2 remote debugging, tests only),
 `--tour` (offer the first-open tour even with `--source fake`; tests and
 pictures only, see "The first-open tour"), `--no-tour` (never open it by
 itself, whatever the source; for pictures taken with the real data folder,
-such as tests/window/live-window.mjs).
+such as tests/window/live-window.mjs), `--updated-from X.Y.Z` (the version
+this start replaced: passed by the updater and by Install, see "What's
+new"), `--whats-new` (open What's new by itself as an installed copy does;
+tests only) and `--no-whats-new` (never open it by itself, nor save which
+notes were seen; pictures with the real data folder).
 
 Nothing is contacted and nothing is shown until the user switches a layer on,
 whatever the source: a feed makes its first connection when its layer is
@@ -633,8 +637,16 @@ The release kept is checked: its tag, its zip's address and size (at most
 200 MB), and GitHub's own `digest` when it is `sha256:<64 hex>` (kept for the
 one-button update; a release without one still counts). The page "What's
 new" opens is built from the tag (`https://github.com/PastFumbler/MAATS/releases/tag/<tag>`),
-never taken from the answer. No text of GitHub's (release notes, names) is
-ever shown in the window.
+never taken from the answer. AMENDED 10 December 2026 (0.3.24, "What's
+new"): the only text of GitHub's ever shown in the window is a release's own
+notes, read from between the fixed markers the Release workflow writes into
+its text (`<!-- maats-notes X.Y.Z -->` ... `<!-- /maats-notes -->`, the
+version the same as the tag's), only the lines that start with "- ", at most
+8 of at most 200 characters (2,000 in all), every one made plain text
+(controls, bidi marks and other invisible characters dropped) and shown as
+text, never as HTML. A release text without the markers gives no notes
+(`latest.notes` null), and What's new opens the release's page as before.
+Names and the rest of the text are never shown.
 
 **Kept** in `<data folder>\update-check.json` (`--source live` only; written
 beside and swapped in, like settings.json): `checked_at`, `next_at`,
@@ -657,7 +669,7 @@ UPDATE = {"current": "0.2.0", "installed": true | false,
           "folder": "%LOCALAPPDATA%\\Programs\\Planeteer-MAATS" | null,
           "on": true, "check": "off" | "never" | "checking" | "newest" | "available" | "none" | "wait" | "offline",
           "checked_at": 1764600000.0 | null, "next_at": 1764686400.0 | null,
-          "latest": {"version": "0.2.1", "size": 16200000} | null,
+          "latest": {"version": "0.2.1", "size": 16200000, "notes": ["...", "..."] | null} | null,
           "dismissed": "0.2.1" | null,
           "can_update": true | false, "failed": "0.2.1" | null, "job": JOB | null,
           "after_update": "0.2.1" | null,
@@ -674,6 +686,8 @@ JOB    = {"version": "0.2.1", "state": "running" | "failed" | "done",
   the user's name is not in it.
 - `on` is the setting `check_updates`. `check` is `off` while it is off and
   Check now was not pressed since; `checking` while a question is on its way.
+- `latest.notes`: the release's own notes (above), kept with it in
+  update-check.json; null when its text had none.
 - `latest` only when the release kept is newer than this version and
   `check` is `available`, `checking` (the line does not blink while Check
   now asks again), `wait` or `offline` (a failed question does not hide a
@@ -701,7 +715,7 @@ through `_reply`):
 | `POST /api/update/check` | `{}` | 200 UPDATE once GitHub has answered (or not). 429 `{"error": "Checked a moment ago. Try again in 42 s."}` within a minute of the last question; 409 with `--source none` |
 | `POST /api/update/dismiss` | `{"version": "0.2.1"}` | "Later": 200 UPDATE with `dismissed` set (saved); 400 `{"error": "There is no newer version to put off."}` unless it names the version on offer |
 | `POST /api/update/install` | `{"version": "0.2.1", "stop_downloads": false}` | Update (round 3): 202 `{"job": JOB}`, the job starts. 403 in a developer copy ("This copy was set up from the source: update it with git pull and a rebuild."); 400 unless it names the version on offer, or for the version whose update did not start before; 409 while an update runs, or with `--source none`; 428 `{"error": "A map download is running. Updating now stops it; you can start it again afterwards.", "ask": true}` (or the place lists') while one runs, until sent again with `"stop_downloads": true` |
-| `POST /api/test/update` | `{"installed": true, "note": null \| "updated" \| "start" \| "busy" \| "closed" \| "refused"}` | `--source fake` only (the route does not exist otherwise): the engine plays an installed copy (or this copy again), so that the window tests see Update; the job it runs is made up and installs nothing; `note` shows a note of the one-button update for 9.9.9. 200 UPDATE |
+| `POST /api/test/update` | `{"installed": true, "note": null \| "updated" \| "start" \| "busy" \| "closed" \| "refused", "notes": ["..."]}` | `--source fake` only (the route does not exist otherwise): the engine plays an installed copy (or this copy again), so that the window tests see Update; the job it runs is made up and installs nothing; `note` shows a note of the one-button update for 9.9.9; `notes` (optional, at most 20 strings of at most 1,000 characters) are the lines the made-up 9.9.9 brings from now on, written into its made-up release text between the markers and read back as a real release's are (`[]`: a text with no markers). 200 UPDATE |
 | `POST /api/open` | `{"link": "release"}` | the engine opens the kept release's page in the PC's browser, only under `https://github.com/PastFumbler/MAATS/releases/`; 204; 404 when it holds none |
 
 The setting `check_updates` (true or false, default true) is changed with
@@ -743,7 +757,10 @@ when due.
   "0.2.1: program in use", "0.2.1: app did not close", "0.2.1 not
   installed"; "Download it by hand" becomes "Get the zip"); the whole
   sentence is in the tooltip.
-  What's new: `POST /api/open {"link": "release"}`. Later: `POST
+  What's new (AMENDED 0.3.24): after an update, What's new in the window
+  ("since"); for a version on offer whose release has notes, what it brings
+  in the window ("coming", see "What's new"); else, and for "Download it by
+  hand", `POST /api/open {"link": "release"}`. Later: `POST
   /api/update/dismiss`; the line goes at once. **Room**: the line takes
   room only from the line of news. ui/update.ts measures the strip (when
   the line's sentence changes, and through a ResizeObserver whenever the
@@ -901,7 +918,10 @@ the same code does Install's file work, `updater.py install`):
    moved to the new names instead of steps 3 and 4: see "The rename to
    Planeteer".
 5. Starts the new version as its Start menu entry does,
-   `runtime\Planeteer-MAATS.exe app\run.py --after-update <program>.update\ok`.
+   `runtime\Planeteer-MAATS.exe app\run.py --after-update <program>.update\ok
+   --updated-from <old version>` (from 0.3.24: the swap runs from the new
+   release's copy, so only the new app is ever given it; the old version's
+   start after a roll back never is).
    The new app writes that ok-file once its page has connected to the
    engine (the first websocket; only that one path, beside its own program
    folder). No ok-file within 90 s, or the new app ended: it is stopped
@@ -1017,7 +1037,8 @@ the old version names. When that folder is named `Planitir-MAATS`, the swap
    shortcut of the old name opening the old folder. A shortcut of the old
    name that opens something else is never touched.
 5. Starts the new version from the new folder with `--after-update
-   Planeteer-MAATS.update\ok`; `result.json` goes to `Planeteer-MAATS.update`,
+   Planeteer-MAATS.update\ok --updated-from <old version>` (as step 5 of
+   "The one-button update"); `result.json` goes to `Planeteer-MAATS.update`,
    where the new version looks.
 
 A step of 2 to 4 that fails puts back everything done so far (the bytes of
@@ -1092,9 +1113,11 @@ false`); no secret but GitHub's own token. Steps: Python 3.14 (what the zip
 ships) and Node 24; `make_release.py --check-tag <tag>`; `pip install -r
 requirements.txt`; the engine tests; `npm ci`, the type check and the
 window's unit tests; `make_release.py --tag <tag>` (the build, the deny
-list, the smoke test, the checksums; the icon with the runner's Edge); then
+list, the smoke test, the checksums; the icon with the runner's Edge);
+`make_release.py --release-notes <tag>` (the release's text, made from the
+tag's entry in engine/data/whats-new.json, see "What's new"); then
 `gh release create <tag> --draft --verify-tag --title "Planeteer - MAATS <tag>"
---generate-notes MAATS-windows-x64.zip SHA256SUMS.txt` and `gh release edit
+--notes-file dist-release/release-notes.md MAATS-windows-x64.zip SHA256SUMS.txt` and `gh release edit
 <tag> --draft=false --latest`. Draft first: with release immutability on, a
 published release takes no more files.
 
@@ -1142,6 +1165,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/state` | `{version, layers, sources, packs, settings}` (shapes below), and later rounds' parts: `places`, `ship_types`, `update` (UPDATE, see "Installing", "Knowing about updates") |
 | `GET /favicon.ico` | the app's icon (`planeteer.ico`), or 204 when this copy has none; no cookie needed |
 | `GET /api/update`, `POST /api/update/check`, `POST /api/update/dismiss`, `POST /api/update/install` | knowing about updates and the one-button update (see "Installing", "Knowing about updates", "The one-button update") |
+| `GET /api/whats-new` | the app's own notes and the version whose notes had been seen when this run started (`X-MAATS-Page: 1`; see "What's new") |
 | `POST /api/layers` | body: any subset of `{"ships": bool, "planes": bool, "cameras": bool, "weather": bool, "news": bool, "markets": bool, "races": bool}`; starts or stops feeds; answers the new `layers` (all seven keys) |
 | `PUT /api/settings` | body: partial settings object, merged and saved; answers all settings |
 | `GET /api/object/<id>` | the full detail record of one ship or plane, 404 if unknown |
@@ -1445,6 +1469,9 @@ be now:
 | `wxmaps:time` | ui (wxcard) | `{ahead}`: the step the weather maps should show, in hours after "now"; net posts it |
 | `maps:job` | ui (maplibrary, mapsbutton) | `MAPJOB | null`: the engine's map download as the page last heard of it, checked by `cleanMapJob`; the toolbar's Maps button marks a running one (see "The Maps button") |
 | `tour:open` | ui (settings) | `{byKeyboard}`: open the first-open tour at its first step ("Show the tour again"; see "The first-open tour") |
+| `whatsnew:open` | ui (settings, update) | `{mode, byKeyboard, from}` (`from`: the button pressed, where the keyboard goes back to): open What's new, `mode` "all" (Settings, About), "since" (the line's "Updated to") or "coming" (what an offered version brings); the keyboard goes into its list when `byKeyboard`. Settings closes for it (see "What's new") |
+| `whatsnew:closed` | ui (whatsnew) | `{mode}`: What's new closed; after "since" the line's "Updated to" note closes too |
+| `update:install` | ui (whatsnew) | `{version}`: Update pressed in What's new; ui/update.ts starts it as its own Update button does, only for the version on offer |
 
 | `update` | net, ui (update) | UPDATE, already checked (`cleanUpdate`): from the state at the start, then every `update` message, and the answers of Check now and Later (see "Installing", "Knowing about updates") |
 
@@ -10917,6 +10944,138 @@ in the real window (WebView2, 1584 x 861, `--source none`, a scratch data
 folder with a copy of the test map): the tour opened by itself, all eight
 cards stood inside the window beside their controls, and Skip tour wrote
 `"tour_seen": true` into that folder's settings.json.
+
+## What's new
+
+(10 December 2026, 0.3.24.) When the app has been updated, a small panel
+says in a few plain lines what changed, once. Settings, About, "What's new"
+shows every version's notes; an update on offer shows what it brings.
+
+**The notes** are the app's own, written by hand with every release in
+`engine/data/whats-new.json` and shipped inside the zip (nothing is asked of
+GitHub to show them):
+
+```
+{"notes": [{"version": "0.3.24", "date": "2026-12-10", "lines": ["...", "..."]}, ...]}
+```
+
+The rules (`engine/whatsnew.py`, `notes_problems`; checked by the engine's
+tests and by `make_release.py` before a build): the first entry is the
+version in `engine/__init__.py`; versions are X.Y.Z, each once, newest first;
+each entry has exactly `version`, `date` (a real YYYY-MM-DD) and `lines`, 1
+to 5 lines of 10 to 200 characters, each ending with a full stop, with none
+of the signs ``< > ` * _ [ ] # |`` (GitHub would read them as formatting),
+no control or invisible characters, no line breaks or doubled spaces. Everyday words, as the user sees them.
+A version never published on its own may still have its own entry (0.3.21,
+which shipped inside 0.3.22).
+
+The engine reads the file leniently (`load_notes`): an entry that breaks a
+rule is left out (logged), an entry newer than this version is left out, the
+rest sorted newest first; a file that cannot be read (also one nested too
+deep) gives no notes and the sentence "The notes of this version could not
+be read." So does a file without a usable entry for this version, with the
+entries it could keep: Settings can still list them, but nothing opens by
+itself and nothing is marked seen.
+
+**The setting** `whats_new_seen`: the version whose notes this user has
+seen, "X.Y.Z". It is not in the default settings: absent until saved (a
+copy older than 0.3.24 drops it at its next save). `PUT /api/settings`
+takes only an X.Y.Z string ("whats_new_seen must be a version such as
+0.3.24"). When settings.json has none, the engine works it out once, at the
+start (`resolve_seen`):
+
+| At the start | Taken as seen | So the panel shows |
+|---|---|---|
+| `--updated-from X` (an older version: the updater, or Install over it) | X | every version after X |
+| the first start on this PC (no settings.json and no update-check.json) | this version | nothing (the first-open tour opens) |
+| anything else (an earlier version ran here, nothing says which) | the newest version in the notes below this one | this version's notes, once |
+
+An installed copy with `--source live` (and without `--no-whats-new`) saves
+what it worked out into settings.json at once (not when the notes could not
+be read; settings.json not writable: kept for this run, logged). A
+`--updated-from` that is not an older version is logged and left aside. A
+copy set up from the source never saves it, and never opens the panel by
+itself: it shares the data folder with an installed copy.
+
+**Route** `GET /api/whats-new` (page-only, `X-MAATS-Page: 1`):
+
+```
+{"current": "0.3.24", "since": "0.3.18", "notes": [ENTRY, ...], "problem": null | "The notes of this version could not be read."}
+```
+
+`since` is the version seen when this run started (the setting, or what was
+worked out); it stays so for the whole run, also after the window saves a
+newer one. **State**: `whats_new_auto`, true in an installed copy or with
+`--whats-new` (the tests), never with `--no-whats-new`.
+
+**Opening by itself** (ui/whatsnew.ts, whatsnewlogic.ts `autoPlan`): once
+per window, two frames after the first state, only with `whats_new_auto`,
+the notes read, the first-open tour neither open nor about to open by
+itself (the tour comes first; What's new waits for the next start), and this
+version newer than the one seen (the setting when saved, else `since`). It
+lists the versions after that one up to this one, newest first, at most 8
+("Older changes are in Settings, About, What's new." when there are more),
+and saves this version as `whats_new_seen` as it opens ("once" means once
+shown). With no entry to show it saves quietly. The saved version is never
+lowered: a version gone back to shows nothing.
+
+**Modes.** `since`: "Updated to 0.3.24. Here is what changed." with the list
+above; from the top strip's "Updated to · What's new" the same list (since
+the version seen at the start; this version's entry alone when that is
+empty). `all`: "Changes in each version, newest first.", every entry.
+`coming`: "Version X brings:", the offered release's `latest.notes`, "These
+notes come from the release on GitHub.", "Its page on GitHub" (`POST
+/api/open {"link": "release"}`) and Update when the copy can update (it
+starts the update as the line's Update does); it closes when the offer
+changes. Each version is headed "0.3.24 · 10 Dec 2026" (fixed English month
+names, no time zone). Every word is put in as text.
+
+**The panel** is centred over the map (z-index 19, as the market chart; an
+alert stays above it), at most 34 rem wide, its list scrolling inside it in
+a low window (1000 x 560 and up). Not modal. It rises into place (ui/slide.ts,
+from below, 1.5 rem; nothing moves with less motion asked for) and its list
+is emptied once it has slid away. Opening it closes Settings, the ship and
+plane filter, the credits and the market chart; any of those (and the tour)
+opening closes it. Esc closes it (right after the tour in the Esc order),
+and so do the cross, Close and a mouse press outside it. Opened by itself it
+never takes the keyboard (screen readers hear "What's new in 0.3.24 is open.
+Escape closes it."); opened by the keyboard the keyboard goes to its list,
+and back on closing to the button that opened it, or the Settings gear when
+that is gone (always for a button in Settings, which closes as the panel
+opens: `whatsnew:open` carries the button pressed). Its screen reader line
+(`#whats-new-said`) sits outside the panel, so it is there before it opens. Closed with the mouse, nothing of it keeps the keyboard.
+Closing the "since" list closes the top strip's "Updated to" note too.
+
+**The release's text on GitHub** is made from the same file:
+`tools/make_release.py --release-notes vX.Y.Z` writes
+`dist-release/release-notes.md`:
+
+```
+<!-- maats-notes 0.3.24 -->
+What's new in 0.3.24:
+
+- line
+- line
+<!-- /maats-notes -->
+
+To install: download MAATS-windows-x64.zip below, extract it and double-click Install. Already installed? Press Update in the app.
+```
+
+and the Release workflow publishes it with `--notes-file` (in place of
+GitHub's generated notes). `--check-tag` and `--tag` refuse a version with
+no valid entry at the top. A copy offered that release reads the lines back
+from between the markers (see "Knowing about updates").
+
+**`--updated-from`.** The updater (from 0.3.24, run from the new release's
+copy) starts the new version with `--after-update <ok> --updated-from <old
+version>`; never the old version's start after a roll back. Install, over an
+older version, starts the app with `--updated-from <old version>` when asked
+"Start now?"; answered N, the next start has no hint (see KNOWN-ISSUES).
+
+**`--source fake`**: the made-up 9.9.9 has the notes "A made-up version, for
+the tests." in its made-up release text; `POST /api/test/update {"notes":
+[...]}` changes them. `tests/window/whatsnew.test.mjs` starts the engine with
+`--whats-new` in scratch data folders.
 
 ## Tracking and looking around
 

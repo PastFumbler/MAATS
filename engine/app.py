@@ -8,7 +8,7 @@ Besides the feeds of ships and planes it holds the camera store
 travel advice (engine/advisories, layer "advisories"), the weather maps (wxmaps.py, layers "temperature", "rain" and
 "wind"; wxradar.py, layer "radar"),
 the photo look-up for the details
-panel (photos.py), the search of the top strip (search.py), the city
+panel (photos.py), the notes of each version (whatsnew.py, "What's new"), the search of the top strip (search.py), the city
 lights of Day and night (lights.py, from the place lists) and the country
 outlines (countries.py, from the place lists' Natural Earth file). The user's
 own keys (keys.py) never leave it: the Settings panel can send a key in, and
@@ -86,7 +86,8 @@ from .sources.openwaters import OpenWaters
 from .storage import CLEARABLE, clear_camera_lists, folder_words, storage as storage_of, windows_size
 from .install import icon_path
 from .updates import (SAID_ASK_MAP, SAID_ASK_PLACES, SAID_NOT_WITH_NONE, SAID_NOTHING_NEWER, SAID_TOO_SOON,
-                      UpdateCheck)
+                      STATE_FILE as UPDATE_STATE_FILE, UpdateCheck)
+from .whatsnew import is_newer as version_is_newer, load_notes, resolve_seen
 from .weather import make_weather
 from .wxmaps import AHEAD_MOST, STEP_HOURS, make_wxmaps
 from .wxmaps import LAYERS as WX_FIELDS
@@ -203,9 +204,12 @@ def make_camera_sources(choice: str, keys: Keys) -> list[CameraSource]:
 
 class Engine:
     def __init__(self, token: str, source: str = "none", seed: int = 0,
-                 dist: Path = WINDOW_DIST, tour: bool = False, no_tour: bool = False):
+                 dist: Path = WINDOW_DIST, tour: bool = False, no_tour: bool = False,
+                 updated_from: str | None = None, whats_new: bool = False, no_whats_new: bool = False):
         home = data_home()
         self.home = home
+        # Nothing of an earlier version on this PC: the first start ever ("What's new", below).
+        first_start = not any((home / name).exists() for name in ("settings.json", UPDATE_STATE_FILE))
         self.token = token
         self.dist = dist
         # Whether the page opens the first-open tour by itself while `tour_seen` is false
@@ -370,6 +374,35 @@ class Engine:
         # hands it what the window says (window_minimised).
         self._loop: asyncio.AbstractEventLoop | None = None
         self.updates.jobs.before_restart = self._stop_downloads_for_update
+        # What's new (docs/ARCHITECTURE.md, "What's new"): the notes of each version, shipped in
+        # engine/data/whats-new.json, and the version whose notes this user had seen when this run started.
+        # The page opens them by itself only in an installed copy (or with --whats-new, the tests), never
+        # with --no-whats-new (pictures with the real data folder): a copy set up from the source shares the
+        # data folder with the installed one, and must not use up its notes.
+        self.whats_new_notes, self.whats_new_problem = load_notes(__version__)
+        self.whats_new_auto = (self.updates.installed or whats_new) and not no_whats_new
+        self.whats_new_since = self._whats_new_since(
+            updated_from, first_start, may_save=self.updates.installed and source == "live" and not no_whats_new)
+
+    def _whats_new_since(self, updated_from: str | None, first_start: bool, may_save: bool) -> str:
+        """The version whose notes were seen when this run started: the setting whats_new_seen when
+        settings.json has it, else worked out once (whatsnew.resolve_seen) and, in an installed copy,
+        saved. Not saved when the notes could not be read (they then show once they can)."""
+        stored = self.settings.values.get("whats_new_seen")
+        if stored is not None:
+            return stored
+        if updated_from is not None and not version_is_newer(__version__, updated_from):
+            log.warning("--updated-from %r is not an older version: left aside", str(updated_from)[:20])
+            updated_from = None
+        seen = resolve_seen(__version__, [entry["version"] for entry in self.whats_new_notes], updated_from,
+                            first_start)
+        if may_save and self.whats_new_problem is None:
+            try:
+                self.settings.merge({"whats_new_seen": seen})
+            except OSError as error:
+                # Kept in memory for this run; worked out again at the next start.
+                log.warning("settings.json could not be written: %s", type(error).__name__)
+        return seen
 
     def build_app(self) -> web.Application:
         app = web.Application(middlewares=[self._guard])
@@ -390,6 +423,7 @@ class Engine:
             web.post("/api/maps/download/resume", self._resume_map),
             web.delete("/api/maps/{id}", self._delete_map),
             web.get("/api/update", self._get_update),
+            web.get("/api/whats-new", self._get_whats_new),
             web.post("/api/update/check", self._check_update),
             web.post("/api/update/dismiss", self._dismiss_update),
             web.post("/api/update/install", self._install_update),
@@ -632,6 +666,8 @@ class Engine:
             "update": self.updates.answer(),
             # Open the first-open tour by itself while tour_seen is false ("The first-open tour").
             "tour_auto": self.tour_auto,
+            # Open What's new by itself after the app starts on a newer version ("What's new").
+            "whats_new_auto": self.whats_new_auto,
         })
 
     async def _json_object(self, request: web.Request) -> dict:
@@ -2468,13 +2504,20 @@ class Engine:
     async def _post_test_update(self, request: web.Request) -> web.Response:
         """--source fake only: the engine plays an installed copy (so that the window tests see
         the Update button; its job is made up and installs nothing), or this copy again;
-        and a note of the one-button update ("updated", "start", "busy", "closed") to show."""
+        and a note of the one-button update ("updated", "start", "busy", "closed") to show.
+        With "notes": the lines the made-up 9.9.9 brings from now on ([]: a release with none),
+        read back through the markers of its text as a real release's are ("What's new")."""
         body = await self._json_object(request)
-        installed, note = body.get("installed"), body.get("note")
-        if (not set(body) <= {"installed", "note"} or not isinstance(installed, bool)
-                or note not in (None, "updated", "start", "busy", "closed", "refused")):
+        installed, note, notes = body.get("installed"), body.get("note"), body.get("notes")
+        if (not set(body) <= {"installed", "note", "notes"} or not isinstance(installed, bool)
+                or note not in (None, "updated", "start", "busy", "closed", "refused")
+                or (notes is not None and not (isinstance(notes, list) and len(notes) <= 20
+                                               and all(isinstance(line, str) and len(line) <= 1000 for line in notes)))):
             return web.json_response({"error": 'wanted: {"installed": true | false, "note": null | "updated" '
-                                               '| "start" | "busy" | "closed" | "refused"}'}, status=400)
+                                               '| "start" | "busy" | "closed" | "refused", '
+                                               '"notes": [up to 20 lines] (optional)}'}, status=400)
+        if notes is not None:
+            self.updates.set_fake_notes(notes)
         self.updates.installed = installed
         self.updates.after_update = self.updates.current if note == "updated" else None
         self.updates.not_updated = ({"version": FAKE_FAILED_VERSION, "why": note}
@@ -2539,6 +2582,16 @@ class Engine:
         if refused:
             return refused
         return self._reply(self.updates.answer())
+
+    async def _get_whats_new(self, request: web.Request) -> web.Response:
+        """What's new (docs/ARCHITECTURE.md, "What's new"): this version, the version whose notes were
+        seen when this run started, and the notes of every version up to this one, newest first; or
+        none, and the sentence that says they could not be read."""
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        return self._reply({"current": __version__, "since": self.whats_new_since, "notes": self.whats_new_notes,
+                            "problem": self.whats_new_problem})
 
     async def _check_update(self, request: web.Request) -> web.Response:
         """Settings > About's "Check now": asks GitHub now (at most once a minute,

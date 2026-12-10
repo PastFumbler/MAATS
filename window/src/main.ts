@@ -41,6 +41,7 @@ import { initUi } from "./ui/index";
 import { chartProbe } from "./ui/marketchart";
 import { racesNote } from "./ui/racepanel";
 import { marketsProbe } from "./ui/ribbon";
+import { whatsNewProbe } from "./ui/whatsnew";
 
 declare global {
   interface Window {
@@ -106,6 +107,8 @@ declare global {
       countries: { probe: () => CountriesProbe; keyAt: (x: number, y: number) => string | null };
       /** Tectonic plates ("Tectonic plates (Map library)"): the switch, the file drawn, where the layers lie. */
       plates: () => PlatesProbe;
+      /** What's new ("What's new"): its mode, the versions and lines it shows, or null while it is closed. */
+      whatsNew: typeof whatsNewProbe;
     };
   }
 }
@@ -180,6 +183,7 @@ window.__maats = {
   spin: () => spin.probe(),
   countries: { probe: () => countries.probe(), keyAt: (x, y) => countries.keyAt(x, y) },
   plates: () => plates.probe(),
+  whatsNew: whatsNewProbe,
   races: {
     races: () => races.races(), spots: () => races.spots(), moving: () => races.moving(),
     stillGreen: () => races.stillGreen(), note: racesNote,

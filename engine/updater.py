@@ -28,10 +28,13 @@ for a moment only. A rename that fails because a file is busy is tried again
 for 30 s; the second of the pair gets 2 s, and if it fails the first is undone
 at once and the pair tried again. Then it writes the
 new version into the entry in Settings > Apps, and with --restart starts the
-new version with `--after-update <ok-file>`. The new app writes the ok-file
+new version with `--after-update <ok-file>` (and `--updated-from <from-version>`
+when --from-version names one, for its What's new). The new app writes the ok-file
 once its page has connected to the engine. No ok-file within 90 s, or the new
 app ended: it is stopped, the folders are renamed back, and the old version is
-started with `--update-failed <version>`. The new app removes `.old`, the
+started with `--update-failed <version>` alone: never `--updated-from`, which an
+older run.py does not know. (This file is the NEW release's updater: the
+arguments it gives the new app are ones that app knows.) The new app removes `.old`, the
 update folder and this copy of the updater at its next start.
 
 A copy installed before the rename to "Planeteer - MAATS" (its folder named
@@ -914,8 +917,12 @@ class Swap:
             update_folder(self.final).mkdir(exist_ok=True)
         except OSError:
             pass
+        extra = ["--after-update", str(self.ok_file)]
+        if _VERSION.fullmatch(self.from_version or ""):
+            # Which version it replaced: its What's new lists every version since (docs/ARCHITECTURE.md, "What's new").
+            extra += ["--updated-from", self.from_version]
         try:
-            process = self.launch(self.command(self.final, "--after-update", str(self.ok_file)), self.final)
+            process = self.launch(self.command(self.final, *extra), self.final)
         except OSError as error:
             self.log(f"the new version could not be started: {type(error).__name__}")
             return False

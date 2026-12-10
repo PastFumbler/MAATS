@@ -49,6 +49,7 @@ import { closeMarketChart } from "./marketchart";
 import { showTopicBoxes } from "./newstopics";
 import { slidePanel } from "./slide";
 import { setTip } from "./tooltip";
+import { closeWhatsNew } from "./whatsnew";
 import { NOTE_HEAD, noteAgreed, noteWords } from "./youtubenote";
 
 const STATE_WORDS: Record<SourceStatus["state"], string> = {
@@ -290,6 +291,7 @@ export function initSettings(): void {
   const creditsButton = byId<HTMLButtonElement>("settings-credits");
   const projectButton = byId<HTMLButtonElement>("settings-project");
   const tourButton = byId<HTMLButtonElement>("settings-tour");
+  const whatsNewButton = byId<HTMLButtonElement>("settings-whats-new");
   const aboutSaid = byId("settings-about-said");
 
   byId("settings-places-about").textContent = PLACES_ABOUT_WORDS;
@@ -1135,6 +1137,13 @@ export function initSettings(): void {
     setOpen(false);
     bus.emit("tour:open", { byKeyboard: event.detail === 0 });
   });
+  // What's new (docs/ARCHITECTURE.md, "What's new"): Settings closes, What's new opens with every version's notes.
+  whatsNewButton.addEventListener("click", (event) => {
+    bus.emit("whatsnew:open", { mode: "all", byKeyboard: event.detail === 0, from: whatsNewButton });
+  });
+  // Asked from anywhere (here, About's update part, the top strip): the sheet makes way. What's new is told which
+  // button was pressed, so its keyboard goes back to Settings' button, not to wherever the sheet hands it now.
+  bus.on("whatsnew:open", () => setOpen(false));
 
   // ---------------------------------------------------------------- the sheet
 
@@ -1195,6 +1204,7 @@ export function initSettings(): void {
       closeShipFilter();
       closeCredits();
       closeMarketChart();
+      closeWhatsNew();
       const active = document.activeElement;
       opener = active instanceof HTMLElement && active !== document.body ? active : gear;
       byKeyboard = keyboard;

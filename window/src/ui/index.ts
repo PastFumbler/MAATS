@@ -33,6 +33,7 @@ import { initShortcuts } from "./shortcuts";
 import { initTooltips } from "./tooltip";
 import { initTopStrip } from "./topstrip";
 import { initUpdate } from "./update";
+import { initWhatsNew } from "./whatsnew";
 import { initTour } from "./tour";
 import { initWeather } from "./weather";
 import { initWxCard } from "./wxcard";
@@ -84,6 +85,8 @@ export function initUi(): void {
   initMapsButton();
   // The update line of the top strip and the Updates part of Settings > About.
   initUpdate();
+  // What's new: after the update line (it answers its buttons), before the tour (which comes first at a start).
+  initWhatsNew();
   // Last of the panels: its ring goes round the others, and the toolbars follow the state before it does.
   initTour();
   initShortcuts();

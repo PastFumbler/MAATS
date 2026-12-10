@@ -1,0 +1,91 @@
+{"notes": [
+  {"version": "0.3.24", "date": "2026-12-10", "lines": [
+    "After an update, a short What's new note like this one lists what changed since the version you had.",
+    "Open it any time from Settings, About, What's new.",
+    "When a newer version is offered, its What's new button shows what that version brings before you update."]},
+  {"version": "0.3.23", "date": "2026-12-10", "lines": [
+    "Panels over the map slide in and out. If Windows is set to show fewer animations, they simply appear and go.",
+    "Travel advice now also has a switch on the left toolbar, under Hazards.",
+    "Switches on the left show a count or a word only while they are on. A switch that is off is simply unlit.",
+    "City lights fade away as you zoom in, so they don't cover the streets.",
+    "The clock at the top right also shows the time where the middle of the map is, named by a city such as Tokyo, or Sea out at sea."]},
+  {"version": "0.3.22", "date": "2026-12-09", "lines": [
+    "Travel advice has a new For ships and planes group under each country: counts of official notices about its airspace and nearby seas.",
+    "It counts EU conflict-zone bulletins for airlines, US flight bans and notices, and shipping warnings and UK maritime security reports within 200 nautical miles of its land.",
+    "Most counts have a button that opens the source's own page. They are counts of notices, not a measure of danger."]},
+  {"version": "0.3.21", "date": "2026-12-09", "lines": [
+    "Flick the globe to set it spinning: drag it sideways and let go while still moving.",
+    "It keeps turning with your mouse over it, and stops when you click, scroll or zoom.",
+    "Wind lines stay drawn while the map moves.",
+    "The Spin the globe slowly switch is gone: a flick does the job now."]},
+  {"version": "0.3.20", "date": "2026-12-09", "lines": [
+    "UK travel advice now fills in country by country as it is read, instead of all at the end.",
+    "A country not read yet says so, with how far along the reading is."]},
+  {"version": "0.3.19", "date": "2026-12-09", "lines": [
+    "Travel advice now includes the UK Foreign Office, beside the US and Canada.",
+    "The UK line says whether it advises against travel to the whole country or only parts of it, and names those parts.",
+    "You can sort and filter by the UK's advice too. A country it newly advises against all travel to flashes on the alert banner."]},
+  {"version": "0.3.18", "date": "2026-12-09", "lines": [
+    "New Travel advice panel (key V): the US and Canadian advice for every country, side by side, in each government's own words.",
+    "Each line says when the advice last changed and links to that government's page.",
+    "Sort, filter or search by country. A country that rises to do not travel while the panel is on flashes on the alert banner."]},
+  {"version": "0.3.17", "date": "2026-12-09", "lines": [
+    "Pointing at a country now tints it only faintly, so the map keeps its look. A country you click is still clearly marked."]},
+  {"version": "0.3.16", "date": "2026-12-09", "lines": [
+    "New Seabed map look: ocean depths in colour, with depth lines. Download it from Settings; the download can pause and resume.",
+    "With the seabed map installed, the Terrain look shows the sea floor too.",
+    "New Tectonic plates layer (key E), a small download in Settings: where the earth's plates meet, with ridges, trenches and plate names."]},
+  {"version": "0.3.15", "date": "2026-12-08", "lines": [
+    "New country outlines (key Y, or Settings, Display): point at a country to light it up, and click it to choose it.",
+    "Its card shows the flag, a short description and key facts such as capital, population, currency and languages.",
+    "The card also counts the ships flagged there and the planes registered there, and lists the news that mentions it."]},
+  {"version": "0.3.14", "date": "2026-12-08", "lines": [
+    "Hazards and news on the same spot now merge into one marker with a number, as cameras already did.",
+    "Click it, or rest the pointer on it, to open a small ring and pick one. Zoom in and they come apart."]},
+  {"version": "0.3.13", "date": "2026-12-08", "lines": [
+    "The Sun now shows beside the globe when you look at the night side, at the same scale as the Moon.",
+    "Point at the Sun to see where on earth it is overhead and how far away it is."]},
+  {"version": "0.3.12", "date": "2026-12-08", "lines": [
+    "The globe now has the real stars around it, and the Moon where it is right now.",
+    "A new setting spins the globe slowly. It stops whenever you touch the map.",
+    "The dollar index chart now reads its history from another Federal Reserve page, because the old one is closing."]},
+  {"version": "0.3.11", "date": "2026-12-08", "lines": [
+    "New official live streams from Dublin Port and the Port of Rotterdam.",
+    "Each live camera says who runs it, such as the port itself or a webcam channel.",
+    "Live stream cameras now show from zoom 5.",
+    "Windy cameras play their time-lapse in the app, and a camera with its own live stream has a button to open it in your browser."]},
+  {"version": "0.3.10", "date": "2026-12-08", "lines": [
+    "Live cameras at ports, canals and airports are now drawn in red, with a proper player inside the app.",
+    "A stream stops when you close or hide it, so it uses no data in the background.",
+    "Before the first stream, a short note explains that the player is YouTube's."]},
+  {"version": "0.3.9", "date": "2026-12-07", "lines": [
+    "The right toolbar now fits at every window size, and the Settings button at its foot is never cut off."]},
+  {"version": "0.3.8", "date": "2026-12-07", "lines": [
+    "New Ports (key O) and Airports (key A) layers, with names. Airports show their runways as you zoom in.",
+    "Click an airport for its card: runways, nearby planes, and planes arriving and leaving.",
+    "Click a port for its card: nearby ships and planes, and the ships heading there."]},
+  {"version": "0.3.7", "date": "2026-12-07", "lines": [
+    "New Filter button under Hazards: choose which kinds show, such as earthquakes, storms or wildfires, and how serious they must be.",
+    "Hazards you filter out are hidden from the map and don't flash on the alert banner."]},
+  {"version": "0.3.6", "date": "2026-12-07", "lines": [
+    "Six more news sources are on from the start: Baird Maritime, Global Trade Magazine, DC Velocity, Land Line, CargoForwarder Global and Payload Asia."]},
+  {"version": "0.3.5", "date": "2026-12-07", "lines": [
+    "After an F1 race or sprint, its card shows the final result: positions, drivers, teams and gaps.",
+    "No series has live timing the app may show, and every race card without a table now says so."]},
+  {"version": "0.3.4", "date": "2026-12-07", "lines": [
+    "When you zoom in, a new Look for news in this area button lists the news about the places in view.",
+    "Many more news sources, among them the UK accident investigation branches and the European Maritime Safety Agency. Some start off: turn them on in Settings."]},
+  {"version": "0.3.3", "date": "2026-12-07", "lines": [
+    "New Hazards layer (key Z): earthquakes, wildfires, storms, volcanoes, floods, icebergs, and US tornado and flood warnings.",
+    "Click a hazard for its card, with the details and a link to the source.",
+    "Big new events, such as a strong earthquake or a hurricane, flash on the alert banner."]},
+  {"version": "0.3.2", "date": "2026-12-07", "lines": [
+    "New Day and night overlay (key D): the night side is shaded, with a soft dusk line and city lights in the dark.",
+    "It works on the flat map and the globe, and follows the forecast's time when the weather forecast is on."]},
+  {"version": "0.3.1", "date": "2026-12-06", "lines": [
+    "New Wind layer (key B): the forecast wind drawn as moving lines.",
+    "The Rain map can show live rain radar instead of the forecast."]},
+  {"version": "0.3.0", "date": "2026-12-06", "lines": [
+    "The app has a new name: Planeteer - MAATS, formerly Planitir - MAATS.",
+    "Updating moves it to the new name by itself. Your maps, settings and keys stay."]}
+]}

@@ -214,11 +214,23 @@ test("b2: with Ships, Planes and Weather on, the line takes only the room left, 
   console.log(`the line's forms by width: ${JSON.stringify(forms)}`);
 });
 
-test("c: What's new asks the engine for the release's page; Later hides the line, also after a reload", async () => {
+test("c: What's new shows what 9.9.9 brings, its page on GitHub one click away; Later hides the line, also after a reload", async () => {
   await page.click("#update-whatsnew");
+  // The release's notes (the made-up ones of --source fake), as plain text in the window.
+  await page.waitForSelector("#whats-new", { state: "visible" });
+  const shown = await page.evaluate(() => window.__maats.whatsNew());
+  assert.equal(shown?.mode, "coming");
+  assert.deepEqual(shown?.lines, ["A made-up version, for the tests."]);
+  assert.equal(await text("#whats-new-lead"), "Version 9.9.9 brings:");
+  assert.ok(!(await visible("#whats-new-install")), "a developer copy offered to replace itself");
+  await shot(page, FOLDER, "whats-new-coming", page.locator("#whats-new"));
+  await page.click("#whats-new-page");
   await until(async () => opened.some((one) => one.body.link === "release" && one.page === "1"),
     "the page did not ask the engine to open the release's page");
   assert.deepEqual(opened.find((one) => one.body.link === "release").body, { link: "release" });
+  await page.click("#whats-new-done");
+  await page.waitForSelector("#whats-new", { state: "hidden" });
+  assert.ok(await visible("#update-line"), "closing What's new closed the offer");
   // A Later the engine could not take (answered by the test): the line comes back.
   await page.route((url) => url.pathname === "/api/update/dismiss", (route) => route.fulfill({
     status: 500, contentType: "application/json", body: JSON.stringify({ error: "made-up failure" }) }), { times: 1 });

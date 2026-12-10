@@ -8,8 +8,11 @@
 // - The line never flashes, makes no sound and never takes the keyboard.
 // - It takes room only from the line of news: `fit` measures the strip and
 //   shows the widest form that fits (or waits for room).
-// - The page never talks to GitHub: the engine asks and downloads; "What's
-//   new" asks the engine to open the release's page in the PC's browser.
+// - The page never talks to GitHub: the engine asks and downloads. "What's
+//   new" opens the What's new panel (ui/whatsnew.ts): after an update, what
+//   changed; on an offer, what the new version brings (its release's notes,
+//   plain text). An offer with no notes, or "Download it by hand", asks the
+//   engine to open the release's page in the PC's browser.
 // - Update shows only in an installed copy (the engine says `can_update`); a
 //   developer copy never replaces itself.
 
@@ -20,7 +23,7 @@ import { SAID_FOR_MS } from "../settingslogic";
 import {
   aboutResult, CHECK_ABOUT_WORDS, cleanUpdate, copyWords, lineForm, offered, showsInstall, showsWhatsNew, updateLine,
 } from "../updatelogic";
-import type { LineForm } from "../updatelogic";
+import type { LineForm, UpdateLine } from "../updatelogic";
 import { byId, watch } from "./kit";
 import { setTip } from "./tooltip";
 
@@ -81,6 +84,7 @@ export function initUpdate(): void {
   const flipSaid = flip.parentElement!.querySelector<HTMLElement>(".setting-said")!;
   const checkNow = byId<HTMLButtonElement>("settings-update-check");
   const aboutWhatsNew = byId<HTMLButtonElement>("settings-update-whatsnew");
+  const aboutWhatsNewIcon = aboutWhatsNew.querySelector<SVGElement>(".icon")!;
   const aboutInstall = byId<HTMLButtonElement>("settings-update-install");
   const result = byId("settings-update-result");
   byId("settings-check-updates-note").textContent = CHECK_ABOUT_WORDS;
@@ -100,6 +104,8 @@ export function initUpdate(): void {
   let askingFor: string | null = null;
   /** An Update on its way to the engine. */
   let installing = false;
+  /** The line on show (null: none), for what its What's new does. */
+  let lineShown: UpdateLine | null = null;
 
   function sayBeside(words: string, refused = false, forMs = 0): void {
     clearTimeout(saidTimer);
@@ -178,6 +184,7 @@ export function initUpdate(): void {
   function render(): void {
     const update = bus.latest("update");
     const shown = updateLine(update, closed, askingFor);
+    lineShown = shown;
     setText(spoken, shown?.words ?? "");
     if (shown) {
       line.dataset.kind = shown.kind;
@@ -191,8 +198,10 @@ export function initUpdate(): void {
       }
       showButton(whatsNew, whatsNewLong, shown.whatsNew);
       setText(whatsNew.querySelector<HTMLElement>(".update-short")!, shown.whatsNewShort);
-      const whatsNewTip = shown.whatsNew === "What's new" ? `Version ${shown.version}: opens its page on GitHub in your browser.`
-        : `Opens the page of ${shown.version} on GitHub, with the zip to download.`;
+      const whatsNewTip = whatsNewOpens(shown) === "since" ? `What changed in ${shown.version}`
+        : whatsNewOpens(shown) === "coming" ? `What ${shown.version} brings`
+          : shown.whatsNew === "What's new" ? `Version ${shown.version}: opens its page on GitHub in your browser.`
+            : `Opens the page of ${shown.version} on GitHub, with the zip to download.`;
       if (whatsNew.dataset.tip !== whatsNewTip) setTip(whatsNew, whatsNewTip);
       showButton(install, install, shown.install);
       install.disabled = installing;
@@ -216,6 +225,11 @@ export function initUpdate(): void {
     flip.disabled = flipWished !== null;
     checkNow.disabled = asking || update?.check === "checking";
     aboutWhatsNew.hidden = !showsWhatsNew(update);
+    // With the offered version's notes it opens What's new in the window; without, its page in the browser.
+    const notes = update?.latest?.notes != null;
+    aboutWhatsNewIcon.style.display = notes ? "none" : "";
+    const aboutTip = notes ? `What ${offered(update) ?? ""} brings` : "Opens the new version's page on GitHub in your browser";
+    if (aboutWhatsNew.dataset.tip !== aboutTip) setTip(aboutWhatsNew, aboutTip);
     aboutInstall.hidden = !showsInstall(update);
     setText(aboutInstall, askingFor !== null && askingFor === offered(update) ? "Update now" : "Update");
     aboutInstall.disabled = installing;
@@ -268,8 +282,41 @@ export function initUpdate(): void {
     });
   }
 
-  whatsNew.addEventListener("click", openReleasePage);
-  aboutWhatsNew.addEventListener("click", openReleasePage);
+  /**
+   * What the line's What's new opens: "since" after an update (what changed); "coming" for a version on offer
+   * whose release has notes (what it brings); "page" for its page on GitHub (no notes, or the zip by hand).
+   */
+  function whatsNewOpens(shown: UpdateLine | null): "since" | "coming" | "page" {
+    if (shown?.kind === "updated") return "since";
+    const update = bus.latest("update");
+    if (shown?.whatsNew === "What's new" && offered(update) === shown.version && update?.latest?.notes) return "coming";
+    return "page";
+  }
+
+  whatsNew.addEventListener("click", (event) => {
+    const opens = whatsNewOpens(lineShown);
+    if (opens === "page") openReleasePage();
+    else bus.emit("whatsnew:open", { mode: opens, byKeyboard: event.detail === 0, from: whatsNew });
+  });
+  aboutWhatsNew.addEventListener("click", (event) => {
+    if (bus.latest("update")?.latest?.notes) {
+      bus.emit("whatsnew:open", { mode: "coming", byKeyboard: event.detail === 0, from: aboutWhatsNew });
+    } else {
+      openReleasePage();
+    }
+  });
+  // Update pressed in What's new: as this line's own Update, for the version it showed.
+  bus.on("update:install", ({ version }) => {
+    if (offered(bus.latest("update")) === version) startUpdate();
+  });
+  // What changed since the update was shown (by itself, or from the line): the "Updated to" note has done its work.
+  bus.on("whatsnew:closed", ({ mode }) => {
+    const after = bus.latest("update")?.after_update;
+    if (mode !== "since" || !after || closed.has(`updated:${after}`)) return;
+    closed.add(`updated:${after}`);
+    keepClosed(closed);
+    render();
+  });
   install.addEventListener("click", startUpdate);
   aboutInstall.addEventListener("click", startUpdate);
 

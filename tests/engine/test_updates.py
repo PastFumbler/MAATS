@@ -87,9 +87,10 @@ def test_only_a_strictly_newer_version_counts():
 
 def test_a_release_is_read_only_with_a_vxyz_tag_and_the_zip_at_its_one_address():
     found = read_release(json.dumps(release("v0.4.0")).encode())
+    # (Its body has no notes between markers: none.)
     assert found == {"tag": "v0.4.0", "version": "0.4.0", "page": f"{PROJECT_URL}/releases/tag/v0.4.0",
                      "zip": f"{PROJECT_URL}/releases/download/v0.4.0/MAATS-windows-x64.zip",
-                     "size": 16_200_000, "digest": "sha256:" + "ab" * 32}
+                     "size": 16_200_000, "digest": "sha256:" + "ab" * 32, "notes": None}
     for wrong in (release("v0.3"), release("latest"), release("v0.4.0-beta"), release("0.4.0"),
                   release(zip_name="MAATS-0.4.0.zip"),                                   # no zip of the fixed name
                   release(url="https://evil.example/MAATS-windows-x64.zip"),             # the zip somewhere else
@@ -131,7 +132,8 @@ async def test_a_newer_release_is_available_and_the_question_names_only_the_app(
     assert check.answer()["check"] == "never"
     await check.check_now()
     answer = check.answer()
-    assert answer["check"] == "available" and answer["latest"] == {"version": "0.4.0", "size": 16_200_000}
+    assert answer["check"] == "available" and answer["latest"] == {"version": "0.4.0", "size": 16_200_000,
+                                                                   "notes": None}
     assert answer["current"] == __version__ and answer["installed"] is False and answer["folder"] is None
     assert answer["checked_at"] == pytest.approx(time.time(), abs=5)
     assert answer["next_at"] == pytest.approx(answer["checked_at"] + 24 * 3600)
@@ -250,7 +252,7 @@ async def test_a_newer_version_already_found_stays_on_offer_when_a_later_questio
     said = "offline" if failure in ("closed port", "502") else "wait"
     answer = check.answer()
     # The attempt says what happened; the version found stays known (the line and What's new stay).
-    assert answer["check"] == said and answer["latest"] == {"version": "0.4.0", "size": 16_200_000}
+    assert answer["check"] == said and answer["latest"] == {"version": "0.4.0", "size": 16_200_000, "notes": None}
     assert check.release_page() == f"{PROJECT_URL}/releases/tag/v0.4.0"
     # Also after a restart (the file holds the failed attempt and the release).
     kept = json.loads((home / "update-check.json").read_text(encoding="utf-8"))

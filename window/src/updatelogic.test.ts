@@ -7,7 +7,8 @@ import { test } from "node:test";
 import type { UpdateJob, UpdateState } from "./protocol";
 import {
   aboutResult, CHECK_ABOUT_WORDS, cleanUpdate, cleanUpdateJob, copyWords, DEVELOPER_WORDS, isNewer, jobBrief, jobShare,
-  jobWords, leftWords, LINE_FORMS, lineForm, notUpdatedBrief, notUpdatedWords, offered, showsInstall, showsWhatsNew, updateLine,
+  jobWords, leftWords, LINE_FORMS, lineForm, notUpdatedBrief, notUpdatedWords, OFFER_MOST_LINES, offered, offerNotes,
+  plainLine, showsInstall, showsWhatsNew, updateLine,
   versionParts, whenWords,
 } from "./updatelogic";
 import type { LineForm } from "./updatelogic";
@@ -20,7 +21,7 @@ function update(over: Partial<UpdateState> = {}): UpdateState {
   return {
     current: "0.2.0", installed: true, folder: "%LOCALAPPDATA%\\Programs\\Planeteer-MAATS", on: true,
     check: "available", checked_at: at(4, 16, 40), next_at: at(5, 16, 40),
-    latest: { version: "0.2.1", size: 16_200_000 }, dismissed: null,
+    latest: { version: "0.2.1", size: 16_200_000, notes: null }, dismissed: null,
     can_update: true, failed: null, job: null, after_update: null, not_updated: null, ...over,
   };
 }
@@ -81,8 +82,8 @@ test("the line shows a newer version until Later is said to it, and again for a 
   assert.equal(updateLine(update({ dismissed: "0.2.1" })), null, "Later hides it");
   assert.equal(updateLine(update({ dismissed: "0.3.0" })), null, "Later to a newer one hides an older one too");
   assert.equal(updateLine(update({ dismissed: "0.2.0" }))?.version, "0.2.1", "a newer version shows again");
-  assert.equal(updateLine(update({ latest: { version: "0.2.0", size: 1 } })), null, "never the same version");
-  assert.equal(updateLine(update({ latest: { version: "0.1.0", size: 1 } })), null, "never an older one");
+  assert.equal(updateLine(update({ latest: { version: "0.2.0", size: 1, notes: null } })), null, "never the same version");
+  assert.equal(updateLine(update({ latest: { version: "0.1.0", size: 1, notes: null } })), null, "never an older one");
   for (const check of ["off", "never", "newest", "none"] as const) {
     assert.equal(updateLine(update({ check })), null, check);
   }
@@ -271,4 +272,29 @@ test("the line takes the widest form that fits, and waits for room when none doe
   assert.equal(lineForm(room(null, "bare")), "bare");
   assert.deepEqual(tried, ["full", "short", "icon", "icon+", "bare+"]);
   assert.equal(lineForm(room(null, null)), null, "no room at all: the line waits");
+});
+
+test("an offered version's notes from GitHub are kept only as a few plain lines", () => {
+  const notes = ["Panels slide in and out.", "The time at the middle of the map is at the top right."];
+  assert.deepEqual(cleanUpdate({ ...update(), latest: { version: "0.2.1", size: 1, notes } })?.latest,
+    { version: "0.2.1", size: 1, notes });
+  assert.equal(cleanUpdate({ ...update(), latest: { version: "0.2.1", size: 1 } })?.latest?.notes, null, "none sent");
+  assert.equal(cleanUpdate({ ...update(), latest: { version: "0.2.1", size: 1, notes: "<b>x</b>" } })?.latest?.notes, null);
+  assert.equal(offerNotes([]), null);
+  assert.equal(offerNotes([" ", 5, null]), null, "nothing readable is none");
+  assert.deepEqual(offerNotes(["a", 5, "b"]), ["a", "b"], "only text is kept");
+  assert.equal(offerNotes(Array.from({ length: 20 }, (_, i) => `Line ${i}`))?.length, OFFER_MOST_LINES);
+  // Text stays text: what looks like markup is kept as the characters it is, and the window shows it so.
+  assert.deepEqual(offerNotes(["<img src=x onerror=alert(1)>"]), ["<img src=x onerror=alert(1)>"]);
+});
+
+test("someone else's line is made plain: one line, no hidden characters, cut short", () => {
+  assert.equal(plainLine("  two\n lines\tand  tabs  "), "two lines and tabs");
+  // Bidi marks and overrides, zero-width characters, controls and lone surrogates are dropped.
+  assert.equal(plainLine("abc\u202Edef\u200B\u2066g\u0007h\uD800i"), "abcdefghi");
+  assert.equal(plainLine("x".repeat(500)).length, 200);
+  assert.ok(plainLine("x".repeat(500)).endsWith("…"));
+  assert.equal(plainLine("word ".repeat(10), 12), "word word w…");
+  assert.equal(plainLine(42), "");
+  assert.equal(plainLine(null), "");
 });

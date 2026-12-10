@@ -14,7 +14,11 @@ Apps are removed (only those that open or name that folder), and it says so.
 
 Every place it writes can be passed in, so that tests run it against a scratch
 folder and a throwaway registry key. The -*Answer parameters stand for what
-the user would type; -Quiet never waits for a key. The copy and the swap are
+the user would type; -Quiet never waits for a key; -ShowStart says how the app
+would be started instead of starting it.
+
+Started over an older version, the app is told which one it replaced
+(--updated-from), so that its What's new lists every version since. The copy and the swap are
 done by app\engine\updater.py (the same code as the Update button), run by
 this folder's own Python (-Python: the tests give another).
 
@@ -35,7 +39,8 @@ param(
     [string]$DesktopAnswer,
     [string]$StartAnswer,
     [string]$OlderAnswer,
-    [switch]$Quiet
+    [switch]$Quiet,
+    [switch]$ShowStart
 )
 
 $ErrorActionPreference = 'Stop'
@@ -307,9 +312,14 @@ elseif ($null -ne $OldVersion) { Say "Installed version $NewVersion again." }
 Say "Your maps, settings and keys are in $DataFolder (not touched)."
 Say 'You can delete the zip and the extracted folder now.'
 
-# 7. Offer to start it.
+# 7. Offer to start it. Over an older version: which one it replaced, for What's new.
 if (Read-YesNo "Start $AppName now? (Y/N)" $StartAnswer $true) {
-    Start-Process -FilePath (Join-Path $Target 'runtime\Planeteer-MAATS.exe') `
-        -ArgumentList ('"' + (Join-Path $Target 'app\run.py') + '"') -WorkingDirectory $Target
+    $arguments = @('"' + (Join-Path $Target 'app\run.py') + '"')
+    if ($null -ne $OldVersion -and $OldVersion -lt $NewVersion) { $arguments += @('--updated-from', "$OldVersion") }
+    if ($ShowStart) { Say "Start: $($arguments -join ' ')" }
+    else {
+        Start-Process -FilePath (Join-Path $Target 'runtime\Planeteer-MAATS.exe') `
+            -ArgumentList $arguments -WorkingDirectory $Target
+    }
 }
 exit 0

@@ -69,6 +69,7 @@ async def test_state_shape_with_no_source(start):
                    "can_update": False, "failed": None, "job": None, "after_update": None,
                    "not_updated": None},
         "tour_auto": True,                              # the first-open tour opens by itself ("The first-open tour")
+        "whats_new_auto": False,                        # What's new opens by itself only in an installed copy
     }
 
 

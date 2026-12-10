@@ -69,11 +69,11 @@ function seenOf(selectors: readonly string[]): HTMLElement[] {
 
 /**
  * The panels a step may lead the user to open while the tour is on show:
- * Settings (with the Map library), the ship and plane filter, the credits.
- * The card stays off those that are open, and the shade is taken away while
+ * Settings (with the Map library), the ship and plane filter, the credits;
+ * and What's new (Settings, About). The card stays off those that are open, and the shade is taken away while
  * one is, so that it is not darkened.
  */
-const PANELS = ["#settings-panel", "#ship-filter", "#credits-panel"] as const;
+const PANELS = ["#settings-panel", "#ship-filter", "#credits-panel", "#whats-new"] as const;
 
 /**
  * The last key of the map looks the toolbar shows: 4, 5 while the Terrain look

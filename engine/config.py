@@ -15,6 +15,7 @@ WINDOW_DIST = Path(__file__).resolve().parent.parent / "window" / "dist"
 
 UNITS = ("metric", "nautical", "imperial")
 _CHART_ID = re.compile(r"[a-z0-9-]{1,40}")
+_VERSION = re.compile(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}")    # plain digits only
 # Keys a user may add to settings.json by hand. They are kept when the file is
 # saved, but are never sent to the window and cannot be set through the API.
 # Since the Settings panel the Open Waters token lives in keys.json and is
@@ -116,6 +117,10 @@ def _problem(key: str, value) -> str | None:
     if key == "advisory_view":
         # Replaced whole by a PUT; nothing inside it is merged (docs/ARCHITECTURE.md, "Travel advice").
         return advisory_view_problem(value)
+    if key == "whats_new_seen":
+        # The newest version whose notes were shown (docs/ARCHITECTURE.md, "What's new"); absent until saved.
+        ok = isinstance(value, str) and _VERSION.fullmatch(value)
+        return None if ok else "whats_new_seen must be a version such as 0.3.24"
     return f"unknown setting: {key[:40]}"
 
 

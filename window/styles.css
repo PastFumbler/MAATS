@@ -993,6 +993,52 @@ kbd {
 }
 /* A new alert stays in sight over the chart. */
 :root:has(#market-chart:not([hidden])) #alerts { z-index: 20; }
+
+/* ---------- What's new (ui/whatsnew.ts; docs/ARCHITECTURE.md, "What's new") ---------- */
+
+/* Centred over the map, as the market chart; its list scrolls when the window is low. */
+#whats-new {
+  grid-area: 2 / 2; z-index: 19; align-self: center; justify-self: center;
+  display: flex; flex-direction: column;
+  width: min(34rem, calc(100% - 1rem)); max-height: calc(100% - 1rem);
+  background: var(--panel);
+  border: 1px solid var(--line-lit); border-top-color: var(--accent);
+  box-shadow: 0 0.6rem 2.2rem rgba(0, 0, 0, 0.65);
+  -webkit-user-select: text; user-select: text;
+}
+:root:has(#whats-new:not([hidden])) #alerts { z-index: 20; }
+#whats-new-head {
+  flex: none; display: flex; align-items: center; gap: 0.9rem;
+  padding: 0.5rem 0.5rem 0.3rem 0.9rem;
+}
+#whats-new-title { flex: 1; min-width: 0; font-size: 1.05rem; font-weight: 500; line-height: 1.25; }
+#whats-new-close {
+  flex: none; display: grid; place-items: center; width: 1.9rem; height: 1.9rem;
+  border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
+}
+#whats-new-close:hover { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
+#whats-new-close .icon { width: 1.15rem; height: 1.15rem; }
+#whats-new-lead { flex: none; padding: 0 0.9rem 0.5rem; color: var(--dim); border-bottom: 1px solid var(--line); }
+#whats-new-body {
+  flex: 0 1 auto; min-height: 4rem; overflow-y: auto; overscroll-behavior: contain;
+  padding: 0.3rem 0.9rem 0.6rem; overflow-wrap: anywhere;
+}
+#whats-new-body:focus-visible { outline-offset: -2px; }
+.whats-new-version + .whats-new-version { border-top: 1px solid var(--line); }
+.whats-new-version h3 { margin-top: 0.55rem; font-size: 0.92rem; font-weight: 500; color: var(--text); letter-spacing: 0.02em; }
+.whats-new-lines { margin: 0.3rem 0 0.55rem; padding-left: 1.1rem; line-height: 1.4; }
+.whats-new-lines li + li { margin-top: 0.2rem; }
+.whats-new-lines li::marker { color: var(--accent); }
+.whats-new-dim { margin: 0.5rem 0 0.2rem; font-size: 0.88rem; color: var(--dim); }
+#whats-new-foot {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.45rem 0.9rem;
+  padding: 0.55rem 0.9rem 0.7rem; border-top: 1px solid var(--line);
+}
+#whats-new-note { flex: 1; min-width: 10rem; margin: 0; }
+#whats-new-note.is-refused { color: var(--alarm); }
+#whats-new-foot .settings-buttons { align-items: center; justify-content: flex-end; }
+#whats-new-foot .settings-button { min-width: 4.6rem; justify-content: center; }
+#whats-new-foot .settings-button.is-main { border-color: var(--accent); }
 #market-chart-head {
   flex: none; display: flex; align-items: center; gap: 0.9rem;
   padding: 0.5rem 0.5rem 0.5rem 0.9rem; border-bottom: 1px solid var(--line);

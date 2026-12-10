@@ -4,6 +4,10 @@
     python tools/make_release.py --out DIR            build into DIR instead
     python tools/make_release.py --tag v0.2.0         build, refusing unless the tag names this version
     python tools/make_release.py --check-tag v0.2.0   only check that the tag names this version
+                                                      and that the notes have its entry
+    python tools/make_release.py --release-notes v0.2.0
+                                                      write <out>\\release-notes.md, the text of the
+                                                      release on GitHub, from the notes
     python tools/make_release.py --allow-dirty        a trial build from uncommitted files
                                                       (release.json then says "-dirty")
 
@@ -33,6 +37,13 @@ maps, tests, private notes). Last, the zip is unpacked into a scratch folder
 and its own Python starts the engine (--no-window --source fake) until the
 page answers 200.
 
+Every version has its entry at the top of engine/data/whats-new.json ("What's
+new"): a build for a tag, and --check-tag, refuse a version without one. The
+notes are checked with engine/whatsnew.py, loaded by its path (the engine is
+not imported); --release-notes writes that entry between the markers the app
+reads back from GitHub, for the Release workflow (`gh release create
+--notes-file`).
+
 Needs git, and Node with window\\node_modules installed (npm ci); --npm-ci
 runs that first. The icon is made from the logo by tools/make_icon.py, which
 also needs Microsoft Edge (as the window tests do).
@@ -40,6 +51,7 @@ also needs Microsoft Edge (as the window tests do).
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -71,6 +83,8 @@ EXE_NAME = "Planeteer-MAATS.exe"
 FORMER_EXE_NAME = "Planitir-MAATS.exe"
 FORMER_ICON_NAME = "planitir.ico"
 RELEASE_FILE = "release.json"
+RELEASE_NOTES_NAME = "release-notes.md"     # the text of the release on GitHub (--release-notes)
+NOTES_PATH = "engine/data/whats-new.json"
 NOTICES_FILE = "THIRD-PARTY-NOTICES.txt"
 PAGE_LICENSES = "THIRD-PARTY-LICENSES.txt"  # written by window/build.mjs --release
 
@@ -134,6 +148,40 @@ def tag_problem(tag: str, version: str) -> str | None:
     if tag != f"v{version}":
         return f"the tag {tag} does not match the app's version {version} (engine/__init__.py)"
     return None
+
+
+def _whatsnew(repo: Path = REPO):
+    """engine/whatsnew.py of the copy being built (`repo`; this tool's own copy when that has none), loaded
+    by its path, so that its notes are judged by its own rules: standard library only, and nothing of the
+    engine package (which is not imported here)."""
+    rules = repo / "engine" / "whatsnew.py"
+    if not rules.is_file():
+        rules = REPO / "engine" / "whatsnew.py"
+    spec = importlib.util.spec_from_file_location("maats_whatsnew", rules)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def notes_problem(repo: Path, version: str) -> str | None:
+    """Why the notes of `repo` (engine/data/whats-new.json) cannot go with this version, or None."""
+    try:
+        raw = json.loads((repo / NOTES_PATH).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return f"{NOTES_PATH} has no entry for {version}: the file is missing"
+    except (OSError, ValueError, RecursionError):
+        return f"{NOTES_PATH} could not be read as JSON"
+    problems = _whatsnew(repo).notes_problems(raw, version)
+    return f"{NOTES_PATH}: " + "; ".join(problems[:5]) if problems else None
+
+
+def release_notes(repo: Path, version: str) -> str:
+    """The text of the release on GitHub: the version's notes between the markers, and how to install."""
+    problem = notes_problem(repo, version)
+    if problem:
+        raise BuildError(problem)
+    entry = json.loads((repo / NOTES_PATH).read_text(encoding="utf-8"))["notes"][0]
+    return _whatsnew(repo).release_body(version, entry["lines"])
 
 
 # ---------------------------------------------------------------- the app's own files
@@ -614,7 +662,7 @@ def build(args) -> int:
     repo = args.repo
     version = read_version(repo)
     if args.tag:
-        problem = tag_problem(args.tag, version)
+        problem = tag_problem(args.tag, version) or notes_problem(repo, version)
         if problem:
             raise BuildError(problem)
     out = args.out.resolve()
@@ -666,7 +714,10 @@ def main(argv=None) -> int:
     parser.add_argument("--out", type=Path, default=REPO / "dist-release", help="where the zip goes")
     parser.add_argument("--cache", type=Path, help="where downloads are kept (default: <out>\\cache)")
     parser.add_argument("--tag", help="the release tag (vX.Y.Z); the build refuses one that differs from the version")
-    parser.add_argument("--check-tag", metavar="TAG", help="only check the tag against the version, then stop")
+    parser.add_argument("--check-tag", metavar="TAG",
+                        help="only check the tag against the version, and the notes, then stop")
+    parser.add_argument("--release-notes", metavar="TAG",
+                        help=f"only write <out>\\{RELEASE_NOTES_NAME}, the release's text on GitHub, then stop")
     parser.add_argument("--allow-dirty", action="store_true", help="a trial build from uncommitted files")
     parser.add_argument("--npm-ci", action="store_true", help="run npm ci in window\\ first")
     parser.add_argument("--icon", type=Path, help="an .ico to use instead of the one made from the logo")
@@ -677,9 +728,21 @@ def main(argv=None) -> int:
         sys.stdout.reconfigure(line_buffering=True)        # in step with what node prints
     try:
         if args.check_tag is not None:
-            problem = tag_problem(args.check_tag, read_version(args.repo))
-            print(problem or f"{args.check_tag} names this version.")
+            version = read_version(args.repo)
+            problem = tag_problem(args.check_tag, version) or notes_problem(args.repo, version)
+            print(problem or f"{args.check_tag} names this version, and the notes have its entry.")
             return 1 if problem else 0
+        if args.release_notes is not None:
+            version = read_version(args.repo)
+            problem = tag_problem(args.release_notes, version)
+            if problem:
+                raise BuildError(problem)
+            text = release_notes(args.repo, version)
+            out = args.out.resolve()
+            out.mkdir(parents=True, exist_ok=True)
+            (out / RELEASE_NOTES_NAME).write_text(text, encoding="utf-8", newline="\n")
+            print(f"Wrote {out / RELEASE_NOTES_NAME}")
+            return 0
         return build(args)
     except BuildError as error:
         print(f"Not built: {error}", file=sys.stderr)

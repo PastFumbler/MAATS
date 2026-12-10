@@ -24,6 +24,7 @@ import {
   closeSettings, openMapLibrary, openSettings, settingsEscape, toggleCountries, togglePlates, toggleSettings,
 } from "./settings";
 import { tourEscape } from "./tour";
+import { closeWhatsNew } from "./whatsnew";
 import { toggleWxMap } from "./wxcard";
 
 const ACTIONS: Record<string, () => void> = {
@@ -68,7 +69,7 @@ const ACTIONS: Record<string, () => void> = {
   // (C is the Cameras layer.)
   t: () => void centerAgain(),
   // One step back at a time: the first-open tour, while it is open (Esc skips
-  // it; docs/ARCHITECTURE.md, "The first-open tour"); the ring menu of a camera group, or of a group of
+  // it; docs/ARCHITECTURE.md, "The first-open tour"); What's new, while it is open; the ring menu of a camera group, or of a group of
   // hazards and news (its "+N more" list first; only one is ever open); the alert banner, while the keyboard is in it
   // (and nothing else); the search box, while the keyboard is in it; the Travel
 // advice panel, while the keyboard is in it (it folds); while the
@@ -87,6 +88,8 @@ const ACTIONS: Record<string, () => void> = {
   escape: () => {
     // The tour first: Esc skips it, and nothing else happens.
     if (tourEscape()) return;
+    // What's new next: it lies over the middle of the map, and closing it is all Esc does.
+    if (closeWhatsNew()) return;
     // The ring menu of a camera group next: it is what the user is choosing in right now.
     if (closeCameraRing()) return;
     if (closeMarkerRing()) return;

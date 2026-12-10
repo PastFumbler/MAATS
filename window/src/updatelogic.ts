@@ -5,8 +5,12 @@
 // browser (updatelogic.test.ts).
 //
 // The page never talks to GitHub: the engine asks, downloads and checks, and
-// the page only shows what the engine says. "What's new" asks the engine to
-// open the release's page; no text from GitHub is ever shown in the window.
+// the page only shows what the engine says. The only text of GitHub's shown in
+// the window is the notes block of the offered release's body, which our own
+// release workflow writes from engine/data/whats-new.json: plain text, at most
+// 8 lines of 200 characters, never as HTML (`offerNotes`; the What's new panel,
+// ui/whatsnew.ts). Without notes, "What's new" asks the engine to open the
+// release's page.
 
 import type { UpdateJob, UpdateState } from "./protocol";
 import { windowsSize } from "./settingslogic";
@@ -54,6 +58,29 @@ function sentence(value: unknown): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 240) : "";
 }
 
+/** Control and invisible characters (bidi marks, zero-width ones), private-use and lone surrogates. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/gu;
+
+/**
+ * Someone else's line as plain words: every kind of space as one space, control and invisible characters
+ * dropped, trimmed, at most `most` characters (cut short with "…"). "" for anything but text.
+ */
+export function plainLine(value: unknown, most = 200): string {
+  if (typeof value !== "string") return "";
+  const text = value.replace(/\s/gu, " ").replace(HIDDEN, "").replace(/ +/g, " ").trim();
+  return text.length <= most ? text : `${text.slice(0, most - 1).trimEnd()}…`;
+}
+
+/** The most lines of an offered release's notes the window shows. */
+export const OFFER_MOST_LINES = 8;
+
+/** UPDATE's `latest.notes`, checked: at most 8 plain lines; null for none (or anything else). */
+export function offerNotes(raw: unknown): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  const lines = raw.map((line) => plainLine(line)).filter((line) => line !== "").slice(0, OFFER_MOST_LINES);
+  return lines.length > 0 ? lines : null;
+}
+
 function version(value: unknown): string | null {
   return versionParts(value) !== null ? (value as string) : null;
 }
@@ -80,9 +107,9 @@ export function cleanUpdate(raw: unknown): UpdateState | null {
   if (!CHECKS.includes(u.check as UpdateState["check"])) return null;
   let latest: UpdateState["latest"] = null;
   if (typeof u.latest === "object" && u.latest !== null) {
-    const { version: offeredVersion, size } = u.latest as Record<string, unknown>;
+    const { version: offeredVersion, size, notes } = u.latest as Record<string, unknown>;
     if (versionParts(offeredVersion) !== null && typeof size === "number" && Number.isFinite(size) && size > 0) {
-      latest = { version: offeredVersion as string, size };
+      latest = { version: offeredVersion as string, size, notes: offerNotes(notes) };
     }
   }
   const folder = typeof u.folder === "string" && u.folder.length > 0 && u.folder.length <= 260 ? u.folder : null;
@@ -425,7 +452,7 @@ export function copyWords(update: UpdateState | null | undefined): string {
   return update.folder ? `Installed in ${update.folder}` : "Installed from the release zip.";
 }
 
-/** Whether About shows "What's new" (the release's page on GitHub). */
+/** Whether About shows "What's new" (what the offered version brings, or its page on GitHub). */
 export function showsWhatsNew(update: UpdateState | null | undefined): boolean {
   return offered(update) !== null;
 }

@@ -280,12 +280,20 @@ on the new version a few seconds later. Your maps, settings and keys stay.
 If the new version does not start, the app goes back to the one you had and
 says so, and nothing of yours is changed. Have only one Planeteer - MAATS
 window open when you update; if something is in the way, the line says what
-to close. **What's new** opens that
-version's page in your browser; **Later** hides the line until an even
+to close. **What's new** shows, in a few lines, what that version brings
+(from its release on GitHub; if the release has no such lines, it opens the
+version's page in your browser); **Later** hides the line until an even
 newer one comes out. GitHub sees only your internet address and the app's
 version. You can switch the check off, ask at once, or press Update in
 **Settings, About**. (Downloading the zip again and running Install works
 too, and keeps your maps, settings and keys.)
+
+**What's new.** The first time the app starts on a newer version, a small
+panel in the middle of the map lists what changed since the version you had,
+a few plain lines per version. It shows once; close it with Esc, the cross,
+**Close** or a click on the map. **Settings, About, What's new** shows it
+again, with every version's changes. A new install shows nothing (the tour
+opens instead).
 
 **Uninstall** in Windows **Settings, Apps, Installed apps, Planeteer -
 MAATS, Uninstall**. Your maps, settings and keys (in `%LOCALAPPDATA%\MAATS`)
@@ -578,7 +586,8 @@ lists** or a map's **Download**. It has eight tabs:
   (at most once a minute; it asks even when the switch is off), what the
   last check found, and **Update** when a newer version is on offer (in a
   copy installed from the zip);
-  and **Show the tour again** (the first-open tour).
+  **Show the tour again** (the first-open tour); and **What's new**: what
+  changed in each version, newest first.
 
 A switch takes effect at once and says "Saved" beside it for two seconds;
 if the engine refuses a change, its reason shows in red instead. The data
@@ -1981,6 +1990,13 @@ On GitHub, `.github/workflows/tests.yml` runs the engine's tests (Python
 `vX.Y.Z` that matches the version in `engine/__init__.py` is pushed: the
 tests, the same build, then the release with `MAATS-windows-x64.zip` and
 `SHA256SUMS.txt`. A tag is pushed only when the owner says so.
+
+**Every version needs its notes.** `engine/data/whats-new.json` holds a few
+plain lines per version, newest first; the app shows them in What's new, and
+the release's text on GitHub is made from them
+(`tools\make_release.py --release-notes vX.Y.Z` writes
+`dist-release\release-notes.md`). The build and the release refuse a version
+with no entry at the top of that file.
 
 ## Licence
 
