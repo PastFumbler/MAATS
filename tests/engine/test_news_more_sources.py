@@ -384,7 +384,7 @@ def test_the_panama_canal_feed_is_an_opt_in_press_feed_asked_hourly():
     assert row == ("press-pancanal", "Panama Canal Authority", "https://pancanal.com/en/feed/",
                    ("pancanal.com",), ("pancanal.com", "www.pancanal.com"), "https://pancanal.com/")
     assert "press-pancanal" in LIVE_IDS and OPT_IN_IDS[:2] == ("ukmto", "press-pancanal")
-    assert PERIODS == {"press-pancanal": 3600.0}
+    assert PERIODS["press-pancanal"] == 3600.0
     feed = next(source for source in live_sources() if source.id == "press-pancanal")
     assert (feed.period, feed.opt_in, feed.kind, feed.keeps) == (3600.0, True, "press", "add")
     assert feed.credit_detail == ("Headlines from Panama Canal Authority. Planeteer - MAATS shows the headline "
@@ -392,7 +392,8 @@ def test_the_panama_canal_feed_is_an_opt_in_press_feed_asked_hourly():
     # A press feed is never asked more often than every 15 minutes, whatever its row says.
     assert PressFeed("press-x", "X", "https://x.example/", ("x.example",), ("x.example",), "https://x.example/",
                      period=60).period == 900
-    assert all(source.period == 900 for source in press_feeds() if source.id != "press-pancanal")
+    # Every other feed is asked every 15 minutes unless PERIODS says less often.
+    assert all(source.period == PERIODS.get(source.id, 900) for source in press_feeds())
 
 
 def test_a_panama_headline_stands_at_the_counted_panama_canal():
@@ -477,9 +478,12 @@ def atom(*entries) -> bytes:
 
 def test_the_new_feeds_have_their_own_ids_tight_hosts_and_the_right_switches():
     rows = {feed[0]: feed for feed in FEEDS}
-    assert len(FEEDS) == 32 and len(LIVE_IDS) == 42 and len(set(LIVE_IDS)) == 42
+    assert len(FEEDS) == 59 and len(LIVE_IDS) == 71 and len(set(LIVE_IDS)) == 71
     assert set(NEW_FEEDS) <= set(rows) and set(NEW_FEEDS) <= set(LIVE_IDS)
-    assert set(OPT_IN_IDS) == {"ukmto", "press-pancanal", *NEW_OPT_IN}
+    # (The ten opt-in feeds of 10 December 2026: tests/engine/test_news_regional.py.)
+    assert set(OPT_IN_IDS) == {"ukmto", "press-pancanal", *NEW_OPT_IN, "press-mpa", "press-manifold-times",
+                               "press-logupdate-africa", "press-africanews", "press-egypt-independent", "press-aa",
+                               "press-middle-east-eye", "press-bangkok-post", "press-antara", "press-economynext"}
     assert not set(NO_TERMS) & set(OPT_IN_IDS) and set(NO_TERMS) <= set(NEW_FEEDS)
     for source_id in NEW_FEEDS:
         _id, name, url, hosts, link_hosts, home = rows[source_id]

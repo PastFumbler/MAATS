@@ -4,6 +4,7 @@ the official services (their items have positions), then the press feeds."""
 from ..base import NewsSource
 from .easa import Easa
 from .eia import Eia
+from .eonet import Eonet
 from .faa import Faa
 from .gdacs import Gdacs
 from .nga import Nga
@@ -11,16 +12,19 @@ from .nhc import Nhc
 from .oil import OilPrice
 from .portwatch import PortWatch
 from .press import FEEDS, press_feeds
+from .tsunami import Tsunami
 from .ukmto import Ukmto
 from .usgs import Usgs
 
-OFFICIAL_IDS = ("oil", "gdacs", "usgs", "portwatch", "nhc", "faa", "eia", "nga", "ukmto", "easa")
+OFFICIAL_IDS = ("oil", "gdacs", "usgs", "portwatch", "nhc", "faa", "eia", "nga", "ukmto", "easa",
+                "tsunami", "eonet")
 LIVE_IDS = OFFICIAL_IDS + tuple(feed[0] for feed in FEEDS)
 
 
-def live_sources() -> list[NewsSource]:
+def live_sources(places=None) -> list[NewsSource]:
+    """`places`: the place lists (a PlaceDB, or None), for EONET's bad-point check."""
     return [OilPrice(), Gdacs(), Usgs(), PortWatch(), Nhc(), Faa(), Eia(), Nga(), Ukmto(), Easa(),
-            *press_feeds()]
+            Tsunami(), Eonet(places), *press_feeds()]
 
 
 # The sources that start off because their terms allow personal use only, or the

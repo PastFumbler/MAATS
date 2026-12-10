@@ -589,12 +589,13 @@ lists** or a map's **Download**. It has eight tabs:
   filter (see "Ship filter").
 - **News**: the alerts switch (the same as the bell in the News panel), the
   topics shown in the list and on the map (the same tick boxes as the News
-  panel's), and one switch per news source, in four groups: trade press, official
-  alerts, chokepoints and the oil price. GDACS, the EIA articles, the
-  Panama Canal Authority's feed, seven feeds of 7 December 2026 (their
-  terms allow personal use only) and UKMTO (its host turns the app away)
-  start off (see "News"); you can switch
-  them on here.
+  panel's), and one switch per news source, in five groups: trade press,
+  regional and local news, official alerts, chokepoints and the oil price.
+  GDACS, the EIA articles, the Panama Canal Authority's feed, seven feeds
+  of 7 December 2026 (their terms allow personal use only), ten feeds of
+  10 December 2026 (personal-use or websites-only terms, terms that could
+  not be read, or a news agency with no terms to be found) and UKMTO (its host turns the app away) start off, each row saying why
+  (see "News"); you can switch them on here.
 - **Hazards**: the hazard filters (folded until you open them; see "Hazard
   filters"), what flashes as an alert, and one switch per hazard source
   (USGS, NASA EONET, the US Weather Service).
@@ -678,7 +679,7 @@ full path holds your Windows user name.
 | Weather | [Open-Meteo](https://open-meteo.com/) | The area in view |
 | Weather maps | [NOAA GFS](https://registry.opendata.aws/noaa-gfs-bdp-pds/) on AWS Open Data | Temperature, rain and wind forecasts of the whole world, now to 48 hours ahead |
 | Rain radar | [RainViewer](https://www.rainviewer.com/) ("Weather data by RainViewer") | Rain and snow seen by weather radars in the last minutes, where there are radars |
-| News | 24 trade and official feeds (among them the UK's three accident investigation branches and the European Maritime Safety Agency; 8 more, the Panama Canal Authority's and seven rail, road, logistics, waterways and offshore publishers', off until you switch them on), GDACS, USGS, NOAA, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
+| News | 41 trade, official, regional and local feeds (among them the UK's three accident investigation branches, HM Coastguard, the European Maritime Safety Agency, EASA's news, and regional news from Latin America, Africa, Asia, the Pacific and Europe; 18 more, the Panama Canal Authority's and other publishers' whose terms allow personal use only, allow websites only, or could not be read or found, off until you switch them on), GDACS, USGS, NOAA (hurricanes and tsunami messages), NASA EONET, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
 | Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
 | Race results | [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) (CC BY-NC-SA 4.0), asked only after an F1 race or sprint has finished, every 10 minutes until the result is in | F1 race and sprint results; no series has live timing that may be shown (see "Races", "Standings and results") |
 | Hazards | [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), [NASA EONET](https://eonet.gsfc.nasa.gov/) (wildfires, storms, volcanoes, floods, ice) and the [US National Weather Service](https://www.weather.gov/documentation/services-web-api) (tornado and flood warnings) | Earthquakes of magnitude 2.5 and up and natural events world-wide; warnings in the United States |
@@ -1279,6 +1280,22 @@ There are three kinds of item, and the difference matters:
   The Maritime Executive and Air Cargo News, which have none either. Each
   was checked by hand, one by one, before it was added (the details are in
   `docs/ARCHITECTURE.md`, "More news sources (7 December 2026)").
+  **More feeds (10 December 2026)**, so that the Area button finds more of
+  the world: HM Coastguard (GOV.UK, Open Government Licence), EASA's news,
+  Ships & Ports (Nigeria), Freight News (South Africa) and Maritime Gateway
+  (India), and, in a new group "Regional and local news", MercoPress,
+  Mexico News Daily, The Tico Times, Buenos Aires Times, Agência Brasil (in
+  Portuguese), Premium Times (Nigeria), Ukrinform, ERR News
+  (Estonia), Notes from Poland, Iceland Review, VnExpress International and
+  Post-Courier (Papua New Guinea), all on from the start. **Off until you
+  switch them on**: the Maritime and Port Authority of Singapore, Logistics
+  Update Africa, ANTARA News, Middle East Eye, Africanews, Egypt Independent
+  and EconomyNext (personal use only), the Bangkok Post (its feed is for
+  websites; its international news and AP, AFP and Reuters stories are left
+  out), Manifold Times (its terms could not be read) and Anadolu Agency (no
+  terms of use found, and it sells its news). Regional headlines never set
+  off the alert banner, except a ship sinking. Names written the local way
+  ("Brasil", "Türkiye", "Polska") count when you look for news in an area.
 - **Official alerts**, which may be shown in full and carry their own
   position: disaster alerts from GDACS (orange and red, still running; off until you
   switch it on, see below),
@@ -1291,9 +1308,14 @@ There are three kinds of item, and the difference matters:
   Strait of Hormuz; the last 7 days), the EU air safety agency EASA's
   advice to airlines on war-zone airspace (a circle only where EASA gives a
   point; the others are in the list), ground stops and
-  ground delay programmes at large US airports from the FAA, and the US
+  ground delay programmes at large US airports from the FAA, the US
   Energy Information Administration's short daily articles about oil and
-  fuel. This is the in-app "summary": the service's own words or figures.
+  fuel, and (since 10 December 2026) the messages of NOAA's two tsunami
+  warning centres, each at its earthquake (public domain), and NASA EONET's
+  wildfires, storms, volcanoes and floods going on now, read for the whole
+  world once an hour and found by the Area button where they are (no circle
+  of their own in News: the Hazards layer draws them; a point far from the
+  place its title names is left out). This is the in-app "summary": the service's own words or figures.
   Not every one of them is on the map: an earthquake gets a circle only
   when the USGS itself expects damage (or a port, strait or cargo airport
   lies within 100 km), and a ground delay programme is in the list only.

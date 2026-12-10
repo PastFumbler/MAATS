@@ -11,7 +11,8 @@ import pytest
 
 from engine.cameras.base import Busy, SourceError
 from engine.news.base import NewsSource
-from engine.news.model import CEILING, PINS_MAX, NewsItem
+from engine.news import model
+from engine.news.model import PINS_MAX, NewsItem
 from engine.news.store import NewsStore, off_listing, same_story, significant_words
 
 START = 1_796_000_000.0
@@ -430,7 +431,15 @@ async def test_a_press_story_leaves_after_seven_days(bench):
     assert b.store.rev > rev
 
 
-async def test_the_ceiling_drops_the_oldest_press_stories_that_are_not_on_the_map(bench):
+def test_the_store_holds_three_thousand_items_and_a_hundred_of_one_feed():
+    assert model.CEILING == 3000 and model.PRESS_PER_SOURCE_MAX == 100
+
+
+async def test_the_ceiling_drops_the_oldest_press_stories_that_are_not_on_the_map(bench, monkeypatch):
+    # A smaller ceiling, and no cap per feed, keep this quick (the store reads its own module's names).
+    CEILING = 300
+    monkeypatch.setattr("engine.news.store.CEILING", CEILING)
+    monkeypatch.setattr("engine.news.store.PRESS_PER_SOURCE_MAX", 10_000)
     feed, alerts = Scripted(), Scripted("alerts", "Test alerts", "alert")
     stories = [story(n, age=n * MINUTE) for n in range(1, CEILING + 20)]
     # The very oldest story is on the map: it must outlive younger ones that are not.

@@ -869,3 +869,122 @@ test("i: the sheet fits at 1920 x 1080, 1366 x 768 and 1000 x 700, with the ribb
   }
   console.log(`  the sheet: ${found.join("; ")}`);
 });
+
+test("j: News: the regional group, the new feeds that start off and why, the tsunami and EONET rows, and their credits", async () => {
+  // The made-up news has none of the sources added on 10 December 2026, so they are staged on the bus as the
+  // live engine lists them (as test e stages the Panama Canal Authority). The engine's next state leaves them
+  // out, so each look stages them again and reads the sheet in the same breath.
+  const tsunamiWords = "Tsunami messages: NOAA/NWS Pacific Tsunami Warning Center and National Tsunami Warning Center "
+    + "(public domain). For what to do where you are, follow your local authorities.";
+  const eonetWords = "Natural events in the News list: NASA's Earth Observatory Natural Event Tracker (EONET), read for "
+    + "the whole world. A point far from the place its title names is left out. Planeteer - MAATS is not endorsed by NASA.";
+  const STAGED = ["press-ukrinform", "press-bangkok-post", "press-aa", "usgs", "tsunami", "nhc", "eonet"];
+  const staged = [
+    { id: "press-ukrinform", label: "Ukrinform", state: "live", count: 3, credit: "Ukrinform",
+      link: "https://www.ukrinform.net/", credit_detail: "", enabled: true, opt_in: false },
+    { id: "press-bangkok-post", label: "Bangkok Post", state: "off", count: 0, credit: "Bangkok Post",
+      link: "https://www.bangkokpost.com/", credit_detail: "", enabled: false, opt_in: true },
+    { id: "press-aa", label: "Anadolu Agency", state: "off", count: 0, credit: "Anadolu Agency",
+      link: "https://www.aa.com.tr/en", credit_detail: "", enabled: false, opt_in: true },
+    { id: "usgs", label: "USGS earthquakes", state: "live", count: 2, credit: "USGS",
+      link: "https://earthquake.usgs.gov/", credit_detail: "", enabled: true, opt_in: false },
+    { id: "tsunami", label: "NOAA tsunami warning centres", state: "live", count: 2, credit: "NOAA/NWS",
+      link: "https://www.tsunami.gov/", credit_detail: tsunamiWords, enabled: true, opt_in: false },
+    { id: "nhc", label: "NOAA hurricane centre", state: "live", count: 2, credit: "NOAA/NHC",
+      link: "https://www.nhc.noaa.gov/", credit_detail: "", enabled: true, opt_in: false },
+    { id: "eonet", label: "NASA natural events (EONET)", state: "live", count: 2, credit: "NASA EONET",
+      link: "https://eonet.gsfc.nasa.gov/", credit_detail: eonetWords, enabled: true, opt_in: false },
+  ].map((one) => ({ kind: "news", detail: "", age: one.count ? 60 : null, ...one }));
+  /**
+   * Stages the rows, waits two frames for the page to draw them, and reads the sheet's news list ("sheet") or the
+   * credits' news group ("credits"); "none" only stages. The readers live in the page (its policy allows no eval).
+   */
+  const look = (what) => page.evaluate(async ([rows, ids, what]) => {
+    const bus = window.__maats.bus;
+    const now = bus.latest("state");
+    bus.emit("state", { ...now, sources: [...now.sources.filter((one) => !ids.includes(one.id)), ...rows] });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const words = (node) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (what === "credits") return words(document.querySelector('#credits-list section[data-group="news"]'));
+    if (what !== "sheet") return null;
+    const one = (id) => document.querySelector(`#settings-news-list li[data-source="${id}"]`);
+    const shown = ["press-bangkok-post", "press-aa", "press-ukrinform", "tsunami", "eonet"];
+    return {
+      groups: [...document.querySelectorAll("#settings-news-list section")].map((group) =>
+        [group.dataset.group, group.querySelector("h4").textContent, [...group.querySelectorAll("li")].map((li) => li.dataset.source)]),
+      regionalNote: words(document.querySelector('#settings-news-list section[data-group="regional"] .group-note')),
+      notes: Object.fromEntries(shown.map((id) => [id, words(one(id)?.querySelector(".setting-note"))])),
+      on: Object.fromEntries(shown.map((id) => [id, one(id)?.querySelector("[role=switch]")?.getAttribute("aria-checked") ?? null])),
+    };
+  }, [staged, STAGED, what]);
+  const unstage = () => page.evaluate((ids) => {
+    const now = window.__maats.bus.latest("state");
+    window.__maats.bus.emit("state", { ...now, sources: now.sources.filter((one) => !ids.includes(one.id)) });
+  }, STAGED);
+
+  await setLayer("news", true);
+  await openAt("news");
+  await page.waitForSelector('#settings-news-list li[data-source="fake-press"]');
+  let seen;
+  await until(async () => {
+    seen = await look("sheet");
+    return seen.groups.some(([id]) => id === "regional") && seen.on.eonet !== null;
+  }, "the staged rows were never drawn");
+  // The regional group sits between the trade press and the official alerts, with its own note.
+  assert.deepEqual(seen.groups.map(([, heading]) => heading),
+    ["Trade press", "Regional and local news", "Official alerts", "Chokepoints", "Oil price"]);
+  assert.deepEqual(seen.groups.find(([id]) => id === "regional")[2], ["press-ukrinform", "press-bangkok-post", "press-aa"]);
+  assert.equal(seen.regionalNote, "General news from local and regional publishers, so that the Area button finds more. "
+    + "Planeteer - MAATS shows only the headline and a link to the article. These headlines never set off the alert "
+    + "banner, except for a ship sinking. Feeds whose terms allow personal use only or websites only, and a news agency with no "
+    + "terms to be found, start off: switching them on is your choice.");
+  // The feeds that start off say why; Ukrinform is on.
+  assert.equal(seen.on["press-bangkok-post"], "false", "Bangkok Post started on");
+  assert.equal(seen.on["press-aa"], "false", "AA started on");
+  assert.equal(seen.on["press-ukrinform"], "true");
+  assert.equal(seen.notes["press-bangkok-post"], "Off at first: its terms allow its feed on websites only. "
+    + "International news and stories from AP, AFP and Reuters are left out where the feed shows them.");
+  assert.equal(seen.notes["press-aa"], "Off at first: no terms of use could be found, and this news agency sells its news.");
+  assert.match(seen.notes["press-ukrinform"], /^Its terms page was not checked; it asks for a link to its own site/);
+  // The tsunami centres come after the earthquakes and NASA's events after the hurricane centre.
+  assert.deepEqual(seen.groups.find(([id]) => id === "alerts")[2], ["usgs", "tsunami", "nhc", "eonet", "fake-alerts"]);
+  assert.equal(seen.on.tsunami, "true");
+  assert.equal(seen.on.eonet, "true");
+  assert.match(seen.notes.tsunami, /^Messages from the two US tsunami warning centres, each at its earthquake\..*follow your local authorities\.$/);
+  assert.match(seen.notes.eonet, /^Wildfires, storms, volcanoes and floods that NASA lists as going on.*A point far from the place its title names is left out\.$/);
+  await shot(page, FOLDER, "news-regional-group", page.locator("#settings-panel"));
+
+  // Switching Bangkok Post on saves news_on, not news_off; switching it off again empties news_on.
+  const bangkok = '#settings-news-list li[data-source="press-bangkok-post"] [role=switch]';
+  assert.deepEqual((await state()).settings.news_on, []);
+  const offBefore = (await state()).settings.news_off;
+  await look("none");
+  await page.click(bangkok);
+  await until(async () => JSON.stringify((await state()).settings.news_on) === '["press-bangkok-post"]',
+    "switching Bangkok Post on did not save news_on");
+  assert.deepEqual((await state()).settings.news_off, offBefore, "the opt-in switch changed news_off");
+  await until(async () => (await look("sheet")).on["press-bangkok-post"] === "true", "the switch did not follow");
+  await page.click(bangkok);
+  await until(async () => JSON.stringify((await state()).settings.news_on) === "[]", "switching it off did not empty news_on");
+  assert.deepEqual((await state()).settings.news_off, offBefore, "switched off, it was put in news_off");
+  await closePanel();
+
+  // The credits: Ukrinform among the publishers, and the tsunami and EONET sources with their full words.
+  await page.click("#credits-button");
+  await page.waitForSelector("#credits-panel", { state: "visible" });
+  let credits = "";
+  await until(async () => {
+    credits = await look("credits");
+    return credits.includes("Headlines from:");
+  }, () => `the news credits say: ${credits}`);
+  assert.match(credits, /Headlines from:.*Ukrinform/);
+  assert.ok(credits.includes(tsunamiWords), "the tsunami credit is not in full");
+  assert.ok(credits.includes(eonetWords), "the EONET credit is not in full");
+  assert.ok(!credits.includes("Bangkok Post"), "a feed that is off is credited");
+  await shot(page, FOLDER, "news-credits-10-december", page.locator("#credits-panel"));
+  await page.click("#credits-close");
+  await page.waitForSelector("#credits-panel", { state: "hidden" });
+  await unstage();
+  await until(async () => (await page.locator('#settings-news-list li[data-source="eonet"]').count()) === 0, "the staged rows stayed");
+  assert.deepEqual(unexpectedErrors(), []);
+});

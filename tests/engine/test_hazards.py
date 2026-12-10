@@ -217,6 +217,8 @@ def test_eonet_reads_the_kinds_and_leaves_out_the_old_and_the_planned():
         event(8, "floods", "Floods in Testland", [point(1)], sources=[{"id": "GDACS", "url": "https://www.gdacs.org/x"}]),
         event(9, "dustHaze", "Dust over Testland", [point(1)]),
         event(10, "severeStorms", "Cyclone Two", [point(1, 30, "kts")]),
+        event(11, "wildfires", "Prescribed Fire Unit 5, Testcounty, Testland", [point(1, 500, "acres")]),
+        event(12, "wildfires", "PRESCRIBED BURN 4, Testland", [point(1, 500, "acres")]),
     ), "nasa-eonet", NOW)
     by_number = {int(key.rsplit("_", 1)[1]): record for key, record in found.items()}
     assert set(by_number) == {1, 2, 5, 6, 8, 10}          # planned burn, old fire, old iceberg, dust: left out
@@ -233,6 +235,27 @@ def test_eonet_reads_the_kinds_and_leaves_out_the_old_and_the_planned():
     for body in (b"<html>", b'{"events": {}}'):
         with pytest.raises(SourceError):
             eonet.read(body, "nasa-eonet", NOW)
+
+
+async def test_eonet_leaves_out_a_point_far_from_the_region_its_title_names(service, fetcher):
+    # The same check as the News list's (engine/news/placecheck.py), with the made-up place list: the
+    # region "Brodsko Uplands" has its towns in Bohemia, so a fire of that name off West Africa is left out.
+    from engine.placedb import open_fake
+    point = lambda lon, lat: [{"magnitudeValue": 40, "magnitudeUnit": "acres", "date": iso(NOW - 2 * HOUR),
+                               "type": "Point", "coordinates": [lon, lat]}]
+    source = eonet.NasaEonet(open_fake())
+    source.others_url, source.fires_url, source.hosts = f"{service.base}/others", f"{service.base}/fires", LOCAL
+    service.files.update({"/others": events(), "/fires": events(
+        event(1, "wildfires", "Wildfire Test, Brodsko Uplands", point(15.27, 49.95)),
+        event(2, "wildfires", "Wildfire Wrong, Brodsko Uplands", point(1.0, 3.0)),
+        event(3, "wildfires", "Wildfire Nowhere, Nowhereland", point(1.0, 3.0)))})
+    await source.fetch(fetcher, NOW)
+    assert sorted(source.items) == ["h:nasa-eonet:EONET_1", "h:nasa-eonet:EONET_3"]
+    # Without the place lists every point is kept.
+    plain = eonet.NasaEonet()
+    plain.others_url, plain.fires_url, plain.hosts = source.others_url, source.fires_url, LOCAL
+    await plain.fetch(fetcher, NOW)
+    assert len(plain.items) == 3
 
 
 def test_a_storm_track_across_the_180_degree_line_is_drawn_the_short_way():

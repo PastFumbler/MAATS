@@ -3012,7 +3012,9 @@ twenty are built and none was left out (see "What was found"). (AMENDED,
 4 December 2026: twenty-three, with `ukmto`, `easa` and the press feed
 `press-pancanal`; see "More sources (4 December 2026)". AMENDED again,
 7 December 2026: forty-two, with nineteen more press feeds; see "More news
-sources (7 December 2026)".)
+sources (7 December 2026)". AMENDED again, 10 December 2026: seventy-one,
+with twenty-seven more press feeds and the official `tsunami` and `eonet`;
+see "More news sources (10 December 2026)".)
 
 (ADDED, 4 December 2026) Every news status entry also carries `opt_in`:
 true for a source that starts off because its terms allow personal use
@@ -3023,7 +3025,9 @@ switch saves; it keeps no list of its own. The opt-in sources
 (`OPT_IN_IDS` in `engine/news/sources/__init__.py`) are, today, only
 `press-pancanal` (AMENDED, 7 December 2026: and `ukmto` and the seven
 personal-use feeds of "More news sources (7 December 2026)"; the six feeds
-of that day without a terms page start on, by the owner's choice). The five older press feeds whose terms also say personal
+of that day without a terms page start on, by the owner's choice; AMENDED,
+10 December 2026: nineteen in all, with the ten that start off in "More
+news sources (10 December 2026)"). The five older press feeds whose terms also say personal
 use (JOC, MarineLink, Seatrade, STAT Times, OilPrice.com) stay on by
 default, as before: the owner chose to keep them so.
 
@@ -3137,14 +3141,18 @@ engine/data/places.json   ports, straits, canals, seas: name, other names, lat, 
   that changes a headline keeps the item's id. The constants are at the top
   of `store.py`. Official items are never merged
   with press items.
-- **The ceiling.** At most 300 items held. A press item leaves after 7
+- **The ceiling.** At most 300 items held (AMENDED, 10 December 2026:
+  3,000, and one press feed at most its 100 newest stories; see "More news
+  sources (10 December 2026)"). A press item leaves after 7
   days; an alert leaves when its service no longer lists it as running (and
   after 7 days at the latest, 30 for a storm still running; AMENDED,
   4 December 2026: an EASA bulletin stays while EASA lists it as active and
   its valid-until date has not passed, which is months); a chokepoint
   item is replaced by the next day's. When the ceiling is reached the
   oldest `press` items with `ping` false go first (and are not taken in
-  again while their feed still carries them).
+  again while their feed still carries them). (ADDED, 10 December 2026)
+  Two tellings merged keep the worse of their severities, so a story told
+  by a regional feed and by a trade feed still alerts once.
 - **Chokepoints.** Twelve of PortWatch's 28: Suez Canal, Panama Canal,
   Bosporus, Bab el-Mandeb, Strait of Malacca, Strait of Hormuz, Cape of Good
   Hope, Strait of Gibraltar, Dover Strait, Oresund, Taiwan Strait and Korea
@@ -3421,6 +3429,267 @@ Left out (each checked once on 7 December 2026):
 
 GDELT, Google News and Bing News stay out for good, and nothing of this
 asks GDACS anything.
+
+### More news sources (10 December 2026)
+
+Asked by the owner on 9 December 2026: "A review of what the area news
+finds today, then more feeds (local and regional news, ports, airports,
+coast guards) whose owners allow apps to read them, so the Area button
+finds more." (On 7 December he had said he really likes MAATS as a news
+tracker and wants the news side richer.) Twenty-nine sources were added (42
+before, 71 now): 27 more rows of `FEEDS` in `engine/news/sources/press.py`
+and two official sources, `tsunami` and `eonet`. Nineteen start on, ten start
+off (`opt_in`). Version 0.3.27.
+
+The rule is the owner's of 7 December 2026 (above): terms silent and robots
+allowing, the feed starts on; terms that allow personal use only (or that
+could not be read), it starts off; terms that forbid automated use, it is
+left out. Each host's robots file was read first (none names ClaudeBot,
+anthropic-ai or Claude-Web; none disallows `*` on the feed's path), then the
+feed was fetched once with the plain name "MAATS-dev-build (desktop
+tracker)", and for Anadolu Agency and CNA one terms page. Press feeds stay
+headline, link and time only: never the text, never a summary, never a
+picture.
+
+**Before (0.3.26), what the Area button could find, region by region.** It
+never asks anybody: it matches the names of what lies in the view against
+the headlines of what the switched-on feeds brought in during the last 7
+days (and finds any item whose own position lies in the view). The 42
+sources: by position anywhere, USGS earthquakes, NOAA's hurricane centre
+(Atlantic and eastern Pacific), NGA warnings, FAA airports (USA), EASA
+bulletins with a point, PortWatch's 12 chokepoints, UKMTO (off), GDACS
+(off); by name only, 32 press feeds, all English, almost all trade press
+from the USA, the UK and western Europe. North America and the UK and
+western Europe were well covered for transport; the Nordic countries and
+the Baltic, eastern Europe and the Black Sea, the Middle East, Africa,
+South Asia and Oceania had nothing of their own (only what global trade
+press mentioned, and the chokepoint counts); Latin America had only the
+Panama Canal Authority's feed (off); Southeast Asia had Payload Asia; nothing anywhere for coast guards, port authorities
+(bar Panama), general aviation news, tsunamis, wildfires, volcanoes, or
+local news in other languages. And only 300 items were held at all.
+
+**The sources added.** Trade and official press (Settings group "Trade
+press"):
+
+| id | Label | Feed | Terms (as read 9 and 10 December 2026) | Decision |
+|---|---|---|---|---|
+| `press-mca` | HM Coastguard (Maritime and Coastguard Agency, GOV.UK) | `https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=maritime-and-coastguard-agency` (asked exactly as written) | GOV.UK: "Most content on GOV.UK is subject to Crown copyright protection and is published under the Open Government Licence (OGL)"; "We make most of the content on GOV.UK available through feeds for other websites and applications to use." | on, hourly; credit with the OGL sentence |
+| `press-easa-news` | EASA news (European Union Aviation Safety Agency) | `https://www.easa.europa.eu/en/newsroom-and-events/news/feed.xml` | "Reproduction is authorised, provided the source is acknowledged, save where otherwise stated." (never an address with "?": its robots file disallows them) | on, hourly; air (a city means its airport); credit "Source: European Union Aviation Safety Agency (EASA). Reproduction is authorised, provided the source is acknowledged." |
+| `press-ships-and-ports` | Ships & Ports | `https://shipsandports.com.ng/feed/` | no terms page found | on, hourly |
+| `press-freight-news` | Freight News | `https://freightnews.co.za/functions/rssFeed` (the final address: `www.../feed` redirects twice) | no terms page found | on, every 30 min |
+| `press-maritime-gateway` | Maritime Gateway | `https://www.maritimegateway.com/feed/` | its terms claim the content as the owner's property and say nothing about feeds | on, every 30 min |
+| `press-mpa` | Maritime and Port Authority of Singapore | `https://www.mpa.gov.sg/feeds/media-releases` | "You may view, download and print the information found on this website only for your own personal non-commercial use" | OFF (opt-in), hourly |
+| `press-manifold-times` | Manifold Times | `https://www.manifoldtimes.com/feed/` | could not be read (its site answered 403 on 9 December) | OFF (opt-in), every 30 min |
+| `press-logupdate-africa` | Logistics Update Africa | `https://www.logupdateafrica.com/rss` (`/feed` redirects here) | "You may view and/or print pages ... for your own personal use" | OFF (opt-in), hourly (178 kB for 3 or 4 stories a day) |
+
+Regional and local news (a new Settings group, "Regional and local news";
+`GENERAL` in `press.py`):
+
+| id | Label | Feed | Terms | Decision |
+|---|---|---|---|---|
+| `press-mercopress` | MercoPress | `https://en.mercopress.com/rss/` | no terms page; the feed says "Copyright 2026, MercoPress." | on, hourly |
+| `press-mexico-news-daily` | Mexico News Daily | `https://mexiconewsdaily.com/feed/` | no terms page found | on, every 30 min |
+| `press-tico-times` | The Tico Times | `https://ticotimes.net/feed` | no terms page found | on, every 30 min |
+| `press-batimes` | Buenos Aires Times | `https://www.batimes.com.ar/feed` | no terms page found; robots `Crawl-delay: 10` | on, hourly (216 kB a read) |
+| `press-agencia-brasil` | Agência Brasil | `https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml` | three wordings, below | on, hourly, by the lead's decision; in Portuguese; partner-agency stories left out |
+| `press-premium-times` | Premium Times | `https://www.premiumtimesng.com/feed` | no terms page found; robots `crawl-delay: 10` | on, every 15 min (15 items cover about 1.5 hours); its paid "Press Release" stories left out |
+| `press-africanews` | Africanews | `https://www.africanews.com/feed/rss` | Euronews' terms: "You may download one copy of the materials on any single computer for your personal, non-commercial home use only" | OFF (opt-in), every 30 min; its http links read as https |
+| `press-egypt-independent` | Egypt Independent | `https://www.egyptindependent.com/feed/` | "No party may plagiarize or change in any way the content ... for non-personal or commercial purposes without obtaining written permission" | OFF (opt-in), every 30 min |
+| `press-aa` | Anadolu Agency | `https://www.aa.com.tr/en/rss/default?cat=guncel` | no terms of use could be found: its English site's footer lists none (its "Information Policy" page was not read), and it sells its news ("Subscription Requests") | OFF (opt-in), every 30 min |
+| `press-middle-east-eye` | Middle East Eye | `https://www.middleeasteye.net/rss` | "You may print off one copy, and may download extracts ... for your personal reference"; "You must not re-publish in any form any material found on our site without our express written permission." | OFF (opt-in), every 30 min |
+| `press-ukrinform` | Ukrinform | `https://www.ukrinform.net/rss/block-lastnews` | its terms page was not read; a search result quotes it: "links to the website ukrinform.net not lower than the first paragraph are mandatory" when its material is used, which every headline here gives (it is the link) | on, every 30 min; credit adds "Each headline links to the story on ukrinform.net, as Ukrinform asks." |
+| `press-err` | ERR News | `https://news.err.ee/rss` | no terms page found; the feed's rights field says "Eesti Rahvusringhääling" | on, hourly |
+| `press-notes-from-poland` | Notes from Poland | `https://notesfrompoland.com/feed/` | no terms page found | on, hourly (146 kB for 2 stories a day) |
+| `press-iceland-review` | Iceland Review | `https://www.icelandreview.com/feed/` | its terms say nothing about reuse or feeds | on, every 30 min |
+| `press-vnexpress` | VnExpress International | `https://e.vnexpress.net/rss/news.rss` | no terms page found | on, hourly |
+| `press-bangkok-post` | Bangkok Post | `https://www.bangkokpost.com/rss/data/topstories.xml` | "We authorize any RSS feed user to republish our news content which typically contains headlines, 100-150 character summary and a URL links back to the original full-text articles"; "This permission is limited to republishing of our news content on your websites only."; "We do not authorize any RSS feed user to republish international news or other news from AP, AFP and Reuters." | OFF (opt-in: an app is not a website), every 30 min; international news and AP, AFP and Reuters stories left out |
+| `press-antara` | ANTARA News | `https://en.antaranews.com/rss/news.xml` | "Anda dapat membagikan bagian-bagian platform dan konten hanya untuk tujuan pribadi, dan non-komersial" (only for personal, non-commercial purposes) | OFF (opt-in), every 30 min; the feed is ISO-8859-1 |
+| `press-economynext` | EconomyNext | `https://economynext.com/feed/` | "Users may download and print extracts of contents from this website for personal and non-commercial use only" | OFF (opt-in), every 30 min |
+| `press-post-courier` | Post-Courier | `https://www.postcourier.com.pg/feed/` | no terms page found | on, every 30 min |
+
+Official sources (group "Official alerts"):
+
+| id | Label | Asks | Terms | Decision |
+|---|---|---|---|---|
+| `tsunami` | NOAA tsunami warning centres | `https://www.tsunami.gov/events/xml/PHEBAtom.xml` and `.../PAAQAtom.xml`, every 15 min, each with its own If-Modified-Since | "The information on National Weather Service (NWS) Web pages are in the public domain, unless specifically noted otherwise, and may be used without charge for any lawful purpose so long as you do not: 1) claim it is your own ..." | on |
+| `eonet` | NASA natural events (EONET) | one fixed address of its own, `https://eonet.gsfc.nasa.gov/api/v3/events?status=open&category=severeStorms,volcanoes,floods,wildfires&days=30&limit=200` (`NEWS_URL`), once an hour | no terms page; each event names its own sources | on |
+
+Agência Brasil's three wordings: its English page, "All content produced
+by Agência Brasil may be reproduced free of charge, as long as the source is
+properly credited."; its Portuguese page, "Reprodução autorizada para
+veículos de comunicação com fins jornalísticos, mediante indicação da
+fonte" (reproduction allowed for media outlets, for journalism, with
+credit); the EBC portal's terms, "O Usuário deverá utilizar o Portal apenas
+para finalidades de uso pessoal, sem intuito comercial ou lucrativo" (the
+user shall use the portal for personal use only). By the 7 December rule
+the portal's sentence alone would make it opt-in; the lead (the owner's
+standing "follow your own recommendations") decided it starts on
+(KNOWN-ISSUES says so). Only its headline and link are shown; its
+credit says "In Portuguese. Agência Brasil's English page allows its stories
+to be reproduced with credit to the source; stories it marks as from
+partner agencies are left out."
+
+What answered on 10 December 2026: every press feed kept answered 200, RSS
+or Atom; 9 to 100 items; 6 kB (Bangkok Post) to 216 kB (Buenos Aires Times); the sizes and
+validators are in the comment at the top of `press.py`. The busiest:
+Anadolu Agency about 190 stories a day, Premium Times 100 to 250, ANTARA
+130, Ukrinform 75, Egypt Independent 75, Middle East Eye 70.
+With News on all day the nineteen that start on make about 860 requests a
+day (tsunami.gov 192 of them, nearly all "not changed"; EONET 24), the ten
+opt-in ones about 430 more; every crawl-delay asked (10 s) is far
+exceeded, and every request still goes through the one queue, 2 s apart.
+
+Left out:
+
+| Candidate | Why |
+|---|---|
+| CNA (channelnewsasia.com) | Mediacorp's terms, 7.1 (g): "You MUST NOT ... use any robot, spider, other automatic device, or manual process to monitor or copy any or any part of the Site"; and 5.1 "for your personal and non-commercial use only" |
+| Panamá América | its feed holds only the daily opinion columns and the cartoon, no news |
+| Asharq Al-Awsat | 300 items, 210 kB a read: too heavy for what it brings |
+| PIB India | held: its English feed address turns into the Hindi one for a plain program |
+
+Every candidate that a robots file or terms ruled out on 9 December stays
+out, and GDELT, Google News, Bing News and Yahoo stay out for good.
+
+**General news never raises the alert banner.** A story of a `GENERAL`
+feed has its severity capped at 1 (`press.py`, `PressFeed.read`), so war
+and crime headlines do not flash the banner all day (17 of Ukrinform's 30
+items in one read were in its "War" section). The model still lifts a
+sinking to 2, so a ship sinking still alerts. Severity-1 items with a place
+and a disruption tag still get a circle on the News map.
+
+**Merging keeps the worse severity.** Two tellings of one story (the same
+link from another feed, or a twin by its words) keep the higher of their
+two severities, whichever arrived first; when that lifts a held story to an
+alert and the worse telling arrived new, it alerts once, at that moment
+(`store.py`, `_worse`). So a story told by a regional feed and by a trade
+feed still alerts once. A lower telling never lowers it, and neither does
+the first publisher changing its headline afterwards.
+
+**General news merges only by the strict rule.** When either telling comes
+from a `GENERAL` feed, two headlines are one story only when half of all
+their significant words are shared (`same_story(..., strict=True)`); the
+looser "most of the shorter headline" rule is not used. Short agency
+headlines about two countries ("Nigerian ports authority tests a new gate
+system", "Thai ports test a new customs system") share words too easily, and
+a merged one is only searched by the kept telling's words, so the Area
+button would miss the other country.
+
+**Skip rules** (`SKIP` in `press.py`): Bangkok Post, a link under `/world/`
+(international news) or a title naming AP, AFP or Reuters as a whole word;
+Agência Brasil, a by-line that is not its own (its own: "Agência Brasil",
+"<name> - Repórter da Agência Brasil", EBC, TV Brasil, Radioagência, Rádio
+Nacional; no by-line, kept); Premium Times, the by-line "Press Release"
+(its paid "Promoted Stories"). Only for these three is the by-line read
+(`read_feed(..., with_credit=True)`, `dc:creator` or `author`); it is never
+kept on an item. **The https rule** (`HTTPS_LINKS`): Africanews writes its
+links with plain http on its own site; they are read as https on the same
+host. Any other http link is still dropped, and every other feed's too.
+
+**NASA EONET in the News** (`engine/news/sources/eonet.py`). The Hazards
+layer already reads EONET; this source reads with the same reader, but asks
+one fixed address of its own (`NEWS_URL`: the open wildfires, storms,
+volcanoes and floods of the last 30 days, at most 200; no ice), read for
+the whole world: the user's view is never sent (no `bbox`). One item per event whose newest point is at
+most 30 days old, at that point: wildfires, storms, volcanoes and floods
+(prescribed burns are left out, as the Hazards layer leaves them; icebergs
+too, since one takes the time of its newest point and would jump to the top
+of the list each time the ice service moves it; the Hazards layer still
+draws them). Severity 0 always: no circle and no banner in News (the
+Hazards layer draws these, and alerts for strong storms); the Area button finds them by their
+position. The text: the event's facts, one per line, and "Position as NASA
+EONET gives it."; the link: the event's own source page; the credit: the
+event's sources and "Planeteer - MAATS is not endorsed by NASA." With News
+and Hazards both on, EONET is asked at most five times an hour (its own
+header allows 60). A failed or unreadable answer keeps the last one's
+events.
+
+**The bad-point check** (`engine/news/placecheck.py`, used by the News
+source and by the Hazards layer's `NasaEonet`, so both leave out the same
+points). On 9 December 2026 EONET placed two US wildfires in the Gulf of
+Guinea and in the Libyan desert, about 10,000 to 12,000 km from the state
+their titles named. The
+check is there only for such gross misplacements: the comma-separated
+parts of the title after the first are looked up among the place lists'
+first-level regions (a US state, a Canadian province ...); a named region
+with at least one town in the lists counts (a same-named region without
+towns, as the airport list adds for each US state, is not looked at). The point is kept when a town
+of any named region lies in the box of 1,000 km round it
+(`PlaceDB.have_towns_near`, the box test only, across the 180 degree line in
+two pieces), left out when regions were named but none has a town in its
+box, and kept when nothing checkable is named. Country names are never
+checked, even where a region somewhere has the same name ("..., Georgia"
+may be the country, not the US state; Mexico, Panama and Niger too): a
+volcano's title names the country that rules an island far from
+its mainland ("..., France" for a volcano on Réunion), and the lists file
+such towns under the island's own code. Without the place lists every point
+is kept. What is left out is logged once per answer ("EONET: 2 points left
+out, far from the place their title names").
+
+**NOAA tsunami messages** (`engine/news/sources/tsunami.py`). Each Atom
+entry is a message at its earthquake (`geo:lat`, `geo:long`): the title
+"Tsunami <category>: <place>" ("Tsunami warning: ...", "Tsunami
+information: ..."; "Tsunami message: <place>" without a category), NOAA's
+own words as the text (without the "View bulletin" link), the bulletin as
+the link (never the CAP document, which comes first). Severity: a Warning
+3; a Watch, Advisory or Threat 2; an Information statement or a
+Cancellation 0 (in the list without a circle, found by the Area button by
+its position); anything else 1. A message older than 7 days is not taken.
+One feed failing, or unreadable, keeps the other's messages; both failing
+is an error.
+
+**The store holds more.** With 300 items the new feeds would have pushed
+every trade story out within hours, so the Area button would have found
+less. Now at most 3,000 items are held (`CEILING`), and one press feed at
+most its 100 newest stories (`PRESS_PER_SOURCE_MAX`); its older ones are
+pushed out and not taken in again while the feed still lists them. `GET
+/api/news` still answers the newest 300 (`NEWS_LIMIT`). The made-up crowd
+of the test route is not cut by the per-feed cap (`FakeNews._feed_cap`).
+
+**Names in other languages** (`area.py`): the countries' local and
+Portuguese names and adjectives the new feeds use ("Thai" followed by
+"Nguyen" or "Binh" is a Vietnamese province, not Thailand) (see "News for an area",
+"The keywords"), and regions found by their short name ("Sumy Oblast" by
+"Sumy", with its capital only).
+
+**After (0.3.27), what changed, region by region:**
+
+- UK: + HM Coastguard. European aviation: + EASA news. Baltic and Nordic: +
+  ERR (Estonia), Iceland Review; still nothing from Norway, Sweden, Finland
+  or Denmark.
+- Eastern Europe and the Black Sea: + Ukrinform, Notes from Poland.
+- Middle East: nothing that starts on; opt-in Anadolu Agency (Türkiye),
+  Middle East Eye, Egypt Independent.
+- Africa: + Ships & Ports, Premium Times (Nigeria), Freight News (South
+  Africa); opt-in Africanews, Logistics Update Africa.
+- Latin America: + MercoPress, Buenos Aires Times, Mexico News Daily, The
+  Tico Times, Agência Brasil (Portuguese).
+- South Asia: + Maritime Gateway (India's ports); opt-in EconomyNext (Sri
+  Lanka); no Indian official feed yet.
+- Southeast Asia: + VnExpress; opt-in Bangkok Post, Singapore's port
+  authority, Manifold Times, ANTARA (Indonesia).
+- Oceania: + Post-Courier (Papua New Guinea) only.
+- Anywhere by position: + NOAA tsunami messages and NASA EONET wildfires,
+  storms, volcanoes and floods (icebergs stay on the Hazards layer only; the
+  polar seas still have no news source).
+- North America: unchanged (it was already well covered).
+
+**Tests**: `tests/engine/test_news_regional.py` (the list, ids, hosts,
+periods and switches; headline, link and time only, never the by-line; the
+skip rules; the https rule; a Latin-1 feed; general news and the banner;
+merging keeps the worse severity, in both orders and after a headline
+change; general news merges by the strict rule only; the per-feed cap and the
+time to take an answer with 3,000 held; tsunami and EONET against stand-in
+servers, one tsunami feed unreadable, EONET failing or unreadable; the
+bad-point check, across the 180 degree line too, and a country named like
+a US state; the
+coastguard address asked exactly as written; the routes); the count tests
+of `test_news_sources.py`, `test_news_more_sources.py`, `test_news_api.py`
+and `test_news_store.py`; `test_news_area.py` (names written the local way,
+region short forms); `test_hazards.py` (the Hazards reader leaves out the
+same point, and prescribed burns in any case); `src/settingslogic.test.ts`, `src/creditlogic.test.ts` and
+`tests/window/settings.test.mjs` test j (the new group, the rows that start
+off and why, the tsunami and EONET rows and their credits).
 
 ### `--source fake` and `--source none`
 
@@ -8760,7 +9029,9 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
   is off). Each row: the plain name, a switch (on = not in `news_off`), the
   state light and the age, as in the bottom strip. A switch saves
   `news_off` through `PUT /api/settings`; it takes effect at once. In four
-  groups, by id (made-up ids of `--source fake` in brackets):
+  groups, by id (made-up ids of `--source fake` in brackets; AMENDED,
+  10 December 2026: five, with "Regional and local news" after "Trade
+  press"):
   - **Trade press** (`press-*`; `fake-press`): the publisher's name as the
     entry's `label` says. Under the group: "Planeteer - MAATS shows only the
     headline and a link to the article. JOC, MarineLink, Seatrade, STAT
@@ -8785,7 +9056,37 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
     switching it on is your choice." AMENDED, 7 December 2026: the owner
     chose to start those six on; that sentence is gone from the note, and
     their rows carry "Its terms could not be found; its robots file lets
-    programs read its feed." again.)
+    programs read its feed." again. AMENDED, 10 December 2026: the note goes
+    on "The Maritime and Port Authority of Singapore and Logistics Update
+    Africa start off for the same reason, and Manifold Times because its
+    terms could not be read.")
+  - (ADDED, 10 December 2026) **Regional and local news** (the ids of
+    `REGIONAL_NEWS` in `settingslogic.ts`, the same as `GENERAL` of
+    `press.py`; a test compares them). Under the group: "General news from
+    local and regional publishers, so that the Area button finds more.
+    Planeteer - MAATS shows only the headline and a link to the article.
+    These headlines never set off the alert banner, except for a ship
+    sinking. Feeds whose terms allow personal use only or websites only,
+    and a news agency with no terms to be found, start off: switching them
+    on is your choice." Each new row, in either group, says why it is on or
+    off: "Off at first: its terms allow personal use only."
+    (MPA, ANTARA, Middle East Eye, Africanews, Egypt Independent, Logistics
+    Update Africa, EconomyNext); Bangkok Post "Off at first: its terms allow
+    its feed on websites only. International news and stories from AP, AFP
+    and Reuters are left out where the feed shows them."; Manifold Times "Off at first: its terms
+    could not be read (its site turned the check away)."; Anadolu Agency
+    "Off at first: no terms of use could be found, and this news agency
+    sells its news."; Agência Brasil "In Portuguese. Brazil's public news
+    agency. Its English page allows reuse with credit; its other pages speak
+    of personal use or journalism. Stories it marks as from partner agencies
+    are left out."; Ukrinform "Its terms page was not checked; it asks for a
+    link to its own site, which every headline here gives."; Maritime
+    Gateway and Iceland Review "Its terms say nothing about its feed; its
+    robots file lets programs read it."; HM Coastguard "News from HM
+    Coastguard and the UK Maritime and Coastguard Agency. Open Government
+    Licence."; EASA news "The EU air safety agency's news. A city in its
+    headlines means its airport."; the others without a terms page "Its
+    terms could not be found; its robots file lets programs read its feed."
   - **Official alerts** (`fake-alerts`): `usgs` "USGS earthquakes", `nhc`
     "NOAA hurricane centre", `nga` "NGA navigation warnings", (ADDED
     4 December 2026) `ukmto` "UKMTO shipping security reports", `easa`
@@ -8800,6 +9101,15 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
     file asks programs to stay away (GDACS: visits only 04:00 to 06:45 UTC;
     EIA: its articles feed). Switching it on is your choice." FAA: "Its terms
     could not be found; US government work is normally public domain."
+    (ADDED, 10 December 2026: `tsunami` "NOAA tsunami warning centres"
+    after `usgs`, with "Messages from the two US tsunami warning centres,
+    each at its earthquake. A message that there is no danger is in the
+    list without a circle. For what to do where you are, follow your local
+    authorities."; `eonet` "NASA natural events (EONET)" after `nhc`, with
+    "Wildfires, storms, volcanoes and floods that NASA lists as going on,
+    read for the whole world once an hour. The Area button finds them where
+    they are; the Hazards layer draws them, and icebergs too. A point far
+    from the place its title names is left out.")
   - **Chokepoints** (`fake-chokepoints`): `portwatch` "IMF PortWatch".
   - **Oil price** (`fake-oil`): `oil` "Brent oil price in the News panel",
     with the line "The Markets ribbon has its own Brent figure and keeps
@@ -14223,6 +14533,34 @@ ordinary word or a first name (`COMMON_WORDS`: "Mobile", "Split", "Hull",
 still count); a country whose name is a word ("Chad", "Turkey", "China")
 counts only with its capital.
 
+(ADDED, 10 December 2026, for the feeds of "More news sources (10 December
+2026)".) More names written the local way or as an adjective:
+"Brasil", "Brazilian", "Türkiye", "Turkish", "Polska", "Polish" (with its
+capital only), "Eesti", "Estonian", "Việt Nam", "Viet Nam", "Vietnamese",
+"Ukrainian", "Mexican", "Argentine", "Nigerian", "South African",
+"Egyptian", "Icelandic", "PNG", "Falklands", "Malvinas", "Thai",
+"Indonesian", "Saudi", "Burma", "Ivory Coast", "DRC", "Macau", the Middle
+East's adjectives ("Iraqi", "Syrian", "Lebanese", "Emirati", "Qatari",
+"Yemeni", "Jordanian", "Kuwaiti", "Omani", "Libyan", "Sudanese") and a few
+more (`COUNTRY_ALIASES`). Every adjective among them is in `ADJECTIVES`, so
+"Argentine Sea" is not Argentina and "Libyan Sea" not Libya ("Thai
+Nguyen" and "Thai Binh", Vietnamese provinces, are not Thailand either).
+Names in Portuguese are looked for only for countries ("Brasil", "EUA",
+"Paraguai", "Ucrânia", "Moçambique", "África do Sul", "Irã", "Iraque",
+"Síria", "Líbano", "Polônia", "Catar", "Tailândia", "Filipinas", "Suíça",
+"Grécia", "Bélgica", "Suécia", "Noruega", "Dinamarca", "Finlândia",
+"Etiópia", "Quênia", "Marrocos", "Nova Zelândia", "Coreia do Norte" ...;
+not "França": Franca is a Brazilian city); a short one is folded like the
+headline, so "Irã" is found as "Ira" with its capital (a person named Ira
+counts for Iran too); towns and regions are matched as the lists write them. A
+region whose name ends in "Oblast", "Krai", "Voivodeship", "Governorate",
+"Prefecture" or "Province" (`REGION_SUFFIXES`) is also found by the name
+without it ("Sumy Oblast" by "Sumy"), only with its capital, and not when
+what is left is shorter than four letters, an ordinary word or made only of
+generic words. "State", "Region", "District" and the like are no such
+ending: "Free State" or "Federal District" would make "Free" or "Federal" a
+keyword.
+
 ### The matching
 
 Whole words, whatever the case and the accents, in the headline and the
@@ -14347,6 +14685,13 @@ come from the downloaded lists if there are some, else the built-in list.
 - `tests/engine/test_news_more_sources.py`: the nineteen feeds' ids, tight
   hosts, switches and air rule; a GOV.UK Atom sample and RSS samples of
   five of them (only links on the feed's own site, never a text).
+- (ADDED, 10 December 2026) `tests/engine/test_news_area.py`: names written
+  the local way count for their country ("Brasil", "Türkiye", "Polska",
+  "PNG" but not "png", "Iraqi"; "Argentine Sea" and "Libyan Sea" not);
+  region short forms with their capital only ("Free State" and "Federal
+  District" never by "Free" or "Federal"). `tests/engine/test_news_regional.py`:
+  the feeds of "More news sources (10 December 2026)", and an Information
+  tsunami message found by the Area button by its own position.
 - `src/newslogic.test.ts`: the zoom rule, the box (across the 180 degree
   line, cut to the engine's widest, near a pole), `cleanArea` (no address
   kept, circles only for the answer's own items, none for a sinking item)

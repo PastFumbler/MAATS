@@ -244,6 +244,11 @@ class FakeNews(NewsStore):
         # placement move it on).
         self.rev = 1
 
+    def _feed_cap(self, source_id: str) -> int | float:
+        """The made-up crowd (up to CROWD_MOST pins) rides on fake-press beside its own stories: the
+        per-feed cap of the real feeds does not cut it (the ceiling still holds)."""
+        return math.inf if source_id == "fake-press" else super()._feed_cap(source_id)
+
     def add_crowd(self, count: int) -> list[str]:
         """POST /api/test/news {"crowd": n}: n made-up press items with a
         position, spread over the world by a fixed rule (the same n gives the

@@ -26,11 +26,17 @@ else 1; a wildfire from 100,000 acres 3, from 10,000 acres 2, else 1; a
 volcano and a flood 2; ice 1. Only a storm of 64 knots or more flashes as
 an alert.
 
+A point far from the region its title names is left out, as in the News
+list (engine/news/placecheck.py, with the place lists on this PC): on 9
+December 2026 EONET placed two US wildfires in the Gulf of Guinea and in the
+Libyan desert, about 10,000 to 12,000 km from the state their titles named.
+
 Terms: the EONET documentation (eonet.gsfc.nasa.gov/docs/v3, read on 6
 December 2026) states no terms of use; NASA's data are open, and each event
 names its own sources, which the card credits beside "NASA EONET".
 """
 
+import asyncio
 import json
 import re
 
@@ -64,7 +70,7 @@ LINK_HOSTS = ("www.metoc.navy.mil", "www.nhc.noaa.gov", "irwin.doi.gov", "inciwe
               "reliefweb.int", "www.avo.alaska.edu", "www.fire.ca.gov", "www2.gov.bc.ca",
               "disasters.nasa.gov", "www.earthdata.nasa.gov")
 _OWN = re.compile(r"^EONET_[0-9]{1,10}$")
-_PRESCRIBED = re.compile(r"\bprescribed\b|\bRX\b|\bRx\b")
+_PRESCRIBED = re.compile(r"(?i:\bprescribed\b)|\bRX\b|\bRx\b")    # also "Prescribed Fire ...", "PRESCRIBED BURN ..."
 
 
 def storm_severity(knots) -> int:
@@ -194,16 +200,24 @@ class NasaEonet(HazardSource):
     others_url, fires_url = OTHERS_URL, FIRES_URL
     max_bytes = 4 * 1024 * 1024
 
-    def __init__(self):
+    def __init__(self, places=None):
         super().__init__()
+        # (Imported here: the news package imports this module for its own EONET source.)
+        from ..news.placecheck import PlaceCheck
+        self.check = PlaceCheck(places)          # the bad-point check, with the place lists (None: none)
         self._others: dict[str, dict] = {}
         self._fires: dict[str, dict] = {}
 
+    def _checked(self, body: bytes, now: float) -> dict[str, dict]:
+        """read(), less the points far from the region their title names (runs in a thread)."""
+        kept, _dropped = self.check.keep(list(read(body, self.id, now).values()))
+        return {record["id"]: record for record in kept}
+
     async def fetch(self, fetcher, now: float) -> None:
         answer = await fetcher.get(self.others_url, self.hosts, accept="application/json", max_bytes=self.max_bytes)
-        others = read(answer.body, self.id, now) if answer.changed else self._others
+        others = await asyncio.to_thread(self._checked, answer.body, now) if answer.changed else self._others
         answer = await fetcher.get(self.fires_url, self.hosts, accept="application/json", max_bytes=self.max_bytes)
-        fires = read(answer.body, self.id, now) if answer.changed else self._fires
+        fires = await asyncio.to_thread(self._checked, answer.body, now) if answer.changed else self._fires
         self._others, self._fires = others, fires
         merged = sorted({**others, **fires}.values(), key=lambda record: (-record["severity"], -record["time"]))
         self.items = {record["id"]: record for record in merged[:SOURCE_MOST]}

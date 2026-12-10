@@ -3,6 +3,7 @@ official feeds that ask for it) the entry's own text. Nothing else is kept.
 
     entries = read_feed(body)                  # press: [Entry(title, link, published, text=None)]
     entries = read_feed(body, with_text=True)  # an official feed whose text may be shown
+    entries = read_feed(body, with_credit=True)  # + the by-line, ONLY to decide whether to skip an item
 
 Everything in a feed is untrusted:
 
@@ -16,8 +17,10 @@ Everything in a feed is untrusted:
   * titles are stripped of markup and their entities decoded once
     (model.clean_line); a link is only handed on as text, to be checked by
     the caller (https, links.py, the source's own hosts);
-  * with_text=False (every press feed) the description, the content, the
-    pictures and the authors are never even looked at.
+  * with_text=False (every press feed) the description, the content and the
+    pictures are never even looked at; nor is the by-line, unless
+    with_credit=True (the few feeds whose stories are skipped by who wrote
+    them: sources/press.py, SKIP). The by-line is never kept on an item.
 """
 
 import re
@@ -39,6 +42,9 @@ _DECLARATION = re.compile(rb"<!\s*(DOCTYPE|ENTITY)", re.IGNORECASE)
 # (none), RSS 1.0 and Atom. A <media:title> is a picture's caption, not a headline.
 _OWN_NAMESPACES = ("", "http://purl.org/rss/1.0/", "http://www.w3.org/2005/Atom",
                    "http://purl.org/atom/ns#")
+# Dublin Core: <dc:creator> is a story's by-line.
+_DC = "http://purl.org/dc/elements/1.1/"
+CREDIT_MAX = 120
 _ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?$")
 
 
@@ -49,10 +55,15 @@ class Entry:
     published: float | None
     text: str | None = None
     guid: str | None = None
+    credit: str | None = None       # the by-line, only with with_credit=True (never kept on an item)
 
 
 def _local(tag) -> str:
     return tag.rsplit("}", 1)[-1].lower() if isinstance(tag, str) else ""
+
+
+def _namespace(tag) -> str:
+    return tag[1:].split("}", 1)[0] if isinstance(tag, str) and tag.startswith("{") else ""
 
 
 def _own(tag) -> bool:
@@ -148,7 +159,13 @@ def same_link(url: str) -> str:
     return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path, urlencode(query), ""))
 
 
-def read_feed(body: bytes, with_text: bool = False) -> list[Entry]:
+def _credit_of(element) -> str | None:
+    """A by-line: the text of <dc:creator> or <author>, or an Atom author's <name>."""
+    name = next((child for child in element if _local(child.tag) == "name"), None)
+    return clean_line(_words(name if name is not None else element), CREDIT_MAX) or None
+
+
+def read_feed(body: bytes, with_text: bool = False, with_credit: bool = False) -> list[Entry]:
     """The entries of an RSS or Atom document, in the feed's order. Raises
     SourceError when the document cannot be read at all."""
     root = parse_xml(body)
@@ -156,7 +173,7 @@ def read_feed(body: bytes, with_text: bool = False) -> list[Entry]:
     for element in root.iter():
         if _local(element.tag) not in ("item", "entry"):
             continue
-        title = link = guid = text = None
+        title = link = guid = text = credit = None
         published = None
         for child in element:
             name = _local(child.tag)
@@ -177,11 +194,15 @@ def read_feed(body: bytes, with_text: bool = False) -> list[Entry]:
                 guid = _words(child).strip()[:MAX_LINK_CHARS] or None
             elif with_text and name in ("description", "summary") and text is None:
                 text = clean_text(_words(child))
+            elif with_credit and credit is None and (
+                    (name == "creator" and _namespace(child.tag) == _DC) or (name == "author" and _own(child.tag))):
+                credit = _credit_of(child)
         link = link.strip() if isinstance(link, str) else None
         if link is not None and not 0 < len(link) <= MAX_LINK_CHARS:
             link = None
         if title:
-            entries.append(Entry(title, link, published, text if with_text else None, guid))
+            entries.append(Entry(title, link, published, text if with_text else None, guid,
+                                 credit if with_credit else None))
         if len(entries) >= MAX_ENTRIES:
             break
     return entries

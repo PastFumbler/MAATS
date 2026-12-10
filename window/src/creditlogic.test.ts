@@ -182,6 +182,23 @@ test("news: the official sources that hold items in full, then the publishers by
   assert.deepEqual(heads(find(groupsOf({ news: true }, sources.slice(2)), "news")), ["Headlines from:"]);
 });
 
+test("news: a regional publisher is named with the others; the tsunami and EONET sources give their full credit", () => {
+  const tsunamiWords = "Tsunami messages: NOAA/NWS Pacific Tsunami Warning Center and National Tsunami Warning Center "
+    + "(public domain). For what to do where you are, follow your local authorities.";
+  const eonetWords = "Natural events in the News list: NASA's Earth Observatory Natural Event Tracker (EONET), read for "
+    + "the whole world. A point far from the place its title names is left out. Planeteer - MAATS is not endorsed by NASA.";
+  const sources = [
+    source("tsunami", "news", { credit: "NOAA/NWS", link: "https://www.tsunami.gov/", credit_detail: tsunamiWords, count: 2 }),
+    source("eonet", "news", { credit: "NASA EONET", link: "https://eonet.gsfc.nasa.gov/", credit_detail: eonetWords, count: 2 }),
+    source("press-ukrinform", "news", { label: "Ukrinform", credit: "Ukrinform", link: "https://www.ukrinform.net/" }),
+    source("press-bangkok-post", "news", { label: "Bangkok Post", credit: "Bangkok Post", state: "off", count: 0 }),
+  ];
+  const news = find(groupsOf({ news: true }, sources), "news");
+  assert.deepEqual(news?.rows.map((row) => ("head" in row ? row.head : [row.source, row.words])), [
+    ["tsunami", tsunamiWords], ["eonet", eonetWords], "Headlines from:", ["press-ukrinform", "Ukrinform"],
+  ]);
+});
+
 test("markets: each source in use, in full, only while the layer is on", () => {
   const sources = [source("example-prices", "markets"), source("example-rates", "markets", { state: "error", count: 0 }),
     source("example-off", "markets", { state: "off" })];

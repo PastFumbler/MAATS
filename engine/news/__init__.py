@@ -25,11 +25,12 @@ __all__ = ["ALL_SOURCE_IDS", "FAKE_IDS", "LIVE_IDS", "OFF_MESSAGE", "OPT_IN_IDS"
            "make_news", "off_listing"]
 
 
-def make_news(choice: str, switched_off=(), switched_on=()) -> NewsStore:
+def make_news(choice: str, switched_off=(), switched_on=(), places=None) -> NewsStore:
     """The news for the --source flag: live, fake, or none (a store without
-    sources: the switch then drives nothing). Nothing here contacts anything."""
+    sources: the switch then drives nothing). `places`: the place lists (a
+    PlaceDB, or None), for EONET's bad-point check. Nothing here contacts anything."""
     if choice == "fake":
         return FakeNews(switched_off=switched_off, switched_on=switched_on)
     if choice == "live":
-        return NewsStore(live_sources(), switched_off=switched_off, switched_on=switched_on)
+        return NewsStore(live_sources(places), switched_off=switched_off, switched_on=switched_on)
     return NewsStore([], switched_off=switched_off, switched_on=switched_on)

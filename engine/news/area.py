@@ -84,7 +84,14 @@ GENERIC_REGION_WORDS = frozenset((
     "and", "area", "city", "county", "municipality", "governorate", "prefecture", "department", "island", "islands",
 ))
 # Countries whose name is also a word or a person's name: only written with a capital ("Chad", not "chad").
-CAPITAL_ONLY = frozenset(("chad", "jordan", "georgia", "turkey", "niger", "guinea", "china", "cuba", "malta"))
+CAPITAL_ONLY = frozenset(("chad", "jordan", "georgia", "turkey", "niger", "guinea", "china", "cuba", "malta",
+                          "polish"))
+# A region whose name ends in one of these is also found by the name without it ("Sumy Oblast" by "Sumy"), but
+# only written with its capital, and only when what is left is no ordinary word (COMMON_WORDS), not made only
+# of GENERIC_REGION_WORDS and of at least LETTERS_AT_LEAST letters. "State", "Region", "District" and the like
+# are no such ending: "Free State", "Federal District" or "Rivers State" would make "Free", "Federal" or "Rivers"
+# a keyword.
+REGION_SUFFIXES = ("Oblast", "Krai", "Voivodeship", "Governorate", "Prefecture", "Province")
 
 # A word just before the name that makes it a ship's or a company's name ("MSC Fiji", "Maersk Tonga").
 SHIP_BEFORE = frozenset((
@@ -111,18 +118,48 @@ NEW_PLACES = frozenset((
 # "Northern Mali" is still Mali.
 NORTHERN_PLACES = frozenset(("Ireland", "Cyprus"))
 # A few other ways a country is written in headlines. Those of fewer than LETTERS_AT_LEAST letters
-# count only as written here ("US", never "us").
+# count only as written here ("US", never "us"). Accents are ignored already ("Mexico" is "México"): only
+# names spelt differently are here, among them the local and the Portuguese names the regional feeds use
+# (10 December 2026; Portuguese for Agência Brasil: "França" is left out, Franca is a Brazilian city).
 COUNTRY_ALIASES = {
-    "US": ("U.S.", "US", "USA"), "GB": ("UK", "U.K.", "Britain", "Great Britain", "British"),
-    "AE": ("UAE", "Emirates"), "CZ": ("Czechia", "Czech"), "NL": ("Holland", "Dutch"), "RU": ("Russian",),
-    "DE": ("German",), "FR": ("French",), "CN": ("Chinese",), "IN": ("Indian",), "JP": ("Japanese",),
+    "US": ("U.S.", "US", "USA", "EUA", "EE.UU.", "Estados Unidos"),
+    "GB": ("UK", "U.K.", "Britain", "Great Britain", "British", "Reino Unido"),
+    "AE": ("UAE", "Emirates", "Emirati"), "CZ": ("Czechia", "Czech"), "NL": ("Holland", "Dutch", "Holanda"),
+    "RU": ("Russian",), "DE": ("German", "Alemanha"), "FR": ("French",), "CN": ("Chinese",), "IN": ("Indian",),
+    "JP": ("Japanese", "Japão"),
+    "BR": ("Brasil", "Brazilian"), "TR": ("Türkiye", "Turkish", "Turquia"), "PL": ("Polska", "Polish", "Polônia"),
+    "EE": ("Eesti", "Estonian"), "VN": ("Việt Nam", "Viet Nam", "Vietnamese"), "UA": ("Ukrainian", "Ucrânia"),
+    "MX": ("Mexican",), "AR": ("Argentine", "Argentinian"), "NG": ("Nigerian",),
+    "ZA": ("South African", "África do Sul"), "EG": ("Egyptian", "Egito"), "IS": ("Icelandic",), "PG": ("PNG",),
+    "FK": ("Falklands", "Malvinas"), "TH": ("Thai", "Tailândia"), "ID": ("Indonesian",), "SG": ("Singaporean",),
+    "LK": ("Sri Lankan",), "IL": ("Israeli",), "IR": ("Iranian", "Irã"), "SA": ("Saudi", "Arábia Saudita"),
+    "MM": ("Burma",), "CI": ("Ivory Coast",),
+    "CD": ("DRC", "Democratic Republic of Congo", "Democratic Republic of the Congo"),
+    "MO": ("Macau",), "CR": ("Costa Rican",), "PA": ("Panamanian",), "ES": ("Espanha", "España"),
+    "IT": ("Italia",), "PY": ("Paraguai",), "UY": ("Uruguai",), "EC": ("Equador",),
+    "IQ": ("Iraqi", "Iraque"), "SY": ("Syrian", "Síria"), "LB": ("Lebanese", "Líbano"), "QA": ("Qatari", "Catar"), "YE": ("Yemeni",),
+    "JO": ("Jordanian",), "KW": ("Kuwaiti",), "OM": ("Omani",), "LY": ("Libyan",), "SD": ("Sudanese",),
+    "MZ": ("Moçambique",), "KR": ("Coreia do Sul",),
+    # More Portuguese names Agência Brasil writes often (with Irã, Iraque, Síria, Líbano, Polônia, Catar and
+    # Tailândia above).
+    "PH": ("Filipinas",), "CH": ("Suíça",), "GR": ("Grécia",), "BE": ("Bélgica",), "SE": ("Suécia",),
+    "NO": ("Noruega",), "DK": ("Dinamarca",), "FI": ("Finlândia",), "ET": ("Etiópia",), "KE": ("Quênia",),
+    "MA": ("Marrocos",), "NZ": ("Nova Zelândia",), "KP": ("Coreia do Norte",),
 }
 # The aliases above that are adjectives, lower case: one followed by a word of ADJECTIVE_NOT is another
-# place ("Indian Ocean" is not India, "French Polynesia" not France, "German Bight" not Germany).
-ADJECTIVES = frozenset(("british", "dutch", "czech", "russian", "german", "french", "chinese", "indian", "japanese"))
+# place ("Indian Ocean" is not India, "French Polynesia" not France, "German Bight" not Germany, "Argentine
+# Sea" not Argentina, "Libyan Sea" not Libya).
+ADJECTIVES = frozenset((
+    "british", "dutch", "czech", "russian", "german", "french", "chinese", "indian", "japanese",
+    "brazilian", "turkish", "polish", "estonian", "vietnamese", "ukrainian", "mexican", "argentine", "argentinian",
+    "nigerian", "south african", "egyptian", "icelandic", "thai", "indonesian", "singaporean", "sri lankan",
+    "israeli", "iranian", "saudi", "costa rican", "panamanian", "iraqi", "syrian", "lebanese", "emirati", "qatari",
+    "yemeni", "jordanian", "kuwaiti", "omani", "libyan", "sudanese",
+))
 ADJECTIVE_NOT = frozenset((
     "Ocean", "Sea", "Polynesia", "Guiana", "Bight", "Gulf", "Riviera", "Columbia", "Antilles", "Virgin", "Harbor",
     "Harbour", "River", "Taipei", "Southern", "Antarctic", "Somaliland",
+    "Nguyen", "Binh",                   # the Vietnamese provinces Thai Nguyen and Thai Binh are not Thailand
 ))
 # A capitalised word just after the name that makes it a ship's name ("Fiji Express", "Tonga Maru").
 SHIP_AFTER = frozenset(("Express", "Trader", "Voyager", "Maru", "Ace"))
@@ -247,7 +284,8 @@ def _forms(*texts: str, country: bool = False, exact=()) -> tuple[tuple[str, boo
     squeezed; a single word of fewer than LETTERS_AT_LEAST letters, or one of
     COMMON_WORDS, is left out; a country of CAPITAL_ONLY needs its capital.
     `exact`: other ways of writing it that count only exactly as written."""
-    forms: list[tuple[str, bool]] = [(text, True) for text in exact
+    # (Folded like the headline, so that a short one with an accent, "Irã", is found at all.)
+    forms: list[tuple[str, bool]] = [(_fold(text), True) for text in exact
                                      if sum(character.isalpha() for character in text) < LETTERS_AT_LEAST]
     texts = (*texts, *(text for text in exact if sum(character.isalpha() for character in text) >= LETTERS_AT_LEAST))
     for text in texts:
@@ -265,6 +303,23 @@ def _forms(*texts: str, country: bool = False, exact=()) -> tuple[tuple[str, boo
         if (form, capital) not in forms:
             forms.append((form, capital))
     return tuple(forms)
+
+
+def _region_forms(name: str) -> tuple[tuple[str, bool], ...]:
+    """A region by its name, and by its name without an ending of REGION_SUFFIXES, with its capital only
+    ("Sumy Oblast" is also "Sumy", never "sumy")."""
+    forms = _forms(name)
+    words = name.split()
+    if len(words) < 2 or words[-1].lower() not in {suffix.lower() for suffix in REGION_SUFFIXES}:
+        return forms
+    short = " ".join(_fold(" ".join(words[:-1])).split())
+    if sum(character.isalpha() for character in short) < LETTERS_AT_LEAST or short.lower() in COMMON_WORDS:
+        return forms
+    if set(re.findall(r"[a-z]+", short.lower())) <= GENERIC_REGION_WORDS:
+        return forms
+    if any(form.lower() == short.lower() for form, _capital in forms):
+        return forms
+    return (*forms, (short, True))
 
 
 def _port_forms(name: str, others=()) -> tuple[tuple[str, bool], ...]:
@@ -347,7 +402,7 @@ def _from_lists(bbox, places) -> list[Keyword]:
     for code, (people, _most, lat, lon) in by_region.items():
         name = facts["regions"].get(code)
         if name and not set(re.findall(r"[a-z]+", _fold(name).lower())) <= GENERIC_REGION_WORDS:
-            found.append(Keyword(name, "region", lat, lon, REGION_WEIGHT + people, _forms(name)))
+            found.append(Keyword(name, "region", lat, lon, REGION_WEIGHT + people, _region_forms(name)))
     for _id, name, _cc, _region, lat, lon, size in facts["cities"]:
         found.append(Keyword(name, "city", lat, lon, float(size), _forms(name)))
     for _id, name, _cc, lat, lon, size in facts["ports"]:

@@ -218,6 +218,8 @@ class PlaceDB:
         # The runways are known when the table is there and runways.csv was read into it.
         self.runways_known = self.has_runways and "runways.csv" not in str(self.meta.get("source:ourairports", ""))
         self.built = self.meta.get("built") or None
+        # has_towns(): (cc, region code) -> does the region have a town in the lists (asked once each).
+        self._has_towns: dict[tuple[str, str], bool] = {}
         # Part of the lists did not arrive: a part of Wikidata's code list, or
         # a whole source. A code "not in the place lists" may then only be missing.
         self.partial = lists == "full" and (
@@ -290,6 +292,38 @@ class PlaceDB:
                     found.append((distance, town))
         found.sort(key=lambda pair: (pair[0], pair[1].id))
         return found
+
+    def have_towns_near(self, questions) -> list[bool]:
+        """For each question (cc, region code, lat, lon, km): is there a town of that country AND
+        region inside the box of `km` round the point (latitude +- km/111, longitude as wide as km is
+        there; across the 180 degree line in two pieces)? The box test only, no exact distance: a box
+        corner is further than `km`, which is fine for its one use, the loose check of a natural
+        event's position against the region its title names (engine/news/placecheck.py). All the
+        questions are answered on ONE connection of their own (it runs in a thread; see _apart)."""
+        questions = list(questions)
+        if not questions:
+            return []
+
+        def ask(connection) -> list[bool]:
+            answers = []
+            for cc, code, lat, lon, km in questions:
+                answers.append(any(connection.execute(
+                    "SELECT 1 FROM place WHERE kind = 'town' AND cc = ? AND region = ? AND lat BETWEEN ? AND ? "
+                    "AND lon BETWEEN ? AND ? LIMIT 1", (cc, code, lat - km / 111.0, lat + km / 111.0, west, east))
+                    .fetchone() is not None for west, east in _box_ranges(lat, lon, km)))
+            return answers
+        return self._apart(ask)
+
+    def has_towns(self, cc: str, code: str) -> bool:
+        """Does the region `code` of country `cc` have any town in the lists? (Asked once each, then kept.)"""
+        key = (cc, code)
+        known = self._has_towns.get(key)
+        if known is None:
+            known = self._apart(lambda connection: connection.execute(
+                "SELECT 1 FROM place WHERE kind = 'town' AND cc = ? AND region = ? LIMIT 1", key).fetchone()
+                is not None)
+            self._has_towns[key] = known
+        return known
 
     def region_name(self, code: str | None) -> str | None:
         if not code:
@@ -524,6 +558,15 @@ def lon_ranges(west: float, east: float) -> list[tuple[float, float]]:
     if west <= east:
         return [(west, east)]
     return [(west, 180.0), (-180.0, east)]
+
+
+def _box_ranges(lat: float, lon: float, km: float) -> list[tuple[float, float]]:
+    """The longitudes of the box of `km` round a point, as places_near reckons them."""
+    dlon = km / (111.0 * max(0.05, math.cos(math.radians(min(89.0, abs(lat))))))
+    if dlon >= 180:
+        return [(-180.0, 180.0)]
+    wrap = lambda value: (value + 180.0) % 360.0 - 180.0  # noqa: E731
+    return lon_ranges(wrap(lon - dlon), wrap(lon + dlon))
 
 
 _TOWN_IN_BOX = ("kind = 'town' AND id >= 'g:' AND id < 'g;' AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?")

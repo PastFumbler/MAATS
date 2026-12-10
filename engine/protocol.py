@@ -355,7 +355,7 @@ def hazard_filter_problem(value) -> str | None:
 # a SINK [id, lat, lon, severity, kind, title, placement, ship_id, tags, read]; an ALERT
 # [id, severity, kind, title, source, published, seen, sinking, lat, lon].
 NEWS_KINDS = ("press", "alert", "chokepoint")
-NEWS_LIMIT = 300                # items in one answer of GET /api/news, and held, at most
+NEWS_LIMIT = 300                # items in one answer of GET /api/news, at most (the store holds up to its CEILING)
 NEWS_PUSH_SECONDS = 5.0         # the "news" message goes out at most this often
 NEWS_READ_MOST = 50             # ids in one POST /api/news/read, at most
 

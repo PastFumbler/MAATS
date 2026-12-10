@@ -310,3 +310,69 @@ async def test_with_source_none_there_is_nothing(start):
     await client.post("/api/layers", json={"news": True})
     answer = await (await client.post("/api/news/area", json={"bbox": FIJI})).json()
     assert (answer["total"], answer["items"], answer["pins"], answer["lists"]) == (0, [], [], "none")
+
+
+# ----------------------------------------------- names written the local way (10 December 2026)
+
+@pytest.mark.parametrize("cc, country, text, found", [
+    ("BR", "Brazil", "Floods close roads in southern Brasil", True),
+    ("TR", "Turkey", "Türkiye opens a new port", True),
+    ("TR", "Turkey", "Turkiye opens a new port", True),
+    ("PL", "Poland", "Polska ports report a busy year", True),
+    ("PL", "Poland", "Crews polish the deck before the visit", False),
+    ("EE", "Estonia", "Eesti ferry line adds a sailing", True),
+    ("VN", "Vietnam", "Việt Nam exports rise", True),
+    ("PG", "Papua New Guinea", "PNG port deal signed", True),
+    ("PG", "Papua New Guinea", "Saved as a png picture", False),
+    ("FK", "Falkland Islands", "Falklands fishing season opens", True),
+    ("US", "United States", "Chuvas atrasam navios nos EUA", True),
+    ("US", "United States", "a palavra eua em minúsculas", False),
+    ("PY", "Paraguay", "Hidrovia do Paraguai tem nível baixo", True),
+    ("AR", "Argentina", "Argentine Sea patrol finds a made-up trawler", False),
+    ("AR", "Argentina", "Argentine ports brace for a strike", True),
+    ("IQ", "Iraq", "Iraqi oil exports resume", True),
+    ("LY", "Libya", "Libyan Sea patrol stops a made-up boat", False),
+    ("MZ", "Mozambique", "Porto de Moçambique reabre", True),
+    ("ZA", "South Africa", "Navio da África do Sul chega", True),
+    ("IR", "Iran", "Irã e Iraque discutem rota de navios", True),
+    ("IQ", "Iraq", "Irã e Iraque discutem rota de navios", True),
+    ("IR", "Iran", "Irate crews walk off a made-up ship", False),
+    ("NZ", "New Zealand", "Navio de teste chega à Nova Zelândia", True),
+    ("KP", "North Korea", "Coreia do Norte testa um navio", True),
+    ("KR", "South Korea", "Coreia do Norte testa um navio", False),
+    ("KE", "Kenya", "Porto do Quênia amplia o cais", True),
+    ("TH", "Thailand", "Thai ports test a made-up system", True),
+    ("TH", "Thailand", "Floods hit Thai Nguyen province", False),
+    ("TH", "Thailand", "Storm nears Thái Bình coast", False),
+])
+def test_names_written_the_local_way_count_for_their_country(cc, country, text, found):
+    from engine.news.area import COUNTRY_ALIASES
+    one = keyword(country, kind="country", country=True, exact=COUNTRY_ALIASES[cc])
+    assert names(text, one) == ([country] if found else [])
+
+
+class RegionLists:
+    """Just enough of the place lists for area_keywords: three regions with a town each in the view."""
+
+    def area_facts(self, bbox, city_people, cities, ports):
+        return {"groups": {("UA", "UA.98"): [1, 5000, 5000, 50.5, 30.5], ("ZA", "ZA.03"): [1, 4000, 4000, 50.4, 30.4],
+                           ("BR", "BR.07"): [1, 3000, 3000, 50.3, 30.3], ("KE", "KE.01"): [1, 2000, 2000, 50.2, 30.2]},
+                "regions": {"UA.98": "Testova Oblast", "ZA.03": "Free State", "BR.07": "Federal District",
+                            "KE.01": "Central Region"},
+                "cities": [], "ports": [], "seas": [], "countries": {}}
+
+
+def test_a_region_is_found_by_its_short_name_only_with_its_capital():
+    found = {one.name: one for one in area_keywords([30.0, 50.0, 31.0, 51.0], RegionLists(), builtin=[])
+             if one.kind == "region"}
+    assert set(found) == {"Testova Oblast", "Free State", "Federal District"}     # "Central Region" says nothing
+    testova = found["Testova Oblast"]
+    assert names("Drones strike Testova overnight", testova) == ["Testova Oblast"]
+    assert names("Drones strike testova overnight", testova) == []
+    assert names("Floods in the Testova Oblast", testova) == ["Testova Oblast"]
+    # "State" and "District" are no ending that is left off: "Free" and "Federal" find nothing.
+    assert names("A free trade deal is signed", found["Free State"]) == []
+    assert names("Free ports for all", found["Free State"]) == []
+    assert names("The federal budget is cut", found["Federal District"]) == []
+    assert names("Federal ports agency", found["Federal District"]) == []
+    assert names("Rain in the Free State", found["Free State"]) == ["Free State"]

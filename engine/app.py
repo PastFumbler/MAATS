@@ -308,7 +308,7 @@ class Engine:
         self.countries_opened: list[str] = []
         # News that affects cargo: held in memory only, asked for only while its layer is on.
         self.news = make_news(source, switched_off=self.settings.values["news_off"],
-                              switched_on=self.settings.values["news_on"])
+                              switched_on=self.settings.values["news_on"], places=self.places)
         self.news.on_change = self._news_changed
         self.news.world = self.world                 # a sinking ship's news is placed at the ship
         # Which items the user has read: only their ids, kept between starts ("News on the map").
@@ -335,7 +335,8 @@ class Engine:
         self._standings_waiting = False
         # Natural hazards: asked for only while their layer is on, through the same polite queue.
         # The fake's open route opens nothing.
-        self.hazards = make_hazards(source, self.news, switched_off=self.settings.values["hazards_off"])
+        self.hazards = make_hazards(source, self.news, switched_off=self.settings.values["hazards_off"],
+                                    places=self.places)
         self.hazards.on_change = self._hazards_changed
         self._hazards_sent = 0.0                     # when the "hazards" message last went out
         self._hazards_waiting = False

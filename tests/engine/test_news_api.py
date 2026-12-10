@@ -151,19 +151,22 @@ async def test_news_is_the_fifth_layer_and_off_at_start(start):
 async def test_nothing_of_the_news_is_contacted_or_made_until_the_layer_is_on(dist):
     engine = Engine(token=TOKEN, source="live", dist=dist)
     try:
-        assert len(engine.news.sources) == 42 and engine.news.running is False
+        assert len(engine.news.sources) == 71 and engine.news.running is False
         assert engine.news.fetcher.requests == 0
         assert all(source.requests == 0 and source.state == "off" for source in engine.news.sources)
         assert engine.news.fetcher._session is None         # not even a connection pool exists yet
-        assert [entry["state"] for entry in engine.news.status()] == ["off"] * 42
+        assert [entry["state"] for entry in engine.news.status()] == ["off"] * 71
         assert all(entry["kind"] == "news" for entry in engine.news.status())
         # EIA's article feed and GDACS start switched off (their robots files), and so do the opt-in
         # ones: UKMTO (its host refuses the app), the Panama Canal Authority and seven feeds of
-        # 7 December 2026 (their terms allow personal use only); every other source starts on, the six
-        # feeds of that day without a terms page too (the owner's choice).
+        # 7 December 2026 (their terms allow personal use only), and ten feeds of 10 December 2026 (their
+        # terms allow personal use only or could not be read, or a news seller has none); every other source
+        # starts on, the six feeds of that day without a terms page too (the owner's choice).
         opt_in = {"press-pancanal", "ukmto", "press-railway-gazette", "press-railfreight", "press-railwaypro",
                   "press-transport-topics", "press-logistics-manager", "press-waterways-journal",
-                  "press-offshore-engineer"}
+                  "press-offshore-engineer", "press-mpa", "press-manifold-times", "press-logupdate-africa",
+                  "press-africanews", "press-egypt-independent", "press-aa", "press-middle-east-eye",
+                  "press-bangkok-post", "press-antara", "press-economynext"}
         assert {entry["id"] for entry in engine.news.status() if not entry["enabled"]} == {"eia", "gdacs", *opt_in}
         assert {entry["id"] for entry in engine.news.status() if entry["opt_in"]} == opt_in
     finally:

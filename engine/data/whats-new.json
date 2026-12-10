@@ -1,4 +1,9 @@
 {"notes": [
+  {"version": "0.3.27", "date": "2026-12-11", "lines": [
+    "The Area button finds more: 15 new news feeds from Latin America, Africa, Asia, the Pacific and Europe.",
+    "New official sources: HM Coastguard and EASA news, NOAA tsunami messages and NASA's natural events, which the Area button finds where they happen.",
+    "Ten more feeds start off, because of their terms or because their terms could not be read. Switch them on in Settings, News, if you wish.",
+    "Names written the local way, such as Brasil, Türkiye or Polska, now count when you look for news in an area."]},
   {"version": "0.3.26", "date": "2026-12-10", "lines": [
     "The Light, Neon and Dark looks are gone. In their place comes Satellite: photos of the whole earth from space, kept on your PC.",
     "Get it in the Map library (the Maps button, or L): 8.49 GB, sharp to zoom 10, or a small one of 2.65 GB.",

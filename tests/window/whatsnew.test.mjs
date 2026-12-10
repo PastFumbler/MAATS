@@ -7,7 +7,8 @@
 // - A first start shows nothing (the tour's turn).
 // - After an update (here: whats_new_seen set to an older version in
 //   settings.json) it opens by itself once, without taking the keyboard, lists
-//   every version since, and saves this version as seen.
+//   every version since (the newest 8; the rest are counted as more), and saves
+//   this version as seen.
 // - Settings, About, "What's new": every version; the update line's "What's
 //   new": since the update, or what an offered version brings (its notes from
 //   the release, plain text only).
@@ -91,12 +92,21 @@ async function until(happened, complaint, ms = 10000) {
   }
 }
 
-/** The versions from `from` (left out) up to this one, newest first. */
-function versionsSince(from) {
+/** At most this many versions are listed since an update; the rest are counted as more. */
+const MOST_VERSIONS = 8;
+
+/** The versions from `from` (left out) up to this one, newest first: all of them, not cut to MOST_VERSIONS. */
+function allSince(from) {
   const [major, minor, patch] = current.split(".").map(Number);
   const low = Number(from.split(".")[2]);
   return Array.from({ length: patch - low }, (_, i) => `${major}.${minor}.${patch - i}`);
 }
+
+/** The versions listed since `from`: the newest MOST_VERSIONS of them. */
+const versionsSince = (from) => allSince(from).slice(0, MOST_VERSIONS);
+
+/** How many versions since `from` are left out of the list. */
+const moreSince = (from) => Math.max(0, allSince(from).length - MOST_VERSIONS);
 
 async function openAbout(on = page) {
   if (!(await on.isVisible("#settings-panel"))) await on.click("#settings-open");
@@ -155,6 +165,7 @@ test("b: after an update it opens by itself once, lists every version since, kee
   const seen = await shown();
   assert.equal(seen?.mode, "since");
   assert.deepEqual(seen?.versions, versionsSince(SEEN_BEFORE));
+  assert.equal(seen?.more, moreSince(SEEN_BEFORE));
   assert.equal(await text("#whats-new-lead"), `Updated to ${current}. Here is what changed.`);
   assert.equal(await page.locator("#whats-new-body h3").first().textContent().then((words) => words.split(" · ")[0]), current);
   assert.equal(await focusId(), "body", "it took the keyboard");
@@ -231,6 +242,7 @@ test("e: after an update, the line's What's new lists what changed, and closing 
     assert.equal(seen?.mode, "since");
     // Since the version seen when this run started (the start's value), as when it opened by itself.
     assert.deepEqual(seen?.versions, versionsSince(SEEN_BEFORE));
+    assert.equal(seen?.more, moreSince(SEEN_BEFORE));
     await page.click("#whats-new-done");
     await waitClosed();
     await page.waitForSelector("#update-line", { state: "hidden" });

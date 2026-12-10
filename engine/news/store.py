@@ -43,7 +43,7 @@ from ..protocol import I_KIND, I_LAT, I_LON, I_NAME, I_TS, KIND_SHIP
 from .area import _texts as area_texts, find_in_area
 from .base import NewsSource, link_allowed
 from .fetch import Fetcher
-from .model import CEILING, PINS_MAX, TAGS, NewsItem
+from .model import CEILING, PINS_MAX, PRESS_PER_SOURCE_MAX, TAGS, NewsItem
 from .places import is_area
 from .readmarks import ReadMarks
 from .sinking import ship_names
@@ -69,6 +69,7 @@ OWN_SHARE = 0.6
 OWN_MIN_WORDS = 4
 OWN_SECONDS = 12 * 3600.0
 ALSO_MAX = 6                        # other publishers named beside one story, at most
+PUSHED_OUT_MAX = 12_000             # the links of stories pushed out, remembered at most (59 feeds' lists)
 IDLE_SECONDS = 30.0                 # the loop looks round at least this often
 # Alerts (docs/ARCHITECTURE.md, "Alerts").
 ALERT_SEVERITY = 2                  # severity 2 and 3 alert; so does every sinking
@@ -120,9 +121,11 @@ def significant_words(title: str) -> frozenset[str]:
 
 
 def same_story(a: frozenset[str], b: frozenset[str], same_place: bool = False,
-               same_publisher: bool = False) -> bool:
+               same_publisher: bool = False, strict: bool = False) -> bool:
     """Do two headlines tell one story? Half of their significant words in
-    common; or most of the shorter headline's words (see the constants)."""
+    common; or most of the shorter headline's words (see the constants).
+    `strict`: the half-of-all-words rule only (a general-news feed's telling:
+    short agency headlines about two countries share words too easily)."""
     shared = len(a & b)
     if same_publisher:
         return shared >= OWN_MIN_WORDS and shared >= OWN_SHARE * len(a | b)
@@ -130,6 +133,8 @@ def same_story(a: frozenset[str], b: frozenset[str], same_place: bool = False,
         return False
     if shared >= MERGE_SHARE * len(a | b):
         return True
+    if strict:
+        return False
     need = MERGE_MIN_WORDS if same_place else LOOSE_MIN_WORDS
     return shared >= need and shared >= LOOSE_SHARE * min(len(a), len(b))
 
@@ -181,7 +186,9 @@ class NewsStore:
         self._items: dict[str, NewsItem] = {}       # by id
         self._by_key: dict[str, str] = {}           # press: link -> the id of the item that holds it
         self._words: dict[str, frozenset[str]] = {}  # press: id -> significant words
-        # Press stories pushed out by the ceiling: not taken in again at the feed's next answer.
+        self._numbers: dict[str, frozenset[str]] = {}  # press: id -> the numbers its headline names
+        # Press stories pushed out by the ceiling (or by their feed's own cap): not taken in again at the
+        # feed's next answer.
         self._pushed_out: dict[str, None] = {}
         self._task: asyncio.Task | None = None
         self._poke = asyncio.Event()
@@ -791,15 +798,21 @@ class NewsStore:
                         # The publisher changed its headline: show it as it now stands.
                         fresh = item
                         fresh.id, fresh.also, fresh.published = holder.id, holder.also, holder.published
+                        if holder.also:
+                            # Another publisher's telling may have lifted it: a lift is never lowered.
+                            fresh.severity = max(fresh.severity, holder.severity)
                         self._place(fresh)
                         self._carry(holder, fresh)
                         self._items[holder.id] = fresh
                         self._words[holder.id] = significant_words(fresh.title)
+                        self._numbers[holder.id] = numbers_in(fresh.title)
                         changed = True
-                elif (item.source not in holder.also and item.source != holder.source
-                      and len(holder.also) < ALSO_MAX):
-                    holder.also.append(item.source)
-                    changed = True
+                else:
+                    if (item.source not in holder.also and item.source != holder.source
+                            and len(holder.also) < ALSO_MAX):
+                        holder.also.append(item.source)
+                        changed = True
+                    changed = self._worse(holder, item.severity, source, now) or changed
                 continue
             words = significant_words(item.title)
             twin = self._twin(item, words)
@@ -812,6 +825,8 @@ class NewsStore:
                 if (item.source != twin.source and item.source not in twin.also
                         and len(twin.also) < ALSO_MAX):
                     twin.also.append(item.source)
+                # ... and the worse of the two severities is kept (a regional feed's telling is capped at 1).
+                self._worse(twin, item.severity, source, now)
                 self._by_key[item.key] = twin.id
                 self.merged += 1
             else:
@@ -819,6 +834,11 @@ class NewsStore:
                 item.also = [name for name in [twin.source, *twin.also]
                              if name != item.source][:ALSO_MAX]
                 item.arrival, item.seen = twin.arrival, twin.seen     # the same story: no second alert
+                # ... unless this telling is the worse one, and lifts the story to an alert: then it
+                # alerts once, now (the worse of the two severities is kept).
+                before, item.severity = twin.severity, max(item.severity, twin.severity)
+                if before < ALERT_SEVERITY <= item.severity and source.filled:
+                    item.arrival, item.seen = "new", now
                 # ... and the same id: the windows know an alert, a selection and
                 # a pin by it (REVIEWED: a new id flashed the story a second time,
                 # and left a row in the banner pointing at an item no longer held).
@@ -832,9 +852,22 @@ class NewsStore:
             changed = True
         return self._trim() or changed
 
+    def _worse(self, kept: NewsItem, severity: int, source: NewsSource, now: float) -> bool:
+        """Another telling of a story held came, of this severity: the story keeps the worse of the two.
+        When that lifts it to an alert, and the worse telling arrived new, it alerts once, now. True when
+        the severity changed. A lower telling never lowers it."""
+        if severity <= kept.severity:
+            return False
+        before, kept.severity = kept.severity, severity
+        if before < ALERT_SEVERITY <= severity and source.filled:
+            kept.arrival, kept.seen = "new", now
+        return True
+
     def _twin(self, item: NewsItem, words: frozenset[str]) -> NewsItem | None:
         """A press story already held that tells the same thing: from another
         publisher, or the same publisher's own second telling."""
+        numbers = numbers_in(item.title)        # once per new story (3,000 may be held)
+        general = {source.id for source in self.sources if getattr(source, "general", False)}
         for held_id, held_words in self._words.items():
             held = self._items[held_id]
             own = held.source == item.source or held.source_id == item.source_id
@@ -843,10 +876,11 @@ class NewsStore:
                 continue
             if item.spot is not None and held.spot is not None and item.spot != held.spot:
                 continue                # a walkout at one port is not the walkout at another
-            if own and numbers_in(item.title) != numbers_in(held.title):
+            if own and numbers != self._numbers.get(held_id):
                 continue
             same_place = item.spot is not None and item.spot == held.spot
-            if same_story(words, held_words, same_place, own):
+            strict = item.source_id in general or held.source_id in general
+            if same_story(words, held_words, same_place, own, strict):
                 return held
         return None
 
@@ -854,10 +888,12 @@ class NewsStore:
         self._items[item.id] = item
         self._by_key[item.key] = item.id
         self._words[item.id] = words
+        self._numbers[item.id] = numbers_in(item.title)
 
     def _drop(self, item_id: str) -> None:
         self._items.pop(item_id, None)
         self._words.pop(item_id, None)
+        self._numbers.pop(item_id, None)
         for key in [key for key, held_id in self._by_key.items() if held_id == item_id]:
             del self._by_key[key]
 
@@ -869,23 +905,45 @@ class NewsStore:
         return bool(gone)
 
     def _trim(self) -> bool:
-        """The ceiling: the oldest press stories that are not on the map go
-        first, then the oldest press stories, then the oldest of anything."""
-        over = len(self._items) - CEILING
-        if over <= 0:
-            return False
-        oldest = sorted(self._items.values(), key=lambda item: (item.published, item.id))
-        order = ([item for item in oldest if item.kind == "press" and not item.ping]
-                 + [item for item in oldest if item.kind == "press" and item.ping]
-                 + [item for item in oldest if item.kind != "press"])
-        for item in order[:over]:
+        """First each press feed's own cap: its PRESS_PER_SOURCE_MAX newest
+        stories stay, its older ones go (a busy feed must not push every
+        other feed's stories out). Then the ceiling: the oldest press stories
+        that are not on the map go first, then the oldest press stories, then
+        the oldest of anything. What goes is marked pushed out. (The caps are
+        read from this module's names when it runs: a test may change them.)"""
+        gone: list[NewsItem] = []
+        by_feed: dict[str, list[NewsItem]] = {}
+        for item in self._items.values():
             if item.kind == "press":
-                for key in [key for key, held_id in self._by_key.items() if held_id == item.id]:
-                    self._pushed_out[key] = None
-            self._drop(item.id)
-        while len(self._pushed_out) > 4000:
+                by_feed.setdefault(item.source_id, []).append(item)
+        for source_id, stories in by_feed.items():
+            cap = self._feed_cap(source_id)
+            if len(stories) > cap:
+                stories.sort(key=lambda item: (-item.published, item.id))
+                gone += stories[cap:]
+        for item in gone:
+            self._push_out(item)
+        over = len(self._items) - CEILING
+        if over > 0:
+            oldest = sorted(self._items.values(), key=lambda item: (item.published, item.id))
+            order = ([item for item in oldest if item.kind == "press" and not item.ping]
+                     + [item for item in oldest if item.kind == "press" and item.ping]
+                     + [item for item in oldest if item.kind != "press"])
+            for item in order[:over]:
+                self._push_out(item)
+        while len(self._pushed_out) > PUSHED_OUT_MAX:
             self._pushed_out.pop(next(iter(self._pushed_out)))
-        return True
+        return bool(gone) or over > 0
+
+    def _feed_cap(self, source_id: str) -> int | float:
+        """How many stories of one press feed are held at most (read when it runs)."""
+        return PRESS_PER_SOURCE_MAX
+
+    def _push_out(self, item: NewsItem) -> None:
+        if item.kind == "press":
+            for key in [key for key, held_id in self._by_key.items() if held_id == item.id]:
+                self._pushed_out[key] = None
+        self._drop(item.id)
 
 
 def _km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:

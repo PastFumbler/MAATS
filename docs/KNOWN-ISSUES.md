@@ -54,8 +54,9 @@ when it is dealt with.
   OilPrice.com; see "News: decisions and their reasons"). The owner chose
   to keep them on. Only a NEW source whose terms allow personal use only
   starts off (today the Panama Canal Authority's feed and the seven
-  personal-use feeds of 7 December 2026; see "More news sources
-  (4 December 2026)" and "News for an area and more sources"); the switch for that (`news_on`) works also
+  personal-use feeds of 7 December 2026, and ten of 10 December 2026; see
+  "More news sources (4 December 2026)", "News for an area and more
+  sources" and "More news sources (round NEWS)"); the switch for that (`news_on`) works also
   for a user who already has a `settings.json`.
 - **Two-way ferry texts use the ship's course** ("EEVAN<>FIHEL": the end
   the ship heads for). Keep, or always show "between ... and ..." instead.
@@ -5302,6 +5303,75 @@ docs/ARCHITECTURE.md, "Satellite (Map library)".
 - **No Satellite without a street map:** like Terrain and Seabed it takes
   its names and borders from the street map, so a fresh install needs a
   street map first.
+
+## More news sources (round NEWS)
+
+Twenty-nine more news sources (10 December 2026, 0.3.27): a coast guard, EASA's
+news, ports, regional and local news from Latin America, Africa, the
+Middle East, Asia, the Pacific and Europe, NOAA's tsunami messages and
+NASA's natural events. Nineteen start on, ten start off. Details, with the
+before and after of what the Area button can find, in docs/ARCHITECTURE.md,
+"More news sources (10 December 2026)".
+
+- **Gaps left.** Nordic countries: only Iceland Review. Yle and Radio
+  Sweden block AI bots; the Norwegian and Danish broadcasters were not
+  checked. Oceania: only Post-Courier (Papua New Guinea); RNZ and ABC block
+  AI bots, Islands Business forbids bots, Samoa Observer blocks. India: the
+  government's PIB is held, because its English address turns into the
+  Hindi one for a plain program; only Maritime Gateway (ports) covers
+  India. The polar seas have no news source.
+- **Left out:** CNA (Mediacorp's terms, 7.1 (g), forbid any robot or
+  automatic device), Panamá América (its feed holds only opinion columns
+  and a cartoon), Asharq Al-Awsat (300 items a read: too heavy).
+- **Al-Monitor** was planned, but its site turned the app away on 11
+  December 2026, so it is left out; it can be looked at again later.
+- **Anadolu Agency starts off:** no terms of use could be found, and it
+  sells its news; its "Information Policy" page was not read. **Manifold
+  Times starts off:** its terms could not be read (its site answered 403).
+- **Bangkok Post** (off until switched on): its feed does not mark agency
+  stories. The app leaves out links under /world/ and titles that name AP,
+  AFP or Reuters, which may miss some.
+- **Agência Brasil:** headlines in Portuguese; only country names are
+  matched in Portuguese (towns and regions as the lists write them);
+  partner-agency stories are known only by their by-line. Its headlines
+  are filed under the topic Other: the topic words are English only, so a
+  Portuguese headline gets no symbol and never sets off the alert banner,
+  even for a ship sinking. "Irã" (Iran) is found as "Ira" with its capital,
+  so an English headline naming a person Ira counts for Iran too. It starts
+  on by the lead's decision (the owner's standing "follow your own
+  recommendations"): its English page allows reuse with credit, but its
+  Portuguese page limits reuse to media outlets for journalism, and the EBC
+  portal's terms speak of personal use only (all three quoted in
+  ARCHITECTURE). Only the headline and link are shown.
+- **Regional news never sets off the alert banner,** except a ship
+  sinking: a real emergency in a regional headline is in the list only
+  (unless a trade feed tells the same story worse: the worse telling
+  counts).
+- **Regional items can crowd the News map.** Items of severity 1 that name
+  a place and a disruption get a circle; a busy war feed (Ukrinform) can
+  put many circles up, and they share the limit of 200 pins.
+- **NASA EONET:** no written terms (NASA's own work is usually free of
+  copyright in the US; not confirmed for EONET). The bad-point check needs
+  the place lists: without them every point is kept. It is loose on
+  purpose (a town of the named region within about 1,000 km). A wrong point
+  whose title names no checkable region is kept, and so is one whose title
+  names only a country (country names are not checked, because volcano
+  titles name the ruling country of overseas islands). Icebergs are on the
+  Hazards layer only, not in the News list. The News asks for at most 200
+  events of the last 30 days: in a very busy fire season the oldest open
+  ones may be missing. With News and Hazards both on, EONET is asked up to
+  5 times an hour.
+- **Tsunami messages** come only from the two US centres (the Pacific, and
+  the US, Canadian and Caribbean coasts). This is not a warning service:
+  follow your local authorities.
+- **The store holds up to 3,000 items, 100 a feed,** and the News list
+  shows the newest 300. A very busy feed keeps only its last hours (Premium
+  Times, Anadolu Agency).
+- **The first switch-on of News asks about 70 sources one after another,**
+  2 seconds apart: the list fills over about 3 minutes.
+- **Each new feed was fetched once, on 9 or 10 December 2026, to check it;** the
+  tests use small made-up feeds in the same formats. The real window with
+  all 71 sources on has not been looked at by a person.
 
 ## Behaviour
 

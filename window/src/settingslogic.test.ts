@@ -10,7 +10,8 @@ import type { SourceStatus } from "./protocol";
 import {
   cleanJob, cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanKeyRow, cleanStorage, cleanTest, fileCount,
   filterStateWords, isSection, jobWords, KEY_PLACES, keyStateWords, localDate, newsGroupOf, newsGroups, packLine,
-  placesWords, readViewNote, saveWaits, switchNews, switchNewsSource, viewNote, waitFromSentence, waitWords, windowsSize,
+  placesWords, readViewNote, REGIONAL_NEWS, saveWaits, switchNews, switchNewsSource, viewNote, waitFromSentence,
+  waitWords, windowsSize,
 } from "./settingslogic";
 
 const n = (value: number): string => new Intl.NumberFormat().format(value);
@@ -182,7 +183,8 @@ test("the sources of 4 December 2026: UKMTO and EASA with their notes, and the o
     + "Seatrade, STAT Times, OilPrice.com and the Panama Canal Authority allow personal use only. "
     + "The Panama Canal Authority starts off: switching it on is your choice. Seven feeds whose terms say the same "
     + "start off too: Railway Gazette International, RailFreight.com, RailwayPRO, Transport Topics, Logistics Manager, "
-    + "The Waterways Journal and Offshore Engineer.");
+    + "The Waterways Journal and Offshore Engineer. The Maritime and Port Authority of Singapore and Logistics Update "
+    + "Africa start off for the same reason, and Manifold Times because its terms could not be read.");
   // Named in news_on: on. news_off wins over news_on.
   const on = (newsOff: string[], newsOn: string[]) =>
     newsGroups(live, newsOff, newsOn).find((group) => group.id === "press")!.rows.find((row) => row.optIn)!.on;
@@ -197,6 +199,57 @@ test("the six feeds of 7 December 2026 without a terms page start on, with their
   const note = "Its terms could not be found; its robots file lets programs read its feed.";
   assert.deepEqual(press.rows.map((row) => [row.id, row.on, row.optIn, row.note]), [
     ["press-baird", true, false, note], ["press-payload-asia", true, false, note]]);
+});
+
+test("the sources of 10 December 2026: the regional group, the feeds that start off and why, tsunami and EONET", () => {
+  const live: SourceStatus[] = [
+    source("usgs", "USGS earthquakes"), source("nhc", "NOAA hurricane centre"), source("nga", "NGA navigation warnings"),
+    source("tsunami", "NOAA tsunami warning centres"), source("eonet", "NASA natural events (EONET)"),
+    source("press-gcaptain", "gCaptain"), source("press-mca", "HM Coastguard (Maritime and Coastguard Agency, GOV.UK)"),
+    { ...source("press-mpa", "Maritime and Port Authority of Singapore"), opt_in: true },
+    source("press-ukrinform", "Ukrinform"), source("press-agencia-brasil", "Agência Brasil"),
+    { ...source("press-bangkok-post", "Bangkok Post"), opt_in: true },
+    { ...source("press-manifold-times", "Manifold Times"), opt_in: true },
+    { ...source("press-aa", "Anadolu Agency"), opt_in: true },
+    { ...source("press-antara", "ANTARA News"), opt_in: true },
+    source("portwatch", "IMF PortWatch"),
+  ];
+  const groups = newsGroups(live, ["eia", "gdacs"], []);
+  assert.deepEqual(groups.map((group) => group.id), ["press", "regional", "alerts", "chokepoints"]);
+  assert.deepEqual(groups.map((group) => group.heading),
+    ["Trade press", "Regional and local news", "Official alerts", "Chokepoints"]);
+  assert.equal(newsGroupOf("press-ukrinform"), "regional");
+  assert.equal(newsGroupOf("press-mca"), "press");
+  assert.equal(newsGroupOf("press-anything-else"), "press");
+  assert.equal(REGIONAL_NEWS.length, 19);
+  const regional = groups[1]!;
+  assert.equal(regional.note, "General news from local and regional publishers, so that the Area button finds more. "
+    + "Planeteer - MAATS shows only the headline and a link to the article. These headlines never set off the alert "
+    + "banner, except for a ship sinking. Feeds whose terms allow personal use only or websites only, and a news agency with no "
+    + "terms to be found, start off: switching them on is your choice.");
+  assert.deepEqual(regional.rows.map((row) => [row.id, row.on, row.optIn]), [
+    ["press-ukrinform", true, false], ["press-agencia-brasil", true, false], ["press-bangkok-post", false, true],
+    ["press-aa", false, true], ["press-antara", false, true]]);
+  const notes = Object.fromEntries(groups.flatMap((group) => group.rows).map((row) => [row.id, row.note]));
+  assert.equal(notes["press-bangkok-post"], "Off at first: its terms allow its feed on websites only. International "
+    + "news and stories from AP, AFP and Reuters are left out where the feed shows them.");
+  assert.equal(notes["press-manifold-times"], "Off at first: its terms could not be read (its site turned the check away).");
+  assert.equal(notes["press-aa"], "Off at first: no terms of use could be found, and this news agency sells its news.");
+  assert.equal(notes["press-antara"], "Off at first: its terms allow personal use only.");
+  assert.equal(notes["press-mpa"], "Off at first: its terms allow personal use only.");
+  assert.match(notes["press-agencia-brasil"]!, /^In Portuguese\. Brazil's public news agency\./);
+  assert.match(notes["press-ukrinform"]!, /asks for a link to its own site/);
+  assert.match(notes["press-mca"]!, /Open Government Licence\.$/);
+  // The official rows: tsunami after USGS, EONET after the hurricane centre.
+  const alerts = groups.find((group) => group.id === "alerts")!;
+  assert.deepEqual(alerts.rows.map((row) => [row.id, row.name]), [
+    ["usgs", "USGS earthquakes"], ["tsunami", "NOAA tsunami warning centres"], ["nhc", "NOAA hurricane centre"],
+    ["eonet", "NASA natural events (EONET)"], ["nga", "NGA navigation warnings"]]);
+  assert.match(notes.tsunami!, /^Messages from the two US tsunami warning centres/);
+  assert.match(notes.eonet!, /icebergs too\. A point far from the place its title names is left out\.$/);
+  // An opt-in regional feed is switched with news_on.
+  assert.deepEqual(switchNews({ news_off: ["eia", "gdacs"], news_on: [] }, { id: "press-bangkok-post", optIn: true }, true),
+    { news_off: ["eia", "gdacs"], news_on: ["press-bangkok-post"] });
 });
 
 test("an opt-in row's switch writes news_on, never news_off; the others write news_off", () => {

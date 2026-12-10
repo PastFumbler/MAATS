@@ -31,13 +31,14 @@ __all__ = ["ALL_SOURCE_IDS", "ID_PATTERN", "KINDS", "LIVE_IDS", "OFF_MESSAGE", "
            "HazardsStore", "NasaEonet", "NwsAlerts", "UsgsQuakes", "hazard", "make_hazards", "off_listing"]
 
 
-def make_hazards(choice: str, news, switched_off=()) -> HazardsStore:
+def make_hazards(choice: str, news, switched_off=(), places=None) -> HazardsStore:
     """The hazards for the --source flag: live, fake, or none (a store without
     sources: the switch then drives nothing). `news` is the news store: its
-    one polite queue carries every request. Nothing here contacts anything."""
+    one polite queue carries every request. `places`: the place lists (a
+    PlaceDB, or None), for EONET's bad-point check. Nothing here contacts anything."""
     if choice == "fake":
         return FakeHazards(fetcher=news.fetcher, switched_off=switched_off)
     if choice == "live":
-        return HazardsStore([UsgsQuakes(), NasaEonet(), NwsAlerts()], switched_off=switched_off,
+        return HazardsStore([UsgsQuakes(), NasaEonet(places), NwsAlerts()], switched_off=switched_off,
                             fetcher=news.fetcher)
     return HazardsStore([], fetcher=news.fetcher)

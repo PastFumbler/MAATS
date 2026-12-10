@@ -234,7 +234,7 @@ export function filterStateWords(filter: ShipFilter, shipsOn: boolean, shown: nu
 
 // ---------------------------------------------------------------- the news sources
 
-export type NewsGroupId = "press" | "alerts" | "chokepoints" | "oil" | "other";
+export type NewsGroupId = "press" | "regional" | "alerts" | "chokepoints" | "oil" | "other";
 
 export interface NewsSourceRow {
   id: string; name: string;
@@ -254,22 +254,42 @@ export interface NewsSourceRow {
 export interface NewsGroup { id: NewsGroupId; heading: string; note: string; rows: NewsSourceRow[]; }
 
 const GROUP_HEADINGS: Record<NewsGroupId, string> = {
-  press: "Trade press", alerts: "Official alerts", chokepoints: "Chokepoints", oil: "Oil price", other: "Other",
+  press: "Trade press", regional: "Regional and local news", alerts: "Official alerts", chokepoints: "Chokepoints",
+  oil: "Oil price", other: "Other",
 };
 const GROUP_NOTES: Partial<Record<NewsGroupId, string>> = {
   press: "Planeteer - MAATS shows only the headline and a link to the article. JOC, MarineLink, Seatrade, "
     + "STAT Times, OilPrice.com and the Panama Canal Authority allow personal use only. "
     + "The Panama Canal Authority starts off: switching it on is your choice. "
     + "Seven feeds whose terms say the same start off too: Railway Gazette International, RailFreight.com, "
-    + "RailwayPRO, Transport Topics, Logistics Manager, The Waterways Journal and Offshore Engineer.",
+    + "RailwayPRO, Transport Topics, Logistics Manager, The Waterways Journal and Offshore Engineer. "
+    + "The Maritime and Port Authority of Singapore and Logistics Update Africa start off for the same reason, "
+    + "and Manifold Times because its terms could not be read.",
+  regional: "General news from local and regional publishers, so that the Area button finds more. Planeteer - "
+    + "MAATS shows only the headline and a link to the article. These headlines never set off the alert banner, "
+    + "except for a ship sinking. Feeds whose terms allow personal use only or websites only, and a news agency "
+    + "with no terms to be found, start off: switching them on is your choice.",
 };
-/** Feeds added on 7 December 2026: personal use only by their terms, or no terms to be found. */
+/**
+ * The regional and local news feeds (10 December 2026): the engine's press.GENERAL, the same ids (a test
+ * compares the two). Their headlines never set off the alert banner.
+ */
+export const REGIONAL_NEWS: readonly string[] = [
+  "press-mercopress", "press-mexico-news-daily", "press-tico-times", "press-batimes", "press-agencia-brasil",
+  "press-premium-times", "press-africanews", "press-egypt-independent", "press-aa", "press-middle-east-eye",
+  "press-ukrinform", "press-err", "press-notes-from-poland", "press-iceland-review", "press-vnexpress",
+  "press-bangkok-post", "press-antara", "press-economynext", "press-post-courier",
+];
+/** Feeds added on 7 and 10 December 2026: personal use only by their terms, or no terms to be found. */
 const PERSONAL_USE = "Off at first: its terms allow personal use only.";
 const NO_TERMS = "Its terms could not be found; its robots file lets programs read its feed.";
+/** Feeds added on 10 December 2026 whose terms say nothing about their feed. */
+const TERMS_SILENT = "Its terms say nothing about its feed; its robots file lets programs read it.";
 
 /** The official services, in the panel's order, with their plain names. */
 const OFFICIAL: readonly (readonly [string, string])[] = [
-  ["usgs", "USGS earthquakes"], ["nhc", "NOAA hurricane centre"], ["nga", "NGA navigation warnings"],
+  ["usgs", "USGS earthquakes"], ["tsunami", "NOAA tsunami warning centres"], ["nhc", "NOAA hurricane centre"],
+  ["eonet", "NASA natural events (EONET)"], ["nga", "NGA navigation warnings"],
   ["ukmto", "UKMTO shipping security reports"], ["easa", "EASA conflict-zone airspace advice"],
   ["faa", "FAA airport status"], ["gdacs", "GDACS disaster alerts"], ["eia", "EIA energy articles"],
 ];
@@ -292,11 +312,36 @@ const NOTES: Record<string, string> = {
   "press-waterways-journal": PERSONAL_USE, "press-offshore-engineer": PERSONAL_USE,
   "press-baird": NO_TERMS, "press-global-trade": NO_TERMS, "press-dc-velocity": NO_TERMS, "press-land-line": NO_TERMS,
   "press-cargoforwarder": NO_TERMS, "press-payload-asia": NO_TERMS,
+  // 10 December 2026.
+  tsunami: "Messages from the two US tsunami warning centres, each at its earthquake. A message that there is "
+    + "no danger is in the list without a circle. For what to do where you are, follow your local authorities.",
+  eonet: "Wildfires, storms, volcanoes and floods that NASA lists as going on, read for the whole world once an "
+    + "hour. The Area button finds them where they are; the Hazards layer draws them, and icebergs too. A point "
+    + "far from the place its title names is left out.",
+  "press-mca": "News from HM Coastguard and the UK Maritime and Coastguard Agency. Open Government Licence.",
+  "press-easa-news": "The EU air safety agency's news. A city in its headlines means its airport.",
+  "press-agencia-brasil": "In Portuguese. Brazil's public news agency. Its English page allows reuse with credit; "
+    + "its other pages speak of personal use or journalism. Stories it marks as from partner agencies are left out.",
+  "press-ukrinform": "Its terms page was not checked; it asks for a link to its own site, which every headline "
+    + "here gives.",
+  "press-maritime-gateway": TERMS_SILENT, "press-iceland-review": TERMS_SILENT,
+  "press-bangkok-post": "Off at first: its terms allow its feed on websites only. International news and stories "
+    + "from AP, AFP and Reuters are left out where the feed shows them.",
+  "press-manifold-times": "Off at first: its terms could not be read (its site turned the check away).",
+  "press-aa": "Off at first: no terms of use could be found, and this news agency sells its news.",
+  "press-mpa": PERSONAL_USE, "press-antara": PERSONAL_USE, "press-middle-east-eye": PERSONAL_USE,
+  "press-africanews": PERSONAL_USE, "press-egypt-independent": PERSONAL_USE, "press-logupdate-africa": PERSONAL_USE,
+  "press-economynext": PERSONAL_USE,
+  "press-ships-and-ports": NO_TERMS, "press-freight-news": NO_TERMS, "press-mercopress": NO_TERMS,
+  "press-mexico-news-daily": NO_TERMS, "press-tico-times": NO_TERMS,
+  "press-err": NO_TERMS, "press-batimes": NO_TERMS, "press-premium-times": NO_TERMS, "press-post-courier": NO_TERMS,
+  "press-notes-from-poland": NO_TERMS, "press-vnexpress": NO_TERMS,
   oil: "The Markets ribbon has its own Brent figure and keeps it; to hide the ribbon, switch Markets off.",
 };
 
 /** Which group a news source belongs to, by its id. */
 export function newsGroupOf(id: string): NewsGroupId {
+  if (REGIONAL_NEWS.includes(id)) return "regional";
   if (id === "fake-press" || id.startsWith("press-")) return "press";
   if (id === "fake-alerts" || OFFICIAL.some(([known]) => known === id)) return "alerts";
   if (id === "fake-chokepoints" || id === "portwatch") return "chokepoints";
@@ -305,7 +350,7 @@ export function newsGroupOf(id: string): NewsGroupId {
 }
 
 /**
- * The News tab's sources, in four groups (and "Other" for an id the window
+ * The News tab's sources, in five groups (and "Other" for an id the window
  * does not know), from the status entries of kind `news`: every source is
  * listed whether the News layer is on or off.
  */

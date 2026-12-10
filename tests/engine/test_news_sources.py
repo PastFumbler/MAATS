@@ -200,8 +200,16 @@ def test_the_live_sources_are_the_ones_the_contract_names():
         "press-maib", "press-aaib", "press-raib", "press-emsa", "press-baird", "press-ports-europe",
         "press-lng-prime", "press-global-trade", "press-dc-velocity", "press-land-line", "press-cargoforwarder",
         "press-payload-asia", "press-railway-gazette", "press-railfreight", "press-railwaypro",
-        "press-transport-topics", "press-logistics-manager", "press-waterways-journal", "press-offshore-engineer"}
-    assert len(LIVE_IDS) == 42
+        "press-transport-topics", "press-logistics-manager", "press-waterways-journal", "press-offshore-engineer",
+        # 10 December 2026: two official sources and twenty-seven press feeds, ten of them opt-in ("More news
+        # sources (10 December 2026)").
+        "tsunami", "eonet", "press-mca", "press-easa-news", "press-ships-and-ports", "press-freight-news",
+        "press-maritime-gateway", "press-mpa", "press-manifold-times", "press-logupdate-africa", "press-mercopress",
+        "press-mexico-news-daily", "press-tico-times", "press-batimes", "press-agencia-brasil", "press-premium-times",
+        "press-africanews", "press-egypt-independent", "press-aa", "press-middle-east-eye",
+        "press-ukrinform", "press-err", "press-notes-from-poland", "press-iceland-review", "press-vnexpress",
+        "press-bangkok-post", "press-antara", "press-economynext", "press-post-courier"}
+    assert len(LIVE_IDS) == 71
     for source in sources:
         assert source.hosts and all("*" not in host for host in source.hosts)
         assert source.link == "" or source.link.startswith("https://")
@@ -219,7 +227,11 @@ def test_the_live_sources_are_the_ones_the_contract_names():
     assert [source.id for source in sources if source.opt_in] == [
         "ukmto", "press-pancanal", "press-railway-gazette", "press-railfreight",
         "press-railwaypro", "press-transport-topics", "press-logistics-manager", "press-waterways-journal",
-        "press-offshore-engineer"] == list(OPT_IN_IDS)
+        "press-offshore-engineer",
+        # 10 December 2026: personal-use terms, terms that could not be read, or a news seller without terms.
+        "press-mpa", "press-manifold-times", "press-logupdate-africa", "press-africanews",
+        "press-egypt-independent", "press-aa", "press-middle-east-eye", "press-bangkok-post", "press-antara",
+        "press-economynext"] == list(OPT_IN_IDS)
     for kept_on in ("press-joc", "press-marinelink", "press-seatrade", "press-stat-times", "press-oilprice",
                     "press-marine-insight", "press-baird", "press-global-trade", "press-dc-velocity",
                     "press-land-line", "press-cargoforwarder", "press-payload-asia"):
