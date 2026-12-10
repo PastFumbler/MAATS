@@ -18,8 +18,8 @@
 // It stops, and stays still until the next fling: a pointer pressed on the
 // map (a click, the start of a drag), the wheel, any move of the map that is
 // not its own (a zoom, the arrow or + - keys, a flight to a news item, the
-// camera following a ship), a ship or plane selected, the flat map, or less
-// motion asked for. A move that leaves the camera where Spin put it (the map
+// camera following a ship), a ship or plane selected, the Moon's close-up
+// opened, the flat map, or less motion asked for. A move that leaves the camera where Spin put it (the map
 // resized: the window resized or maximised, a side panel opened) is no move.
 // The pointer only moved over the map, or a key that moves nothing, leaves it
 // turning. It is paused, not stopped, while the window is hidden or minimised
@@ -139,6 +139,9 @@ export class Spin {
     bus.on("projection:set", () => this.check());
     // A ship or plane chosen: the camera's business (following wins).
     bus.on("fleet:select", (selection) => { if (selection) this.halt(); });
+    // The Moon's close-up opened (moon.ts): it stops, and stays still after it closes until the next fling (no fling
+    // can start meanwhile: dragging the map is off while it is open).
+    bus.on("moon:inspect", ({ on }) => { if (on) this.halt(); });
     bus.on("window:minimised", () => {
       this.minimised = true;
       this.check();

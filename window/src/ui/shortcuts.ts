@@ -1,6 +1,7 @@
 // Keyboard shortcuts. The same keys are shown in the tooltips (data-keys in index.html).
 
 import { bus } from "../bus";
+import { moonEscape } from "../moon";
 import { dismissAlerts } from "./alerts";
 import { closeCameraSources } from "./bottomstrip";
 import { closeCamera, shrinkCamera } from "./camerapanel";
@@ -75,7 +76,7 @@ const ACTIONS: Record<string, () => void> = {
 // advice panel, while the keyboard is in it (it folds); while the
   // keyboard is in the Settings panel, a key box with text in it is emptied,
   // else the panel closes (Esc in its text boxes is handled by the panel
-  // itself); the ship filter panel; the Settings panel; the chart of a market
+  // itself); the Moon's close-up (back to the view it was opened from); the ship filter panel; the Settings panel; the chart of a market
   // figure; the credits panel; then a pinned market card (none of these ever
   // touches the tracking or the tabs); then the list of camera sources; then,
   // with the News tab in front, the news item and then the news itself (never
@@ -102,6 +103,9 @@ const ACTIONS: Record<string, () => void> = {
     // The Travel advice panel, while the keyboard is in it: it folds (the layer stays on).
     if (active && document.getElementById("advisories")?.contains(active) && foldAdvisories()) return;
     if (settingsEscape()) return;
+    // The Moon's close-up (docs/ARCHITECTURE.md, "Looking at the Moon"): Esc goes back to the view it was opened
+    // from, before it closes a side panel or lets go of what the camera follows.
+    if (moonEscape()) return;
     if (closeShipFilter() || closeSettings() || closeMarketChart() || closeCredits() || closeMarketCard()) return;
     // (The race form, the hazard form and the port and airport form close at the camera's step: they never share the panel.)
     if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera() && !closeRace() && !closeHazard()

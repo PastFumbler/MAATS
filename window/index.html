@@ -504,6 +504,16 @@
     <kbd>T</kbd>
   </button>
 
+  <!-- At the bottom middle of the map while the Moon's close-up is open (src/moon.ts; docs/ARCHITECTURE.md, "Looking
+       at the Moon"): what is seen, how to move it, and two buttons (for touch and the keyboard too). -->
+  <div id="moon-note" role="group" aria-label="Looking at the Moon" hidden>
+    <p id="moon-note-words" aria-live="polite">The Moon (far side, which never faces Earth) · Drag to turn · Scroll to zoom · Esc or click the earth to go back</p>
+    <div id="moon-note-buttons">
+      <button type="button" id="moon-near-side">Turn to the side we see from Earth</button>
+      <button type="button" id="moon-back" aria-keyshortcuts="Escape">Back to Earth <kbd>Esc</kbd></button>
+    </div>
+  </div>
+
   <!-- At the top middle of the map while the News layer is on and the map is zoomed in (zoom 4 or more): lists the
        news held that names a place of the view, and shows it on the map (ui/areanews.ts; docs/ARCHITECTURE.md,
        "News for an area"). -->

@@ -125,10 +125,11 @@ What works today:
   of the cap is wet; the forecast fades into it from 80 degrees. The flat
   map's weather maps are unchanged.
 - **The sky round the globe:** behind the ball, the bright stars (about
-  1,450, to magnitude 4.9) at their true places, turning with the earth,
-  the Moon as a plain grey sphere in the direction it really is now, lit
-  from the Sun's side and drawn much nearer than it is so that it fits on
-  the screen, and the Sun as a pale glowing disc drawn at the Moon's scale,
+  1,450, to magnitude 4.9) at their true places, turning with the earth;
+  the real Moon, with NASA's pictures of its surface, in the direction it
+  really is now, lit by the Sun and drawn much nearer than it is so that it
+  fits on the screen (it can pass in front of the earth; click it to look
+  closer); and the Sun as a pale glowing disc drawn at the Moon's scale,
   seen beside the ball when you look at the night side; point at either for
   where it is overhead. All worked out on this PC. **Spin:** fling the
   globe (drag it and let go while still moving) and it keeps turning that
@@ -1151,12 +1152,25 @@ round the ball:
   23 hours 56 minutes, and they move with the ball when you drag or turn
   it. They are always behind the earth, never over it, the ships or the
   panels.
-- **The Moon:** a plain grey sphere in the direction it really is from the
-  earth's centre now, lit on the side facing the Sun, but drawn much nearer
-  than it is (otherwise it would show only when straight behind the
-  earth). Point at it (or click it) for a small card: "The Moon is overhead
-  at 25.85 S, 164.67 E" and its true distance. The card needs a pointer:
-  the keyboard does not reach it.
+- **The Moon:** the real Moon, with NASA's pictures of its surface and its
+  hills and craters, in the direction it really is from the earth's centre
+  now and lit by the Sun as it really is, but drawn much nearer than it is
+  (otherwise it would show only when straight behind the earth). It can be
+  in front of the earth or half hidden behind its edge. While you drag or
+  turn the globe, a Moon over the earth fades to a quarter so that you can
+  see what is under it, and comes back once the globe rests. Point at it
+  for a small card: "The Moon is overhead at 25.85 S, 164.67 E", its true
+  distance, and "Click to look closer". The card needs a pointer: the
+  keyboard does not reach it yet. Without WebGL2 it is the old plain grey
+  sphere behind the earth.
+- **Looking at the Moon:** click it and the map flies out to it, the Moon
+  half the window high. You see it as it really is from out there, often
+  its far side, which never faces the earth. Drag to turn it, scroll (or
+  pinch, or press + and -) to come nearer or go back, and the arrow keys
+  turn it too; Home undoes your turning. "Turn to the side we see from
+  Earth" brings round the face we know. Esc, a click on the earth or "Back
+  to Earth" take you back to the view you were at. Searching for a place
+  or choosing a ship closes it where the map is going.
 - **The Sun:** a pale yellow-white disc with a soft glow, in the direction
   it really is now, brought in and enlarged by the same amounts as the
   Moon, so the two look about the same size from the earth, as they really
@@ -1175,7 +1189,8 @@ round the ball:
   map's usual short glide. It stops, and stays still until the next fling,
   when you click or press on the map, scroll or zoom, use a key that moves
   the map, when anything else moves the map (a flight to a news item, a
-  search), when a ship or plane is selected, and on the flat map. Moving
+  search), when a ship or plane is selected, when you open the Moon's
+  close-up, and on the flat map. Moving
   the mouse over the map does not stop it, and nor does resizing the
   window or opening a side panel. While the window is hidden or minimised
   it waits, and goes on at the slow speed when you are back.
@@ -1183,9 +1198,9 @@ round the ball:
   show less motion it never turns; if this PC draws the map too slowly
   while it turns, it stops, and a fling does not start it again until the
   app is opened again.
-- Nothing is downloaded for it: the stars come with the app, and the
-  Moon's and the Sun's places and the turning of the earth are worked out
-  on this PC.
+- Nothing is downloaded for it: the stars and the Moon's pictures come with
+  the app, and the Moon's and the Sun's places and the turning of the earth
+  are worked out on this PC.
 
 ## News
 
@@ -2224,6 +2239,12 @@ you to agree once, before the first stream plays.
   Hipparcos catalogue. The Moon's place: the Astronomical Almanac's
   low-precision formulas; the Sun's: NOAA's solar calculator and Jean
   Meeus's "Astronomical Algorithms"; worked out on this PC.
+- The Moon's surface: [NASA's Scientific Visualization Studio, CGI Moon
+  Kit](https://svs.gsfc.nasa.gov/4720/) (the LRO LROC WAC colour mosaic and
+  LOLA elevation; NASA/GSFC/Arizona State University). Public domain, as
+  [the Scientific Visualization Studio's help page](https://svs.gsfc.nasa.gov/help/) says; shrunk, and the
+  elevation turned into a relief map, by `tools/make_moon.py` (see
+  `window/licences/nasa-moon.txt`). NASA does not endorse this app.
 - The time zone at the middle of the map:
   [@photostructure/tz-lookup](https://github.com/photostructure/tz-lookup)
   (CC0 1.0), its zone shapes from Evan Siroky's

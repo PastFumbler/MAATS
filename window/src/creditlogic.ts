@@ -221,6 +221,22 @@ export function starsCreditLine(): CreditLine {
   };
 }
 
+/**
+ * The Moon's surface on the globe (docs/ARCHITECTURE.md, "The Moon"): NASA's CGI Moon Kit, in the public domain, with
+ * the credit its page asks for. In the Map group while the globe is drawn, beside the stars' line.
+ */
+export const MOON_LINK = "https://svs.gsfc.nasa.gov/4720/";
+export const MOON_LICENCE_LINK = "https://svs.gsfc.nasa.gov/help/";
+export const MOON_WORDS = "Moon surface: NASA's Scientific Visualization Studio, CGI Moon Kit (LRO LROC WAC colour "
+  + "mosaic and LOLA elevation; NASA/GSFC/Arizona State University).";
+
+export function moonCreditLine(): CreditLine {
+  return {
+    source: "nasa-moon", words: MOON_WORDS, link: MOON_LINK, linkWords: "svs.gsfc.nasa.gov/4720",
+    licence: "Public domain", licenceLink: MOON_LICENCE_LINK,
+  };
+}
+
 export interface CreditsInput {
   /** `places` (the place lists that read the ships' destinations) is optional: an older engine does not send it. */
   state: Pick<State, "layers" | "sources"> & { places?: Places | null };
@@ -233,7 +249,7 @@ export interface CreditsInput {
   heights?: { terrain: boolean; seabed: boolean };
   /** The tectonic plates are drawn over the map ("plates:shown"). */
   plates?: boolean;
-  /** The map is drawn as the ball: its stars add their credit. */
+  /** The map is drawn as the ball: its stars and the Moon add their credits. */
   globe?: boolean;
   /** The ids of the camera sources whose cameras are on the map now. */
   camerasInView: readonly string[];
@@ -262,7 +278,7 @@ export function creditGroups(
     ...((heights ? heights.terrain : look === "terrain") ? terrainCreditLines() : []),
     ...((heights ? heights.seabed : look === "seabed") ? seabedCreditLines() : []),
     ...(plates ? platesCreditLines() : []),
-    ...(globe ? [starsCreditLine()] : []),
+    ...(globe ? [starsCreditLine(), moonCreditLine()] : []),
   ]);
   add("ships", rowsOf(used("ships"), full));
   add("planes", rowsOf(used("planes"), full));

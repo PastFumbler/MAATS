@@ -6,8 +6,8 @@ import { test } from "node:test";
 
 import {
   articleAddress, countryRows, CREDIT_GROUPS, creditGroups, creditsKey, FLAGS_LINK, FLAGS_WORDS, FOLD_ABOVE, isCreditGroup,
-  placeRows, PLATES_CREDIT_WORDS, PLATES_LINK, SEABED_WORDS, siteWords, STARS_LICENCE_LINK, STARS_LINK, STARS_WORDS,
-  TEST_DATA_WORDS, WIKIPEDIA_LICENCE_LINK, wordsAndLinks,
+  MOON_LICENCE_LINK, MOON_LINK, MOON_WORDS, placeRows, PLATES_CREDIT_WORDS, PLATES_LINK, SEABED_WORDS, siteWords,
+  STARS_LICENCE_LINK, STARS_LINK, STARS_WORDS, TEST_DATA_WORDS, WIKIPEDIA_LICENCE_LINK, wordsAndLinks,
 } from "./creditlogic";
 import type { CountryCredit, CreditGroup, CreditLine, PhotoShown } from "./creditlogic";
 import type { Layers, Places, SourceStatus } from "./protocol";
@@ -299,6 +299,26 @@ test("the globe's stars are credited in the Map group while the ball is drawn, a
   assert.equal(stars.licence, "CC BY-SA 4.0");
   assert.equal(stars.licenceLink, STARS_LICENCE_LINK);
   assert.match(STARS_LICENCE_LINK, /^https:\/\/creativecommons\.org\/licenses\/by-sa\/4\.0\/$/);
+});
+
+test("the Moon's surface is credited to NASA in the Map group while the ball is drawn, after the stars", () => {
+  const flat = creditGroups({ state: { layers: OFF, sources: [] }, camerasInView: [], photo: null });
+  assert.equal(lines(flat.find((group) => group.name === "map")).some((line) => line.source === "nasa-moon"), false);
+  const ball = lines(creditGroups({ state: { layers: OFF, sources: [] }, camerasInView: [], photo: null, globe: true })
+    .find((group) => group.name === "map"));
+  const at = ball.findIndex((line) => line.source === "nasa-moon");
+  assert.ok(at > 0, "no credit for the Moon on the globe");
+  assert.equal(ball[at - 1]?.source, "hyg");
+  const moon = ball[at]!;
+  // The credit the kit's page asks for, the data behind it, and that it is in the public domain.
+  assert.equal(moon.words, MOON_WORDS);
+  assert.equal(MOON_WORDS, "Moon surface: NASA's Scientific Visualization Studio, CGI Moon Kit (LRO LROC WAC colour mosaic "
+    + "and LOLA elevation; NASA/GSFC/Arizona State University).");
+  assert.equal(moon.link, MOON_LINK);
+  assert.equal(MOON_LINK, "https://svs.gsfc.nasa.gov/4720/");
+  assert.equal(moon.licence, "Public domain");
+  assert.equal(moon.licenceLink, MOON_LICENCE_LINK);
+  assert.equal(MOON_LICENCE_LINK, "https://svs.gsfc.nasa.gov/help/");
 });
 
 test("a country card on show credits its Wikipedia article, the licence with its link, and the flags", () => {

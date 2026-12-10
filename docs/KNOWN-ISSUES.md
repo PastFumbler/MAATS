@@ -5204,6 +5204,41 @@ docs/ARCHITECTURE.md, "What's new".
   data folder with an installed copy and would mark the notes as seen for
   it; Settings, About, What's new works there as everywhere.
 
+## The Moon (round MOON)
+
+The real Moon in true depth and its close-up (10 December 2026, 0.3.25).
+Details in docs/ARCHITECTURE.md, "The Moon" and "Looking at the Moon".
+
+- **No way in by the keyboard yet.** The Moon's card and its close-up need
+  a pointer; the owner chose to add the keyboard's way in a later round.
+  Inside the close-up the arrows, Home, + and - and Esc work.
+- **A Moon in front covers what is under it.** At rest and at full
+  strength, a ship or plane under the Moon cannot be pointed at or clicked
+  there (the Moon's card shows instead). Dragging the globe fades the Moon
+  to a quarter; moving the map a little brings the ship out from under it.
+- **Simplified sky.** The Moon's axis is taken as the ecliptic's pole (the
+  true one is about 1.5 degrees off), with no libration, and the earth's
+  shadow is not drawn on it (an eclipse of the Moon shows as a full Moon).
+  Its size and distance are made up so that it fits on the screen, as
+  before.
+- **The seam at 180 degrees.** The pictures wrap round without a line, but
+  WebP's compression leaves the two edges a few levels apart; looked at
+  very closely in the close-up, a faint straight line may show on the far
+  side.
+- **Not tested in a window test:** the slow-PC rule (the close-up drawn at
+  1x pixels with the 2K map after 60 slow frames; its rule is unit-tested),
+  WebGL lost and given back, and the two-finger pinch on a touch screen.
+  The headless browser draws with a software GPU, so what the Moon costs
+  on a real graphics card was not measured.
+- **The sharp picture stays in memory.** The 4K colour map (about 45 MB of
+  graphics memory) is loaded as soon as the pointer is on a Moon that can
+  be clicked, so that its upload does not hold up the flight into the
+  close-up, and it is kept until the app closes (letting it go would mean
+  loading it again at the next close-up).
+- **The pictures add about 1.5 MB to the install** (2K and 4K colour maps
+  and the 2K relief map, WebP). `tools/make_moon.py`, which makes them, needs
+  `tifffile` and `imagecodecs` installed by hand; the app never runs it.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

@@ -1,4 +1,9 @@
 {"notes": [
+  {"version": "0.3.25", "date": "2026-12-10", "lines": [
+    "The Moon on the globe is now the real Moon, with NASA's pictures of its surface, lit by the Sun as it really is.",
+    "It can sit in front of the earth. While you drag or turn the globe it fades, so you can see what is under it.",
+    "Click the Moon to look at it closely. Drag to turn it, scroll to come nearer, and press Esc to go back.",
+    "In the close-up, the button \"Turn to the side we see from Earth\" brings round the face we know."]},
   {"version": "0.3.24", "date": "2026-12-10", "lines": [
     "After an update, a short What's new note like this one lists what changed since the version you had.",
     "Open it any time from Settings, About, What's new.",

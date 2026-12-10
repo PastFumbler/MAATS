@@ -12,7 +12,7 @@ import { test } from "node:test";
 import { horizonOf } from "./globelogic";
 import { HYG_STARS } from "./hygstars";
 import {
-  AU_KM, gmst, MOON_DISTANCE_RADII, MOON_FOOT, MOON_MEAN_KM, MOON_RADIUS_KM, MOON_SIZE_RADII, moonAt, moonDrawn,
+  AU_KM, gmst, MOON_CLOSER, MOON_DISTANCE_RADII, MOON_FOOT, MOON_MEAN_KM, MOON_RADIUS_KM, MOON_SIZE_RADII, moonAt, moonDrawn,
   moonWords, onBody, pointedBody, pointUnder, precess, projectStar, skyShows, skyView, STAR_GROUPS, starField, starGroupOf,
   subLunar, SUN_DISTANCE_RADII, SUN_FOOT, SUN_GLOW_RADII, SUN_RADIUS_KM, SUN_SIZE_RADII, sunAt, sunDistanceWords,
   sunDrawn, sunWords, unitOf, wrap180,
@@ -354,6 +354,22 @@ test("which card the pointer shows: the Moon's where it is in front of the Sun, 
   assert.equal(pointedBody(null, sunAtEdge, W / 2 + 210, H / 2), "sun");
   // Beyond that rim, on the Sun: the Sun's.
   assert.equal(pointedBody(rim, sunAtEdge, W / 2 + 240, H / 2), "sun");
+});
+
+test("which card the pointer shows with the Moon drawn in true depth: the ray's verdict decides", () => {
+  const ball = { ballX: W / 2, ballY: H / 2, disc: 200 };
+  const sun: BodyDrawn = { x: W / 2 + 250, y: H / 2, r: 50, clear: true, ...ball };
+  // The Moon front-most (in front of the earth too, its middle on the ball's disc): its card.
+  const onBall: BodyDrawn = { x: W / 2, y: H / 2, r: 20, clear: false, ...ball };
+  assert.equal(pointedBody(onBall, sun, W / 2, H / 2, 3, "moon"), "moon");
+  // The ray reaches the earth (a faded Moon is looked through): no card.
+  assert.equal(pointedBody(onBall, sun, W / 2, H / 2, 3, "earth"), null);
+  // Space on the Sun: the Sun's; space off it: none.
+  assert.equal(pointedBody(null, sun, sun.x, sun.y, 3, "space"), "sun");
+  assert.equal(pointedBody(null, sun, sun.x + sun.r + 20, sun.y, 3, "space"), null);
+  // The Moon over the Sun: the Moon's.
+  assert.equal(pointedBody(null, sun, sun.x, sun.y, 3, "moon"), "moon");
+  assert.equal(MOON_CLOSER, "Click to look closer");
 });
 
 test("the Sun beside the ball at world zoom looks bigger than the Moon: the camera is farther from the Moon than the earth's centre is", () => {

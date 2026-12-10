@@ -23,6 +23,8 @@ import type { Horizon } from "./globelogic";
 import { drawnProjection, horizon, nearSide, startMap } from "./map";
 import type { Projection } from "./protocol";
 import { startNet } from "./net";
+import { Moon } from "./moon";
+import type { MoonProbe } from "./moon";
 import { News } from "./news";
 import { Places } from "./places";
 import { Races } from "./races";
@@ -98,6 +100,11 @@ declare global {
        * under it), and a clock for the tests (milliseconds since 1970, or null for the real one).
        */
       sky: { probe: () => SkyProbe; clock: (ms: number | null) => void };
+      /**
+       * The Moon ("The Moon", "Looking at the Moon"): drawn on its own canvas or not, its picture, where it is, in front
+       * of the earth or not, how strong, whether it can be pointed at, and the close-up (gap, turn, side).
+       */
+      moon: () => MoonProbe;
       /** Spin ("Sky and spin"): whether the globe turns now (and how fast, which way) or why not, its steps and flings. */
       spin: () => SpinProbe;
       /**
@@ -125,6 +132,9 @@ const daynight = new DayNight(map);
 const sky = new Sky(map);
 const spin = new Spin(map, () => fleet.following);
 const fleet = new Fleet(map);
+// The Moon in true depth, on a canvas of its own just after the fleet's overlay (over the ships, under the panels), and
+// its close-up. The sky keeps its clock and draws the flat Moon only where WebGL2 cannot.
+const moon = new Moon(map, fleet, sky);
 // The countries ("Countries"): their outlines in the map's own style; the chosen one's name lowest of all in the
 // fleet's overlay; and the pointer, only where nothing else of the overlay is under it (fleet.ts, the ground).
 const countries = new Countries(map);
@@ -180,6 +190,7 @@ window.__maats = {
   globe: () => ({ projection: drawnProjection(map), viewport: fleet.viewportKind(), horizon: horizon(map) }),
   nearSide: (lon, lat) => nearSide(map)(lon, lat),
   sky: { probe: () => sky.probe(), clock: (ms) => sky.setClock(ms) },
+  moon: () => moon.probe(),
   spin: () => spin.probe(),
   countries: { probe: () => countries.probe(), keyAt: (x, y) => countries.keyAt(x, y) },
   plates: () => plates.probe(),

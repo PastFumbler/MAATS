@@ -254,7 +254,9 @@ test("f: an offered version: What's new shows what it brings; Update is there on
   assert.ok(!(await page.isVisible("#whats-new-install")), "a developer copy offered to replace itself");
   await page.click("#whats-new-page");
   await until(async () => opened.some((body) => body?.link === "release"), "the release's page was not asked for");
-  assert.equal(await text("#whats-new-note"), "Opened in your browser.");
+  // (the answer comes after the request is seen: wait for the words, do not read them at once)
+  await until(async () => (await text("#whats-new-note")) === "Opened in your browser.",
+    "the panel did not say the page was opened");
   await page.click("#whats-new-done");
   await waitClosed();
   // Playing an installed copy: Update is offered in it too.

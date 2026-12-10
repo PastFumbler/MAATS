@@ -1427,7 +1427,8 @@ be now:
 | `daynight:set` | ui (mapbar, the key D) | `boolean`: Day and night on or off; daynight follows it, net saves the setting `daynight` (see "Day and night") |
 | `daynight:shown` | daynight | `{on, ms, follows: "now" \| "weather", lights: "on" \| "none" \| "loading" \| "failed"}`: what Day and night draws now; the switch's tooltip and the weather card's line follow it |
 | `spin:shown` | spin | `{state}`: what Spin does now: `"flung"` (slowing down after a fling), `"turning"` (at the slow speed), `"hidden"` (paused), `"still"`, or why a fling cannot start it (`"reduced-motion"`, `"slow"`, `"flat"`); net sends the view at its usual pace again when it stops, and once when a fling has slowed down (`"flung"` to `"turning"`) (see "Sky and spin") |
-| `sky:hover` | sky | `{body, x, y, lat, lon, km} \| null`: the pointer on the Moon or the Sun beside the globe (or a click on it; `body` is `"moon"` or `"sun"`), with the point on the earth under it and its true distance; the hover card shows it (see "Sky and spin") |
+| `sky:hover` | sky | `{body, x, y, lat, lon, km, closer?} \| null`: the pointer on the Moon (beside the globe or in front of it) or the Sun beside the globe (or a click on the Sun; `body` is `"moon"` or `"sun"`), with the point on the earth under it and its true distance; `closer` is true for a Moon that a click opens the close-up of ("Click to look closer"); the hover card shows it (see "Sky and spin", "The Moon") |
+| `moon:inspect` | moon | `{on}`: the Moon's close-up opened (`true`) or closed (`false`); Spin stops when it opens (see "Looking at the Moon") |
 | `projection:set` | ui (mapbar, the key G) | `"mercator" | "globe"`: the flat map or the ball; map applies it, net saves the setting `projection`, wxmaps switches to the globe's own weather tiles or back (see "Globe") |
 | `map:look` | map | `{ style, wanted, fellBack }`: the look the map draws now, each time it builds its style; `fellBack` when the chosen look's map is missing and Operations is drawn (see "Terrain"); the toolbar, Settings and the credits follow it |
 | `map:note` | map, contours | `{ words }`: a short line about the map for the toolbar's `#style-said`, said once by its sender: the terrain map looks damaged, or contour lines cannot be drawn (see "Terrain") |
@@ -12553,6 +12554,12 @@ browser), `src/sky.ts` draws the sky, `src/spin.ts` turns the globe, and
 
 ### The Moon
 
+AMENDED 10 December 2026 (round MOON, 0.3.25): the plain grey sphere drawn
+behind the earth is now the real Moon in true depth, with NASA's surface,
+lit by the true Sun, in front of the earth where it is nearer than the
+earth, and it can be looked at closely ("Looking at the Moon" below). The
+grey one stays only for a PC without WebGL2.
+
 - **Where:** `moonAt` is the Astronomical Almanac's low-precision Moon
   (section D): ecliptic longitude, latitude and parallax from a few terms,
   turned into right ascension and declination of the date, and the distance
@@ -12561,36 +12568,144 @@ browser), `src/sky.ts` draws the sky, `src/spin.ts` turns the globe, and
   400 km. The point under it (`subLunar`, the card's words) is latitude =
   declination, longitude = right ascension - GMST, east positive, as the
   point under the sun. Time is the PC's clock (as Day and night's), looked
-  at every 20 seconds while the sky is drawn.
-- **How:** a plain grey sphere in its true direction from the earth's
-  centre, but at 2.5 earth radii (`MOON_DISTANCE_RADII`; at its true 60
-  radii it would be on the screen only when straight behind the earth) and
-  0.1 earth radius across (`MOON_SIZE_RADII`, about 20 pixels of radius at
-  world zoom; its true size at that distance would be a dot). Seen from the
-  camera at that place (`moonDrawn`: the camera is 5 to 6 earth radii out
-  at world zoom, under 2.5 from about zoom 3.5, when a Moon behind the
-  camera is not drawn). It is lit from the Sun's side (the Sun's place is
-  `sunAt`, see "The Sun" below); the lit part is the half disc towards the
-  Sun and the half ellipse of the line between its day and night, as wide
-  as the cosine of the angle Sun - Moon - camera. Dark side `#34363b`, lit
-  side `#b8b8b3`.
-- **Its card:** the pointer on the Moon (or a click or tap on it), where
-  the Moon is not behind the ball and the pointer is not on the ball's disc
-  (there it is over the earth and what is tracked on it, even where the
-  Moon's disc reaches behind the earth's edge; `onBody`), shows the hover
-  card: "The Moon", "The
-  Moon is overhead at 25.85 S, 164.67 E" (the search box's way of writing
-  a position, `positionWords`), its true distance ("Distance 402,500 km",
-  to 100 km) and "Drawn much nearer than it is, so that it fits on the
-  screen". No place name: the page has no place lookup of its own, and
-  the point is most often over the sea. Bus `sky:hover` (`body` "moon"),
-  sent again only when the pointer moves or the sky's time moves on, not on
-  every frame while the Moon slides under a resting pointer.
-- **Pointer only:** the keyboard does not reach the Moon's card (the sky is
-  a picture behind the map, `aria-hidden`, with no keyboard stop), and its
-  place and distance are not said anywhere else. A known limit.
-- Where its direction faces the viewer it lies between the camera and the
-  ball and is hidden by the ball (it is drawn under the map, as the stars).
+  at every 20 seconds while the ball is drawn below zoom 12, even where the
+  sky itself is hidden (the Moon may be in front of a ball that fills the
+  window). sky.ts keeps that one clock for both (`moment`, `onMoment`).
+- **Its size and distance:** at 2.5 earth radii in its true direction from
+  the earth's centre (`MOON_DISTANCE_RADII`; at its true 60 radii it would
+  be on the screen only when straight behind the earth) and 0.1 earth
+  radius across (`MOON_SIZE_RADII`, about 20 pixels of radius at world
+  zoom). Seen from the camera (5 to 6 earth radii out at world zoom), so it
+  can be nearer than the earth: then it is drawn in front of it.
+- **Its own canvas `#moon` (`moon.ts`, `moongl.ts`):** a WebGL2 canvas in
+  MapLibre's top-left control corner, right after deck.gl's overlay, so
+  above the map and above the ships, planes and labels, and under every
+  panel and toolbar; `aria-hidden`, no keyboard stop, `pointer-events: none`
+  except in the close-up. It is drawn with the map's own frames (`render`)
+  and while it fades. One triangle covers the window, cut (scissor) to the
+  Moon's box; each pixel sends a ray from the camera (`skyView`'s camera,
+  the same frame as the stars), meets the Moon's sphere or not, and is left
+  empty where the earth's unit sphere is nearer: so the Moon is in front of
+  the earth or behind its edge exactly, pixel by pixel, with soft edges both
+  ways. Hidden (`display: none`) when it is out of the window, faded out,
+  or wholly behind the earth's disc.
+- **Its surface:** NASA's colour map (`moon-2k.webp`, 2048 x 1024; then
+  `moon-4k.webp`, 4096 x 2048, for the close-up or a Moon over 200 pixels of
+  radius, if the PC's largest texture is at least 4096; asked for as soon
+  as the pointer is on a Moon that can be clicked, so that its upload does
+  not hold up the flight in; kept for the rest of the session), read as linear
+  light (sRGB textures) and written back as sRGB. Its hills and craters are
+  a normal map (`moon-relief-2k.webp`, 2048 x 1024, east, north and up in
+  the Moon's own frame) made from LOLA's elevation, which shades the ground
+  by the Sun's light. Light: 70 % Lommel-Seeliger (the flat-looking full
+  Moon) and 30 % Lambert, with a soft line between day and night, plus a
+  fill on the dark side of 0.11 of sunlight in the sky (it reads about
+  `#43`, near the old `#34363b`) and 0.25 in the close-up; the fill gives
+  way as the Sun's light comes in, so the lit side keeps its contrast. The seam at 180
+  degrees is drawn without a line (`textureGrad` with the slopes unwrapped).
+  Its axes: the near side faces the earth (longitude 0 towards the earth's
+  centre), its north tilted as the ecliptic's (`moonAxes`; no libration).
+  Plain grey until the pictures are in; a picture that fails leaves it
+  grey, quietly.
+- **The pictures:** served by the engine from the app's own files
+  (`/assets/moon/`, `image/webp`; `build.mjs` copies `window/textures/` to
+  `dist/moon/`), so nothing is fetched from elsewhere. Made once by
+  `tools/make_moon.py` from NASA's Scientific Visualization Studio's CGI
+  Moon Kit (svs.gsfc.nasa.gov/4720: the LRO LROC WAC colour mosaic and LOLA
+  elevation `ldem_16_uint.tif`), shrunk with the columns wrapped round so
+  the seam matches, the relief flattened within 5 degrees of the poles.
+  Public domain (the Scientific Visualization Studio's help page; credit
+  asked); `window/licences/nasa-moon.txt` says where it comes from and what
+  was changed, THIRD-PARTY-LICENSES.txt carries it, and while the ball is drawn the credits panel's Map group has
+  "Moon surface: NASA's Scientific Visualization Studio, CGI Moon Kit (LRO
+  LROC WAC colour mosaic and LOLA elevation; NASA/GSFC/Arizona State
+  University)." with "Licence: Public domain" (`moonCreditLine`). No NASA
+  logo.
+- **It fades (`moonOpacity`, `moonlogic.ts`):** the least of three rules,
+  eased (150 ms down, 300 ms up; at once with less motion asked for), but
+  never stronger than the near rule allows (a quick zoom in does not flash
+  a huge Moon at the camera):
+  - near: before the camera reaches it on the way in (smoothstep from 0.30
+    to 0.15 earth radii from its middle), and not drawn once inside it;
+  - in the way: where it is in front and covers much of the middle of the
+    window (the circle of 0.3 x the short side), or is very big;
+  - moving (the owner's answer): while the globe moves (a drag, a
+    fling, Spin, a zoom, a flight), a Moon in front is drawn at 1 - 0.75 x
+    the share of it over the earth's disc (a quarter where it is wholly
+    over it), and comes back to full 0.6 s after the globe rests (that wait
+    is one timer, not a frame at every refresh). A Moon beside the globe
+    never fades.
+- **Its card:** the pointer on the Moon wherever it is the front-most thing
+  and drawn at least half strength (`pointedAt`: the ray meets the Moon
+  before the earth), even over the earth's disc where it is in front:
+  "The Moon", "The Moon is overhead at 25.85 S, 164.67 E" (`positionWords`),
+  its true distance ("Distance 402,500 km", to 100 km), "Drawn much nearer
+  than it is, so that it fits on the screen" and "Click to look closer"
+  (`MOON_CLOSER`). There the ships, planes and countries under it have no
+  card (`fleet.setCover`) and the pointer is a hand. Where the Moon is
+  behind the earth, the earth comes first. Bus `sky:hover` (`body` "moon",
+  `closer` true), sent again only when the pointer moves or the sky's time
+  moves on.
+- **Pointer only for now:** the keyboard does not reach the Moon (the owner
+  chose to add a way in by the keyboard in a later round).
+- **No WebGL2** (or WebGL lost and not given back): the sky draws the plain
+  grey sphere behind the earth as before (`flatMoon`), lit from the Sun's
+  side (dark `#34363b`, lit `#b8b8b3`), with its card and no close-up.
+
+### Looking at the Moon
+
+Added 10 December 2026 (round MOON). A click on the Moon (the pointer moved
+under 4 pixels since the press, `isClick`) opens its close-up; the click
+goes no further (no ship chosen, no double-click zoom: capture-phase
+listeners on `#map`).
+
+- **The flight in:** Spin stops (bus `moon:inspect` `{on: true}`), a
+  camera that follows a ship lets go of it, and the map flies (1.2 s; a
+  jump with less motion asked for) to the point under the Moon at the zoom
+  that puts the camera beyond the Moon on the earth-Moon line, the Moon half
+  the window's height across (`zoomForMoonGap`, a gap of about 0.6 earth
+  radii at 1366 x 768). The map's own handlers are turned off (each as it
+  was is kept) and `#moon` takes the pointer.
+- **What is seen (the owner's answer):** the true view, from beyond the
+  Moon, lit by the true Sun: often much of the far side, which never faces
+  the earth, with the dark side at a quarter of sunlight. The note at the
+  bottom (`#moon-note`, in place of the middle's place name) says which
+  side faces the camera ("The Moon (far side, which never faces Earth)" or
+  "The Moon (the side we see from Earth)") with "Drag to turn", "Scroll to
+  zoom" and "Esc or click the earth to go back", and has two buttons:
+  "Turn to the side we see from Earth" (a half turn in 0.7 s, at once with
+  less motion asked for; then it reads "Turn to the far side") and "Back to
+  Earth".
+- **Turning and zooming:** a drag turns the Moon itself (`dragTurn`, a turn
+  of its axes; the light stays the true Sun's); the wheel, a two-finger
+  pinch, + and - bring the camera nearer or farther, a gap of 0.2 to 1.5
+  earth radii (`GAP_LEAST`, `GAP_MOST`; a window too short for the map to
+  zoom out that far stops at the largest gap its least zoom allows,
+  `gapForZoom`); the arrows turn it by 15 degrees and Home undoes the turn,
+  while the close-up is open. The mouse's main button only: a right or
+  middle click neither turns it nor goes back. If the sky's time moves on
+  during the flight in, the camera is put back on the point under the Moon
+  as the flight ends.
+- **Going back:** Esc (`moonEscape`: after the search box's, Travel
+  advice's and Settings' own Esc, before a side panel closes), a click on the
+  earth or "Back to Earth" fly back to the view it was opened from, the
+  map's handlers as they were, and a camera that followed a ship follows it
+  again (the wheel zooming round the middle again; the flight in, should it
+  still be under way, is stopped first, so the camera follows only after
+  the flight back). A click on space or on the Moon does nothing (the
+  owner's answer), and so does any click during the flight in or within
+  0.5 s of the close-up opening (the second click of a double-click on the
+  Moon). The keyboard stays with the map: a press on the close-up gives it
+  back to the map, so the map's own keys work again after it closes.
+- **Closed where the map is:** any move of the map the close-up did not
+  make (a search flight, a ship or plane chosen), the flat map, the
+  ball zoomed past the flat point or WebGL lost close it at once, without a
+  flight back. A resize is no move.
+- **A slow PC:** should the close-up's first 60 frames of
+  movement have a median over 34 ms, the Moon is drawn at 1x pixels with
+  the 2K map from then on (the console says so).
+- Probe `window.__maats.moon()` (tests): mode, where it is drawn, how
+  strong, the picture in use, the gap, the turn and which side faces.
 
 ### The Sun
 
@@ -12637,11 +12752,14 @@ browser), `src/sky.ts` draws the sky, `src/spin.ts` turns the globe, and
   the window.
 - **Its card:** the pointer on any part of the Sun that shows beside the
   ball (or a click or tap on it), never on the ball's disc nor on its glow.
-  Unlike the Moon, its middle need not be clear of the ball: it is often
-  half hidden at the ball's edge, a crescent up to about 50 pixels wide.
-  The Moon comes first where it is in front, and the part of a Moon that
-  shows at the ball's edge (its middle behind the ball, so it has no card
-  itself) still hides the Sun's card (`pointedBody`, tested in
+  Unlike the flat Moon's (no WebGL2), its middle need not be clear of the
+  ball: it is often half hidden at the ball's edge, a crescent up to about
+  50 pixels wide. Where the Moon is drawn in true depth, the Sun's card
+  shows only where the ray through the pointer reaches space
+  (`pointedBody` with `pointedAt`'s verdict; a Moon too faded to be pointed
+  at does not count); without WebGL2 the part of the flat Moon that shows
+  at the ball's edge (its middle behind the ball, so it has no card itself)
+  still hides the Sun's card (`pointedBody`, tested in
   `skylogic.test.ts`). The card: "The Sun", "The Sun is overhead at 22.69
   S, 177.92 E", its true distance ("Distance 147.4 million km", to 0.1
   million km) and "Drawn much nearer than it is, at the Moon's scale", with
@@ -12668,8 +12786,13 @@ browser), `src/sky.ts` draws the sky, `src/spin.ts` turns the globe, and
   on every 20 seconds (0.08 degree: under half a pixel at world zoom) while
   it is drawn. A frame projects the 1,446 unit vectors with a few sums each,
   six paths and six fills: nothing is made per star. Then the Sun (a clip,
-  two fills) and the Moon, when they are in the window. The canvas is the
-  map's size times the pixel ratio.
+  two fills), and the flat Moon only without WebGL2, when they are in the
+  window. The canvas is the map's size times the pixel ratio.
+- **The Moon's canvas `#moon` lies higher:** in MapLibre's top-left control
+  corner right after deck.gl's overlay, so over the map, the ships and the
+  labels and under every panel (see "The Moon"). It is drawn with the
+  map's frames too, at the map's size times the pixel ratio, but only in
+  the Moon's box.
 
 ### Spin
 
@@ -12805,9 +12928,11 @@ Display, under "Globe") is gone. A fling sets the globe turning instead.
 - Bus `spin:shown` (spin) and `sky:hover` (sky): see "The window's
   internal contract".
 - `window.__maats.sky`: `probe()` (drawn or not, the stars drawn, the
-  disc's radius, the time and sidereal time, the Moon and the Sun as drawn,
-  each `{x, y, r, clear, lat, lon, km}` with the point under it, or null)
-  and `clock(ms | null)` (a test's clock).
+  disc's radius, the time and sidereal time, the Moon `{x, y, r, inFront,
+  pointable, lat, lon, km}` and the Sun `{x, y, r, clear, lat, lon, km}` as
+  drawn, with the point under each, or null) and `clock(ms | null)` (a
+  test's clock, the Moon's too). `window.__maats.moon()`: see "Looking at
+  the Moon".
 
 ### Tests
 
@@ -12841,7 +12966,17 @@ Display, under "Globe") is gone. A fling sets the globe turning instead.
   the bearing snap only, eased; a fling timed by its input events (a
   release told 260 ms late still a fling), and `inputTime`'s fallback to
   now for a missing, future or old time.
-  `src/creditlogic.test.ts`: the stars' credit on the ball only.
+  `src/creditlogic.test.ts`: the stars' credit and the Moon's on the ball
+  only. `src/moonlogic.test.ts`: the Moon's middle 2.5 earth radii out;
+  pointing at it in line, behind the earth, at a corner and on the two sides
+  of the earth's edge; in front, behind and inside; the fade in the middle
+  of the view at zoom 2, 2.5 and 3, the near fade, the moving fade (0.25
+  over the disc, none beside it) and the easing (at once with less motion);
+  circles overlapping; the close-up's zoom and gap; the Moon's axes (the
+  side we see faces the earth, east to the right); the far side first, the
+  button's half turn; a drag of a full turn back to the start, the keys,
+  the blend; a click of 3 pixels, a drag of 5; the slow-PC median and when
+  the 4K map is loaded.
 - Engine (`tests/engine/test_spin_settings.py`): the setting's default,
   saved and kept, refused, an old or hand-edited settings file.
   `tests/engine/test_adsbfi.py`: a spinning globe's views (one every 15
@@ -12895,7 +13030,32 @@ Display, under "Globe") is gone. A fling sets the globe turning instead.
   glow or on the ball), weaker on Light, hidden behind the ball, none on the
   day side or on the flat map; the credit; no page
   error, no policy violation, nothing leaving this PC. Screenshots to
-  `tests/artifacts/sky/`.
+  `tests/artifacts/sky/`. AMENDED 10 December 2026: the Moon there is the
+  real one (its surface, pointable, "Click to look closer", a click opening
+  its close-up and Esc closing it; its canvas hidden with the sky's where
+  the map's own pixels are compared), and the credit names the Moon's
+  surface too.
+- Window (`tests/window/moon.test.mjs`, `--source fake`, a scratch data
+  folder, the sky's clock set by the test to 16 December 2026 at 12:00
+  UTC; where the camera cannot move, as while Spin turns or a ship is
+  followed, the sky's time is moved on to bring the Moon where it is
+  needed): a Moon in front drawn over the earth's disc with its surface,
+  hidden looking at the opposite point; half hidden at the earth's edge, the
+  earth inside the disc, the Moon outside, and the card on that crescent;
+  zooming in through it in steps, faded before the camera reaches it; a
+  drag and Spin fading it over the disc and full again 0.6 s after the
+  globe rests; the card's "Click to look closer" and no card for the ship
+  under it; a click opening the close-up (the Moon in the middle, half the
+  window high, the ship not chosen, no double-click zoom); a drag turning
+  the Moon not the map, the wheel from 0.2 to 1.5; Esc back to the same
+  view with the map's handlers as they were, and while following a ship
+  the camera following again with the wheel round the middle; a click on
+  the earth going back, on space or the Moon doing nothing; a search
+  flight or a ship chosen closing it where the map goes; less motion making
+  the fades, flights and the half turn instant; without WebGL2 the flat
+  grey Moon with its card and no close-up; nothing leaving this PC, the
+  pictures served by the engine as `image/webp`, the credit. Screenshots
+  to `tests/artifacts/moon/`.
 
 ## Natural hazards
 

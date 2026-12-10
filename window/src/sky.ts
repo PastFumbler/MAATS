@@ -1,10 +1,11 @@
 // The globe's sky (docs/ARCHITECTURE.md, "Sky and spin"): the bright stars at
-// their true places, turning with the earth, the Moon as a plain grey sphere
-// in its true direction from the earth's centre (much nearer than it is, so
-// that it shows beside the ball), lit from the Sun's side, and the Sun in its
-// true direction at the Moon's scale (a pale disc with a soft glow, seen just
-// off the ball's edge when the view looks at the night side). Shown on the
-// ball only; the flat map is as before.
+// their true places, turning with the earth, and the Sun in its true direction
+// at the Moon's scale (a pale disc with a soft glow, seen just off the ball's
+// edge when the view looks at the night side). Shown on the ball only; the
+// flat map is as before. The Moon has a canvas of its own (moon.ts and
+// moongl.ts, "The Moon"), in true depth against the earth; this one keeps the
+// sky's clock for it, and draws it here only where WebGL2 cannot (a plain grey
+// sphere lit from the Sun's side, behind the earth).
 //
 // One 2D canvas (#sky), the first thing in #map: under the map's own canvas
 // (whose ball hides whatever lies behind it, and whose air glows over it) and
@@ -24,6 +25,7 @@ import { bus } from "./bus";
 import { GLOBE_FLAT_FROM_ZOOM } from "./globelogic";
 import { HYG_STARS } from "./hygstars";
 import { drawnProjection } from "./map";
+import { moonCentre, moonSeen } from "./moonlogic";
 import {
   gmst, moonAt, moonDrawn, pointedBody, pointUnder, skyShows, skyView, STAR_GROUPS, starField, SUN_GLOW_RADII, sunAt, sunDrawn,
 } from "./skylogic";
@@ -57,12 +59,37 @@ export interface SkyProbe {
   ms: number; testClock: boolean;
   /** Sidereal time then (degrees). */
   sidereal: number;
-  /** The Moon: where it is drawn (CSS pixels of the map), whether it can be pointed at, and the point under it. */
-  moon: { x: number; y: number; r: number; clear: boolean; lat: number; lon: number; km: number } | null;
+  /**
+   * The Moon: where it is (CSS pixels of the map), whether it is in front of the earth, whether it can be pointed
+   * at, and the point under it.
+   */
+  moon: { x: number; y: number; r: number; inFront: boolean; pointable: boolean; lat: number; lon: number; km: number } | null;
   /** The Sun, the same way (drawn at the Moon's scale; its glow reaches 3 of its radii). */
   sun: { x: number; y: number; r: number; clear: boolean; lat: number; lon: number; km: number } | null;
   /** The sky has been drawn this many times since the page opened. */
   draws: number;
+}
+
+/** The sky's moment: what the Moon's canvas is drawn for (one clock for both). */
+export interface SkyMoment {
+  ms: number;
+  sidereal: number;
+  moon: MoonPlace;
+  sun: SunPlace;
+}
+
+/** What the sky asks of the Moon drawn on its own canvas (moon.ts). */
+export interface SkyMoon {
+  /** WebGL2 works: the Moon is drawn in true depth on its canvas, and not here. */
+  drawsItself(): boolean;
+  /** Its close-up is open: no card. */
+  inspecting(): boolean;
+  /** Drawn in the window now. */
+  drawn(): boolean;
+  /** What the ray through a point of the map meets first: the Moon only where it can be pointed at. */
+  pointedAt(x: number, y: number): "moon" | "earth" | "space";
+  /** It can be pointed at somewhere (strong enough, and not hidden behind the earth). */
+  pointable(): boolean;
 }
 
 export class Sky {
@@ -84,6 +111,10 @@ export class Sky {
   private draws = 0;
   private moonSeen: MoonDrawn | null = null;
   private sunSeen: BodyDrawn | null = null;
+  private view: SkyView | null = null;
+  /** The Moon on its own canvas, once it is made (main.ts), and who hears of each new moment. */
+  private moon3d: SkyMoon | null = null;
+  private readonly heard: (() => void)[] = [];
   /** The pointer over the map (CSS pixels of the map) and which card is up: the Moon's, the Sun's or none. */
   private pointer: { x: number; y: number; pageX: number; pageY: number } | null = null;
   private cardOf: "moon" | "sun" | null = null;
@@ -131,15 +162,44 @@ export class Sky {
     this.draw(true);
   }
 
+  /** The Moon drawn on its own canvas (moon.ts): asked whether to draw the flat one, and what the pointer is on. */
+  setMoon(moon: SkyMoon): void {
+    this.moon3d = moon;
+    this.draw(true);
+  }
+
+  /** The sky's moment now. */
+  moment(): SkyMoment {
+    return { ms: this.ms, sidereal: this.sidereal, moon: this.moon, sun: this.sun };
+  }
+
+  /** Called with each new moment (every 20 seconds while the ball is drawn, and when a test sets the clock). */
+  onMoment(heard: () => void): void {
+    this.heard.push(heard);
+  }
+
+  /** Draws again (the Moon's canvas was lost or came back: the flat Moon goes or comes). */
+  redraw(): void {
+    this.draw(true);
+  }
+
+  /** The card is worked out again (the Moon faded, came back, or its close-up opened or closed). */
+  refreshHover(): void {
+    this.cardKey = "";
+    this.hover();
+  }
+
   probe(): SkyProbe {
     const moon = this.moonSeen, sun = this.sunSeen;
     const under = pointUnder(this.moon, this.sidereal);
     const underSun = pointUnder(this.sun, this.sidereal);
+    const inFront = this.view ? moonSeen(this.view, moonCentre(this.moon)).inFront : false;
+    const pointable = this.moon3d?.drawsItself() ? this.moon3d.pointable() : moon?.clear ?? false;
     return {
       drawn: this.shown, stars: this.stars, disc: this.disc, ms: this.ms, testClock: this.clock !== null,
       sidereal: this.sidereal,
       moon: moon && this.shown
-        ? { x: moon.x, y: moon.y, r: moon.r, clear: moon.clear, lat: under.lat, lon: under.lon, km: this.moon.km }
+        ? { x: moon.x, y: moon.y, r: moon.r, inFront, pointable, lat: under.lat, lon: under.lon, km: this.moon.km }
         : null,
       sun: sun && this.shown
         ? { x: sun.x, y: sun.y, r: sun.r, clear: sun.clear, lat: underSun.lat, lon: underSun.lon, km: this.sun.km }
@@ -161,6 +221,21 @@ export class Sky {
       this.fieldMs = this.ms;
       this.field = starField(HYG_STARS, this.ms);
     }
+    for (const heard of this.heard ?? []) heard();
+  }
+
+  /** The sky's time moves on slowly while the ball is drawn (also where the earth fills the window: the Moon may show). */
+  private startClock(): void {
+    if (this.timer !== undefined) return;
+    this.timer = window.setInterval(() => {
+      this.sample();
+      this.draw(true);
+    }, SKY_EVERY_MS);
+  }
+
+  private stopClock(): void {
+    window.clearInterval(this.timer);
+    this.timer = undefined;
   }
 
   private hide(): void {
@@ -171,8 +246,6 @@ export class Sky {
     this.sunSeen = null;
     this.stars = 0;
     this.canvas.hidden = true;
-    window.clearInterval(this.timer);
-    this.timer = undefined;
     this.hover();
   }
 
@@ -181,19 +254,24 @@ export class Sky {
     const { map } = this;
     const zoom = map.getZoom();
     if (drawnProjection(map) !== "globe" || !(zoom < GLOBE_FLAT_FROM_ZOOM)) {
+      this.view = null;
       this.hide();
+      this.stopClock();
       return;
     }
+    this.startClock();
     const width = map.getContainer().clientWidth;
     const height = map.getContainer().clientHeight;
     const centre = map.getCenter();
     const bearing = map.getBearing();
     const ratio = window.devicePixelRatio || 1;
     const look = map.getContainer().dataset.look ?? "";
-    const key = `${centre.lng} ${centre.lat} ${zoom} ${bearing} ${width} ${height} ${ratio} ${look} ${this.turn}`;
+    const flatMoon = !(this.moon3d?.drawsItself() ?? false);
+    const key = `${centre.lng} ${centre.lat} ${zoom} ${bearing} ${width} ${height} ${ratio} ${look} ${this.turn} ${flatMoon}`;
     if (!force && key === this.drawnKey) return;
     this.drawnKey = key;
     const view = skyView(centre.lng, centre.lat, zoom, bearing, width, height, map.getVerticalFieldOfView(), this.sidereal);
+    this.view = view;
     if (!view || !skyShows(view)) {
       this.hide();
       return;
@@ -201,11 +279,6 @@ export class Sky {
     if (!this.shown) {
       this.shown = true;
       this.canvas.hidden = false;
-      // The sky's time moves on slowly while it is drawn.
-      this.timer = window.setInterval(() => {
-        this.sample();
-        this.draw(true);
-      }, SKY_EVERY_MS);
     }
     const across = Math.round(width * ratio), down = Math.round(height * ratio);
     if (this.canvas.width !== across || this.canvas.height !== down) {
@@ -221,7 +294,8 @@ export class Sky {
     this.sunSeen = sunDrawn(view, this.sun);
     if (this.sunSeen) this.drawSun(context, this.sunSeen, SUN_GLOW_STRENGTH[look] ?? SUN_GLOW_ALPHA, width, height);
     this.moonSeen = moonDrawn(view, this.moon, this.sun);
-    if (this.moonSeen) this.drawMoon(context, this.moonSeen);
+    // Where WebGL2 works the Moon is drawn on its own canvas, in true depth (moon.ts).
+    if (this.moonSeen && flatMoon) this.drawMoon(context, this.moonSeen);
     this.draws++;
     this.hover();
   }
@@ -334,8 +408,8 @@ export class Sky {
   }
 
   private point(event: MouseEvent): void {
-    // No sky (the flat map, or zoomed in): nothing to point at, nothing worked out.
-    if (!this.shown) {
+    // No sky and no Moon (the flat map, or zoomed in): nothing to point at, nothing worked out.
+    if (!this.shown && !this.moon3d?.drawn()) {
       if (this.pointer !== null) {
         this.pointer = null;
         this.hover();
@@ -348,15 +422,20 @@ export class Sky {
   }
 
   /**
-   * The Moon's or the Sun's card: up while the pointer is on it as drawn and
-   * off the ball (`pointedBody`: the Moon first, as it is drawn in front).
-   * Told again only when the pointer moved or the sky's time moved on, not on
-   * every frame while it slides under a resting pointer (the card measures
-   * itself each time it is told).
+   * The Moon's or the Sun's card: up while the pointer is on it as drawn
+   * (`pointedBody`). Where the Moon has its own canvas, what the ray through
+   * the pointer meets first decides (the Moon in front of the earth too, the
+   * Sun only where the ray reaches space); else the Moon first, off the ball.
+   * None while the Moon's close-up is open. Told again only when the pointer
+   * moved or the sky's time moved on, not on every frame while it slides
+   * under a resting pointer (the card measures itself each time it is told).
    */
   private hover(): void {
-    const pointer = this.shown ? this.pointer : null;
-    const body = pointer === null ? null : pointedBody(this.moonSeen, this.sunSeen, pointer.x, pointer.y);
+    const moon3d = this.moon3d;
+    const live = this.shown || (moon3d?.drawn() ?? false);
+    const pointer = live && !moon3d?.inspecting() ? this.pointer : null;
+    const ray = pointer !== null && moon3d?.drawsItself() ? moon3d.pointedAt(pointer.x, pointer.y) : undefined;
+    const body = pointer === null ? null : pointedBody(this.moonSeen, this.sunSeen, pointer.x, pointer.y, 3, ray);
     if (body === null || pointer === null) {
       if (this.cardOf !== null) {
         this.cardOf = null;
@@ -371,6 +450,9 @@ export class Sky {
     this.cardKey = key;
     const place = body === "moon" ? this.moon : this.sun;
     const under = pointUnder(place, this.sidereal);
-    bus.emit("sky:hover", { body, x: pointer.pageX, y: pointer.pageY, lat: under.lat, lon: under.lon, km: place.km });
+    bus.emit("sky:hover", {
+      body, x: pointer.pageX, y: pointer.pageY, lat: under.lat, lon: under.lon, km: place.km,
+      closer: body === "moon" && ray !== undefined,
+    });
   }
 }

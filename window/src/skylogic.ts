@@ -380,15 +380,26 @@ export function onBody(drawn: BodyDrawn | null, x: number, y: number, slack = 3)
 
 /**
  * Which card a point of the window (CSS pixels) shows: the Moon's, the
- * Sun's or none. The Moon first, as it is drawn in front of the Sun. The
- * Moon is pointed at only when its middle is clear of the ball (`onBody`),
- * but the part of it that shows beside the ball still hides the Sun: there
- * no card is shown. The Sun is pointed at wherever any of it shows beside
- * the ball, its middle clear or not (it is often half hidden at the ball's
- * edge, a crescent up to about 50 pixels wide showing); never on its glow.
+ * Sun's or none. The Sun is pointed at wherever any of it shows beside the
+ * ball, its middle clear or not (it is often half hidden at the ball's edge,
+ * a crescent up to about 50 pixels wide showing); never on its glow.
+ *
+ * `ray`: what the ray through the point meets first (moonlogic.ts
+ * `pointedAt`), when the Moon is drawn in true depth on its own canvas
+ * (moon.ts): the Moon wherever it is the front-most thing and can be pointed
+ * at, in front of the earth too; the Sun only where the ray reaches space.
+ *
+ * Without it (no WebGL2: the flat Moon drawn behind the earth) the Moon
+ * comes first, as it is drawn in front of the Sun, pointed at only when its
+ * middle is clear of the ball (`onBody`); the part of it that shows beside
+ * the ball still hides the Sun: there no card is shown.
  */
-export function pointedBody(moon: BodyDrawn | null, sun: BodyDrawn | null, x: number, y: number, slack = 3):
-  "moon" | "sun" | null {
+export function pointedBody(moon: BodyDrawn | null, sun: BodyDrawn | null, x: number, y: number, slack = 3,
+  ray?: "moon" | "earth" | "space"): "moon" | "sun" | null {
+  if (ray !== undefined) {
+    if (ray === "moon") return "moon";
+    return ray === "space" && sun !== null && onShowingPart(sun, x, y, slack) ? "sun" : null;
+  }
   if (onBody(moon, x, y, slack)) return "moon";
   if (moon !== null && Math.hypot(x - moon.x, y - moon.y) <= moon.r) return null;
   return sun !== null && onShowingPart(sun, x, y, slack) ? "sun" : null;
@@ -401,6 +412,9 @@ export function moonWords(lat: number, lon: number): string {
 
 /** The card's last line. */
 export const MOON_FOOT = "Drawn much nearer than it is, so that it fits on the screen";
+
+/** The card's extra line where a click opens the Moon's close-up ("Looking at the Moon"). */
+export const MOON_CLOSER = "Click to look closer";
 
 /** The Sun's card: where it is overhead, as the Moon's. */
 export function sunWords(lat: number, lon: number): string {

@@ -71,6 +71,17 @@ async function copyFlags(dist, release) {
   return folder;
 }
 
+// The Moon's pictures (docs/ARCHITECTURE.md, "The Moon"): made by tools/make_moon.py from NASA's CGI Moon Kit
+// (public domain), kept in textures/, copied into dist/moon/ and served at /assets/moon/<name>.webp.
+async function copyMoon(dist) {
+  const from = join(here, "textures");
+  const out = join(dist, "moon");
+  await mkdir(out, { recursive: true });
+  const names = (await readdir(from)).filter((name) => /^moon-[a-z0-9-]+\.webp$/.test(name));
+  if (!names.length) throw new Error("no Moon pictures in window/textures: run tools/make_moon.py");
+  for (const name of names) await copyFile(join(from, name), join(out, name));
+}
+
 async function outputFolder() {
   const at = process.argv.indexOf("--out");
   if (at < 0) {
@@ -132,6 +143,7 @@ async function buildPage(release) {
   await copyFile(join(here, "index.html"), join(dist, "index.html"));
   await copyFile(join(here, "styles.css"), join(dist, "styles.css"));
   const flags = await copyFlags(dist, release);
+  await copyMoon(dist);
   if (release) await writeLicenses(dist, [app.metafile, contours.metafile], flags ? [flags] : []);
 }
 
@@ -179,6 +191,10 @@ async function writeLicenses(dist, metafiles, copied = []) {
   // Data in the page's own code with a licence of its own: the globe's stars (src/hygstars.ts, CC BY-SA 4.0).
   const stars = (await readFile(join(here, "licences", "hyg-database.txt"), "utf8")).trim();
   sections.push(`HYG Database v4.4, the globe's stars (CC BY-SA 4.0)\n${"-".repeat(72)}\n${stars}\n\n`);
+  // The pictures of the Moon's surface (dist/moon/, from NASA's CGI Moon Kit: public domain, credit asked).
+  const moon = (await readFile(join(here, "licences", "nasa-moon.txt"), "utf8")).trim();
+  sections.push(`NASA's Scientific Visualization Studio, CGI Moon Kit: the Moon's surface (public domain)\n${"-".repeat(72)}\n`
+    + `${moon}\n\n`);
   const head = "The page of Planeteer - MAATS is built from these packages and this data, each under its own licence.\n\n";
   await writeFile(join(dist, LICENSES_FILE), head + sections.join("\n"));
 }

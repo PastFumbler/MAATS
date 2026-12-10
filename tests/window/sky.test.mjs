@@ -174,6 +174,11 @@ async function drift(ms) {
   return { lon: lonStep(first.lon, last.lon), lat: last.lat - first.lat, zoom: last.zoom - first.zoom };
 }
 
+/** The sky's canvas and the Moon's hidden (or shown again): the map's own pixels. */
+const skyHidden = (hidden) => page.evaluate((hidden) => {
+  for (const id of ["sky", "moon"]) document.getElementById(id).style.visibility = hidden ? "hidden" : "";
+}, hidden);
+
 /** The map's pixels as a picture (RGBA rows), worked out in the page from a screenshot of #map. */
 async function mapPixels() {
   const png = await page.locator("#map").screenshot();
@@ -535,9 +540,9 @@ test("g: the stars: only on the globe, behind the earth (never over its disc), a
   await pointerAway();
   await mapSettled(page);
   const withSky = await mapPixels();
-  await page.evaluate(() => { document.getElementById("sky").style.visibility = "hidden"; });
+  await skyHidden(true);
   const without = await mapPixels();
-  await page.evaluate(() => { document.getElementById("sky").style.visibility = ""; });
+  await skyHidden(false);
   const disc = (await sky()).disc;
   let inside = 0, insideChanged = 0, outsideBright = 0;
   for (let y = 0; y < withSky.height; y++) {
@@ -557,7 +562,7 @@ test("g: the stars: only on the globe, behind the earth (never over its disc), a
   assert.ok(inside > 100_000, `the disc has ${inside} pixels`);
   assert.equal(insideChanged, 0, `${insideChanged} pixels of the earth's disc changed with the sky`);
   assert.ok(outsideBright > 40, `only ${outsideBright} star pixels round the ball`);
-  // The sky's own canvas (which the map's ball covers): nothing drawn on the disc, but the Moon when it is behind the earth.
+  // The sky's own canvas (which the map's ball covers): nothing drawn on the disc, but the flat Moon (drawn here only without WebGL2) when it is behind the earth.
   const canvas = await page.evaluate(({ disc, moon }) => {
     const sky = document.getElementById("sky");
     const ratio = sky.width / sky.clientWidth;
@@ -597,9 +602,9 @@ test("g: the stars: only on the globe, behind the earth (never over its disc), a
   });
   const ballDisc = (await sky()).disc;
   assert.ok(Math.abs(edge - ballDisc) < 1, `the sky's disc is ${ballDisc} pixels, MapLibre's ball ${edge}`);
-  await page.evaluate(() => { document.getElementById("sky").style.visibility = "hidden"; });
+  await skyHidden(true);
   const bare = await mapPixels();
-  await page.evaluate(() => { document.getElementById("sky").style.visibility = ""; });
+  await skyHidden(false);
   const row = Math.floor(bare.height / 2);
   // From well inside the ball outward: its edge is the sharpest step down in brightness (the sea to the air's faint glow).
   let ballEnds = 0, step = 0;
@@ -650,7 +655,7 @@ test("g: the stars: only on the globe, behind the earth (never over its disc), a
   assert.equal(await page.evaluate(() => document.getElementById("sky").hidden), true);
 });
 
-test("h: the Moon: a grey sphere in its true direction; its card says where it is overhead", async () => {
+test("h: the Moon: a sphere in its true direction (its surface drawn on the Moon's own canvas); its card says where it is overhead", async () => {
   // The Moon at the made-up moment: overhead near 25.85 S, 164.67 E. Looking at the equator 90 degrees west of
   // that point, the Moon stands to the east (right) of the ball, below the middle (it is south of the equator).
   await globe(true);
@@ -659,18 +664,19 @@ test("h: the Moon: a grey sphere in its true direction; its card says where it i
   const box = await page.locator("#map").boundingBox();
   const seen = await sky();
   assert.ok(seen.moon, "no Moon drawn");
-  assert.equal(seen.moon.clear, true);
+  assert.equal(seen.moon.pointable, true);
   assert.ok(seen.moon.x > box.width / 2 + seen.disc && seen.moon.y > box.height / 2,
     `the Moon is drawn at ${JSON.stringify(seen.moon)}`);
   assert.ok(seen.moon.r > 12 && seen.moon.r < 40, `its radius ${seen.moon.r}`);
   // Where it is overhead, against JPL Horizons (25.88 S, 164.75 E) within 0.4 degree; its true distance.
   assert.ok(Math.abs(seen.moon.lat + 25.88) < 0.4 && Math.abs(seen.moon.lon - 164.75) < 0.4, JSON.stringify(seen.moon));
   assert.ok(seen.moon.km > 356_000 && seen.moon.km < 407_000);
-  // Drawn grey: brighter than space round it, its colours nearly equal.
+  // Drawn grey: brighter than space round it, its colours nearly equal (the surface's own greys and browns).
+  await until(async () => (await page.evaluate(() => window.__maats.moon())).opacity === 1, "the Moon did not come to full strength", 5000);
   const picture = await mapPixels();
   const at = 4 * (Math.round(seen.moon.y) * picture.width + Math.round(seen.moon.x));
   const [r, g, b] = picture.data.slice(at, at + 3);
-  assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 20 && Math.max(r, g, b) > 35, `the Moon is not grey: ${r}, ${g}, ${b}`);
+  assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 25 && Math.max(r, g, b) > 35, `the Moon is not grey: ${r}, ${g}, ${b}`);
   // The card: the pointer onto the Moon.
   await page.mouse.move(box.x + seen.moon.x, box.y + seen.moon.y);
   await until(() => page.isVisible("#hover-card"), "no card over the Moon", 3000);
@@ -678,18 +684,23 @@ test("h: the Moon: a grey sphere in its true direction; its card says where it i
   assert.equal(await text("#hover-card .card-kind"), "The Moon is overhead at 25.85 S, 164.67 E");
   assert.match(await text("#hover-card .pairs"), /^Distance ?\d{3},\d00 km$/);
   assert.equal(await text("#hover-card .card-foot"), "Drawn much nearer than it is, so that it fits on the screen");
+  assert.equal(await text("#hover-card .card-more"), "Click to look closer");
   await shot(page, FOLDER, "h-moon-card");
   // Off the Moon, the card goes.
   await pointerAway();
   await until(async () => !(await page.isVisible("#hover-card")), "the card stayed", 3000);
-  // A click shows it too (a tap has no hover).
+  // A click opens its close-up (tests/window/moon.test.mjs has the rest); Esc goes back.
   await page.mouse.click(box.x + seen.moon.x, box.y + seen.moon.y);
-  await until(() => page.isVisible("#hover-card"), "a click on the Moon showed no card", 3000);
+  await until(async () => (await page.evaluate(() => window.__maats.moon())).mode === "inspect", "a click on the Moon did not open its close-up", 3000);
+  await page.waitForFunction(() => !window.__maats.map.isMoving(), null, { timeout: 5000 });
+  await page.keyboard.press("Escape");
+  await until(async () => (await page.evaluate(() => window.__maats.moon())).mode === "sky", "Esc did not close the close-up", 3000);
+  await page.waitForFunction(() => !window.__maats.map.isMoving(), null, { timeout: 5000 });
   await pointerAway();
   // Behind the ball it cannot be pointed at: looking straight at the point opposite it, it is hidden in the middle.
   await goTo(page, 164.67 - 180, 25.85, 1.6);
   const behind = await sky();
-  assert.ok(behind.moon === null || behind.moon.clear === false, JSON.stringify(behind.moon));
+  assert.ok(behind.moon === null || behind.moon.pointable === false, JSON.stringify(behind.moon));
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await sleep(300);
   assert.equal(await page.evaluate(() => window.__maats.bus.latest("sky:hover")), null);
@@ -718,13 +729,13 @@ test("i: the Sun: a pale disc with a soft glow beside the ball when the view loo
   assert.ok(Math.abs(sun.lat - sunLat) < 0.1 && Math.abs(sun.lon - sunLon) < 0.1, JSON.stringify(sun));
   assert.ok(sun.km > 147_000_000 && sun.km < 147_800_000, `its distance ${sun.km}`);
   // The Moon is then near the Sun in the sky (a day before new moon), so behind the ball here.
-  assert.ok(seen.moon === null || seen.moon.clear === false, JSON.stringify(seen.moon));
+  assert.ok(seen.moon === null || seen.moon.inFront === false, JSON.stringify(seen.moon));
 
   // Pixels: bright pale yellow-white in the Sun; a soft glow round it; the ball's disc the same with and without it.
   const withSky = await mapPixels();
-  await page.evaluate(() => { document.getElementById("sky").style.visibility = "hidden"; });
+  await skyHidden(true);
   const without = await mapPixels();
-  await page.evaluate(() => { document.getElementById("sky").style.visibility = ""; });
+  await skyHidden(false);
   const pixel = (picture, x, y) => {
     const at = 4 * (Math.round(y) * picture.width + Math.round(x));
     return picture.data.slice(at, at + 3);
@@ -807,9 +818,9 @@ test("i: the Sun: a pale disc with a soft glow beside the ball when the view loo
   const light = await sky();
   assert.ok(light.sun && Math.abs(light.sun.x - sun.x) < 1, JSON.stringify(light.sun));
   const lightWith = await mapPixels();
-  await page.evaluate(() => { document.getElementById("sky").style.visibility = "hidden"; });
+  await skyHidden(true);
   const lightWithout = await mapPixels();
-  await page.evaluate(() => { document.getElementById("sky").style.visibility = ""; });
+  await skyHidden(false);
   const lightGlow = brightness(pixel(lightWith, ...glowAt), 0) - brightness(pixel(lightWithout, ...glowAt), 0);
   console.log(`the glow at 1.3 radii adds ${glow} of brightness on Operations, ${lightGlow} on Light`);
   assert.ok(lightGlow > 0 && lightGlow < glow, `the glow on Light adds ${lightGlow}, on Operations ${glow}`);
@@ -1113,12 +1124,13 @@ test("n: a slow PC: the fast start is not judged; at the slow speed a slow map s
   }
 });
 
-test("o: the credits name the stars while the globe is drawn; no page error, no policy violation, nothing leaves this PC", async () => {
+test("o: the credits name the stars and the Moon's surface while the globe is drawn; no page error, no policy violation, nothing leaves this PC", async () => {
   await page.click("#credits-button");
   await until(() => page.isVisible("#credits-panel"), "the credits did not open");
   const credits = await text("#credits-panel");
   assert.match(credits, /Stars: HYG Database v4\.4 by Astronexus\. Reduced to the stars of magnitude 4\.9 and brighter/);
   assert.match(credits, /CC BY-SA 4\.0/);
+  assert.match(credits, /Moon surface: NASA's Scientific Visualization Studio, CGI Moon Kit/);
   await page.keyboard.press("Escape");
   await globe(false);
   assert.deepEqual(await page.evaluate(() => window.__policy), []);

@@ -127,6 +127,11 @@ export class Fleet implements FleetSink {
   private readonly underlays: Underlay[] = [];
   /** What lies under all of it (the countries), told of the pointer only where nothing else is. */
   private ground: Ground | null = null;
+  /**
+   * Whether the Moon, drawn over the overlay, is what the pointer is on at a point of the map (moon.ts): no card
+   * for a ship, a plane, a news circle or a country under it ("Looking at the Moon").
+   */
+  private cover: ((x: number, y: number) => boolean) | null = null;
 
   /** Layers the user has on; reports of a kind that is off are dropped. */
   private enabled: Pick<Layers, "ships" | "planes"> = { ships: true, planes: true };
@@ -292,6 +297,19 @@ export class Fleet implements FleetSink {
     this.ground = ground;
   }
 
+  /** Sets what lies over everything (the Moon in front, moon.ts): where it is under the pointer, nothing else is. */
+  setCover(cover: (x: number, y: number) => boolean): void {
+    this.cover = cover;
+  }
+
+  /**
+   * deck.gl's own box over the map (in MapLibre's top left corner): the Moon's canvas goes just after it, in the same
+   * corner, so that it covers the ships and labels and stays under every panel, as deck.gl's canvas does.
+   */
+  get overlayElement(): HTMLElement | null {
+    return (this.overlay as unknown as { _container?: HTMLElement })._container ?? null;
+  }
+
   // What net.ts hands over.
 
   update(items: Item[]): void {
@@ -431,6 +449,15 @@ export class Fleet implements FleetSink {
   letGo(keepZoom = false): void {
     if (keepZoom && this.selection.following) this.backZoom = this.map.getZoom();
     this.stopFollowing();
+  }
+
+  /**
+   * The wheel and pinch handlers were turned on again from outside (moon.ts,
+   * as the close-up closes): round the middle or not, as they now are, so
+   * that the check each frame puts them right once following changes.
+   */
+  zoomHandlersReset(roundMiddle: boolean): void {
+    this.zoomRoundMiddle = roundMiddle;
   }
 
   /** The camera follows the selected object again, if there is one. */
@@ -759,6 +786,13 @@ export class Fleet implements FleetSink {
   }
 
   private onHover(info: PickingInfo): void {
+    // The Moon in front of it all: nothing under it has the pointer (moon.ts shows its own card).
+    if (info.x >= 0 && this.cover?.(info.x, info.y)) {
+      for (const underlay of this.underlays) underlay.hover(null, 0, 0);
+      this.ground?.leave();
+      this.clearHover();
+      return;
+    }
     // deck.gl measures from the map's corner; the card is placed on the page.
     const corner = this.map.getContainer().getBoundingClientRect();
     const pageX = corner.left + window.scrollX + info.x, pageY = corner.top + window.scrollY + info.y;

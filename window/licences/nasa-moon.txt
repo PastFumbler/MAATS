@@ -1,0 +1,25 @@
+The Moon's surface on the globe (window/textures/moon-2k.webp, moon-4k.webp and moon-relief-2k.webp)
+=====================================================================================================
+
+Source:   NASA's Scientific Visualization Studio, "CGI Moon Kit" (ID 4720), by Ernie Wright
+          https://svs.gsfc.nasa.gov/4720/
+          The colours: the LRO LROC WAC colour mosaic, 2025 edition (lroc_color_16bit_srgb_4k.tif).
+          The relief: the LOLA elevation map (ldem_16_uint.tif).
+          Data: NASA/GSFC/Arizona State University (Lunar Reconnaissance Orbiter, its wide-angle
+          camera LROC WAC and its laser altimeter LOLA).
+Licence:  Public domain. The Scientific Visualization Studio's help page
+          (https://svs.gsfc.nasa.gov/help/, read 9 December 2026) says:
+          "All of our content is in the public domain (unless otherwise noted), meaning that it
+          is free to download, use, and redistribute for whatever purposes you see fit."
+          The page of the kit (https://svs.gsfc.nasa.gov/4720/) asks:
+          "Please give credit for this item to: NASA's Scientific Visualization Studio"
+          NASA's guidelines for its images and media
+          (https://www.nasa.gov/nasa-brand-center/images-and-media/) ask:
+          "NASA should be acknowledged as the source of the material."
+          The app's credits panel and README give that credit. NASA's logo is not used anywhere
+          in the app, and nothing in it suggests that NASA endorses it.
+
+Changes:  made 8-bit and saved as WebP (quality 80) at 4096 x 2048 and 2048 x 1024; the
+          heights turned into a picture of the direction the ground faces (a normal map,
+          2048 x 1024, slopes drawn three times steeper than true, flat within 5 degrees of
+          the poles); made by tools/make_moon.py.

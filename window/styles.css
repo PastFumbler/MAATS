@@ -100,6 +100,12 @@ body {
    #map, so under the map's canvas (the ball hides what lies behind it) and deck.gl's; it takes no pointer. */
 #sky { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
 #sky[hidden] { display: none; }
+/* The Moon (docs/ARCHITECTURE.md, "The Moon"): a canvas of its own in MapLibre's top left corner, just after deck.gl's
+   box (so over the ships and labels, under every panel), the map's size; it takes the pointer only in its close-up. */
+#moon { position: absolute; left: 0; top: 0; pointer-events: none; }
+#moon.is-inspecting { pointer-events: auto; cursor: grab; touch-action: none; }
+#moon.is-inspecting.is-grabbing { cursor: grabbing; }
+#map[data-moon="point"] .maplibregl-canvas { cursor: pointer !important; }
 
 h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; font: inherit; }
 button { font: inherit; color: inherit; }
@@ -1138,6 +1144,7 @@ kbd {
 .card-name { font-size: 1.15rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-kind { color: var(--dim); }
 .card-foot { margin-top: 0.5rem; padding-top: 0.4rem; border-top: 1px solid var(--line); font-size: 0.88rem; color: var(--dim); }
+.card-foot.card-more { margin-top: 0.15rem; padding-top: 0; border-top: 0; color: var(--text); }
 
 /* ---------- camera groups, and groups of hazards and news: the ring menu (ui/ringmenu.ts) ---------- */
 
@@ -1750,6 +1757,28 @@ kbd {
 #map-center .icon { width: 1.15rem; height: 1.15rem; color: var(--accent); }
 #map-center-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #map-center kbd { flex: none; }
+
+/* The Moon's close-up (src/moon.ts; "Looking at the Moon"): its note at the bottom middle of the map, in the place of
+   "Center on" (which waits until it closes). */
+#moon-note {
+  grid-area: 2 / 2; z-index: 4; align-self: end; justify-self: center;
+  display: flex; flex-direction: column; align-items: center; gap: 0.45rem;
+  max-width: calc(100% - 2rem); margin-bottom: 0.9rem; padding: 0.55rem 0.8rem;
+  border-left: 2px solid var(--accent);
+  background: rgba(9, 14, 22, 0.88); color: var(--dim);
+  box-shadow: 0 0.35rem 1.2rem rgba(0, 0, 0, 0.5);
+}
+#moon-note[hidden] { display: none; }
+#moon-note-words { margin: 0; text-align: center; }
+#moon-note-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
+#moon-note button {
+  display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.3rem 0.7rem;
+  border: 1px solid var(--line-lit); border-radius: 2px; background: rgba(9, 14, 22, 0.92); color: var(--text);
+  cursor: pointer; transition: background-color 120ms, border-color 120ms;
+}
+#moon-note button:hover { background: var(--panel-hover); border-color: var(--accent); }
+#moon-note button:focus-visible { outline-offset: 2px; }
+:root:has(#moon-note:not([hidden])) #map-center { display: none; }
 
 /* "Look for news in this area" (ui/areanews.ts): at the top middle of the map, under the alert banner's place
    (the banner, when one flashes, stands over it for its while). */

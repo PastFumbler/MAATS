@@ -276,3 +276,31 @@ brightest first. The file it writes is under CC BY-SA 4.0
 (`window/licences/hyg-database.txt`); look at the difference before keeping
 it. Python standard library only; the last line is `SUCCESS` or
 `FAILED: <reason>`.
+
+## make_moon.py
+
+Makes the Moon's pictures, `window/textures/moon-2k.webp`, `moon-4k.webp`
+(its colours) and `moon-relief-2k.webp` (its hills and craters as a normal
+map), for the globe (docs/ARCHITECTURE.md, "The Moon"), from NASA's
+Scientific Visualization Studio "CGI Moon Kit"
+(https://svs.gsfc.nasa.gov/4720/, public domain). Only for the people who
+keep the repository: the app never runs it and never fetches anything.
+Download two files of the kit by hand:
+
+- https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_16bit_srgb_4k.tif
+  (the LRO LROC WAC colour mosaic, 59 MB)
+- https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_16_uint.tif
+  (the LOLA elevation, 32 MB)
+
+then, with a Python that has Pillow, numpy, `tifffile` and `imagecodecs`
+(the last two are for this script only and are not in the app's
+requirements: `pip install tifffile imagecodecs` into a Python of your own):
+
+```
+python tools\make_moon.py <lroc_color_16bit_srgb_4k.tif> <ldem_16_uint.tif>
+```
+
+Each map wraps round at 180 degrees so that no line shows there; the relief
+fades to flat within 5 degrees of the poles. Look at the pictures before
+keeping them, and keep `window/licences/nasa-moon.txt` saying what was
+changed. The last line is `SUCCESS` or `FAILED: <reason>`.

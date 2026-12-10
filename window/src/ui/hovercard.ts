@@ -11,7 +11,7 @@ import { hoverShapeRow } from "../planeshapelogic";
 import { engineNow } from "../clock";
 import { I, KIND_PLANE, type HazardKind, type Item, type NewsSymbol, type Race } from "../protocol";
 import { tagOf, whenWords, whereWords } from "../raceslogic";
-import { MOON_FOOT, moonWords, SUN_FOOT, sunDistanceWords, sunWords } from "../skylogic";
+import { MOON_CLOSER, MOON_FOOT, moonWords, SUN_FOOT, sunDistanceWords, sunWords } from "../skylogic";
 import { ago, className, count, course, kindIcon, kindName, NO_VALUE, secondsSince, speed } from "./format";
 import { byId, el, fillPairs, icon } from "./kit";
 import { clearOfPlayer } from "./playerguard";
@@ -47,13 +47,17 @@ export function initHoverCard(): void {
   let shownIcon = "";
 
   const foot = el("p", "card-foot", "Click to track");
-  card.append(head, table, foot);
+  // A second last line, for the Moon only: "Click to look closer" where a click opens its close-up.
+  const more = el("p", "card-foot card-more");
+  more.hidden = true;
+  card.append(head, table, foot, more);
 
   /**
    * `iconName`: one of index.html's icons, "sign:<symbol>" for a news circle's own sign ("News symbols"),
    * or "hazard:<kind>" for a natural hazard's ("Natural hazards").
    */
   function setIcon(iconName: string, live = false): void {
+    more.hidden = true;
     // A headline needs its lines; everything else on the card is one line each.
     const news = iconName.startsWith("sign:") || iconName === "sinking";
     const hazard = iconName.startsWith("hazard:");
@@ -238,6 +242,8 @@ export function initHoverCard(): void {
     const distance = moon ? `${count(Math.round(hover.km / 100) * 100)} km` : sunDistanceWords(hover.km);
     fillPairs(table, [["Distance", distance]], { plainText: true });
     foot.textContent = moon ? MOON_FOOT : SUN_FOOT;
+    more.textContent = MOON_CLOSER;
+    more.hidden = !(moon && hover.closer);
     card.hidden = false;
     place(hover.x, hover.y);
   });

@@ -29,7 +29,7 @@ const ORIGIN = `http://127.0.0.1:${PORT}`;
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css",
   ".map": "application/json", ".json": "application/json", ".png": "image/png",
-  ".pbf": "application/x-protobuf", ".pmtiles": "application/octet-stream",
+  ".pbf": "application/x-protobuf", ".pmtiles": "application/octet-stream", ".webp": "image/webp",
 };
 
 // ---------------------------------------------------------------- the made-up fleet
