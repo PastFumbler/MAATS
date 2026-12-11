@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+import engine.news.tldr.ollama
 import engine.updates
 from engine.app import Engine
 from engine.mapjob import MapJobs
@@ -26,6 +27,14 @@ def no_github(monkeypatch):
     """No test ever asks GitHub, even by mistake: the update check's address
     is a closed port on this PC (the tests of updates.py use their own stand-in)."""
     monkeypatch.setattr(engine.updates, "API_URL", "http://127.0.0.1:9/repos/PastFumbler/MAATS/releases/latest")
+
+
+@pytest.fixture(autouse=True)
+def no_ollama(monkeypatch):
+    """No test ever asks a real Ollama (a TL;DR's local AI), even by mistake: its usual address is a
+    closed port on this PC and OLLAMA_HOST is unset (the TL;DR tests start their own fake Ollama)."""
+    monkeypatch.setattr(engine.news.tldr.ollama, "DEFAULT_ADDRESS", "http://127.0.0.1:9")
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
 
 
 @pytest.fixture(autouse=True)
@@ -79,7 +88,8 @@ ALL_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                 "tour_seen": False, "projection": "mercator", "daynight": False, "globe_spin": False,
                 "countries": False, "hazards_on": False, "hazards_off": [], "hazard_filter": {},
                 "ports_on": False, "airports_on": False, "youtube_note_ok": False,
-                "advisories_on": False, "advisory_view": {}}
+                "advisories_on": False, "advisory_view": {},
+                "tldr_on": True, "tldr_ai": True, "tldr_model": ""}
 
 
 async def open_ws(client):

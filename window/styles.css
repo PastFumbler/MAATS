@@ -2009,6 +2009,19 @@ kbd {
 #newsitem-credit::before { content: "Credit"; display: block; margin-bottom: 0.15rem; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; }
 #newsitem-credit a { color: var(--focus); text-underline-offset: 0.2em; }
 #newsitem-credit span { display: block; }
+/* The TL;DR (ui/tldr.ts): room kept while it is made, so the answer moves nothing below it; plain text only. */
+#newsitem-tldr {
+  --tldr-room: 9rem;
+  margin-top: 0.9rem; padding: 0.5rem 0.7rem; border-left: 2px solid var(--accent); background: var(--panel-raised);
+  box-sizing: border-box; max-width: 100%;
+}
+#newsitem-tldr.is-working { min-height: var(--tldr-room); }
+#newsitem-tldr-head { margin-bottom: 0.25rem; }
+#newsitem-tldr-text { line-height: 1.45; overflow-wrap: anywhere; white-space: normal; }
+#newsitem-tldr-text.is-quiet { color: var(--dim); }
+#newsitem-tldr-label, #newsitem-tldr-why, #newsitem-tldr-wait, #newsitem-tldr-credit {
+  margin-top: 0.3rem; font-size: 0.85rem; line-height: 1.4; color: var(--dim); overflow-wrap: anywhere;
+}
 
 /* The hover card over a news circle: a headline needs its lines. */
 #hover-card.is-news .card-head { align-items: flex-start; }
@@ -2538,6 +2551,12 @@ kbd {
 .settings-group h4 { margin-top: 0.7rem; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim); font-weight: 400; }
 .group-note { margin-top: 0.35rem; }
 .setting-own-key { justify-self: start; font-size: 0.85rem; }
+/* Settings, News: the TL;DR's model choice, beside its name. */
+#settings-tldr-model {
+  grid-column: 2 / -1; max-width: 14rem; padding: 0.15rem 0.25rem;
+  border: 1px solid var(--line-lit); border-radius: 2px; background: var(--ink); color: var(--text); font: inherit;
+}
+#settings-tldr-model:disabled { opacity: 0.55; }
 
 /* A switch: a small track with its knob, and "On" or "Off" beside it. */
 .setting-switch {

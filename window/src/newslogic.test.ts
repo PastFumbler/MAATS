@@ -143,6 +143,12 @@ test("a press story never has a text, whatever was sent", () => {
   assert.equal(cleanItem({ ...row({ kind: "alert" }) })!.credit, "Example Shipping Daily", "no credit: the source is named");
   assert.equal(cleanItem({ ...row({ kind: "alert" }), text: "y".repeat(9000) })!.text!.length, 4000);
   assert.equal(cleanItem(null), null);
+  // Whether it may get a TL;DR: "held" or "page" kept, anything else (or nothing, an older engine) null.
+  assert.equal(cleanItem({ ...row({ kind: "alert" }), tldr: "held" })!.tldr, "held");
+  assert.equal(cleanItem({ ...row(), tldr: "page" })!.tldr, "page");
+  for (const odd of [undefined, null, "yes", true, 1, "HELD"]) {
+    assert.equal(cleanItem({ ...row({ kind: "alert" }), tldr: odd })!.tldr, null, String(odd));
+  }
 });
 
 test("pins are checked, and one item is one pin", () => {

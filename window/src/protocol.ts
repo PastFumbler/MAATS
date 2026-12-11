@@ -332,6 +332,11 @@ export interface Settings {
    */
   news_topics_off?: NewsTag[];
   /**
+   * TL;DR in news items, written by a local AI (Ollama) when it is running, with this model ("" = Automatic)
+   * (docs/ARCHITECTURE.md, "TL;DR in a news item"). Absent: true, true, "".
+   */
+  tldr_on?: boolean; tldr_ai?: boolean; tldr_model?: string;
+  /**
    * The first-open tour was finished or skipped (docs/ARCHITECTURE.md, "The first-open tour").
    * Default false. An older engine that does not send it: the tour never opens by itself.
    */
@@ -602,6 +607,43 @@ export interface NewsRow {
 /** Answer of GET /api/news/<id>. `text` is always null for a press story. */
 export interface NewsItem extends NewsRow {
   text: string | null; credit: string; credit_link: string | null;
+  /**
+   * May it get a TL;DR (docs/ARCHITECTURE.md, "TL;DR in a news item"): from the text the app holds ("held"), from
+   * the notice's own page read when it is opened ("page"), or not at all (null; also when an older engine does not say).
+   */
+  tldr?: TldrFrom | null;
+}
+
+/** Where a TL;DR is made from. */
+export type TldrFrom = "held" | "page";
+/** Why the local AI was not used (under an extract), or why there is no TL;DR (state "failed"). */
+export type TldrReason = "ollama-absent" | "ollama-elsewhere" | "no-model" | "model-missing" | "ai-slow" | "ai-failed"
+  | "robots" | "robots-unreadable" | "moved" | "not-allowed" | "too-big" | "unreachable" | "not-a-page" | "too-little"
+  | "failed";
+
+/**
+ * Answer of POST and GET /api/news/<id>/tldr. "done" with kind null: nothing to add (the block hides).
+ * Untrusted: cleanTldr (tldrlogic.ts).
+ */
+export interface TldrAnswer {
+  id: string;
+  state: "none" | "working" | "done" | "failed";
+  /** While working: reading the notice's page, or writing; and whole seconds in that step. */
+  step: "reading" | "writing" | null; since: number | null;
+  kind: "ai" | "extract" | null; from: TldrFrom;
+  /** Plain text: shown with textContent only. */
+  text: string | null; model: string | null;
+  publisher: string; credit: string; reason: TldrReason | null;
+}
+
+/** Answer of GET /api/tldr/models (Settings, News). Untrusted: cleanTldrModels. */
+export interface TldrModels {
+  ollama: "running" | "absent" | "elsewhere";
+  /** The model "Automatic" would use now, or null. */
+  automatic: string | null;
+  models: { name: string; bytes: number }[];
+  /** The publishers whose notices may get a TL;DR. */
+  sources: string[];
 }
 
 /**

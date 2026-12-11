@@ -258,7 +258,7 @@ async def test_one_item_in_full(start):
         answer = await client.get(f"/api/news/n:{ending}")
         assert answer.status == 200
         body = await answer.json()
-        assert set(body) == ROW_KEYS | {"text", "credit", "credit_link"}
+        assert set(body) == ROW_KEYS | {"text", "credit", "credit_link", "tldr"}
         return body
     strike = await item("fake-press:0000000000a1")
     assert (strike["text"], strike["credit"], strike["credit_link"]) == (

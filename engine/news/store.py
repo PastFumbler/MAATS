@@ -404,6 +404,11 @@ class NewsStore:
         item = self._held(item_id)
         return item.full(self._read(item)) if item is not None else None
 
+    def item(self, item_id: str) -> NewsItem | None:
+        """The item itself, by the same rule as get(): the layer on, the item held, its source not
+        switched off (the TL;DR reads it: news/tldr)."""
+        return self._held(item_id)
+
     def link_of(self, item_id: str) -> str | None:
         """The page the engine may open for this item: only the address it
         holds itself, checked once more before it is used."""

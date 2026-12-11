@@ -5373,6 +5373,53 @@ before and after of what the Area button can find, in docs/ARCHITECTURE.md,
   tests use small made-up feeds in the same formats. The real window with
   all 71 sources on has not been looked at by a person.
 
+## TL;DR (round TLDR)
+
+A short TL;DR above the Open button of an official notice (11 December
+2026, 0.3.28): written on this PC by a local AI (Ollama) when one is
+running, or else the notice's opening lines. Details in
+docs/ARCHITECTURE.md, "TL;DR in a news item".
+
+- **The AI may be slow on a small PC.** Without a graphics card a small
+  model often takes 20 to 45 seconds. After 45 seconds for the AI, or 70
+  seconds for the whole TL;DR, the opening lines are shown instead (or
+  nothing, for a short notice whose text is already shown).
+- **Each TL;DR loads the model and unloads it at once** (`keep_alive` "0"),
+  a few seconds each time. That also unloads the model if another program
+  on the PC had the same model loaded; it loads again when that program
+  next asks. The app asks with a context size of 2048, so if that model is
+  already loaded with another context size Ollama loads it again (slower
+  that once).
+- **If Ollama is started after a TL;DR was made without it,** that TL;DR
+  is reused for a minute before the app asks Ollama again.
+- **Left out:** Agência Brasil (its Portuguese page limits reuse to news
+  media for journalism, its English page allows reproduction with credit:
+  a question for the owner later); every press source; NASA EONET (its
+  terms were not verified), GDACS and IMF PortWatch.
+- **NGA and the FAA** are taken as US government works in the public
+  domain; no written terms were found for either.
+- **Taking the text out of a page may miss** on an unusual page. There are
+  hints for GOV.UK, EMSA, EASA and the EIA; if a site changes its page
+  layout, a TL;DR may say "too little text" or use the wrong block.
+- **The app's own fact lists** (USGS, NOAA's hurricane centre, the FAA,
+  EASA's bulletins) are usually under 200 characters and get no TL;DR.
+- **A notice text of 200 to 699 characters gets a TL;DR only from the AI:**
+  its opening lines would repeat the text shown just below.
+- **UKMTO starts off and its site refuses the app** (HTTP 403), so its
+  TL;DR is rarely seen. **The EIA's TL;DR shows only when EIA is switched
+  on** (its feed address is disallowed by its robots.txt, which is why it
+  starts off).
+- **A page that could not be reached** (or whose robots.txt could not be
+  reached) is tried again only after 10 minutes.
+- **While the pointer rests on or right next to a control below the
+  TL;DR** (Open, Show on map, a link), a finished TL;DR that would change the block's height
+  waits until the pointer moves off it, so that nothing jumps under it.
+  With the pointer resting on Open, the block may say "Writing a TL;DR..."
+  until the pointer moves.
+- **The tests use made-up pages and a fake Ollama.** The real window has
+  not yet been tried by a person against real notices' pages and a real
+  AI model.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

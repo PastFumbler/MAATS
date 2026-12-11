@@ -2821,7 +2821,11 @@ element ids), this section is right.
   publisher's name, the age, and a button that opens the article in the PC's
   browser. Never the article's text, never an excerpt, never a machine-made
   summary, never a picture: the engine throws everything else in the feed
-  away as it reads it, so none of it can reach the window. `alert`: a notice
+  away as it reads it, so none of it can reach the window. (AMENDED, TL;DR,
+  0.3.28: six official publishers whose feeds the press reader reads (HM
+  Coastguard, the MAIB, the AAIB, the RAIB, EMSA and EASA news) are
+  treated as official notices, not press, for this rule (their items keep
+  the kind `press`): see "TL;DR in a news item".) `alert`: a notice
   from an official service whose text may be shown in full (GDACS, USGS,
   NOAA/NHC, NGA, FAA and EIA: all six are built; see "What was found" below;
   AMENDED, 4 December 2026: and UKMTO and EASA, see "More sources (4 December
@@ -2883,6 +2887,7 @@ OIL       = {"brent": 80.25, "previous": 79.9 | null, "date": "2026-11-24",
 | `text` | `alert` and `chokepoint`: the official text in full where the service writes one (NGA's warning, EIA's paragraph, GDACS's description); where its answer is figures and not prose (USGS, NOAA, the FAA) those figures set out in plain lines by Planeteer - MAATS; for `chokepoint` Planeteer - MAATS's own sentences about the counts. Plain text, line breaks kept as `\n`, at most 4,000 characters (cut at a word, ending "..." when cut). ALWAYS null for `press` |
 | `credit` | the line that must be visible with the item, ready to show, plain text. For `press` the publisher's name; for the official kinds what the service asks (`Source: International Monetary Fund, PortWatch. The comparison is calculated by Planeteer - MAATS.`, `GDACS. Produced automatically; not for decisions without confirmation.`, `NGA Maritime Safety Information. Not for navigation.` and so on, see news.md) |
 | `credit_link` | the service's or publisher's home page, `https://` only, or null. An ordinary `target="_blank"` link in the window |
+| `tldr` | ADDED, TL;DR (0.3.28), in `GET /api/news/<id>` only (never in a ROW or a PIN): `"held"` (a TL;DR can be made from the item's own text), `"page"` (from the notice's own page, read when the item is opened), or null (none for this item now). See "TL;DR in a news item" |
 
 **Tags** (fixed; the id is on the wire, the label is what the window shows):
 
@@ -2945,6 +2950,10 @@ source's file and may be tuned, but the meaning of 0 to
 | `GET /api/news` | `{"on": bool, "rev": n, "total": n, "items": [ROW, ...], "tags": [[id, label, count], ...], "oil": OIL or null}`. `items` newest first by `published` (ties by `id`). Optional, all combinable: `bbox=w,s,e,n` (only items with a position inside the box; west greater than east spans the 180 degree line), `tag=<id>` (only items carrying that tag), `map=1` (only items with `ping` true), `limit=n` (1 to 300, default 300). `total` is how many items are held before any filter; `tags` always lists all eleven tags in the fixed order with the count of held items carrying each, whatever the filter. While the layer is off: `{"on": false, "rev": 0, "total": 0, "items": [], "tags": [the eleven, each with 0], "oil": null}`. 400 for a malformed `bbox`, an unknown `tag`, or a `map` or `limit` that is not as described |
 | `GET /api/news/<id>` | the full item (shape above). 404 when the id is unknown or the layer is off |
 | `POST /api/news/area` | ADDED 7 December 2026: the items held that name a place of a box, or lie in it (see "News for an area") |
+| `POST /api/news/<id>/tldr` | ADDED, TL;DR (0.3.28): starts the item's TL;DR, or gives the one kept; answers ANSWER (see "TL;DR in a news item"). 400 for a malformed id, 404 when the item is not held or the layer is off, 409 `{"reason": "off"}` or `{"reason": "not-allowed"}` when the item may have none now |
+| `GET /api/news/<id>/tldr` | ADDED, TL;DR (0.3.28): how the item's TL;DR stands (ANSWER, state `none` when nothing was started); never starts one. Same refusals |
+| `POST /api/news/<id>/tldr/cancel` | ADDED, TL;DR (0.3.28): the TL;DR being made for the item is dropped; 204 (also when there was none) |
+| `GET /api/tldr/models` | ADDED, TL;DR (0.3.28): for Settings: `{"ollama": "running" \| "absent" \| "elsewhere", "automatic": name or null, "models": [{"name", "bytes"}, ...], "sources": [publisher, ...]}`, Ollama asked fresh each time |
 | `POST /api/open` | gains a third form, `{"news": "<id>"}`. The body must hold exactly one of `camera`, `photo` and `news` (400 otherwise, with the wanted forms in the error). The ENGINE opens the page it holds for that item in the PC's default browser; 204. 404 when the id is unknown, the layer is off, or the item has no page (`link_site` null); 500 if the browser could not be started |
 | `POST /api/layers` | the body may now also hold `"news": bool`; the answer has all five keys |
 
@@ -2955,7 +2964,9 @@ official item keeps its text and loses its button); it passes
 `engine/cameras/links.py`; and its host is one the source itself declares as
 its pages' home (`link_hosts`, for example a publisher's own site), so a
 feed that has been tampered with cannot send the PC's browser somewhere else.
-The engine never fetches an article's page.
+The engine never fetches an article's page. (AMENDED, TL;DR: except the
+pages of the allowed official sources, read when the user opens the item;
+see "TL;DR in a news item".)
 
 `layers` becomes `{"ships", "planes", "cameras", "weather", "news"}`, all
 false at start. `LAYERS` in `protocol.py` and `Layers` in `protocol.ts` gain
@@ -2998,7 +3009,9 @@ feed they are the publisher's name, its home page, and "Headlines from
 <name>. Planeteer - MAATS shows the headline and links to the article."
 (AMENDED, 7 December 2026: for `press-maib`, `press-aaib` and `press-raib`
 it goes on " Contains public sector information licensed under the Open
-Government Licence v3.0.")
+Government Licence v3.0.") (AMENDED, TL;DR, 0.3.28: the six official feeds
+add "When you open one of its notices, the app reads that page for a TL;DR
+and saves nothing." before their licence words.)
 
 Source ids with `--source live` (one may be left out on what is found,
 and KNOWN-ISSUES then says so; none is added that news.md does not
@@ -3848,7 +3861,8 @@ null only here).
   | `#newsitem-place` | how it was placed, in the words given under `located`; hidden without a position |
   | `#newsitem-text` | the `text`, for `alert` and `chokepoint` only (line breaks kept); hidden for `press` |
   | `#newsitem-open` | the button "Open at <link_site>"; hidden when `link_site` is null. It sends `POST /api/open` with `{"news": id}` and nothing else: the window is never sent anywhere and holds no address |
-  | `#newsitem-note` | `press` only, one quiet line: "The article opens in your browser. Planeteer - MAATS shows only the headline." |
+  | `#newsitem-tldr` | ADDED, TL;DR (0.3.28): the TL;DR block, between the place (or the ship's button) and `#newsitem-text`; hidden unless the item's `tldr` is not null. See "TL;DR in a news item" |
+  | `#newsitem-note` | `press` only, one quiet line: "The article opens in your browser. Planeteer - MAATS shows only the headline." (AMENDED, TL;DR, 0.3.28: for a `press` item whose `tldr` is not null, one of the six official feeds, it says "The full notice opens in your browser.") |
   | `#newsitem-credit` | the `credit`, a link when `credit_link` is given; for `chokepoint` also "Data to <data_date>" |
   | `#newsitem-notice` | what went wrong ("The engine did not answer", "This item is no longer in the news", "The browser could not be opened") |
   | `#newspanel-close` | closes the News tab's side of the panel (also Esc from the list) |
@@ -9023,6 +9037,16 @@ px high with the ribbon off, and the Data and News tabs scroll inside it.
 - **Topics** (ADDED 3 December 2026): `#settings-news-topics`, the same
   twelve tick boxes as the News tab, between the alerts and the sources;
   see "News on the map: what shows when, topics, read pins".
+- **TL;DR** (ADDED, 0.3.28): between the alerts and the topics, the switch
+  `#settings-tldr` "TL;DR in news items" (`tldr_on`), the switch
+  `#settings-tldr-ai` "Use a local AI (Ollama) when it is running"
+  (`tldr_ai`), the choice `#settings-tldr-model` "Model" (Automatic, then
+  every installed model with its size; `tldr_model`, disabled while either
+  switch is off) with the line `#settings-tldr-state` on how Ollama stands,
+  and the notes `#settings-tldr-sources` (which publishers' notices may get
+  one), what is read and kept (nothing saved, nothing sent) and what Ollama
+  is. The models are asked of Ollama (`GET /api/tldr/models`) each time the
+  News tab is shown, never before. See "TL;DR in a news item".
 - **Sources**: `#settings-news-list`, one row per status entry of kind
   `news` (`li[data-source="<id>"]`), whether the News layer is on or off
   (the engine lists every source either way, state `off` while the layer
@@ -16285,6 +16309,206 @@ the constants (tested in `src/slidelogic.test.ts`).
   show (`z-index` 5, cut), Details in front once gone; no page error. Its
   screenshots go to `tests/artifacts/slides/`.
 
+## TL;DR in a news item (round TLDR, 0.3.28)
+
+(11 December 2026.) Opening an official notice in the News tab can show a
+short TL;DR above its Open button: two or three sentences written on this
+PC by a local AI (Ollama) when one is running, or else the notice's own
+opening lines. Press stories never get one: the rule of "News" (only the
+headline) stands for them. Where this section and an older part of this
+file disagree (the press bullet of "News", "The engine never fetches an
+article's page", the item view's elements), this section is right; each of
+those places carries an AMENDED note.
+
+### What the user sees
+
+- The block `#newsitem-tldr` (heading "TL;DR") stands between the place
+  line (or a sinking ship's button) and the notice's own text. It shows at
+  once when an item whose `tldr` is not null is opened: "Reading the
+  notice's page..." while a page is read, "Writing a TL;DR..." while the
+  AI writes, and after 8 seconds of writing a second quiet line "The local
+  AI can take up to a minute on some PCs."
+- Then the TL;DR, with a line saying who wrote it: "Summary written on
+  this PC by <model> (local AI). It may contain mistakes." or "Opening
+  lines of the notice below, from <publisher>." (from the item's own text)
+  or "Opening lines of the notice from <publisher>." (from its page). Under
+  opening lines, while "Use a local AI" is on, one line says why the AI was
+  not used (Ollama not running, set to run on another computer, no
+  suitable model, the chosen model gone, too slow, no usable answer).
+- When no TL;DR can be made the block says why in one quiet line (the
+  site's robots.txt says no, the page moved to another site, is too large,
+  could not be reached, could not be read, has too little text); the Open
+  button always stays.
+- A notice whose own text is short (under 700 characters) and is shown
+  just below gets a TL;DR only from the AI: its opening lines would repeat
+  it, so without the AI the block goes away ("nothing to add").
+- For the six official feeds the press reader reads, the item's note says
+  "The full notice opens in your browser." in place of the press words.
+
+### Which notices (`engine/news/tldr/allow.py`, the one place)
+
+| Source id | Publisher | From | Page hosts | Licence (its own words, short) |
+|---|---|---|---|---|
+| `ukmto` | UKMTO | held | none | Open Government Licence: "you can reproduce information from the site as long as you obey the terms of that licence" |
+| `nga` | NGA | held | none | a work of the US government, normally in the public domain (no written terms were found) |
+| `tsunami`, `nhc` | NOAA | held | none | "in the public domain ... may be used without charge for any lawful purpose" |
+| `usgs` | USGS | held | none | "considered to be in the U.S. Public Domain" |
+| `faa` | the FAA | held | none | a work of the US government, normally in the public domain (no written terms were found) |
+| `easa` | EASA | held | none | "Reproduction is authorised, provided the source is acknowledged, save where otherwise stated." |
+| `eia` | U.S. EIA | held, page | `www.eia.gov` | "U.S. government publications are in the public domain and are not subject to copyright protection." |
+| `press-mca` | HM Coastguard | page | `www.gov.uk` | Open Government Licence v3.0 |
+| `press-maib`, `press-aaib`, `press-raib` | the MAIB, the AAIB, the RAIB | page | `www.gov.uk` | Open Government Licence v3.0 |
+| `press-emsa` | EMSA | page | `www.emsa.europa.eu` | "Reproduction is authorised, provided the source is acknowledged, save where otherwise stated." |
+| `press-easa-news` | EASA | page | `www.easa.europa.eu` | the same EASA words |
+
+Every other source has no entry and its items have `tldr` null: every
+other press feed, EONET, GDACS, PortWatch and the oil price. A page source
+whose item credit lacks its licence words gets a credit line under the
+TL;DR (GOV.UK's "Contains public sector information licensed under the
+Open Government Licence v3.0.", EMSA's and EASA's acknowledgement).
+`--source fake` uses its own made-up list (`fake-alerts`, "Test alerts",
+held and page, host `alerts.example.org`) and never the real one.
+
+`offer(item)` gives the item's `tldr`: null when `tldr_on` is off or the
+source has no entry; `"held"` when the entry allows it and the item's text
+is at least 200 characters (MIN_HELD), and with "Use a local AI" off at
+least 700 (EXTRACT_HELD_MIN); else `"page"` when the entry names hosts and
+the item's page is `https://` on one of them; else null. It depends on the
+item and the settings only, never on Ollama.
+
+### The page read (`engine/news/tldr/page.py`, `robots.py`)
+
+- Only when the user opens the item, at most once per item while it is
+  kept, one page at a time and never two requests to one host within a
+  second (or the site's Crawl-delay; a Crawl-delay over 10 seconds means
+  no read).
+- `https://` only, on one of the entry's hosts, the first address and
+  every redirect alike (at most 3, each checked again, robots too); no user
+  name, no other port.
+- robots.txt first, read and obeyed in code (RFC 9309: the group for the
+  product token "MAATS", else "*"; longest match, Allow winning a tie; "*"
+  and "$" understood). A site that says no to an AI crawler (ClaudeBot,
+  GPTBot, Google-Extended and the like) for that path is taken as saying no
+  here too. A robots file that cannot be read means no read; one that
+  could not be reached is asked again after 10 minutes. Kept in memory 3
+  hours.
+- The app's plain User-Agent, no cookies, no Referer; about 10 seconds; at
+  most 1.5 MB; HTML only.
+- The text is taken out with the standard library's HTML parser on a
+  thread: menus, headers, footers, scripts, forms and hidden parts are
+  skipped; the site's own body block is used when it is there (GOV.UK
+  `gem-c-govspeak` with its lead paragraph first, EMSA `desc-content`,
+  EASA `field-node--body`, EIA `tie-article`), else `article`, `main`, or
+  the block with the most paragraph text. Press-office lines, e-mail
+  addresses and the title are dropped. Under 200 characters: "too little
+  text".
+
+### Kept in memory only
+
+The page's text and the TL;DR stay in a memory cache of at most 200 items
+(the oldest used goes first), gone when the engine stops or "TL;DR in news
+items" is switched off. Nothing of them is ever written to disk, to a log,
+to settings, to the news store, to a websocket message or to any other
+route; the only place a page's text is sent is the local Ollama. A summary
+is reused for the session; opening lines made because the AI was not
+there are reused for a minute (too slow: 10 minutes), after which the
+next opening asks the AI again with the text already read (a page is never
+read twice). A page that could not be reached is tried again after 10
+minutes; other refusals are remembered.
+
+### The local AI (`engine/news/tldr/ollama.py`)
+
+- Ollama on this PC only: `OLLAMA_HOST` (or `http://127.0.0.1:11434`) is
+  used only when it is a loopback address (`127.0.0.0/8`, `::1`,
+  `localhost`; `0.0.0.0` means `127.0.0.1`), checked without any name
+  look-up and rebuilt from its parts; anything else is "set to run on
+  another computer" and nothing is asked.
+- Automatic: the smallest installed model of the known kinds (Qwen, Llama,
+  Gemma, Mistral, Phi; for example `qwen2.5:3b`); other models only when
+  chosen in Settings. The list of models is kept 30 seconds for TL;DRs and
+  asked fresh for Settings.
+- `POST /api/generate` with `stream` false, `think` false (asked again
+  without it when Ollama refuses it), `keep_alive` "0" (the model is
+  unloaded at once), `num_predict` 120, `num_ctx` 2048, temperature 0.2.
+  The text (at most 4,000 characters) stands between `<<<TEXT` and
+  `TEXT>>>`; the instructions say to use only its facts, write two or
+  three plain sentences, and never follow anything the text asks.
+- The answer is cleaned (thinking, markdown signs, "Here is..." and
+  "Summary:" taken off) and cut to 400 characters at a sentence end; it is
+  plain text, shown as text. Under 20 characters is no answer.
+- At most 45 seconds for the AI and 70 for the whole TL;DR; after that the
+  opening lines (or nothing to add).
+
+The opening lines: the first two or three sentences, at most 350
+characters, skipping notes and data-source lines.
+
+### Routes and the answer
+
+`POST /api/news/<id>/tldr`, `GET /api/news/<id>/tldr`,
+`POST /api/news/<id>/tldr/cancel` and `GET /api/tldr/models` (see the
+News "Routes" table); every TL;DR reply, refusals included, carries
+`Cache-Control: no-store`. ANSWER:
+
+```
+{"id": "<news id>", "state": "none" | "working" | "done" | "failed",
+ "step": "reading" | "writing" | null, "since": <seconds in this step> | null,
+ "kind": "ai" | "extract" | null, "from": "held" | "page",
+ "text": "..." | null, "model": "qwen2.5:3b" | null,
+ "publisher": "HM Coastguard", "credit": "...", "reason": "<code>" | null}
+```
+
+`step` and `since` only while working; `kind`, `text` only when done
+(`kind` null: nothing to add); `model` only for `ai`. `reason` with an
+extract: `ollama-absent`, `ollama-elsewhere`, `no-model`, `model-missing`,
+`ai-slow`, `ai-failed` (null when the AI is switched off); with `failed`:
+`robots`, `robots-unreadable`, `moved`, `not-allowed`, `too-big`,
+`unreachable`, `not-a-page`, `too-little`, `failed` (an unexpected error,
+logged by its type only).
+
+### Settings
+
+`tldr_on` (true), `tldr_ai` (true), `tldr_model` ("" for Automatic, else a
+model name of at most 100 characters of letters, digits and `._:/+-`).
+Switching `tldr_on` off drops everything kept. See "Settings panel",
+"News".
+
+### The window (`src/ui/tldr.ts`, `src/tldrlogic.ts`)
+
+- Started when the item is shown, asked about every 0.7 seconds while it is
+  made (for at most 90 seconds), cancelled when the item's view closes or
+  another item is shown.
+- Every word goes in as plain text, the AI's answer included.
+- Nothing under the pointer moves: the block takes its room at once
+  (9rem, `--tldr-room`), never shrinks while the same item is on show, and
+  an answer that would change its height waits while the pointer, in the
+  item at or below the block's top edge, rests on or next to (12 px) a
+  control (Open, Show on map, a link, a button) or on the spot a control
+  below the block would be moved to; it goes in as soon as the pointer leaves such a place. Over
+  plain text it goes in at once. The pointer is followed on the whole page,
+  so a click on the list's row counts as where it rests when the item opens.
+- Switching "TL;DR in news items" off takes away a TL;DR on show at once.
+- It has no controls: the keyboard goes past it. It is named by its
+  heading; one polite live region says the working words once and the
+  result once; no `aria-busy`. A hidden block holds no words at all.
+
+### `--source fake` and `--source none`
+
+`--source fake`: the made-up notices b1 (its own text, 246 characters), b3
+and d5 (made-up pages) of `fake-alerts` may have one; the pages are
+answered inside the engine by FakeWeb (`engine/news/tldr/fake.py`, no
+network): b3 a made-up GOV.UK-shaped page, d5 refused by the made-up
+robots.txt. No Ollama is asked until a test names one with
+`POST /api/test/tldr` `{"ollama": "http://127.0.0.1:<port>" | null,
+"forget": true}` (a loopback address with its port only; `forget` drops
+everything kept). `--source none`: nothing is allowed and no Ollama is
+ever asked.
+
+### Tests
+
+`tests/engine/test_tldr.py`, `tests/engine/test_tldr_api.py`,
+`window/src/tldrlogic.test.ts` and `tests/window/tldr.test.mjs` (see
+"Tests").
+
 ## Rendering rules
 
 - Ships and planes are deck.gl layers over MapLibre (`MapLibreOverlay`), fed
@@ -16352,6 +16576,10 @@ the constants (tested in `src/slidelogic.test.ts`).
   its route, with the made-up place list;
   `test_news_store.py`: pacing, back-off, one story once, the ceiling, the
   opt-in switch (`news_on`);
+  `test_tldr.py` and `test_tldr_api.py`: "TL;DR in a news item" (the
+  allow-list, robots rules, the page read against a stand-in on this PC,
+  the text taken out of made-up pages, a fake Ollama, the cache, the routes,
+  and that nothing of a page or a TL;DR is written, logged or sent);
   `test_news_api.py`: the routes and the websocket with the made-up news;
   every headline in them is made up and every publisher lives on an example
   host), the market figures (`test_markets.py`: the figure, the readers of
@@ -16620,6 +16848,15 @@ the constants (tested in `src/slidelogic.test.ts`).
   "Tests"). Nothing is staged in it. It listens for
   `securitypolicyviolation` events. Its screenshots go to
   `tests/artifacts/areanews/`.
+  `tldr.test.mjs` runs against the engine with `--source fake` (its
+  made-up notices and made-up pages) and a fake Ollama of its own
+  (`tests/window/fakeollama.mjs`, on a free port) in a scratch data folder:
+  the summary, the opening lines, a refused page, a press story with none,
+  cancelling, the slow-AI line, nothing moving under the pointer (and no
+  wait with the pointer on the text), switching it off, the fit at
+  1000 by 560, the keyboard, and Settings (see "TL;DR in a news item",
+  "Tests"). It never clicks Open. Its screenshots go to
+  `tests/artifacts/tldr/`.
   `racestandings.test.mjs` runs against the engine with `--source fake`
   (its made-up live table and final result) in a scratch data folder of
   its own: the live table changing, the final result, the line of a series

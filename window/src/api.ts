@@ -75,6 +75,16 @@ export const api = {
   getNewsItem: (id: string) => call<NewsItem>("GET", `/api/news/${encodeURIComponent(id)}`),
   /** Asks the engine to open a news item's page in the PC's browser. Only the id is sent: the window holds no address. */
   openNews: (id: string) => call<void>("POST", "/api/open", { news: id }),
+  /**
+   * The TL;DR of a news item (docs/ARCHITECTURE.md, "TL;DR in a news item"): start it (or join the one being made),
+   * ask where it stands, and cancel it when the item's view closes. A refusal throws an EngineSaid whose sentence
+   * is the engine's reason code (409: "off" or "not-allowed"). Untrusted: cleanTldr.
+   */
+  startTldr: (id: string) => tldrCall("POST", `/api/news/${encodeURIComponent(id)}/tldr`),
+  getTldr: (id: string, signal?: AbortSignal) => tldrCall("GET", `/api/news/${encodeURIComponent(id)}/tldr`, signal),
+  cancelTldr: (id: string) => tldrCall("POST", `/api/news/${encodeURIComponent(id)}/tldr/cancel`),
+  /** Settings, News: is a local AI running and its models. Asked only when that tab is shown. Untrusted: cleanTldrModels. */
+  getTldrModels: () => tldrCall("GET", "/api/tldr/models"),
   /** Tells the engine these items were read (their view was opened and closed). Answers the ids it marked. */
   markNewsRead: (ids: string[]) => call<{ read: string[] }>("POST", "/api/news/read", { ids }),
   /**
@@ -251,6 +261,23 @@ export const api = {
   /** The app's own notes, newest first, and the version whose notes had been seen when this run started. */
   whatsNew: () => ask<unknown>("GET", "/api/whats-new"),
 };
+
+/** A TL;DR route: never from the browser's cache; a refusal carries its status and the engine's reason code. */
+async function tldrCall(method: string, path: string, signal?: AbortSignal): Promise<unknown> {
+  const reply = await fetch(path, { method, credentials: "same-origin", cache: "no-store", signal });
+  if (!reply.ok) {
+    let reason: string | null = null;
+    try {
+      const said = (await reply.json()) as { reason?: unknown };
+      if (typeof said.reason === "string") reason = said.reason.slice(0, 40);
+    } catch {
+      // Not the engine's JSON: no reason to give.
+    }
+    throw new EngineSaid(reply.status, reason);
+  }
+  if (reply.status === 204) return undefined;
+  return reply.json();
+}
 
 /** The engine's plain sentence in a refusal, or null when it gave none. */
 async function sentenceOf(reply: Response): Promise<string | null> {

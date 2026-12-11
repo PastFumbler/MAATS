@@ -264,7 +264,9 @@ const GROUP_NOTES: Partial<Record<NewsGroupId, string>> = {
     + "Seven feeds whose terms say the same start off too: Railway Gazette International, RailFreight.com, "
     + "RailwayPRO, Transport Topics, Logistics Manager, The Waterways Journal and Offshore Engineer. "
     + "The Maritime and Port Authority of Singapore and Logistics Update Africa start off for the same reason, "
-    + "and Manifold Times because its terms could not be read.",
+    + "and Manifold Times because its terms could not be read. "
+    + "Notices from HM Coastguard, the MAIB, the AAIB, the RAIB, EMSA and EASA news can also get a TL;DR when you "
+    + "open one (see TL;DR above).",
   regional: "General news from local and regional publishers, so that the Area button finds more. Planeteer - "
     + "MAATS shows only the headline and a link to the article. These headlines never set off the alert banner, "
     + "except for a ship sinking. Feeds whose terms allow personal use only or websites only, and a news agency "

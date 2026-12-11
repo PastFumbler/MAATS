@@ -358,6 +358,13 @@ GENERAL = ("press-mercopress", "press-mexico-news-daily", "press-tico-times", "p
 # The feeds whose links are written with plain http on their own site: read as https on the same host.
 HTTPS_LINKS = ("press-africanews",)
 
+# The official publishers among these feeds whose notices may get a TL;DR (the page is read when the user
+# opens one: engine/news/tldr). The same six ids as engine/news/tldr/allow.py's OFFICIAL_PRESS, which is
+# the one authority (a test checks they agree); written out here because the news package loads these
+# sources while it is itself loading. Their credit says so, before the licence's words.
+TLDR_FEEDS = frozenset(("press-mca", "press-maib", "press-aaib", "press-raib", "press-emsa", "press-easa-news"))
+TLDR_WORDS = "When you open one of its notices, the app reads that page for a TL;DR and saves nothing."
+
 # What a source's licence asks to be said with its credit (GOV.UK's Open Government Licence).
 OGL = " Contains public sector information licensed under the Open Government Licence v3.0."
 CREDIT_MORE = {
@@ -427,6 +434,7 @@ class PressFeed(NewsSource):
         self.hosts, self.link_hosts = tuple(hosts), tuple(link_hosts)
         self.credit, self.link = name, home
         self.credit_detail = (f"Headlines from {name}. Planeteer - MAATS shows the headline and links to the article."
+                              + (" " + TLDR_WORDS if source_id in TLDR_FEEDS else "")
                               + CREDIT_MORE.get(source_id, ""))
         self._etag: str | None = None
         self._modified: str | None = None

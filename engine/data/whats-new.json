@@ -1,4 +1,10 @@
 {"notes": [
+  {"version": "0.3.28", "date": "2026-12-11", "lines": [
+    "Opening an official notice in News can now show a short TL;DR above its Open button.",
+    "It is written on your PC by a local AI if you have Ollama, or else it is the notice's opening lines.",
+    "Press stories still show only the headline. Nothing of a notice or its TL;DR is saved or sent anywhere.",
+    "Switch it off, or choose the AI model, in Settings, News."
+  ]},
   {"version": "0.3.27", "date": "2026-12-11", "lines": [
     "The Area button finds more: 15 new news feeds from Latin America, Africa, Asia, the Pacific and Europe.",
     "New official sources: HM Coastguard and EASA news, NOAA tsunami messages and NASA's natural events, which the Area button finds where they happen.",

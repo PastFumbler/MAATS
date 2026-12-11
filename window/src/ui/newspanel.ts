@@ -9,6 +9,9 @@
 // alerts and MAATS's own chokepoint figures are shown in full, with the credit
 // their source asks for.
 //
+// A few official notices get a TL;DR above their Open button (ui/tldr.ts; docs/ARCHITECTURE.md, "TL;DR in a
+// news item"): only when the engine says the item may have one. Press stories never do.
+//
 // Everything a feed sent is put on the page as plain text (textContent), and
 // nothing of it is ever an address this window goes to: the window holds no
 // article address at all. The only links are a credit's home page and the oil
@@ -31,6 +34,9 @@ import { byId, el, icon } from "./kit";
 import { dockDo, dockNow, newsInFront, onDock } from "./newstabs";
 import { showTopicBoxes, topicsOff } from "./newstopics";
 import { setTip } from "./tooltip";
+import { initTldr } from "./tldr";
+import { FULL_NOTICE_NOTE } from "../tldrlogic";
+import type { TldrFrom } from "../protocol";
 
 /** After a list that could not be read, or was read before the engine had the layer on. */
 const RETRY_MS = 4000;
@@ -158,6 +164,12 @@ export function initNewsPanel(): void {
   const areaCount = byId("newspanel-area-count");
   const areaWords = byId("newspanel-area-words");
   const areaBack = byId<HTMLButtonElement>("newspanel-area-back");
+  /** The note under a press story's Open button, as index.html has it. */
+  const pressNote = note.textContent ?? "";
+  const tldr = initTldr(body);
+  /** Whether the item on show may get a TL;DR, from the engine's full item. */
+  let shownTldr: TldrFrom | null = null;
+  const creditWords = (): string => credit.textContent ?? "";
 
   // The legend ("News symbols"): made once, folded away under its button (index.html's key icon).
   legend.replaceChildren(...legendOf());
@@ -484,6 +496,9 @@ export function initNewsPanel(): void {
     open.hidden = item.link_site === null;
     openText.textContent = item.link_site === null ? "" : `Open at ${item.link_site}`;
     note.hidden = item.kind !== "press";
+    // One of the official feeds read by the press reader, with a TL;DR: its notice is not a press story.
+    const noteWords = full?.tldr ? FULL_NOTICE_NOTE : pressNote;
+    if (note.textContent !== noteWords) note.textContent = noteWords;
 
     const lines: HTMLElement[] = [];
     if (full) {
@@ -496,6 +511,11 @@ export function initNewsPanel(): void {
     }
     credit.replaceChildren(...lines);
     credit.hidden = lines.length === 0;
+    if (full) {
+      shownTldr = full.tldr ?? null;
+      if (shownTldr) tldr.show(item.id, shownTldr, creditWords);
+      else tldr.stop();
+    }
   }
 
   /** What stands in the item view before anything is known of the item. */
@@ -509,6 +529,8 @@ export function initNewsPanel(): void {
     title.textContent = "";
     meta.replaceChildren();
     for (const part of [place, text, open, note, credit, ship, locate]) part.hidden = true;
+    tldr.stop();
+    shownTldr = null;
     shownPlace = null;
     shownSeverity = -1;
     shipOf = null;
@@ -585,6 +607,10 @@ export function initNewsPanel(): void {
 
   function showItem(id: string): void {
     const mine = ++itemTurn;
+    if (tldr.showing() !== id) {
+      tldr.stop();
+      shownTldr = null;
+    }
     shownId = id;
     showNotice("");
     open.disabled = false;
@@ -670,7 +696,11 @@ export function initNewsPanel(): void {
     // Read once its view is no longer in front.
     const viewing = (dock: typeof now): string | null => (dock.item !== null && dockView(dock).tab === "news" ? dock.item : null);
     const left = viewing(before);
-    if (left !== null && left !== viewing(now)) markRead(left);
+    if (left !== null && left !== viewing(now)) {
+      markRead(left);
+      // Its TL;DR stops being made (and is asked again, from the engine's memory, if it comes back to the front).
+      tldr.stop();
+    }
     if (!now.layerOn && before.layerOn) {
       // The layer went off: nothing of the news is kept on the page.
       turn++;
@@ -696,6 +726,10 @@ export function initNewsPanel(): void {
       showList();
     }
     arrange(now);
+    const back = viewing(now);
+    if (back !== null && back === before.item && viewing(before) === null && back === shownId && shownTldr) {
+      tldr.show(back, shownTldr, creditWords);
+    }
     if (now.item !== before.item) {
       if (now.item !== null) showItem(now.item);
       else {

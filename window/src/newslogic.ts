@@ -226,6 +226,7 @@ export function cleanItem(raw: unknown): NewsItem | null {
     text: text || null,
     credit: line(more.credit, 400) || row.source,
     credit_link: isHttps(more.credit_link) ? more.credit_link : null,
+    tldr: more.tldr === "held" || more.tldr === "page" ? more.tldr : null,
   };
 }
 

@@ -842,6 +842,17 @@
             <span id="newsitem-ship-text"></span>
             <span id="newsitem-ship-gone" hidden></span>
           </button>
+          <!-- Only for an official notice the engine says may have one (ui/tldr.ts): no controls, plain text only. -->
+          <section id="newsitem-tldr" aria-labelledby="newsitem-tldr-head" hidden>
+            <h4 id="newsitem-tldr-head" class="section-label"></h4>
+            <div id="newsitem-tldr-live" aria-live="polite" aria-atomic="true">
+              <p id="newsitem-tldr-text"></p>
+              <p id="newsitem-tldr-label" hidden></p>
+              <p id="newsitem-tldr-why" hidden></p>
+            </div>
+            <p id="newsitem-tldr-wait" hidden></p>
+            <p id="newsitem-tldr-credit" hidden></p>
+          </section>
           <p id="newsitem-text" hidden></p>
           <!-- Only for an item with a position: the map flies there and marks the spot. -->
           <button type="button" id="newsitem-locate" class="action" hidden>
@@ -1201,6 +1212,39 @@
           <p class="setting-said" role="status"></p>
         </li>
       </ul>
+      <h3 class="settings-head">TL;DR</h3>
+      <ul class="settings-rows">
+        <li class="setting-row">
+          <span class="setting-name" id="settings-tldr-label">TL;DR in news items</span>
+          <button type="button" role="switch" id="settings-tldr" class="setting-switch" aria-checked="true"
+                  aria-labelledby="settings-tldr-label"><span class="switch-track" aria-hidden="true"></span><span
+                  class="switch-word">On</span></button>
+          <p class="setting-said" role="status"></p>
+        </li>
+        <li class="setting-row">
+          <span class="setting-name" id="settings-tldr-ai-label">Use a local AI (Ollama) when it is running</span>
+          <button type="button" role="switch" id="settings-tldr-ai" class="setting-switch" aria-checked="true"
+                  aria-labelledby="settings-tldr-ai-label"><span class="switch-track" aria-hidden="true"></span><span
+                  class="switch-word">On</span></button>
+          <p class="setting-said" role="status"></p>
+        </li>
+        <li class="setting-row" id="settings-tldr-model-row">
+          <label class="setting-name" for="settings-tldr-model">Model</label>
+          <select id="settings-tldr-model" class="setting-select">
+            <option value="">Automatic</option>
+          </select>
+          <p id="settings-tldr-state" class="setting-note" role="status"></p>
+          <p class="setting-said" role="status"></p>
+        </li>
+      </ul>
+      <p id="settings-tldr-sources" class="settings-note">When you open an official notice that has enough text, a short
+        TL;DR can show above its Open button. It can come from official sources. Press stories never get one.</p>
+      <p class="settings-note">For some notices the app reads the notice's own page when you open it. The page and the
+        TL;DR stay in memory on this PC: never saved, never sent anywhere.</p>
+      <p class="settings-note">Ollama is a free program that runs AI models on your own PC. Without it, the TL;DR is the
+        notice's opening lines.</p>
+      <p class="settings-note">Automatic uses the smallest installed model of these kinds: Qwen, Llama, Gemma, Mistral and
+        Phi. Other models are used only if you choose them here.</p>
       <h3 class="settings-head">Topics shown in the list and on the map</h3>
       <p class="settings-note">Which kinds of news you see. Sources (below) decide what is fetched at all.</p>
       <div id="settings-news-topics" role="group" aria-label="Topics shown in the list and on the map"></div>

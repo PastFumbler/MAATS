@@ -109,6 +109,12 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # youtube_note_ok: the user agreed to the one-time note on YouTube's player (its privacy and its
 # Terms) by pressing its Play; it is not shown again before a stream ("The note before the first
 # stream"). True or false only; only the page reads it.
+# tldr_on: "TL;DR in news items" (Settings, News): opening an allowed official notice shows a short
+# TL;DR (docs/ARCHITECTURE.md, "TL;DR in a news item"). True or false only; on at first.
+# tldr_ai: "Use a local AI (Ollama) when it is running": the TL;DR is written by Ollama on this PC
+# (loopback only); off, or when Ollama is not there, it is the notice's opening lines. On at first.
+# tldr_model: the Ollama model of the TL;DR: "" = Automatic (the smallest installed model of a few
+# general families; never a model with another name), else a model name the user chose.
 # whats_new_seen: the newest version whose What's new notes were shown ("X.Y.Z"; docs/ARCHITECTURE.md,
 # "What's new"). NOT in DEFAULT_SETTINGS: absent until it is first saved, so that its absence says "never
 # saved" (the engine then works out a value once, engine/whatsnew.py resolve_seen). Accepted by config.py.
@@ -120,7 +126,8 @@ DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "tour_seen": False, "projection": "mercator", "daynight": False, "globe_spin": False,
                     "countries": False, "hazards_on": False, "hazards_off": [], "hazard_filter": {},
                     "ports_on": False, "airports_on": False, "youtube_note_ok": False,
-                    "advisories_on": False, "advisory_view": {}}
+                    "advisories_on": False, "advisory_view": {},
+                    "tldr_on": True, "tldr_ai": True, "tldr_model": ""}
 # "satellite", "terrain" and "seabed" are accepted whatever is installed: the
 # page falls back to "ops" while their map is not there. "dark", "light" and
 # "neon" were taken out in 0.3.26: a settings.json still naming one loads as

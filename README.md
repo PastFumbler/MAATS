@@ -174,9 +174,11 @@ What works today:
   chokepoints such as Suez, Hormuz and Panama, and the daily Brent oil
   price. What has a place and is a disruption gets a pinging circle on the
   map. For a press story Planeteer - MAATS shows only the headline, the publisher, the
-  age and a button that opens the article in your browser; the official
-  alerts and the chokepoint facts are shown in full inside the app (see
-  "News").
+  age and a button that opens the article in your browser (notices from
+  HM Coastguard, the MAIB, the AAIB, the RAIB, EMSA and EASA, which come
+  through the same feeds, can also show a short TL;DR: see "TL;DR"); the
+  official alerts and the chokepoint facts are shown in full inside the app
+  (see "News").
 - **Markets** (off until you press **M**) adds a slim ribbon along the
   bottom with ten figures that move the cost of moving cargo: five energy
   prices (Brent, WTI, natural gas, diesel, jet fuel), the US dollar against
@@ -588,6 +590,8 @@ lists** or a map's **Download**. It has eight tabs:
 - **Ships**: whether a ship filter is on, and a button that opens the ship
   filter (see "Ship filter").
 - **News**: the alerts switch (the same as the bell in the News panel), the
+  TL;DR group (TL;DR in news items on or off, whether to use a local AI,
+  and which AI model; see "TL;DR"), the
   topics shown in the list and on the map (the same tick boxes as the News
   panel's), and one switch per news source, in five groups: trade press,
   regional and local news, official alerts, chokepoints and the oil price.
@@ -1510,6 +1514,37 @@ The honest limits:
   its id to `"news_off"` in `%LOCALAPPDATA%\MAATS\settings.json`, for
   example `"news_off": ["press-loadstar"]`; the ids are in
   `docs/ARCHITECTURE.md`, "News".)
+
+### TL;DR
+
+When you open an official notice that has enough text, a short **TL;DR**
+(two or three sentences) shows above its **Open** button. It can come from
+UKMTO, the NGA, NOAA, the USGS, the FAA, EASA, the US EIA, and the notices
+of HM Coastguard, the MAIB, the AAIB, the RAIB, EMSA and EASA news. Press
+stories never get one: they still show only the headline.
+
+- **Written on your PC, or the opening lines.** If you have **Ollama**
+  running (a free program that runs AI models on your own PC; install it
+  from its website and add a small model, for example `qwen2.5:3b`), the
+  TL;DR is written by that model, and the line under it says so and that
+  it may contain mistakes. Without Ollama you get the notice's own opening
+  lines instead (a short notice whose full text is already shown gets
+  none). Ollama is optional: nothing else needs it. Only an Ollama
+  on this PC is ever used.
+- **Some notices' pages are read.** For HM Coastguard, the MAIB, the AAIB,
+  the RAIB, EMSA, EASA news and the EIA articles, the notice's own page is
+  read once when you open the item (only on that publisher's own site, and
+  only when its robots.txt allows it). Where a site says no, the item says
+  so and the Open button stays.
+- **Nothing is kept or sent.** The page's text and the TL;DR stay in memory
+  on this PC while the app runs: never saved, never logged, never sent
+  anywhere (only to your own Ollama, on this PC).
+- **Switch it off or choose the model** in **Settings, News**: "TL;DR in
+  news items", "Use a local AI (Ollama) when it is running" and "Model"
+  (Automatic picks the smallest suitable model you have installed).
+- **On a PC without a graphics card the AI can be slow** (often 20 to 45
+  seconds). After 45 seconds the opening lines are shown instead. See
+  `docs/KNOWN-ISSUES.md`, "TL;DR".
 
 ## Market figures
 

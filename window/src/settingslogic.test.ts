@@ -184,7 +184,9 @@ test("the sources of 4 December 2026: UKMTO and EASA with their notes, and the o
     + "The Panama Canal Authority starts off: switching it on is your choice. Seven feeds whose terms say the same "
     + "start off too: Railway Gazette International, RailFreight.com, RailwayPRO, Transport Topics, Logistics Manager, "
     + "The Waterways Journal and Offshore Engineer. The Maritime and Port Authority of Singapore and Logistics Update "
-    + "Africa start off for the same reason, and Manifold Times because its terms could not be read.");
+    + "Africa start off for the same reason, and Manifold Times because its terms could not be read. "
+    + "Notices from HM Coastguard, the MAIB, the AAIB, the RAIB, EMSA and EASA news can also get a TL;DR when you "
+    + "open one (see TL;DR above).");
   // Named in news_on: on. news_off wins over news_on.
   const on = (newsOff: string[], newsOn: string[]) =>
     newsGroups(live, newsOff, newsOn).find((group) => group.id === "press")!.rows.find((row) => row.optIn)!.on;

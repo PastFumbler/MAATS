@@ -50,6 +50,8 @@ import { showTopicBoxes } from "./newstopics";
 import { slidePanel } from "./slide";
 import { setTip } from "./tooltip";
 import { closeWhatsNew } from "./whatsnew";
+import { cleanTldrModels, modelOption, modelStateWords, sourcesWords } from "../tldrlogic";
+import type { TldrModels } from "../protocol";
 import { NOTE_HEAD, noteAgreed, noteWords } from "./youtubenote";
 
 const STATE_WORDS: Record<SourceStatus["state"], string> = {
@@ -265,6 +267,18 @@ export function initSettings(): void {
   const newsNone = byId("settings-news-none");
   const newsLayer = byId("settings-news-layer");
   const newsTopics = byId("settings-news-topics");
+  // The TL;DR (docs/ARCHITECTURE.md, "TL;DR in a news item"): the local AI's models are asked only when this tab is shown.
+  const tldrSwitch = byId<HTMLButtonElement>("settings-tldr");
+  const tldrSaid = tldrSwitch.parentElement!.querySelector<HTMLElement>(".setting-said")!;
+  const tldrAiSwitch = byId<HTMLButtonElement>("settings-tldr-ai");
+  const tldrAiSaid = tldrAiSwitch.parentElement!.querySelector<HTMLElement>(".setting-said")!;
+  const tldrModel = byId<HTMLSelectElement>("settings-tldr-model");
+  const tldrModelSaid = byId("settings-tldr-model-row").querySelector<HTMLElement>(".setting-said")!;
+  const tldrState = byId("settings-tldr-state");
+  const tldrSources = byId("settings-tldr-sources");
+  let tldrModels: TldrModels | null = null;
+  let tldrAsking = false;
+  let tldrOptionsKey = "";
   const hazardsList = byId("settings-hazards-list");
   const hazardsNone = byId("settings-hazards-none");
   const hazardsLayer = byId("settings-hazards-layer");
@@ -538,9 +552,51 @@ export function initSettings(): void {
     note.hidden = row.note === "";
   }
 
+  /** The TL;DR's two switches, the model choice (Automatic, the installed models, a chosen one now missing). */
+  function renderTldr(): void {
+    const settings = bus.latest("state")?.settings;
+    const on = settings?.tldr_on !== false;
+    const aiOn = settings?.tldr_ai !== false;
+    const chosen = typeof settings?.tldr_model === "string" ? settings.tldr_model : "";
+    setSwitch(tldrSwitch, on);
+    setSwitch(tldrAiSwitch, aiOn);
+    const options: [string, string][] = [["", "Automatic"],
+      ...(tldrModels?.models ?? []).map((model): [string, string] => [model.name, modelOption(model.name, model.bytes)])];
+    if (chosen && !options.some(([value]) => value === chosen)) options.push([chosen, `${chosen} (not installed now)`]);
+    const key = JSON.stringify(options);
+    if (tldrOptionsKey !== key) {
+      tldrOptionsKey = key;
+      tldrModel.replaceChildren(...options.map(([value, words]) => {
+        const option = el("option", "", words);
+        option.value = value;
+        return option;
+      }));
+    }
+    if (tldrModel.value !== chosen) tldrModel.value = chosen;
+    tldrModel.disabled = !on || !aiOn;
+    setText(tldrState, tldrAsking ? "Asking Ollama..." : tldrModels ? modelStateWords(tldrModels) : "");
+    tldrState.hidden = tldrState.textContent === "";
+    setText(tldrSources, sourcesWords(tldrModels?.sources ?? []));
+  }
+
+  /** Asks the engine about the local AI: once each time the News tab is shown, never on a timer. */
+  async function loadTldrModels(): Promise<void> {
+    if (tldrAsking) return;
+    tldrAsking = true;
+    renderTldr();
+    try {
+      tldrModels = cleanTldrModels(await api.getTldrModels()) ?? tldrModels;
+    } catch (error) {
+      console.warn("could not ask about the local AI", error);
+    }
+    tldrAsking = false;
+    renderTldr();
+  }
+
   function renderNews(): void {
     const state = bus.latest("state");
     setSwitch(alertsSwitch, state?.settings.news_alerts !== false);
+    renderTldr();
     // The same topics as the News tab's tick boxes: one setting, kept apart from the sources below.
     showTopicBoxes(newsTopics, null);
     const groups = newsGroups(state?.sources ?? [], state?.settings.news_off, state?.settings.news_on);
@@ -567,6 +623,19 @@ export function initSettings(): void {
     const on = bus.latest("state")?.settings.news_alerts !== false;
     setSwitch(alertsSwitch, !on);
     void saveNow({ news_alerts: !on }, alertsSaid).then(renderNews);
+  });
+  tldrSwitch.addEventListener("click", () => {
+    const on = bus.latest("state")?.settings.tldr_on !== false;
+    setSwitch(tldrSwitch, !on);
+    void saveNow({ tldr_on: !on }, tldrSaid).then(renderNews);
+  });
+  tldrAiSwitch.addEventListener("click", () => {
+    const on = bus.latest("state")?.settings.tldr_ai !== false;
+    setSwitch(tldrAiSwitch, !on);
+    void saveNow({ tldr_ai: !on }, tldrAiSaid).then(renderNews);
+  });
+  tldrModel.addEventListener("change", () => {
+    void saveNow({ tldr_model: tldrModel.value }, tldrModelSaid).then(renderNews);
   });
 
   newsList.addEventListener("click", (event) => {
@@ -1169,6 +1238,7 @@ export function initSettings(): void {
   /** What happens when a tab comes to the front (and when the panel opens on it). */
   function shown(): void {
     if (section === "keys") void loadKeys();
+    if (section === "news") void loadTldrModels();
     if (section === "data") {
       void loadStorage();
       void loadJob();

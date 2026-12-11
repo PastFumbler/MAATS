@@ -32,6 +32,7 @@ import sqlite3
 import time
 import webbrowser
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from aiohttp import WSCloseCode, WSMsgType, web
 
@@ -53,6 +54,8 @@ from .news.area import area_keywords, bbox_problem
 from .news.fake import CROWD_MOST as NEWS_CROWD_MOST, TEST_KINDS as NEWS_TEST_KINDS
 from .news.model import ID_PATTERN as NEWS_ID, TAG_IDS as NEWS_TAGS
 from .news.readmarks import ReadMarks
+from .news.tldr import Gone as TldrGone, NotOffered as TldrNotOffered, make_tldr
+from .news.tldr.ollama import loopback_base
 from . import mapcatalog
 from . import mapjob
 from .mapjob import MapJobs
@@ -314,6 +317,8 @@ class Engine:
         # Which items the user has read: only their ids, kept between starts ("News on the map").
         self.news.marks = ReadMarks(home / "news-read.json")
         self.source_choice = source
+        # A TL;DR in a news item's view: made when the item is opened, kept in memory only (news/tldr).
+        self.tldr = make_tldr(self.news, self.settings, source)
         self._news_sent = 0.0                        # when the "news" message last went out
         self._news_waiting = False                   # one is due as soon as the 5 seconds are over
         # Market figures for the bottom ribbon: in memory only, asked for only
@@ -461,6 +466,10 @@ class Engine:
             web.get("/api/news/{id}", self._get_news_item),
             web.post("/api/news/read", self._post_news_read),
             web.post("/api/news/area", self._post_news_area),
+            web.post("/api/news/{id}/tldr", self._post_news_tldr),
+            web.get("/api/news/{id}/tldr", self._get_news_tldr),
+            web.post("/api/news/{id}/tldr/cancel", self._cancel_news_tldr),
+            web.get("/api/tldr/models", self._get_tldr_models),
             web.get("/api/markets", self._get_markets),
             web.get("/api/markets/history/{id}", self._get_market_history),
             web.get("/api/races", self._get_races),
@@ -485,7 +494,8 @@ class Engine:
                             web.post("/api/test/races", self._post_test_races),
                             web.post("/api/test/hazards", self._post_test_hazards),
                             web.post("/api/test/advisories", self._post_test_advisories),
-                            web.post("/api/test/update", self._post_test_update)])
+                            web.post("/api/test/update", self._post_test_update),
+                            web.post("/api/test/tldr", self._post_test_tldr)])
         app.cleanup_ctx.append(self._lifetime)
         app.on_shutdown.append(self._close_down)
         return app
@@ -511,6 +521,7 @@ class Engine:
         await self.wxmaps.stop()
         await self.wxradar.stop()
         await self.news.stop()
+        await self.tldr.close()
         await self.markets.stop()
         await self.markets.history.stop()
         await self.races.stop()
@@ -748,6 +759,8 @@ class Engine:
             return
         if layer == "news":
             # start() returns at once: the feeds are asked in the background, one at a time.
+            if not on:
+                self.tldr.cancel_all()  # its cache stays, in memory only, until the app closes
             await (self.news.start() if on else self.news.stop())
             # The Brent page changes hands: the markets ask it while the news does not.
             self.markets.poke()
@@ -826,6 +839,8 @@ class Engine:
             self.markets.poke()         # "oil" switched off or on there: who asks the Brent page changes
             self.advisories.poke()      # and who asks EASA, NGA and UKMTO (Travel advice's notices)
             self._status_changed()
+        if "tldr_on" in patch and not values["tldr_on"]:
+            self.tldr.forget()          # every TL;DR out of memory at once
         if "hazards_off" in patch:
             self.hazards.set_switches(values["hazards_off"])
             self._status_changed()
@@ -2104,11 +2119,93 @@ class Engine:
         return self._reply(self.news.listing(bbox, tag, map_only, limit))
 
     async def _get_news_item(self, request: web.Request) -> web.Response:
-        """Everything the News tab shows of one item. 404 while the layer is off."""
+        """Everything the News tab shows of one item, and whether it may get a TL;DR
+        (`tldr`: "held", "page" or null). 404 while the layer is off."""
         item = self.news.get(request.match_info["id"])
         if item is None:
             raise web.HTTPNotFound()
+        item["tldr"] = self.tldr.offer(self.news.item(request.match_info["id"]))
         return self._reply(item)
+
+    # ---------------------------------------------------- TL;DR (news/tldr)
+
+    def _tldr_reply(self, data, status: int = 200) -> web.Response:
+        """Every TL;DR answer, error or not: never kept in a browser's cache."""
+        reply = self._reply(data, status)
+        reply.headers["Cache-Control"] = "no-store"
+        return reply
+
+    def _tldr_call(self, request: web.Request, work) -> web.Response:
+        """Runs start or state for the item named in the address. An error is logged by its type
+        only: a message could hold words of a page."""
+        item_id = request.match_info["id"]
+        if not NEWS_ID.match(item_id):
+            return self._tldr_reply({"error": "not a news item id"}, 400)
+        try:
+            return self._tldr_reply(work(item_id))
+        except TldrGone:
+            return self._tldr_reply({"error": "this news item is not held"}, 404)
+        except TldrNotOffered as refused:
+            return self._tldr_reply({"error": "this news item gets no TL;DR", "reason": refused.code}, 409)
+        except Exception as error:
+            log.warning("TL;DR route failed: %s", type(error).__name__)
+            return self._tldr_reply({"error": "The TL;DR could not be made."}, 500)
+
+    async def _post_news_tldr(self, request: web.Request) -> web.Response:
+        """Start the TL;DR of an item (its view was opened), or join the one being made."""
+        return self._tldr_call(request, self.tldr.start)
+
+    async def _get_news_tldr(self, request: web.Request) -> web.Response:
+        """Where the TL;DR of an item stands (the window asks every 0.7 seconds while it is made)."""
+        return self._tldr_call(request, self.tldr.state)
+
+    async def _cancel_news_tldr(self, request: web.Request) -> web.Response:
+        """The item's view closed: its TL;DR stops being made."""
+        item_id = request.match_info["id"]
+        if not NEWS_ID.match(item_id):
+            return self._tldr_reply({"error": "not a news item id"}, 400)
+        try:
+            self.tldr.cancel(item_id)
+        except Exception as error:
+            log.warning("TL;DR cancel failed: %s", type(error).__name__)
+        return web.Response(status=204, headers={"Cache-Control": "no-store"})
+
+    async def _get_tldr_models(self, request: web.Request) -> web.Response:
+        """Settings, News: is a local AI running, its models, and the publishers whose notices may
+        get a TL;DR. The local Ollama is asked only here (when that tab is shown) and by a TL;DR."""
+        try:
+            return self._tldr_reply(await self.tldr.models_answer())
+        except Exception as error:
+            log.warning("TL;DR models failed: %s", type(error).__name__)
+            return self._tldr_reply({"error": "The TL;DR could not be made."}, 500)
+
+    async def _post_test_tldr(self, request: web.Request) -> web.Response:
+        """--source fake only: the address of a test's own fake Ollama (loopback, http, with a
+        port), or null for none; "forget": every TL;DR and the kept model list out of memory.
+        Without this the made-up engine has no Ollama at all: it never asks OLLAMA_HOST or the
+        usual address."""
+        wanted = 'wanted: {"ollama": "http://127.0.0.1:<port>" | null, "forget": true} (either or both)'
+        try:
+            body = await self._json_object(request)
+        except web.HTTPException as refused:
+            return self._tldr_reply({"error": wanted}, refused.status)
+        if not body or not set(body) <= {"ollama", "forget"} or ("forget" in body and body["forget"] is not True):
+            return self._tldr_reply({"error": wanted}, 400)
+        if "ollama" in body:
+            address, base = body["ollama"], None
+            if address is not None:
+                if isinstance(address, str) and address.startswith("http://"):
+                    base = loopback_base(address)
+                try:
+                    has_port = base is not None and urlsplit(address).port is not None
+                except ValueError:
+                    has_port = False
+                if not has_port:
+                    return self._tldr_reply({"error": wanted}, 400)
+            self.tldr.set_test_ollama(base)
+        if body.get("forget"):
+            self.tldr.forget()
+        return self._tldr_reply({"ollama": self.tldr.ollama.test_address if self.tldr.ollama else None})
 
     async def _open_news_page(self, news_id: str) -> web.Response:
         """The page of a news item (a press article, an alert's own page):
