@@ -358,6 +358,16 @@ export interface Settings {
    */
   advisory_view?: AdvisoryView;
   /**
+   * "Map colours": the countries on the map are tinted by their government travel advice (docs/ARCHITECTURE.md,
+   * "On the map and the country card"). Default false. Drawn only while Travel advice and Country outlines are on.
+   */
+  advisories_tint_on?: boolean;
+  /**
+   * The governments left out of the map colours ([] = all three; at least one always stays). Untrusted:
+   * cleanTintOff (tintlogic.ts).
+   */
+  advisories_tint_off?: AdvisoryGov[];
+  /**
    * The newest version whose What's new notes were shown (docs/ARCHITECTURE.md, "What's new"). Absent until it
    * is first saved: the engine's GET /api/whats-new then says which version was seen (`since`).
    */
@@ -1187,6 +1197,13 @@ export interface AdvisoryColumn {
    * each, [name, level, words].
    */
   parts: [string, AdvisoryLevel, string][];
+  /**
+   * The level of its advice for the whole country, or null where it gives none (the US for the West Bank and Gaza
+   * only). For the UK, its whole-country step (1, 3 or 4), not its "travel to parts" step.
+   */
+  whole: AdvisoryLevel | null;
+  /** The highest level it gives a PART of the country, when higher than `whole` (else null): never the whole country's. */
+  part: AdvisoryLevel | null;
   /** The government's own page can be opened (POST /api/open {"advisory": "<gov>:<key>"}). */
   page: boolean;
 }

@@ -9,10 +9,23 @@
 // - The card's sentences: how its description stands (being read, kept, none,
 //   could not be read), the credit the Wikipedia licence asks for, the ships
 //   and planes of that country, and its news.
+// - Its Travel advice (round AD4; cardAdvice): each government's own level
+//   in its own words, the date and its page, the parts it names, and the
+//   counts for ships and planes, from the travel advice the page already
+//   holds while that layer is on (nothing is asked while it is off).
 
+import {
+  advisoriesLoading, changedWords, govName, LOADING_WORDS, noColumnWords, noticeLines, NOTICES_HEAD, NOTICES_WORDS,
+  partWords, stateWords,
+} from "./advisorylogic";
+import type { NoticeLine } from "./advisorylogic";
 import { TEST_DATA_WORDS } from "./creditlogic";
 import { isNewsId } from "./newslogic";
-import type { CountriesAnswer, CountryAbout, CountryCard, CountryCount, CountryNewsRow } from "./protocol";
+import { ADVISORY_GOVS } from "./protocol";
+import type {
+  AdvisoriesBrief, AdvisoryColumn, AdvisoryGov, AdvisoryGovInfo, AdvisoryLevel, CountriesAnswer, CountryAbout, CountryCard, CountryCount, CountryNewsRow,
+  SourceStatus,
+} from "./protocol";
 
 /** A card's news shows this many rows, then "More" shows the rest the engine sent. */
 export const NEWS_FIRST = 5;
@@ -246,4 +259,133 @@ export function moreWords(news: CountryCard["news"]): string | null {
 /** How soon an open card is asked again: soon while its article is being read, else every few seconds. */
 export function refreshAfter(card: CountryCard | null): number {
   return card?.about.state === "fetching" || card?.about.refreshing ? FETCHING_REFRESH_MS : REFRESH_MS;
+}
+
+// ------------------------------------------------------------- travel advice
+
+/** The parts a government names are cut to this many characters (on a word, with "…"); "More" shows the rest. */
+export const PARTS_SHORT = 140;
+export const ADVICE_OFF_WORDS = "Travel advice is off.";
+export const ADVICE_ON_WORDS = "Turn on Travel advice";
+export const NO_ADVICE_WORDS = "No travel advice published for this country.";
+/** A place with an outline but no two letters of its own (Somaliland, Northern Cyprus, Siachen). */
+export const NO_OWN_ADVICE_WORDS = "Governments publish no travel advice under this place's own name.";
+export const NO_NOTICES_WORDS = "No airspace or sea notices counted for this country.";
+export const NOTICES_FAULT_WORDS = "The counts for ships and planes stopped after a fault. Switch Travel advice off and on "
+  + "to try again.";
+export const LOADING_ADVICE_WORDS = LOADING_WORDS;
+
+/** One government's line on the card. */
+export interface CardAdviceLine {
+  gov: AdvisoryGov; name: string;
+  /** Its own level (null on a "Not read yet" line). */
+  level: AdvisoryLevel | null;
+  /** Its own words ("Level 3: Reconsider Travel"), or the "Not read yet" words. */
+  words: string;
+  /** "Updated 1 Dec 2026" / "Date not given"; null on a "Not read yet" line. */
+  date: string | null;
+  /** "Parts: a; b" in full, and cut when longer than PARTS_SHORT (else null); "" when it names none. */
+  parts: string; partsShort: string | null;
+  /** Its own page can be opened (through the engine). */
+  page: boolean;
+  /** Its pages are still being read and it says nothing of this country yet. */
+  reading: boolean;
+}
+
+/** The card's Travel advice section. */
+export interface CardAdvice {
+  state: "off" | "loading" | "none" | "shown";
+  /** The state line (empty when the lines are shown). */
+  words: string;
+  lines: CardAdviceLine[];
+  /** For ships and planes: shown at all (the engine counts them), the lines, and the words in their place. */
+  noticesShown: boolean; notices: NoticeLine[]; noticesWords: string | null;
+  noticesHead: string; noticesNote: string;
+  /** "Show in Travel advice": only with a row to show. */
+  show: boolean;
+}
+
+/** Text cut to `most` characters on a word, with "…"; null when it already fits. */
+export function cutWords(text: string, most: number): string | null {
+  if (text.length <= most) return null;
+  const cut = text.slice(0, most);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > most * 0.6 ? cut.slice(0, space) : cut).replace(/[\s;,:]+$/, "")}…`;
+}
+
+/** A column's parts as one line ("Parts: Gaza: Level 4: Do Not Travel; ..."), and that line cut when long. */
+export function partsWords(parts: readonly [string, AdvisoryLevel, string][], most = PARTS_SHORT):
+  { full: string; short: string | null } {
+  if (!parts.length) return { full: "", short: null };
+  const full = `Parts: ${parts.map(partWords).join("; ")}`;
+  return { full, short: cutWords(full, most) };
+}
+
+/** Added to a line whose own words are for the whole country while a part of it has a higher level. */
+export const HIGHER_PART_WORDS = " (higher for part of the country: see Parts)";
+/** Added to a line whose only level is for a part of the country (the US for the West Bank and Gaza). */
+export const PART_ONLY_WORDS = " (for part of the country)";
+
+/**
+ * A line's headline, as the map colours it: the US's and Canada's words are their highest entry, which can be a part's;
+ * then the whole country's level in the government's own words, with a note that a part is higher. The UK's words
+ * already say "parts" when they are about parts.
+ */
+export function headWords(gov: AdvisoryGov, column: AdvisoryColumn, govs: readonly AdvisoryGovInfo[]):
+  { level: AdvisoryLevel; words: string } {
+  if (gov === "uk" || column.part === null) return { level: column.level, words: column.words };
+  if (column.whole === null) return { level: column.level, words: `${column.words}${PART_ONLY_WORDS}` };
+  if (column.part <= column.whole) return { level: column.level, words: column.words };
+  const own = govs.find((one) => one.id === gov)?.levels[column.whole - 1];
+  if (!own) return { level: column.level, words: column.words };
+  return { level: column.whole, words: `${gov === "us" ? `Level ${column.whole}: ` : ""}${own}${HIGHER_PART_WORDS}` };
+}
+
+/**
+ * What the card says about a country's travel advice: off (with a button to turn it on), still loading, none
+ * published, or each government's line in the panel's order (US, Canada, UK), then the counts for ships and planes.
+ */
+export function cardAdvice(on: boolean, brief: AdvisoriesBrief, sources: readonly SourceStatus[], key: string): CardAdvice {
+  const quiet = { lines: [], noticesShown: false, notices: [], noticesWords: null, noticesHead: NOTICES_HEAD,
+    noticesNote: NOTICES_WORDS, show: false };
+  if (!on) return { state: "off", words: ADVICE_OFF_WORDS, ...quiet };
+  const row = brief.rows.find((one) => one.key === key);
+  if (!row) {
+    // Nothing read yet (still loading, or every government failed): the panel's own words, never "none published".
+    if (!brief.rows.length) {
+      return advisoriesLoading(sources) ? { state: "loading", words: LOADING_ADVICE_WORDS, ...quiet }
+        : { state: "none", words: stateWords(true, brief, sources), ...quiet };
+    }
+    if (key.startsWith("A3:")) return { state: "none", words: NO_OWN_ADVICE_WORDS, ...quiet };
+    const reading = brief.govs.find((gov) => gov.reading);
+    if (reading?.reading) {
+      const [read, all] = reading.reading;
+      return { state: "none", ...quiet,
+        words: `No travel advice for this country yet: the ${reading.name}'s pages are still being read (${read} of ${all} so far).` };
+    }
+    return { state: "none", words: NO_ADVICE_WORDS, ...quiet };
+  }
+  const lines: CardAdviceLine[] = [];
+  for (const gov of ADVISORY_GOVS) {
+    const column = row.advice[gov];
+    const name = govName(brief.govs, gov);
+    if (!column) {
+      if (brief.govs.find((one) => one.id === gov)?.reading) {
+        lines.push({ gov, name, level: null, words: noColumnWords(brief.govs, gov), date: null, parts: "", partsShort: null,
+          page: false, reading: true });
+      }
+      continue;
+    }
+    const parts = partsWords(column.parts);
+    const head = headWords(gov, column, brief.govs);
+    lines.push({ gov, name, level: head.level, words: head.words, date: changedWords(column), parts: parts.full,
+      partsShort: parts.short, page: column.page, reading: false });
+  }
+  const notes = brief.notices ?? null;
+  const notices = notes && !notes.fault ? noticeLines(row.notices, notes) : [];
+  return {
+    state: "shown", words: "", lines, noticesShown: notes !== null, notices,
+    noticesWords: notes === null ? null : notes.fault ? NOTICES_FAULT_WORDS : notices.length ? null : NO_NOTICES_WORDS,
+    noticesHead: NOTICES_HEAD, noticesNote: NOTICES_WORDS, show: true,
+  };
 }

@@ -5,6 +5,13 @@ is contacted and nothing is kept on disk. The levels and the parts are
 invented: they are test data, credited as such, and say nothing about any
 real country.
 
+Nineteen made-up countries. For the map colours (round AD4) the ones that also
+have a made-up outline (engine/data/fake_countries.json) show every state:
+Russia at the top step, Finland at step 3, France, South Africa and Czechia at
+step 2, Czechia with a higher made-up part in the US-shaped column ("Made-up
+mountains", step 3: stripes), Norway and Australia at step 1 (no colour), and
+the Netherlands, Greece and the rest with no advice at all.
+
 `rise()` (the test route POST /api/test/advisories) raises one made-up
 column to the top level, as if a second answer had come: the alert the
 window tests watch flash.
@@ -30,14 +37,18 @@ MADE_UP = {
     "FR": (2, 2, 3), "DE": (1, 1, 40), "JP": (1, 1, 12), "BR": (2, 2, 6), "EG": (3, 2, 9), "IN": (2, 2, 20),
     "MX": (2, 2, 1), "NO": (1, 1, 90), "RU": (4, 4, 30), "YE": (4, 4, 15), "KE": (3, 2, 4), "PE": (2, 1, 2),
     "TH": (1, 2, 8), "AU": (1, 1, 60), "CN": (2, 2, 11), "ZA": (2, 2, 25), "PS": (4, None, 5),
+    "FI": (3, 3, 7), "CZ": (2, 2, 14),
 }
+# The US-shaped column's made-up parts of a country: key -> [(name, level)], beside the whole country's entry.
+US_PARTS_MADE_UP = {"CZ": [("Made-up mountains", 3)]}
 US_WORDS = ("Level 1: Exercise Normal Precautions", "Level 2: Exercise Increased Caution", "Level 3: Reconsider Travel",
             "Level 4: Do Not Travel")
 CA_WORDS = ("Exercise normal security precautions", "Exercise a high degree of caution", "Avoid non-essential travel",
             "Avoid all travel")
 NAMES = {"FR": "France", "DE": "Germany", "JP": "Japan", "BR": "Brazil", "EG": "Egypt", "IN": "India",
          "MX": "Mexico", "NO": "Norway", "RU": "Russia", "YE": "Yemen", "KE": "Kenya", "PE": "Peru",
-         "TH": "Thailand", "AU": "Australia", "CN": "China", "ZA": "South Africa", "PS": "Palestine"}
+         "TH": "Thailand", "AU": "Australia", "CN": "China", "ZA": "South Africa", "PS": "Palestine",
+         "FI": "Finland", "CZ": "Czechia"}
 RISES = ("EG", "KE", "TH", "BR")    # the countries rise() raises, in turn
 # The UK-shaped column: key -> (its flags, its made-up parts [(name, 4 or 3)]); every other made-up country
 # has no flag ("No advice against travel"). "TH" has a flag and no part read: "Some areas" stands in.
@@ -78,6 +89,12 @@ class FakeAdvice(AdvisorySource):
                          note="Made-up change" if self.which == 1 else None)
             if made is not None:
                 found[key] = [made]
+                for part, part_level in (US_PARTS_MADE_UP.get(key, []) if self.which == 0 else []):
+                    piece = entry(name=part, level=part_level, words=US_WORDS[part_level - 1],
+                                  changed=(self.start or 0) - levels[2] * DAY, link=f"{SITE}{self.gov}/{key.lower()}",
+                                  hosts=PAGE_HOSTS, own=False)
+                    if piece is not None:
+                        found[key].append(piece)
         return merge(found)
 
 

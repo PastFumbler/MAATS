@@ -29,7 +29,8 @@ const GOVS: AdvisoryGovInfo[] = [
 
 /** A made-up column of one government. */
 const column = (level: 1 | 2 | 3 | 4, words: string, daysAgo: number) =>
-  ({ level, words, changed: DEC_1 - daysAgo * DAY, regional: false, note: null, parts: [], page: true });
+  ({ level, words, changed: DEC_1 - daysAgo * DAY, regional: false, note: null, parts: [], whole: level, part: null,
+    page: true });
 
 const ROWS: AdvisoryRow[] = [
   { key: "AA", name: "Alphaland", advice: { us: column(1, "Normal care", 30), ca: column(2, "High caution", 2) } },
@@ -85,6 +86,23 @@ test("a row keeps each government's own column, and nothing that adds the two", 
   assert.equal(row.advice.us!.level, 4);
   assert.equal(row.advice.ca!.level, 3);
   assert.equal("tension" in row.advice.us!, false);
+});
+
+test("each column's whole-country level and higher part are read, never guessed", () => {
+  const read = (extra: Record<string, unknown>) =>
+    cleanRow({ key: "AA", name: "Alphaland", advice: { us: { level: 3, words: "Think again", ...extra } } })!.advice.us!;
+  assert.deepEqual([read({ whole: 2, part: 3 }).whole, read({ whole: 2, part: 3 }).part], [2, 3]);
+  assert.deepEqual([read({ whole: null, part: 4 }).whole, read({ whole: null, part: 4 }).part], [null, 4]);
+  assert.deepEqual([read({ whole: 3, part: null }).whole, read({ whole: 3, part: null }).part], [3, null]);
+  // A part no higher than the whole country is no part to stripe.
+  assert.deepEqual([read({ whole: 3, part: 2 }).whole, read({ whole: 3, part: 2 }).part], [3, null]);
+  assert.deepEqual([read({ whole: 3, part: 3 }).whole, read({ whole: 3, part: 3 }).part], [3, null]);
+  // Missing (an older engine) or bad: null and null, so nothing is coloured on a guess.
+  for (const extra of [{}, { whole: 5, part: null }, { whole: "2", part: 3 }, { whole: 2, part: 9 }, { whole: true },
+    { whole: 2 }, { part: 4 }, { whole: 2.5, part: null }]) {
+    const column = read(extra);
+    assert.deepEqual([column.whole, column.part], [null, null], JSON.stringify(extra));
+  }
 });
 
 test("the alerts are checked: an id of the travel advice, a known government, a country key", () => {
@@ -223,7 +241,7 @@ const UK_GOV: AdvisoryGovInfo = { id: "uk", name: "UK", source: "Test UK advice"
 
 const UK_ROWS: AdvisoryRow[] = [
   { key: "AA", name: "Alphaland", advice: { us: column(1, "Normal care", 30),
-    uk: { ...column(2, "Advises against every trip to parts", 3), regional: true,
+    uk: { ...column(2, "Advises against every trip to parts", 3), regional: true, whole: 1, part: 4,
       parts: [["The north", 4, "Advises against every trip"], ["The coast", 3, "Advises against needless trips"]] } } },
   { key: "BB", name: "Betaland", advice: { us: column(4, "Do not go", 5),
     uk: column(4, "Advises against every trip to the whole country", 8) } },

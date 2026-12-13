@@ -1,4 +1,10 @@
 {"notes": [
+  {"version": "0.3.29", "date": "2026-12-13", "lines": [
+    "New map colours for travel advice: switch on Map colours in the Travel advice panel to tint each country by the US, Canada and UK travel advice.",
+    "A country takes the highest level of the governments you choose. Stripes mean a higher level for only part of the country.",
+    "Click a country to see a new Travel advice section on its card, with each government's level, airspace and sea notices, and links.",
+    "This is government travel advice for travellers, not a military alert or threat level."
+  ]},
   {"version": "0.3.28", "date": "2026-12-11", "lines": [
     "Opening an official notice in News can now show a short TL;DR above its Open button.",
     "It is written on your PC by a local AI if you have Ollama, or else it is the notice's opening lines.",

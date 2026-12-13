@@ -54,6 +54,7 @@ from ..news.store import _minutes
 from .base import (NAME_MOST, NOTE_MOST, PART_MOST, PARTS_MOST, TOP, WORDS_MOST, AdvisorySource, public, seconds,
                    text)
 from .notices import KINDS as NOTICE_KINDS, Shared
+from .uk import WHOLE as UK_WHOLE
 
 log = logging.getLogger(__name__)
 
@@ -97,9 +98,32 @@ def _piece(value) -> list | None:
     return [name, value[1], words] if name and words else None
 
 
-def _column_ok(column, hosts) -> dict | None:
+def _whole_part(column, pieces: dict, uk_shaped: bool) -> tuple[bool, int | None, int | None]:
+    """(usable, whole, part) of a kept column. A file written by 0.3.28 or older has neither: the UK's are
+    worked out from its pieces (its whole-country piece is always there, by its own key), the US's and
+    Canada's are left None (their file is then asked again at once: _read_kept)."""
+    if "whole" not in column and "part" not in column:
+        if not uk_shaped:
+            return True, None, None
+        own = pieces.get(UK_WHOLE)
+        if own is None:
+            return False, None, None
+        whole = own[1]
+        others = [piece[1] for name, piece in pieces.items() if name != UK_WHOLE]
+        part = max(others) if others and max(others) > whole else None
+        return True, whole, part
+    whole, part = column.get("whole"), column.get("part")
+    if (whole is not None and not _level(whole)) or (part is not None and not _level(part)):
+        return False, None, None
+    if part is not None and whole is not None and part <= whole:
+        return False, None, None
+    return True, whole, part
+
+
+def _column_ok(column, hosts, uk_shaped: bool = False) -> dict | None:
     """A column read back from the kept file, checked field by field as if it had come from the service;
-    None when it cannot be one (whatever is in it: this never raises)."""
+    None when it cannot be one (whatever is in it: this never raises). `uk_shaped`: the column is the UK's
+    (its `whole` and `part` can be worked out from its pieces when the file has none)."""
     if not isinstance(column, dict):
         return None
     level, words, name = column.get("level"), text(column.get("words"), WORDS_MOST), text(column.get("name"), NAME_MOST)
@@ -124,9 +148,12 @@ def _column_ok(column, hosts) -> dict | None:
         return None
     if (note is not None and not isinstance(note, str)) or not isinstance(regional, bool):
         return None
+    usable, whole, part = _whole_part(column, pieces, uk_shaped)
+    if not usable:
+        return None
     return {"name": name, "level": level, "words": words, "changed": seconds(changed),
             "link": link_ok(link, hosts) if link else None, "regional": regional,
-            "note": text(note, NOTE_MOST), "parts": parts, "pieces": pieces}
+            "note": text(note, NOTE_MOST), "whole": whole, "part": part, "parts": parts, "pieces": pieces}
 
 
 class AdvisoriesStore:
@@ -436,12 +463,17 @@ class AdvisoriesStore:
         if answered is None or not isinstance(entries, dict):
             return
         hosts = source.page_hosts
-        check = source.entry_ok if source.notice else (lambda column: _column_ok(column, hosts))
+        uk_shaped = source.gov == "uk"
+        check = source.entry_ok if source.notice else (lambda column: _column_ok(column, hosts, uk_shaped))
         held = {}
+        # A US or Canada file from 0.3.28 or older has no whole-country level (`whole`): shown, asked again now.
+        older = False
         for key, column in list(entries.items())[:400]:
             checked = check(column) if isinstance(key, str) and _KEY.match(key) else None
             if checked is not None:
                 held[key] = checked
+                if not source.notice and not uk_shaped and "whole" not in column:
+                    older = True
         if not held:
             return
         now = self._clock()
@@ -450,8 +482,8 @@ class AdvisoriesStore:
             source.take_extra(kept)
         source.answered = min(answered, now)
         # (A kept file from a round the source had not finished, `complete` false, is asked again now too.)
-        whole = len(held) == len(entries) and kept.get("complete") is not False
-        if whole:
+        full = len(held) == len(entries) and kept.get("complete") is not False and not older
+        if full:
             source.next_at = source.answered + source.period
             source.validators = {name: kept.get(name) if isinstance(kept.get(name), str) and len(kept.get(name)) <= 200
                                  else None for name in ("etag", "modified")}

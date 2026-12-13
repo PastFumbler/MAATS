@@ -89,6 +89,7 @@ ALL_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                 "countries": False, "hazards_on": False, "hazards_off": [], "hazard_filter": {},
                 "ports_on": False, "airports_on": False, "youtube_note_ok": False,
                 "advisories_on": False, "advisory_view": {},
+                "advisories_tint_on": False, "advisories_tint_off": [],
                 "tldr_on": True, "tldr_ai": True, "tldr_model": ""}
 
 

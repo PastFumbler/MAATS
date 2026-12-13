@@ -106,6 +106,11 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # switches it on again at start, as Hazards (docs/ARCHITECTURE.md, "Travel advice").
 # advisory_view: how the Travel advice panel sorts and filters its rows ({} = by name, every row; see
 # "Travel advice", "The setting advisory_view"). Only the page reads it; the engine only keeps it.
+# advisories_tint_on: "Map colours" (the Travel advice panel, Settings, Display): the countries on the map
+# are tinted by their government travel advice (docs/ARCHITECTURE.md, "On the map and the country card").
+# Off at first. True or false only; only the page reads it.
+# advisories_tint_off: the governments left out of the map colours ([] = all three; at least one always
+# stays). A list of ids from ADVISORY_GOVS, each once. Only the page reads it; the engine only keeps it.
 # youtube_note_ok: the user agreed to the one-time note on YouTube's player (its privacy and its
 # Terms) by pressing its Play; it is not shown again before a stream ("The note before the first
 # stream"). True or false only; only the page reads it.
@@ -127,6 +132,7 @@ DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "countries": False, "hazards_on": False, "hazards_off": [], "hazard_filter": {},
                     "ports_on": False, "airports_on": False, "youtube_note_ok": False,
                     "advisories_on": False, "advisory_view": {},
+                    "advisories_tint_on": False, "advisories_tint_off": [],
                     "tldr_on": True, "tldr_ai": True, "tldr_model": ""}
 # "satellite", "terrain" and "seabed" are accepted whatever is installed: the
 # page falls back to "ops" while their map is not there. "dark", "light" and
@@ -389,6 +395,21 @@ ADVISORIES_PUSH_SECONDS = 5.0   # the "advisories" message goes out at most this
 ADVISORY_GOVS = ("us", "ca", "uk")    # whose advice is read, in the panel's order of columns
 ADVISORY_SORTS = ("name", "changed", *ADVISORY_GOVS)
 ADVISORY_VIEW_KEYS = ("sort", "min")
+
+
+def advisory_tint_off_problem(value) -> str | None:
+    """Why an `advisories_tint_off` setting cannot be accepted, or None if it can: a list of the governments
+    left out of the map colours, each one of ADVISORY_GOVS, none twice, at least one left in."""
+    if not isinstance(value, list) or not all(isinstance(gov, str) for gov in value):
+        return f"advisories_tint_off must be a list of government ids ({', '.join(ADVISORY_GOVS)})"
+    for gov in value:
+        if gov not in ADVISORY_GOVS:
+            return f"advisories_tint_off: unknown government {gov[:40]!r}"
+    if len(set(value)) != len(value):
+        return "advisories_tint_off names a government twice"
+    if len(value) >= len(ADVISORY_GOVS):
+        return "advisories_tint_off must leave at least one government"
+    return None
 
 
 def advisory_view_problem(value) -> str | None:

@@ -259,7 +259,7 @@ async def test_the_rows_keep_each_government_apart(service, fetcher):
         assert set(egypt) == {"key", "name", "advice"} and set(egypt["advice"]) == {"us", "ca"}
         assert egypt["advice"]["us"] == {"level": 3, "words": "Level 3: Reconsider Travel",
                                          "changed": egypt["advice"]["us"]["changed"], "regional": False, "note": None,
-                                         "parts": [], "page": True}
+                                         "parts": [], "whole": 3, "part": None, "page": True}
         assert egypt["advice"]["ca"]["level"] == 3 and egypt["advice"]["ca"]["regional"] is True
         # Nothing of the one government is ever mixed into the other's column, and no score of the app's own.
         text = json.dumps(listing)
@@ -596,8 +596,8 @@ async def test_the_layer_the_route_and_the_message(start):
     assert await (await client.post("/api/layers", json={"advisories": True})).json() == layers(advisories=True)
     message = await next_message(ws, "advisories")
     # The three made-up governments answered (one at a time: the US-shaped rows may come first).
-    while (len(message["rows"]) < 17 or sum("ca" in row["advice"] for row in message["rows"]) < 16
-           or sum("uk" in row["advice"] for row in message["rows"]) < 17):
+    while (len(message["rows"]) < 19 or sum("ca" in row["advice"] for row in message["rows"]) < 18
+           or sum("uk" in row["advice"] for row in message["rows"]) < 19):
         message = await next_message(ws, "advisories", timeout=8)
     assert [gov["id"] for gov in message["govs"]] == ["us", "ca", "uk"] and message["alerts"] == []
     assert message["govs"][2]["levels"] == list(uk.LEVELS) and message["govs"][2]["name"] == "UK"

@@ -245,6 +245,17 @@ export function polygonOf(shape: CountryShape): GeoJSON.MultiPolygon {
   return { type: "MultiPolygon", coordinates: shape.parts.map((part) => part.map(pairs)) };
 }
 
+/**
+ * Every country's polygons, for the map colours of the travel advice (tintlogic.ts): one MultiPolygon each, keyed as
+ * the outlines. Built once, the first time the colours are wanted.
+ */
+export function areaCollection(shapes: readonly CountryShape[]): GeoJSON.FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: shapes.map((shape) => ({ type: "Feature", properties: { key: shape.key }, geometry: polygonOf(shape) })),
+  };
+}
+
 /** The outlines' source and layers in the map's style, and the small source of the country lit up and the one chosen. */
 export const OUTLINE_SOURCE = "countries-outlines";
 export const MARK_SOURCE = "countries-marks";

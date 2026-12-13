@@ -39,7 +39,7 @@ import { slidesSettled } from "./harness.mjs";
 const FOLDER = "advisories";
 const VIEWPORT = { width: 1366, height: 768 };
 /** The made-up countries (engine/advisories/fake.py). */
-const COUNTRIES = 17;
+const COUNTRIES = 19;
 
 let port, home, engine, browser, page, external, errors;
 const asked = { advisories: 0, open: [] };
@@ -158,7 +158,7 @@ test("a: off at the start, nothing asked; a switch in the left toolbar under Haz
   await until(async () => (await engineState()).layers.advisories === true, "the Settings switch did not switch it on");
   await until(async () => (await rowKeys()).length === COUNTRIES, "the made-up advice did not come");
   assert.equal(await attr("#settings-advisories-switch", "aria-checked"), "true");
-  await until(async () => /17 countries/.test(await text("#settings-advisories-state")), "Settings did not say how many");
+  await until(async () => /19 countries/.test(await text("#settings-advisories-state")), "Settings did not say how many");
   // The left toolbar's switch is the same layer: it went on with it, and counts the countries.
   assert.equal(await attr(SWITCH, "aria-pressed"), "true");
   await until(async () => (await text(`${SWITCH} .tool-value`)) === String(COUNTRIES), "the switch did not count the countries");
@@ -220,7 +220,7 @@ test("b: one row per country; each government's level on its own line, in its ow
   assert.ok(!(await hidden("#advisories")));
   assert.match(await text("#advisories-what"), /Government travel advice for travellers, not military alert states/);
   assert.equal(await text("#advisories-summary"),
-    "17 countries · US: 3 at Level 4 · Canada: 2 at Avoid all travel · UK: 2 against all travel to the whole country");
+    "19 countries · US: 3 at Level 4 · Canada: 2 at Avoid all travel · UK: 2 against all travel to the whole country");
   // By name at the start.
   const keys = await rowKeys();
   assert.equal(keys[0], "AU");
@@ -253,7 +253,7 @@ test("b: one row per country; each government's level on its own line, in its ow
   assert.equal(await page.locator('#advisories-rows li[data-key="PS"] .advisory-line[data-gov="ca"] .advisory-page').count(), 0);
   // Nothing anywhere that adds two governments up.
   const all = await text("#advisories");
-  assert.doesNotMatch(all.replace("not military alert states", ""), /score|combined|average|tension|defcon|military/i);
+  assert.doesNotMatch(all.replace("not military alert states", "").replace("Not a military alert or threat level.", ""), /score|combined|average|tension|defcon|military/i);
   assert.match(await text("#advisories-credit"), /Made-up travel advice/);
   await shot(page, FOLDER, "b-panel", page.locator("#advisories"));
   nothingLeftThisPc();
@@ -285,7 +285,7 @@ test("c: sorting and filtering, each government on its own scale, kept in adviso
   await page.selectOption("#advisories-min-us", "4");
   await until(async () => (await engineState()).settings.advisory_view.min?.us === 4, "the filter was not saved");
   assert.deepEqual((await rowKeys()).sort(), ["PS", "RU", "YE"]);
-  assert.match(await text("#advisories-summary"), /^3 of 17 countries/);
+  assert.match(await text("#advisories-summary"), /^3 of 19 countries/);
   await page.selectOption("#advisories-min-ca", "4");
   assert.deepEqual((await rowKeys()).sort(), ["RU", "YE"]);
   // The UK's filter alone: its own least step, judged on its own column only.
@@ -439,7 +439,7 @@ test("g: the credits panel and the bottom strip name the sources as travel advic
   assert.match(await attr(light, "data-tip"), /not in use while Travel advice is off/);
   await advice(true);
   // The three governments' made-up columns and the made-up notices for ships and planes.
-  await until(async () => /17 countries from 4 of 4/.test(await text(light)), async () => `the light says ${await text(light)}`);
+  await until(async () => /19 countries from 4 of 4/.test(await text(light)), async () => `the light says ${await text(light)}`);
   assert.match(await attr(light, "data-tip"), /not military alert states/);
   await page.click("#credits-button");
   const group = '#credits-list section[data-group="advisories"]';
@@ -492,7 +492,7 @@ test("g2: each country's group for ships and planes: counts of official notices,
   // made-up rise of test f included), and the US filter lets through exactly the rows at the US's Level 4.
   const usTop = (await page.$$eval('#advisories-rows .advisory-line[data-gov="us"][data-level="4"]',
     (all) => all.map((one) => one.closest("li").dataset.key))).sort();
-  assert.equal(await text("#advisories-summary"), `17 countries · US: ${usTop.length} at Level 4 · Canada: 2 at Avoid all `
+  assert.equal(await text("#advisories-summary"), `19 countries · US: ${usTop.length} at Level 4 · Canada: 2 at Avoid all `
     + "travel · UK: 2 against all travel to the whole country");
   assert.equal(await attr(`${yemen} .advisory-notices`, "data-level"), null);
   assert.doesNotMatch(await text(`${yemen} .advisory-notices`), /score|combined|average|tension|level|defcon/i);

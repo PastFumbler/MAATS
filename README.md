@@ -159,6 +159,11 @@ What works today:
   date it last changed and a button that opens that government's own page.
   Sort and filter by any one government's level. It is advice to
   travellers, not a military alert state, and the three are never added up.
+  Switch on Map colours in the panel (or Settings, Display) to tint each
+  country by the highest level of the governments you choose; stripes mean
+  a higher level for only part of a country. Click a country to see its
+  Travel advice on its card, with each government's level, the airspace
+  and sea notices, and links to each government's page.
   A country that rises to "do not travel" while the app runs flashes on
   the alert banner (see "Travel advice"). Under each country, a group
   "For ships and planes" counts the official notices that matter to
@@ -1965,6 +1970,31 @@ Canada"; the UK's "Contains public sector information licensed under the
 [Open Government Licence
 v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)."
 No government endorses Planeteer - MAATS.
+
+### Map colours and the country card
+
+**Map colours** (the button in the Travel advice panel, or Settings,
+Display, Travel advice; off until you switch it on, then remembered) tints
+each country by the travel advice of the US, Canada and UK governments: yellow for "take extra
+care", orange for "reconsider travel, or essential travel only", red for
+"do not travel", nothing for usual care or no advice. Each government has
+four steps, lowest first, with "do not travel" on top; a country takes the
+highest step among the governments you choose (press US, Canada or UK in
+the legend to leave one out; at least one stays). Nothing is added up or
+averaged. Where a government's advice is higher for only part of a country
+(an area the UK names, the US's West Bank and Gaza), the country keeps its
+colour and gets thin stripes in the part's colour: the app has no outlines
+of regions, so the country's card names the parts in words. Switching Map
+colours on also switches on Travel advice and Country outlines if they are
+off, because it needs both; the legend in the panel says what each
+colour means.
+
+**On a country's card** (click a country with Country outlines on), a
+section **Travel advice** shows each government's level in its own words,
+the date it last changed, the parts it names, the counts "For ships and
+planes", buttons that open each government's own page, and "Show in Travel
+advice". With Travel advice off it says so and offers to turn it on;
+nothing is read while it is off.
 
 ### For ships and planes
 

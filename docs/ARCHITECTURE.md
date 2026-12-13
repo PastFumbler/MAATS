@@ -1455,7 +1455,7 @@ be now:
 | `hazards` | net | `{rev, hazards, alerts}`: the body of the latest `hazards` message (or the answer of `/api/hazards`), already checked; `rev` 0 and empty while the layer is off (see "Natural hazards", "Bus events") |
 | `hazard:hover` | hazards | `{id, x, y} | null`: pointer over a hazard's symbol |
 | `advisories` | net | `{rev, govs, rows, alerts, notices}`: the latest `advisories` message (or the answer of `/api/advisories`), already checked; empty while the layer is off (see "Travel advice") |
-| `advisory:select` | ui (alerts) | `{key}`: show that country in the Travel advice panel (see "Travel advice", "Alerts") |
+| `advisory:select` | ui (alerts, the country card) | `{key}`: show that country in the Travel advice panel (see "Travel advice", "Alerts") |
 | `hazard:select` | hazards or ui | `{id, from: "map" | "alert"} | null`: show that hazard's card (from an alert the map flies there too); closes `camera:select` and `race:select` and is closed by them; never touches `fleet:select` |
 | `hazard:locate` | ui | `{id}`: the card's "Show on map" |
 | `hazard-filter:set` | ui (hazardfilters) | `{kindsOff, minSeverity}`, checked: the hazard filter in force, from the setting `hazard_filter` at the start and on every change; the hazards, the alert banner and the Hazards switch follow it (see "Hazard filters") |
@@ -1464,6 +1464,7 @@ be now:
 | `infra:shown` | infra | `{ports, airports, lists}`: the marks drawn of each, and the place lists' state |
 | `country:select` | countries, ui (shortcuts: Esc; the country card's close button) | `{key, cc, name} | null`: a country chosen on the map, or let go (Esc, the card's close button, the switch off, or a ship, plane, camera, race, hazard, port or airport chosen); the map marks it and its card opens in the details panel (see "Countries", "The card") |
 | `countries:shown` | countries | `{state, count}`: what the Countries switch draws now, or why nothing; the Settings line follows it |
+| `countries:tint` | countries | `{drawn, coloured, striped, set}`: the travel advice map colours drawn or not, how many countries coloured and striped, and the colour set (`dark` or `light`); the Settings line, the panel button's tip and the legend's swatches follow it (see "Travel advice", "On the map and the country card") |
 | `credits:open` | ui | `{open, group?}`: the credits panel was asked to open (at that group) or to close (see "The credits panel") |
 | `photo:shown` | ui (photo) | `{id, credit, licence, licence_link, source, page} | null`: the photo now on show in the details panel, or null |
 | `wxmaps` | net | the latest WXMAPS of the weather maps, checked by `cleanWx`; the empty one while both switches are off (see "Weather maps") |
@@ -15407,6 +15408,11 @@ own.
   hazards, races, ports, airports) and the panels. `wxBeforeLayer` now also
   stops at `countries-*`, so that the weather colours and the night side
   switched on later go under them. (The Dark, Light and Neon looks were taken out in 0.3.26.)
+  Since round AD4 the travel advice map colours (`countries-tint`,
+  `countries-tint-stripes`, see "Travel advice", "On the map and the
+  country card") lie with them, directly before `countries-fill`: under the
+  country lit up, the chosen one and the outlines. Their polygon source
+  `countries-areas` is built once, only when the colours are first wanted.
 - **Two sources**: `countries-outlines` (every outline, one MultiLineString
   per country without the cuts, made once when the shapes arrive) and
   `countries-marks` (only the country lit up and the chosen one with its
@@ -15652,6 +15658,7 @@ memory for it, read once (`CountryShapes`, each part's box worked out once).
 | `country:select` | countries, ui (Esc, the card's close button) | `{key, cc, name} | null`: the country chosen (its card opens), or let go (also when anything else is chosen in the details panel) |
 | `country:credit` | ui (the card) | `{key, name, title, shortened, flag, madeUp} | null`: what the open card credits, for the credits panel (the article's title, null while no words of Wikipedia's show; whether a flag shows; whether the words on show are made up, `--source fake`, credited as test data); null when no card is open |
 | `countries:shown` | countries | `{state, count}`: "off", "loading", "full", "fake", "none", "missing", "broken" or "failed", and how many shapes |
+| `countries:tint` | countries | `{drawn, coloured, striped, set}`: the travel advice map colours (see "Travel advice", "On the map and the country card") |
 
 For tests the page has `window.__maats.countries`: `probe()` (the switch,
 the state, how many, the country lit up and the chosen one, its name and
@@ -15713,9 +15720,9 @@ score, no average, no "tension" number. Each government's advice stays in
 its own column, on its own scale and in its own words. Round AD3 adds, under
 each country, a group "For ships and planes": counts of official airspace
 and sea notices (EASA, FAA, NGA, UKMTO), apart from the governments' columns
-(see "For ships and planes"). A later round may add a tint of the map plus
-an Advisories part of the country card (AD4, keyed by the same two letters
-as "Countries"); nothing below assumes a number of governments
+(see "For ships and planes"). Round AD4 adds colours on the map and a
+"Travel advice" section on each country's card (see "On the map and the
+country card"); nothing below assumes a number of governments
 (`ADVISORY_GOVS` in `engine/protocol.py` and `src/protocol.ts`: `us`, `ca`,
 `uk`, the panel's order of columns).
 
@@ -15726,7 +15733,7 @@ as "Countries"); nothing below assumes a number of governments
 | `us-state` | US State Department (`gov` `us`, levels 1 to 4: "Exercise Normal Precautions", "Exercise Increased Caution", "Reconsider Travel", "Do Not Travel") | `https://cadataapi.state.gov/api/TravelAdvisories` (JSON, no key; listed on the service's own front page) | Public domain (a work of the US Government, 17 U.S.C. 105) | No `robots.txt` on the host (404). The answer carries no ETag or Last-Modified, so each read is a full one. The country is read from the advisory's page address (`.../destination.<ISO3>.html`); for a page of another shape (`.../tonga-travel-advisory.html`) from its `Category` through the full FIPS 10-4 table (with the Department's own letters where they differ: `A1`, `A2`, `GW`, `MF`, `MQ`, `NT`, `SR`, `TA`), only when no other advisory of the answer carries the same code (the Department files Gaza and the West Bank under Israel's `IS`, and Bonaire with Saba under `A1`), else from its name. The level and words from `Title` ("Name - Level N: Words"); the date from `Updated`, else `Published`, only from 1990 to 2100 (else none: "Date not given"). An http address on travel.state.gov is kept as its https one; pages opened: `travel.state.gov` only |
 | `ca-travel` | Global Affairs Canada (`gov` `ca`, four levels: "Exercise normal security precautions", "Exercise a high degree of caution", "Avoid non-essential travel", "Avoid all travel") | `https://data.international.gc.ca/travel-voyage/index-updated.json` (JSON, no key) | Open Government Licence - Canada 2.0 (`https://open.canada.ca/en/open-government-licence-canada`); dataset "Country Travel Advice and Advisories" on open.canada.ca (`bef2ebb3-ca9a-485f-aaff-5dc36eb89426`) | No `robots.txt` on the data host (404). Asked with If-None-Match / If-Modified-Since. The credit carries the licence's statement "Contains information licensed under the Open Government Licence - Canada." and never suggests endorsement. The level is `advisory-state` + 1 (0 to 3 in the feed); `has-regional-advisory` is kept as `regional`; the date is `date-published`. Pages opened: `travel.gc.ca` only (its `robots.txt` disallows `/travel-voyage/` and query addresses: the engine never fetches any travel.gc.ca page, it only opens the country's page in the PC's browser when asked) |
 | `uk-fcdo` | UK Foreign, Commonwealth & Development Office (`gov` `uk`, four steps of its own, read from each page's flags: "No advice against travel", "Advises against travel to parts", "Advises against all but essential travel to the whole country", "Advises against all travel to the whole country") | The GOV.UK Content API (documented at `https://content-api.publishing.service.gov.uk/`; public, no key, no sign-up; at most 10 requests a second per client): the index `https://www.gov.uk/api/content/foreign-travel-advice` (each country's page and its `public_updated_at`, no advice), then `https://www.gov.uk/api/content/foreign-travel-advice/<slug>` for each country whose date is newer than held (or not held) | Open Government Licence v3.0 (`https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/`), Crown copyright | GOV.UK's `robots.txt` (9 December 2026) disallows only `/*/print$` and `/search/all*` to every agent and names no other path for any agent this app could be taken for; `/api/content/` is allowed. The index is asked with If-None-Match (it sends a weak ETag and answers 304). Pages: at most 40 in a round (`PAGES_PER_ROUND`), the next round 5 seconds later (`NEXT_ROUND_SECONDS`; a minute until 0.3.20) until all are read, each page waiting its turn in the shared queue, so the first reading (226 pages, about 25 MB, on 9 December 2026) takes about ten minutes or more; meanwhile GOV's `reading` says how far it has got; afterwards only the pages that changed. The level is read from `details.alert_status` (`avoid_all_travel_to_whole_country`, `avoid_all_but_essential_travel_to_whole_country`, `avoid_all_travel_to_parts`, `avoid_all_but_essential_travel_to_parts`; a page with a flag not in this list, or with none of the field, is not shown and is counted); the parts from the headings (h3) under "Areas where FCDO advises against ... travel" (h2) in the page's "Warnings and insurance" part, each with the advice its own text gives, else its heading's (see below). The date is `public_updated_at`; the note `change_description`. The credit carries the licence's statement "Contains public sector information licensed under the Open Government Licence v3.0.", links the licence, and says the app is not endorsed by the FCDO. Pages opened: `www.gov.uk/foreign-travel-advice/<slug>` only |
-| `fake-us-advice`, `fake-ca-advice`, `fake-uk-advice` | made up (`--source fake`, `engine/advisories/fake.py`): 17 countries in the three shapes (the UK-shaped column with made-up parts: Egypt and Palestine at "all travel" to a part and "all but essential" to another, Kenya with one part, Thailand with "Some areas", Peru at "all but essential" to the whole country, Russia and Yemen at the top), credited as test data | nothing | none | `rise()` raises the next of Egypt, Kenya, Thailand and Brazil to the US-shaped top level, for the test route |
+| `fake-us-advice`, `fake-ca-advice`, `fake-uk-advice` | made up (`--source fake`, `engine/advisories/fake.py`): 19 countries in the three shapes (the UK-shaped column with made-up parts: Egypt and Palestine at "all travel" to a part and "all but essential" to another, Kenya with one part, Thailand with "Some areas", Peru at "all but essential" to the whole country, Russia and Yemen at the top; since AD4 Finland and Czechia too, and in the US-shaped column a part "Made-up mountains" of Czechia at Level 3 over its Level 2, for the map's stripes), credited as test data | nothing | none | `rise()` raises the next of Egypt, Kenya, Thailand and Brazil to the US-shaped top level, for the test route |
 | `faa-restrictions` | not a government's column: the FAA's list for the group "For ships and planes" (`gov` `faa`, `notice` true; `engine/advisories/faa.py`) | `https://www.faa.gov/air_traffic/publications/us_restrictions` (HTML, "Prohibitions, Restrictions and Notices"; 140 kB, 22 kB compressed, on 9 December 2026) | Public domain (a work of the US Government, 17 U.S.C. 105) | See "For ships and planes". Asked at most every 24 hours, with If-None-Match and If-Modified-Since; kept like the others; page opened: `www.faa.gov` only |
 | `fake-notices` | made up: a list in the FAA's shape (Yemen "SFAR 901" and a notice, Russia a ban by "NOTAM A9002/26", Egypt a notice, one area "Made-up Gulf"), beside made-up EASA, NGA and UKMTO counts for Yemen, Russia, Egypt, Kenya, Palestine and India; credited as test data | nothing | none | Its pages are `advice.example` addresses, noted and never opened |
 
@@ -15944,7 +15951,15 @@ entry with `notice` true, the FAA's list, is left out).
   government names has no row, whatever its notices).
 - COLUMN: `{"level": 1-4, "words": <the government's own words>,
   "changed": <unix seconds> | null, "regional": bool, "note": str | null,
-  "parts": [[name, level, words], ...], "page": bool}`. The page's address
+  "parts": [[name, level, words], ...], "whole": 1-4 | null, "part": 1-4 |
+  null, "page": bool}`. `whole` is the level of the government's entry for
+  the whole country (null when it has none: the US gives the West Bank and
+  Gaza, not Palestine); `part` the highest level of its other entries (the
+  parts), kept only when higher than `whole`, else null. Both are worked out
+  in `merge()` from every entry, before the parts are cut to 8. A kept file
+  of 0.3.28 has neither: the UK's are worked out from its pieces (a UK
+  column without its whole-country piece is refused), the US's and
+  Canada's are null and those sources are asked again at once. The page's address
   stays in the engine: `POST /api/open {"advisory": "<gov>:<KEY>"}` opens
   it (only while the layer is on, only an address read from that
   government's feed on its own page host; 404 otherwise; the made-up
@@ -16009,13 +16024,20 @@ The layer switched off takes its alerts off the banner.
   Settings, Display, under Countries ("Travel advice",
   `#settings-advisories-switch`, with `#settings-advisories-state`), and
   both always show the same.
+- `advisories_tint_on`: true or false, default false: the map colours (see
+  "On the map and the country card"); Settings, Display, "Travel advice",
+  the row "Map colours".
+- `advisories_tint_off`: the governments left out of the map colours, a list
+  of `us`, `ca`, `uk`, default `[]` (all three); none twice and at most two
+  (at least one government always colours); anything else is refused (400).
+  Only the page reads both.
 - Settings, Data lists the kept files as "Travel advice" (`advisories`).
 
 ### The window
 
 `#advisories`, over the top right of the map (under `#dock-handle` while
 that shows), outside both toolbars: its head (`#advisories-title`, the
-summary `#advisories-summary`, "17 countries · US: 3 at Level 4 · Canada:
+summary `#advisories-summary`, "19 countries · US: 3 at Level 4 · Canada:
 2 at Avoid all travel · UK: 2 against all travel to the whole country" (a
 government whose top words begin "Advises" is counted without its
 "Advises" and the "at"; the line wraps), the fold button `#advisories-fold` and the cross
@@ -16040,7 +16062,7 @@ the keyboard is in it empties the find box, else folds it. Every word is
 plain text.
 
 The bottom strip has one light for the sources (`data-source="advisories"`,
-"Travel advice", "17 countries from 4 of 4 sources" with the fake: the
+"Travel advice", "19 countries from 4 of 4 sources" with the fake: the
 FAA's list is a source of its own); the credits panel a group `advisories`,
 "Travel advice", each source's `credit_detail` with its licence linked (the
 FAA's too, public domain), and the News sources EASA, NGA and UKMTO again
@@ -16058,7 +16080,7 @@ and its Filter row, before Ports: `.tool[data-layer="advisories"]`, the
 `aria-keyshortcuts`), `aria-pressed`, tip "Show or hide the governments'
 travel advice for each country: the US, Canada and the UK side by side".
 It switches the same `advisories` layer as the Settings switch and V.
-Its value (`advisorylogic.switchWords`) is the number of countries ("17"),
+Its value (`advisorylogic.switchWords`) is the number of countries ("19"),
 "loading" while a source is connecting and there is no row yet, else
 nothing. `#start-hint` names Travel advice and V, and the tour's "What to
 show" step lists it.
@@ -16084,12 +16106,185 @@ show" step lists it.
   (`.tool-label-short`, `aria-hidden`), and the whole name stays for screen
   readers (`.tool-label-full`, visually hidden).
 
+### On the map and the country card (round AD4)
+
+(13 December 2026.) Two optional ways to see the same advice: colours on
+the map, and a "Travel advice" section on each country's card. Both are the
+window's only: no new route, no new setting of the engine's own beyond the
+two below, and one new bus event, `countries:tint`. Nothing more is fetched:
+the colours use only `GET /api/countries` (already asked by "Countries") and
+the `advisories` message.
+
+**The steps.** Each government ranks its advice in four steps, lowest first,
+and its top is "do not travel". The map colours (`src/tintlogic.ts`) are the
+ONE place in the app where the steps of different governments are lined up,
+by position; nothing is added or averaged, and no number is shown:
+
+| Step | Colour (dark set / light set) | US (own words) | Canada (own words) | UK, whole country (own words) |
+|---|---|---|---|---|
+| 1 | none | Level 1: Exercise Normal Precautions | Exercise normal security precautions | No advice against travel (to the whole country) |
+| 2 | yellow `#ffdd57` / `#e0b400` | Level 2: Exercise Increased Caution | Exercise a high degree of caution | (none: the UK's step 2 is "travel to parts", shown as stripes) |
+| 3 | orange `#ff8c2e` / `#e86a00` | Level 3: Reconsider Travel | Avoid non-essential travel | Advises against all but essential travel to the whole country |
+| 4 | red `#ff4848` / `#d62828` | Level 4: Do Not Travel | Avoid all travel | Advises against all travel to the whole country |
+
+A country's colour is the HIGHEST `whole` (see COLUMN) among the
+governments chosen for the colours; step 1, or no advice, is no colour. Its
+stripes are the HIGHEST `part` among them, drawn only when higher than the
+colour's step (or when none of them gives a whole-country level). The UK's
+parts are "all but essential" (3, orange stripes) and "all travel" (4, red
+stripes); the US's and Canada's parts their own level. The app has no
+outline of a region: a part is never drawn as a shape of its own, and the
+whole country never takes a part's level; the card names the parts in
+words. Canada's "regional advisories" (`regional`) carry no level in its
+feed: no stripes from them (the card shows Canada's own words). Each
+legend step's tip (`stepTip`) gives the governments' own words for it, from
+each GOV's `levels`.
+
+**On the map** (`src/countries.ts`, which owns the shapes and the style):
+- The source `countries-areas` (`AREA_SOURCE`): one MultiPolygon per country
+  with an outline, `properties.key` its two letters (`areaCollection` in
+  `countrylogic.ts`), built once, the first time the colours are wanted,
+  then kept; cut into tiles down to zoom 8 as the outlines.
+- Two layers, `countries-tint` (a fill in the step's colour, a data-driven
+  `match` on the key) and `countries-tint-stripes` (a `fill-pattern` of the
+  step's stripes image), each with a filter on the keys it colours. They
+  go directly before `countries-fill`: over the weather colours and the
+  night side (their ids start `countries-`, so `wxBeforeLayer` stops at
+  them), under the country lit up or chosen, the outlines, the borders and
+  names, and everything in the fleet's overlay.
+- **Colours by look**: yellow at a third over the light looks is
+  almost invisible, so two sets, chosen by look (not by the map's tone,
+  which on Satellite changes with the zoom, unannounced): `dark` (the
+  panel's `--advice-2..4`) on Operations and "No map installed", `light`
+  (deeper) on Satellite, Terrain and Seabed (`TINT_SET_OF_LOOK`). Opacity of
+  the colours 0.30 on Operations, 0.38 on Satellite, Terrain and Seabed,
+  0.32 with no map (`TINT_OPACITY`); of the stripes 0.75 on Operations,
+  0.85 on Satellite, 0.80 on the rest (`STRIPE_OPACITY`). No transition, no
+  animation. The legend's swatches, the striped one too, take the set
+  drawn (the event's `set`), so the legend matches the map's colours (the
+  swatches are solid, the map's colours see-through). These colours are close to the News
+  severity colours (`--news-1..3`), also on the map: news are dots and
+  areas, never whole countries, and the legend's title ("Government travel
+  advice") says what the colours are.
+- **Stripes images** `countries-stripes-2`, `-3`, `-4`: 32 by 32 pixels at
+  pixel ratio 2, a diagonal stripe 4 pixels wide every 16 (16 divides 32:
+  no seam), in the set's colour (`stripePixels`); added when missing (a new
+  look drops them; `styleimagemissing` and the re-sync after `style.load`
+  make them again), replaced when the set changes.
+- **When drawn**: the setting `advisories_tint_on` true AND the Travel advice
+  layer on AND Country outlines on with shapes held. Otherwise both layers
+  and the source are taken out (the images may stay). Advice not in yet:
+  the layers are there with nothing coloured.
+- **Only countries with an outline**: `tintPaint(rows, govs, keys,
+  set)` keeps only keys the outlines hold, and the counts say the same.
+- **Rebuilt only when it changes**: not on the advisories `rev` (it
+  rises with every UK page read, and messages come every 5 seconds, while
+  each new filter makes MapLibre reload the polygons in its worker).
+  `tintKey` is the limited colours and stripes (keys sorted) plus the set;
+  only when it differs are the filters and the colour expression set again
+  (`rebuilt` + 1; no layer added or taken out, no new data). A look with
+  the same set sets only the two opacities. A state message, hover or click
+  never rebuilds.
+- **Clicks**: unchanged. A click on a coloured country chooses it and opens
+  its card; a ship or plane over it is still clicked first.
+- `countries:tint` `{drawn, coloured, striped, set}`, sent by Countries only
+  when one of them changes: the Settings state line and the panel button's
+  tip read it. The probe (`window.__maats.countries.probe().tint`):
+  `{wanted, drawn, rebuilt, colours, stripes, opacity, order: {tint,
+  stripes}, images, set}`.
+
+**The switches and the settings.** Two switches, always showing the same:
+the button `#advisories-tint` "Map colours" (`aria-pressed`, a small
+four-colour swatch) in the panel's tools after the find box, and in
+Settings, Display, the group "Travel advice", the row "Map colours"
+(`#settings-advisories-tint-switch`, with "Saved", the words
+`#settings-advisories-tint-words` and the state line
+`#settings-advisories-tint-state`: nothing when off, "Shown while Travel
+advice is on.", "Shown while Country outlines are on.", the outlines' own
+reason, "Reading the governments' travel advice…", or "3 countries
+coloured, 1 with stripes."). Switching it ON also switches on the Travel
+advice layer and Country outlines when they are off, and says so once on
+the map's line ("Map colours on. Travel advice and Country outlines were
+switched on for them."). In one order: the settings
+`{advisories_tint_on, countries}` are saved first, and only when that
+answers is `layers:set` sent (which saves `advisories_on`), so that two
+saves never cross; a save that fails leaves the switch off. Switching it
+OFF changes only `advisories_tint_on`. Switching Travel advice or the
+outlines off later leaves the setting as it is: nothing is drawn, the line
+says why, and the colours come back with them.
+
+**The legend** `#advisories-legend`, between the panel's head and its body,
+so it stays while the panel is folded; shown only while the colours are
+drawn: the title `#advisories-legend-title` and, on the same line, the
+government choice `#advisories-legend-govs` (role group, three
+`button.advisories-legend-gov[data-gov][aria-pressed]`: US, Canada, UK);
+the steps `#advisories-legend-steps` (`li[data-step]`, swatch and words,
+each with its tip, and named with it: the plain words and each
+government's own words for that step); the stripes ("Stripes: higher for
+part of the country — see the country card.") and "Not a military alert or
+threat level.". The panel button's name starts with its visible words
+("Map colours: colour the countries on the map by travel advice"); each
+government button is named "US's travel advice in the map colours" and its
+`aria-pressed` says whether it is followed. Under 600 pixels high the steps' words are hidden visually (they
+stay in each step's tip and name), the legend is tighter and
+`#advisories-what` is hidden while the legend shows, so the rows keep their
+room. Pressing a government leaves it out of the colours only (the panel,
+the card and the alerts always show all three), saved at once in
+`advisories_tint_off`; the last one still on is `aria-disabled` ("At least
+one government colours the map").
+
+**The country card** (`cardAdvice` in `countrycardlogic.ts`, `fillAdvice`
+in `ui/countrypanel.ts`), in `#country-form` after `#country-actions` and
+before "Ships and planes held now": the heading "Travel advice", the state
+line `#country-advice-words`, `#country-advice-on`, the lines
+`ul#country-advice`, `#country-advice-notices`, `#country-advice-show` and
+the note `#country-advice-note`. Read from the rows the window already
+holds; nothing is fetched. States:
+- layer off: "Travel advice is off." and the button "Turn on Travel advice"
+  (`layers:set`; when it hides itself the keyboard moves to "Show in
+  Travel advice", or to the card);
+- on, no row yet while a government is on its first answer: "Reading the
+  governments' travel advice…";
+- on, no rows at all (every government failed, or nothing came yet): the
+  panel's own words (`stateWords`: "No government's travel advice could be
+  read. ..." or "No travel advice yet."), never "none published";
+- on, no row for this country: "No travel advice published for this country."; for a key
+  starting `A3:` (Somaliland, Northern Cyprus, Siachen) "Governments publish
+  no travel advice under this place's own name."; while the UK's pages are
+  still being read "No travel advice for this country yet: the UK's pages
+  are still being read (70 of 226 so far)."
+- shown: one `li.country-advice-line[data-gov][data-level]` per government
+  with a column, US, Canada, UK: its name, its own words (`headWords`: for
+  the US and Canada, whose words are their highest entry, a column whose
+  part is higher than its whole country shows the whole country's level in
+  its own words plus " (higher for part of the country: see Parts)", as the
+  map colours it, e.g. "Level 2: Exercise Increased Caution (higher for part
+  of the country: see Parts)"; a column with only a part's level adds " (for
+  part of the country)"; the UK's words already name parts), "Updated 1 Dec
+  2026" or "Date not given", and `button.country-advice-page` where it has
+  a page; a government still being read with no column gets a quiet
+  `[data-reading="true"]` line "Not read yet: ..."; the parts after
+  "Parts: ", cut at 140 characters on a word with "More" / "Less"
+  (`button.country-advice-more`, `aria-expanded`); then "For ships and
+  planes" with the panel's own notice lines and their
+  `button.country-advice-notice-page` ("No airspace or sea notices counted
+  for this country." when there are none, and the empty list hidden; the
+  fault's line after a fault),
+  and "Show in Travel advice" (`advisory:select`). The Open buttons go
+  through `POST /api/open {"advisory": "<gov or kind>:<KEY>"}` (no address
+  is ever in the page); the card's line says "Opened in your browser." or
+  "The page could not be opened."
+
+The card's section is rebuilt only when what it says changes, keeping the
+keyboard on the same button.
+
 ### Bus events
 
 | Event | Sent by | Meaning |
 |---|---|---|
 | `advisories` | net | `{rev, govs, rows, alerts, notices}`: the latest `advisories` message (or the answer of `/api/advisories`), checked (`cleanAdvisories`); empty while the layer is off |
-| `advisory:select` | ui (alerts) | `{key}`: show that country in the Travel advice panel |
+| `advisory:select` | ui (alerts, the country card) | `{key}`: show that country in the Travel advice panel |
+| `countries:tint` | countries | `{drawn, coloured, striped, set}`: the map colours drawn or not, how many countries coloured and striped, and the colour set (see "On the map and the country card") |
 
 ### Kept files
 
@@ -16121,6 +16316,7 @@ the app. `stop` waits for a kept file being written, so that none is written aft
 |---|---|
 | Engine | `engine/advisories/` (new: `__init__.py`, `base.py`, `codes.py`, `us.py`, `canada.py`, `uk.py` (AD2), `store.py`, `fake.py`); `engine/app.py` (the route, the message, the layer, `/api/open {"advisory"}`, the test route); `engine/protocol.py` (the layer, the settings, `ADVISORY_GOVS`, `ADVISORY_SORTS`, `advisory_view_problem`); `engine/config.py`; `engine/storage.py` |
 | Window | `src/advisorylogic.ts` (new: checking, sorting, filtering, the words, the banner's shape, the left switch's value; tested in `src/advisorylogic.test.ts`), `src/ui/advisorypanel.ts` (new); changed: `protocol.ts`, `bus.ts`, `api.ts`, `net.ts`, `creditlogic.ts` and its test, `ui/alerts.ts`, `ui/bottomstrip.ts`, `ui/layers.ts` (the left switch, 9 December 2026), `ui/shortcuts.ts`, `ui/index.ts`, `tourlogic.ts`, `index.html`, `styles.css` |
+| On the map and the country card (AD4) | Engine: `engine/advisories/base.py` (`whole`, `part` in `merge()` and `public()`), `store.py` (both checked in a kept file, worked out for the UK's of 0.3.28, the US's and Canada's asked again), `fake.py` (Finland, Czechia, the US-shaped part), `uk.py` (a comment), `engine/protocol.py` (`advisories_tint_on`, `advisories_tint_off`, `advisory_tint_off_problem`), `engine/config.py`. Window, new: `src/tintlogic.ts` (the steps, the colours, the paint and its key, the stripes, the switch's patch and words, the legend; tested in `src/tintlogic.test.ts`), `src/ui/advisorytint.ts` (the two switches, the legend, the government choice); changed: `countries.ts` (the source, the two layers, the images, the probe, `countries:tint`), `countrylogic.ts` (`areaCollection`), `countrycardlogic.ts` (`cardAdvice`, `partsWords`) and its test, `ui/countrypanel.ts` (the card's section), `advisorylogic.ts` (`whole`, `part`) and its test, `protocol.ts`, `bus.ts`, `ui/index.ts`, `index.html`, `styles.css`. Tests: `tests/engine/test_advisory_tint.py` (the merge rule and the cut to 8, the three shapes, `public()`, the kept files of 0.3.28, the settings, the fake's 19 rows); `tests/window/advisorytint.test.mjs` |
 | Tests | `tests/engine/test_advisories.py` (made-up answers in the three shapes, small: the readers, the country keys (the UK's awkward ones too), the rows never mixed, one request at a time and the User-Agent, the 6 hours, the conditional ask, the back-off and `Retry-After`, the UK's rounds of pages and only the changed pages, a UK page failing, gone or unreadable, one that keeps failing never holding up the others, one older than the index asked again, a fault in reading one page never losing the round, long part names and "Some areas" told apart, whole-country alerts named by the row, alerts only on a rise between two answers (the UK's per part and for the whole country, never in its first round of pages), the kept files and the next start asking nobody (or, for a UK round not finished, asking at once), the routes, the settings); `tests/window/advisories.test.mjs` |
 | For ships and planes (AD3) | Engine, new: `engine/advisories/faa.py` (the FAA's page read), `engine/advisories/notices.py` (`Notices`, `Shared`, `easa_keys`), `engine/advisories/reach.py` (the distance to a country's outline); changed: `engine/advisories/base.py` (`notice`), `codes.py` (`name_key`, `OFFICIAL_NAMES`: country names as notices write them), `store.py` (the notices in the picture, the shared sources asked in its loop, the open route's kinds, the FAA's kept extras), `fake.py` (`FakeFaa`, `FakeNotices`), `__init__.py` (the FAA live, the outlines), `engine/app.py` (the outlines given, the poke on a News switch), `engine/news/base.py` (`asking`, `handed`), `engine/news/store.py` (`source_of`, `enabled`, taking handed answers in, never asking a source being asked), `engine/news/sources/easa.py` (`zones`, `active`), `nga.py` (`records`, `in_force`), `ukmto.py` (`reports`, `recent`). Window: `protocol.ts`, `advisorylogic.ts` and its test, `ui/advisorypanel.ts`, `creditlogic.ts` and its test, `index.html`, `styles.css`. Tests: `tests/engine/test_advisory_notices.py` (made-up FAA page, EASA, NGA and UKMTO answers and box-shaped countries: the reader, the kept file, the 24 hours and the validators, EASA's matching, the distance rule and the 180 degree cut, a land with no code folded in, the index of countries against measuring every country, EASA's long official names, the counts on the rows, the open route, a source switched off in News, News running a source, an answer handed to News and not asked twice, the News loop waiting (not spinning) while Travel advice asks and woken after, nothing asked while off, no outlines and looked for again an hour later, a report moved under the same number, a fault in the counts never stopping the governments' advice, the FAA's status entry, the fake); `tests/window/advisories.test.mjs` (g2, g3) |
 
@@ -16147,6 +16343,25 @@ sources' line, the head line and the filters unchanged by it, a page
 opened (204) and NGA's refused (404), and no banner. "g3" checks a short
 window (800 by 500, 420 by 700): the notes one line, the list keeping its
 room, the notes folded out in a few lines of their own. Its screenshots go to `tests/artifacts/advisories/`.
+
+`advisorytint.test.mjs` (round AD4) runs the same way and checks the map
+colours and the card's section: off at the start (both switches off,
+nothing in the map, no legend); on from Settings with Travel advice and the
+outlines off (both come on and stay, the save before the layer, the map's
+line, the legend); one colour per step and only for countries with an
+outline, set again only when the colours change (not on a new `rev`); the
+stripes of Czechia's made-up part and the images back after a change of
+look; no colour at step 1 or with no advice; the government choice (the
+last one stays); a made-up ship over a coloured country still clicked
+first, bare land choosing the country; the card with the layer off (nothing
+asked, its button), with no advice, for an `A3:` place, with parts cut and
+"More", its notices and pages opened through the engine and "Show in
+Travel advice"; each look's opacity and colour set, above the night side,
+on the globe and over a weather map; small windows (1000 by 560, 800 by
+500, 420 by 700: the legend, the switch and the rows fit, the card's
+section reachable); remembered over a reload; off taking the colours away;
+the frame times with and without; no page-policy violation, nothing leaving
+this PC. Its screenshots go to `tests/artifacts/advisorytint/`.
 
 ## The clock: the time at the middle of the map
 

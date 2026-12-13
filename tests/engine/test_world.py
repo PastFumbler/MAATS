@@ -139,6 +139,7 @@ def test_settings_survive_a_damaged_file(home):
                                "hazard_filter": {},
                                "ports_on": False, "airports_on": False, "youtube_note_ok": False,
                                "advisories_on": False, "advisory_view": {},
+                               "advisories_tint_on": False, "advisories_tint_off": [],
                                "tldr_on": True, "tldr_ai": True, "tldr_model": ""}
     with pytest.raises(ValueError):
         settings.merge({"map_style": "satellite", "extra": 1})

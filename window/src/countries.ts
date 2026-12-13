@@ -27,25 +27,39 @@
 //   changes nothing. Choosing a ship, a plane, a camera, a race, a hazard, a
 //   port or an airport lets the chosen country go (one thing at a time).
 // - Off: nothing is drawn, asked or worked out; the choice is let go.
+// - The map colours of the travel advice (docs/ARCHITECTURE.md, "On the map
+//   and the country card"; the reckoning in tintlogic.ts): with "Map colours"
+//   on, Travel advice on and the outlines drawn, one fill layer over a polygon
+//   source of every country (built once, the first time they are wanted) and
+//   one of stripes, under the countries' own fill and lines, so under every
+//   outline and marker. The colours are set again only when what they colour
+//   changes (tintKey), never on every message of the travel advice.
 
 import type { Layer } from "@deck.gl/core";
 import { TextLayer } from "@deck.gl/layers";
-import type { GeoJSONSource, Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
+import type { GeoJSONSource, LayerSpecification, Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
 
 import { bus } from "./bus";
 import type { Events } from "./bus";
 import {
-  CLICK_WAIT_MS, cleanCountries, clickChooses, COUNTRY_LAYERS, countriesBefore, countriesWords, countryAt, countryInk,
-  countryLayers, doubleTakesBack, indexCountries, MARK_SOURCE, needsLists, OUTLINE_SOURCE, outlineCollection, paintOf,
-  polygonOf,
+  areaCollection, CLICK_WAIT_MS, cleanCountries, clickChooses, COUNTRY_FILL, COUNTRY_LAYERS, countriesBefore, countriesWords,
+  countryAt, countryInk, countryLayers, doubleTakesBack, indexCountries, MARK_SOURCE, needsLists, OUTLINE_SOURCE,
+  outlineCollection, paintOf, polygonOf,
 } from "./countrylogic";
 import type { ClickChoice, CountriesState, CountryIndex, CountryLists } from "./countrylogic";
 import type { Ground, Underlay } from "./fleet";
 import { SDF_TEXT } from "./glyphs";
 import { drawableText } from "./glyphlogic";
 import { addToEveryStyle } from "./map";
+import type { Look } from "./globelogic";
 import type { Ink } from "./palette";
-import type { CountryShape } from "./protocol";
+import type { CountryShape, State } from "./protocol";
+import {
+  AREA_SOURCE, cleanTintOff, STRIPE_IMAGE, STRIPE_OPACITY, STRIPE_PERIOD, STRIPE_SIZE, STRIPE_WIDTH, stripePixels,
+  TINT_COLOURS, TINT_FILL, TINT_LAYERS, TINT_OPACITY, TINT_SET_OF_LOOK, TINT_STEPS, TINT_STRIPES, tintGovs, tintKey,
+  tintPaint,
+} from "./tintlogic";
+import type { TintPaint, TintSet, TintStep } from "./tintlogic";
 
 /** After a failed ask, the shapes are asked again this much later, while the switch stays on. */
 const RETRY_MS = 60_000;
@@ -75,7 +89,31 @@ export interface CountriesProbe {
   tests: number; testMs: number;
   /** The outlines' colour on the look drawn, or null. */
   lineColour: string | null;
+  /** The map colours of the travel advice. */
+  tint: TintProbe;
 }
+
+/** The map colours as drawn (window.__maats.countries.probe().tint). */
+export interface TintProbe {
+  /** Map colours, Travel advice and the outlines all on: they should be drawn. */
+  wanted: boolean;
+  /** Both layers are in the map. */
+  drawn: boolean;
+  /** How many times the colours were set again on layers already drawn. */
+  rebuilt: number;
+  /** What the map was last given (countries with an outline only). */
+  colours: Record<string, TintStep>; stripes: Record<string, TintStep>;
+  /** The two layers' fill-opacity, or null when not drawn. */
+  opacity: [number, number] | null;
+  /** Where the two layers are in the map's order (-1: not there). */
+  order: { tint: number; stripes: number };
+  /** The three stripes images are in the map. */
+  images: boolean;
+  /** The colour set drawn (by look). */
+  set: TintSet;
+}
+
+const NO_PAINT: TintPaint = tintPaint([], [], new Set(), "dark");
 
 export class Countries {
   /** Told by the fleet where the pointer is, only where nothing else of the overlay is under it (fleet.ts). */
@@ -124,10 +162,41 @@ export class Countries {
   private noted = false;
   private tests = 0;
   private testMs = 0;
+  // The map colours of the travel advice.
+  private tintOn = false;
+  private adviceOn = false;
+  private tintOff = "";
+  private look: Look = "ops";
+  private keys: ReadonlySet<string> = new Set();
+  private areas: GeoJSON.FeatureCollection | null = null;
+  private sourceAreas: GeoJSON.FeatureCollection | null = null;
+  private paint: TintPaint = NO_PAINT;
+  private paintKey = "";
+  /** The key of what the map's two tint layers were last given ("": not in the map). */
+  private appliedKey = "";
+  private rebuilt = 0;
+  /** The colour set the stripes images in the map are drawn in (null: none added yet). */
+  private imagesSet: TintSet | null = null;
+  private tintSaid = "";
 
   constructor(private readonly map: MapLibreMap) {
     addToEveryStyle((style) => this.addTo(style));
     bus.on("state", (state) => this.want(state.settings.countries === true));
+    bus.on("state", (state) => this.tintState(state));
+    bus.on("advisories", () => this.tintAgain());
+    bus.on("map:look", () => {
+      const look = (map.getContainer().dataset.look ?? "ops") as Look;
+      if (!(look in TINT_SET_OF_LOOK) || look === this.look) return;
+      this.look = look;
+      this.tintAgain();
+    });
+    // A new style drops the images added to the one before: added again, at once, when a layer asks for one.
+    map.on("styleimagemissing", (event: { id: string }) => {
+      const step = TINT_STEPS.find((one) => STRIPE_IMAGE(one) === event.id);
+      if (step !== undefined) this.addImage(step);
+    });
+    // A whole new style (a change of look) was built with the look known before: its colours and opacity again.
+    map.on("style.load", () => this.syncTint());
     bus.on("country:select", (chosen) => this.choose(chosen?.key ?? null));
     // One thing chosen at a time: choosing anything else that opens in the details panel lets the country go.
     const otherChosen = (picked: unknown): void => { if (picked !== null) this.letGo(); };
@@ -172,7 +241,30 @@ export class Countries {
       on: this.on, state: this.state(), count: this.shapes.length, hovered: facts(this.hovered)?.key ?? null,
       chosen: chosen ? { key: chosen.key, cc: chosen.cc, name: chosen.name } : null,
       name: row && at ? { text: row.text, x: at.x, y: at.y } : null,
-      order, sources, tests: this.tests, testMs: this.testMs, lineColour,
+      order, sources, tests: this.tests, testMs: this.testMs, lineColour, tint: this.tintProbe(),
+    };
+  }
+
+  private tintProbe(): TintProbe {
+    const { map } = this;
+    let drawn = false;
+    let opacity: [number, number] | null = null;
+    let order = { tint: -1, stripes: -1 };
+    let images = false;
+    try {
+      drawn = TINT_LAYERS.every((id) => map.getLayer(id));
+      if (drawn) {
+        opacity = [Number(map.getPaintProperty(TINT_FILL, "fill-opacity")), Number(map.getPaintProperty(TINT_STRIPES, "fill-opacity"))];
+      }
+      const ids = map.getLayersOrder();
+      order = { tint: ids.indexOf(TINT_FILL), stripes: ids.indexOf(TINT_STRIPES) };
+      images = TINT_STEPS.every((step) => map.hasImage(STRIPE_IMAGE(step)));
+    } catch {
+      drawn = false;     // no style yet
+    }
+    return {
+      wanted: this.tintWanted(), drawn, rebuilt: this.rebuilt, colours: { ...this.paint.colours },
+      stripes: { ...this.paint.stripes }, opacity, order, images, set: this.tintSet(),
     };
   }
 
@@ -297,6 +389,9 @@ export class Countries {
       this.shapes = clean.countries;
       this.index = indexCountries(this.shapes);
       this.outlines = outlineCollection(this.shapes);
+      this.keys = new Set(this.shapes.map((shape) => shape.key));
+      this.areas = null;
+      this.tintAgain(false);
       this.lists = clean.lists;
       this.noteMissing();
     } catch (error) {
@@ -323,6 +418,7 @@ export class Countries {
   }
 
   private tell(): void {
+    this.tellTint();
     const shown = { state: this.state(), count: this.shapes.length };
     const key = `${shown.state} ${shown.count}`;
     if (key === this.said) return;
@@ -397,24 +493,173 @@ export class Countries {
     return polygon;
   }
 
+  // ------------------------------------------------------- the map colours
+
+  /** Map colours, Travel advice and the outlines all on (and shapes held): the colours are drawn. */
+  private tintWanted(): boolean {
+    return this.tintOn && this.adviceOn && this.active();
+  }
+
+  private tintSet(): TintSet {
+    return TINT_SET_OF_LOOK[this.look] ?? "dark";
+  }
+
+  /** The polygons of every country, made the first time the colours are wanted, then kept. */
+  private areasNow(): GeoJSON.FeatureCollection {
+    this.areas ??= areaCollection(this.shapes);
+    return this.areas;
+  }
+
+  /** The settings and the layers: the switch, the governments chosen, Travel advice on or off. */
+  private tintState(state: State): void {
+    const on = state.settings.advisories_tint_on === true;
+    const advice = state.layers.advisories === true;
+    const off = JSON.stringify(cleanTintOff(state.settings.advisories_tint_off));
+    if (on === this.tintOn && advice === this.adviceOn && off === this.tintOff) return;
+    this.tintOn = on;
+    this.adviceOn = advice;
+    this.tintOff = off;
+    this.tintAgain();
+  }
+
+  /**
+   * The colours worked out again (cheap): the map is given them only when they differ from what it holds (a new
+   * rev with the same levels changes nothing), and the layers come or go with what is wanted.
+   */
+  private tintAgain(sync = true): void {
+    const rows = this.tintOn ? bus.latest("advisories")?.rows ?? [] : [];
+    const govs = tintGovs(JSON.parse(this.tintOff || "[]") as ReturnType<typeof cleanTintOff>);
+    const set = this.tintSet();
+    this.paint = this.tintOn ? tintPaint(rows, govs, this.keys, set) : NO_PAINT;
+    this.paintKey = tintKey(this.paint, set);
+    if (sync) this.syncTint();
+    this.tellTint();
+  }
+
+  private tellTint(): void {
+    const shown = { drawn: this.tintWanted(), coloured: this.paint.colourKeys.length, striped: this.paint.stripeKeys.length,
+      set: this.tintSet() };
+    const key = JSON.stringify(shown);
+    if (key === this.tintSaid) return;
+    this.tintSaid = key;
+    bus.emit("countries:tint", shown);
+  }
+
+  /** One step's stripes image, in the colour set of the look drawn; set again when the set changed. */
+  private addImage(step: TintStep): void {
+    const id = STRIPE_IMAGE(step);
+    const image = { width: STRIPE_SIZE, height: STRIPE_SIZE,
+      data: stripePixels(STRIPE_SIZE, STRIPE_PERIOD, STRIPE_WIDTH, TINT_COLOURS[this.tintSet()][step]) };
+    if (!this.map.hasImage(id)) this.map.addImage(id, image, { pixelRatio: 2 });
+    else this.map.updateImage(id, image);
+  }
+
+  /** The three stripes images, in the set drawn: added when missing, drawn again when the set changed. */
+  private ensureImages(): void {
+    const set = this.tintSet();
+    for (const step of TINT_STEPS) {
+      if (!this.map.hasImage(STRIPE_IMAGE(step)) || this.imagesSet !== set) this.addImage(step);
+    }
+    this.imagesSet = set;
+  }
+
+  /** The two tint layers, as the style takes them, with what they colour now. */
+  private tintLayers(): LayerSpecification[] {
+    const look = this.look;
+    const paint = this.paint;
+    return [
+      {
+        id: TINT_FILL, type: "fill", source: AREA_SOURCE, filter: paint.colourFilter as never,
+        paint: {
+          "fill-color": paint.colour as never, "fill-opacity": TINT_OPACITY[look], "fill-antialias": false,
+          "fill-opacity-transition": { duration: 0, delay: 0 }, "fill-color-transition": { duration: 0, delay: 0 },
+        },
+      },
+      {
+        id: TINT_STRIPES, type: "fill", source: AREA_SOURCE, filter: paint.stripeFilter as never,
+        paint: {
+          "fill-pattern": paint.pattern as never, "fill-opacity": STRIPE_OPACITY[look], "fill-antialias": false,
+          "fill-opacity-transition": { duration: 0, delay: 0 },
+        },
+      },
+    ];
+  }
+
+  /**
+   * The tint layers brought in line with what is wanted: added under the countries' own fill (only once that is in
+   * the map, so that they never lie above it), given new colours only when the key changed, their opacity that of
+   * the look; taken out (with their source) when not wanted.
+   */
+  private syncTint(): void {
+    const { map } = this;
+    try {
+      if (!this.tintWanted()) {
+        for (const id of [...TINT_LAYERS].reverse()) if (map.getLayer(id)) map.removeLayer(id);
+        if (map.getSource(AREA_SOURCE)) map.removeSource(AREA_SOURCE);
+        this.sourceAreas = null;
+        this.appliedKey = "";
+        return;
+      }
+      if (!map.getLayer(COUNTRY_FILL)) return;     // the countries' layers first (sync adds them, then calls this)
+      this.ensureImages();
+      const areas = this.areasNow();
+      const source = map.getSource(AREA_SOURCE) as GeoJSONSource | undefined;
+      if (!source) map.addSource(AREA_SOURCE, { type: "geojson", data: areas, maxzoom: SOURCE_MAX_ZOOM });
+      else if (this.sourceAreas !== areas) void source.setData(areas);
+      this.sourceAreas = areas;
+      if (!TINT_LAYERS.every((id) => map.getLayer(id))) {
+        for (const id of [...TINT_LAYERS].reverse()) if (map.getLayer(id)) map.removeLayer(id);
+        for (const layer of this.tintLayers()) map.addLayer(layer, COUNTRY_FILL);
+        this.appliedKey = this.paintKey;
+        return;
+      }
+      if (this.appliedKey !== this.paintKey) {
+        map.setFilter(TINT_FILL, this.paint.colourFilter as never);
+        map.setPaintProperty(TINT_FILL, "fill-color", this.paint.colour as never);
+        map.setFilter(TINT_STRIPES, this.paint.stripeFilter as never);
+        map.setPaintProperty(TINT_STRIPES, "fill-pattern", this.paint.pattern as never);
+        this.appliedKey = this.paintKey;
+        this.rebuilt += 1;
+      }
+      if (map.getPaintProperty(TINT_FILL, "fill-opacity") !== TINT_OPACITY[this.look]) {
+        map.setPaintProperty(TINT_FILL, "fill-opacity", TINT_OPACITY[this.look]);
+      }
+      if (map.getPaintProperty(TINT_STRIPES, "fill-opacity") !== STRIPE_OPACITY[this.look]) {
+        map.setPaintProperty(TINT_STRIPES, "fill-opacity", STRIPE_OPACITY[this.look]);
+      }
+    } catch {
+      // The style is still loading: once it has, try again.
+      if (this.waiting) return;
+      this.waiting = true;
+      void map.once("styledata", () => {
+        this.waiting = false;
+        this.sync();
+      });
+    }
+  }
+
   /** Every style the map builds: with the countries, while the switch is on and there are shapes. */
   private addTo(style: StyleSpecification): StyleSpecification {
     const drawn = this.active();
     this.sourceOutlines = drawn ? this.outlines : null;
     this.sourceMarks = drawn ? this.marks : null;
+    const tint = drawn && this.tintWanted();
+    this.sourceAreas = tint ? this.areasNow() : null;
+    this.appliedKey = tint ? this.paintKey : "";
     if (!drawn) return style;
     const layers = [...style.layers];
     const before = countriesBefore(layers);
     const at = before === undefined ? layers.length : layers.findIndex((layer) => layer.id === before);
     const street = layers.some((layer) => /^boundaries/.test(layer.id));
     const ink = countryInk(paintOf(layers, "earth", "fill-color"), paintOf(layers, "boundaries_country", "line-color"), street);
-    layers.splice(at, 0, ...countryLayers(ink, street));
+    layers.splice(at, 0, ...(tint ? this.tintLayers() : []), ...countryLayers(ink, street));
     return {
       ...style,
       sources: {
         ...style.sources,
         [OUTLINE_SOURCE]: { type: "geojson", data: this.outlines, maxzoom: SOURCE_MAX_ZOOM },
         [MARK_SOURCE]: { type: "geojson", data: this.marks, maxzoom: SOURCE_MAX_ZOOM },
+        ...(tint ? { [AREA_SOURCE]: { type: "geojson" as const, data: this.areasNow(), maxzoom: SOURCE_MAX_ZOOM } } : {}),
       },
       layers,
     };
@@ -425,6 +670,7 @@ export class Countries {
     const { map } = this;
     try {
       if (!this.active()) {
+        this.syncTint();
         for (const id of [...COUNTRY_LAYERS].reverse()) if (map.getLayer(id)) map.removeLayer(id);
         for (const id of [OUTLINE_SOURCE, MARK_SOURCE]) if (map.getSource(id)) map.removeSource(id);
         this.sourceOutlines = this.sourceMarks = null;
@@ -438,7 +684,10 @@ export class Countries {
       if (!marks) map.addSource(MARK_SOURCE, { type: "geojson", data: this.marks, maxzoom: SOURCE_MAX_ZOOM });
       else if (this.sourceMarks !== this.marks) void marks.setData(this.marks);
       this.sourceMarks = this.marks;
-      if (COUNTRY_LAYERS.every((id) => map.getLayer(id))) return;
+      if (COUNTRY_LAYERS.every((id) => map.getLayer(id))) {
+        this.syncTint();
+        return;
+      }
       for (const id of [...COUNTRY_LAYERS].reverse()) if (map.getLayer(id)) map.removeLayer(id);
       const ids = map.getLayersOrder();
       const before = countriesBefore(ids.map((id) => ({ id, type: map.getLayer(id)?.type ?? "" })));
@@ -446,6 +695,7 @@ export class Countries {
       const paint = (id: string, property: string): unknown => (map.getLayer(id) ? map.getPaintProperty(id, property as never) : undefined);
       const ink = countryInk(paint("earth", "fill-color"), paint("boundaries_country", "line-color"), street);
       for (const layer of countryLayers(ink, street)) map.addLayer(layer, before);
+      this.syncTint();
     } catch {
       // The style is still loading: once it has, try again (the next style carries ours anyway).
       if (this.waiting) return;

@@ -13,12 +13,20 @@
 // the address it kept. (The credits panel shows the article's address too, built
 // from its title by creditlogic.ts; its link also has the engine open it.)
 // Made-up words (--source fake) are credited as test data, with no buttons.
+//
+// Its Travel advice (round AD4; countrycardlogic.ts cardAdvice): from the
+// travel advice the page already holds while that layer is on, never asked
+// for the card; each government's Open button and each notice's have the
+// ENGINE open the page (POST /api/open {"advisory": "<gov or kind>:<KEY>"}):
+// no address is ever in the page. "Show in Travel advice" lights the row in
+// the panel (bus "advisory:select").
 
+import { ADVISORIES_WORDS } from "../advisorylogic";
 import { api } from "../api";
 import { bus } from "../bus";
 import {
-  aboutWords, cleanCountryCard, creditWords, flagAddress, moreWords, newsRowFacts, newsShown, newsWords, paragraphsOf,
-  planesWords, refreshAfter, shipsWords,
+  aboutWords, cardAdvice, cleanCountryCard, creditWords, flagAddress, moreWords, newsRowFacts, newsShown, newsWords,
+  paragraphsOf, planesWords, refreshAfter, shipsWords,
 } from "../countrycardlogic";
 import type { CountryCredit } from "../creditlogic";
 import type { CountryCard } from "../protocol";
@@ -52,6 +60,12 @@ export function initCountryPanel(): void {
   const newsLine = byId("country-news-words");
   const news = byId("country-news");
   const more = byId<HTMLButtonElement>("country-more");
+  const adviceWords = byId("country-advice-words");
+  const adviceOn = byId<HTMLButtonElement>("country-advice-on");
+  const adviceList = byId<HTMLUListElement>("country-advice");
+  const adviceNotices = byId("country-advice-notices");
+  const adviceShow = byId<HTMLButtonElement>("country-advice-show");
+  byId("country-advice-note").textContent = ADVISORIES_WORDS;
 
   let shown: { key: string; name: string } | null = null;
   let card: CountryCard | null = null;
@@ -61,6 +75,8 @@ export function initCountryPanel(): void {
   /** "More" was pressed: every news row the engine sent shows, until another country opens. */
   let showAll = false;
   let creditKey = "";
+  /** The governments whose parts were unfolded with "More" (until another country opens). */
+  const partsOpen = new Set<string>();
 
   function showNotice(text: string, lastsMs = 0): void {
     clearTimeout(noticeTimer);
@@ -146,6 +162,99 @@ export function initCountryPanel(): void {
     setText(more, words);
   }
 
+  /**
+   * The Travel advice section, from what the page holds: rebuilt only when what it says changes, the keyboard kept
+   * on the same button when it is.
+   */
+  function fillAdvice(): void {
+    const want = shown;
+    if (!want) return;
+    const state = bus.latest("state");
+    const on = state?.layers.advisories === true;
+    const brief = bus.latest("advisories") ?? { rev: 0, govs: [], rows: [], alerts: [], notices: null };
+    const sources = state?.sources.filter((source) => source.kind === "advisories") ?? [];
+    const made = cardAdvice(on, brief, sources, want.key);
+    setText(adviceWords, made.words || null);
+    const onHadFocus = document.activeElement === adviceOn;
+    adviceOn.hidden = made.state !== "off";
+    adviceShow.hidden = !made.show;
+    // The keyboard stays in the card when "Turn on Travel advice" hides itself.
+    if (onHadFocus && adviceOn.hidden) (adviceShow.hidden ? form : adviceShow).focus({ preventScroll: true });
+    const key = JSON.stringify([want.key, made, [...partsOpen].sort()]);
+    if (adviceList.dataset.rows === key) return;
+    adviceList.dataset.rows = key;
+    const active = document.activeElement;
+    const had = active instanceof HTMLElement && adviceNotices.parentElement!.contains(active)
+      && (adviceList.contains(active) || adviceNotices.contains(active))
+      ? active.className + (active.dataset.gov ?? active.dataset.kind ?? "") : null;
+    const name = card?.name ?? want.name;
+    adviceList.replaceChildren(...made.lines.map((line) => {
+      const item = el("li", "country-advice-line");
+      item.dataset.gov = line.gov;
+      item.dataset.level = String(line.level ?? 0);
+      item.append(el("span", "country-advice-gov", line.name), el("span", "country-advice-words", line.words));
+      if (line.reading) {
+        item.dataset.reading = "true";
+        return item;
+      }
+      if (line.page) {
+        const open = el("button", "country-advice-page");
+        open.type = "button";
+        open.dataset.gov = line.gov;
+        open.append(icon("open"));
+        open.setAttribute("aria-label", `Open the ${line.name} government's page on ${name}`);
+        setTip(open, `Open the ${line.name} government's own page on ${name}`);
+        item.append(open);
+      }
+      if (line.date) item.append(el("span", "country-advice-date", line.date));
+      if (line.parts) {
+        const unfolded = partsOpen.has(line.gov) || line.partsShort === null;
+        const parts = el("p", "country-advice-parts", unfolded ? line.parts : line.partsShort!);
+        if (line.partsShort !== null) {
+          const toggle = el("button", "country-advice-more", unfolded ? "Less" : "More");
+          toggle.type = "button";
+          toggle.dataset.gov = line.gov;
+          toggle.setAttribute("aria-expanded", String(unfolded));
+          parts.append(" ", toggle);
+        }
+        item.append(parts);
+      }
+      return item;
+    }));
+    adviceList.hidden = made.lines.length === 0;
+    adviceNotices.hidden = !made.noticesShown;
+    const head = adviceNotices.querySelector<HTMLElement>(".country-advice-head")!;
+    const note = adviceNotices.querySelector<HTMLElement>(".country-advice-note")!;
+    const list = adviceNotices.querySelector<HTMLUListElement>(".country-advice-notice-list")!;
+    head.textContent = made.noticesHead;
+    note.textContent = made.noticesWords ? `${made.noticesNote} ${made.noticesWords}` : made.noticesNote;
+    list.setAttribute("aria-label", `${made.noticesHead}: official notices about ${name}`);
+    list.hidden = made.notices.length === 0;
+    list.replaceChildren(...made.notices.map((line) => {
+      const item = el("li");
+      item.dataset.kind = line.kind;
+      const words = el("span", "", line.words);
+      setTip(words, line.tip);
+      item.append(words);
+      if (line.page) {
+        const open = el("button", "country-advice-notice-page");
+        open.type = "button";
+        open.dataset.kind = line.kind;
+        open.append(icon("open"));
+        const whose = line.words.split(":")[0];
+        open.setAttribute("aria-label", `Open ${whose}'s own page (${name})`);
+        setTip(open, `Open ${whose}'s own page`);
+        item.append(open);
+      }
+      return item;
+    }));
+    if (had) {
+      const again = [...adviceList.querySelectorAll<HTMLElement>("button"), ...list.querySelectorAll<HTMLElement>("button")]
+        .find((one) => one.className + (one.dataset.gov ?? one.dataset.kind ?? "") === had);
+      (again ?? form).focus({ preventScroll: true });
+    }
+  }
+
   function render(): void {
     const one = card;
     if (!one) return;
@@ -169,6 +278,7 @@ export function initCountryPanel(): void {
     setText(planes, planesWords(one));
     planes.classList.toggle("is-quiet", !one.counts.planes.on || one.cc === null);
     fillNews(one);
+    fillAdvice();
     const madeUp = about.state === "kept" && about.made_up;
     tellCredit({ key: one.key, name: one.name, title: credited && !madeUp ? about.title : null,
       shortened: about.shortened, flag: one.flag !== null, madeUp });
@@ -223,6 +333,9 @@ export function initCountryPanel(): void {
       delete list.dataset.rows;
     }
     news.hidden = true;
+    partsOpen.clear();
+    delete adviceList.dataset.rows;
+    fillAdvice();
     form.scrollTop = 0;
     tellCredit({ key: selection.key, name: selection.name, title: null, shortened: false, flag: false });
     void refresh();
@@ -259,6 +372,11 @@ export function initCountryPanel(): void {
     layersKey = key;
     if (shown !== null && card !== null) void refresh();
   });
+  // The travel advice the page holds (only while its layer is on), and the layer on or off.
+  bus.on("advisories", fillAdvice);
+  bus.on("state", fillAdvice);
+  adviceOn.addEventListener("click", () => bus.emit("layers:set", { advisories: true }));
+  adviceShow.addEventListener("click", () => { if (shown) bus.emit("advisory:select", { key: shown.key }); });
 
   form.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
@@ -271,6 +389,24 @@ export function initCountryPanel(): void {
     }
     const item = target?.closest<HTMLElement>("button[data-news]")?.dataset.news;
     if (item) bus.emit("news:select", { id: item, from: "list" });
+    // Travel advice: a government's page or a notice's source page, opened by the engine; More / Less of the parts.
+    const page = target?.closest<HTMLButtonElement>("button.country-advice-page, button.country-advice-notice-page");
+    const which = page?.dataset.gov ?? page?.dataset.kind;
+    if (page && which && shown && !page.disabled) {
+      page.disabled = true;
+      api.openAdvisory(which, shown.key).then(
+        () => showNotice("Opened in your browser.", OPENED_SHOWN_MS),
+        () => showNotice("The page could not be opened."),
+      ).finally(() => { page.disabled = false; });
+      return;
+    }
+    const toggle = target?.closest<HTMLButtonElement>("button.country-advice-more");
+    if (toggle?.dataset.gov) {
+      const gov = toggle.dataset.gov;
+      if (partsOpen.has(gov)) partsOpen.delete(gov);
+      else partsOpen.add(gov);
+      fillAdvice();
+    }
   });
   more.addEventListener("click", () => {
     showAll = true;

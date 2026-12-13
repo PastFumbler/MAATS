@@ -316,6 +316,13 @@ export interface Events {
    * came from ("full", "fake"), why there are none ("none", "missing", "broken"), or "failed"; and how many.
    */
   "countries:shown": { state: CountriesState; count: number };
+  /**
+   * What the map colours of the travel advice draw now (countries.ts; docs/ARCHITECTURE.md, "On the map and the
+   * country card"), whenever one of the three changes: whether they are drawn, and how many countries with an
+   * outline are coloured and striped, and in which colour set (by look; the legend's swatches follow it). The
+   * Settings line, the Travel advice panel's switch and the legend read it.
+   */
+  "countries:tint": { drawn: boolean; coloured: number; striped: number; set: "dark" | "light" };
   /** The Tectonic plates switch, and whether their map is installed (plates.ts; "Tectonic plates (Map library)"). */
   "plates:shown": { on: boolean; installed: boolean };
   /** The credits panel was asked to open (scrolled to that group when one is named) or to close. */

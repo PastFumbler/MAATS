@@ -7,8 +7,8 @@ import os
 import re
 from pathlib import Path
 
-from .protocol import (DEFAULT_SETTINGS, MAP_STYLES, advisory_view_problem, hazard_filter_problem,
-                       news_topics_problem, plane_filter_problem, projection_problem, ship_filter_problem)
+from .protocol import (DEFAULT_SETTINGS, MAP_STYLES, advisory_tint_off_problem, advisory_view_problem,
+                       hazard_filter_problem, news_topics_problem, plane_filter_problem, projection_problem, ship_filter_problem)
 
 # The built page. The only folder outside the data folder that is ever served.
 WINDOW_DIST = Path(__file__).resolve().parent.parent / "window" / "dist"
@@ -70,7 +70,7 @@ def _problem(key: str, value) -> str | None:
         return None if value in UNITS else f"units must be one of {', '.join(UNITS)}"
     if key in ("news_alerts", "terrain_contours", "terrain_tints", "terrain_seabed", "seabed_contours", "plates",
                "check_updates", "tour_seen", "daynight", "globe_spin", "countries", "hazards_on", "ports_on", "airports_on", "youtube_note_ok",
-               "advisories_on", "tldr_on", "tldr_ai"):
+               "advisories_on", "advisories_tint_on", "tldr_on", "tldr_ai"):
         return None if isinstance(value, bool) else f"{key} must be true or false"
     if key == "tldr_model":
         # "" = Automatic (docs/ARCHITECTURE.md, "TL;DR in a news item").
@@ -124,6 +124,9 @@ def _problem(key: str, value) -> str | None:
     if key == "advisory_view":
         # Replaced whole by a PUT; nothing inside it is merged (docs/ARCHITECTURE.md, "Travel advice").
         return advisory_view_problem(value)
+    if key == "advisories_tint_off":
+        # Replaced whole by a PUT (docs/ARCHITECTURE.md, "On the map and the country card").
+        return advisory_tint_off_problem(value)
     if key == "whats_new_seen":
         # The newest version whose notes were shown (docs/ARCHITECTURE.md, "What's new"); absent until saved.
         ok = isinstance(value, str) and _VERSION.fullmatch(value)

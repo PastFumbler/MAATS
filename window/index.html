@@ -381,6 +381,22 @@
               data-tip="Switch Travel advice off" data-keys="V"><svg class="icon" aria-hidden="true"><use
               href="#i-close"/></svg></button>
     </header>
+    <!-- The legend of the map colours (ui/advisorytint.ts; docs/ARCHITECTURE.md, "On the map and the country
+         card"): shown while they are drawn, folded panel or not. Three short lines: the title and the governments
+         the colours follow; the four steps; the stripes and what this is not. -->
+    <div id="advisories-legend" hidden>
+      <div class="advisories-legend-head">
+        <span id="advisories-legend-title"></span>
+        <span id="advisories-legend-govs" role="group">
+          <button type="button" class="advisories-legend-gov" data-gov="us" aria-pressed="true">US</button>
+          <button type="button" class="advisories-legend-gov" data-gov="ca" aria-pressed="true">Canada</button>
+          <button type="button" class="advisories-legend-gov" data-gov="uk" aria-pressed="true">UK</button>
+        </span>
+      </div>
+      <ul id="advisories-legend-steps" class="advisories-legend-steps"></ul>
+      <p class="advisories-legend-stripes"><span class="tint-swatch is-striped" aria-hidden="true"></span><span
+         id="advisories-legend-stripes-words"></span> <span id="advisories-legend-not"></span></p>
+    </div>
     <div id="advisories-body">
       <p id="advisories-what"></p>
       <!-- For ships and planes: one line (counts of official notices, not a measure of danger); folded out, what
@@ -392,6 +408,9 @@
       <div class="advisories-tools">
         <input type="search" id="advisories-find" placeholder="Find a country" aria-label="Find a country"
                autocomplete="off" spellcheck="false" maxlength="60">
+        <!-- Map colours: tints each country by the US, Canada and UK travel advice (ui/advisorytint.ts). -->
+        <button type="button" id="advisories-tint" class="advisories-tint" aria-pressed="false"><span
+                class="tint-swatch is-steps" aria-hidden="true"></span><span>Map colours</span></button>
         <label class="advisories-tool"><span>Sort</span>
           <select id="advisories-sort" aria-label="Sort the countries by">
             <option value="name">Name</option>
@@ -754,6 +773,19 @@
           <svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span>Licence: CC BY-SA 4.0</span>
         </button>
       </div>
+      <!-- Travel advice (ui/countrypanel.ts, countrycardlogic.ts cardAdvice): each government's own level, date and
+           page, the parts it names, the counts for ships and planes; nothing asked while the layer is off. -->
+      <h3 class="section-label">Travel advice</h3>
+      <p id="country-advice-words" class="infra-line"></p>
+      <button type="button" id="country-advice-on" class="action" hidden>Turn on Travel advice</button>
+      <ul id="country-advice" class="country-advice" hidden></ul>
+      <div id="country-advice-notices" hidden>
+        <span class="country-advice-head"></span>
+        <p class="country-advice-note"></p>
+        <ul class="country-advice-notice-list"></ul>
+      </div>
+      <button type="button" id="country-advice-show" class="action" hidden>Show in Travel advice</button>
+      <p id="country-advice-note" class="infra-note"></p>
       <h3 class="section-label">Ships and planes held now</h3>
       <p id="country-ships" class="infra-line"></p>
       <p id="country-planes" class="infra-line"></p>
@@ -1161,6 +1193,19 @@
       </ul>
       <p id="settings-advisories-words" class="settings-note"></p>
       <p id="settings-advisories-said" class="settings-note"><span id="settings-advisories-state" role="status"></span></p>
+      <!-- Map colours: the countries tinted by their government travel advice (ui/advisorytint.ts). -->
+      <ul class="settings-rows" aria-labelledby="settings-advisories-label">
+        <li class="setting-row">
+          <span class="setting-name" id="settings-advisories-tint-name">Map colours</span>
+          <button type="button" role="switch" id="settings-advisories-tint-switch" class="setting-switch"
+                  aria-checked="false" aria-labelledby="settings-advisories-tint-name"
+                  aria-describedby="settings-advisories-tint-words settings-advisories-tint-state"><span
+                  class="switch-track" aria-hidden="true"></span><span class="switch-word">Off</span></button>
+          <p class="setting-said" role="status"></p>
+        </li>
+      </ul>
+      <p id="settings-advisories-tint-words" class="settings-note"></p>
+      <p class="settings-note"><span id="settings-advisories-tint-state" role="status"></span></p>
 
       <!-- Tectonic plates: the plates' boundaries and names over any look, with a plates map (ui/settings.ts,
            plates.ts; docs/ARCHITECTURE.md, "Tectonic plates (Map library)"). -->

@@ -8,11 +8,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  cardAdvice, cutWords, headWords, PARTS_SHORT, partsWords,
   aboutWords, cleanCountryCard, creditWords, dayWords, FETCHING_REFRESH_MS, flagAddress, moreWords, NEWS_AT_MOST,
   NEWS_FIRST, newsRowFacts, newsShown, newsWords, paragraphsOf, planesWords, REFRESH_MS, refreshAfter, shipsWords,
 } from "./countrycardlogic";
 import { TEST_DATA_WORDS } from "./creditlogic";
-import type { CountryCard } from "./protocol";
+import type { AdvisoriesBrief, CountryCard, SourceStatus } from "./protocol";
 
 const NOW = 1_800_000_000;
 
@@ -181,4 +182,110 @@ test("an open card is asked again soon only while its article is being read", ()
   assert.equal(refreshAfter(card({ about: { state: "fetching" } })), FETCHING_REFRESH_MS);
   assert.equal(refreshAfter(card({ about: { ...(raw().about as object), old: true, refreshing: true } })), FETCHING_REFRESH_MS);
   assert.equal(refreshAfter(null), REFRESH_MS);
+});
+
+// ------------------------------------------------------------- travel advice (round AD4)
+
+const GOV_INFO: AdvisoriesBrief["govs"] = [
+  { id: "us", name: "US", source: "Test US", answered: NOW, levels: ["Normal care", "More care", "Think again", "Do not go"] },
+  { id: "ca", name: "Canada", source: "Test Canada", answered: NOW, levels: ["Usual care", "High caution", "Avoid needless trips",
+    "Avoid every trip"] },
+  { id: "uk", name: "UK", source: "Test UK", answered: NOW, levels: ["No advice", "Parts", "Essential only", "No travel"] },
+];
+const adviceColumn = (level: 1 | 2 | 3 | 4, words: string, parts: [string, 1 | 2 | 3 | 4, string][] = []) =>
+  ({ level, words, changed: Date.UTC(2026, 11, 1, 12) / 1000, regional: false, note: null, parts, whole: level, part: null,
+    page: true });
+const NOTES: AdvisoriesBrief["notices"] = { reachNm: 200, days: 30, outlines: "ready", sources: [["easa", "EASA", "live"]],
+  areas: [], madeUp: true, fault: false };
+const BRIEF: AdvisoriesBrief = {
+  rev: 3, govs: GOV_INFO, alerts: [], notices: NOTES,
+  rows: [
+    { key: "AA", name: "Alphaland", advice: { us: adviceColumn(3, "Level 3: Think again", [["The north", 4, "Level 4: Do not go"],
+      ["Alphaland", 3, "Level 3: Think again"]]), ca: adviceColumn(2, "High caution"), uk: adviceColumn(1, "No advice") },
+    notices: { easa: { count: 2, names: [], page: true } } },
+    { key: "BB", name: "Betaland", advice: { ca: adviceColumn(4, "Avoid every trip") } },
+  ],
+};
+const SOURCES = (state: "live" | "connecting" | "error"): SourceStatus[] => [{ id: "fake-us-advice", label: "x", kind: "advisories", state,
+  detail: "", count: 0, age: null, credit: "", link: "", credit_detail: "" }];
+
+test("the card's Travel advice: off, loading, none, none under its own name, still being read", () => {
+  const off = cardAdvice(false, BRIEF, SOURCES("live"), "AA");
+  assert.equal(off.state, "off");
+  assert.equal(off.words, "Travel advice is off.");
+  assert.deepEqual(off.lines, []);
+  assert.equal(off.show, false);
+  const empty: AdvisoriesBrief = { rev: 0, govs: [], rows: [], alerts: [], notices: null };
+  assert.equal(cardAdvice(true, empty, SOURCES("connecting"), "AA").words, "Reading the governments' travel advice…");
+  // Nothing read at all (every government failed, or nothing came yet): never "none published".
+  const failed = cardAdvice(true, empty, SOURCES("error"), "AA");
+  assert.equal(failed.state, "none");
+  assert.notEqual(failed.words, "No travel advice published for this country.");
+  assert.match(failed.words, /^No government's travel advice could be read\./);
+  assert.equal(cardAdvice(true, empty, SOURCES("live"), "AA").words, "No travel advice yet.");
+  const none = cardAdvice(true, BRIEF, SOURCES("live"), "CC");
+  assert.deepEqual([none.state, none.words, none.show], ["none", "No travel advice published for this country.", false]);
+  assert.equal(cardAdvice(true, BRIEF, SOURCES("live"), "A3:SOL").words,
+    "Governments publish no travel advice under this place's own name.");
+  const reading = { ...BRIEF, govs: GOV_INFO.map((gov) => (gov.id === "uk" ? { ...gov, reading: [40, 226] as [number, number] } : gov)) };
+  assert.equal(cardAdvice(true, reading, SOURCES("live"), "CC").words,
+    "No travel advice for this country yet: the UK's pages are still being read (40 of 226 so far).");
+  // A row without the UK's column while its pages are still being read: a quiet line, no date, no page.
+  const shown = cardAdvice(true, reading, SOURCES("live"), "BB");
+  assert.deepEqual(shown.lines.map((line) => [line.gov, line.words, line.date, line.page, line.reading]), [
+    ["ca", "Avoid every trip", "Updated 1 Dec 2026", true, false],
+    ["uk", "Not read yet: its pages are still being read (40 of 226 so far)", null, false, true]]);
+});
+
+test("the card's Travel advice: each government's own line in the panel's order, its parts, the notices", () => {
+  const made = cardAdvice(true, BRIEF, SOURCES("live"), "AA");
+  assert.equal(made.state, "shown");
+  assert.equal(made.words, "");
+  assert.equal(made.show, true);
+  assert.deepEqual(made.lines.map((line) => [line.gov, line.name, line.words, line.date, line.page]), [
+    ["us", "US", "Level 3: Think again", "Updated 1 Dec 2026", true], ["ca", "Canada", "High caution", "Updated 1 Dec 2026", true],
+    ["uk", "UK", "No advice", "Updated 1 Dec 2026", true]]);
+  assert.equal(made.lines[0]!.parts, "Parts: The north: Level 4: Do not go; Alphaland: Level 3: Think again");
+  assert.equal(made.lines[0]!.partsShort, null);
+  assert.equal(made.lines[1]!.parts, "");
+  assert.deepEqual(made.notices.map((line) => line.words), ["EASA: 2 conflict-zone bulletins for airlines"]);
+  assert.equal(made.noticesShown, true);
+  assert.equal(made.noticesWords, null);
+  // A row with no notices while they are counted; the counts stopped after a fault; an engine without them.
+  assert.equal(cardAdvice(true, BRIEF, SOURCES("live"), "BB").noticesWords, "No airspace or sea notices counted for this country.");
+  const fault = cardAdvice(true, { ...BRIEF, notices: { ...NOTES!, fault: true } }, SOURCES("live"), "AA");
+  assert.deepEqual(fault.notices, []);
+  assert.match(fault.noticesWords!, /^The counts for ships and planes stopped after a fault\./);
+  assert.equal(cardAdvice(true, { ...BRIEF, notices: null }, SOURCES("live"), "AA").noticesShown, false);
+});
+
+test("a line whose highest entry is a part's: the whole country's own words first, with a note on the part", () => {
+  // Like the fake Czechia: the US at Level 2 for the country and Level 3 for a made-up part.
+  const czech = { ...adviceColumn(3, "Level 3: Think again", [["Made-up mountains", 3, "Level 3: Think again"],
+    ["Czechia", 2, "Level 2: More care"]]), whole: 2 as const, part: 3 as const };
+  assert.deepEqual(headWords("us", czech, GOV_INFO),
+    { level: 2, words: "Level 2: More care (higher for part of the country: see Parts)" });
+  assert.deepEqual(headWords("ca", { ...czech, words: "Avoid needless trips" }, GOV_INFO),
+    { level: 2, words: "High caution (higher for part of the country: see Parts)" });
+  // The UK's words already say "parts"; a column with no part, or no whole level, keeps its own words.
+  assert.deepEqual(headWords("uk", { ...czech, words: "Essential only" }, GOV_INFO), { level: 3, words: "Essential only" });
+  assert.deepEqual(headWords("us", adviceColumn(3, "Level 3: Think again"), GOV_INFO), { level: 3, words: "Level 3: Think again" });
+  assert.deepEqual(headWords("us", { ...czech, whole: null, part: 4, level: 4, words: "Level 4: Do not go" }, GOV_INFO),
+    { level: 4, words: "Level 4: Do not go (for part of the country)" });
+  const brief = { ...BRIEF, rows: [{ key: "CZ", name: "Czechia", advice: { us: czech } }] };
+  assert.equal(cardAdvice(true, brief, SOURCES("live"), "CZ").lines[0]!.words,
+    "Level 2: More care (higher for part of the country: see Parts)");
+});
+
+test("a long list of parts is cut on a word with an ellipsis, and kept whole for More", () => {
+  const parts = Array.from({ length: 8 }, (_, n) => [`A made-up district number ${n + 1}`, 3, "Level 3: Think again"] as
+    [string, 3, string]);
+  const words = partsWords(parts);
+  assert.ok(words.full.startsWith("Parts: A made-up district number 1: Level 3: Think again; "));
+  assert.ok(words.full.endsWith("A made-up district number 8: Level 3: Think again"));
+  assert.ok(words.short !== null && words.short.length <= PARTS_SHORT + 1 && words.short.endsWith("…"), words.short ?? "");
+  assert.ok(!/\s…$/.test(words.short!));
+  assert.ok(words.full.startsWith(words.short!.slice(0, -1)));
+  assert.deepEqual(partsWords([]), { full: "", short: null });
+  assert.equal(cutWords("short", 140), null);
 });

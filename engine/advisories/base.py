@@ -32,7 +32,14 @@ UK's "Advises against all travel to the whole country"; the UK's steps are
 read from its own flags, engine/advisories/uk.py).
 The number is only a position on THAT government's scale, for sorting and
 filtering its own column; the page never shows one government's number
-beside another's as if they were the same thing.
+beside another's as if they were the same thing. (The map colours, round
+AD4, line the four steps up by position in the window only: tintlogic.ts.)
+
+Each column also says `whole`, the level of the whole-country entry (None
+when the government gives none, as the US for the West Bank and Gaza), and
+`part`, the highest level of a part of the country when it is higher than
+`whole` (else None): the map colours a country at `whole` and stripes it at
+`part`, never the whole country at a part's level.
 """
 
 import math
@@ -105,9 +112,17 @@ def merge(found: dict[str, list[dict]]) -> dict[str, dict]:
     for key, entries in found.items():
         if not _KEY.match(key) or not entries:
             continue
-        entries = sorted(entries, key=lambda one: (-one["level"], not one["own"], one["name"]))[:PARTS_MOST]
-        top = entries[0]
+        entries = sorted(entries, key=lambda one: (-one["level"], not one["own"], one["name"]))
+        # The whole-country entry and the highest part are found before the list is cut to PARTS_MOST (the
+        # sort puts higher parts first, so the cut could drop the whole country's own entry).
         own = next((one for one in entries if one["own"]), None)
+        part_levels = [one["level"] for one in entries if not one["own"]]
+        whole = own["level"] if own is not None else None
+        part = max(part_levels) if part_levels else None
+        if part is not None and whole is not None and part <= whole:
+            part = None
+        entries = entries[:PARTS_MOST]
+        top = entries[0]
         changes = [one["changed"] for one in entries if one["changed"] is not None]
         merged[key] = {
             "name": (own or top)["name"], "level": top["level"], "words": top["words"],
@@ -115,6 +130,7 @@ def merge(found: dict[str, list[dict]]) -> dict[str, dict]:
             "link": (own or top)["link"] or next((one["link"] for one in entries if one["link"]), None),
             "regional": any(one["regional"] for one in entries),
             "note": (own or top)["note"],
+            "whole": whole, "part": part,
             "parts": [[one["name"], one["level"], one["words"]] for one in entries] if len(entries) > 1 else [],
             # Every entry by the source's own key, for telling a rise apart from the highest of the parts.
             "pieces": {one["part"]: [one["name"], one["level"], one["words"]] for one in entries},
@@ -126,6 +142,7 @@ def public(column: dict) -> dict:
     """A column as the rows carry it (the address stays in the engine: POST /api/open opens it)."""
     return {"level": column["level"], "words": column["words"], "changed": column["changed"],
             "regional": column["regional"], "note": column["note"], "parts": column["parts"],
+            "whole": column.get("whole"), "part": column.get("part"),
             "page": column["link"] is not None}
 
 

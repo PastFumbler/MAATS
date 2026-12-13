@@ -159,8 +159,9 @@ async function until(happened, complaint) {
   }
 }
 
-/** The picture lies wholly inside its place. */
+/** The picture lies wholly inside its place (measured once the panel has stopped sliding in). */
 async function pictureInsidePlace(what) {
+  await slidesSettled(page);
   const place = await rectOf("#details-photo-stage");
   const image = await rectOf("#details-photo-stage img");
   assert.ok(image.top >= place.top - 0.5 && image.bottom <= place.bottom + 0.5 && image.left >= place.left - 0.5

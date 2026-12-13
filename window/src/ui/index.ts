@@ -3,6 +3,7 @@
 // Settings panel through net.ts's saveSettingsNow, to say "Saved" once the engine has).
 
 import { initAdvisoryPanel } from "./advisorypanel";
+import { initAdvisoryTint } from "./advisorytint";
 import { initAlerts } from "./alerts";
 import { initAreaNews } from "./areanews";
 import { initBottomStrip } from "./bottomstrip";
@@ -79,6 +80,8 @@ export function initUi(): void {
   initSettings();
   // After Settings: its switch in Settings, Display is the panel's too.
   initAdvisoryPanel();
+  // Its Map colours: the switch in the panel and in Settings, and the legend at the panel's top.
+  initAdvisoryTint();
   // After Settings: its Hazards tab holds the folded filters, and the toolbar's Filter button opens it there.
   initHazardFilters();
   // After Settings: it opens the panel at the Map library.

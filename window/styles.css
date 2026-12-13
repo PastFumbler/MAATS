@@ -1630,6 +1630,37 @@ kbd {
 .country-news .near-facts { font-size: 0.82rem; overflow-wrap: anywhere; }
 .country-news .news-locate { border: 1px solid var(--line); border-radius: 0 2px 2px 0; background: var(--panel-raised); }
 #country-more:not([hidden]) { margin-top: 0.4rem; }
+/* The card's Travel advice (round AD4): each government's own words on a line of its own, the same calm look. */
+.country-advice { list-style: none; display: grid; gap: 0.3rem; margin-top: 0.35rem; }
+.country-advice-line {
+  display: grid; grid-template-columns: 3.6rem minmax(0, 1fr) auto; align-items: center; column-gap: 0.4rem;
+}
+.country-advice-gov { color: var(--dim); font-size: 0.82rem; }
+.country-advice-words { min-width: 0; overflow-wrap: anywhere; }
+.country-advice-line[data-reading="true"] .country-advice-words { color: var(--dim); font-size: 0.82rem; }
+.country-advice-date { grid-column: 2; color: var(--dim); font-size: 0.78rem; }
+.country-advice-page, .country-advice-notice-page {
+  grid-column: 3; grid-row: 1; display: grid; place-items: center; width: 1.7rem; height: 1.7rem; padding: 0;
+  border: 1px solid var(--line); border-radius: 2px; background: var(--panel-raised); color: var(--dim); cursor: pointer;
+}
+.country-advice-page:hover, .country-advice-notice-page:hover { background: var(--panel-hover); color: var(--text); }
+.country-advice-page .icon, .country-advice-notice-page .icon { width: 0.95rem; height: 0.95rem; }
+.country-advice-parts { grid-column: 2 / -1; margin: 0.1rem 0 0; color: var(--dim); font-size: 0.8rem; overflow-wrap: anywhere; }
+.country-advice-more {
+  margin-left: 0.3rem; padding: 0 0.2rem; border: 0; background: none; color: var(--accent); font: inherit;
+  text-decoration: underline; cursor: pointer;
+}
+#country-advice-notices:not([hidden]) { display: block; margin-top: 0.45rem; }
+.country-advice-head { display: block; color: var(--dim); font-size: 0.82rem; }
+.country-advice-note { margin: 0; color: var(--faint); font-size: 0.76rem; }
+.country-advice-notice-list { list-style: none; display: grid; gap: 0.2rem; margin: 0.2rem 0 0; padding: 0; }
+.country-advice-notice-list li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 0.4rem; font-size: 0.85rem;
+}
+.country-advice-notice-list li > span { overflow-wrap: anywhere; }
+.country-advice-notice-list .country-advice-notice-page { grid-column: 2; }
+#country-advice-on:not([hidden]), #country-advice-show:not([hidden]) { margin-top: 0.4rem; }
+#country-advice-note { margin-top: 0.3rem; }
 
 /* "No race in the next 30 days. Next: ..." over the bottom left corner of the map. */
 #races-note {
@@ -2783,7 +2814,7 @@ kbd {
   flex: none; display: flex; flex-wrap: wrap; gap: 0.35rem 0.5rem; align-items: center; padding: 0.45rem 0.65rem;
 }
 #advisories-find {
-  flex: 1 1 100%; min-width: 0; padding: 0.25rem 0.45rem;
+  flex: 1 1 calc(100% - 8.5rem); min-width: 0; padding: 0.25rem 0.45rem;
   border: 1px solid var(--line-lit); border-radius: 2px; background: var(--ink); color: var(--text); font: inherit;
   -webkit-user-select: text; user-select: text;
 }
@@ -2850,6 +2881,51 @@ kbd {
 .advisory-notice-page .icon { width: 0.95rem; height: 0.95rem; }
 #advisories-empty { margin: 0.6rem 0.65rem; color: var(--dim); }
 #advisories-credit { flex: none; margin: 0; padding: 0.35rem 0.65rem 0.45rem; color: var(--faint); font-size: 0.75rem; }
+/* Map colours (round AD4; ui/advisorytint.ts): the switch, its swatches and the legend. Calm, no movement. */
+.advisories-tint {
+  display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.18rem 0.5rem;
+  border: 1px solid var(--line-lit); border-radius: 2px; background: var(--ink); color: var(--dim); font: inherit;
+  font-size: 0.8rem; cursor: pointer;
+}
+.advisories-tint:hover { color: var(--text); background: var(--panel-hover); }
+.advisories-tint[aria-pressed="true"] { color: var(--text); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.tint-swatch {
+  flex: none; display: inline-block; width: 0.8rem; height: 0.8rem; border: 1px solid var(--line-lit); border-radius: 1px;
+}
+.tint-swatch.is-steps {
+  background: linear-gradient(90deg, transparent 0 25%, var(--advice-2) 25% 50%, var(--advice-3) 50% 75%, var(--advice-4) 75%);
+}
+.tint-swatch.is-striped {
+  background: repeating-linear-gradient(135deg, var(--advice-3) 0 2px, transparent 2px 5px);
+}
+#advisories-legend {
+  flex: none; display: grid; gap: 0.15rem; padding: 0.3rem 0.65rem 0.35rem; border-top: 1px solid var(--line);
+  color: var(--dim); font-size: 0.76rem;
+}
+#advisories-legend[hidden] { display: none; }
+.advisories-legend-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.2rem 0.5rem; }
+#advisories-legend-title { color: var(--text); font-weight: 600; }
+#advisories-legend-govs { display: inline-flex; gap: 0.2rem; }
+.advisories-legend-gov {
+  padding: 0 0.35rem; border: 1px solid var(--line-lit); border-radius: 2px; background: none; color: var(--faint);
+  font: inherit; cursor: pointer; text-decoration: line-through;
+}
+.advisories-legend-gov[aria-pressed="true"] { color: var(--text); border-color: var(--accent); text-decoration: none; }
+.advisories-legend-gov[aria-disabled="true"] { cursor: default; opacity: 0.8; }
+.advisories-legend-steps { display: flex; flex-wrap: wrap; gap: 0.1rem 0.6rem; margin: 0; padding: 0; list-style: none; }
+.advisories-legend-step { display: inline-flex; align-items: center; gap: 0.25rem; }
+.advisories-legend-stripes { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem 0.35rem; margin: 0; }
+/* A short window: the steps keep their swatches, their words are in each step's tip (and heard). */
+@media (max-height: 599px) {
+  .advisories-legend-word {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .advisories-legend-steps { gap: 0.1rem 0.4rem; }
+  #advisories-legend { gap: 0.05rem; padding: 0.15rem 0.65rem 0.2rem; line-height: 1.2; }
+  .advisories-legend-gov { line-height: 1.15; }
+  /* The legend says it already ("Government travel advice", "Not a military alert or threat level."): the rows keep the room. */
+  #advisories:has(#advisories-legend:not([hidden])) #advisories-what { display: none; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }

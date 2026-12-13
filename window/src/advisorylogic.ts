@@ -7,6 +7,8 @@
 // its own words. Nothing here adds, averages or compares one government's
 // level with another's: there is no combined score and no "tension" number.
 // This is travel advice for travellers, not a military alert state.
+// The map colours (tintlogic.ts) are the one place where the steps are lined
+// up, by position.
 //
 // Every word of the advice came from a feed: it is put on the page as plain
 // text only.
@@ -73,9 +75,15 @@ function cleanColumn(raw: unknown): AdvisoryColumn | null {
       if (name && isLevel(part[1]) && said) parts.push([name, part[1], said]);
     }
   }
+  // The whole-country level and the higher part (the map colours): both must be a level or null; anything else (or
+  // an answer without them) gives null and null, so that nothing is ever coloured on a guess.
+  const fair = (value: unknown): boolean => value === null || isLevel(value);
+  const known = fair(one.whole) && fair(one.part);
+  const whole = known && isLevel(one.whole) ? one.whole : null;
+  const part = known && isLevel(one.part) && (whole === null || one.part > whole) ? one.part : null;
   return {
     level: one.level, words, changed: finite(one.changed) ? one.changed : null, regional: one.regional === true,
-    note: text(one.note, 160), parts, page: one.page === true,
+    note: text(one.note, 160), parts, whole, part, page: one.page === true,
   };
 }
 

@@ -25,8 +25,11 @@ most once a day), and the NGA navigational warnings and UKMTO reports near
 the country (the News layer's sources, shared), as counts of official
 notices with links: never a level or a score of the app's own.
 
-Later rounds add a tint of the map and a section of the country card; the
-rows are keyed by the same country keys as the Countries feature for that.
+Round AD4 adds colours on the map and a section of the country card (both
+the window's): each government's column carries `whole` (its whole-country
+level) and `part` (a higher level for only part of the country), worked out
+in base.merge(); the rows are keyed by the same country keys as the
+Countries feature for that.
 """
 
 from pathlib import Path

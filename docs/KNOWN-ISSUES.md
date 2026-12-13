@@ -5420,6 +5420,51 @@ docs/ARCHITECTURE.md, "TL;DR in a news item".
   not yet been tried by a person against real notices' pages and a real
   AI model.
 
+## Travel advice on the map (round AD4)
+
+Map colours and a Travel advice section on the country card (13 December
+2026, 0.3.29). Details in docs/ARCHITECTURE.md, "Travel advice", "On the
+map and the country card". Government travel advice for travellers, not a
+military alert or threat level.
+
+- **Parts are stripes over the whole country.** The app has no outlines of
+  regions, so where a government's advice is higher for only part of a
+  country, the whole country gets thin stripes in the part's colour over
+  its whole-country colour. The card names the parts in words.
+- **The colour is the highest level among the governments chosen,** their
+  steps lined up by position (each has four, "do not travel" on top). The
+  UK has no whole-country step 2 (its step 2 is "travel to parts"), so with
+  only the UK chosen a country is uncoloured, orange or red, plus stripes.
+- **Canada's "regional advisories" carry no level** in its feed: no stripes
+  come from them. The card shows Canada's own words, which say "(with
+  regional advisories)".
+- **The colours need Country outlines** (the place lists). Without them
+  nothing is coloured, and the switch's line says why.
+- **The first start after the update asks the US's and Canada's advice
+  again once:** their kept files had no whole-country level. The UK's kept
+  file is worked out again from what was kept and is not asked again early.
+- **A country is coloured on Natural Earth's outline for its two letters.**
+  Advice for a place with letters of its own but no outline of its own is
+  in the Travel advice panel only (nothing to colour, and no card). Natural Earth draws
+  France together with French Guiana, Guadeloupe, Martinique, Reunion and
+  Mayotte, Norway with Svalbard, and the Netherlands with Bonaire, Saba and
+  St Eustatius, so those places take the mainland's colour even where a
+  government gives them a level of their own (their own level is in the
+  panel). Somaliland, Northern Cyprus and Siachen have outlines but no
+  government publishes advice under their own name, so they get no colour
+  (never a neighbour's). The US's advice for the West Bank and Gaza (it has
+  none for the whole of Palestine) shows as stripes only.
+- **With a weather map on, the map colours lie over it.** Switch Map colours
+  off to read the weather colours exactly.
+- **The legend's swatches are solid, the map's colours see-through,** so
+  over the map the colours look lighter (on Terrain and Seabed the red step
+  looks pink) or darker (on Operations the yellow looks olive) than in the
+  legend. Each step is still told apart.
+- **Where the US or Canada gives a part a higher level,** the panel's row
+  shows that part's level (its highest), while the card shows the whole
+  country's level with "(higher for part of the country: see Parts)", as
+  the map colours it.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

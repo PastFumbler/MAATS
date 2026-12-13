@@ -256,6 +256,8 @@ def page_column(entries: list[dict], flags) -> dict:
     page (from its flags), and its parts listed (the whole country among them only where it has advice
     of its own)."""
     column = merge({"ZZ": entries})["ZZ"]
+    # merge() already set `whole` (the whole-country piece's level) and `part` (the highest part, when higher):
+    # only the column's own step and words are the UK's flags', so `whole` and `part` are left as they are.
     column["level"], column["words"] = column_level(flags)
     column["regional"] = bool(PART_FLAGS & set(flags))
     ordered = sorted(entries, key=lambda one: (-one["level"], not one["own"], one["name"]))
