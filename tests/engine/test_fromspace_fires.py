@@ -335,11 +335,11 @@ async def test_the_fake_fires_have_every_step_and_many_gives_200000():
     await space.close()
 
 
-def test_the_version_is_0_3_31_with_its_whats_new_entry_on_top():
-    assert engine.__version__ == "0.3.31"
+def test_the_version_has_its_whats_new_entry_on_top():
+    # (0.3.31 was pinned here; the version of the day is pinned by its own round's tests.)
     entries = json.loads((ROOT / "engine" / "data" / "whats-new.json").read_text(encoding="utf-8"))
     top = entries["notes"][0]
-    assert top["version"] == "0.3.31" and top["date"] == "2026-12-15"
+    assert top["version"] == engine.__version__
     assert 2 <= len(top["lines"]) <= 5
     for line in top["lines"]:
         assert 10 <= len(line) <= 200 and line.endswith(".") and not set(line) & set("<>`*_[]#|")

@@ -4,7 +4,7 @@
 import type {
   CameraDetail, CameraList, HazardsList, KeyName, Layers, LinkId, MarketHistory, MarketsList, NewsAreaAnswer, NewsItem, NewsList,
   ObjectDetail, Photo,
-  RacesList, Settings, StandingsList, State, Weather,
+  RacesList, Settings, StandingsList, State, Weather, WeatherHere,
 } from "./protocol";
 import { zoomDown } from "./camlogic";
 
@@ -69,6 +69,12 @@ export const api = {
   getPhoto: (id: string, signal?: AbortSignal) =>
     call<Photo>("GET", `/api/photo/${encodeURIComponent(id)}`, undefined, signal),
   getWeather: () => call<Weather>("GET", "/api/weather"),
+  /**
+   * The weather of the spot under the resting pointer (asked only while Weather is on). The engine rounds the
+   * spot to a square of about 5 km; `signal` gives the question up when the pointer moves on.
+   */
+  getWeatherAt: (lat: number, lon: number, signal?: AbortSignal) =>
+    call<WeatherHere>("GET", `/api/weather/at?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, undefined, signal),
   /** The whole news list (at most 300 rows), newest first. The window filters it itself. */
   getNews: () => call<NewsList>("GET", "/api/news"),
   /** One news item in full: an official text and its credit; for a press story the headline only. */

@@ -1134,9 +1134,9 @@ kbd {
 }
 #market-chart-credit a { color: var(--focus); text-underline-offset: 0.2em; }
 
-/* ---------- hover card ---------- */
+/* ---------- hover card, and the weather under the pointer's card (src/wxhere.ts) ---------- */
 
-#hover-card {
+#hover-card, #wx-here {
   position: fixed; left: 0; top: 0; z-index: 20;
   width: 17rem; padding: 0.7rem 0.85rem 0.6rem;
   background: rgba(9, 14, 22, 0.96);
@@ -1153,6 +1153,11 @@ kbd {
 .card-kind { color: var(--dim); }
 .card-foot { margin-top: 0.5rem; padding-top: 0.4rem; border-top: 1px solid var(--line); font-size: 0.88rem; color: var(--dim); }
 .card-foot.card-more { margin-top: 0.15rem; padding-top: 0; border-top: 0; color: var(--text); }
+/* As wide as the hover card, its name a little smaller: it comes up wherever the mouse rests over the map. */
+#wx-here .card-name { font-size: 1.05rem; }
+/* Waiting, paused or failed: one sentence instead of the weather. */
+#wx-here.is-message .card-head { margin-bottom: 0.3rem; }
+.wx-here-note { line-height: 1.35; overflow-wrap: anywhere; }
 
 /* ---------- camera groups, and groups of hazards and news: the ring menu (ui/ringmenu.ts) ---------- */
 

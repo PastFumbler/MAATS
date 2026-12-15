@@ -13,6 +13,8 @@ const SCOPE_WORDS = { view: "average in view", centre: "at centre" } as const;
 const CHECK_MS = 30 * 1000;
 
 const utcTime = new Intl.DateTimeFormat("en-GB", { timeStyle: "short", timeZone: "UTC" });
+/** The weather under the pointer (wxhere.ts), told in the readout's tip while Weather is on. */
+const HERE_TIP = " Leave the mouse still over the map to see the weather at that spot.";
 
 export function initWeather(): void {
   const box = byId("weather");
@@ -50,7 +52,7 @@ export function initWeather(): void {
     scope.hidden = scope.textContent === "";
 
     let tip = "Weather is off. Switch it on at the left, or press W.";
-    if (on && !known) tip = "Waiting for the weather of the area in view.";
+    if (on && !known) tip = `Waiting for the weather of the area in view.${HERE_TIP}`;
     if (known) {
       const where = weather.scope === "centre"
         ? "The weather at the middle of the map: the view is too wide for an average to mean anything."
@@ -58,7 +60,7 @@ export function initWeather(): void {
       const from = weather.wind_deg === null ? "" : ` Wind from ${course(weather.wind_deg)}.`;
       const when = weather.at === null ? "" : ` Read at ${utcTime.format(new Date(weather.at * 1000))} UTC`
         + (stale ? ", which is a while ago." : ".");
-      tip = `${where}${from}${when} Weather data by Open-Meteo.com.`;
+      tip = `${where}${from}${when}${HERE_TIP} Weather data by Open-Meteo.com.`;
     }
     if (box.dataset.tip !== tip) setTip(box, tip);
   }

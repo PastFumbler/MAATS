@@ -115,6 +115,22 @@ export function nearSide(map: MapLibreMap): (lon: number, lat: number) => boolea
   return (lon, lat) => isNearSide(seen, lon, lat);
 }
 
+/** How far a point of the map may land from itself, there and back, and still be on the map. */
+const ON_MAP_PIXELS = 2;
+
+/**
+ * The place at a point of the map (map pixels), or null where there is none: beside the ball on the globe, the
+ * point found there does not come back to where it was (the same test as the countries'). Longitudes go round.
+ */
+export function pointOnMap(map: MapLibreMap, x: number, y: number): { lng: number; lat: number } | null {
+  const at = map.unproject([x, y]);
+  const back = map.project(at);
+  if (!Number.isFinite(at.lat) || !Number.isFinite(at.lng)
+    || Math.abs(back.x - x) > ON_MAP_PIXELS || Math.abs(back.y - y) > ON_MAP_PIXELS) return null;
+  const wrapped = at.wrap();
+  return { lng: wrapped.lng, lat: wrapped.lat };
+}
+
 function addMapLibreCss(): void {
   const sheet = document.createElement("style");
   sheet.textContent = mapLibreCss;

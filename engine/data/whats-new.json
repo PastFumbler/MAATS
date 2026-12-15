@@ -1,4 +1,9 @@
 {"notes": [
+  {"version": "0.3.32", "date": "2026-12-15", "lines": [
+    "With Weather on, leave the mouse still over the map for a moment and a small card shows the weather right at that spot.",
+    "It gives the temperature, what it feels like, wind and gusts, the sky, the chance of rain, humidity and the local time there.",
+    "It works on the flat map and the globe, also while you track a ship or plane, and stays out of the way over markers."
+  ]},
   {"version": "0.3.31", "date": "2026-12-15", "lines": [
     "New From satellites button in the bottom bar, with live clouds, fire hot spots, volcanic ash and aurora, all off until you switch them on.",
     "Live clouds show the newest infrared pictures from the GOES and Himawari weather satellites, day and night.",

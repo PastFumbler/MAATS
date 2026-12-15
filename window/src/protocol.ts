@@ -214,6 +214,29 @@ export interface Weather {
 }
 
 /**
+ * GET /api/weather/at?lat=..&lon=..: the weather of the spot under the resting pointer (docs/ARCHITECTURE.md,
+ * "Weather under the pointer"). "ok" carries the reading of the square of 0.05 degrees the spot lies in (`lat`,
+ * `lon`: that square; `kept`: the engine had it already); "paused": the day's share of Open-Meteo is used up;
+ * "failed": not read, tried again after `retry_s`; "skipped": a newer spot was asked meanwhile; "off": the layer
+ * went off; "none": --source none. Temperatures in °C, speeds in km/h, the wind's direction is where it blows FROM.
+ */
+export interface WeatherHere {
+  state: "ok" | "paused" | "failed" | "skipped" | "off" | "none";
+  kept?: boolean;
+  lat?: number; lon?: number;
+  temp_c?: number | null; feels_c?: number | null;
+  wind_kmh?: number | null; wind_deg?: number | null; gust_kmh?: number | null;
+  code?: number | null; text?: string | null;
+  rain_pct?: number | null; humidity_pct?: number | null;
+  /** The spot's time zone, in seconds from UTC (Open-Meteo's guess for the place); null when not known. */
+  utc_offset_s?: number | null;
+  at?: number | null;
+  retry_s?: number;
+  /** With "paused": the day's points are used up, or only the hour's (back within the hour). */
+  why?: "hour" | "day";
+}
+
+/**
  * One map pack in the data folder (docs/ARCHITECTURE.md, "Map library"). Only a
  * vector pack is `kind: "basemap"`: a picture map (terrain, seabed, satellite) is
  * never drawn as the street map; `kind: "satellite"` is the Satellite look's

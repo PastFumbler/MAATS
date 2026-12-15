@@ -113,6 +113,16 @@ export interface Ground {
   cancel(): void;
 }
 
+/** One ground made of several (the countries and the weather under the pointer): each is told everything. */
+export function groundsOf(...grounds: Ground[]): Ground {
+  return {
+    hover: (x, y) => { for (const ground of grounds) ground.hover(x, y); },
+    leave: () => { for (const ground of grounds) ground.leave(); },
+    click: (x, y, double) => { for (const ground of grounds) ground.click(x, y, double); },
+    cancel: () => { for (const ground of grounds) ground.cancel(); },
+  };
+}
+
 export class Fleet implements FleetSink {
   private readonly ships = new FleetStore(KIND_SHIP);
   private readonly planes = new FleetStore(KIND_PLANE);

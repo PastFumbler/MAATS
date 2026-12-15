@@ -38,6 +38,43 @@ function rows(item: Item): [string, string][] {
   ];
 }
 
+/**
+ * Puts a card shown beside the pointer (page pixels): below and to the right of
+ * it; flipped to the other side where it would leave the window. Flipping
+ * (rather than sliding) is what keeps the card from ever lying under the
+ * pointer. While a live stream plays, the card never lies on its player: it is
+ * flipped once more, and where no side keeps it off the player it is hidden
+ * (playerguard.ts) and false is answered. The card must be shown already, so
+ * that its size can be measured. Also the weather under the pointer's card (wxhere.ts), which passes the map's
+ * own box as `box` so as to stay off the toolbars and strips around it (the window's edges otherwise). Kept
+ * inside the box only where that does not bring it under the pointer: there the window's edge alone holds.
+ */
+export function placeBeside(
+  card: HTMLElement, x: number, y: number,
+  box: { left: number; top: number; right: number; bottom: number } =
+  { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight },
+): boolean {
+  const width = card.offsetWidth;
+  const height = card.offsetHeight;
+  const right = x + GAP, leftSide = x - GAP - width, below = y + GAP, above = y - GAP - height;
+  const fitsRight = right + width <= box.right - MARGIN;
+  const fitsBelow = below + height <= box.bottom - MARGIN;
+  const xs = fitsRight ? [right, leftSide] : [leftSide, right];
+  const ys = fitsBelow ? [below, above] : [above, below];
+  const covers = (left: number, top: number) => x >= left && x <= left + width && y >= top && y <= top + height;
+  const places = [[xs[0]!, ys[0]!], [xs[1]!, ys[0]!], [xs[0]!, ys[1]!], [xs[1]!, ys[1]!]].map(([left, top]) => {
+    const inBox = { left: Math.max(box.left + MARGIN, left!), top: Math.max(box.top + MARGIN, top!) };
+    return covers(inBox.left, inBox.top) ? { left: Math.max(MARGIN, left!), top: Math.max(MARGIN, top!) } : inBox;
+  });
+  const at = clearOfPlayer(places, width, height);
+  if (!at) {
+    card.hidden = true;
+    return false;
+  }
+  card.style.transform = `translate(${Math.round(at.left)}px, ${Math.round(at.top)}px)`;
+  return true;
+}
+
 export function initHoverCard(): void {
   const card = byId("hover-card");
   const name = el("p", "card-name");
@@ -93,30 +130,8 @@ export function initHoverCard(): void {
     fillPairs(table, rows(item));
   }
 
-  /**
-   * Below and to the right of the pointer; flipped to the other side where it
-   * would leave the window. Flipping (rather than sliding) is what keeps the
-   * card from ever lying under the pointer. While a live stream plays, the
-   * card never lies on its player: it is flipped once more, and where no
-   * side keeps it off the player it is not shown (playerguard.ts).
-   */
   function place(x: number, y: number): void {
-    const width = card.offsetWidth;
-    const height = card.offsetHeight;
-    const right = x + GAP, leftSide = x - GAP - width, below = y + GAP, above = y - GAP - height;
-    const fitsRight = right + width <= window.innerWidth - MARGIN;
-    const fitsBelow = below + height <= window.innerHeight - MARGIN;
-    const xs = fitsRight ? [right, leftSide] : [leftSide, right];
-    const ys = fitsBelow ? [below, above] : [above, below];
-    const places = [[xs[0]!, ys[0]!], [xs[1]!, ys[0]!], [xs[0]!, ys[1]!], [xs[1]!, ys[1]!]].map(([left, top]) => ({
-      left: Math.max(MARGIN, left!), top: Math.max(MARGIN, top!),
-    }));
-    const at = clearOfPlayer(places, width, height);
-    if (!at) {
-      card.hidden = true;
-      return;
-    }
-    card.style.transform = `translate(${Math.round(at.left)}px, ${Math.round(at.top)}px)`;
+    placeBeside(card, x, y);
   }
 
   function show(hover: Events["fleet:hover"]): void {

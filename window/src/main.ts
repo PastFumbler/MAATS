@@ -17,7 +17,7 @@ import { SpaceMap } from "./fromspace";
 import type { SpaceProbe } from "./fromspace";
 import { spaceSafetyNet } from "./net";
 import { spaceAgeTimer } from "./ui/spacecard";
-import { Fleet } from "./fleet";
+import { Fleet, groundsOf } from "./fleet";
 import { Hazards } from "./hazards";
 import type { HazardsProbe } from "./hazards";
 import { Infra } from "./infra";
@@ -43,6 +43,8 @@ import { WindLayer } from "./wind";
 import type { WindProbe } from "./wind";
 import { WxMapLayer } from "./wxmaps";
 import type { WxProbe } from "./wxmaps";
+import { WeatherHere } from "./wxhere";
+import type { WeatherHereProbe } from "./wxhere";
 import { initUi } from "./ui/index";
 import { chartProbe } from "./ui/marketchart";
 import { racesNote } from "./ui/racepanel";
@@ -127,6 +129,11 @@ declare global {
       space: () => SpaceProbe & { timers: { ageTimer: number | null; safetyNet: number | null } };
       /** The fire hot spots drawn now (the strongest first, at most `most`): where they are, their power, how many each stands for. */
       spaceFires: (most?: number) => { lon: number; lat: number; frp: number; hidden: number }[];
+      /**
+       * The weather under the pointer ("Weather under the pointer"): the switch, what the card is doing, how many
+       * requests went to the engine and how many answers came from the window's memory, the last square and answer.
+       */
+      wxHere: () => WeatherHereProbe;
     };
   }
 }
@@ -153,7 +160,10 @@ const moon = new Moon(map, fleet, sky);
 // fleet's overlay; and the pointer, only where nothing else of the overlay is under it (fleet.ts, the ground).
 const countries = new Countries(map);
 fleet.addUnderlay(countries.underlay);
-fleet.setGround(countries.ground);
+// The weather under the pointer ("Weather under the pointer") is told of the pointer where the countries are: only
+// over bare map, so that every marker, the Moon, a panel and space beside the ball keep its card away.
+const weatherHere = new WeatherHere(map);
+fleet.setGround(groundsOf(countries.ground, weatherHere.ground));
 // The tectonic plates ("Tectonic plates (Map library)"): in the map's own style too, under its names.
 const plates = new Plates(map);
 // The race markers, the natural hazards, the news circles and the cameras are
@@ -213,6 +223,7 @@ window.__maats = {
   whatsNew: whatsNewProbe,
   space: () => ({ ...space.probe(), timers: { ageTimer: spaceAgeTimer(), safetyNet: spaceSafetyNet() } }),
   spaceFires: (most) => space.fireSpots(most),
+  wxHere: () => weatherHere.probe(),
   races: {
     races: () => races.races(), spots: () => races.spots(), moving: () => races.moving(),
     stillGreen: () => races.stillGreen(), note: racesNote,

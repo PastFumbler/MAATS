@@ -5522,6 +5522,40 @@ satellites (round SAT1)". All four are off until switched on.
   time says which picture is shown. After the map moves away from such a
   part, the card may still name the older picture for up to 10 minutes.
 
+## Weather under the mouse (round WC1)
+
+The small weather card that shows where the mouse rests while Weather is on
+(0.3.32). Details in docs/ARCHITECTURE.md, "Weather under the pointer
+(round WC1)".
+
+- **It is the model's current weather for a square of about 5 km,** not a
+  reading at a weather station, and not for navigation. Two spots in the
+  same square get the same card.
+- **The local time is Open-Meteo's time zone for the spot.** Out at sea
+  it is the nautical zone (one hour per 15 degrees), as in the top strip's
+  clock. Within a few kilometres of a zone border it can name the
+  neighbour's zone (the square on top of Everest answers China's UTC+8, not
+  Nepal's UTC+5:45). Both the time zone and the rain chance were checked
+  against the live service on 15 December 2026; if the rain chance ever
+  does not come, that row is simply left out.
+- **While the map moves on its own the card stays only as long as the
+  mouse is over the same 5 km square.** Following a ship or plane keeps it
+  for minutes; a spinning globe or a fling soon carries another square under
+  the mouse and the card goes. Once the map stops, move the mouse a little
+  for a new card.
+- **No card on touch screens:** a long press there drags or zooms the map.
+  Mouse and pen work.
+- **The card and the readout share one daily allowance** (9,000 points a
+  day, inside Open-Meteo's 10,000, and 4,500 in any hour). A great deal of
+  pointing can pause the card for a little while ("Weather here is paused
+  for a little while...", until the hour's share frees up) or, on a heavy
+  day, for the rest of that day ("Weather here is paused for today...");
+  the readout keeps the last 1,000 points of the day for itself and goes
+  on.
+- **The daily allowance is counted while the app runs.** Closing and
+  reopening it starts the count again, so a day of heavy pointing with
+  restarts could go past Open-Meteo's free 10,000.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

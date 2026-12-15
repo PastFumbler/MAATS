@@ -53,7 +53,8 @@ engine/                 Python package
   config.py             folders and settings.json
   keys.py               the user's own keys (keys.json): read once, never let out
   policy.py             the page's Content-Security-Policy, built in one place
-  weather.py            the weather readout: Open-Meteo, averaged over the view
+  weather.py            the weather readout: Open-Meteo, averaged over the view, and the
+                        weather under the pointer (see "Weather under the pointer")
   wxmaps.py             the weather maps: NOAA GFS fields, kept on this PC, made into map tiles
                         (see "Weather maps"); grib2.py reads the fields, wxtiles.py draws the tiles
   photos.py             one photo of a ship or plane for the details panel (see "Photos")
@@ -149,6 +150,10 @@ window/                 the page shown in the window
   src/wxmaps.ts         the weather maps' colour layer in the map's style (see "Weather maps");
                         src/wxlogic.ts its plain rules (checking, place in the style, legend, words),
                         tested without a browser; src/ui/wxcard.ts the two switches and the card
+  src/wxhere.ts         the weather under the pointer: the resting mouse, the request and
+                        the card #wx-here (see "Weather under the pointer"); src/wxherelogic.ts
+                        its plain rules (the rest, the square, the card's words, the window's
+                        memory), tested without a browser
   src/daynight.ts       the night side and the city lights on the map (see "Day and night");
                         src/sunlogic.ts where the sun is and how dark the night is, tested
                         without a browser
@@ -223,6 +228,8 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         racestandings.test.mjs (the standings in the race form, see
                         "Live race standings"),
                         weathermaps.test.mjs (the weather maps, see "Weather maps"),
+                        wxcursor.test.mjs (the weather under the pointer, see "Weather
+                        under the pointer"),
                         update.test.mjs (the update line and Settings > About's Updates,
                         against the engine's made-up 9.9.9; Update and its notes with
                         the engine playing an installed copy),
@@ -1175,6 +1182,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/photo/<id>` | one photo of the ship or plane with that object id (shape `photo` below, see "Photos"); always 200 for a signed-in page, `{"found": false}` when there is none, the object is unknown, or photos are not looked for |
 | `GET /api/photo-sample/<name>` | `--source fake` only: a made-up picture (SVG) for the made-up photos; 404 otherwise, and 404 for the one sample that is meant to fail |
 | `GET /api/weather` | the weather reading (shape below); every value null while unknown or the layer is off |
+| `GET /api/weather/at?lat=..&lon=..` | the weather of the spot under the resting pointer (shape in "Weather under the pointer"): always 200 with a `state`; 400 `{"error": "wanted: lat and lon"}` unless the query is exactly `lat` and `lon`, both finite numbers of a place on Earth; 409 while the Weather layer is off. The spot is never logged |
 | `GET /api/news` | the news list, newest first, with the optional filters `bbox`, `tag`, `map` and `limit` (see "News", "Routes"); as if there were nothing while the layer is off |
 | `GET /api/news/<id>` | one news item in full (see "News"); 404 when unknown or the layer is off |
 | `POST /api/news/area` | body `{"bbox": [west, south, east, north]}`: the news held that names a place of the box or lies in it, with the keywords looked for and one circle per item (see "News for an area"); 400 for another body, a box too wide, or one whose west and east are equal, 409 while the News layer is off |
@@ -1491,7 +1499,7 @@ interface elements outside `#map`.
 
 Fixed element ids in `index.html`: `#map` (fills the space between the
 toolbars), `#toolbar-left`, `#toolbar-right`, `#strip-top`, `#strip-bottom`,
-`#hover-card`, `#details` (the docked panel, on the right, hidden until
+`#hover-card`, `#wx-here` (the weather under the pointer's card, see "Weather under the pointer"), `#details` (the docked panel, on the right, hidden until
 something is selected; `#details-credit` at its foot), `#source-notes` (over the top left corner of the map:
 one line per running source that has a `detail` to show). `#details` has three
 forms (four since 7 December 2026: `"hazard"`, `.form-hazard`, see "Natural
@@ -2048,6 +2056,92 @@ plain words, for the area in view.
   30 minutes after a failure, keeping the reading of the same view meanwhile.
 - `at` is when the reading was taken (Unix seconds); the window dims a
   reading older than 25 minutes.
+- The readout keeps meaning "the area in view" (it feeds the port and
+  airport card, and would jump with every mouse move otherwise): the spot
+  under the mouse has a card of its own, below.
+
+### Weather under the pointer (round WC1)
+
+While Weather is on, leave the mouse still over bare map for a moment and a
+small card, `#wx-here` (`role="tooltip"`, `pointer-events: none`, beside the
+pointer by the hover card's rules, `placeBeside` in `ui/hovercard.ts`, and
+never on a playing live stream, `ui/playerguard.ts`), shows the weather at
+that spot: the temperature and the sky in words, then the rows Feels like,
+Wind from (compass point, degrees and speed), Gusts, Rain chance, Humidity
+and Local time ("Tue 03:15 (UTC+9)", in the PC's own 12 or 24 hour style),
+each left out when unknown, in the units of Settings; its foot says "Read 3
+min ago, for about 5 km around" (", test weather" with `--source fake`).
+The credit stays where the readout's is.
+
+- Window (`src/wxhere.ts`, rules in `src/wxherelogic.ts`): the fleet tells
+  it where the pointer is through the same "ground" as the countries
+  (`groundsOf` in `fleet.ts`): only over bare map, so that any ship, plane,
+  marker, the Moon in front, a panel or the space beside the globe keeps it
+  away (on the globe the point must also come back to itself, `pointOnMap`
+  in `map.ts`, and lie on the near side). The pointer rests when it stays
+  within 4 px for 700 ms; the map must not be moving, no mouse button held,
+  the last pointer not a finger. Nothing shows for the first 400 ms of the
+  wait, then "Reading the weather here…". Moving more than 4 px, any marker's
+  card, the map moving (`movestart`, `move`, `resize`), a button going down,
+  the window losing focus or being hidden, and Weather off take the card
+  away at once and give the question up (an answer for an older rest is
+  dropped). A move the user did not make (no `originalEvent`: following a
+  ship or plane, the spin, a flight) keeps the card while the spot under the
+  pointer is still in the card's square, so tracking does not hide it. Esc
+  puts it away until the pointer moves on; while the card is on show that
+  Esc is its own (stopped there, so no panel closes with it). The card stays
+  inside the map's own box (`placeBeside`'s `box`), off the toolbars, the
+  markets ribbon and the strips, except where that would put it under the
+  pointer. After "failed" the same spot is asked again once `retry_s` is up
+  if the pointer is still there. The window keeps the last 32 squares'
+  answers for 15 minutes after their reading; it rounds a spot as the
+  engine does (to four decimals as sent, then a half to the even square).
+- `GET /api/weather/at?lat=..&lon=..` -> `Weather.here()` in
+  `engine/weather.py`. One point, `current=temperature_2m,
+  apparent_temperature, relative_humidity_2m, precipitation_probability,
+  weather_code, wind_speed_10m, wind_direction_10m, wind_gusts_10m` (no
+  spaces) and `timezone=auto` (for `utc_offset_seconds`). Answer:
+  `{"state": "ok", "kept": bool, "lat", "lon" (the square), "temp_c",
+  "feels_c", "wind_kmh", "wind_deg", "gust_kmh", "code", "text",
+  "rain_pct", "humidity_pct", "utc_offset_s", "at"}` (any value but the
+  square may be null); or `{"state": "paused", "why": "day" | "hour"}`
+  (the day's share is used up: "Weather here is paused for today...", or
+  the hour's: "Weather here is paused for a little while..."), `{"state":
+  "failed", "retry_s": n}` ("could not be read just now. Trying again in
+  N min."),
+  `{"state": "skipped"}` (a newer spot was asked meanwhile, or the window
+  gave its request up during the 2 s gap: then Open-Meteo is not asked),
+  `{"state":
+  "off"}` or, with `--source none`, `{"state": "none"}`; the last three show
+  nothing.
+- The spot is rounded to a square of 0.05 degrees (about 5.5 km north to
+  south); a square's answer is kept 15 minutes (the last 500 squares, in
+  memory only). One request at a time: a newer call while one waits makes
+  the older give up ("skipped"), so the newest spot wins and nothing queues;
+  two requests at least 2 s apart.
+- ONE counter (`_asked`) for the readout and the pointer: together at most
+  9,000 points a day, and the pointer stops at 8,000 so that the readout
+  keeps the last 1,000; both stop at 4,500 points in any hour. Worst cases:
+  the readout 6 requests of 9 points a minute (3,240 an hour), the pointer
+  30 a minute (1,800 an hour): at most 84 a minute (Open-Meteo: 600), held
+  to 4,500 an hour (5,000) and 9,000 a day (10,000). "Slow down" (HTTP 429
+  or 503) from either side pauses both as long as asked; any other failure
+  of the pointer backs off on its own (1, 2, 4 ... 30 minutes) and never
+  changes the readout's state or the bottom strip's entry.
+- `--source fake`: made-up weather from the place (the readout's formula,
+  feels like, gusts, rain chance, humidity and a time zone of `round(lon /
+  15)` hours), no network, no gap, the same counter.
+- Tests: `tests/engine/test_weather_here.py` (the square, the reading, the
+  query, the memory and its cap, one at a time, the gap, the one counter
+  and the hour, failures and "slow down" shared, switched off, the route),
+  `window/src/wxherelogic.test.ts`, and `tests/window/wxcursor.test.mjs`
+  (`--source fake`, a scratch data folder: off asks nothing, nothing while
+  moving, one request at rest, the card's place, moving on, the window's and
+  the engine's memory, a ship's card wins, a drag, the globe and the space
+  beside it, a tracked ship (the card stays; Esc takes it alone), units,
+  waiting, paused for the day and the hour, failed and asked again, Weather
+  off, a 1000 by 560
+  window; screenshots to `tests/artifacts/wxcursor/`).
 
 ## Weather maps
 
@@ -17185,7 +17279,8 @@ ever asked.
   "Weather maps": NOAA played by a stand-in with made-up GRIB2 fields written
   by `tests/helpers/gribmaker.py`). Token and Origin rules, byte ranges,
   layer switching, the fake source, message shapes, the camera sources and
-  routes, the weather, the photo look-up (`test_photos.py`: the four photo
+  routes, the weather (`test_weather.py`; `test_weather_here.py`: the
+  weather under the pointer), the photo look-up (`test_photos.py`: the four photo
   services are played by one stand-in on this PC; every registration, name
   and address in it is made up), the news (`test_news_rules.py`: the item,
   the tags, the place matcher, RSS and Atom; `test_news_sources.py`: every

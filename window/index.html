@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- The page skeleton. The element ids #map, #toolbar-left, #toolbar-right, #strip-top,
      #strip-bottom, #markets (the ribbon of market figures, directly above the bottom strip),
-     #credits-panel, #hover-card and #details are fixed by docs/ARCHITECTURE.md.
+     #credits-panel, #hover-card, #wx-here and #details are fixed by docs/ARCHITECTURE.md.
      #details has two forms: a ship or plane (.form-object) or a camera (.form-camera),
      and, while the News layer is on, two tabs: those details, or the news (.tab-news).
      Everything here is static; src/ui/*.ts fills in the live parts. -->
@@ -1632,6 +1632,8 @@
   <section id="camera-sources" aria-label="Camera sources" hidden></section>
 
   <div id="hover-card" hidden></div>
+  <!-- The weather under the resting pointer, while Weather is on (src/wxhere.ts). -->
+  <div id="wx-here" role="tooltip" hidden></div>
   <div id="tooltip" role="tooltip" hidden></div>
 
   <script type="module" src="/assets/app.js"></script>

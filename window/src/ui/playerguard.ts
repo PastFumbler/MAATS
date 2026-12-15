@@ -55,12 +55,12 @@ export type Unseen = "hidden" | "unseen" | "covered";
 
 /**
  * Things drawn over the page that let the pointer through, so the hit test
- * below cannot find them. The first two only ever appear beside the pointer:
+ * below cannot find them. The first three only ever appear beside the pointer:
  * they are taken away where they lie on the player (a panel that moved under
  * them). The others stop the player.
  */
-const PASSED_THROUGH = ["#hover-card", "#tooltip", "#market-card", "#tour-ring", "#tour"];
-const TAKEN_AWAY = new Set(["#hover-card", "#tooltip"]);
+const PASSED_THROUGH = ["#hover-card", "#wx-here", "#tooltip", "#market-card", "#tour-ring", "#tour"];
+const TAKEN_AWAY = new Set(["#hover-card", "#wx-here", "#tooltip"]);
 
 function shown(node: HTMLElement): boolean {
   return !node.hidden && node.getClientRects().length > 0 && getComputedStyle(node).visibility !== "hidden";

@@ -1,7 +1,7 @@
 """The aiohttp application: the page, the API, the websocket and the map packs.
 
 Besides the feeds of ships and planes it holds the camera store
-(engine/cameras, layer "cameras"), the weather readout (weather.py, layer
+(engine/cameras, layer "cameras"), the weather readout and the weather under the pointer (weather.py, layer
 "weather"), the news (engine/news, layer "news"), the market figures
 (engine/markets, layer "markets"), the motor races (engine/races, layer
 "races"), the natural hazards (engine/hazards, layer "hazards"), the government
@@ -94,7 +94,7 @@ from .install import icon_path
 from .updates import (SAID_ASK_MAP, SAID_ASK_PLACES, SAID_NOT_WITH_NONE, SAID_NOTHING_NEWER, SAID_TOO_SOON,
                       STATE_FILE as UPDATE_STATE_FILE, UpdateCheck)
 from .whatsnew import is_newer as version_is_newer, load_notes, resolve_seen
-from .weather import make_weather
+from .weather import cell_of, make_weather
 from .wxmaps import AHEAD_MOST, STEP_HOURS, make_wxmaps
 from .wxmaps import LAYERS as WX_FIELDS
 from .wxradar import RadarBusy, make_radar
@@ -467,6 +467,7 @@ class Engine:
             web.get("/api/photo/{id}", self._get_photo),
             web.get("/api/photo-sample/{name}", self._photo_sample),
             web.get("/api/weather", self._get_weather),
+            web.get("/api/weather/at", self._get_weather_at),
             web.get("/api/wx", self._get_wx),
             web.post("/api/wx/time", self._post_wx_time),
             web.get("/wx/map/{layer}/{run}/{hour}/{z}/{x}/{name}", self._get_wx_tile),
@@ -1186,6 +1187,33 @@ class Engine:
 
     async def _get_weather(self, request: web.Request) -> web.Response:
         return self._reply(self.weather.reading())
+
+    async def _get_weather_at(self, request: web.Request) -> web.Response:
+        """The weather of the spot under the resting pointer (docs/ARCHITECTURE.md,
+        "Weather under the pointer"). The spot is never logged: where the user points is theirs."""
+        query = request.query
+        try:
+            if set(query) != {"lat", "lon"} or len(query) != 2:
+                raise ValueError
+            lat, lon = float(query["lat"]), float(query["lon"])
+            if not (math.isfinite(lat) and math.isfinite(lon)):
+                raise ValueError
+        except ValueError:
+            return self._reply({"error": "wanted: lat and lon"}, 400)
+        if cell_of(lat, lon) is None:                 # not a place on Earth: refused whether Weather is on or off
+            return self._reply({"error": "wanted: lat and lon"}, 400)
+        if not self.layers["weather"]:
+            return self._reply({"error": "the Weather layer is off"}, 409)
+
+        def wanted() -> bool:
+            # The window gave up (the pointer moved on): its request is not sent to Open-Meteo after all.
+            transport = request.transport
+            return transport is not None and not transport.is_closing()
+
+        try:
+            return self._reply(await self.weather.here(lat, lon, wanted))
+        except ValueError:
+            return self._reply({"error": "wanted: lat and lon"}, 400)
 
     # ------------------------------------------------------- weather maps
 

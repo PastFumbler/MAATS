@@ -111,7 +111,8 @@ What works today:
   A tracked ship or plane lists the cameras within 10 km.
 - **Weather** (off until you press **W**) adds one line to the top strip: the
   average temperature of the area in view, the wind and the conditions in
-  plain words (see "The weather readout").
+  plain words. Leave the mouse still over the map for a moment and a small
+  card shows the weather at that very spot (see "The weather readout").
 - **Weather maps** (right toolbar, **H** Temperature and **U** Rain) colour
   the whole map with NOAA's forecast, from now to 48 hours ahead, under the
   place names; Rain can show the live **rain radar** (RainViewer) instead,
@@ -401,7 +402,7 @@ a photo service for one photo of it (Planespotters.net, Wikimedia Commons or
 Airport-Data.com): that service then sees your internet address and which
 ship or plane you looked at, and it is told the app's name and the project's
 public address, nothing about you. **C** shows cameras (zoom in to
-see them) and **W** the weather readout; **H** and **U** the temperature and rain maps, **B** the wind. **1** chooses the Operations look
+see them) and **W** the weather readout and the weather under the mouse; **H** and **U** the temperature and rain maps, **B** the wind. **1** chooses the Operations look
 (**2** is Satellite, **5** Terrain and **6** Seabed, once their maps are installed; **3** and **4** do nothing now), **G** switches between the globe and the flat map,
 **D** shades the night side (Day and night), **Z** shows natural hazards,
 **O** the ports and **A** the airports, **Y** the country outlines, **V** the travel advice, **E** the tectonic plates,
@@ -601,8 +602,8 @@ lists** or a map's **Download**. It has eight tabs:
   switch (**Country outlines**, see "Countries"), the **Tectonic plates**
   switch (see "Maps"), and the units:
   metric, nautical or imperial. For now the units change only the weather
-  readout in the top strip and the weather maps' legend; speeds of ships and
-  planes are always in knots.
+  readout in the top strip, the weather card under the mouse and the weather
+  maps' legend; speeds of ships and planes are always in knots.
 - **Ships**: whether a ship filter is on, and a button that opens the ship
   filter (see "Ship filter").
 - **News**: the alerts switch (the same as the bell in the News panel), the
@@ -696,7 +697,7 @@ full path holds your Windows user name.
 
 | Cameras | 27 public sources, listed under "Cameras" | Roads, ports, airports and city views in about twenty countries |
 | Cameras | [Windy Webcams](https://www.windy.com/webcams), only with your own key | World-wide, the area in view |
-| Weather | [Open-Meteo](https://open-meteo.com/) | The area in view |
+| Weather | [Open-Meteo](https://open-meteo.com/) | The area in view, and the spot under the mouse |
 | Weather maps | [NOAA GFS](https://registry.opendata.aws/noaa-gfs-bdp-pds/) on AWS Open Data | Temperature, rain and wind forecasts of the whole world, now to 48 hours ahead |
 | Rain radar | [RainViewer](https://www.rainviewer.com/) ("Weather data by RainViewer") | Rain and snow seen by weather radars in the last minutes, where there are radars |
 | News | 41 trade, official, regional and local feeds (among them the UK's three accident investigation branches, HM Coastguard, the European Maritime Safety Agency, EASA's news, and regional news from Latin America, Africa, Asia, the Pacific and Europe; 18 more, the Panama Canal Authority's and other publishers' whose terms allow personal use only, allow websites only, or could not be read or found, off until you switch them on), GDACS, USGS, NOAA (hurricanes and tsunami messages), NASA EONET, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
@@ -1111,6 +1112,31 @@ an average would mean nothing: the readout then gives the weather at the
 middle of the map and says "at centre". It is the model's current weather,
 not a measurement at a station, and not for navigation. Open-Meteo's free
 service is for non-commercial use; Planeteer - MAATS stays far inside its limits.
+
+**Weather under the mouse.** While Weather is on, leave the mouse still over
+the map for a moment and a small card appears beside it with the weather at
+that spot: the temperature, what it feels like, the wind (where it blows
+from, and how strong) and its gusts, the sky (clear, rain, snow...), the
+chance of rain, the humidity and the local time there. It works on the flat
+map and on the globe.
+
+- It is asked from Open-Meteo only when the mouse rests, never while it
+  moves, for a square of about 5 km around the spot, and remembered for 15
+  minutes: coming back to the same place asks nothing.
+- There is no card over ships, planes, cameras or any other marker (they
+  have their own card), over panels, or in space beside the globe; none
+  while you drag, zoom or spin the map, or on a touch screen. While you
+  track a ship or plane the card still comes, and stays while the map
+  follows it.
+- Move the mouse and the card goes; **Esc** puts it away until the mouse
+  moves on (that Esc closes nothing else). Switching Weather off stops it
+  at once.
+- If the weather could not be read, the card says when it will try again,
+  and does so if the mouse is still there.
+- The card and the readout share one daily allowance, well inside
+  Open-Meteo's free limit. After a great deal of pointing the card may say
+  it is paused for a little while, or on a heavy day for the rest of the
+  day; the readout keeps a share of its own and goes on.
 
 ## Weather maps
 
