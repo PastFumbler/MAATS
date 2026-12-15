@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 from aiohttp import web
 
-import engine
 from engine import weather as weather_module
 from engine.weather import HERE_WANTED, Weather, cell_of, here_reading
 
@@ -390,11 +389,11 @@ async def test_with_no_sources_there_is_no_weather_at_a_spot(start):
     assert reply.status == 200 and await reply.json() == {"state": "none"}
 
 
-def test_the_version_is_0_3_32_with_its_whats_new_entry_on_top():
-    assert engine.__version__ == "0.3.32"
+def test_the_0_3_32_whats_new_entry_tells_of_the_weather_here():
+    # Later versions go on top; this round's entry stays, with its day.
     entries = json.loads((ROOT / "engine" / "data" / "whats-new.json").read_text(encoding="utf-8"))
-    top = entries["notes"][0]
-    assert top["version"] == "0.3.32" and top["date"] == "2026-12-15"
+    top = next(entry for entry in entries["notes"] if entry["version"] == "0.3.32")
+    assert top["date"] == "2026-12-15" and "weather" in " ".join(top["lines"])
     assert 2 <= len(top["lines"]) <= 5
     for line in top["lines"]:
         assert 10 <= len(line) <= 200 and line.endswith(".") and not set(line) & set("<>`*_[]#|")
