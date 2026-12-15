@@ -58,11 +58,14 @@ class StubNet:
         self.not_made: set[tuple[str, int]] = set()  # (satellite, time): its tiles answer 404 ("notyet") for now
         self.answer_for = None                       # satellite -> a TileAnswer of its own (None: as usual)
         self.delay = 0.0
+        self.listing = b"<ListBucketResult></ListBucketResult>"   # the hourly strip's bucket: no files
 
     async def get_text(self, url, etag=None, modified=None, most=0, accept="*/*"):
         self.requests.append(url)
         if self.text_error is not None:
             raise self.text_error
+        if "?list-type=2&prefix=GMGSI_LW/" in url:
+            return Answer(True, self.listing)
         satellite = LAYER_TO_ID[_DOMAINS.search(url).group(1)]
         if satellite in self.text_errors:
             raise self.text_errors[satellite]
@@ -87,10 +90,17 @@ class StubNet:
             raise SpaceBusy()
         if kind != "ok":
             return TileAnswer(kind)
-        return TileAnswer("ok", made_up_tile(satellite, int(found.group(2)), int(found.group(4))))
+        return TileAnswer("ok", made_up_tile(satellite, int(found.group(2)), int(found.group(4)), int(found.group(3))))
+
+    async def get_file(self, url, most=0):
+        self.requests.append(url)
+        raise SourceError("no files here")
 
     def tiles(self):
         return [url for url in self.requests if url.endswith(".png")]
+
+    def domains(self):
+        return [url for url in self.requests if "/all/" in url]
 
     async def close(self):
         return None
@@ -143,27 +153,31 @@ def test_the_domains_give_the_ranges_and_the_newest_time_not_after_now():
 
 async def test_the_stamp_names_the_three_times_and_moves_with_them_only():
     assert make_stamp({"goes-west": NOW, "goes-east": None, "himawari": NOW - 600}) == \
-        f"{stamp12(NOW)}-000000000000-{stamp12(NOW - 600)}"
+        f"{stamp12(NOW)}-000000000000-{stamp12(NOW - 600)}-000000000000"
+    assert make_stamp({}, "202612101000") == "000000000000-000000000000-000000000000-202612101000"
     clock = Clock()
     net = StubNet(clock)
     feed = await clouds_on(net, clock)
-    assert feed.stamp == "202612101130-202612101130-202612101130" and feed.rev == 1
-    assert len(net.requests) == 3
+    # The fourth part, the hourly strip: no files in the bucket here, so zeros.
+    assert feed.stamp == "202612101130-202612101130-202612101130-000000000000" and feed.rev == 1
+    assert len(net.domains()) == 3
     clock.now += 600
     await feed.run_round()
-    assert feed.stamp == "202612101130-202612101130-202612101130" and feed.rev == 1          # the same times
+    assert feed.stamp == "202612101130-202612101130-202612101130-000000000000" and feed.rev == 1   # the same times
     net.newest["himawari"] = NOW - 1200
     await feed.run_round()
-    assert feed.stamp == "202612101130-202612101130-202612101140" and feed.rev == 2
-    assert feed.previous == "202612101130-202612101130-202612101130"
+    assert feed.stamp == "202612101130-202612101130-202612101140-000000000000" and feed.rev == 2
+    assert feed.previous == "202612101130-202612101130-202612101130-000000000000"
     # A satellite with nothing in the last 3 hours is missing; its part of the stamp is zeros.
     net.newest["goes-west"] = None
     await feed.run_round()
     assert feed.stamp.startswith("000000000000-") and feed.rev == 3
     answer = feed.answer()
-    assert answer["missing"] == ["goes-west"] and [part["id"] for part in answer["parts"]] == ["goes-east", "himawari"]
+    assert answer["missing"] == ["goes-west", "gmgsi"]
+    assert [part["id"] for part in answer["parts"]] == ["goes-east", "himawari"]
+    assert all(part["hourly"] is False and part["older"] is None for part in answer["parts"])
     assert answer["tiles"] == f"/space/clouds/{feed.stamp}/{{z}}/{{x}}/{{y}}.png" and answer["maxzoom"] == 5
-    assert answer["gap"] == "europe-africa"
+    assert answer["gap"] is None
 
 
 async def test_one_satellite_that_fails_keeps_its_last_time_and_all_failing_is_trouble():
@@ -187,12 +201,13 @@ async def test_one_satellite_that_fails_keeps_its_last_time_and_all_failing_is_t
 def test_the_bands_meet_at_their_edges():
     assert band_of(-178.25) == "goes-west" and band_of(-178.26) == "himawari" and band_of(-179) == "himawari"
     assert band_of(-106.21) == "goes-west" and band_of(-106.2) == "goes-east"
-    assert band_of(-5.01) == "goes-east" and band_of(-5.0) is None and band_of(70.49) is None
+    assert band_of(-5.01) == "goes-east" and band_of(-5.0) == "gmgsi" and band_of(70.49) == "gmgsi"
+    assert band_of(-360 + 20) == "gmgsi" and band_of(0) == "gmgsi"
     assert band_of(70.5) == "himawari" and band_of(180) == "himawari" and band_of(179.9) == "himawari"
     assert band_of(-75.2) == "goes-east" and band_of(-137.2) == "goes-west" and band_of(140.7) == "himawari"
 
 
-def test_every_pixel_column_is_drawn_by_one_band_or_lies_in_the_gap():
+def test_every_pixel_column_is_drawn_by_exactly_one_band():
     for z in range(0, 6):
         for x in range(1 << z):
             owners = [None] * 256
@@ -202,8 +217,8 @@ def test_every_pixel_column_is_drawn_by_one_band_or_lies_in_the_gap():
                     owners[px] = owner
             for px, owner in enumerate(owners):
                 lon = column_lon(z, x, px)
-                in_gap = -5.0 <= lon < 70.5
-                assert (owner is None) == in_gap, (z, x, px, lon)
+                assert owner is not None, (z, x, px, lon)          # never none
+                assert (owner == "gmgsi") == (-5.0 <= lon < 70.5), (z, x, px, lon)
                 assert owner == band_of(lon)
     assert not tile_ok(6, 0, 0) and not tile_ok(2, 4, 0) and tile_ok(5, 31, 31)
 
@@ -222,7 +237,7 @@ async def test_a_part_with_no_picture_is_see_through_with_no_trouble():
     for px in range(256):
         lon = column_lon(0, 0, px)
         owner = band_of(lon)
-        if owner in (None, "himawari"):
+        if owner in ("gmgsi", "himawari"):                    # (no hourly files here either)
             assert alpha.getpixel((px, y)) == 0, lon
     assert alpha.getpixel((60, y)) > 0                         # GOES-West over the Pacific
     assert space.clouds.failures == 0 and space.clouds.trouble == ""
@@ -233,7 +248,7 @@ async def test_a_part_with_no_picture_is_see_through_with_no_trouble():
 
 def test_the_clouds_fade_out_between_70_and_75_degrees():
     assert polar_share(69.9) == 1.0 and polar_share(-72.5) == pytest.approx(0.5) and polar_share(75) == 0.0
-    part = remap(made_up_tile("goes-east", 3, 2))
+    part = remap(made_up_tile("goes-east", 3, 2, 1))
     alpha = alpha_of(stitch([(part, 0, 256)], 3, 1))
     rows = {py: row_lat(3, 1, py) for py in range(256)}
     full = [py for py, lat in rows.items() if lat <= 69.9]
@@ -272,11 +287,12 @@ def test_the_grey_picture_becomes_white_cloud_and_colours_are_not_kept():
     assert alpha.getpixel((10, 230)) == 215 and alpha.getpixel((200, 230)) == 0
     drawn = {raw[at:at + 3] for at in range(0, len(raw), 4) if raw[at + 3]}
     assert drawn == {bytes((245, 247, 250))}
+    assert out.getpixel((200, 230))[:3] == (0, 0, 0)               # outside the disk: black (stitch's mark)
     # The fake source's flat greys.
     for satellite, want in (("goes-west", 53), ("goes-east", 107), ("himawari", 160)):
         sub = BY_ID[satellite].sub_lon
         x = int((sub + 180) / 360 * 4)
-        greys = Image.frombytes("RGBA", (256, 256), remap(made_up_tile(satellite, 2, x))).getchannel("A")
+        greys = Image.frombytes("RGBA", (256, 256), remap(made_up_tile(satellite, 2, x, 1))).getchannel("A")
         px = int(((sub + 180) / 360 * 1024) - x * 256)
         assert abs(greys.getpixel((px, 128)) - want) <= 1, satellite
     # The time it takes, once Pillow is in.
@@ -352,17 +368,19 @@ async def test_two_requests_for_one_tile_at_once_ask_upstream_once():
     stamp = space.clouds.stamp
     one, two = await asyncio.gather(space.tile("clouds", stamp, 2, 1, 1), space.tile("clouds", stamp, 2, 1, 1))
     assert one == two
-    assert len(net.tiles()) == len(column_runs(2, 1)) == space.clouds.upstream_asked
+    asked = [owner for owner, _, _ in column_runs(2, 1) if owner != "gmgsi"]     # (no hourly picture here)
+    assert len(net.tiles()) == len(asked) == space.clouds.upstream_asked
 
 
-async def test_a_tile_in_the_gap_or_near_a_pole_is_the_shared_empty_one_and_asks_nothing():
+async def test_a_tile_with_no_picture_or_near_a_pole_is_the_shared_empty_one_and_asks_nothing():
     clock = Clock()
     net = StubNet(clock)
     space = SpaceFeeds(net, clock)
     space.clouds.on = True
     await space.clouds.run_round()
     stamp = space.clouds.stamp
-    assert await space.tile("clouds", stamp, 3, 4, 3) == (EMPTY_PNG, KEEP)        # Africa: 0..45 E
+    # Africa (0..45 E) while the hourly strip has no picture (no files here; drawn: test_fromspace_gmgsi.py).
+    assert await space.tile("clouds", stamp, 3, 4, 3) == (EMPTY_PNG, KEEP)
     assert await space.tile("clouds", stamp, 3, 1, 0) == (EMPTY_PNG, KEEP)        # beyond 79 N
     assert net.tiles() == []
 

@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tarfile
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -370,7 +370,7 @@ def test_the_runtime_packages_are_pinned_by_address_and_hash():
     pins = make_release.parse_requirements((REPO / "requirements-runtime.txt").read_text(encoding="utf-8"))
     names = {pin.name for pin in pins}
     assert names == {"aiohappyeyeballs", "aiohttp", "aiosignal", "attrs", "bottle", "brotli", "cffi", "clr_loader", "frozenlist",
-                     "idna", "multidict", "numpy", "pillow", "pmtiles", "propcache", "proxy_tools", "pycparser",
+                     "h5py", "idna", "multidict", "numpy", "pillow", "pmtiles", "propcache", "proxy_tools", "pycparser",
                      "pythonnet", "pywebview", "typing_extensions", "yarl"}
     for pin in pins:
         assert pin.url.startswith("https://files.pythonhosted.org/") and len(pin.sha256) == 64
@@ -379,12 +379,26 @@ def test_the_runtime_packages_are_pinned_by_address_and_hash():
     developer = (REPO / "requirements.txt").read_text(encoding="utf-8")
     for name, prefix, said in (("pywebview", "pywebview-", "pywebview"), ("aiohttp", "aiohttp-", "aiohttp"),
                                ("pillow", "pillow-", "Pillow"), ("numpy", "numpy-", "numpy"),
-                               ("pmtiles", "pmtiles-", "pmtiles"), ("brotli", "brotli-", "brotli")):
+                               ("pmtiles", "pmtiles-", "pmtiles"), ("brotli", "brotli-", "brotli"),
+                               ("h5py", "h5py-", "h5py")):
         [pin] = [pin for pin in pins if pin.name == name]
         version = pin.filename[len(prefix):].split("-")[0]
         assert f"{said}=={version}" in developer
     assert make_release.PYTHON_URL.startswith("https://www.python.org/ftp/python/3.14.")
     assert len(make_release.PYTHON_SHA256) == 64
+
+
+def test_every_file_under_a_wheels_licenses_folder_is_a_licence_text():
+    # h5py's wheel (PEP 639) keeps HDF5's licence and its other notices there under names of their own.
+    files = [PurePosixPath(name) for name in (
+        "h5py/__init__.py", "h5py/hdf5.dll", "h5py-3.16.0.dist-info/METADATA", "h5py-3.16.0.dist-info/RECORD",
+        "h5py-3.16.0.dist-info/licenses/LICENSE", "h5py-3.16.0.dist-info/licenses/licenses/hdf5.txt",
+        "h5py-3.16.0.dist-info/licenses/licenses/pytables.txt", "h5py-3.16.0.dist-info/licenses/lzf/LICENSE.txt",
+        "demo-1.0.dist-info/COPYING", "demo-1.0.dist-info/WHEEL", "demo/licenses/notes.txt")]
+    assert [str(path) for path in make_release.licence_files(files)] == [
+        "demo-1.0.dist-info/COPYING", "h5py-3.16.0.dist-info/licenses/LICENSE",
+        "h5py-3.16.0.dist-info/licenses/licenses/hdf5.txt", "h5py-3.16.0.dist-info/licenses/licenses/pytables.txt",
+        "h5py-3.16.0.dist-info/licenses/lzf/LICENSE.txt"]
 
 
 def test_odd_requirement_lines_are_refused():

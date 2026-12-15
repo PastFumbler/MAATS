@@ -262,25 +262,27 @@ test("m: K opens the card on its first switch, Space switches, Esc folds; with a
   assert.deepEqual(realErrors(), []);
 });
 
-test("b: Live clouds: the pictures under the names, their times and the gap on the card, the credit, the strip says Clouds", async () => {
+test("b: Live clouds: the pictures under the names, their times and the hourly strip on the card, the credit, the strip says Clouds", async () => {
   await goTo(page, -60, 20, 2.2);
   await press("clouds", true);
   await until(async () => (await probe()).clouds.tiles !== null, "no cloud tiles in the style");
   const seen = await probe();
   const origin = `http://127.0.0.1:${port}`;
-  assert.match(seen.clouds.tiles, new RegExp(`^${origin}/space/clouds/\\d{12}-\\d{12}-\\d{12}/\\{z\\}/\\{x\\}/\\{y\\}\\.png$`));
+  assert.match(seen.clouds.tiles, new RegExp(`^${origin}/space/clouds/\\d{12}-\\d{12}-\\d{12}-\\d{12}/\\{z\\}/\\{x\\}/\\{y\\}\\.png$`));
   assert.equal(seen.clouds.layer, true);
   assert.equal(seen.clouds.maxzoom, 5);
   assert.deepEqual(seen.order, ["space-clouds"]);
   await until(async () => /^Clouds: Pacific \d\d:\d\d, Americas \d\d:\d\d, Asia \d\d:\d\d UTC, about \d+ min old\./.test(await text(LINES("clouds"))),
     async () => `the card says ${await text(LINES("clouds"))}`);
-  assert.match(await text(LINES("clouds")), /Europe, Africa and the Indian Ocean: not available\.$/);
+  await until(async () => /Europe, Africa and the Indian Ocean: \d\d:00 UTC, hourly, about \d+ min old\.$/.test(await text(LINES("clouds"))),
+    async () => `the card says ${await text(LINES("clouds"))}`);
   assert.match(await text('#space .space-row[data-layer="clouds"] .space-note'), /the higher and colder the cloud, the whiter/);
   // A screen reader hears which layers are on, and each switch with its time line.
   assert.equal(await attr("#space-button", "aria-label"), "From satellites, on: Live clouds");
   assert.equal(await attr(SWITCH("clouds"), "aria-describedby"), "space-lines-clouds");
   assert.equal(await attr(SWITCH("fires"), "aria-describedby"), null);
-  assert.equal(await text("#space-credit"), "Clouds: NASA GIBS, with pictures from NOAA (GOES) and JMA (Himawari).");
+  assert.equal(await text("#space-credit"), "Clouds: NASA GIBS, with pictures from NOAA (GOES) and JMA (Himawari); over Europe, "
+    + "Africa and the Indian Ocean, NOAA/NESDIS GMGSI, which includes EUMETSAT Meteosat data, recoloured here and not endorsed by NOAA.");
   await mapSettled(page);
   await until(() => heard.some(([, path, status, type]) => /^\/space\/clouds\//.test(path) && status === 200 && type === "image/png"),
     "no cloud tile was asked for and drawn");
@@ -301,11 +303,32 @@ test("b: Live clouds: the pictures under the names, their times and the gap on t
   const zooms = heard.filter(([when, path]) => when >= from && /^\/space\/clouds\//.test(path))
     .map(([, path]) => Number(path.split("/")[4]));
   assert.ok(zooms.every((z) => z <= 5), `tiles asked above zoom 5: ${zooms.join(", ")}`);
-  // Over Africa (the gap): the shared see-through tile, 200.
+  // Over Africa: the hourly strip is drawn (not the shared see-through tile a place beyond 79 N gets).
   const stamp = seen.clouds.tiles.split("/")[5];
   const africa = await engineAsk("GET", `/space/clouds/${stamp}/3/4/3.png`);
   assert.equal(africa.status, 200);
   assert.equal(africa.type, "image/png");
+  const pole = await engineAsk("GET", `/space/clouds/${stamp}/3/2/0.png`);
+  assert.equal(pole.status, 200);
+  assert.ok(!africa.body.equals(pole.body), "Africa got the see-through tile");
+  // The joins at 5 W and 70.5 E have no see-through gap: across the middle row of the tiles beside them (48 N and, where
+  // the made-up disks of GOES-East and Himawari end short of the joins, 70.6 N) every pixel is drawn.
+  const joins = await page.evaluate(async (template) => {
+    const rows = {};
+    for (const [x, y] of [[7, 5], [11, 5], [7, 3], [11, 3]]) {
+      const answer = await fetch(template.replace("{z}", "4").replace("{x}", String(x)).replace("{y}", String(y)));
+      const picture = await createImageBitmap(await answer.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+      const canvas = new OffscreenCanvas(256, 256);
+      const context = canvas.getContext("2d");
+      context.drawImage(picture, 0, 0);
+      const data = context.getImageData(0, 128, 256, 1).data;
+      rows[`4/${x}/${y}`] = Array.from({ length: 256 }, (_, px) => data[px * 4 + 3]);
+    }
+    return rows;
+  }, seen.clouds.tiles);
+  for (const [tile, row] of Object.entries(joins)) {
+    assert.ok(Math.min(...row) > 40, `a see-through gap in ${tile}: ${row.join(" ")}`);
+  }
   await goTo(page, 20, 5, 3);
   await mapSettled(page);
   await goTo(page, -60, 20, 2.2);
@@ -357,7 +380,9 @@ test("f: Aurora: its pictures, its line and legend; its option draws where long-
   assert.deepEqual(await page.locator('#space .space-row[data-layer="aurora"] .space-legend').first().locator(".space-ticks span").allTextContents(),
     ["10%", "30%", "50%", "70%", "90%"]);
   assert.equal(await text("#space-credit"),
-    "Clouds: NASA GIBS, with pictures from NOAA (GOES) and JMA (Himawari). Aurora and space weather: NOAA SWPC.");
+    "Clouds: NASA GIBS, with pictures from NOAA (GOES) and JMA (Himawari); over Europe, Africa and the Indian Ocean, "
+    + "NOAA/NESDIS GMGSI, which includes EUMETSAT Meteosat data, recoloured here and not endorsed by NOAA. "
+    + "Aurora and space weather: NOAA SWPC.");
   // The option: off at start.
   assert.equal(await text(`${SWITCH("radio")} .space-name`), "Where long-range radio fades");
   assert.equal(await attr(SWITCH("radio"), "aria-checked"), "false");
@@ -663,7 +688,7 @@ test("j: trouble, nothing there and busy: the card says so and the map goes on",
   await engineAsk("POST", "/api/test/space", { mode: "empty" });
   await until(async () => /^Clouds: Pacific not available now, Americas \d\d:\d\d, Asia \d\d:\d\d UTC/.test(await text(LINES("clouds"))),
     async () => `the clouds' lines say ${await text(LINES("clouds"))}`);
-  assert.match(await text(LINES("clouds")), /Europe, Africa and the Indian Ocean: not available\.$/);
+  assert.match(await text(LINES("clouds")), /Europe, Africa and the Indian Ocean: \d\d:00 UTC, hourly, about \d+ min old\.$/);
   await engineAsk("POST", "/api/test/space", { mode: "busy" });
   const stamp = (await probe()).clouds.tiles.split("/")[5];
   const busy = await engineAsk("GET", `/space/clouds/${stamp}/1/0/0.png`);

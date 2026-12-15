@@ -205,7 +205,8 @@ What works today:
 - **From satellites** (a button in the bottom bar, or **K**, opens its card;
   each of its four switches off until you switch it on, then remembered):
   **Live clouds** (infrared pictures from the GOES and Himawari weather
-  satellites, day and night, about half an hour old), **Fire hot spots**
+  satellites, day and night, about half an hour old, and, over Europe,
+  Africa and the Indian Ocean, NOAA's hourly world mosaic), **Fire hot spots**
   (heat that satellites spotted in the last 24 hours, mostly fires), **Volcanic ash**
   (aviation warnings of ash clouds, with their heights) and **Aurora**
   (NOAA's aurora forecast, the storm level and, as an option, where
@@ -710,7 +711,7 @@ full path holds your Windows user name.
 | Satellite pictures | [VersaTiles](https://versatiles.org/sources/)' satellite-raster world file (Sentinel-2 Global Mosaic, CC BY 4.0; NASA Blue Marble, public domain), downloaded once by the Map library | Photos of the whole earth, about 76 m a pixel at zoom 10; fades into the street map past it |
 | Sea floor | [GEBCO_2026 Grid](https://www.gebco.net/) (public domain), its public copy on [Source Cooperative](https://source.coop/), downloaded once by the Map library and converted on this PC | Depths of the whole world's seas, about 460 m apart; not for navigation |
 | Tectonic plates | [PB2002](https://github.com/fraxen/tectonicplates) by Peter Bird, as data by Hugo Ahlenius and Nordpil (ODC-By 1.0), downloaded once by the Map library | The boundaries of 52 plates by kind, and the plates' names |
-| Live clouds | [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/), pictures from GOES-West and GOES-East (NOAA) and Himawari (JMA) | The Americas, the Pacific and Asia, every 10 minutes |
+| Live clouds | [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/), pictures from GOES-West and GOES-East (NOAA) and Himawari (JMA); over Europe, Africa and the Indian Ocean [NOAA/NESDIS GMGSI](https://registry.opendata.aws/noaa-gmgsi/) on AWS Open Data, which includes EUMETSAT Meteosat data | The whole world between about 70 N and 70 S; the Americas, the Pacific and Asia every 10 minutes, Europe, Africa and the Indian Ocean hourly |
 | Fire hot spots | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) (VIIRS on NOAA-20 and NOAA-21) | The whole world, the last 24 hours |
 | Volcanic ash | [NOAA Aviation Weather Center](https://aviationweather.gov/) (international SIGMETs) | Ash cloud warnings for aviation in force now |
 | Aurora | [NOAA Space Weather Prediction Center](https://www.swpc.noaa.gov/) (OVATION, NOAA scales, Kp, D-RAP) | Aurora forecast, storm levels, where long-range radio may fade |
@@ -2100,8 +2101,12 @@ fetched for a layer while it is off. No key, no sign-up, no account.
   GOES-West, GOES-East and Himawari weather satellites, every 10 minutes,
   day and night, as one layer of white cloud (the higher and colder, the
   whiter). The card gives each satellite's picture time and how old it is
-  (about 30 minutes). Europe, Africa and the Indian Ocean are not
-  available (see docs/KNOWN-ISSUES.md), nor are the polar regions.
+  (about 30 minutes). Over Europe, Africa and the Indian Ocean the pictures
+  come from NOAA's world mosaic (GMGSI, which includes the Meteosat
+  satellites' pictures): once an hour, 40 to 105 minutes old, its own line
+  on the card; each update is about 7 MB and is fetched only while Live
+  clouds is on (see docs/KNOWN-ISSUES.md). The polar regions are not
+  available.
 - **Fire hot spots**: what the VIIRS instruments on NOAA-20 and NOAA-21
   saw as hot spots in the last 24 hours (NASA FIRMS), coloured by fire power.
   Point at one for when it was seen and how strong; click it for its card.
@@ -2383,7 +2388,11 @@ you to agree once, before the first stream plays.
   services from NASA's Global Imagery Browse Services (GIBS), part of
   NASA's Earth Science Data and Information System (ESDIS); pictures from
   GOES-West and GOES-East (NOAA) and Himawari (Japan Meteorological
-  Agency). Fire hot spots: [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/).
+  Agency); over Europe, Africa and the Indian Ocean, NOAA/NESDIS's Global
+  Mosaic of Geostationary Satellite Imagery ([GMGSI](https://registry.opendata.aws/noaa-gmgsi/),
+  from the NOAA Open Data Dissemination Program on AWS), which includes
+  Meteosat data from EUMETSAT. Planeteer - MAATS recolours these pictures,
+  so they are not NOAA's original data. Fire hot spots: [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/).
   Volcanic ash: [NOAA Aviation Weather Center](https://aviationweather.gov/).
   Aurora and space weather: [NOAA SWPC](https://www.swpc.noaa.gov/). None
   of them endorses Planeteer - MAATS.

@@ -193,7 +193,7 @@ export function initSpaceCard(): void {
     // Live clouds: each satellite's picture time, how old, the gap.
     if (on("clouds")) {
       const clouds = answer.clouds;
-      const lines = clouds.on ? cloudWords(clouds, nowSeconds) : [clouds.trouble || WORDS.loading, WORDS.gap];
+      const lines = clouds.on ? cloudWords(clouds, nowSeconds) : [clouds.trouble || WORDS.loading];
       const warns = (text: string): boolean => clouds.trouble !== "" && text.startsWith(clouds.trouble);
       putLines(byLayer.clouds.lines, lines.map((text) => ({ text, warn: warns(text) })));
     }
@@ -261,7 +261,7 @@ export function initSpaceCard(): void {
     const openerName = onNames.length ? `${WORDS.title}, on: ${onNames.join(", ")}` : `${WORDS.title}, all off`;
     if (opener.getAttribute("aria-label") !== openerName) opener.setAttribute("aria-label", openerName);
 
-    const credits = creditWords(layers).join(" ");
+    const credits = creditWords(layers, answer.clouds).join(" ");
     if (credit.textContent !== credits) credit.textContent = credits;
 
     // The age lines' timer: only while a layer is on.

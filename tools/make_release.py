@@ -353,10 +353,13 @@ def write_pth(runtime: Path) -> None:
 # ---------------------------------------------------------------- notices
 
 def licence_files(wheel_files: list[PurePosixPath]) -> list[PurePosixPath]:
-    """The licence and notice files a wheel carries in its .dist-info folder."""
+    """The licence and notice files a wheel carries in its .dist-info folder: the ones named so, and every
+    file under its licenses folder (PEP 639), whatever its name (h5py's carries HDF5's licence there as
+    licenses/hdf5.txt, beside the notices of what else it contains)."""
     return sorted(path for path in wheel_files
                   if path.parts[0].endswith(".dist-info")
-                  and re.match(r"(licen[cs]e|copying|notice|authors)", path.name, re.I))
+                  and (re.match(r"(licen[cs]e|copying|notice|authors)", path.name, re.I)
+                       or (len(path.parts) > 2 and path.parts[1] == "licenses")))
 
 
 def notices_text(runtime: Path, site: Path, packages: list[tuple[Pin, list[PurePosixPath], str | None]],

@@ -14,8 +14,10 @@ export const SPACE_SETTINGS = {
   clouds: "clouds_on", fires: "fires_on", ash: "ash_on", aurora: "aurora_on",
 } as const satisfies Record<SpaceLayer, keyof Settings>;
 
-export type CloudSat = "goes-west" | "goes-east" | "himawari";
-const CLOUD_SATS: readonly CloudSat[] = ["goes-west", "goes-east", "himawari"];
+export type CloudSat = "goes-west" | "goes-east" | "gmgsi" | "himawari";
+const CLOUD_SATS: readonly CloudSat[] = ["goes-west", "goes-east", "gmgsi", "himawari"];
+/** The parts with 10-minute pictures (NASA GIBS); "gmgsi" is the hourly strip over Europe, Africa and the Indian Ocean. */
+const GIBS_SATS: readonly CloudSat[] = ["goes-west", "goes-east", "himawari"];
 
 // ------------------------------------------------------------------ words
 
@@ -29,7 +31,10 @@ export const WORDS = {
   fold: "Fold",
   cloudNote: "Infrared pictures: the higher and colder the cloud, the whiter it shows. The far north and south are not seen.",
   heldBack: "Some cloud pictures could not be fetched just now.",
-  gap: "Europe, Africa and the Indian Ocean: not available.",
+  europe: "Europe, Africa and the Indian Ocean",
+  gap: "Europe, Africa and the Indian Ocean: not available in this copy of the app.",
+  europeMissing: "Europe, Africa and the Indian Ocean: not available now.",
+  europePartial: "Parts of Europe, Africa and the Indian Ocean: not available now.",
   radio: "Where long-range radio fades",
   auroraLegend: "Chance of aurora overhead",
   loading: "Loading…",
@@ -41,7 +46,9 @@ export const WORDS = {
   ashNote: "An aviation warning of an ash cloud area, not a forecast of where ash falls.",
   ashClick: "Click an area's mark or label for the full warning.",
   ashRaw: "Full warning text",
-  creditClouds: "Clouds: NASA GIBS, with pictures from NOAA (GOES) and JMA (Himawari).",
+  creditClouds: "Clouds: NASA GIBS, with pictures from NOAA (GOES) and JMA (Himawari); over Europe, Africa and the "
+    + "Indian Ocean, NOAA/NESDIS GMGSI, which includes EUMETSAT Meteosat data, recoloured here and not endorsed by NOAA.",
+  creditCloudsGibs: "Clouds: NASA GIBS, with pictures from NOAA (GOES) and JMA (Himawari).",
   creditFires: "Fire hot spots: NASA FIRMS.",
   creditAsh: "Volcanic ash: NOAA Aviation Weather Center.",
   creditAurora: "Aurora and space weather: NOAA SWPC.",
@@ -56,7 +63,12 @@ export const STRIP_WORDS: Readonly<Record<string, string>> = {
 
 // ------------------------------------------------------------------ the engine's answer
 
-export interface CloudPart { id: CloudSat; words: string; time: number }
+/** One part of the clouds: its time; `hourly` for the strip over Europe, Africa and the Indian Ocean, whose `older` is the
+ *  oldest hour some of its picture is from (files that came with parts missing), else null, and `partial` when parts of it
+ *  have no picture at all now. */
+export interface CloudPart {
+  id: CloudSat; words: string; time: number; hourly: boolean; older: number | null; partial: boolean;
+}
 export interface SpaceClouds {
   on: boolean; loading: boolean; tiles: string | null; maxzoom: number; parts: CloudPart[]; missing: CloudSat[];
   gap: string | null; held_back: boolean; trouble: string; retry_at: number | null; fetched: number | null;
@@ -130,7 +142,11 @@ function cleanClouds(raw: unknown): SpaceClouds {
       const id = part.id as CloudSat;
       const time = num(part.time);
       if (CLOUD_SATS.includes(id) && time !== null && !parts.some((one) => one.id === id)) {
-        parts.push({ id, words: text(part.words, 40) || id, time });
+        const older = num(part.older);
+        parts.push({
+          id, words: text(part.words, 40) || id, time, hourly: flag(part.hourly),
+          older: older !== null && Number.isInteger(older) && older < time ? older : null, partial: flag(part.partial),
+        });
       }
     }
   }
@@ -224,18 +240,18 @@ export function spaceAny(layers: Partial<Layers> | undefined): boolean {
 
 // ------------------------------------------------------------------ the clouds' bands
 
-/** Each satellite's band of longitudes (west, east): the engine's numbers (engine/fromspace/clouds.py). */
+/** Each part's band of longitudes (west, east): the engine's numbers (engine/fromspace/clouds.py). */
 export const BANDS: Readonly<Record<CloudSat, readonly [number, number]>> = {
-  "goes-west": [-178.25, -106.2], "goes-east": [-106.2, -5.0], "himawari": [70.5, 181.75],
+  "goes-west": [-178.25, -106.2], "goes-east": [-106.2, -5.0], "gmgsi": [-5.0, 70.5], "himawari": [70.5, 181.75],
 };
 
-/** The satellite whose band holds this longitude, or null in the gap (Europe, Africa, the Indian Ocean). */
-export function bandOf(lon: number): CloudSat | null {
+/** The part whose band holds this longitude (the hourly strip between GOES-East and Himawari). */
+export function bandOf(lon: number): CloudSat {
   const at = ((((lon + 180) % 360) + 360) % 360) - 180;
   if (at >= -178.25 && at < -106.2) return "goes-west";
   if (at >= -106.2 && at < -5.0) return "goes-east";
   if (at >= 70.5 || at < -178.25) return "himawari";
-  return null;
+  return "gmgsi";
 }
 
 // ------------------------------------------------------------------ the card's words
@@ -253,7 +269,10 @@ export function troubleWords(reason: string, retryAt: number | null, nowSeconds:
   return `${said} Trying again in ${minutes} min.`;
 }
 
-/** The clouds' lines on the card: the pictures' times and age (S7) or loading (S14), trouble (S10), the gap (S9). */
+/**
+ * The clouds' lines on the card: the 10-minute pictures' times and age (S7), the hourly strip over Europe, Africa and the
+ * Indian Ocean (its hour, "parts from" the hour before, or not available), then held back, trouble (S10) or loading (S14).
+ */
 export function cloudWords(clouds: SpaceClouds, nowSeconds: number): string[] {
   const lines: string[] = [];
   if (!clouds.on) {
@@ -261,24 +280,35 @@ export function cloudWords(clouds: SpaceClouds, nowSeconds: number): string[] {
     return lines;
   }
   const shown = clouds.parts.length > 0;
-  if (shown) {
+  const gibs = clouds.parts.filter((part) => GIBS_SATS.includes(part.id));
+  if (gibs.length > 0) {
     const order: { id: CloudSat; words: string }[] = [
       { id: "goes-west", words: "Pacific" }, { id: "goes-east", words: "Americas" }, { id: "himawari", words: "Asia" },
     ];
     const said = order.map(({ id, words }) => {
-      const part = clouds.parts.find((one) => one.id === id);
+      const part = gibs.find((one) => one.id === id);
       return part ? `${part.words} ${utcClock(part.time)}` : `${words} not available now`;
     });
-    const oldest = Math.min(...clouds.parts.map((part) => part.time));
+    const oldest = Math.min(...gibs.map((part) => part.time));
     const minutes = Math.max(0, Math.round((nowSeconds - oldest) / 60));
     lines.push(`Clouds: ${said.join(", ")} UTC, about ${minutes} min old.`);
-    if (clouds.held_back) lines.push(WORDS.heldBack);
-  } else if (clouds.missing.length === CLOUD_SATS.length) {
+  } else if (GIBS_SATS.every((id) => clouds.missing.includes(id))) {
     lines.push("Clouds: Pacific, Americas and Asia not available now.");
   }
+  const strip = clouds.parts.find((part) => part.id === "gmgsi");
+  if (strip) {
+    const minutes = Math.max(0, Math.round((nowSeconds - strip.time) / 60));
+    const older = strip.older !== null ? ` (parts from ${utcClock(strip.older)})` : "";
+    lines.push(`${WORDS.europe}: ${utcClock(strip.time)} UTC${older}, hourly, about ${minutes} min old.`);
+    if (strip.partial) lines.push(WORDS.europePartial);
+  } else if (clouds.gap === "no-reader") {
+    lines.push(WORDS.gap);
+  } else if (clouds.missing.includes("gmgsi")) {
+    lines.push(WORDS.europeMissing);
+  }
+  if (shown && clouds.held_back) lines.push(WORDS.heldBack);
   if (clouds.trouble) lines.push(troubleWords(clouds.trouble, clouds.retry_at, nowSeconds));
   else if (!shown && (clouds.loading || clouds.fetched === null)) lines.push(WORDS.loading);
-  lines.push(WORDS.gap);
   return lines;
 }
 
@@ -359,10 +389,11 @@ export function radioWords(radio: SpaceRadio): string {
   return `Long-range (shortwave) radio may fade in the shaded areas (up to ${top} MHz), ${utcClock(radio.time)} UTC.`;
 }
 
-/** The card's credit line: one sentence per layer that is on (S37 .. S39). */
-export function creditWords(layers: Partial<Layers> | undefined): string[] {
+/** The card's credit line: one sentence per layer that is on (S37 .. S39); the clouds' without GMGSI when this copy of the
+ *  app cannot read its files (nothing of it is drawn). */
+export function creditWords(layers: Partial<Layers> | undefined, clouds?: SpaceClouds): string[] {
   const lines: string[] = [];
-  if (layers?.clouds === true) lines.push(WORDS.creditClouds);
+  if (layers?.clouds === true) lines.push(clouds?.gap === "no-reader" ? WORDS.creditCloudsGibs : WORDS.creditClouds);
   if (layers?.fires === true) lines.push(WORDS.creditFires);
   if (layers?.ash === true) lines.push(WORDS.creditAsh);
   if (layers?.aurora === true) lines.push(WORDS.creditAurora);

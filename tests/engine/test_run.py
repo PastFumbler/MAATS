@@ -1,5 +1,6 @@
 """run.py: starting and stopping, with the native window replaced by a stand-in."""
 
+import asyncio
 import socket
 import sys
 import urllib.error
@@ -48,6 +49,26 @@ def test_a_port_already_in_use_is_reported_not_crashed_on(monkeypatch, capsys):
         monkeypatch.setattr(sys, "argv", ["run.py", "--no-window", "--port", str(port)])
         assert run.main() == 1
     assert f"port {port}" in capsys.readouterr().err
+
+
+async def test_without_a_window_running_is_said_only_once_the_engine_takes_connections(monkeypatch):
+    # Whoever waits for the line (the browser tests) asks at once: the port must take connections by then.
+    from engine.app import Engine
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    maats = Engine(token="test", source="fake", seed=1)
+    said = []
+
+    def stand_in_print(text, flush=False):
+        with socket.create_connection(("127.0.0.1", port), timeout=5):
+            said.append(text)
+        maats.quit()
+
+    monkeypatch.setattr(run, "print", stand_in_print, raising=False)
+    url = f"http://127.0.0.1:{port}/?token=test"
+    await asyncio.wait_for(run.engine_alone(maats, sock, url), 60)
+    assert said == [f"Planeteer - MAATS engine running. Open {url}"]
 
 
 def test_the_app_is_called_planeteer_maats_where_people_see_it_and_maats_where_programs_do(monkeypatch, tmp_path):

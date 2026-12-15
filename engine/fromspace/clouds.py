@@ -1,22 +1,31 @@
 """Live clouds (docs/ARCHITECTURE.md, "From satellites", "Live clouds"): the
 newest infrared pictures of GOES-West, GOES-East and Himawari from NASA GIBS,
-stitched into one layer of white cloud.
+and over Europe, Africa and the Indian Ocean NOAA's hourly world mosaic
+(GMGSI, gmgsi.py), stitched into one layer of white cloud.
 
 Every 10 minutes while the layer is on, GIBS's DescribeDomains is asked for
 each satellite's times of the last 3 hours (ranges with gaps: never assumed
-continuous); the newest time of each makes the stamp "{goes-west}-{goes-east}-
-{himawari}" (12 digits each, 000000000000 for a satellite with nothing). The
-page draws /space/clouds/{stamp}/{z}/{x}/{y}.png, zoom 5 at most (GIBS's
-GoogleMapsCompatible_Level6 has zooms 0 to 5; the map enlarges beyond).
+continuous); the newest time of each, and the GMGSI picture's hour and make
+number, make the stamp "{goes-west}-{goes-east}-{himawari}-{gmgsi}" (12
+digits each, 000000000000 for a part with nothing). The GMGSI part keeps its
+own hourly timing (gmgsi.py): a round may come early for it alone, and then
+GIBS is not asked again (GIBS keeps its own 10 minutes). The page draws /space/clouds/{stamp}/{z}/{x}/{y}.png,
+zoom 5 at most (GIBS's GoogleMapsCompatible_Level6 has zooms 0 to 5; the map
+enlarges beyond).
 
-Each satellite draws only its own band of longitudes, each pixel column given
-to exactly one band by the longitude of its middle, so that the bands meet
-with no gap and no overlap:
+Each part draws only its own band of longitudes, each pixel column given to
+exactly one band by the longitude of its middle, so that the bands meet with
+no gap and no overlap:
 
     goes-west  "Pacific"   -178.25 .. -106.2
     goes-east  "Americas"  -106.2  ..   -5.0
+    gmgsi      "Europe, Africa and the Indian Ocean"  -5.0 .. 70.5  (hourly)
     himawari   "Asia"        70.5  ..  181.75  (round the 180 degree line)
-    -5.0 .. 70.5: Europe, Africa and the Indian Ocean: no picture (Meteosat is not used).
+
+In the far north and south GOES-East's and Himawari's disks end short of the
+strip's edges (GOES-East west of 5 W from about 63 degrees, Himawari east of
+70.5 E from about 56): there, in their bands, the hourly strip is drawn under
+them, where they are outside their disk (remap marks those pixels black).
 
 GIBS's Band 13 pictures are colour-enhanced; each is turned into white cloud
 whose opacity grows with how cold (high) the cloud is (remap). Past 70 degrees
@@ -50,6 +59,7 @@ from dataclasses import dataclass
 
 from ..cameras.base import Busy, SourceError
 from ..wxtiles import TileCache
+from . import gmgsi as gm
 from .feed import Feed, Trouble
 from .gridtiles import EMPTY_PNG
 from .net import REFUSED_PAUSE, SpaceBusy
@@ -75,8 +85,10 @@ COLOURED_FROM = 24                     # max(R,G,B) - min(R,G,B) above this: a c
 UPSTREAM_MOST = 48 * 1024 * 1024
 STITCHED_MOST = 32 * 1024 * 1024
 NONE = b"-"                            # the upstream cache's mark of "GIBS has no picture there"
-STAMP_FORM = r"\d{12}-\d{12}-\d{12}"
+STAMP_FORM = r"\d{12}-\d{12}-\d{12}-\d{12}"
+NO_PART = "000000000000"
 DRAW_FAILED = "The cloud pictures could not be drawn."
+DISK_LUT = [0] + [255] * 255           # a re-mapped pixel's red: 0 outside the satellite's disk, else inside
 
 
 @dataclass(frozen=True)
@@ -95,11 +107,13 @@ SATELLITES = (
     Satellite("himawari", "Asia", "Himawari_AHI_Band13_Clean_Infrared", 140.7, 70.5, 181.75),
 )
 BY_ID = {satellite.id: satellite for satellite in SATELLITES}
-GAP = (-5.0, 70.5)
+GMGSI = gm.ID
+EUROPE = gm.EUROPE                     # the strip the hourly mosaic fills (GIBS has no picture there)
+NO_READER = "no-reader"                # the answer's "gap" when this copy cannot read the hourly files
 
 
-def band_of(lon: float) -> str | None:
-    """The satellite whose band holds this longitude, or None in the gap (Europe, Africa, the Indian Ocean)."""
+def band_of(lon: float) -> str:
+    """The part whose band holds this longitude (the hourly mosaic between GOES-East and Himawari)."""
     lon = ((lon + 180.0) % 360.0) - 180.0
     if -178.25 <= lon < -106.2:
         return "goes-west"
@@ -107,7 +121,7 @@ def band_of(lon: float) -> str | None:
         return "goes-east"
     if lon >= 70.5 or lon < -178.25:
         return "himawari"
-    return None
+    return GMGSI
 
 
 def tile_ok(z: int, x: int, y: int) -> bool:
@@ -118,6 +132,11 @@ def column_lon(z: int, x: int, px: float) -> float:
     return (x * TILE + px + 0.5) / (TILE << z) * 360.0 - 180.0
 
 
+def reaches_strip(z: int, x: int, first: int, last: int) -> bool:
+    """Do the pixel columns first..last of a tile column reach the longitudes read of the hourly strip (gm.READ)?"""
+    return column_lon(z, x, first - 0.5) < gm.READ[1] and column_lon(z, x, last - 0.5) > gm.READ[0]
+
+
 def row_lat(z: int, y: int, py: float) -> float:
     n = math.pi * (1.0 - 2.0 * (y * TILE + py + 0.5) / (TILE << z))
     return math.degrees(math.atan(math.sinh(n)))
@@ -125,7 +144,7 @@ def row_lat(z: int, y: int, py: float) -> float:
 
 @functools.lru_cache(maxsize=256)
 def column_runs(z: int, x: int) -> tuple[tuple[str, int, int], ...]:
-    """The runs of pixel columns of a tile column, as (satellite, first, past the last); gap columns left out."""
+    """The runs of pixel columns of a tile column, as (part, first, past the last): every column in one."""
     runs: list[list] = []
     for px in range(TILE):
         owner = band_of(column_lon(z, x, px))
@@ -133,7 +152,7 @@ def column_runs(z: int, x: int) -> tuple[tuple[str, int, int], ...]:
             runs[-1][2] = px + 1
         else:
             runs.append([owner, px, px + 1])
-    return tuple((owner, first, last) for owner, first, last in runs if owner is not None)
+    return tuple((owner, first, last) for owner, first, last in runs)
 
 
 def in_sight(z: int, y: int) -> bool:
@@ -161,8 +180,8 @@ def tile_url(layer: str, when: float, z: int, x: int, y: int) -> str:
     return f"{GIBS}/{layer}/default/{iso_for_gibs(when)}/{MATRIX_SET}/{z}/{y}/{x}.png"
 
 
-def make_stamp(times: dict) -> str:
-    return "-".join(stamp12(times.get(satellite.id)) for satellite in SATELLITES)
+def make_stamp(times: dict, gmgsi: str | None = None) -> str:
+    return "-".join([*(stamp12(times.get(satellite.id)) for satellite in SATELLITES), gmgsi or NO_PART])
 
 
 # ------------------------------------------------------------------- pictures (Pillow, in a worker thread)
@@ -181,7 +200,8 @@ def pillow():
 def remap(picture: bytes) -> bytes:
     """One GIBS Band 13 tile as white cloud: 256 x 256 RGBA bytes (262,144). Grey pixels are see-through up
     to luma GREY_FROM and GREY_TOP opaque from GREY_TO; colour-enhanced pixels COLOURED_ALPHA; outside the
-    satellite's disk (see-through upstream) stays see-through. No colour of the original is kept."""
+    satellite's disk (see-through upstream) stays see-through and black (stitch draws the hourly strip there).
+    No colour of the original is kept."""
     Image, ImageChops = pillow()
     with Image.open(io.BytesIO(picture)) as opened:
         source = opened.convert("RGBA")
@@ -194,7 +214,9 @@ def remap(picture: bytes) -> bytes:
     coloured = ImageChops.difference(top, bottom).point(COLOURED_LUT)
     alpha = Image.composite(Image.new("L", (TILE, TILE), COLOURED_ALPHA), luma.point(GREY_LUT), coloured)
     alpha = ImageChops.multiply(alpha, upstream)
-    white = [Image.new("L", (TILE, TILE), level) for level in CLOUD_RGB]
+    disk = upstream.point(DISK_LUT)
+    black = Image.new("L", (TILE, TILE), 0)
+    white = [Image.composite(Image.new("L", (TILE, TILE), level), black, disk) for level in CLOUD_RGB]
     return Image.merge("RGBA", (*white, alpha)).tobytes()
 
 
@@ -203,19 +225,34 @@ def _fade_rows(z: int, y: int) -> bytes:
     return bytes(round(255 * polar_share(row_lat(z, y, py))) for py in range(TILE))
 
 
-def stitch(parts: list[tuple[bytes, int, int]], z: int, y: int) -> bytes:
-    """One served tile: the columns first..last of each part (re-mapped RGBA bytes), faded near the poles."""
+def stitch(parts: list[tuple[bytes | None, int, int]], z: int, y: int, under: bytes | None = None,
+           under_runs: tuple | list = ()) -> bytes:
+    """One served tile: the columns first..last of each part (re-mapped RGBA bytes; None: that satellite has no
+    picture there), faded near the poles. `under`: the hourly strip's part of the tile (RGBA bytes), drawn in
+    its own columns (`under_runs`, as (first, past the last)) and under the parts, where they are outside their
+    satellite's disk (black, remap)."""
     Image, ImageChops = pillow()
-    out = Image.new("RGBA", (TILE, TILE), (0, 0, 0, 0))
+    alpha = Image.new("L", (TILE, TILE), 0)
+    strip = Image.frombytes("RGBA", (TILE, TILE), under).getchannel("A") if under is not None else None
+    if strip is not None:
+        for first, last in under_runs:
+            alpha.paste(strip.crop((first, 0, last, TILE)), (first, 0))
     for raw, first, last in parts:
+        box = (first, 0, last, TILE)
+        if strip is not None:
+            alpha.paste(strip.crop(box), (first, 0))
+        if raw is None:
+            continue
         picture = Image.frombytes("RGBA", (TILE, TILE), raw)
-        out.paste(picture.crop((first, 0, last, TILE)), (first, 0))
+        disk = picture.getchannel("R").crop(box).point(DISK_LUT) if strip is not None else None
+        alpha.paste(picture.getchannel("A").crop(box), (first, 0), disk)
     rows = _fade_rows(z, y)
     if min(rows) < 255:
         mask = Image.frombytes("L", (1, TILE), rows).resize((TILE, TILE), Image.NEAREST)
-        out.putalpha(ImageChops.multiply(out.getchannel("A"), mask))
+        alpha = ImageChops.multiply(alpha, mask)
+    white = [Image.new("L", (TILE, TILE), level) for level in CLOUD_RGB]
     made = io.BytesIO()
-    out.save(made, "PNG", compress_level=6)
+    Image.merge("RGBA", (*white, alpha)).save(made, "PNG", compress_level=6)
     return made.getvalue()
 
 
@@ -248,8 +285,36 @@ class Clouds(Feed):
         self.upstream_asked = 0                      # tiles asked of GIBS (the tests)
         self.held_at: float | None = None            # when a picture could last not be asked for (busy, refused)
         self._held_said = False                      # the answer says so ("held_back")
+        self.gmgsi = gm.Gmgsi(net, clock)            # the hourly strip over Europe, Africa and the Indian Ocean
+        self._gmgsi_of: dict[str, str | None] = {}   # stamp -> the strip's picture it names
+        self._gibs_next = 0.0                        # (clock) GIBS's times are asked again from then
+        self._early = False                          # the next round is due for the strip alone
+        self._gibs_now = True                        # this round asks GIBS too
 
     # ------------------------------------------------------------- the round
+
+    async def switch(self, on: bool) -> None:
+        if on and not self.on:
+            self.gmgsi.switched_on()
+        await super().switch(on)
+
+    def wake(self) -> None:
+        self._early = False
+        super().wake()
+
+    async def run_round(self) -> None:
+        now = self._clock()
+        self._gibs_now = not (self._early and now < self._gibs_next and not self.failures)
+        asks_gibs = self._gibs_now
+        self._early = False
+        await super().run_round()
+        if self.on and not self.failures and not asks_gibs:
+            # A round for the strip alone: GIBS's next round stays where its own 10 minutes put it.
+            self.next_at = min(self.next_at, max(self._gibs_next, self._clock() + 1.0))
+        # The strip's own timing: the next round comes as soon as it is due (GIBS waits its 10 minutes).
+        if self.on and not self.failures and self.gmgsi.reader and self.gmgsi.next_at < self.next_at:
+            self.next_at = max(self.gmgsi.next_at, self._clock() + 1.0)
+            self._early = True
 
     async def fetch(self) -> bool:
         try:
@@ -257,6 +322,54 @@ class Clouds(Feed):
         except ImportError:
             raise Trouble(DRAW_FAILED) from None
         now = self._clock()
+        said = self.gmgsi.said(now)
+        if self._gibs_now:
+            # GIBS and the strip side by side: a slow download does not hold up the GIBS times.
+            gibs, _ = await asyncio.gather(self._ask_gibs(now), self.gmgsi.round(now), return_exceptions=True)
+            if isinstance(gibs, BaseException):
+                part = self.gmgsi.part(now)
+                if self.stamp is not None and part != self._gmgsi_of.get(self.stamp):
+                    # The strip moved while GIBS could not be asked: it is shown with the GIBS times held.
+                    self._restamp(dict(self.times), dict(self.earlier), part)
+                raise gibs
+            found, earlier = gibs
+            self._gibs_next = now + self.cadence
+        else:
+            await self.gmgsi.round(now)
+            found, earlier = dict(self.times), dict(self.earlier)
+        self._gibs_now = True
+        held_moved = self._held_said != self.held_back()
+        self._held_said = self.held_back()
+        if not self._restamp(found, earlier, self.gmgsi.part(now)):
+            return held_moved or said != self.gmgsi.said(now)
+        return True
+
+    def _restamp(self, found: dict, earlier: dict, part: str | None) -> bool:
+        """The stamp of these times and this picture of the strip; False when it did not move."""
+        stamp = make_stamp(found, part)
+        if stamp == self.stamp:
+            return False
+        self.previous, self.stamp = self.stamp, stamp
+        self.times = found
+        self.earlier = earlier
+        kept = {stamp, self.previous}
+        self._times_of = {key: value for key, value in self._times_of.items() if key == self.previous}
+        self._times_of[stamp] = dict(found)
+        self._earlier_of = {key: value for key, value in self._earlier_of.items() if key == self.previous}
+        self._earlier_of[stamp] = dict(earlier)
+        self._gmgsi_of = {key: value for key, value in self._gmgsi_of.items() if key == self.previous}
+        self._gmgsi_of[stamp] = part
+        self._fell_back = {key: value for key, value in self._fell_back.items() if key[0] in kept}
+        live = {(sat, stamp12(when)) for times in self._times_of.values() for sat, when in times.items()}
+        live |= {(sat, stamp12(when)) for times in self._earlier_of.values()
+                 for sat, whens in times.items() for when in whens}
+        live |= {(GMGSI, digits) for digits in self._gmgsi_of.values() if digits}
+        self.upstream.drop_where(lambda key: (key[0], key[1]) not in live)
+        self.stitched.drop_where(lambda key: key[0] not in kept)
+        return True
+
+    async def _ask_gibs(self, now: float) -> tuple[dict, dict]:
+        """Each satellite's newest listed time (and the earlier ones) from GIBS's DescribeDomains."""
         found: dict[str, int | None] = {}
         earlier: dict[str, tuple[int, ...]] = {}
         failed = 0
@@ -279,26 +392,7 @@ class Clouds(Feed):
             earlier[satellite.id] = tuple(listed[1:])
         if failed == len(SATELLITES):
             raise SourceError("no satellite's times could be read")
-        held_moved = self._held_said != self.held_back()
-        self._held_said = self.held_back()
-        stamp = make_stamp(found)
-        if stamp == self.stamp:
-            return held_moved
-        self.previous, self.stamp = self.stamp, stamp
-        self.times = found
-        self.earlier = earlier
-        kept = {stamp, self.previous}
-        self._times_of = {key: value for key, value in self._times_of.items() if key == self.previous}
-        self._times_of[stamp] = dict(found)
-        self._earlier_of = {key: value for key, value in self._earlier_of.items() if key == self.previous}
-        self._earlier_of[stamp] = dict(earlier)
-        self._fell_back = {key: value for key, value in self._fell_back.items() if key[0] in kept}
-        live = {(sat, stamp12(when)) for times in self._times_of.values() for sat, when in times.items()}
-        live |= {(sat, stamp12(when)) for times in self._earlier_of.values()
-                 for sat, whens in times.items() for when in whens}
-        self.upstream.drop_where(lambda key: (key[0], key[1]) not in live)
-        self.stitched.drop_where(lambda key: key[0] not in kept)
-        return True
+        return found, earlier
 
     def drawn(self, satellite: str, stamp: str | None = None) -> int | None:
         """The oldest time of `satellite` drawn in the tiles of `stamp` (the current one): its newest time, or
@@ -308,20 +402,31 @@ class Clouds(Feed):
         fell = self._fell_back.get((stamp, satellite))
         return min(fell.values()) if newest is not None and fell else newest
 
+    def strip(self, stamp: str | None = None) -> "gm.Made | None":
+        """The hourly strip's picture named by `stamp` (the current one), or None."""
+        return self.gmgsi.made_of(self._gmgsi_of.get(stamp or self.stamp)) if (stamp or self.stamp) else None
+
     def answer(self) -> dict:
         if not self.on:
             return {"on": False}
         stamp = self.stamp
-        shown = stamp is not None and not self.stale and any(self.times.values())
+        strip = self.strip()
+        shown = stamp is not None and not self.stale and (any(self.times.values()) or strip is not None)
+        parts = [{"id": satellite.id, "words": satellite.words, "time": self.drawn(satellite.id), "hourly": False,
+                  "older": None, "partial": False}
+                 for satellite in SATELLITES if shown and self.times[satellite.id] is not None]
+        if shown and strip is not None:
+            parts.append({"id": GMGSI, "words": gm.WORDS, "time": strip.hour, "hourly": True, "older": strip.older,
+                          "partial": strip.partial})
+        known = self.fetched is not None and not self.stale
+        missing = [satellite.id for satellite in SATELLITES if known and self.times[satellite.id] is None]
+        if known and strip is None and self.gmgsi.missing(self._clock()):
+            missing.append(GMGSI)
         return {
             "on": True, "loading": self.loading,
             "tiles": f"/space/clouds/{stamp}/{{z}}/{{x}}/{{y}}.png" if shown else None,
-            "maxzoom": MAX_ZOOM,
-            "parts": [{"id": satellite.id, "words": satellite.words, "time": self.drawn(satellite.id)}
-                      for satellite in SATELLITES if shown and self.times[satellite.id] is not None],
-            "missing": [satellite.id for satellite in SATELLITES
-                        if self.fetched is not None and not self.stale and self.times[satellite.id] is None],
-            "gap": "europe-africa", "held_back": shown and self.held_back(),
+            "maxzoom": MAX_ZOOM, "parts": parts, "missing": missing,
+            "gap": NO_READER if self.gmgsi.reader is False else None, "held_back": shown and self.held_back(),
             "trouble": self.trouble, "retry_at": int(self.retry_at) if self.retry_at else None,
             "fetched": int(self.fetched) if self.fetched else None,
         }
@@ -337,11 +442,12 @@ class Clouds(Feed):
             self.changed()
 
     def count(self) -> int:
-        return sum(1 for when in self.times.values() if when is not None) if self.on else 0
+        return len(self.answer().get("parts") or []) if self.on else 0
 
     def age(self) -> int | None:
         times = [self.drawn(satellite.id) for satellite in SATELLITES if self.times[satellite.id] is not None]
-        times = [when for when in times if when is not None]
+        strip = self.strip()
+        times = [when for when in times if when is not None] + ([strip.hour] if strip is not None else [])
         return max(0, int(self._clock() - min(times))) if self.on and times else None
 
     # ------------------------------------------------------------- the tiles
@@ -376,16 +482,27 @@ class Clouds(Feed):
 
     async def _make(self, stamp: str, z: int, x: int, y: int) -> tuple[bytes, bool]:
         times = self._times_of.get(stamp, {})
-        needed = []
+        digits = self._gmgsi_of.get(stamp)
+        needed, own, under = [], [], False
         if in_sight(z, y):
             for owner, first, last in column_runs(z, x):
+                if owner == GMGSI:
+                    if digits is not None:
+                        own.append((first, last))
+                    continue
                 when = times.get(owner)
                 if when is not None:
                     needed.append((owner, when, first, last))
-        if not needed:
+                    under = under or (digits is not None and reaches_strip(z, x, first, last))
+        if not needed and not own:
             return EMPTY_PNG, True
-        results = await asyncio.gather(*(self._drawn_part(stamp, owner, when, z, x, y)
-                                         for owner, when, _, _ in needed), return_exceptions=True)
+        # The strip's part: in its own columns, and under the neighbours' where their disk ends short of it.
+        strip_asked = bool(own) or under
+        jobs = [self._drawn_part(stamp, owner, when, z, x, y) for owner, when, _, _ in needed]
+        if strip_asked:
+            jobs.append(self._strip_part(digits, z, x, y))
+        results = await asyncio.gather(*jobs, return_exceptions=True)
+        strip = results.pop() if strip_asked else None
         parts, holes, busy, fell = [], 0, 0, 0
         shown_before = {owner: self.drawn(owner, stamp) for owner, _, _, _ in needed}
         for (owner, when, first, last), result in zip(needed, results):
@@ -404,18 +521,37 @@ class Clouds(Feed):
                 fallen[(z, x, y)] = used
             else:
                 fallen.pop((z, x, y), None)
-            if made_part != NONE:
-                parts.append((made_part, first, last))
-        if busy == len(needed):
+            parts.append((None if made_part == NONE else made_part, first, last))
+        under_part = None
+        if isinstance(strip, BaseException):
+            if not isinstance(strip, NotYet):
+                log.info("from satellites: a cloud tile part failed (%s)", type(strip).__name__)
+            holes += 1
+        elif strip is not None and strip[0] != NONE:
+            under_part = strip[0]
+        if busy == len(needed) + bool(own):
             raise SpaceBusy()
         if stamp == self.stamp and self.on and any(self.drawn(owner, stamp) != shown_before[owner]
                                                    for owner in shown_before):
             self.changed()
         keep = not holes and not busy and not fell
-        made = await asyncio.to_thread(stitch, parts, z, y) if parts else EMPTY_PNG
+        drawn = under_part is not None or any(raw is not None for raw, _, _ in parts)
+        made = await asyncio.to_thread(stitch, parts, z, y, under_part, own) if drawn else EMPTY_PNG
         if keep and self.on and self.knows(stamp):
             self.stitched.put((stamp, z, x, y), made)
         return made, keep
+
+    async def _strip_part(self, digits: str, z: int, x: int, y: int) -> tuple[bytes, str]:
+        """The hourly strip's part of a tile (RGBA bytes or NONE), cut from its picture in a worker thread."""
+        key = (GMGSI, digits, z, x, y)
+        made = self.upstream.get(key)
+        if made is None:
+            if self.gmgsi.made_of(digits) is None:
+                raise NotYet()
+            made = await self.gmgsi.tile(digits, z, x, y)
+            if self.on:
+                self.upstream.put(key, made)
+        return made, digits
 
     async def _drawn_part(self, stamp: str, owner: str, when: int, z: int, x: int, y: int) -> tuple[bytes, int]:
         """(the part, the time it is of): the newest time's, or where that is not made yet, the newest of the
@@ -489,3 +625,4 @@ class Clouds(Feed):
         self._gone.clear()
         self.upstream.clear()
         self.stitched.clear()
+        self.gmgsi.clear()

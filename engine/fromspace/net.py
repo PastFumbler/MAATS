@@ -1,7 +1,7 @@
 """The one network door of the From satellites layers (docs/ARCHITECTURE.md,
 "From satellites", "Where it comes from").
 
-Only https, only to the four hosts below, with the app's own plain name
+Only https, only to the five hosts below, with the app's own plain name
 (User-Agent "MAATS/<version> (desktop tracker)"), no cookies. A redirect is
 followed by hand, at most three times, and only to one of the same hosts.
 Satellite tiles go through a pace of their own (TILES_PER_MINUTE, a burst of
@@ -14,6 +14,7 @@ REFUSED_PAUSE.
     async with net.get_lines(url, etag, modified, most) as answer:   # a long text file, line by line
         async for line in answer.lines: ...
     tile = await net.get_tile(url)                           # TileAnswer "ok" / "none" / "notyet"; SpaceBusy
+    body = await net.get_file(url, most)                     # one file, whole, in memory (never on disk)
     await net.close()
 """
 
@@ -34,7 +35,7 @@ from ..cameras.base import Busy, SourceError, _retry_after
 log = logging.getLogger(__name__)
 
 HOSTS = frozenset({"gibs.earthdata.nasa.gov", "firms.modaps.eosdis.nasa.gov", "aviationweather.gov",
-                   "services.swpc.noaa.gov"})
+                   "services.swpc.noaa.gov", "noaa-gmgsi-pds.s3.amazonaws.com"})
 REQUEST_SECONDS = 30.0
 LONG_FILE_SECONDS = 15 * 60.0         # a long file (get_lines): stops only when the data stops coming
 REQUESTS_KEPT = 500                   # the last addresses asked, kept for the tests
@@ -62,6 +63,10 @@ class SpaceBusy(Exception):
 
 class TooBig(SourceError):
     """An answer longer than it may be."""
+
+
+class Refused(SourceError):
+    """The host refused (401 or 403)."""
 
 
 @dataclass
@@ -168,6 +173,8 @@ class SpaceNet:
                     raise Busy(_retry_after(answer.headers.get("Retry-After")))
                 if answer.status == 204:
                     return Answer(True, b"", answer.headers.get("ETag"), answer.headers.get("Last-Modified"), 204)
+                if answer.status in (401, 403):
+                    raise Refused(NO_ANSWER)
                 if answer.status != 200:
                     raise SourceError(NO_ANSWER)
                 body = await self._body(answer, most)
@@ -175,6 +182,28 @@ class SpaceNet:
         except asyncio.TimeoutError:
             raise SourceError(NO_ANSWER) from None
         except aiohttp.ClientError:
+            raise SourceError(NO_ANSWER) from None
+
+    async def get_file(self, url: str, most: int) -> bytes:
+        """One file, whole, kept in memory only (never written to disk). It fails only when no data comes for
+        REQUEST_SECONDS (LONG_FILE_SECONDS at most in all). Raises TooBig past `most`, Busy (429, 503),
+        Refused (401, 403) or SourceError."""
+        timeout = aiohttp.ClientTimeout(total=LONG_FILE_SECONDS, sock_connect=REQUEST_SECONDS,
+                                        sock_read=REQUEST_SECONDS)
+        try:
+            async with self._open(url, {"Accept": "*/*"}, timeout) as answer:
+                if answer.status in (429, 503):
+                    raise Busy(_retry_after(answer.headers.get("Retry-After")))
+                if answer.status in (401, 403):
+                    raise Refused(NO_ANSWER)
+                if answer.status != 200:
+                    raise SourceError(NO_ANSWER)
+                if answer.content_length is not None and answer.content_length > most:
+                    raise TooBig("too large")
+                return await self._body(answer, most)
+        except asyncio.TimeoutError:
+            raise SourceError(NO_ANSWER) from None
+        except (aiohttp.ClientError, HttpProcessingError):
             raise SourceError(NO_ANSWER) from None
 
     @contextlib.asynccontextmanager

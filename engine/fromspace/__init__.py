@@ -1,6 +1,7 @@
 """From satellites: four map layers seen from space (docs/ARCHITECTURE.md, "From satellites").
 
-    "clouds"  Live clouds: infrared pictures of GOES-West, GOES-East and Himawari (NASA GIBS), every 10 minutes.
+    "clouds"  Live clouds: infrared pictures of GOES-West, GOES-East and Himawari (NASA GIBS), every 10 minutes,
+              and over Europe, Africa and the Indian Ocean NOAA's hourly world mosaic (GMGSI, with Meteosat).
     "fires"   Fire hot spots: NOAA-20 and NOAA-21 VIIRS hot spots of the last 24 hours (NASA FIRMS).
     "ash"     Volcanic ash: the international volcanic ash SIGMETs (NOAA Aviation Weather Center).
     "aurora"  Aurora: NOAA SWPC's aurora forecast, the NOAA scales and Kp; its option "Where long-range

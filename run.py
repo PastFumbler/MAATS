@@ -158,11 +158,13 @@ class EngineThread(threading.Thread):
         self.join(timeout=5)
 
 
-async def engine_alone(maats: Engine, sock: socket.socket) -> None:
-    """--no-window: the engine until Ctrl+C, or until an update closes the app."""
+async def engine_alone(maats: Engine, sock: socket.socket, url: str) -> None:
+    """--no-window: the engine until Ctrl+C, or until an update closes the app. "running" is
+    said once the site takes connections (whoever waits for that line may ask at once)."""
     stop = asyncio.Event()
     maats.quit = stop.set
-    await serve(maats, sock, stop=stop)
+    await serve(maats, sock, on_ready=lambda: print(f"Planeteer - MAATS engine running. Open {url}", flush=True),
+                stop=stop)
 
 
 def ended(maats: Engine, code: int) -> int:
@@ -223,9 +225,8 @@ def main() -> int:
         maats.updates.tidy_soon()
 
     if args.no_window:
-        print(f"Planeteer - MAATS engine running. Open {url}", flush=True)
         try:
-            asyncio.run(engine_alone(maats, sock))
+            asyncio.run(engine_alone(maats, sock, url))
         except KeyboardInterrupt:
             pass
         return ended(maats, 0)

@@ -57,8 +57,12 @@ async def test_clouds_on_sends_the_space_message_and_the_tile_route_serves_pictu
         while not message["clouds"].get("tiles"):
             message = await next_message(ws, "space", timeout=10)
     clouds = message["clouds"]
-    assert clouds["maxzoom"] == 5 and [part["id"] for part in clouds["parts"]] == ["goes-west", "goes-east", "himawari"]
-    assert clouds["missing"] == [] and clouds["gap"] == "europe-africa" and clouds["trouble"] == ""
+    assert clouds["maxzoom"] == 5
+    assert [part["id"] for part in clouds["parts"]] == ["goes-west", "goes-east", "himawari", "gmgsi"]
+    strip = clouds["parts"][3]
+    assert strip["words"] == "Europe, Africa and the Indian Ocean" and strip["hourly"] is True and strip["older"] is None
+    assert strip["time"] % 3600 == 0
+    assert clouds["missing"] == [] and clouds["gap"] is None and clouds["trouble"] == ""
     assert message["aurora"] == {"on": False} and message["fires"] == {"on": False}
     space = await space_of(client)
     assert space["clouds"]["tiles"] == clouds["tiles"]
@@ -67,14 +71,17 @@ async def test_clouds_on_sends_the_space_message_and_the_tile_route_serves_pictu
     body = await answer.read()
     assert answer.status == 200 and answer.content_type == "image/png" and body != EMPTY_PNG
     assert answer.headers["Cache-Control"] == "private, max-age=86400"
-    for empty in (f"/space/clouds/{stamp}/3/4/3.png",          # Africa: the gap
-                  f"/space/clouds/{stamp}/3/2/0.png"):         # beyond 79 N
-        answer = await client.get(empty)
-        assert answer.status == 200 and answer.content_type == "image/png" and await answer.read() == EMPTY_PNG
+    answer = await client.get(f"/space/clouds/{stamp}/3/2/0.png")          # beyond 79 N
+    assert answer.status == 200 and answer.content_type == "image/png" and await answer.read() == EMPTY_PNG
+    answer = await client.get(f"/space/clouds/{stamp}/3/4/3.png")          # Africa: the hourly strip
+    body = await answer.read()
+    assert answer.status == 200 and answer.content_type == "image/png" and body != EMPTY_PNG
+    assert answer.headers["Cache-Control"] == "private, max-age=86400"
     for wrong in (f"/space/clouds/{stamp}/6/0/0.png", f"/space/clouds/{stamp}/7/0/0.png",
                   f"/space/clouds/{stamp}/2/4/0.png", f"/space/clouds/{stamp}/2/0/1.jpg",
                   f"/space/clouds/{stamp}/2/0/1.png?x=1", f"/space/clouds/{stamp}/-1/0/0.png",
-                  "/space/clouds/202001010000-202001010000-202001010000/2/0/1.png",      # a stamp not known
+                  "/space/clouds/202001010000-202001010000-202001010000-202001010000/2/0/1.png",   # not known
+                  "/space/clouds/202001010000-202001010000-202001010000/2/0/1.png",      # the old form
                   "/space/clouds/abc/2/0/1.png", f"/space/other/{stamp}/2/0/1.png",
                   f"/space/fires/{stamp}/2/0/1.png"):
         assert (await client.get(wrong)).status == 404, wrong
@@ -104,14 +111,18 @@ async def test_the_status_entries_are_listed_only_while_on_in_minutes(start):
     assert set(found) == {"fake-gibs", "fake-swpc"}
     clouds = found["fake-gibs"]
     assert clouds["label"] == "Test clouds" and clouds["credit"] == "Made-up clouds" and clouds["link"] == ""
-    assert clouds["count"] == 3 and clouds["age"] % 60 == 0 and found["fake-swpc"]["count"] == 1
+    assert clouds["count"] == 4 and clouds["age"] % 60 == 0 and found["fake-swpc"]["count"] == 1
     await client.post("/api/layers", json={"clouds": False, "aurora": False})
     assert entries(await (await client.get("/api/state")).json()) == []
     real = SpaceFeeds(net=_Nothing())
     real.clouds.on = True
     entry = real.status()[0]
-    assert entry["id"] == "nasa-gibs" and entry["credit"] == "Clouds: NASA GIBS" and entry["state"] == "connecting"
-    assert "Global Imagery Browse Services" in entry["credit_detail"]
+    assert entry["id"] == "nasa-gibs" and entry["credit"] == "Clouds: NASA GIBS; NOAA/NESDIS GMGSI"
+    assert entry["label"] == "NASA GIBS and NOAA GMGSI clouds" and entry["state"] == "connecting"
+    detail = entry["credit_detail"]
+    assert "Global Imagery Browse Services" in detail and "Global Mosaic of Geostationary Satellite Imagery" in detail
+    assert "Meteosat data from EUMETSAT" in detail and "registry.opendata.aws/noaa-gmgsi" in detail
+    assert "not NOAA's original data, and NOAA does not endorse this app." in detail
 
 
 async def _both_live(client):
@@ -211,7 +222,7 @@ async def test_the_fake_modes_trouble_empty_and_busy(start):
     # empty: no GOES-West picture and no aurora worth drawing.
     await client.post("/api/test/space", json={"mode": "empty"})
     space = await until(lambda: _emptied(client, first))
-    assert [part["id"] for part in space["clouds"]["parts"]] == ["goes-east", "himawari"]
+    assert [part["id"] for part in space["clouds"]["parts"]] == ["goes-east", "himawari", "gmgsi"]
     stamp = space["clouds"]["tiles"].split("/")[3]
     assert stamp.startswith("000000000000-")
     aurora = space["aurora"]["tiles"].split("/")[3]
@@ -250,7 +261,7 @@ async def test_the_none_source_drives_nothing_and_has_no_test_route(start):
     for layer in ("clouds", "fires", "ash", "aurora"):
         assert space[layer] == {"on": False, "trouble": NOT_AVAILABLE}
     assert entries(await (await client.get("/api/state")).json()) == []
-    assert (await client.get("/space/clouds/202612101130-202612101130-202612101130/0/0/0.png")).status == 404
+    assert (await client.get("/space/clouds/202612101130-202612101130-202612101130-202612101100/0/0/0.png")).status == 404
     assert (await client.post("/api/test/space", json={})).status in (404, 405)
     assert isinstance(make_fromspace("none"), NoSpace) and isinstance(make_fromspace("fake"), MadeUpSpace)
     assert type(make_fromspace("live")) is SpaceFeeds

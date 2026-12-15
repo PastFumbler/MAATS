@@ -19,15 +19,17 @@ import type { SourceStatus } from "./protocol";
 import { wxBeforeLayer } from "./wxlogic";
 
 const NOW = Date.UTC(2026, 11, 10, 12, 0) / 1000;           // a made-up moment
-const STAMP = "202612101130-202612101130-202612101140";
+const STAMP = "202612101130-202612101130-202612101140-202612101000";
+const EUROPE = { id: "gmgsi", words: "Europe, Africa and the Indian Ocean", time: NOW - 7200, hourly: true, older: null, partial: false };
 
 const goodClouds = {
   on: true, loading: false, tiles: `/space/clouds/${STAMP}/{z}/{x}/{y}.png`, maxzoom: 5,
   parts: [
-    { id: "goes-west", words: "Pacific", time: NOW - 1800 }, { id: "goes-east", words: "Americas", time: NOW - 1800 },
-    { id: "himawari", words: "Asia", time: NOW - 2400 },
+    { id: "goes-west", words: "Pacific", time: NOW - 1800, hourly: false, older: null, partial: false },
+    { id: "goes-east", words: "Americas", time: NOW - 1800, hourly: false, older: null, partial: false },
+    { id: "himawari", words: "Asia", time: NOW - 2400, hourly: false, older: null, partial: false }, EUROPE,
   ],
-  missing: [], gap: "europe-africa", trouble: "", retry_at: null, fetched: NOW - 60,
+  missing: [], gap: null, trouble: "", retry_at: null, fetched: NOW - 60,
 };
 
 const goodAurora = {
@@ -44,7 +46,19 @@ test("the engine's answer is checked: good fields kept, bad ones dropped", () =>
   const made = cleanSpace({ rev: 7, clouds: goodClouds, fires: { on: false }, ash: { on: false }, aurora: goodAurora });
   assert.equal(made.rev, 7);
   assert.equal(made.clouds.tiles, goodClouds.tiles);
-  assert.deepEqual(made.clouds.parts.map((part) => part.id), ["goes-west", "goes-east", "himawari"]);
+  assert.deepEqual(made.clouds.parts.map((part) => part.id), ["goes-west", "goes-east", "himawari", "gmgsi"]);
+  assert.deepEqual(made.clouds.parts[3], EUROPE);
+  assert.equal(made.clouds.parts[0]!.hourly, false);
+  assert.equal(made.clouds.gap, null);
+  // The hourly part's "older": only a whole number earlier than its time.
+  for (const [older, kept] of [[NOW - 10800, NOW - 10800], [NOW - 7200, null], [NOW, null], [NOW - 10800.5, null],
+    ["soon", null], [undefined, null]] as const) {
+    const one = cleanSpace({ clouds: { ...goodClouds, parts: [{ ...EUROPE, older }] } }).clouds.parts[0]!;
+    assert.equal(one.older, kept, String(older));
+  }
+  assert.equal(cleanSpace({ clouds: { ...goodClouds, parts: [{ ...EUROPE, hourly: "yes" }] } }).clouds.parts[0]!.hourly, false);
+  assert.equal(cleanSpace({ clouds: { ...goodClouds, gap: "no-reader" } }).clouds.gap, "no-reader");
+  assert.deepEqual(cleanSpace({ clouds: { ...goodClouds, parts: [], missing: ["gmgsi", "x"] } }).clouds.missing, ["gmgsi"]);
   assert.equal(made.clouds.maxzoom, 5);
   assert.equal(made.aurora.kp, 4.33);
   assert.equal(made.aurora.radio.top_mhz, 24.6);
@@ -89,38 +103,65 @@ test("the clouds' bands meet where the engine's do", () => {
   assert.equal(bandOf(-106.21), "goes-west");
   assert.equal(bandOf(-106.2), "goes-east");
   assert.equal(bandOf(-5.01), "goes-east");
-  assert.equal(bandOf(-5), null);
-  assert.equal(bandOf(70.49), null);
+  assert.equal(bandOf(-5), "gmgsi");
+  assert.equal(bandOf(70.49), "gmgsi");
   assert.equal(bandOf(70.5), "himawari");
   assert.equal(bandOf(180), "himawari");
   assert.equal(bandOf(540), "himawari");
-  assert.equal(bandOf(-360 + 20), null);
+  assert.equal(bandOf(-360 + 20), "gmgsi");
+  assert.deepEqual(BANDS.gmgsi, [-5.0, 70.5]);
+  // Every longitude is drawn by one part: the bands meet end to end.
+  for (let lon = -180; lon < 180; lon += 0.25) assert.ok(bandOf(lon) in BANDS, String(lon));
 });
 
 // ------------------------------------------------------------------ U3 the clouds' words
 
-test("the clouds' lines: three parts, one missing, all missing, loading and trouble", () => {
+test("the clouds' lines: four parts, one missing, all missing, the hourly strip, loading and trouble", () => {
   const clouds = cleanSpace({ clouds: goodClouds }).clouds;
-  assert.deepEqual(cloudWords(clouds, NOW), [
-    "Clouds: Pacific 11:30, Americas 11:30, Asia 11:20 UTC, about 40 min old.", WORDS.gap]);
+  const europe = "Europe, Africa and the Indian Ocean: 10:00 UTC, hourly, about 120 min old.";
+  // The 10-minute parts' age is theirs alone; the hourly strip says its own.
+  assert.deepEqual(cloudWords(clouds, NOW), ["Clouds: Pacific 11:30, Americas 11:30, Asia 11:20 UTC, about 40 min old.", europe]);
+  const parts = goodClouds.parts.slice(0, 3);
+  const older = cleanSpace({ clouds: { ...goodClouds, parts: [...parts, { ...EUROPE, older: NOW - 10800 }] } }).clouds;
+  assert.equal(cloudWords(older, NOW)[1],
+    "Europe, Africa and the Indian Ocean: 10:00 UTC (parts from 09:00), hourly, about 120 min old.");
+  // Parts with no picture at all now (Meteosat's files missing for hours): said on a line of its own.
+  const partial = cleanSpace({ clouds: { ...goodClouds, parts: [...parts, { ...EUROPE, partial: true }] } }).clouds;
+  assert.equal(partial.parts[3]!.partial, true);
+  assert.deepEqual(cloudWords(partial, NOW).slice(1), [europe, "Parts of Europe, Africa and the Indian Ocean: not available now."]);
+  assert.equal(cleanSpace({ clouds: { ...goodClouds, parts: [{ ...EUROPE, partial: "yes" }] } }).clouds.parts[0]!.partial, false);
+  const gone = cleanSpace({ clouds: { ...goodClouds, parts, missing: ["gmgsi"] } }).clouds;
+  assert.deepEqual(cloudWords(gone, NOW).slice(1), ["Europe, Africa and the Indian Ocean: not available now."]);
+  const noReader = cleanSpace({ clouds: { ...goodClouds, parts, gap: "no-reader" } }).clouds;
+  assert.deepEqual(cloudWords(noReader, NOW).slice(1), ["Europe, Africa and the Indian Ocean: not available in this copy of the app."]);
+  // Not decided yet (the first round, or its part still to come): no line for the strip.
+  assert.deepEqual(cloudWords(cleanSpace({ clouds: { ...goodClouds, parts } }).clouds, NOW).length, 1);
   const one = cleanSpace({ clouds: { ...goodClouds, parts: goodClouds.parts.slice(1), missing: ["goes-west"] } }).clouds;
   assert.equal(cloudWords(one, NOW)[0], "Clouds: Pacific not available now, Americas 11:30, Asia 11:20 UTC, about 40 min old.");
-  const none = cleanSpace({ clouds: { ...goodClouds, tiles: null, parts: [], missing: ["goes-west", "goes-east", "himawari"] } }).clouds;
-  assert.deepEqual(cloudWords(none, NOW), ["Clouds: Pacific, Americas and Asia not available now.", WORDS.gap]);
+  // The three 10-minute parts missing, the strip shown: both said, and nothing is loading.
+  const onlyEurope = cleanSpace({ clouds: { ...goodClouds, parts: [EUROPE], missing: ["goes-west", "goes-east", "himawari"] } }).clouds;
+  assert.deepEqual(cloudWords(onlyEurope, NOW), ["Clouds: Pacific, Americas and Asia not available now.", europe]);
+  const none = cleanSpace({ clouds: { ...goodClouds, tiles: null, parts: [],
+    missing: ["goes-west", "goes-east", "himawari", "gmgsi"] } }).clouds;
+  assert.deepEqual(cloudWords(none, NOW), ["Clouds: Pacific, Americas and Asia not available now.",
+    "Europe, Africa and the Indian Ocean: not available now."]);
   const loading = cleanSpace({ clouds: { ...goodClouds, tiles: null, parts: [], loading: true, fetched: null } }).clouds;
-  assert.deepEqual(cloudWords(loading, NOW), [WORDS.loading, WORDS.gap]);
+  assert.deepEqual(cloudWords(loading, NOW), [WORDS.loading]);
   const trouble = cleanSpace({ clouds: { ...goodClouds, trouble: "The service did not answer.", retry_at: NOW + 110 } }).clouds;
-  assert.deepEqual(cloudWords(trouble, NOW).slice(1), ["The service did not answer. Trying again in 2 min.", WORDS.gap]);
+  assert.deepEqual(cloudWords(trouble, NOW).slice(1), [europe, "The service did not answer. Trying again in 2 min."]);
   assert.deepEqual(cloudWords(cleanSpace({ clouds: { on: false } }).clouds, NOW), []);
   // Some pictures could not be fetched lately (GIBS busy or refusing): said under the times.
   const held = cleanSpace({ clouds: { ...goodClouds, held_back: true } }).clouds;
-  assert.deepEqual(cloudWords(held, NOW).slice(1), ["Some cloud pictures could not be fetched just now.", WORDS.gap]);
+  assert.deepEqual(cloudWords(held, NOW).slice(1), [europe, "Some cloud pictures could not be fetched just now."]);
   assert.equal(cleanSpace({ clouds: goodClouds }).clouds.held_back, false);
   assert.match(WORDS.cloudNote, /The far north and south are not seen\.$/);
   assert.equal(troubleWords("The service is busy", null, NOW), "The service is busy.");
   assert.equal(troubleWords("The service is busy.", NOW + 1, NOW), "The service is busy. Trying again in 1 min.");
   assert.equal(utcClock(NOW + 65), "12:01");
-  assert.equal(WORDS.gap, "Europe, Africa and the Indian Ocean: not available.");
+  assert.equal(WORDS.gap, "Europe, Africa and the Indian Ocean: not available in this copy of the app.");
+  assert.equal(WORDS.creditClouds, "Clouds: NASA GIBS, with pictures from NOAA (GOES) and JMA (Himawari); over Europe, "
+    + "Africa and the Indian Ocean, NOAA/NESDIS GMGSI, which includes EUMETSAT Meteosat data, recoloured here and not "
+    + "endorsed by NOAA.");
 });
 
 // ------------------------------------------------------------------ U7 the colours
@@ -165,6 +206,10 @@ test("storm words and Kp", () => {
   assert.equal(radioWords(cleanSpace({ aurora: { ...goodAurora, radio: { ...goodAurora.radio, trouble: "The radio map could not be read." } } })
     .aurora.radio), "The radio map could not be read.");
   assert.deepEqual(creditWords({ clouds: true, aurora: true }), [WORDS.creditClouds, WORDS.creditAurora]);
+  // Without the reader nothing of GMGSI is drawn: the credit names NASA GIBS alone.
+  const noReader = cleanSpace({ clouds: { ...goodClouds, gap: "no-reader" } }).clouds;
+  assert.deepEqual(creditWords({ clouds: true }, noReader), ["Clouds: NASA GIBS, with pictures from NOAA (GOES) and JMA (Himawari)."]);
+  assert.deepEqual(creditWords({ clouds: true }, cleanSpace({ clouds: goodClouds }).clouds), [WORDS.creditClouds]);
   assert.deepEqual(creditWords({}), []);
 });
 

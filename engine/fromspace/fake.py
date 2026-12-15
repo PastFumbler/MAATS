@@ -6,7 +6,15 @@ feeds' own reading, stitching and drawing run as they would.
   * Clouds: each satellite's newest time is the last 10-minute mark less 30
     minutes (GOES-West, GOES-East) or 40 (Himawari); its pictures are a flat
     grey (luma 140, 160, 180: drawn at opacity 53, 107, 160 of 255), see-through
-    farther than 70 degrees of longitude from where it stands.
+    outside its disk (more than DISK_DEGREES from the point below it, as the
+    real ones: GOES-East ends west of 5 W and Himawari east of 70.5 E from
+    about 63.5 degrees north and south). Over Europe, Africa and the
+    Indian Ocean: a made-up bucket listing (one file an hour, the newest the
+    last whole hour 40 minutes ago, 24 hours back) and made-up GMGSI files
+    made with h5py in memory (the real layout; only the columns read written,
+    a flat 110 from 60 S to the files' edge at 72.7 N: drawn at opacity 75),
+    so the real reading, cutting and stitching run. Without h5py: "not
+    available in this copy of the app", as with the live source.
   * Aurora: a ring round each pole (65 to 75 degrees, up to 60 %) and one spot
     of 90 %; storms G1 minor, R0, S0; Kp 4.33. Radio fade: a patch round the
     point where the sun is overhead at noon over Greenwich, up to 25 MHz.
@@ -28,6 +36,7 @@ feeds' own reading, stitching and drawing run as they would.
     and Helsinki, the rest spread over land; everything else as normal).
 """
 
+import asyncio
 import contextlib
 import functools
 import io
@@ -38,10 +47,11 @@ import re
 import time
 import zlib
 
-from .clouds import BY_ID as SATELLITES_BY_ID, LOOK_BACK, SATELLITES, TILE, column_lon
+from .clouds import BY_ID as SATELLITES_BY_ID, LOOK_BACK, SATELLITES, TILE, column_lon, row_lat
 from .ash import URL as ASH_URL
 from .feed import Trouble
 from .fires import FILES as FIRE_FILES
+from . import gmgsi as gm
 from .net import NO_ANSWER, Answer, LinesAnswer, SpaceBusy, TileAnswer
 from .spaceweather import DRAP, KP, OVATION, SCALES
 from .store import FAKE_SOURCES, SpaceFeeds
@@ -50,7 +60,7 @@ from .times import iso_for_gibs
 MODES = ("normal", "trouble", "empty", "busy", "many")
 GREYS = {"goes-west": 140, "goes-east": 160, "himawari": 180}
 LAGS = {"goes-west": 1800, "goes-east": 1800, "himawari": 2400}
-DISK_DEGREES = 70.0
+DISK_DEGREES = 81.3                    # a satellite sees this far (great-circle degrees) from the point below it
 _DOMAINS = re.compile(r"/1\.0\.0/([A-Za-z0-9_-]+)/default/[A-Za-z0-9_]+/all/")
 _TILE = re.compile(r"/best/([A-Za-z0-9_-]+)/default/[^/]+/[A-Za-z0-9_]+/(\d+)/(\d+)/(\d+)\.png$")
 LAYER_TO_ID = {satellite.layer: satellite.id for satellite in SATELLITES}
@@ -61,18 +71,70 @@ def cloud_time(satellite: str, now: float) -> int:
 
 
 @functools.lru_cache(maxsize=512)
-def made_up_tile(satellite: str, z: int, x: int) -> bytes:
-    """A flat grey picture of one satellite, see-through outside its disk (by longitude only)."""
+def made_up_tile(satellite: str, z: int, x: int, y: int) -> bytes:
+    """A flat grey picture of one satellite, see-through outside its disk."""
     from PIL import Image
     grey = GREYS[satellite]
     sub = SATELLITES_BY_ID[satellite].sub_lon
-    row = bytes(255 if abs(((column_lon(z, x, px) - sub + 180.0) % 360.0) - 180.0) <= DISK_DEGREES else 0
-                for px in range(TILE))
-    alpha = Image.frombytes("L", (TILE, 1), row).resize((TILE, TILE), Image.NEAREST)
+    seen = math.cos(math.radians(DISK_DEGREES))
+    lons = [abs(((column_lon(z, x, px) - sub + 180.0) % 360.0) - 180.0) for px in range(TILE)]
+    rows = []
+    for py in range(TILE):
+        across = math.cos(math.radians(row_lat(z, y, py)))
+        # On the disk where cos(lat) * cos(lon - sub) >= cos(DISK_DEGREES).
+        reach = math.degrees(math.acos(seen / across)) if across > seen else -1.0
+        rows.append(bytes(255 if lon <= reach else 0 for lon in lons))
+    alpha = Image.frombytes("L", (TILE, TILE), b"".join(rows))
     picture = Image.new("RGBA", (TILE, TILE), (grey, grey, grey, 255))
     picture.putalpha(alpha)
     made = io.BytesIO()
     picture.save(made, "PNG")
+    return made.getvalue()
+
+
+GMGSI_LISTING = f"{gm.BUCKET}/?list-type=2&prefix=GMGSI_LW/"
+GMGSI_LAG = 40 * 60                    # the newest made-up file: the last whole hour 40 minutes ago
+GMGSI_LEVEL = 110                      # drawn at opacity 75
+GMGSI_SOUTH, GMGSI_NORTH = -60.0, gm.EDGE
+
+
+def gmgsi_key(hour: int) -> str:
+    day = time.strftime("%Y/%m/%d/%H", time.gmtime(hour))
+    stamp = time.strftime("%Y%m%d%H", time.gmtime(hour))
+    made = time.strftime("%Y%m%d%H%M%S", time.gmtime(hour + 33 * 60)) + "0"
+    return f"GMGSI_LW/{day}/GLOBCOMPLIR_v3r0_blend_s{stamp}00000_e{stamp}09599_c{made}.nc"
+
+
+def made_up_listing(url: str, now: float) -> bytes:
+    """An S3 ListBucketResult of one day's folder: one file an hour, 24 hours back from the newest."""
+    prefix = url.split("prefix=", 1)[1]
+    newest = int(math.floor((now - GMGSI_LAG) / 3600.0) * 3600)
+    keys = [gmgsi_key(hour) for hour in range(newest - 23 * 3600, newest + 1, 3600)]
+    keys = [key for key in keys if key.startswith(prefix)]
+    contents = "".join(f"<Contents><Key>{key}</Key><LastModified>made-up</LastModified><Size>7400000</Size>"
+                       f"<StorageClass>STANDARD</StorageClass></Contents>" for key in keys)
+    return (f'<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Name>noaa-gmgsi-pds</Name>'
+            f"<Prefix>{prefix}</Prefix><KeyCount>{len(keys)}</KeyCount>{contents}</ListBucketResult>").encode()
+
+
+def _row_of(lat: float) -> int:
+    return round((gm.Y0 - math.degrees(math.asinh(math.tan(math.radians(lat))))) / gm.COL_STEP)
+
+
+@functools.lru_cache(maxsize=2)
+def made_up_gmgsi(hour: int) -> bytes:
+    """A made-up GMGSI file in memory: the real layout, only the strip's columns written. Worker thread."""
+    import h5py
+    import numpy as np
+    made = io.BytesIO()
+    with h5py.File(made, "w") as out:
+        out.attrs["geospatial_lat_max"] = np.array([gm.LAT_MAX], dtype=np.float32)
+        out.attrs["geospatial_lon_min"] = np.array([gm.LON_MIN], dtype=np.float32)
+        data = out.create_dataset("data", shape=gm.SHAPE, dtype="f4", chunks=(1, 793, 1322), compression="gzip",
+                                  fillvalue=100.0)
+        out.create_dataset("dqf", shape=gm.SHAPE, dtype="i1", chunks=(1, 1586, 2644), compression="gzip",
+                           fillvalue=0)
+        data[0, _row_of(GMGSI_NORTH):_row_of(GMGSI_SOUTH) + 1, gm.FIRST_COL:gm.LAST_COL] = GMGSI_LEVEL
     return made.getvalue()
 
 
@@ -253,6 +315,8 @@ class FakeSpaceNet:
                     f"{iso_for_gibs(newest - LOOK_BACK + 600)}/{iso_for_gibs(newest)}/PT10M</Domain>"
                     f"</DimensionDomain></Domains>")
             return Answer(True, body.encode())
+        if url.startswith(GMGSI_LISTING):
+            return Answer(True, made_up_listing(url, now))
         if url == OVATION:
             return Answer(True, made_up_ovation(now, self.mode == "empty"))
         if url == SCALES:
@@ -292,6 +356,15 @@ class FakeSpaceNet:
 
         yield LinesAnswer(True, tag, None, lines())
 
+    async def get_file(self, url: str, most: int = 0) -> bytes:
+        self.requests.append(url)
+        if self.mode == "trouble":
+            raise Trouble(NO_ANSWER, retry_after=120.0)
+        found = gm.parse_listing(f"<Contents><Key>{url.removeprefix(gm.BUCKET + '/')}</Key><Size>0</Size></Contents>")
+        if not found:
+            raise Trouble(NO_ANSWER)
+        return await asyncio.to_thread(made_up_gmgsi, found[0].hour)
+
     async def get_tile(self, url: str) -> TileAnswer:
         self.requests.append(url)
         if self.mode == "busy":
@@ -300,8 +373,8 @@ class FakeSpaceNet:
         satellite = LAYER_TO_ID.get(found.group(1)) if found else None
         if satellite is None:
             return TileAnswer("none")
-        z, x = int(found.group(2)), int(found.group(4))
-        return TileAnswer("ok", made_up_tile(satellite, z, x))
+        z, y, x = int(found.group(2)), int(found.group(3)), int(found.group(4))
+        return TileAnswer("ok", made_up_tile(satellite, z, x, y))
 
     async def close(self) -> None:
         return None

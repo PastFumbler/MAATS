@@ -34,10 +34,15 @@ NOT_AVAILABLE = "Not available with this source."
 
 # The status entries (one per layer, listed only while it is on): id, label, credit, link, credit_detail.
 SOURCES = {
-    "clouds": ("nasa-gibs", "NASA GIBS clouds", "Clouds: NASA GIBS", "https://nasa-gibs.github.io/gibs-api-docs/",
+    "clouds": ("nasa-gibs", "NASA GIBS and NOAA GMGSI clouds", "Clouds: NASA GIBS; NOAA/NESDIS GMGSI",
+               "https://nasa-gibs.github.io/gibs-api-docs/",
                "We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services "
                "(GIBS), part of NASA's Earth Science Data and Information System (ESDIS). Pictures from GOES-West "
-               "and GOES-East (NOAA) and Himawari (Japan Meteorological Agency)."),
+               "and GOES-East (NOAA) and Himawari (Japan Meteorological Agency). Over Europe, Africa and the "
+               "Indian Ocean: NOAA/NESDIS Global Mosaic of Geostationary Satellite Imagery (GMGSI), longwave "
+               "infrared, from the NOAA Open Data Dissemination program (registry.opendata.aws/noaa-gmgsi); it "
+               "includes Meteosat data from EUMETSAT. Planeteer - MAATS recolours these pictures, so they are not "
+               "NOAA's original data, and NOAA does not endorse this app."),
     "fires": ("nasa-firms", "NASA FIRMS hot spots", "Fire hot spots: NASA FIRMS", "https://firms.modaps.eosdis.nasa.gov/",
               "We acknowledge the use of data from NASA's Fire Information for Resource Management System (FIRMS), "
               "part of NASA's Earth Science Data and Information System (ESDIS): VIIRS on NOAA-20 and NOAA-21, the "
@@ -48,6 +53,11 @@ SOURCES = {
                "The OVATION aurora forecast, the NOAA space weather scales, the planetary K index and D-RAP "
                "(radio absorption) from the NOAA Space Weather Prediction Center."),
 }
+# The clouds' entry in a copy of the app that cannot read the hourly files (nothing of GMGSI is drawn).
+CLOUDS_GIBS_ONLY = ("nasa-gibs", "NASA GIBS clouds", "Clouds: NASA GIBS", "https://nasa-gibs.github.io/gibs-api-docs/",
+                    "We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services "
+                    "(GIBS), part of NASA's Earth Science Data and Information System (ESDIS). Pictures from "
+                    "GOES-West and GOES-East (NOAA) and Himawari (Japan Meteorological Agency).")
 FAKE_SOURCES = {
     "clouds": ("fake-gibs", "Test clouds", "Made-up clouds", "", "Made-up cloud pictures for trying the app out."),
     "fires": ("fake-firms", "Test hot spots", "Made-up hot spots", "", "Made-up fire hot spots for trying the app out."),
@@ -130,6 +140,8 @@ class SpaceFeeds:
             if not feed.on:
                 continue
             source_id, label, credit, link, detail = self.sources[layer]
+            if layer == "clouds" and self.clouds.gmgsi.reader is False and self.sources[layer] == SOURCES[layer]:
+                source_id, label, credit, link, detail = CLOUDS_GIBS_ONLY
             state, words = feed.state()
             if layer == "aurora" and self.radio.on and self.radio.failures and state == "live":
                 words = self.radio.trouble
@@ -227,4 +239,7 @@ class _NoNet:
         raise SpaceBusy()
 
     async def get_tile(self, url: str):
+        raise SpaceBusy()
+
+    async def get_file(self, url: str, most: int = 0):
         raise SpaceBusy()

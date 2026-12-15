@@ -1,4 +1,9 @@
 {"notes": [
+  {"version": "0.3.33", "date": "2026-12-16", "lines": [
+    "Live clouds now cover Europe, Africa and the Indian Ocean too.",
+    "Pictures there come once an hour and are 40 to 105 minutes old; everywhere else they still come every 10 minutes.",
+    "They come from NOAA's world mosaic, which includes EUMETSAT's Meteosat pictures. Each update is about 7 MB and is only fetched while Live clouds is on."
+  ]},
   {"version": "0.3.32", "date": "2026-12-15", "lines": [
     "With Weather on, leave the mouse still over the map for a moment and a small card shows the weather right at that spot.",
     "It gives the temperature, what it feels like, wind and gusts, the sky, the chance of rain, humidity and the local time there.",

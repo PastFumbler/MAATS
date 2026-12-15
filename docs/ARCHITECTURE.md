@@ -462,9 +462,17 @@ on GitHub):
 4. Downloads, each pinned and checked by its SHA-256, kept in `<out>\cache`
    so a second build asks nobody: the embeddable Python (address and hash in
    `make_release.py`; the hash is the one on python.org's release page) and
-   the 21 packages of `requirements-runtime.txt` (pywebview, aiohttp and
-   what they need at run time; `name @ <files.pythonhosted.org address>
+   the 22 packages of `requirements-runtime.txt` (pywebview, aiohttp and
+   what they need at run time, Pillow, numpy, pmtiles, brotli, and h5py
+   for the live clouds over Europe, Africa and the Indian Ocean, added
+   16 December 2026; `name @ <files.pythonhosted.org address>
    --hash=sha256:...`, the cp314 win_amd64 wheels). Only those two hosts.
+   A wheel's licence and notice files are those in its `.dist-info` folder
+   named licence, copying, notice or authors, and every file under its
+   `.dist-info/licenses/` folder (PEP 639; h5py 3.16.0, BSD-3-Clause, keeps
+   HDF5's own licence there as `licenses/hdf5.txt`, beside the notices of
+   LZF, PyTables, Python and stdint), all copied into
+   `THIRD-PARTY-NOTICES.txt`.
    proxy_tools has no wheel on PyPI: its source is checked the same way and
    its one folder of plain Python copied in. Its licence text, which the
    package does not carry, is `tools/licences/proxy_tools.txt`; a package
@@ -15844,11 +15852,13 @@ layer's option; all `false` at first, only true or false accepted,
 layer is off**: no task, no timer, no request, no style layer and no deck.gl
 layer. Not to be confused with the Satellite look of the map (a picture of
 the ground, "Satellite (Map library)") or with anything about tracking
-satellites: the engine's package is `engine/fromspace/`.
+satellites: the engine's package is `engine/fromspace/`. Round SAT2
+(0.3.33, 16 December 2026) fills the clouds' gap over Europe, Africa and
+the Indian Ocean with NOAA's hourly world mosaic (GMGSI, below).
 
 | Layer | Source | Every | Shown as |
 |---|---|---|---|
-| Live clouds (`clouds`) | NASA GIBS: GOES-West, GOES-East and Himawari Band 13 clean infrared | 10 min | one layer of white cloud, zoom 5 at most (enlarged beyond) |
+| Live clouds (`clouds`) | NASA GIBS: GOES-West, GOES-East and Himawari Band 13 clean infrared; over Europe, Africa and the Indian Ocean NOAA/NESDIS GMGSI longwave infrared (AWS Open Data, includes Meteosat) | 10 min (GMGSI: hourly) | one layer of white cloud, zoom 5 at most (enlarged beyond) |
 | Fire hot spots (`fires`) | NASA FIRMS: VIIRS on NOAA-20 and NOAA-21, the last 24 hours | at most 30 min | points coloured by fire power |
 | Volcanic ash (`ash`) | NOAA Aviation Weather Center: international SIGMETs for volcanic ash | 10 min | grey-brown areas with a two-line label |
 | Aurora (`aurora`) | NOAA SWPC: OVATION aurora forecast, the NOAA scales, planetary Kp; option: D-RAP | 10 min | soft green to red shading; option: purple shading |
@@ -15860,7 +15870,8 @@ satellites: the engine's package is `engine/fromspace/`.
   words as `make_radar`).
 - `net.py`, `SpaceNet`: the package's one network door. Only https, only
   to `gibs.earthdata.nasa.gov`, `firms.modaps.eosdis.nasa.gov`,
-  `aviationweather.gov` and `services.swpc.noaa.gov`, with the app's plain
+  `aviationweather.gov`, `services.swpc.noaa.gov` and (SAT2)
+  `noaa-gmgsi-pds.s3.amazonaws.com`, with the app's plain
   User-Agent, no cookies, 30 s for a request. Redirects are followed by
   hand, at most 3, each checked against the same list. `get_text` (an
   `Answer`; `If-None-Match` and `If-Modified-Since` sent back, 304 ->
@@ -15868,7 +15879,11 @@ satellites: the engine's package is `engine/fromspace/`.
   line by line as it arrives, `TooBig` past the limit; a line longer than
   aiohttp's reader takes, such as an HTML page, is "The service did not
   answer."; it fails only when no data comes for 30 s, 15 minutes at most
-  in all, so a big file on a slow line still comes) and `get_tile` (a
+  in all, so a big file on a slow line still comes), `get_file` (SAT2: one
+  file whole, kept in memory only and never written to disk, refused past
+  its cap with `TooBig`, as soon as its Content-Length says so; the same
+  timeouts as `get_lines`; 429 and 503 raise `Busy`, 401 and 403 `Refused`,
+  which `get_text` raises too) and `get_tile` (a
   `TileAnswer` with its HTTP status: "ok", "none" (400, an XML
   ExceptionReport saying TileOutOfRange, or GIBS's stand-in picture for a
   place outside the satellite's disk, 200 with ETag 1000000000000: no
@@ -15903,7 +15918,10 @@ satellites: the engine's package is `engine/fromspace/`.
   plain Python and zlib, always in a worker thread; a tile with nothing to
   show is one shared see-through PNG.
 - `clouds.py`, `spaceweather.py`, `fires.py`, `ash.py`: the four feeds
-  (below). `store.py`, `SpaceFeeds`: the switches, `answer()`, the status
+  (below). `gmgsi.py` (SAT2): the clouds' hourly strip over Europe, Africa
+  and the Indian Ocean: the bucket's listing, reading a file, the opacity
+  table, putting two hours together and cutting tiles (below, "The hourly
+  strip"). `store.py`, `SpaceFeeds`: the switches, `answer()`, the status
   entries, the tile and fire-data lookups. `fake.py`: `MadeUpSpace`.
 
 ### Live clouds
@@ -15914,13 +15932,24 @@ satellites: the engine's package is `engine/fromspace/`.
   tile matrix set `GoogleMapsCompatible_Level6` (zooms 0 to 5 only), layers
   `GOES-West_ABI_Band13_Clean_Infrared`, `GOES-East_ABI_Band13_Clean_Infrared`
   and `Himawari_AHI_Band13_Clean_Infrared`, a picture every 10 minutes,
-  each about 25 to 35 minutes old when it appears.
+  each about 25 to 35 minutes old when it appears. GIBS has no picture of
+  -5.0 to 70.5 (no Meteosat layer, checked in both projections on 15
+  December 2026); that strip comes from NOAA/NESDIS's Global Mosaic of
+  Geostationary Satellite Imagery (GMGSI), longwave infrared, one file an
+  hour on AWS Open Data (`gmgsi.py`, "The hourly strip" below).
 - **The time.** Every 10 minutes while on, DescribeDomains is asked for
   each satellite's times of the last 3 hours (ranges with gaps, never
   taken as continuous); the newest time not after now is that satellite's,
-  and the two listed before it are kept for the fall back (below). The stamp is "{goes-west}-{goes-east}-{himawari}",
-  12 digits each (`000000000000` for a satellite with nothing in 3 hours);
-  it moves, and the feed's rev with it, only when a time moves.
+  and the two listed before it are kept for the fall back (below). The stamp is
+  "{goes-west}-{goes-east}-{himawari}-{gmgsi}" (four groups since SAT2,
+  `STAMP_FORM`), 12 digits each (`000000000000` for a part with nothing:
+  a satellite with nothing in 3 hours, or no strip picture at most 4 hours
+  old); the strip's group is its picture's hour (YYYYMMDDHH) and a two-digit
+  make number, 00 and one more each time that hour's picture is made again
+  (the hour before arriving later, a replacement file), so the stamp moves
+  whenever the picture does (stitched tiles are kept by the browser for a
+  day by address). It moves, and the feed's rev with it, only when a time
+  or the strip's picture moves.
 - **The bands.** Each satellite draws only its own band of longitudes; each
   pixel column belongs to exactly one band by the longitude of its middle,
   so the bands meet with no gap and no overlap:
@@ -15929,18 +15958,42 @@ satellites: the engine's package is `engine/fromspace/`.
   |---|---|---|---|
   | GOES-West | 137.2 W | -178.25 to -106.2 | Pacific |
   | GOES-East | 75.2 W | -106.2 to -5.0 | Americas |
+  | GMGSI (`gmgsi`, hourly) | mosaic (Meteosat-10 at 0, Meteosat-9 at 45.5 E) | -5.0 to 70.5 | Europe, Africa and the Indian Ocean |
   | Himawari | 140.7 E | 70.5 to 181.75 (round the 180 degree line) | Asia |
 
-  From -5.0 to 70.5 (Europe, Africa, the Indian Ocean) there is no picture:
-  Meteosat is not used (below). Past 70 degrees north or south the
-  pictures fade out, gone at 75 (the satellites see the poles too slanted).
+  Every pixel column is drawn by exactly one part (`band_of` never answers
+  "none" since SAT2). Past 70 degrees north or south the
+  pictures fade out, gone at 75 (the satellites see the poles too slanted);
+  the GMGSI pictures end at 72.7, so the strip also fades on its own from
+  72 to 72.7 under that common fade (up to 72 it matches its neighbours;
+  above, it ends sooner).
+- **Where a disk ends short of a join.** In the far north and south
+  GOES-East's and Himawari's disks end before the joins (measured on 15
+  December 2026: GOES-East west of 5 W from about 64 degrees, 6.6 W at
+  66.5; Himawari east of 70.5 E from about 56 degrees, 78 E at 66.4 and
+  about 84 E at 70). There, inside their bands, the strip is drawn under
+  them where they are outside their disk: `remap` makes those pixels black
+  (`DISK_LUT`), and `stitch` draws the strip's part of the tile first in
+  those columns and the satellite's picture over it only where it is on its
+  disk (a part with no picture at all there, "none", is all strip). For this
+  the strip is read from 16 W to 90 E (`READ`); beyond, the place stays
+  see-through.
 - **One look for all.** GIBS's Band 13 pictures are grey with colours for
   the coldest tops. With Pillow (lookup tables, in a worker thread) each is
   made white cloud (RGB 245, 247, 250): grey at or below 120 is
   see-through, from 195 up opacity 200 of 255, in between in proportion; a
   coloured pixel (max minus min of R, G, B above 24) is a cold top, opacity
   215. So the three satellites read as one layer, and the map shows
-  through.
+  through. The GMGSI files hold 0 to 255, higher colder (good values run
+  about 39 to 227, so they are not the usual brightness count): opacity as
+  the GIBS grey of luma v + 38 (`GM_OFFSET`: see-through up to v 82, 200
+  from v 157), 215 from v 152 (`GM_COLD`): v 100 -> 48, 120 -> 101, 150 ->
+  181, 152 and up -> 215 (`gm_alpha`, `gmgsi_lut()`). Fitted against GIBS
+  GOES-East (35 W to 5 W) and Himawari (70.5 to 90 E) at the same hour (15
+  December 2026, 21 UTC; GIBS's HH:00 time is the scan GMGSI's hour uses):
+  the mean opacity difference fell from 35 to 103 to 13 to 27. One evening
+  hour only. A step remains at the joins: GIBS sees them near the edge of
+  its disks, where cloud looks colder (docs/KNOWN-ISSUES.md).
 - **Caches.** Upstream tiles are kept in memory by each satellite's own
   time, so a satellite whose time did not move is never asked again; a
   tile asked twice at once is fetched once. Stitched tiles are kept by
@@ -15966,6 +16019,104 @@ satellites: the engine's package is `engine/fromspace/`.
   minutes (said at once, cleared by the first round after) and the card
   adds "Some cloud pictures could not be fetched just now." It is not
   trouble: the feed's rounds and backoff are unchanged.
+
+#### The hourly strip (`engine/fromspace/gmgsi.py`, SAT2)
+
+- **Where from.** The public bucket `noaa-gmgsi-pds` (NOAA Open Data
+  Dissemination, `https://noaa-gmgsi-pds.s3.amazonaws.com`), longwave
+  infrared only: `GMGSI_LW/YYYY/MM/DD/HH/GLOBCOMPLIR_v3r0_blend_sYYYYMMDDHH00000_eYYYYMMDDHH09599_cYYYYMMDDHHMMSSS.nc`,
+  one file an hour, posted 38 to 41 minutes after its hour, normally 7.3 to
+  7.5 MB. The "c" stamp (when it was made) changes every hour, so the
+  day's folder is listed: `?list-type=2&prefix=GMGSI_LW/YYYY/MM/DD/` (about
+  10 KB, read by pattern, not by the XML's shape; at most 1 MB). Only names
+  of that form whose folder is their own hour count; for an hour with more
+  than one file the largest "c" stamp wins (a replacement); a file over
+  30 MB (`FILE_MOST`) or one known to be bad is left out. Today's folder
+  (UTC) first, yesterday's only when today's holds nothing within 4 hours.
+- **When it is asked.** Only while Live clouds is on, inside the clouds
+  round. Switched on: whether h5py can be imported is checked once in a
+  worker thread (no: the answer's `gap` is "no-reader", nothing is ever
+  asked of the bucket, one info line in the log); then the folder is
+  listed at once. With an hour H held, nothing is asked before H + 1 h +
+  41 minutes (`POSTED_AFTER`), then the folder is listed every 5 minutes
+  (`LIST_EVERY`) until a newer file is there; with nothing within 4 hours,
+  every 10. One download per new file. A failure (listing, download,
+  reading) waits 2, 4, 8, 16, then 30 minutes on its own (a 401 or 403 30
+  minutes, a 429 or 503 at least what it asks); it never makes the clouds
+  feed's trouble: the picture held is shown while it is at most 4 hours old
+  (`LOOK_BACK`), then the part is `missing` ("not available now"). The
+  clouds round stays every 10 minutes; after each, `next_at` is pulled
+  forward to the strip's next due time, and a round that comes early only
+  for the strip does not ask GIBS's DescribeDomains again and leaves GIBS's
+  next round where its own 10 minutes put it; in a full round the two run
+  side by side (`asyncio.gather`). So a picture is picked up 41 to 46
+  minutes after its hour and is about 41 to 106 minutes old. While GIBS
+  cannot be asked (the feed in trouble), the strip still moves on: the
+  stamp is made with the GIBS times held.
+- **Reading a file** (`decode`, in a worker thread; h5py and numpy are
+  imported only there, so the engine starts without them). The body (in
+  memory) must start with the HDF5 signature; then "data" and "dqf" must be
+  there with the shape 1 x 3000 x 4999, "data" floating point, "dqf" whole
+  numbers, chunks of at least 4096 values, and the attributes
+  `geospatial_lat_max` 72.7154 and `geospatial_lon_min` -179.928 (0.01
+  either way); anything else is `LayoutError`, and that file is never
+  downloaded again. Only the columns `READ` are read,
+  `data[0, :, FIRST_COL:LAST_COL]` and the same of "dqf" (2277 to 3750:
+  -16.04 to 90.03, the strip and beyond it where the GIBS disks end short
+  of it; worked out from the constants), so only the chunks they touch
+  are unpacked (about 0.1 s); "lat" and "lon" (60 MB each unpacked) are
+  never read. A pixel is good when its "dqf" is 0 and its value finite and
+  0 to 255; at once each value becomes its opacity (`GMGSI_LUT`), 0 where
+  not good, and the floats are dropped. Kept per hour: the opacity (3000 x
+  1474 bytes, 4.4 MB), which pixels are good (4.4 MB), once something was
+  filled in from an earlier hour how many hours older each pixel is (4.4
+  MB), and the share of the strip's own columns not good between 70 N and
+  70 S. At most two hours are held (the newest and the latest before it
+  within 3 hours); about 50 MB at the peak of a reading, let go at once.
+- **The grid.** Columns 0.07200896 degrees apart from -180.00039 (column 0
+  is +179.9996, column 1 -179.928: the picture wraps at column 0, far from
+  the strip, never read; the 180 degree line is Himawari's); rows the same
+  step apart in Web Mercator y (degrees of asinh(tan(lat))) from 107.94148,
+  72.7154 N to 72.7368 S, row 1499 the equator, every column with the same
+  latitudes. It is plain spherical Mercator, so a map tile is cut by
+  scaling only, no reprojection.
+- **A file that comes incomplete.** Flag 20 is no data, its value filled
+  with 255 (it would look like the coldest cloud): never drawn. A file
+  with more than 1 % (`INCOMPLETE`) of its strip between 70 N and 70 S not
+  good is incomplete (seen on 15 December 2026: the 18 UTC file, 6.06 MB,
+  56 % of the strip flagged, the Meteosat block missing). The picture made
+  of the newest hour N is N where N is good, else the hour before as it was
+  drawn (itself filled from the one before it, so files that come
+  incomplete several hours running keep showing the last good picture),
+  never a pixel more than 3 hours older than N (`MOST_BACK`), else
+  see-through (`fill`; the fill is kept in N's own arrays, still two hours
+  at most). When N is incomplete and the hour before is not held, it is
+  downloaded once (from the same listing; not listed: those parts stay
+  see-through). When more than 1 % of the strip came from earlier hours,
+  the answer's `older` names the oldest hour drawn and the card says
+  "parts from"; when more than 1 % still has no picture, the answer's
+  `partial` is true and the card adds "Parts of Europe, Africa and the
+  Indian Ocean: not available now." A replacement file for the newest hour
+  (a larger "c" stamp) is used only if it is listed before the next hour's
+  file is (then it is downloaded once and the picture made again: the make
+  number moves); the next hour's file normally comes first, and the
+  folder is not listed again for a replacement (none was seen on 15
+  December 2026: the incomplete 18 UTC file was never replaced).
+- **Cutting a tile** (`cut`, in a worker thread). The tile's box in Web
+  Mercator degrees is turned into the strip's pixels and Pillow's bilinear
+  `resize` with that box (it averages when shrinking, zooms 0 to 3, and
+  interpolates when enlarging, zoom 5) makes the tile's part; only the
+  opacity is resampled (the colour is the one white), so flagged pixels
+  only soften the edge of a hole. Past 72.7 degrees and outside the columns
+  read: see-through. The result is the same 256 x 256 RGBA as `remap` gives, kept
+  in the upstream cache under ("gmgsi", its 12 digits, z, x, y), so
+  `stitch` and the caches' rules are unchanged. Two made pictures are kept
+  at most (the current and the one before, which the previous stamp may
+  still name).
+- **Traffic.** About 7.4 MB an hour while Live clouds is on (about 175 MB
+  a day if it is left on all day), plus one more file only when a file
+  arrives incomplete and the hour before is not held; listings about 10 KB
+  each.
 
 ### Aurora and radio fade
 
@@ -16067,10 +16218,19 @@ satellites: the engine's package is `engine/fromspace/`.
   is off is `{"on": false}`. `rev` is the sum of the feeds' revs.
 - `GET /space/{kind}/{stamp}/{z}/{x}/{y}.png`, kind `clouds` (zoom 0 to 5),
   `aurora` or `radio` (zoom 0 to 4): a PNG; a bad or old stamp, a zoom
-  past the top, any query -> 404; a tile in the clouds' gap or past 75
-  degrees -> 200 with the shared see-through PNG; layer off -> the shared
+  past the top, any query -> 404; a clouds tile with no picture to draw
+  (since SAT2 Africa is drawn) or past 75 degrees -> 200 with the shared
+  see-through PNG; layer off -> the shared
   PNG with `no-store`; busy -> 503.
 - `GET /api/space/fires/{version}.bin`: above.
+- The clouds' answer: `tiles`, `maxzoom`, `parts` (the three GIBS parts,
+  then `{"id": "gmgsi", "words": "Europe, Africa and the Indian Ocean",
+  "time": <its hour>, "hourly": true, "older": <the oldest earlier hour
+  drawn, or null>, "partial": <true when more than 1 % has no picture>}`;
+  the GIBS parts have `hourly` false, `older` null and `partial` false), `missing` (may
+  hold "gmgsi": nothing within 4 hours, after at least one try), `gap`
+  (null, or "no-reader" when h5py cannot be imported: then the strip is in
+  neither list), `held_back`, `trouble`, `retry_at`, `fetched`.
 - `POST /api/test/space` (`--source fake` only, absent otherwise): `{}` or
   `{"mode": "normal" | "trouble" | "empty" | "busy" | "many"}`; answers
   `{mode, fetches: {clouds, fires, ash, aurora, radio}}` (the made-up
@@ -16082,8 +16242,9 @@ satellites: the engine's package is `engine/fromspace/`.
   changes (at most every 5 seconds, `SPACE_PUSH_SECONDS`), when one of the
   four is switched, and to a window that connects while one is on.
 - Status entries, kind `fromspace`, listed only while their layer is on
-  (in the slow list, ages in whole minutes): `nasa-gibs` "NASA GIBS
-  clouds", `nasa-firms` "NASA FIRMS hot spots", `awc-ash` "AWC volcanic
+  (in the slow list, ages in whole minutes): `nasa-gibs` "NASA GIBS and
+  NOAA GMGSI clouds" (one entry for both, so one "Clouds" light; its count
+  is the parts shown, 4 normally), `nasa-firms` "NASA FIRMS hot spots", `awc-ash` "AWC volcanic
   ash", `noaa-swpc` "NOAA space weather" (with `--source fake`:
   `fake-gibs`, `fake-firms`, `fake-ash`, `fake-swpc`). The bottom strip
   names them "Clouds", "Fires", "Ash" and "Aurora" (by id, `STRIP_WORDS`).
@@ -16097,7 +16258,21 @@ entry's `credit_detail` linked to its `link`:
 - Clouds: "We acknowledge the use of imagery provided by services from
   NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth
   Science Data and Information System (ESDIS)." with GOES (NOAA) and
-  Himawari (Japan Meteorological Agency) named.
+  Himawari (Japan Meteorological Agency) named; then (SAT2) "Over Europe,
+  Africa and the Indian Ocean: NOAA/NESDIS Global Mosaic of Geostationary
+  Satellite Imagery (GMGSI), longwave infrared, from the NOAA Open Data
+  Dissemination program (registry.opendata.aws/noaa-gmgsi); it includes
+  Meteosat data from EUMETSAT. Planeteer - MAATS recolours these
+  pictures, so they are not NOAA's original data, and NOAA does not
+  endorse this app." The status entry's credit is "Clouds: NASA GIBS;
+  NOAA/NESDIS GMGSI"; the card's foot "Clouds: NASA GIBS, with pictures
+  from NOAA (GOES) and JMA (Himawari); over Europe, Africa and the Indian
+  Ocean, NOAA/NESDIS GMGSI, which includes EUMETSAT Meteosat data,
+  recoloured here and not endorsed by NOAA." In a copy without h5py (the
+  answer's `gap` "no-reader"), nothing of GMGSI is drawn, so neither names
+  it: the status entry is "NASA GIBS clouds", "Clouds: NASA GIBS" with the
+  GIBS sentence alone (`CLOUDS_GIBS_ONLY`), and the card's foot "Clouds:
+  NASA GIBS, with pictures from NOAA (GOES) and JMA (Himawari)."
 - Fire hot spots: "We acknowledge the use of data from NASA's Fire
   Information for Resource Management System (FIRMS), part of NASA's Earth
   Science Data and Information System (ESDIS)", linked to the FIRMS home
@@ -16111,19 +16286,30 @@ entry's `credit_detail` linked to its `link`:
 
 GIBS, the Aviation Weather Center and SWPC have no robots.txt; FIRMS's
 allows `/data/active_fire/`. No robots file is fetched at run time (as the
-other feeds). **Meteosat is out.** EUMETSAT's EUMETView pictures say
-"free" to view, but its terms of reuse are on www.eumetsat.int, whose
-robots.txt asks AI agents to stay away, so they were not read; with the
-terms unclear, Europe, Africa and the Indian Ocean get no clouds and the
-card says "Europe, Africa and the Indian Ocean: not available." Anyone who
-reads EUMETSAT's terms of use and data policy can decide to add MTG (0
-degrees) and MSG (Indian Ocean) in the gap -5 to 70.5.
+other feeds). The GMGSI bucket has no robots.txt (404, checked 15
+December 2026). NOAA's NODD terms (the AWS registry's entry): the data
+"are open to the public and can be used as desired"; NOAA requests
+attribution, it may not be stated or implied that NOAA endorses the app or
+is affiliated with it, and modified data may not be presented as original,
+unaltered NOAA data (the pictures are recoloured, and the credit says so).
+The pictures of the strip include Meteosat data from EUMETSAT, credited as
+such; EUMETSAT's own services are not used (GMGSI was chosen on 15
+December 2026).
 
 ### The window
 
-- `src/fromspacelogic.ts` (pure, unit-tested): `cleanSpace`, the bands
-  (`bandOf`, same numbers as the engine), the card's words (`cloudWords`,
-  `auroraWords`, `radioWords`, `scaleWords`, `kpWords`, `creditWords`), the
+- `src/fromspacelogic.ts` (pure, unit-tested): `cleanSpace` (a part's
+  `hourly`, and its `older` only as a whole number earlier than its time),
+  the bands (`bandOf`, same numbers as the engine, never null since SAT2:
+  "gmgsi" from -5.0 to 70.5), the card's words (`cloudWords`: the 10-minute
+  parts' line, with their own age, then the strip's own line, "Europe,
+  Africa and the Indian Ocean: 10:00 UTC, hourly, about 90 min old." or
+  with "(parts from 09:00)", followed by "Parts of Europe, Africa and the
+  Indian Ocean: not available now." when `partial`, "...: not available
+  now." when missing, "...: not available in this copy of the app." with
+  no reader, no line while not decided yet; then held back, trouble or
+  loading; `auroraWords`, `radioWords`, `scaleWords`, `kpWords`,
+  `creditWords`, given the clouds' answer for the no-reader credit), the
   fire power steps `FRP_STEPS` (under 10, 10 to 50, 50 to 200, 200 MW or
   more: pale yellow, orange, red-orange, dark red; 2.5, 3.5, 5 and 7 px,
   with a dark rim), `readFires` (checks `MAFR`, format 1 and the sizes),
@@ -16192,7 +16378,18 @@ degrees) and MSG (Indian Ocean) in the gap -5 to 70.5.
 
 `MadeUpSpace` answers every address the real feeds would ask with made-up
 answers, so the real reading, stitching and drawing run: clouds a flat grey
-per satellite (30 or 40 minutes old); a ring of aurora round each pole and
+per satellite (30 or 40 minutes old) and, over Europe, Africa and the
+Indian Ocean (SAT2), a made-up bucket listing (one file an hour, the newest
+the last whole hour 40 minutes ago, 24 hours back, "c" stamp 33 minutes
+after the hour, 7,400,000 bytes) and made-up GMGSI files made with h5py in
+memory in a worker thread (at most two kept: the real shape, chunks, gzip
+and attributes; only the columns read written, a flat 110, opacity 75,
+from 60 S to the files' edge at 72.7 N), so the real reading and cutting
+run too; each satellite's flat grey is see-through outside its disk (81.3
+degrees from the point below it, so GOES-East and Himawari end short of
+the joins from about 63.5 degrees north and south, as the real ones, and
+the strip fills in under them); without h5py
+the strip says "not available in this copy of the app" as live; a ring of aurora round each pole and
 one 90 % spot, G1 minor, Kp 4.33, a radio fade patch up to 25 MHz; about
 300 hot spots (every step, both satellites, day and night, a clump of 30,
 20 low-confidence rows); ash: Sheveluch and Semeru areas and an Ebeko
@@ -16205,7 +16402,19 @@ day, in 10 clumps of 2,000 and spread over land, for the frame times). `--source
 
 `tests/engine/test_fromspace_clouds.py`, `test_fromspace_aurora.py`,
 `test_fromspace_fires.py`, `test_fromspace_ash.py`, `test_fromspace_api.py`
-(small made-up fixtures in `tests/engine/fixtures/fromspace/`);
+(small made-up fixtures in `tests/engine/fixtures/fromspace/`),
+`test_fromspace_gmgsi.py` (SAT2: tiny made-up GMGSI files made in memory
+with h5py and a made-up bucket: the listing, the hourly timing and its
+backoff, GIBS keeping its 10 minutes while the strip comes between its
+rounds, reading only the columns read, the opacity table, flagged and
+filled pixels, a bad file never fetched again, where a block lands in the
+tiles at zooms 2, 3 and 5, the 72.7 degree edge and fade, the incomplete
+file and the hour before, incomplete files four hours running (the last
+good picture up to 3 hours back, then "partial"), the strip moving on
+while GIBS cannot be asked, the strip under GOES-East and Himawari where
+their disks end short of the joins, a replacement file, the four-part
+answer, no reader (and its GIBS-only credit), `get_file`, the worker
+threads, the fake source);
 `window/src/fromspacelogic.test.ts`; `tests/window/fromspace.test.mjs`
 (see "Tests").
 

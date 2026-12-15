@@ -2,8 +2,10 @@
 # Windows x64, Python 3.14 (the python.org embeddable package). Each file is
 # named by its address on PyPI and checked by its SHA-256; nothing else is used.
 # pywebview and aiohttp with everything they need at run time, Pillow, numpy
-# and pmtiles for the seabed converter (tools/make_seabed.py), and brotli for
-# the satellite's reader (tools/versatiles.py); nothing for the tests.
+# and pmtiles for the seabed converter (tools/make_seabed.py), brotli for
+# the satellite's reader (tools/versatiles.py), and h5py (with numpy) for the
+# live clouds over Europe, Africa and the Indian Ocean (NOAA's GMGSI files,
+# engine/fromspace/gmgsi.py); nothing for the tests.
 # Developers keep using requirements.txt.
 #
 # proxy_tools has no wheel on PyPI: its source is taken and its one folder of
@@ -27,6 +29,8 @@ clr_loader @ https://files.pythonhosted.org/packages/5e/da/ec1a6e36624000b6df0dd
     --hash=sha256:cbad189de20d202a7d621956b0fc38049e13c9bf7ca2923441eff725cd121aa1
 frozenlist @ https://files.pythonhosted.org/packages/59/ad/9caa9b9c836d9ad6f067157a531ac48b7d36499f5036d4141ce78c230b1b/frozenlist-1.8.0-cp314-cp314-win_amd64.whl \
     --hash=sha256:3e0761f4d1a44f1d1a47996511752cf3dcec5bbdd9cc2b4fe595caf97754b7a0
+h5py @ https://files.pythonhosted.org/packages/3e/14/615a450205e1b56d16c6783f5ccd116cde05550faad70ae077c955654a75/h5py-3.16.0-cp314-cp314-win_amd64.whl \
+    --hash=sha256:fa48993a0b799737ba7fd21e2350fa0a60701e58180fae9f2de834bc39a147ab
 idna @ https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl \
     --hash=sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c
 multidict @ https://files.pythonhosted.org/packages/08/8f/2ec03cddf5f283f979813f8c5d38f5df798e21cb07a124dfc311ed28d8e9/multidict-7.2.1-cp314-cp314-win_amd64.whl \

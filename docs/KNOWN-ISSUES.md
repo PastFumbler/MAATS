@@ -5472,15 +5472,36 @@ The From satellites card: Live clouds, Fire hot spots, Volcanic ash and
 Aurora (0.3.31). Details in docs/ARCHITECTURE.md, "From
 satellites (round SAT1)". All four are off until switched on.
 
-- **Europe, Africa and the Indian Ocean have no live clouds.** Their
-  pictures would come from EUMETSAT's Meteosat. EUMETSAT's terms of use are
-  on a website that asks AI tools not to read it, so they could not be
-  checked while building, and the pictures were left out rather than
-  guessed at. The card says "Europe, Africa and the Indian Ocean: not
-  available." Meteosat can be added once someone has read EUMETSAT's terms
-  of use and data policy and they allow it.
-- **How old each layer is.** The clouds are about 25 to 35 minutes old
-  (the card says how old). Fire hot spots cover the last 24 hours, and a
+- **Europe, Africa and the Indian Ocean get hourly pictures, and older
+  ones** (0.3.33). NASA has no pictures of the strip from 5 degrees west to
+  70.5 degrees east, so its live clouds come from NOAA's world mosaic
+  (GMGSI), which includes the Meteosat satellites' pictures. They come once
+  an hour and are 40 to 105 minutes old (25 to 35 elsewhere), and they are
+  coarser, about 8 km a pixel. At 5 degrees west (through Britain, Spain and
+  West Africa) and at 70.5 degrees east (Pakistan and west India) the
+  pictures on each side can be up to about 105 minutes apart, so moving
+  cloud can jump at those lines. A file that arrives with parts missing is
+  filled from the hour before (and when parts are missing several hours
+  running, from the last good picture, at most 3 hours older), and the
+  card then says "parts from" that hour; parts with no picture within 3
+  hours stay empty, and the card says "Parts of Europe, Africa and the
+  Indian Ocean: not available now." Each update is about 7 MB (about 175
+  MB a day if Live clouds is left on all day); nothing is fetched while it
+  is off. The strip's pictures end at about 72.7 degrees north and south,
+  so from about 72 degrees it fades out sooner than its neighbours. In the
+  far north and south, where NASA's GOES-East and Himawari pictures end
+  before the joins, the hourly pictures fill in under them, so those
+  places are hourly too.
+- **Cloud can look a little different across the joins** at 5 degrees west
+  and 70.5 degrees east. The hourly pictures' colours were matched to
+  NASA's on one evening hour (15 December 2026), and NASA's pictures see
+  the joins at a slant, near the edge of what their satellites can see,
+  where cloud looks colder and so whiter. Moving the joins halfway between
+  the satellites would make this smaller, but more of the map would then
+  be hourly; for now they stay where they are.
+- **How old each layer is.** The clouds are about 25 to 35 minutes old,
+  and 40 to 105 minutes over Europe, Africa and the Indian Ocean (the card
+  says how old). Fire hot spots cover the last 24 hours, and a
   spot can be several hours old; the files are read at most every 30
   minutes. Each ash warning holds for up to about 6 hours from when it was
   issued. The aurora map is a forecast for 30 to 90 minutes ahead.
