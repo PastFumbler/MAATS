@@ -18,6 +18,7 @@ import type { SpinState } from "./spinlogic";
 import type { TrackLineState } from "./tracklogic";
 import type { WhatsNewMode } from "./whatsnewlogic";
 import type { WxMaps } from "./wxlogic";
+import type { FirePoint, SpaceAnswer } from "./fromspacelogic";
 
 export interface Events {
   /** Answer of /api/state, and every later status message merged into it. */
@@ -341,6 +342,19 @@ export interface Events {
   "wxmaps": WxMaps;
   /** The step the weather maps should show, in hours after "now" (ui: the card's slider); net posts it. */
   "wxmaps:time": { ahead: number };
+  /**
+   * From satellites (net): the four layers' parts, checked (cleanSpace); NO_SPACE (rev 0) once all four are off
+   * (docs/ARCHITECTURE.md, "From satellites"). The map (fromspace.ts) and the card (ui/spacecard.ts) listen.
+   */
+  "space": SpaceAnswer;
+  /**
+   * A fire hot spot or an ash warning was chosen on the map, or null: the details panel shows it (ui/spacepanel.ts).
+   * A hot spot ("f:<data version>:<index>") carries its facts, as they were when it was clicked; an ash warning
+   * ("a:...") is read from the latest "space" answer (its card closes when the warning is gone).
+   */
+  "space:select": { id: string; fire?: FirePoint } | null;
+  /** The pointer is over a fire hot spot or an ash warning's label or mark (x, y in page pixels), or null. */
+  "space:hover": { id: string; x: number; y: number; fire?: FirePoint } | null;
   /**
    * The engine's map download as the page last heard of it (already checked by
    * cleanMapJob), or null when it has none: sent by the Map library (ui/maplibrary.ts)

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made up for the tests: the shape of a GIBS DescribeDomains answer, with a gap and a single time. -->
+<Domains xmlns="http://www.opengis.net/wmts/1.0" xmlns:ows="http://www.opengis.net/ows/1.1">
+  <SpaceDomain>
+    <BoundingBox CRS="urn:ogc:def:crs:EPSG:6.18.3:3857" minx="-20037508.34" miny="-20037508.34" maxx="20037508.34" maxy="20037508.34"/>
+  </SpaceDomain>
+  <DimensionDomain>
+    <ows:Identifier>time</ows:Identifier>
+    <Requested>2026-12-10T09:00:00Z--2026-12-10T12:00:00Z</Requested>
+    <Domain>2026-12-10T09:00:00Z/2026-12-10T10:20:00Z/PT10M,2026-12-10T10:50:00Z/2026-12-10T11:30:00Z/PT10M,2026-12-10T11:40:00Z</Domain>
+    <Size>15</Size>
+  </DimensionDomain>
+</Domains>

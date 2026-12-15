@@ -1,0 +1,53 @@
+{
+ "-1": {
+  "DateStamp": "2026-12-09",
+  "TimeStamp": "12:00:00",
+  "R": {
+   "Scale": 3,
+   "Text": "strong"
+  },
+  "S": {
+   "Scale": 1,
+   "Text": "minor"
+  },
+  "G": {
+   "Scale": 4,
+   "Text": "severe"
+  }
+ },
+ "0": {
+  "DateStamp": "2026-12-10",
+  "TimeStamp": "12:00:00",
+  "R": {
+   "Scale": 0,
+   "Text": "none",
+   "MinorProb": null
+  },
+  "S": {
+   "Scale": null,
+   "Text": null
+  },
+  "G": {
+   "Scale": 2,
+   "Text": "moderate"
+  }
+ },
+ "1": {
+  "DateStamp": "2026-12-11",
+  "TimeStamp": "00:00:00",
+  "R": {
+   "Scale": null,
+   "Text": null,
+   "MinorProb": "35"
+  },
+  "S": {
+   "Scale": null,
+   "Text": null,
+   "Prob": "5"
+  },
+  "G": {
+   "Scale": "1",
+   "Text": "minor"
+  }
+ }
+}

@@ -1190,6 +1190,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/advisories` | `{"on": bool, "rev": n, "govs": [GOV, ...], "rows": [ROW, ...], "alerts": [AALERT, ...], "notices": NOTES}`: the governments' travel advice, one row per country, each government in its own column, and counts of notices for ships and planes apart (see "Travel advice", "For ships and planes"); `{"on": false, "rev": 0, "govs": [], "rows": [], "alerts": []}` while the layer is off. Also `POST /api/open {"advisory": "<gov>:<KEY>"}` (the engine opens that government's own page; `<kind>:<KEY>` with `easa`, `faa` or `ukmto` that source's) and, with `--source fake` only, `POST /api/test/advisories {"rise": true}` |
 | `GET /api/countries` | `{"lists": "full" \| "fake" \| "none" \| "missing" \| "broken", "credits": [...], "countries": [{"key", "cc", "name", "label": [lon, lat], "wikidata", "parts": [[[lon, lat, ...], ...], ...]}, ...]}`: every country's shape, from the place lists' Natural Earth file, else the app's own copy (`engine/data/countries_naturalearth.geojson`), read once and kept in memory; "none", "missing" or "broken" (no shapes) only when the app's own copy cannot be read either; 404 for any query (see "Countries") |
 | `GET /api/lights` | `{"lists": "full" \| "fake" \| "none", "lights": [[lon, lat, people], ...]}`: the city lights of Day and night, from the place lists on this PC, worked out once and kept in memory; none without the place lists or without GeoNames towns in them; 404 for any query (see "Day and night") |
+| `GET /api/space`, `GET /space/<kind>/<stamp>/<z>/<x>/<y>.png`, `GET /api/space/fires/<version>.bin` | the From satellites layers: their answer, the tiles (kind `clouds`, `aurora` or `radio`) of the live clouds, the aurora and the radio fade, and the fire hot spots' binary (see "From satellites (round SAT1)", "Routes, message, status"); `POST /api/test/space` with `--source fake` only |
 | `GET /packs/<path>` | a file under the data folder's `packs/`, with correct `Range` support (206, `Accept-Ranges: bytes`, `Content-Range`), `Cache-Control: no-store` for `.pmtiles` |
 | `GET /ws` | the websocket |
 
@@ -1305,6 +1306,12 @@ Engine to window:
                                                        after "status" to a window that connects while
                                                        it is on (see "Travel advice")
 {"t": "wxmaps", ...WXMAPS}                            the weather maps (see "Weather maps")
+{"t": "space", "rev": n, "clouds": {...}, "fires": {...}, "ash": {...}, "aurora": {...}}
+                                                       when a From satellites feed changes (at most
+                                                       every 5 seconds), when one of its four layers
+                                                       is switched, and to a window that connects
+                                                       while one is on (see "From satellites (round
+                                                       SAT1)")
 {"t": "markets", "rev": n, "figures": [FIGURE, ...]}   when a market figure changes (at most every
                                                        5 seconds), when the Markets layer is
                                                        switched, and after "status" (and "news")
@@ -1508,7 +1515,8 @@ opened from "Cameras" in the bottom strip. The bottom strip's credits are in
 two parts: `#credits-kept` (the credits that must stay in sight) and `#credits`
 (only the "Test data" badge); `#credits-button` beside them opens
 `#credits-panel`, where every credit is listed in full (see "The credits
-panel"). `#markets` is the ribbon of market figures, one line directly above
+panel"); `#space-button` just before it opens the From satellites card
+`#space` (see "From satellites (round SAT1)"). `#markets` is the ribbon of market figures, one line directly above
 `#strip-bottom` and hidden while the Markets layer is off, and `#market-card`
 the card of one figure (see "Markets", "The window"). While the News
 layer is on, `#details` also has two tabs (`data-tab="details|news"`, the tab
@@ -5686,6 +5694,7 @@ widths and scrolled out of sight. They now live in a panel.
   | `planes` | Planes | the same for kind `planes` |
   | `cameras` | Cameras | while the layer is on: each camera source that is in use (not `off`) and has a `credit`, with its `licence`; those whose cameras are in view first, marked `data-inview="true"` and headed "In view now"; the others follow, headed "Other sources in use" when there are both. When more than three sources are in use but not in view, their lines are folded away behind that heading, which is then a button (`button.credit-fold[data-fold="cameras"]`, `aria-expanded`, "Other sources in use (23)"): a click opens them, another folds them again, and they are folded again when the panel closes. Otherwise two dozen camera sources from the other side of the world would push Weather, Photos, News and Markets two or three screens down |
   | `weather` | Weather | the weather entry while it is not `off`: `credit_detail` (or `credit`), linked |
+  | `fromspace` | From satellites | each From satellites status entry that is not `off` (listed only while its layer is on): its `credit_detail`, linked to its `link` (see "From satellites (round SAT1)", "Credits"; added 14 December 2026) |
   | `photos` | Photos | while a photo is on show in the details panel: its `credit`, its `licence` (linked to `licence_link`), and a link "The photo's page at <service>" (`source`) |
   | `news` | News | while the layer is on: first the official sources and data that hold items (as `creditedNews` picks them), each with its `credit_detail`; then "Headlines from:" and the publishers that hold items, each by name and linked to its home page |
   | `markets` | Markets | while the layer is on: each markets status entry that is not `off` and has a `credit`: its `credit_detail`, linked to its `link` |
@@ -13083,6 +13092,13 @@ hazards' symbols among what deck.gl draws.)
 and the warnings' outlines; the chosen country's name lies lowest of what
 deck.gl draws, under the wind.)
 
+(AMENDED 14 December 2026: the From satellites pictures, `space-clouds`,
+`space-aurora` and `space-radio`, lie between 3 and 4, so the night side
+goes under the clouds and the aurora (`nightBefore`); the ash areas,
+`ash-areas-fill` and `ash-areas-line`, lie over the country outlines and
+under the warnings' outlines. The same order holds on the globe. See
+"From satellites (round SAT1)".)
+
 Our two go directly before `wxmap` when it is there, else before the first
 border or place name (`wxBeforeLayer`); the weather maps go before the first
 symbol, so whichever comes first, the order is the same.
@@ -15722,6 +15738,383 @@ code) and Antarctica (could not be read), a 1000 by 560 window (the close
 button in sight, nothing wider than the panel), and Esc. Its screenshots go
 to `tests/artifacts/countries/`. (The Dark, Light and Neon looks were taken out in 0.3.26.)
 
+## From satellites (round SAT1)
+
+Four map layers seen from space, each with its own switch on one card over
+the map, "From satellites" (0.3.31), opened from its button in the bottom
+strip. All four are off at
+first and each is remembered once switched (settings `clouds_on`,
+`fires_on`, `ash_on`, `aurora_on`, and `aurora_radio` for the Aurora
+layer's option; all `false` at first, only true or false accepted,
+`config._problem`). Free, no key, no account. **Nothing is asked while a
+layer is off**: no task, no timer, no request, no style layer and no deck.gl
+layer. Not to be confused with the Satellite look of the map (a picture of
+the ground, "Satellite (Map library)") or with anything about tracking
+satellites: the engine's package is `engine/fromspace/`.
+
+| Layer | Source | Every | Shown as |
+|---|---|---|---|
+| Live clouds (`clouds`) | NASA GIBS: GOES-West, GOES-East and Himawari Band 13 clean infrared | 10 min | one layer of white cloud, zoom 5 at most (enlarged beyond) |
+| Fire hot spots (`fires`) | NASA FIRMS: VIIRS on NOAA-20 and NOAA-21, the last 24 hours | at most 30 min | points coloured by fire power |
+| Volcanic ash (`ash`) | NOAA Aviation Weather Center: international SIGMETs for volcanic ash | 10 min | grey-brown areas with a two-line label |
+| Aurora (`aurora`) | NOAA SWPC: OVATION aurora forecast, the NOAA scales, planetary Kp; option: D-RAP | 10 min | soft green to red shading; option: purple shading |
+
+### The feeds (`engine/fromspace/`)
+
+- `__init__.py`: `make_fromspace(choice, seed)`: "live" -> `SpaceFeeds(SpaceNet())`,
+  "fake" -> `MadeUpSpace(seed)`, "none" -> `NoSpace()` (the same choice
+  words as `make_radar`).
+- `net.py`, `SpaceNet`: the package's one network door. Only https, only
+  to `gibs.earthdata.nasa.gov`, `firms.modaps.eosdis.nasa.gov`,
+  `aviationweather.gov` and `services.swpc.noaa.gov`, with the app's plain
+  User-Agent, no cookies, 30 s for a request. Redirects are followed by
+  hand, at most 3, each checked against the same list. `get_text` (an
+  `Answer`; `If-None-Match` and `If-Modified-Since` sent back, 304 ->
+  `changed` false, 204 -> an empty body), `get_lines` (a long text file
+  line by line as it arrives, `TooBig` past the limit; a line longer than
+  aiohttp's reader takes, such as an HTML page, is "The service did not
+  answer."; it fails only when no data comes for 30 s, 15 minutes at most
+  in all, so a big file on a slow line still comes) and `get_tile` (a
+  `TileAnswer` with its HTTP status: "ok", "none" (400, an XML
+  ExceptionReport saying TileOutOfRange, or GIBS's stand-in picture for a
+  place outside the satellite's disk, 200 with ETag 1000000000000: no
+  picture there, kept as empty for that satellite's time) or "notyet"
+  (404, which GIBS answers for a time it lists before all of its tiles are
+  made; any other ExceptionReport, as after a 500; a 200 without
+  `Layer-Time-Actual`, said once in the log, as it was seen only on
+  stand-in pictures and a real picture without it would never be kept;
+  any other answer, a timeout: never kept, no backoff)). Tiles go through their own pace: 240 a
+  minute, a burst of 60, 6 at once; a 429 or 503 pauses every tile for as
+  long as asked (at least a minute), a 401 or 403 (the host refuses) for
+  10 minutes (`REFUSED_PAUSE`), and each raises `SpaceBusy`, which the tile
+  route answers with 503 "busy", no-store.
+- `feed.py`, `Feed`: what the four share. One asyncio task per feed while
+  it is on, none while off (switched off: cancelled). A round every
+  `cadence` seconds; after a failure 1, 2, 4, 8, 16, then every 30
+  minutes, never sooner than the feed's `least_retry` (the fires: 30
+  minutes), and a host's own Retry-After is honoured. An error nobody
+  expected (a bug, a library's own error) is a failed round like any other,
+  "The service did not answer.", tried again in 30 minutes: the task goes
+  on. A busy answer gives
+  "The service is busy.", no answer "The service did not answer.", each
+  with the time of the next try (`retry_at`). Data older than twice the
+  cadence is not shown when a layer is switched on again (Loading... until
+  the first round lands). Each feed takes an injected clock and net, so the
+  tests move time and count requests.
+- `times.py`: GIBS's DescribeDomains times (ranges "start/end/PT10M" and
+  single times, comma separated, with gaps: never assumed continuous; the
+  text is read token by token, the XML's shape is not relied on).
+- `gridtiles.py`: 256-pixel palette PNGs in Web Mercator from a grid of
+  numbers by latitude and longitude (bilinear, round the 180 degree line),
+  plain Python and zlib, always in a worker thread; a tile with nothing to
+  show is one shared see-through PNG.
+- `clouds.py`, `spaceweather.py`, `fires.py`, `ash.py`: the four feeds
+  (below). `store.py`, `SpaceFeeds`: the switches, `answer()`, the status
+  entries, the tile and fire-data lookups. `fake.py`: `MadeUpSpace`.
+
+### Live clouds
+
+`engine/fromspace/clouds.py`.
+
+- **Where from.** GIBS WMTS, `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best`,
+  tile matrix set `GoogleMapsCompatible_Level6` (zooms 0 to 5 only), layers
+  `GOES-West_ABI_Band13_Clean_Infrared`, `GOES-East_ABI_Band13_Clean_Infrared`
+  and `Himawari_AHI_Band13_Clean_Infrared`, a picture every 10 minutes,
+  each about 25 to 35 minutes old when it appears.
+- **The time.** Every 10 minutes while on, DescribeDomains is asked for
+  each satellite's times of the last 3 hours (ranges with gaps, never
+  taken as continuous); the newest time not after now is that satellite's,
+  and the two listed before it are kept for the fall back (below). The stamp is "{goes-west}-{goes-east}-{himawari}",
+  12 digits each (`000000000000` for a satellite with nothing in 3 hours);
+  it moves, and the feed's rev with it, only when a time moves.
+- **The bands.** Each satellite draws only its own band of longitudes; each
+  pixel column belongs to exactly one band by the longitude of its middle,
+  so the bands meet with no gap and no overlap:
+
+  | Satellite | Stands over | Band | Name on the card |
+  |---|---|---|---|
+  | GOES-West | 137.2 W | -178.25 to -106.2 | Pacific |
+  | GOES-East | 75.2 W | -106.2 to -5.0 | Americas |
+  | Himawari | 140.7 E | 70.5 to 181.75 (round the 180 degree line) | Asia |
+
+  From -5.0 to 70.5 (Europe, Africa, the Indian Ocean) there is no picture:
+  Meteosat is not used (below). Past 70 degrees north or south the
+  pictures fade out, gone at 75 (the satellites see the poles too slanted).
+- **One look for all.** GIBS's Band 13 pictures are grey with colours for
+  the coldest tops. With Pillow (lookup tables, in a worker thread) each is
+  made white cloud (RGB 245, 247, 250): grey at or below 120 is
+  see-through, from 195 up opacity 200 of 255, in between in proportion; a
+  coloured pixel (max minus min of R, G, B above 24) is a cold top, opacity
+  215. So the three satellites read as one layer, and the map shows
+  through.
+- **Caches.** Upstream tiles are kept in memory by each satellite's own
+  time, so a satellite whose time did not move is never asked again; a
+  tile asked twice at once is fetched once. Stitched tiles are kept by
+  stamp and served with `private, max-age=86400`. A place outside a
+  satellite's disk ("none") is kept as nothing until that satellite's time
+  moves.
+- **Not made yet.** GIBS lists a satellite's newest time before all of its
+  tiles are made; those answer 404 for a minute or more ("notyet"). Such a
+  part is drawn from that satellite's previous listed time instead, at most
+  2 steps back (`STEPS_BACK`), the newest one whose tile is there; if none
+  is, the part stays empty for now. A tile with such a part is served with
+  `private, max-age=60` (`SHORT`) and kept nowhere, so the page asks again
+  within a minute and the newest time is tried again. The card's time line
+  names, for each satellite, the oldest time drawn in the tiles asked for
+  since its time moved (`drawn`; after the map moves away it may name an
+  older picture until the time moves, 10 minutes at most), and the card is
+  told at once when that changes. A place where every time tried answered
+  404, the oldest of them more than 45 minutes old (`LONG_MISSING`), is
+  taken to have no picture at all (say a tile GIBS does not make at that
+  zoom): drawn as nothing and not asked again for 30 minutes (`GONE_FOR`).
+- **Held back.** When a part could not be asked for (GIBS busy or
+  refusing, or the pace full), the answer's `held_back` is true for 10
+  minutes (said at once, cleared by the first round after) and the card
+  adds "Some cloud pictures could not be fetched just now." It is not
+  trouble: the feed's rounds and backoff are unchanged.
+
+### Aurora and radio fade
+
+`engine/fromspace/spaceweather.py`.
+
+- **Where from**, every 10 minutes while on, with conditional requests:
+  `services.swpc.noaa.gov/json/ovation_aurora_latest.json` (the chance of
+  aurora overhead, `[lon 0..359, lat, %]`: longitudes 180 to 359 are
+  wrapped to -180 to -1), `/products/noaa-scales.json` (R, S and G now;
+  "Scale" as a number, text or null), `/json/planetary_k_index_1m.json`
+  (the newest Kp, both the list-of-objects and list-of-lists shapes), and,
+  only while the option "Where long-range radio fades" is on,
+  `/text/drap_global_frequencies.txt` (D-RAP: the highest frequency, in
+  MHz, at which long-range radio loses 1 dB; its grid steps are worked out
+  from the file, comment and dash lines skipped, bad rows counted;
+  unreadable -> "The radio map could not be read.").
+- **Drawn** as tiles from the grids (`gridtiles.py`), zoom 4 at most, kept
+  by stamp (the forecast time and a short check of the numbers). The
+  aurora's steps are 10, 30, 50, 70 and 90 percent, soft green to red; the
+  radio's 1, 5, 10, 20 and 30 MHz, light to deep purple. The window's
+  legends use the same numbers (`AURORA_STEPS`, `RADIO_STEPS` in
+  `fromspacelogic.ts`; an engine test reads them from that file).
+
+### Fire hot spots
+
+`engine/fromspace/fires.py`.
+
+- **Where from.** FIRMS's open 24-hour files, no key:
+  `firms.modaps.eosdis.nasa.gov/data/active_fire/noaa-20-viirs-c2/csv/J1_VIIRS_C2_Global_24h.csv`
+  and `.../noaa-21-viirs-c2/csv/J2_VIIRS_C2_Global_24h.csv` (about 5 MB
+  each in December, two or three times that in the fire seasons), one
+  after the other, at most every 30 minutes while the layer is on (also
+  over a switch off and on, and after a failure: `least_retry`), with
+  conditional requests. A 429 or 503 on the first file ends the round: the
+  second is not asked. S-NPP's file is empty and MODIS is not used.
+- **Read as it comes**, line by line, 40 MB at most a file (past it: "The
+  hot spot list was too large to read.", and the last good list stays; a
+  file that cannot be read at all, an empty answer, a page in place of the
+  list or one without the columns below: "The hot spot list could not be
+  read.", and the last good list stays).
+  The header names the columns (`latitude`, `longitude`, `acq_date`,
+  `acq_time`, `confidence`, `frp`, `daynight`); `acq_time` is a number
+  split into hours and minutes ("5", "0005" and "1342" all read). Rows
+  marked low confidence ("l") are left out and counted (`low_left_out`);
+  rows that cannot be read are skipped and counted. The satellite comes
+  from the file. Kept in flat arrays (no object per row). Nothing is
+  merged: the two satellites pass about 50 minutes apart, and both
+  sightings are real.
+- **To the window** as one small binary, `GET /api/space/fires/{version}.bin`,
+  little endian: `MAFR`, u32 format 1, u32 count n, u32 0; f32 lon, lat
+  pairs [2n]; u32 time [n] (Unix seconds); f32 fire power [n] (MW); u8
+  flags [n] (bit 0 the satellite, 0 NOAA-20 and 1 NOAA-21; bit 1 high
+  confidence; bit 2 night). Sorted by fire power, the biggest last (drawn
+  on top). `version` moves only when the points change (not on trouble,
+  not on a 304); the current and the one before are served
+  (`private, max-age=86400`), any other 404.
+- **Answer part** `fires`: `{on, loading, count, newest, data, low_left_out,
+  satellites: [{id, time, count}], trouble, retry_at, fetched}`.
+
+### Volcanic ash
+
+`engine/fromspace/ash.py`.
+
+- **Where from.** `https://aviationweather.gov/api/data/isigmet?format=geojson&hazard=va`,
+  every 10 minutes while on, conditional. `hazard=va` is not in the API's
+  documentation, so only features whose `hazard` is "VA" are kept in code
+  too. 204 or an empty body: no warnings in force (not trouble).
+- **Duplicates.** The same warning is often listed several times: dropped
+  by the raw text (upper case, spaces made single), and by the same area
+  (to 0.1 degree) with the same times. AWC sends each warning twice,
+  `seriesId` "3" (the area seen now) and "3F" (where it is forecast to be
+  later, the same text): a feature whose `seriesId` ends in "F" is never
+  shown, even when it comes alone, as it is not where the ash is now; when
+  its text is shown it counts as a duplicate. How many went is counted
+  (`duplicates`).
+- **Valid now only** (`validTimeFrom` <= now < `validTimeTo`, ISO text or
+  seconds; `receiptTime` is not used, it may be null). The clock is looked
+  at every minute while on, so a warning that runs out goes without a new
+  request.
+- **What is read.** The volcano's name from the raw text ("VA ERUPTION MT
+  SHEVELUCH PSN ..." -> "Sheveluch", "VA FUEGO PSN" -> "Fuego", "VA MT
+  VOLCAN PURACE PSN" and "VA CLD MT VOLCAN PURACE PSN" -> "Purace"; none:
+  the label says "Ash"); the heights from `base` and `top` (feet), either
+  one missing from the raw text ("SFC/FL250", "FL100/180", "SFC/AL160",
+  "SFC/10000FT", "TOP FL350"); the movement from `dir` and `spd`, else from the raw text
+  ("MOV E 20KT", "STNR" -> "Not moving"); the FIR. An area that crosses the
+  180 degree line has every ring made continuous (`hazards.base.unwrap`)
+  and its label at the middle of the outer ring (`ring_centre`), wrapped
+  back into -180 to 180. A Point warning is a mark with its label, no fill.
+- **Answer part** `ash`: `{on, loading, areas: [{id ("a:" and 16 hex),
+  name, geometry, label: [lon, lat], base_ft, top_ft, from, until, fir,
+  issued_by, moving, raw}], duplicates, trouble, retry_at, fetched}`.
+- It is an aviation warning of where an ash cloud is, not a forecast of
+  where ash falls; the card says so.
+
+### Routes, message, status
+
+- `GET /api/space`: `{rev, clouds, fires, ash, aurora}`; a part whose layer
+  is off is `{"on": false}`. `rev` is the sum of the feeds' revs.
+- `GET /space/{kind}/{stamp}/{z}/{x}/{y}.png`, kind `clouds` (zoom 0 to 5),
+  `aurora` or `radio` (zoom 0 to 4): a PNG; a bad or old stamp, a zoom
+  past the top, any query -> 404; a tile in the clouds' gap or past 75
+  degrees -> 200 with the shared see-through PNG; layer off -> the shared
+  PNG with `no-store`; busy -> 503.
+- `GET /api/space/fires/{version}.bin`: above.
+- `POST /api/test/space` (`--source fake` only, absent otherwise): `{}` or
+  `{"mode": "normal" | "trouble" | "empty" | "busy" | "many"}`; answers
+  `{mode, fetches: {clouds, fires, ash, aurora, radio}}` (the made-up
+  rounds made, so a test can see that nothing is asked while off).
+- `POST /api/layers` switches the four (`clouds`, `fires`, `ash`,
+  `aurora`; the last four keys of `LAYERS`) and sends the "space" message
+  at once. `PUT /api/settings` `aurora_radio` switches the option.
+- Message `{"t": "space", ...the answer of GET /api/space}`: when a feed
+  changes (at most every 5 seconds, `SPACE_PUSH_SECONDS`), when one of the
+  four is switched, and to a window that connects while one is on.
+- Status entries, kind `fromspace`, listed only while their layer is on
+  (in the slow list, ages in whole minutes): `nasa-gibs` "NASA GIBS
+  clouds", `nasa-firms` "NASA FIRMS hot spots", `awc-ash` "AWC volcanic
+  ash", `noaa-swpc` "NOAA space weather" (with `--source fake`:
+  `fake-gibs`, `fake-firms`, `fake-ash`, `fake-swpc`). The bottom strip
+  names them "Clouds", "Fires", "Ash" and "Aurora" (by id, `STRIP_WORDS`).
+
+### Credits
+
+On the card's foot while a layer is on, and in the credits panel's group
+`fromspace`, headed "From satellites" (between Weather and Photos), each
+entry's `credit_detail` linked to its `link`:
+
+- Clouds: "We acknowledge the use of imagery provided by services from
+  NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth
+  Science Data and Information System (ESDIS)." with GOES (NOAA) and
+  Himawari (Japan Meteorological Agency) named.
+- Fire hot spots: "We acknowledge the use of data from NASA's Fire
+  Information for Resource Management System (FIRMS), part of NASA's Earth
+  Science Data and Information System (ESDIS)", linked to the FIRMS home
+  page, which links its disclaimer (NASA open data; the licence page refused the
+  request during the build and was not got round: credited as NASA's open
+  data practice asks).
+- Volcanic ash: NOAA Aviation Weather Center. Aurora and space weather:
+  NOAA SWPC (works of the US Government, public domain).
+
+### Where it comes from: robots and terms
+
+GIBS, the Aviation Weather Center and SWPC have no robots.txt; FIRMS's
+allows `/data/active_fire/`. No robots file is fetched at run time (as the
+other feeds). **Meteosat is out.** EUMETSAT's EUMETView pictures say
+"free" to view, but its terms of reuse are on www.eumetsat.int, whose
+robots.txt asks AI agents to stay away, so they were not read; with the
+terms unclear, Europe, Africa and the Indian Ocean get no clouds and the
+card says "Europe, Africa and the Indian Ocean: not available." Anyone who
+reads EUMETSAT's terms of use and data policy can decide to add MTG (0
+degrees) and MSG (Indian Ocean) in the gap -5 to 70.5.
+
+### The window
+
+- `src/fromspacelogic.ts` (pure, unit-tested): `cleanSpace`, the bands
+  (`bandOf`, same numbers as the engine), the card's words (`cloudWords`,
+  `auroraWords`, `radioWords`, `scaleWords`, `kpWords`, `creditWords`), the
+  fire power steps `FRP_STEPS` (under 10, 10 to 50, 50 to 200, 200 MW or
+  more: pale yellow, orange, red-orange, dark red; 2.5, 3.5, 5 and 7 px,
+  with a dark rim), `readFires` (checks `MAFR`, format 1 and the sizes),
+  `thinFires` (below zoom 3 one point per 1-degree square, below zoom 5
+  one per quarter degree, from zoom 5 every one; the one kept is the
+  strongest, and it knows how many it stands for), `fireRows`, the ash
+  words (`ashHeightWords`: "From the ground to FL250 (about 7,600 m)", in
+  feet with imperial units; `ashLabel`; `ashWords`), the order helpers
+  (`spaceBefore`, `nightBefore`, `ashBefore`) and `cloudPaint`.
+- `src/fromspace.ts`, `SpaceMap`: the three raster layers `space-clouds`,
+  `space-aurora`, `space-radio` and the ash areas (`ash-areas-fill`,
+  `ash-areas-line`) in every style (`addToEveryStyle`); tiles always from
+  the engine (`location.origin`). Raster opacity per look: Operations
+  0.85, Satellite 0.75, Terrain 0.8 (brightness at most 0.85), Seabed 0.8;
+  day and night the same. Ash fill #8a7a66 at 0.35, a dashed #5a4a3a
+  line. It is a fleet underlay (after the wind, before tracks, races,
+  hazards, ports, news, markers, cameras and places), drawing the deck.gl
+  layers `space-fires` (billboard, pickable), `space-ash-marks` and
+  `space-ash-labels` (two lines: "Ash: Sheveluch", "Ground to FL250, until
+  14:00 UTC"). Every marker drawn later wins the pointer. The hot spots'
+  binary is fetched only when `data` changes; the thinning is worked out
+  once per data version and zoom step.
+- Hover a hot spot: when it was seen (UTC and how long ago), the
+  satellite, the confidence, the fire power, day or night, where, and "And
+  n more hot spots near here; zoom in to see each." when thinned. Click:
+  the same in the details panel (`data-form="space"`, `ui/spacepanel.ts`).
+  Click an ash label or mark: the warning's heights, valid until, from,
+  issued by, moving, and the raw text under "Full warning text" (folded).
+  **Esc** closes it, as any card.
+- `ui/spacecard.ts`, the card `#space`, over the bottom right of the map
+  (and over the Travel advice panel, as it is opened on purpose); folded,
+  nothing of it is over the map. Its button `#space-button` "From
+  satellites" stands in the bottom strip before "Credits" (a dot per layer
+  that is on; its name says which are on), so that no marker in the map's
+  corner is ever under it. Opened and folded with a click on the button or
+  **K** (the keyboard on its first switch), folded with **Esc** while the
+  keyboard is in the card, the keyboard back on the button (elsewhere Esc
+  does its usual steps). The strip's lights are fitted to the room the
+  button leaves (`fitLights` measures again when its width changes, as
+  dots come and go); where even the lights' last step would leave a name
+  cut, the button gives up its words first (`data-tight`: a satellite
+  and its dots; its name and tooltip stay whole). At 1250 px and less its
+  words are the shorter "Satellites" (`#space-button-short`). Each row: its
+  switch, and while on its time line, legend, notes; the credits at the
+  foot. A 30-second timer re-words the ages, only while a layer is on.
+- `net.ts`: the "space" message is cleaned and published as it comes; a
+  90-second safety net asks `GET /api/space` once if no message came,
+  only while a layer is on.
+- Order in the style, bottom up: base map, `daynight-shade`,
+  `daynight-lights`, `space-clouds`, `space-aurora`, `space-radio`,
+  `wxmap`, `countries-*`, `ash-areas-fill`, `ash-areas-line`,
+  `hazard-areas-*`, `infra-*`, borders and names; then deck.gl. Whatever
+  order the layers are switched on in: `spaceBefore` puts the pictures
+  before the first of `wxmap`, `ash-areas`, `hazard-areas`, `countries-`,
+  `infra-`, a name or a border line (every look has its airport layers
+  before its first border, so the pictures lie under the airports);
+  `ashBefore` looks only above the last picture, weather, night or
+  country layer, so the ash always lies over the clouds; `nightBefore`
+  goes under the first picture, else where `spaceBefore` would put them.
+- The debug probe `window.__maats.space()`: the tiles, layers and opacity
+  of each picture layer, the fires' count, drawn and zoom step, the ash
+  ids and labels, the style order, and the two timers (both null while
+  all four are off).
+
+### The fake source (`--source fake`)
+
+`MadeUpSpace` answers every address the real feeds would ask with made-up
+answers, so the real reading, stitching and drawing run: clouds a flat grey
+per satellite (30 or 40 minutes old); a ring of aurora round each pole and
+one 90 % spot, G1 minor, Kp 4.33, a radio fade patch up to 25 MHz; about
+300 hot spots (every step, both satellites, day and night, a clump of 30,
+20 low-confidence rows); ash: Sheveluch and Semeru areas and an Ebeko
+point, plus two duplicates, one that has run out and one that is not ash
+(3 shown, 2 duplicates). Modes: "trouble", "empty", "busy" and "many"
+(200,000 hot spots, about as many as both real files may hold on a busy
+day, in 10 clumps of 2,000 and spread over land, for the frame times). `--source none`: every part off, "Not available with this source."
+
+### Tests
+
+`tests/engine/test_fromspace_clouds.py`, `test_fromspace_aurora.py`,
+`test_fromspace_fires.py`, `test_fromspace_ash.py`, `test_fromspace_api.py`
+(small made-up fixtures in `tests/engine/fixtures/fromspace/`);
+`window/src/fromspacelogic.test.ts`; `tests/window/fromspace.test.mjs`
+(see "Tests").
+
 ## Travel advice
 
 Government travel advice for travellers, side by side: the US State
@@ -17085,6 +17478,20 @@ ever asked.
   1000 by 560, the keyboard, and Settings (see "TL;DR in a news item",
   "Tests"). It never clicks Open. Its screenshots go to
   `tests/artifacts/tldr/`.
+  `fromspace.test.mjs` runs against the engine with `--source fake` (its
+  made-up clouds, aurora, radio fade, hot spots and ash warnings) in a
+  scratch data folder of its own: the four switches off at the start with
+  nothing asked and no timer, the card and K, each layer drawn with its
+  line, legend and credit, every look with the night side, the hot spots'
+  hover and details, the ash labels with the duplicates gone, the radio
+  fade option, the switches remembered, ships winning the pointer over
+  the hot spots, the globe, trouble, empty and busy, the button in the
+  bottom strip and the open card fitting at 1000 by 560, 1366 by 768 and
+  1920 by 1080 (with Travel advice on, every part of the card can be
+  pointed at), no light's name cut with every other layer on at 1366 by
+  768, and the frame times with 200,000 hot spots (see
+  "From satellites (round SAT1)"). Only `POST /api/open` is answered
+  inside it. Its screenshots go to `tests/artifacts/fromspace/`.
   `racestandings.test.mjs` runs against the engine with `--source fake`
   (its made-up live table and final result) in a scratch data folder of
   its own: the live table changing, the final result, the line of a series

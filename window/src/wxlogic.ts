@@ -259,12 +259,13 @@ export function rainChoice(view: RainView): WxSwitches {
 /**
  * Where the colour map goes in a style: directly before its first symbol
  * layer or border line, so that place names and borders are drawn over it;
- * and under the natural hazards' warning outlines and the country outlines
- * when they are there (hazards.ts, countries.ts). Undefined: on top (a style
- * with none of them, such as the empty one).
+ * and under the volcanic ash areas, the natural hazards' warning outlines and
+ * the country outlines when they are there (fromspace.ts, hazards.ts,
+ * countries.ts). Undefined: on top (a style with none of them, such as the
+ * empty one).
  */
 export function wxBeforeLayer(layers: readonly { id: string; type: string }[]): string | undefined {
-  return layers.find((layer) => /^(hazard-areas|countries-)/.test(layer.id) || layer.type === "symbol"
+  return layers.find((layer) => /^(ash-areas|hazard-areas|countries-)/.test(layer.id) || layer.type === "symbol"
     || (layer.type === "line" && /^boundaries/.test(layer.id)))?.id;
 }
 

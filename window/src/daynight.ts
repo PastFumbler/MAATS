@@ -47,7 +47,8 @@ import {
 } from "./sunlogic";
 import type { Light, Sun } from "./sunlogic";
 import { addToEveryStyle } from "./map";
-import { WX_LAYER_ID, wxBeforeLayer, wxForecastOn } from "./wxlogic";
+import { nightBefore } from "./fromspacelogic";
+import { WX_LAYER_ID, wxForecastOn } from "./wxlogic";
 
 export const SHADE_ID = "daynight-shade";
 export const LIGHTS_ID = "daynight-lights";
@@ -321,9 +322,10 @@ export class DayNight {
     };
   }
 
-  /** Where ours go: under the weather colours when they are drawn, else under the first place name or border. */
+  /** Where ours go: under the From satellites pictures and the weather colours when they are drawn, else under the
+   *  first place name or border (fromspacelogic.ts nightBefore). */
   private static beforeIn(layers: readonly { id: string; type: string }[]): string | undefined {
-    return layers.some((layer) => layer.id === WX_LAYER_ID) ? WX_LAYER_ID : wxBeforeLayer(layers);
+    return nightBefore(layers);
   }
 
   /** Every style the map builds: with the night side and the lights, while Day and night is on. */

@@ -1,5 +1,7 @@
 // Bottom strip: the link to the engine, one status light per source, the
-// credits that must stay in sight, and the button that opens all the others.
+// credits that must stay in sight, the button that opens all the others, and
+// the From satellites button (ui/spacecard.ts: its card, and the dots of its
+// layers that are on).
 // What a source has to say in words (a hint, or why it failed) is also written
 // over the corner of the map, where there is room to read it. The camera
 // sources are many: they share one light, and a list that opens from it.
@@ -37,6 +39,7 @@ import { RACES_ANSWERING, RACES_TIP } from "../raceslogic";
 import { CAMERAS_FROM_ZOOM, LIVE_CAMERAS_FROM_ZOOM } from "../protocol";
 import type { SourceStatus, State } from "../protocol";
 import { ago, count } from "./format";
+import { STRIP_WORDS } from "../fromspacelogic";
 import { byId, el, icon, watch } from "./kit";
 import { slidePanel } from "./slide";
 import { setTip } from "./tooltip";
@@ -51,6 +54,8 @@ const KIND_WORDS: Partial<Record<SourceStatus["kind"], string>> = { ships: "Ship
 /** A source that is of a kind but not what the kind's word means: the weather maps beside the weather readout. */
 const OWN_WORDS: Record<string, string> = {
   "gfs": "Weather maps", "fake-gfs": "Weather maps", "rainviewer": "Radar", "fake-rainviewer": "Radar",
+  // From satellites: each light its own word (one kind word would read "Satellites 1" .. "Satellites 4").
+  ...STRIP_WORDS,
 };
 /** Weather sources whose credit stands on their own card over the map (ui/wxcard.ts), not in the strip. */
 const CREDITED_ON_CARD = new Set(["gfs", "fake-gfs", "rainviewer", "fake-rainviewer"]);
@@ -476,6 +481,7 @@ export function initBottomStrip(): void {
   const sources = byId("sources");
   const creditArea = byId("credits");
   const keptArea = byId("credits-kept");
+  const spaceButton = byId("space-button");
   const noteArea = byId("source-notes");
   const listArea = byId("camera-sources");
   let listOpen = false;
@@ -535,20 +541,34 @@ export function initBottomStrip(): void {
 
   /**
    * Gives the lights as much as fits beside the credits that never give way:
-   * the first level at which every light has its natural width. Measured, a
-   * few times at most, only when the lights, the kept credits or the strip's
-   * width have changed; never per frame.
+   * the first level at which every light has its natural width. Where even the
+   * last level leaves a name cut, the From satellites button gives up its words
+   * (data-tight: a satellite and its dots) and the levels are tried again.
+   * Measured, a few times at most, only when the lights, the kept credits, the
+   * From satellites button (its dots) or the strip's width have changed; never
+   * per frame.
    */
   function fitLights(): void {
-    const key = [sources.dataset.shown, keptArea.dataset.shown, creditArea.dataset.shown, strip.clientWidth].join("|");
+    const key = [sources.dataset.shown, keptArea.dataset.shown, creditArea.dataset.shown, strip.clientWidth,
+      spaceButton.offsetWidth].join("|");
     if (key === fitted) return;
-    fitted = key;
     strip.dataset.measuring = "true";
-    for (let level = 0; level <= FIT_LEVELS; level++) {
-      sources.dataset.fit = String(level);
-      if (sources.scrollWidth <= sources.clientWidth + 1) break;
+    const fits = (): boolean => {
+      for (let level = 0; level <= FIT_LEVELS; level++) {
+        sources.dataset.fit = String(level);
+        if (sources.scrollWidth <= sources.clientWidth + 1) return true;
+      }
+      return false;
+    };
+    delete strip.dataset.tight;
+    if (!fits()) {
+      strip.dataset.tight = "true";
+      fits();
     }
     delete strip.dataset.measuring;
+    // (Read after: the button's width as it now stands, so that its own change does not measure again.)
+    fitted = [sources.dataset.shown, keptArea.dataset.shown, creditArea.dataset.shown, strip.clientWidth,
+      spaceButton.offsetWidth].join("|");
   }
 
   /** The list stands on the strip, its left edge under the Cameras light where there is room. */
@@ -584,7 +604,9 @@ export function initBottomStrip(): void {
   window.addEventListener("resize", () => {
     if (listOpen) placeList();
   });
-  new ResizeObserver(fitLights).observe(strip);
+  const resized = new ResizeObserver(fitLights);
+  resized.observe(strip);
+  resized.observe(spaceButton);
   // The switches: a source is put in or taken out of the two lists in the settings.
   listArea.addEventListener("click", (event) => {
     const flip = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-switch]") : null;

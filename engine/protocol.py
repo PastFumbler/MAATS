@@ -45,8 +45,9 @@ CARRY_SECONDS = {KIND_SHIP: 180, KIND_PLANE: 60}
 # "hazards" is the natural hazards (docs/ARCHITECTURE.md, "Natural hazards"); "ports" and "airports"
 # their names and marks from the place lists ("Ports and airports on the map").
 # "advisories" is the government travel advice and its panel (docs/ARCHITECTURE.md, "Travel advice").
+# "clouds", "fires", "ash" and "aurora" are the From satellites layers (docs/ARCHITECTURE.md, "From satellites").
 LAYERS = ("ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards", "temperature", "rain",
-          "wind", "radar", "ports", "airports", "advisories")
+          "wind", "radar", "ports", "airports", "advisories", "clouds", "fires", "ash", "aurora")
 
 # Every camera is sent from this zoom on.
 CAMERA_MIN_ZOOM = 9
@@ -120,6 +121,9 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # (loopback only); off, or when Ollama is not there, it is the notice's opening lines. On at first.
 # tldr_model: the Ollama model of the TL;DR: "" = Automatic (the smallest installed model of a few
 # general families; never a model with another name), else a model name the user chose.
+# clouds_on, fires_on, ash_on, aurora_on: the From satellites layers were on when last switched: the page
+# switches them on again at start, as Hazards (docs/ARCHITECTURE.md, "From satellites"). aurora_radio: the
+# Aurora layer's option "Where long-range radio fades" (D-RAP). All off at first; true or false only.
 # whats_new_seen: the newest version whose What's new notes were shown ("X.Y.Z"; docs/ARCHITECTURE.md,
 # "What's new"). NOT in DEFAULT_SETTINGS: absent until it is first saved, so that its absence says "never
 # saved" (the engine then works out a value once, engine/whatsnew.py resolve_seen). Accepted by config.py.
@@ -133,7 +137,9 @@ DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "ports_on": False, "airports_on": False, "youtube_note_ok": False,
                     "advisories_on": False, "advisory_view": {},
                     "advisories_tint_on": False, "advisories_tint_off": [],
-                    "tldr_on": True, "tldr_ai": True, "tldr_model": ""}
+                    "tldr_on": True, "tldr_ai": True, "tldr_model": "",
+                    "clouds_on": False, "fires_on": False, "ash_on": False, "aurora_on": False,
+                    "aurora_radio": False}
 # "satellite", "terrain" and "seabed" are accepted whatever is installed: the
 # page falls back to "ops" while their map is not there. "dark", "light" and
 # "neon" were taken out in 0.3.26: a settings.json still naming one loads as
@@ -392,6 +398,9 @@ HAZARDS_PUSH_SECONDS = 5.0      # the "hazards" message goes out at most this of
 # Travel advice (docs/ARCHITECTURE.md, "Travel advice"). A ROW is {key, name, advice: {gov: ADVICE}}; a GOV
 # {id, name, source, levels, answered}; an AALERT [id, gov, key, title, source, changed, seen].
 ADVISORIES_PUSH_SECONDS = 5.0   # the "advisories" message goes out at most this often
+
+# From satellites (docs/ARCHITECTURE.md, "From satellites"): the feeds are in engine/fromspace.
+SPACE_PUSH_SECONDS = 5.0        # the "space" message goes out at most this often
 ADVISORY_GOVS = ("us", "ca", "uk")    # whose advice is read, in the panel's order of columns
 ADVISORY_SORTS = ("name", "changed", *ADVISORY_GOVS)
 ADVISORY_VIEW_KEYS = ("sort", "min")

@@ -38,6 +38,8 @@ import { initWhatsNew } from "./whatsnew";
 import { initTour } from "./tour";
 import { initWeather } from "./weather";
 import { initWxCard } from "./wxcard";
+import { initSpaceCard } from "./spacecard";
+import { initSpacePanel } from "./spacepanel";
 
 /** Called once by main.ts when the page has loaded. */
 export function initUi(): void {
@@ -49,6 +51,7 @@ export function initUi(): void {
   initFilters();
   initMapBar();
   initWxCard();
+  initSpaceCard();
   initBottomStrip();
   initRibbon();
   initMarketChart();
@@ -66,6 +69,7 @@ export function initUi(): void {
   initRacePanel();
   // After the details too: it tells them when a natural hazard's card is on show.
   initHazardPanel();
+  initSpacePanel();
   initInfraPanel();
   initCountryPanel();
   initCenterButton();

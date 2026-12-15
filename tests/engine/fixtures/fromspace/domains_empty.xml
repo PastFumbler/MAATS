@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made up for the tests: a layer with no picture in the asked span. -->
+<Domains xmlns="http://www.opengis.net/wmts/1.0" xmlns:ows="http://www.opengis.net/ows/1.1">
+  <DimensionDomain>
+    <ows:Identifier>time</ows:Identifier>
+    <Requested>2026-12-10T09:00:00Z--2026-12-10T12:00:00Z</Requested>
+    <Domain></Domain>
+    <Size>0</Size>
+  </DimensionDomain>
+</Domains>

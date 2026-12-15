@@ -77,7 +77,8 @@ def layers(**on):
     """The layers object of the contract: every switch off but the ones named."""
     return {"ships": False, "planes": False, "cameras": False, "weather": False, "news": False,
             "markets": False, "races": False, "hazards": False, "temperature": False, "rain": False, "wind": False,
-            "radar": False, "ports": False, "airports": False, "advisories": False, **on}
+            "radar": False, "ports": False, "airports": False, "advisories": False, "clouds": False,
+            "fires": False, "ash": False, "aurora": False, **on}
 
 
 ALL_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
@@ -90,7 +91,9 @@ ALL_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                 "ports_on": False, "airports_on": False, "youtube_note_ok": False,
                 "advisories_on": False, "advisory_view": {},
                 "advisories_tint_on": False, "advisories_tint_off": [],
-                "tldr_on": True, "tldr_ai": True, "tldr_model": ""}
+                "tldr_on": True, "tldr_ai": True, "tldr_model": "",
+                "clouds_on": False, "fires_on": False, "ash_on": False, "aurora_on": False,
+                "aurora_radio": False}
 
 
 async def open_ws(client):

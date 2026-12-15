@@ -13,6 +13,10 @@ import { Plates } from "./plates";
 import type { PlatesProbe } from "./plates";
 import { DayNight } from "./daynight";
 import type { DayNightProbe } from "./daynight";
+import { SpaceMap } from "./fromspace";
+import type { SpaceProbe } from "./fromspace";
+import { spaceSafetyNet } from "./net";
+import { spaceAgeTimer } from "./ui/spacecard";
 import { Fleet } from "./fleet";
 import { Hazards } from "./hazards";
 import type { HazardsProbe } from "./hazards";
@@ -116,6 +120,13 @@ declare global {
       plates: () => PlatesProbe;
       /** What's new ("What's new"): its mode, the versions and lines it shows, or null while it is closed. */
       whatsNew: typeof whatsNewProbe;
+      /**
+       * From satellites ("From satellites"): the pictures drawn (their tiles, layers, opacity), the hot spots and ash
+       * areas, where the layers lie in the style, and the card's and the link's timers (null while all four are off).
+       */
+      space: () => SpaceProbe & { timers: { ageTimer: number | null; safetyNet: number | null } };
+      /** The fire hot spots drawn now (the strongest first, at most `most`): where they are, their power, how many each stands for. */
+      spaceFires: (most?: number) => { lon: number; lat: number; frp: number; hidden: number }[];
     };
   }
 }
@@ -127,6 +138,9 @@ const { map, ready, stateTried } = startMap();
 const wxmaps = new WxMapLayer(map);
 // Day and night: the night side and the city lights, layers of the map's style too, under the weather colours.
 const daynight = new DayNight(map);
+// From satellites: the live clouds, the aurora and the radio fade, layers of the map's style too, above the night side
+// and under the weather colours (made after DayNight, so that its style addition lies above the night side's).
+const space = new SpaceMap(map, bus);
 // The globe's sky: the stars, the Moon and the Sun, on a canvas of its own under the map's. And Spin, which turns the
 // globe after a fling (but not while the camera follows a ship or plane: asked only at a fling, the fleet made by then).
 const sky = new Sky(map);
@@ -151,6 +165,8 @@ const plates = new Plates(map);
 // then the outline of a chosen race's track, under the race markers.
 const wind = new WindLayer(map);
 fleet.addUnderlay(wind);
+// From satellites' fire hot spots and ash labels: above the wind's lines, under everything else of the overlay.
+fleet.addUnderlay(space);
 const tracks = new RaceTracks(map, fleet);
 fleet.addUnderlay(tracks);
 const races = new Races(map);
@@ -195,6 +211,8 @@ window.__maats = {
   countries: { probe: () => countries.probe(), keyAt: (x, y) => countries.keyAt(x, y) },
   plates: () => plates.probe(),
   whatsNew: whatsNewProbe,
+  space: () => ({ ...space.probe(), timers: { ageTimer: spaceAgeTimer(), safetyNet: spaceSafetyNet() } }),
+  spaceFires: (most) => space.fireSpots(most),
   races: {
     races: () => races.races(), spots: () => races.spots(), moving: () => races.moving(),
     stillGreen: () => races.stillGreen(), note: racesNote,

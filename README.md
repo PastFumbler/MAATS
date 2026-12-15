@@ -201,6 +201,14 @@ What works today:
   After an F1 race or sprint, its card shows the final result; no series
   has live timing that may be shown, and every card without a table says
   so (see "Races", "Standings and results").
+- **From satellites** (a button in the bottom bar, or **K**, opens its card;
+  each of its four switches off until you switch it on, then remembered):
+  **Live clouds** (infrared pictures from the GOES and Himawari weather
+  satellites, day and night, about half an hour old), **Fire hot spots**
+  (heat that satellites spotted in the last 24 hours, mostly fires), **Volcanic ash**
+  (aviation warnings of ash clouds, with their heights) and **Aurora**
+  (NOAA's aurora forecast, the storm level and, as an option, where
+  long-range radio may fade). See "From satellites".
 - **Hazards** (off until you press **Z**; remembered once switched on)
   shows natural hazards on the map: earthquakes (USGS), wildfires, storms
   and cyclones, volcanoes, floods and icebergs (NASA EONET), and tornado
@@ -397,6 +405,7 @@ see them) and **W** the weather readout; **H** and **U** the temperature and rai
 (**2** is Satellite, **5** Terrain and **6** Seabed, once their maps are installed; **3** and **4** do nothing now), **G** switches between the globe and the flat map,
 **D** shades the night side (Day and night), **Z** shows natural hazards,
 **O** the ports and **A** the airports, **Y** the country outlines, **V** the travel advice, **E** the tectonic plates,
+**K** opens the From satellites card,
 **/** (or Ctrl+F) opens the search: a ship by its name, IMO or MMSI number
 or call sign ("IMO 1111117" works as well as the bare number), a plane by
 its callsign, registration or ICAO address. Only what is sending its
@@ -700,6 +709,10 @@ full path holds your Windows user name.
 | Satellite pictures | [VersaTiles](https://versatiles.org/sources/)' satellite-raster world file (Sentinel-2 Global Mosaic, CC BY 4.0; NASA Blue Marble, public domain), downloaded once by the Map library | Photos of the whole earth, about 76 m a pixel at zoom 10; fades into the street map past it |
 | Sea floor | [GEBCO_2026 Grid](https://www.gebco.net/) (public domain), its public copy on [Source Cooperative](https://source.coop/), downloaded once by the Map library and converted on this PC | Depths of the whole world's seas, about 460 m apart; not for navigation |
 | Tectonic plates | [PB2002](https://github.com/fraxen/tectonicplates) by Peter Bird, as data by Hugo Ahlenius and Nordpil (ODC-By 1.0), downloaded once by the Map library | The boundaries of 52 plates by kind, and the plates' names |
+| Live clouds | [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/), pictures from GOES-West and GOES-East (NOAA) and Himawari (JMA) | The Americas, the Pacific and Asia, every 10 minutes |
+| Fire hot spots | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) (VIIRS on NOAA-20 and NOAA-21) | The whole world, the last 24 hours |
+| Volcanic ash | [NOAA Aviation Weather Center](https://aviationweather.gov/) (international SIGMETs) | Ash cloud warnings for aviation in force now |
+| Aurora | [NOAA Space Weather Prediction Center](https://www.swpc.noaa.gov/) (OVATION, NOAA scales, Kp, D-RAP) | Aurora forecast, storm levels, where long-range radio may fade |
 
 All of them are free, and all but Windy need no key and no sign-up. They are
 used politely: Planeteer - MAATS stays well under each service's published limits and
@@ -2046,6 +2059,38 @@ read. A source switched off in the News sources (UKMTO is off until you
 switch it on there, as its service turns the app away) is not asked for
 the panel either.
 
+## From satellites
+
+The **From satellites** button is in the bottom bar, just left of
+**Credits** (on narrow windows it reads just **Satellites**); a small dot
+on it shows for each of its layers that is on.
+Click it or press **K** to open its card over the bottom right of the map;
+click it again, press **K**, or press **Esc** with the keyboard in the card
+to fold it. It has four
+switches, all off until you switch them on (then remembered). Nothing is
+fetched for a layer while it is off. No key, no sign-up, no account.
+
+- **Live clouds**: the newest infrared pictures from NASA (GIBS) of the
+  GOES-West, GOES-East and Himawari weather satellites, every 10 minutes,
+  day and night, as one layer of white cloud (the higher and colder, the
+  whiter). The card gives each satellite's picture time and how old it is
+  (about 30 minutes). Europe, Africa and the Indian Ocean are not
+  available (see docs/KNOWN-ISSUES.md), nor are the polar regions.
+- **Fire hot spots**: what the VIIRS instruments on NOAA-20 and NOAA-21
+  saw as hot spots in the last 24 hours (NASA FIRMS), coloured by fire power.
+  Point at one for when it was seen and how strong; click it for its card.
+  They can include gas flares, volcanoes and factories.
+- **Volcanic ash**: the aviation warnings of volcanic ash clouds in force
+  now (NOAA Aviation Weather Center), with the volcano's name and the
+  heights on the label. Click the label or its mark for the whole warning. It shows
+  where an ash cloud is, not where ash falls.
+- **Aurora**: NOAA's aurora forecast as a soft green-to-red shading, the
+  geomagnetic storm level and Kp (how disturbed the earth's magnetic field
+  is, 0 to 9). Its option **Where long-range radio
+  fades** shades where shortwave radio may fade.
+
+Each layer's credit shows on the card and in the Credits panel.
+
 ## Tests
 
 ```powershell
@@ -2308,6 +2353,14 @@ you to agree once, before the first stream plays.
   Weather Service](https://www.weather.gov/) (api.weather.gov, open data).
   Planeteer - MAATS is not endorsed by any of them, and its wording of their
   figures is not an official product.
+- From satellites: clouds - we acknowledge the use of imagery provided by
+  services from NASA's Global Imagery Browse Services (GIBS), part of
+  NASA's Earth Science Data and Information System (ESDIS); pictures from
+  GOES-West and GOES-East (NOAA) and Himawari (Japan Meteorological
+  Agency). Fire hot spots: [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/).
+  Volcanic ash: [NOAA Aviation Weather Center](https://aviationweather.gov/).
+  Aurora and space weather: [NOAA SWPC](https://www.swpc.noaa.gov/). None
+  of them endorses Planeteer - MAATS.
 - Webcams provided by [Windy.com](https://www.windy.com/webcams)
   ([add a webcam](https://www.windy.com/webcams/add)), only when you use your
   own Windy key.

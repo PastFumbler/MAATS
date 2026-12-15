@@ -350,9 +350,10 @@ export function countryLayers(ink: CountryInk, streetMap: boolean): LayerSpecifi
 }
 
 /**
- * Where the countries go in a style: above the weather colours and the night
- * side (after the last of their layers), and there directly before the
- * hazards' warning outlines or the airport outlines, else the first symbol
+ * Where the countries go in a style: above the weather colours, the night
+ * side and the From satellites pictures (after the last of their layers), and
+ * there directly before the volcanic ash areas, the hazards' warning outlines
+ * or the airport outlines, else the first symbol
  * layer or border line: under the warnings, the borders and the names.
  * (wxBeforeLayer puts the weather colours and the night side under the
  * countries when these are there first.) Undefined: on top (the style of
@@ -360,10 +361,10 @@ export function countryLayers(ink: CountryInk, streetMap: boolean): LayerSpecifi
  */
 export function countriesBefore(layers: readonly { id: string; type: string }[]): string | undefined {
   let from = 0;
-  layers.forEach((layer, at) => { if (/^(wxmap$|daynight-)/.test(layer.id)) from = at + 1; });
+  layers.forEach((layer, at) => { if (/^(wxmap$|daynight-|space-)/.test(layer.id)) from = at + 1; });
   for (let at = from; at < layers.length; at++) {
     const layer = layers[at]!;
-    if (/^(hazard-areas|infra-)/.test(layer.id) || layer.type === "symbol"
+    if (/^(ash-areas|hazard-areas|infra-)/.test(layer.id) || layer.type === "symbol"
       || (layer.type === "line" && /^boundaries/.test(layer.id))) return layer.id;
   }
   return undefined;

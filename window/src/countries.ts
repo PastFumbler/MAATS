@@ -205,6 +205,7 @@ export class Countries {
     bus.on("race:select", otherChosen);
     bus.on("hazard:select", otherChosen);
     bus.on("infra:select", otherChosen);
+    bus.on("space:select", otherChosen);
     // Esc forgets a click still waiting too (ui/shortcuts.ts lets the chosen one go).
     window.addEventListener("keydown", (event) => { if (event.key === "Escape") this.cancelClick(); });
     // The map moved under a resting pointer (the camera follows something): the country under it again.

@@ -129,6 +129,8 @@ export function initDetails(): void {
   let infraShown = false;
   /** A country's card is on show in the panel (ui/countrypanel.ts), in place of the ship or plane. */
   let countryShown = false;
+  /** A fire hot spot or a volcanic ash warning is on show in the panel (ui/spacepanel.ts), in place of the ship or plane. */
+  let spaceShown = false;
   let selected: string | null = null;
   let detail: ObjectDetail | null = null;
   /** The photo of the object on show has been asked for: once per opening, not at every refresh. */
@@ -168,8 +170,8 @@ export function initDetails(): void {
   function arrange(): void {
     // A camera, a race, a hazard, a port or airport and a country never share the panel: choosing one closes the others.
     const form = (): string => (cameraShown ? "camera" : raceShown ? "race" : hazardShown ? "hazard"
-      : infraShown ? "infra" : countryShown ? "country" : "object");
-    const shown = cameraShown || raceShown || hazardShown || infraShown || countryShown || selected !== null;
+      : infraShown ? "infra" : countryShown ? "country" : spaceShown ? "space" : "object");
+    const shown = cameraShown || raceShown || hazardShown || infraShown || countryShown || spaceShown || selected !== null;
     if (shown) panel.dataset.form = form();
     setDetailsShown(shown);
     // Nothing left to show: the panel slides away as it was, and takes its plain form once it has gone.
@@ -340,6 +342,7 @@ export function initDetails(): void {
     if (raceShown) bus.emit("race:select", null);
     if (hazardShown) bus.emit("hazard:select", null);
     if (infraShown) bus.emit("infra:select", null);
+    if (spaceShown) bus.emit("space:select", null);
     arrange();
     void refresh();
     refreshTimer = window.setInterval(() => void refresh(), REFRESH_MS);
@@ -372,6 +375,7 @@ export function initDetails(): void {
       if (raceShown) bus.emit("race:select", null);
       if (hazardShown) bus.emit("hazard:select", null);
       if (infraShown) bus.emit("infra:select", null);
+      if (spaceShown) bus.emit("space:select", null);
     }
   });
   watch("camera:select", (selection) => {
@@ -392,6 +396,10 @@ export function initDetails(): void {
   });
   watch("country:select", (selection) => {
     countryShown = selection !== null;
+    arrange();
+  });
+  watch("space:select", (selection) => {
+    spaceShown = selection !== null;
     arrange();
   });
   nearList.addEventListener("click", (event) => {

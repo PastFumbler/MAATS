@@ -7,6 +7,8 @@ import { syncClock } from "./clock";
 import { cleanPacks } from "./maplibrarylogic";
 import { cleanAdvisories, NO_ADVISORIES } from "./advisorylogic";
 import { cleanHazardAlerts, cleanHazards } from "./hazardlogic";
+import { cleanSpace, NO_SPACE, SPACE_LAYERS, SPACE_SETTINGS, spaceAny } from "./fromspacelogic";
+import type { SpaceAnswer } from "./fromspacelogic";
 import { cleanFigures } from "./marketlogic";
 import { cleanAlerts, cleanSinkings } from "./newslogic";
 import { cleanNext, cleanRaces } from "./raceslogic";
@@ -39,6 +41,8 @@ const VIEW_INTERVAL_MS = 500;
  */
 const SPIN_VIEW_INTERVAL_MS = 15_000;
 const WEATHER_ASK_MS = 5 * 60 * 1000;
+/** From satellites: with a layer on and no "space" message for this long, the engine is asked once. */
+const SPACE_ASK_MS = 90 * 1000;
 
 type Status = Pick<State, "layers" | "sources">;
 
@@ -60,6 +64,13 @@ let layersWished: Partial<Layers> = {};
  * read the state; if the link was down then, when it is back up).
  */
 let hazardsRestored = false;
+/** The From satellites safety net's timer: it exists only while at least one of the four layers is on. */
+let spaceTimer: number | undefined;
+
+/** The safety net's timer id, or null while none runs (for the tests: window.__maats.space().timers). */
+export function spaceSafetyNet(): number | null {
+  return spaceTimer ?? null;
+}
 
 let socket: WebSocket | undefined;
 let retryMs = RETRY_FIRST_MS;
@@ -86,6 +97,12 @@ export function startNet(fleet: FleetSink): Promise<void> {
     if (typeof patch.airports === "boolean") saveSettings({ airports_on: patch.airports });
     // And Travel advice (docs/ARCHITECTURE.md, "Travel advice").
     if (typeof patch.advisories === "boolean") saveSettings({ advisories_on: patch.advisories });
+    // And the From satellites layers (docs/ARCHITECTURE.md, "From satellites").
+    const spaceSaved: Partial<Settings> = {};
+    for (const layer of SPACE_LAYERS) {
+      if (typeof patch[layer] === "boolean") spaceSaved[SPACE_SETTINGS[layer]] = patch[layer];
+    }
+    if (Object.keys(spaceSaved).length) saveSettings(spaceSaved);
   });
   bus.on("style:set", saveStyle);
   bus.on("settings:set", saveSettings);
@@ -211,6 +228,51 @@ function askAdvisories(): void {
 }
 
 /**
+ * Tells the map and the card what the From satellites layers show. A part whose layer is off is
+ * shown as off, whatever arrives; with all four off, nothing is shown (NO_SPACE).
+ */
+function publishSpace(made: SpaceAnswer): void {
+  const layers = state?.layers;
+  if (state !== undefined && !spaceAny(layers)) return;
+  bus.emit("space", {
+    ...made,
+    clouds: layers?.clouds === false ? NO_SPACE.clouds : made.clouds,
+    fires: layers?.fires === false ? NO_SPACE.fires : made.fires,
+    ash: layers?.ash === false ? NO_SPACE.ash : made.ash,
+    aurora: layers?.aurora === false ? NO_SPACE.aurora : made.aurora,
+  });
+}
+
+/**
+ * Asks for the From satellites layers: the safety net for a window that was not listening. Its answer is
+ * shown only while a layer is still on, and never over a newer message (rev).
+ */
+function askSpace(): void {
+  window.setTimeout(() => void layerQueue.then(async () => {
+    if (!spaceAny(state?.layers)) return;
+    try {
+      const answer = cleanSpace(await api.getSpace());
+      const held = bus.latest("space")?.rev ?? 0;
+      if (spaceAny(state?.layers) && answer.rev >= held) publishSpace(answer);
+    } catch (error) {
+      console.warn("could not read the From satellites layers", error);
+    }
+  }), 0);
+}
+
+/** The safety net's timer: (re)started while a layer is on, gone while all four are off. */
+function armSpaceNet(): void {
+  if (spaceTimer !== undefined) window.clearTimeout(spaceTimer);
+  spaceTimer = undefined;
+  if (!spaceAny(state?.layers)) return;
+  spaceTimer = window.setTimeout(() => {
+    spaceTimer = undefined;
+    askSpace();
+    armSpaceNet();
+  }, SPACE_ASK_MS);
+}
+
+/**
  * Asks for the races, as askMarkets does: the safety net for a window that was
  * not listening when the engine sent them. Never before a switch it follows.
  */
@@ -281,6 +343,7 @@ function publish(next: State): void {
   const racesWas = state?.layers.races === true;
   const hazardsWas = state?.layers.hazards === true;
   const advisoriesWas = state?.layers.advisories === true;
+  const spaceWas = SPACE_LAYERS.filter((layer) => state?.layers[layer] === true);
   state = next;
   bus.emit("state", next);
   // Off: the circles and the count go at once, without waiting for the engine to say so.
@@ -303,6 +366,18 @@ function publish(next: State): void {
   const advisoriesIs = next.layers.advisories === true;
   if (advisoriesWas && !advisoriesIs && bus.latest("advisories")?.rev !== 0) bus.emit("advisories", { ...NO_ADVISORIES });
   if (advisoriesIs && !advisoriesWas) askAdvisories();
+  // From satellites: all four off, everything goes at once (rev 0: the next answer is never held back); a layer
+  // that came on is asked for; the safety net runs only while one is on.
+  const spaceIs = SPACE_LAYERS.filter((layer) => next.layers[layer] === true);
+  if (spaceWas.length && !spaceIs.length) {
+    if (bus.latest("space")?.rev !== 0) bus.emit("space", NO_SPACE);
+  } else if (spaceIs.length && spaceIs.join() !== spaceWas.join()) {
+    const held = bus.latest("space");
+    // A layer just switched off goes from the map at once.
+    if (held) publishSpace(held);
+    if (spaceIs.some((layer) => !spaceWas.includes(layer))) askSpace();
+  }
+  if ((spaceWas.length > 0) !== (spaceIs.length > 0)) armSpaceNet();
   // The weather maps the same way: off, the colours, the wind and the card go at once.
   const wxIs = wxAny(next.layers);
   const wxHeld = bus.latest("wxmaps");
@@ -380,6 +455,9 @@ function restoreHazards(): void {
   if (settings.ports_on === true && state.layers.ports !== true) patch.ports = true;
   if (settings.airports_on === true && state.layers.airports !== true) patch.airports = true;
   if (settings.advisories_on === true && state.layers.advisories !== true) patch.advisories = true;
+  for (const layer of SPACE_LAYERS) {
+    if (settings[SPACE_SETTINGS[layer]] === true && state.layers[layer] !== true) patch[layer] = true;
+  }
   if (Object.keys(patch).length === 0) hazardsRestored = true;
   else hazardsRestored = setLayers(patch);
 }
@@ -441,6 +519,7 @@ function connect(fleet: FleetSink): void {
       if (state?.layers.hazards) askHazards();
       if (state?.layers.advisories) askAdvisories();
       if (wxAny(state?.layers)) askWx();
+      if (spaceAny(state?.layers)) askSpace();
     }
     wasConnected = true;
     send({ t: "follow", id: followed });
@@ -521,6 +600,12 @@ function receive(message: FromEngine, fleet: FleetSink): void {
       break;
     case "wxmaps":
       publishWx(message);
+      break;
+    case "space":
+      // The four layers' parts, every time; one still on its way when all four went off is dropped.
+      if (state !== undefined && !spaceAny(state.layers)) break;
+      publishSpace(cleanSpace(message));
+      armSpaceNet();
       break;
     case "update": {
       const { t: _t, ...rest } = message;

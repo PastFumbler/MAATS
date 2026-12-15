@@ -1,5 +1,6 @@
 // The card that appears beside the pointer while it is over a ship, a plane, a camera, a news circle,
-// a race marker, a natural hazard's symbol, a port or an airport, or the Moon or the Sun beside the globe.
+// a race marker, a natural hazard's symbol, a port or an airport, a fire hot spot or a volcanic ash warning's
+// label, or the Moon or the Sun beside the globe.
 
 import { bus, type Events } from "../bus";
 import { KIND_WORDS, MODE_WORDS, playsLive, sourceOfCamera } from "../camlogic";
@@ -9,6 +10,7 @@ import { NEWS_KIND_WORDS, SEVERITY_WORDS } from "../newslogic";
 import { pinSignSvg, symbolPrefix } from "../newsglyphs";
 import { hoverShapeRow } from "../planeshapelogic";
 import { engineNow } from "../clock";
+import { ashHeightWords, ashTitle, fireMoreWords, fireRows, utcClock } from "../fromspacelogic";
 import { I, KIND_PLANE, type HazardKind, type Item, type NewsSymbol, type Race } from "../protocol";
 import { tagOf, whenWords, whereWords } from "../raceslogic";
 import { MOON_CLOSER, MOON_FOOT, moonWords, SUN_FOOT, sunDistanceWords, sunWords } from "../skylogic";
@@ -80,7 +82,7 @@ export function initHoverCard(): void {
   function hideUnlessHeld(): void {
     if (!bus.latest("fleet:hover") && !bus.latest("camera:hover") && !bus.latest("news:hover")
       && !bus.latest("race:hover") && !bus.latest("hazard:hover") && !bus.latest("infra:hover")
-      && !bus.latest("sky:hover")) card.hidden = true;
+      && !bus.latest("sky:hover") && !bus.latest("space:hover")) card.hidden = true;
   }
 
   function fill(item: Item): void {
@@ -225,6 +227,35 @@ export function initHoverCard(): void {
     kind.textContent = hover.kind === "port" ? "Port" : "Airport";
     fillPairs(table, hover.code ? [["Code", hover.code]] : [], { plainText: true });
     foot.textContent = "Click for details";
+    card.hidden = false;
+    place(hover.x, hover.y);
+  });
+  // A fire hot spot (its facts came with it) or a volcanic ash warning's label (From satellites). No request is made.
+  bus.on("space:hover", (hover) => {
+    if (!hover) {
+      hideUnlessHeld();
+      return;
+    }
+    const now = engineNow();
+    if (hover.fire) {
+      setIcon("fire");
+      name.textContent = "Fire hot spot";
+      kind.textContent = "Seen from space";
+      fillPairs(table, fireRows(hover.fire, now).filter(([label]) => label !== "Where"), { plainText: true });
+      const more = fireMoreWords(hover.fire.hidden);
+      foot.textContent = more ? `${more} Click for details` : "Click for details";
+    } else {
+      const area = bus.latest("space")?.ash.areas.find((one) => one.id === hover.id);
+      if (!area) return;
+      setIcon("ash");
+      name.textContent = ashTitle(area);
+      kind.textContent = "Volcanic ash warning for aviation";
+      const units = bus.latest("state")?.settings.units ?? "metric";
+      const rows: [string, string][] = [["Heights", ashHeightWords(area.base_ft, area.top_ft, units)]];
+      if (area.until !== null) rows.push(["Valid", `Until ${utcClock(area.until)} UTC`]);
+      fillPairs(table, rows, { plainText: true });
+      foot.textContent = "Click for the full warning";
+    }
     card.hidden = false;
     place(hover.x, hover.y);
   });

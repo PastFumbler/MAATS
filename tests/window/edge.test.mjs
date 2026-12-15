@@ -82,9 +82,12 @@ test("S and P pressed together at the start give both whole fleets", async () =>
   await fleetIs(3000, 1500);
   const state = await engineState();
   // (News is the fifth layer, Markets the sixth, Races the seventh and Hazards the eighth, Ports and Airports the ninth and
-  // tenth, Temperature, Rain, Wind and Radar the weather maps, then Travel advice; they are off here either way.)
+  // tenth, Temperature, Rain, Wind and Radar the weather maps, then Travel advice, then the four From satellites
+  // layers; they are off here either way.)
   const { news = false, markets = false, races = false, hazards = false, temperature = false, rain = false, wind = false,
-    radar = false, ports = false, airports = false, advisories = false, ...four } = state.layers;
+    radar = false, ports = false, airports = false, advisories = false, clouds = false, fires = false, ash = false,
+    aurora = false, ...four } = state.layers;
+  assert.deepEqual([clouds, fires, ash, aurora], [false, false, false, false]);
   assert.deepEqual(four, { ships: true, planes: true, cameras: false, weather: false });
   assert.equal(news, false);
   assert.equal(hazards, false);
@@ -287,6 +290,10 @@ test("real feeds are credited by name, and what they have to say can be read", a
         // (With real feeds #credits is empty and takes no room: the kept credits are what must fit.)
         creditsInside: box(document.getElementById("credits-kept")).right <= strip.right + 0.5
           && box(document.getElementById("credits-kept")).left >= box(document.getElementById("sources")).right - 0.5,
+        // The From satellites button stands between the kept credits and "Credits", whole.
+        spaceInside: box(document.getElementById("space-button")).left >= box(document.getElementById("credits-kept")).right - 0.5
+          && box(document.getElementById("space-button")).right <= box(document.getElementById("credits-button")).left + 0.5
+          && box(document.getElementById("space-button")).width > 60,
         // Each light keeps to its own room: none is written over its neighbour.
         lightsApart: lights.every((li, i) => i === 0 || box(li).left >= box(lights[i - 1]).right - 0.5),
         labels: lights.map((li) => {
@@ -319,6 +326,7 @@ test("real feeds are credited by name, and what they have to say can be read", a
     assert.ok(seen.panel.inside, `the credits panel does not stand on the strip inside the map at ${width} px`);
     assert.ok(seen.panel.closed);
     assert.ok(seen.creditsInside, `the credits do not fit at ${width} px`);
+    assert.ok(seen.spaceInside, `the From satellites button does not fit at ${width} px`);
     assert.ok(seen.lightsApart, `the source lights overlap at ${width} px`);
     if (width === 1366) {
       assert.ok(seen.labels.every(([needed, given]) => needed <= given),

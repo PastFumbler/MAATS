@@ -61,17 +61,18 @@ test("with nothing on, the map is credited and nothing else", () => {
 test("the groups come in the fixed order, each only when it has something to say", () => {
   const sources = [
     source("a", "advisories"), source("h", "hazards"), source("r", "races"), source("m", "markets"), source("n", "news"), source("w", "weather"),
-    source("c", "cameras"), source("p", "planes"), source("s", "ships"),
+    source("c", "cameras"), source("p", "planes"), source("s", "ships"), source("g", "fromspace"),
   ];
   const photo = { id: "s:1", credit: "Photo: Ada Example", licence: null, licence_link: null, source: "Example Photos" };
   const groups = groupsOf({ ships: true, planes: true, cameras: true, weather: true, news: true, markets: true, races: true,
-    hazards: true, advisories: true }, sources, [], photo, PLACES, COUNTRY);
+    hazards: true, advisories: true, clouds: true }, sources, [], photo, PLACES, COUNTRY);
   assert.deepEqual(names(groups), [...CREDIT_GROUPS]);
   assert.deepEqual(groups.map((group) => group.heading),
-    ["Map", "Ships", "Planes", "Cameras", "Weather", "Photos", "News", "Markets", "Races", "Hazards", "Travel advice",
-      "Places", "Countries"]);
+    ["Map", "Ships", "Planes", "Cameras", "Weather", "From satellites", "Photos", "News", "Markets", "Races", "Hazards",
+      "Travel advice", "Places", "Countries"]);
   // Cameras, news and markets only while their layer is on, whatever their sources say.
-  assert.deepEqual(names(groupsOf({ ships: true }, sources, [], photo)), ["map", "ships", "planes", "weather", "photos"]);
+  assert.deepEqual(names(groupsOf({ ships: true }, sources, [], photo)),
+    ["map", "ships", "planes", "weather", "fromspace", "photos"]);
   assert.ok(isCreditGroup("markets") && !isCreditGroup("oil") && !isCreditGroup(undefined));
 });
 

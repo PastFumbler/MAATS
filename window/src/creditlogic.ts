@@ -14,8 +14,8 @@ import type { PlaceCredit, Places, SourceStatus, State } from "./protocol";
 export const NOTICE_NEWS_IDS = ["easa", "nga", "ukmto"] as const;
 
 export const CREDIT_GROUPS = [
-  "map", "ships", "planes", "cameras", "weather", "photos", "news", "markets", "races", "hazards", "advisories", "places",
-  "countries",
+  "map", "ships", "planes", "cameras", "weather", "fromspace", "photos", "news", "markets", "races", "hazards", "advisories",
+  "places", "countries",
 ] as const;
 export type CreditGroupName = typeof CREDIT_GROUPS[number];
 
@@ -24,7 +24,8 @@ export function isCreditGroup(name: unknown): name is CreditGroupName {
 }
 
 const HEADINGS: Record<CreditGroupName, string> = {
-  map: "Map", ships: "Ships", planes: "Planes", cameras: "Cameras", weather: "Weather", photos: "Photos",
+  map: "Map", ships: "Ships", planes: "Planes", cameras: "Cameras", weather: "Weather", fromspace: "From satellites",
+  photos: "Photos",
   news: "News", markets: "Markets", races: "Races", hazards: "Hazards", advisories: "Travel advice", places: "Places",
   countries: "Countries",
 };
@@ -325,6 +326,8 @@ export function creditGroups(
   }
 
   add("weather", rowsOf(used("weather"), full));
+  // From satellites: each layer's service while it is on (docs/ARCHITECTURE.md, "From satellites").
+  add("fromspace", rowsOf(used("fromspace"), full));
 
   if (photo && photo.credit) {
     const page = isHttps(photo.page) ? photo.page : null;

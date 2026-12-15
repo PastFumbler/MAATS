@@ -111,6 +111,18 @@ export const api = {
   getHazards: () => call<HazardsList>("GET", "/api/hazards"),
   /** The weather maps (docs/ARCHITECTURE.md, "Weather maps"): checked by cleanWx before use. */
   getWx: () => call<unknown>("GET", "/api/wx"),
+  /** The From satellites layers (docs/ARCHITECTURE.md, "From satellites"): checked by cleanSpace before use. */
+  getSpace: () => call<unknown>("GET", "/api/space"),
+  /**
+   * The fire hot spots of one data version, as the engine's small binary (read by readFires). Only an engine path
+   * (/api/space/fires/<version>.bin) is ever asked; `signal` gives the question up.
+   */
+  getSpaceFires: async (path: string, signal?: AbortSignal): Promise<ArrayBuffer> => {
+    if (!/^\/api\/space\/fires\/\d{1,20}\.bin$/.test(path)) throw new Error(`not a hot spot path: ${path}`);
+    const reply = await fetch(path, { credentials: "same-origin", signal });
+    if (!reply.ok) throw new Error(`GET ${path} answered ${reply.status}`);
+    return reply.arrayBuffer();
+  },
   /** The step the weather maps show, in hours after "now" (0 to 48, steps of 3). */
   setWxTime: (ahead: number) => call<unknown>("POST", "/api/wx/time", { ahead }),
   /**

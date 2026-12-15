@@ -1,4 +1,11 @@
 {"notes": [
+  {"version": "0.3.31", "date": "2026-12-15", "lines": [
+    "New From satellites button in the bottom bar, with live clouds, fire hot spots, volcanic ash and aurora, all off until you switch them on.",
+    "Live clouds show the newest infrared pictures from the GOES and Himawari weather satellites, day and night.",
+    "Fire hot spots show the heat satellites spotted in the last 24 hours, mostly fires, and ash warnings show their heights.",
+    "Aurora shows NOAA's aurora forecast and storm level, and can also shade where long-range radio may fade.",
+    "Live clouds do not cover Europe, Africa or the Indian Ocean for now."
+  ]},
   {"version": "0.3.30", "date": "2026-12-15", "lines": [
     "Country outlines now come with the app, so they show as soon as you switch them on, without downloading the place lists first.",
     "The country card and the travel advice map colours work straight after install too."

@@ -6,7 +6,8 @@ Besides the feeds of ships and planes it holds the camera store
 (engine/markets, layer "markets"), the motor races (engine/races, layer
 "races"), the natural hazards (engine/hazards, layer "hazards"), the government
 travel advice (engine/advisories, layer "advisories"), the weather maps (wxmaps.py, layers "temperature", "rain" and
-"wind"; wxradar.py, layer "radar"),
+"wind"; wxradar.py, layer "radar"), the From satellites layers (engine/fromspace, layers "clouds", "fires", "ash"
+and "aurora"),
 the photo look-up for the details
 panel (photos.py), the notes of each version (whatsnew.py, "What's new"), the search of the top strip (search.py), the city
 lights of Day and night (lights.py, from the place lists) and the country
@@ -63,6 +64,8 @@ from .packs import (file_response, is_reparse, list_packs, plates_pack, resolve_
                     street_pack, terrain_pack)
 from .photos import NOT_FOUND, make_photos
 from .hazards import ID_PATTERN as HAZARD_ID, make_hazards
+from .fromspace import LAYERS as SPACE_LAYERS, SpaceBusy, make_fromspace
+from .fromspace.fake import MODES as SPACE_TEST_MODES
 from .advisories import ID_PATTERN as ADVISORY_ID, make_advisories
 from . import infra
 from .countries import countries_answer
@@ -79,7 +82,7 @@ from .races.tracks import TRACK_WAIT_SECONDS, answer as track_answer
 from .protocol import (CAMERA_FIRST_ZOOM, CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_ID, I_KIND, I_LAT, I_LON, I_NAME, I_PLANE_SHAPE, I_SPEED,
                        I_TS, KIND_PLANE, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
                        NEWS_READ_MOST, PROTOCOL_VERSION, RACES_PUSH_SECONDS, HAZARDS_PUSH_SECONDS, ADVISORIES_PUSH_SECONDS,
-                       plane_types,
+                       SPACE_PUSH_SECONDS, plane_types,
                        STANDINGS_PUSH_SECONDS,
                        ship_types)
 from .search import LIMIT_DEFAULT, LIMIT_MAX, Q_MAX, Search
@@ -285,6 +288,13 @@ class Engine:
         # its pictures are kept in memory only.
         self.wxradar = make_radar(source)
         self.wxradar.on_change = self._wxradar_changed
+        # From satellites (docs/ARCHITECTURE.md, "From satellites"): live clouds, fire hot spots, volcanic ash and
+        # the aurora, each asked only while its layer is on; everything is kept in memory only.
+        self.space = make_fromspace(source, seed)
+        self.space.on_change = self._space_changed
+        self.space.want_radio(self.settings.values["aurora_radio"])
+        self._space_sent = 0.0                       # when the "space" message last went out
+        self._space_waiting = False
         # One photo of a ship or plane, looked for when its details panel opens.
         self.photos = make_photos(source)
         # The place lists on this PC (docs/ARCHITECTURE.md, "Places and ship
@@ -462,6 +472,9 @@ class Engine:
             web.get("/wx/map/{layer}/{run}/{hour}/{z}/{x}/{name}", self._get_wx_tile),
             web.get("/api/wx/field/{layer}/{run}/{hour}", self._get_wx_field),
             web.get("/wx/radar/{frame}/{z}/{x}/{name}", self._get_wx_radar),
+            web.get("/api/space", self._get_space),
+            web.get("/api/space/fires/{name}", self._get_space_fires),
+            web.get("/space/{kind}/{stamp}/{z}/{x}/{name}", self._get_space_tile),
             web.get("/api/news", self._get_news),
             web.get("/api/news/{id}", self._get_news_item),
             web.post("/api/news/read", self._post_news_read),
@@ -494,6 +507,7 @@ class Engine:
                             web.post("/api/test/races", self._post_test_races),
                             web.post("/api/test/hazards", self._post_test_hazards),
                             web.post("/api/test/advisories", self._post_test_advisories),
+                            web.post("/api/test/space", self._post_test_space),
                             web.post("/api/test/update", self._post_test_update),
                             web.post("/api/test/tldr", self._post_test_tldr)])
         app.cleanup_ctx.append(self._lifetime)
@@ -520,6 +534,7 @@ class Engine:
         await self.weather.stop()
         await self.wxmaps.stop()
         await self.wxradar.stop()
+        await self.space.close()
         await self.news.stop()
         await self.tldr.close()
         await self.markets.stop()
@@ -665,7 +680,7 @@ class Engine:
         slow += [self.wxmaps.status()] if self.wxmaps.listed else []
         slow += [self.wxradar.status()] if self.wxradar.listed else []
         slow += self.news.status() + self.markets.status() + self.races.status() + self.hazards.status()
-        slow += self.advisories.status()
+        slow += self.advisories.status() + self.space.status()
         for entry in slow:
             # Camera lists are hours old, the weather, the news and the markets minutes: say the
             # age in whole minutes, or the status would be sent again every second.
@@ -721,6 +736,7 @@ class Engine:
             advisories_switched = "advisories" in wanted and self.layers["advisories"] != wanted["advisories"]
             wx_switched = any(layer in wanted and self.layers[layer] != wanted[layer]
                               for layer in (*WX_FIELDS, "radar"))
+            space_switched = any(layer in wanted and self.layers[layer] != wanted[layer] for layer in SPACE_LAYERS)
             # A weather map switched off goes last: Temperature to Rain in one request then never passes
             # through "all off", which would put the time back to "now" and forget what was read.
             for layer, on in sorted(wanted.items(), key=lambda item: item[0] in (*WX_FIELDS, "radar") and not item[1]):
@@ -742,6 +758,8 @@ class Engine:
                 await self._send_advisories()
             if wx_switched:
                 await self._send({"t": "wxmaps", **self._wx_answer()})
+            if space_switched:
+                await self._send_space()
             return self._reply(self.layers)
 
     async def _switch(self, layer: str, on: bool) -> None:
@@ -802,6 +820,10 @@ class Engine:
             # Returns at once too: RainViewer's index is read in the background.
             await self.wxradar.switch(on)
             return
+        if layer in SPACE_LAYERS:
+            # Returns at once: the feed is asked in the background (docs/ARCHITECTURE.md, "From satellites").
+            await self.space.switch(layer, on)
+            return
         if layer in ("ports", "airports"):
             # Nothing to start: their marks come from the place lists on this PC, per view.
             return
@@ -846,6 +868,11 @@ class Engine:
             self._status_changed()
         if "check_updates" in patch:
             self.updates.set_on(values["check_updates"])
+        if "aurora_radio" in patch:
+            # The Aurora layer's option "Where long-range radio fades": D-RAP is asked only while both are on.
+            # Under the layers' lock, as the layer switches are: two quick PUTs never overlap.
+            async with self._switching:
+                await self.space.set_radio(values["aurora_radio"])
         return self._reply(values)
 
     async def _get_object(self, request: web.Request) -> web.Response:
@@ -1240,6 +1267,72 @@ class Engine:
     def _wxradar_changed(self) -> None:
         self._soon(self._send({"t": "wxmaps", **self._wx_answer()}))
         self._status_changed()
+
+    # ------------------------------------------------------ from satellites
+
+    async def _get_space(self, request: web.Request) -> web.Response:
+        """The four From satellites layers (docs/ARCHITECTURE.md, "From satellites")."""
+        return self._reply(self.space.answer())
+
+    async def _get_space_fires(self, request: web.Request) -> web.Response:
+        """The fire hot spots of one data version, as the small binary the map reads (docs/ARCHITECTURE.md, "From
+        satellites", "Fire hot spots"); another version (older, or not yet), or the layer off: 404."""
+        name = request.match_info["name"]
+        body = self.space.fires_data(name[:-4]) if name.endswith(".bin") and not request.query else None
+        if body is None:
+            raise web.HTTPNotFound()
+        return web.Response(body=body, content_type="application/octet-stream",
+                            headers={"Cache-Control": "private, max-age=86400"})
+
+    async def _get_space_tile(self, request: web.Request) -> web.StreamResponse:
+        """One tile of the live clouds, the aurora or the radio fade (docs/ARCHITECTURE.md, "From satellites")."""
+        info = request.match_info
+        kind, stamp, name = info["kind"], info["stamp"], info["name"]
+        numbers = (info["z"], info["x"], name[:-4])
+        if (kind not in ("clouds", "aurora", "radio") or not name.endswith(".png") or request.query
+                or not all(WX_NUMBER.fullmatch(number) for number in numbers)):
+            raise web.HTTPNotFound()
+        z, x, y = (int(number) for number in numbers)
+        try:
+            made = await self.space.tile(kind, stamp, z, x, y)
+        except SpaceBusy:
+            return web.Response(status=503, text="busy", headers={"Retry-After": "60", "Cache-Control": "no-store"})
+        if made is None:
+            raise web.HTTPNotFound()
+        body, cache = made
+        return web.Response(body=body, content_type="image/png", headers={"Cache-Control": cache})
+
+    async def _post_test_space(self, request: web.Request) -> web.Response:
+        """--source fake only: the made-up layers' mode ({} changes nothing), and how many rounds each made."""
+        body = await self._json_object(request)
+        mode = body.get("mode")
+        if set(body) - {"mode"} or (mode is not None and mode not in SPACE_TEST_MODES):
+            return web.json_response({"error": f"wanted: {{}} or {{\"mode\": one of {', '.join(SPACE_TEST_MODES)}}}"},
+                                     status=400)
+        return self._reply(self.space.test(mode))
+
+    def _space_changed(self) -> None:
+        """The From satellites layers' on_change: tell the windows, but at most every 5 seconds."""
+        self._status_changed()
+        if self._space_waiting:
+            return
+        self._space_waiting = True
+        self._soon(self._send_space_when_due())
+
+    async def _send_space_when_due(self) -> None:
+        try:
+            wait = self._space_sent + SPACE_PUSH_SECONDS - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+        finally:
+            self._space_waiting = False
+        if self.space.any_on():
+            await self._send_space()
+
+    async def _send_space(self) -> None:
+        """The "space" message: the four layers' parts (a layer that is off: {"on": false})."""
+        self._space_sent = time.monotonic()
+        await self._send(self.space.message())
 
     # ------------------------------------------------------ the Settings panel
     # docs/ARCHITECTURE.md, "Settings panel", "Routes". Every answer of these
@@ -2804,6 +2897,8 @@ class Engine:
                 await ws.send_str(self._text(self.advisories.message()))
             if self.wxmaps.on or self.wxradar.on:
                 await ws.send_str(self._text({"t": "wxmaps", **self._wx_answer()}))
+            if self.space.any_on():
+                await ws.send_str(self._text(self.space.message()))
             await ws.send_str(self._text({"t": "update", **self.updates.answer()}))
             # The first page after an update tells the swap that the new version works.
             self.updates.page_connected()

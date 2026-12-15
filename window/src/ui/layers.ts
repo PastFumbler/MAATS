@@ -14,15 +14,17 @@ import { switchWords } from "../marketlogic";
 import { CAMERAS_FROM_ZOOM, LIVE_CAMERAS_FROM_ZOOM } from "../protocol";
 import type { Layers } from "../protocol";
 import { switchWords as raceSwitchWords } from "../raceslogic";
+import { spaceAny } from "../fromspacelogic";
 import { wxAny } from "../wxlogic";
 import { count } from "./format";
 import { byId, watch } from "./kit";
 
 /**
- * The left toolbar's switches (the weather maps are in the right toolbar, ui/wxcard.ts). Travel advice is the
+ * The left toolbar's switches (the weather maps are in the right toolbar, ui/wxcard.ts; the From satellites layers
+ * on their own card over the map, ui/spacecard.ts). Travel advice is the
  * layer "advisories", the same one as the key V and its switch in Settings (ui/advisorypanel.ts).
  */
-type LayerName = Exclude<keyof Layers, "temperature" | "rain" | "wind" | "radar">;
+type LayerName = Exclude<keyof Layers, "temperature" | "rain" | "wind" | "radar" | "clouds" | "fires" | "ash" | "aurora">;
 const LAYER_NAMES: readonly LayerName[] = ["ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards",
   "advisories", "ports", "airports"];
 
@@ -105,7 +107,8 @@ export function initLayers(): void {
     const filtered = String(isFiltering(bus.latest("hazard-filter:set") ?? NO_HAZARD_FILTER));
     if (hazardsButton.dataset.filtered !== filtered) hazardsButton.dataset.filtered = filtered;
     // A weather map, the wind or the radar (right toolbar) is something shown too.
-    hint.hidden = !layers || LAYER_NAMES.some((name) => layers[name]) || wxAny(layers);
+    // So is a From satellites layer (its card opens from the bottom strip).
+    hint.hidden = !layers || LAYER_NAMES.some((name) => layers[name]) || wxAny(layers) || spaceAny(layers);
   }
 
   watch("state", render);

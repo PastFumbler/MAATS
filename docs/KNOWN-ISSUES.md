@@ -5466,6 +5466,62 @@ military alert or threat level.
   country's level with "(higher for part of the country: see Parts)", as
   the map colours it.
 
+## Satellite layers (round SAT1)
+
+The From satellites card: Live clouds, Fire hot spots, Volcanic ash and
+Aurora (0.3.31). Details in docs/ARCHITECTURE.md, "From
+satellites (round SAT1)". All four are off until switched on.
+
+- **Europe, Africa and the Indian Ocean have no live clouds.** Their
+  pictures would come from EUMETSAT's Meteosat. EUMETSAT's terms of use are
+  on a website that asks AI tools not to read it, so they could not be
+  checked while building, and the pictures were left out rather than
+  guessed at. The card says "Europe, Africa and the Indian Ocean: not
+  available." Meteosat can be added once someone has read EUMETSAT's terms
+  of use and data policy and they allow it.
+- **How old each layer is.** The clouds are about 25 to 35 minutes old
+  (the card says how old). Fire hot spots cover the last 24 hours, and a
+  spot can be several hours old; the files are read at most every 30
+  minutes. Each ash warning holds for up to about 6 hours from when it was
+  issued. The aurora map is a forecast for 30 to 90 minutes ahead.
+- **The clouds are infrared pictures shown as white:** the higher and
+  colder the cloud, the whiter. Thin or low cloud, and fog, may not show.
+  Areas past about 70 to 75 degrees north or south are left empty (the
+  satellites see them too slanted). The pictures are sharp up to zoom 5
+  and then get softer: GIBS lists these pictures only up to zoom 5, though
+  the satellites' pictures are a little finer. In one try GIBS did serve
+  the two GOES satellites at one zoom more, but not Himawari. When GIBS is busy or
+  refuses some pictures, the card says "Some cloud pictures could not be
+  fetched just now." and those parts stay empty for a while.
+- **In winter, frozen ground can look like cloud.** The pictures are
+  infrared: very cold ground, such as Alaska or Siberia in winter, looks
+  as cold as high cloud, so those areas can show as solid cloud up to the
+  fade near 70 to 75 degrees.
+- **The NASA FIRMS licence page could not be read** during the build (it
+  refused the request); the hot spots are credited to NASA FIRMS, as NASA's
+  open data usually asks.
+- **Hot spots are not all fires.** Satellites see heat: gas flares,
+  volcanoes and factories show too. Detections the satellites marked as low
+  confidence are left out. One fire can show as two spots when both
+  satellites saw it (they pass about 50 minutes apart). Zoomed out, the
+  spots are thinned to the strongest in each area; zoom in to see each.
+- **Ash areas are aviation warnings** of where an ash cloud is and how
+  high, not a forecast of where ash falls. Only international warnings are
+  read: an ash warning issued only in the United States' own (domestic)
+  format may not show. Click the label of an area or its mark (not the area itself) for its details
+  and the full warning text.
+- **The radio fade map's file layout was checked once against the live
+  file** and matched; if it ever cannot be read the card says "The radio map
+  could not be read." and the aurora still shows.
+- **No layers panel.** The four switches are on their own card, opened
+  from the "From satellites" button in the bottom bar (key K), as both
+  toolbars are full.
+- **Some live cloud pictures can be 10 or 20 minutes older than the
+  newest.** NASA lists a new picture a little before all of it is ready;
+  until it is, that part is drawn from the picture before, and the card's
+  time says which picture is shown. After the map moves away from such a
+  part, the card may still name the older picture for up to 10 minutes.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

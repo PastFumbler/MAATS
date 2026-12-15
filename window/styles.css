@@ -768,9 +768,29 @@ kbd {
 }
 #credits-button:hover, #credits-button[aria-expanded="true"] { background: var(--panel-hover); }
 #credits-button[aria-expanded="true"] { box-shadow: inset 0 2px var(--accent); }
+/* The From satellites button (ui/spacecard.ts): opens its card over the bottom right of the map, so that
+   folded nothing of it lies over the map; a dot for each of its layers that is on. */
+#space-button {
+  flex: none; display: inline-flex; align-items: center; gap: 0.45rem; padding: 0 1.1rem;
+  border: 0; border-left: 1px solid var(--line); background: none; color: var(--text); cursor: pointer;
+  font-size: 0.88rem;
+  transition: background-color 120ms;
+}
+#space-button:hover, #space-button[aria-expanded="true"] { background: var(--panel-hover); }
+#space-button[aria-expanded="true"] { box-shadow: inset 0 2px var(--accent); }
+/* Where even the lights' last step leaves a name cut, the button gives up its words first: a satellite and its
+   dots (bottomstrip.ts, fitLights, data-tight); its name for screen readers and its tooltip stay whole. */
+#space-button-icon { display: none; width: 1.1rem; height: 1.1rem; }
+/* Narrow windows (1250 px or less) show the shorter "Satellites". */
+#space-button-short { display: none; }
+#strip-bottom[data-tight] #space-button-icon { display: block; }
+#strip-bottom[data-tight] #space-button-words { display: none; }
+#strip-bottom[data-tight] #space-button { gap: 0.3rem; padding: 0 0.6rem; }
 @media (max-width: 1250px) {
   #credits-kept { gap: 0.9rem; padding: 0 0.8rem; }
-  #credits-button { padding: 0 0.8rem; }
+  #credits-button, #space-button { padding: 0 0.8rem; }
+  #space-button-long { display: none; }
+  #space-button-short { display: inline; }
 }
 
 /* ---------- the credits panel ---------- */
@@ -1326,6 +1346,8 @@ kbd {
 #details[data-form="infra"] .form-camera { display: none; }
 #details:not([data-form="country"]) .form-country, #details[data-form="country"] .form-object,
 #details[data-form="country"] .form-camera { display: none; }
+#details:not([data-form="space"]) .form-space, #details[data-form="space"] .form-object,
+#details[data-form="space"] .form-camera { display: none; }
 
 /* Cameras near what is tracked: each line is a button that shows that camera. */
 #details-near { list-style: none; display: grid; gap: 0.3rem; }
@@ -1621,6 +1643,11 @@ kbd {
 #country-facts { margin-top: 0.8rem; }
 #country-facts dd { overflow-wrap: anywhere; }
 #country-form .section-label { margin-top: 0.9rem; }
+
+/* The From satellites form (ui/spacepanel.ts): a warning's full text, folded until opened. */
+#spacepanel-raw { margin: 0.6rem 0; }
+#spacepanel-raw summary { cursor: pointer; color: var(--dim); }
+#spacepanel-raw-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.78rem; margin: 0.4rem 0 0; }
 #country-actions:not([hidden]) { display: grid; gap: 0.4rem; margin-top: 0.6rem; }
 #country-actions .action span { overflow-wrap: anywhere; }
 .country-news { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.3rem; margin-top: 0.4rem; }
@@ -1722,6 +1749,73 @@ kbd {
 #wxcard-wind-unit { grid-column: 2; grid-row: 1 / 3; align-self: start; font-size: 0.78rem; color: var(--dim); }
 #wxcard-radar { font-size: 0.85rem; color: var(--text); }
 #wxcard-radar[data-warn="true"] { color: var(--late); }
+
+/* ---------- From satellites (ui/spacecard.ts) ---------- */
+
+/* Over the bottom right of the map, opened by its button in the bottom strip or K; folded, nothing of it is shown.
+   The card scrolls inside itself. Over the Travel advice panel (z-index 8) while open, as it is opened on purpose;
+   under the credits panel, the camera sources list and an enlarged camera; never over "Center on" at the bottom
+   middle. */
+#space {
+  grid-area: 2 / 2; z-index: 9; align-self: end; justify-self: end;
+  display: flex; flex-direction: column; align-items: flex-end;
+  max-width: calc(100% - 1rem); max-height: calc(100% - 4rem); margin: 0.5rem;
+  pointer-events: none; font-size: 0.85rem; color: var(--text);
+}
+#space > * { pointer-events: auto; }
+#space[data-open="false"] { display: none; }
+#space-fold:focus-visible, .space-switch:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+#space-dots { display: inline-flex; gap: 0.2rem; }
+#space-dots:empty { display: none; }
+.space-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.5); }
+.space-dot[data-layer="clouds"] { background: #f5f7fa; }
+.space-dot[data-layer="fires"] { background: #ffa028; }
+.space-dot[data-layer="ash"] { background: #8a7a66; }
+.space-dot[data-layer="aurora"] { background: #46dc78; }
+#space-body {
+  display: flex; flex-direction: column; gap: 0.35rem; min-height: 0; overflow-y: auto;
+  width: min(19rem, calc(100vw - 1rem)); max-width: 100%; padding: 0.5rem 0.7rem 0.6rem;
+  border: 1px solid var(--line-lit); border-left: 2px solid var(--accent); border-radius: 2px;
+  background: rgba(9, 14, 22, 0.94); box-shadow: 0 0.35rem 1.2rem rgba(0, 0, 0, 0.5);
+}
+#space-body[hidden] { display: none; }
+.space-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+#space-title { margin: 0; font-size: 0.92rem; font-weight: 600; }
+#space-fold {
+  display: inline-flex; padding: 0.15rem; border: 0; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
+}
+#space-fold:hover { background: var(--panel-hover); color: var(--text); }
+#space-fold .icon { width: 1.05rem; height: 1.05rem; }
+#space-rows { display: flex; flex-direction: column; gap: 0.3rem; }
+.space-row { display: flex; flex-direction: column; gap: 0.2rem; }
+.space-row + .space-row { padding-top: 0.3rem; border-top: 1px solid var(--line); }
+.space-switch {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%;
+  padding: 0.2rem 0.3rem; border: 1px solid transparent; border-radius: 2px; background: none; color: var(--text);
+  font: inherit; font-size: 0.86rem; text-align: left; cursor: pointer;
+}
+.space-switch:hover { background: var(--panel-hover); }
+.space-switch.space-sub { font-size: 0.8rem; color: var(--dim); }
+.space-switch[aria-checked="true"] .switch-track { border-color: var(--accent); background: rgba(255, 184, 77, 0.22); }
+.space-switch[aria-checked="true"] .switch-track::after { transform: translateX(0.78rem); background: var(--accent); }
+.space-more { display: flex; flex-direction: column; gap: 0.2rem; padding: 0 0.3rem; }
+.space-more[hidden] { display: none; }
+.space-line { margin: 0; font-size: 0.8rem; color: var(--text); }
+.space-note { margin: 0; font-size: 0.74rem; color: var(--dim); }
+.space-line[data-warn="true"] { color: var(--late); }
+.space-legend { display: grid; gap: 0.1rem; }
+.space-legend-title { font-size: 0.74rem; color: var(--dim); }
+.space-bar { height: 0.55rem; border-radius: 1px; background-color: #39424e; border: 1px solid rgba(255, 255, 255, 0.18); }
+.space-ticks { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--dim); }
+/* The fire power legend: a dot of each step's colour and size, and its words, two to a line. */
+.space-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.1rem 0.5rem;
+  font-size: 0.72rem; }
+.space-steps li { display: flex; align-items: center; gap: 0.35rem; }
+.space-fire-dot { display: inline-block; flex: none; border-radius: 50%; border: 1px solid; box-sizing: border-box; }
+#space-credit { margin: 0; font-size: 0.74rem; color: var(--dim); }
+#space-credit:empty { display: none; }
+/* A race note on the right (beside the weather card) gives way to the open card. */
+:root:has(#wxcard:not([hidden])):has(#space[data-open="true"]) #races-note { visibility: hidden; }
 
 /* ---------- the panel's two tabs, and the news ---------- */
 

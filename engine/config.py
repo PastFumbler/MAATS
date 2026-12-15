@@ -70,7 +70,8 @@ def _problem(key: str, value) -> str | None:
         return None if value in UNITS else f"units must be one of {', '.join(UNITS)}"
     if key in ("news_alerts", "terrain_contours", "terrain_tints", "terrain_seabed", "seabed_contours", "plates",
                "check_updates", "tour_seen", "daynight", "globe_spin", "countries", "hazards_on", "ports_on", "airports_on", "youtube_note_ok",
-               "advisories_on", "advisories_tint_on", "tldr_on", "tldr_ai"):
+               "advisories_on", "advisories_tint_on", "tldr_on", "tldr_ai", "clouds_on", "fires_on", "ash_on",
+               "aurora_on", "aurora_radio"):
         return None if isinstance(value, bool) else f"{key} must be true or false"
     if key == "tldr_model":
         # "" = Automatic (docs/ARCHITECTURE.md, "TL;DR in a news item").

@@ -1,0 +1,361 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "icaoId": "UHPP",
+    "firId": "UHPP",
+    "firName": "PETROPAVLOVSK-KAMCHATSKY",
+    "receiptTime": "2026-12-10T10:03:00Z",
+    "validTimeFrom": "2026-12-10T10:00:00Z",
+    "validTimeTo": "2026-12-10T16:00:00Z",
+    "seriesId": "2",
+    "hazard": "VA",
+    "qualifier": "",
+    "base": 0,
+    "top": 25000,
+    "dir": "E",
+    "spd": 20,
+    "chng": "NC",
+    "rawSigmet": "UHPP SIGMET 2 VALID 101000/101600 UHPP- UHPP PETROPAVLOVSK-KAMCHATSKY FIR VA ERUPTION MT SHEVELUCH PSN N5638 E16119 VA CLD OBS AT 1000Z WI N5700 E16000 - N5700 E16400 - N5500 E16400 - N5500 E16000 - N5700 E16000 SFC/FL250 MOV E 20KT NC="
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       160,
+       57
+      ],
+      [
+       164,
+       57
+      ],
+      [
+       164,
+       55
+      ],
+      [
+       160,
+       55
+      ],
+      [
+       160,
+       57
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "icaoId": "WIIF",
+    "firId": "WIIF",
+    "firName": "JAKARTA",
+    "receiptTime": null,
+    "validTimeFrom": 1796896800,
+    "validTimeTo": 1796918400,
+    "seriesId": "2",
+    "hazard": "VA",
+    "qualifier": "",
+    "base": 10000,
+    "top": 18000,
+    "dir": null,
+    "spd": null,
+    "chng": "NC",
+    "rawSigmet": "WIIF SIGMET 5 VALID 101000/101600 WIII- WIIF JAKARTA FIR VA ERUPTION MT SEMERU PSN S0806 E11255 VA CLD OBS AT 1000Z WI S0750 E11230 - S0750 E11320 - S0840 E11320 - S0840 E11230 - S0750 E11230 FL100/FL180 STNR NC="
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       112.5,
+       -7.83
+      ],
+      [
+       113.33,
+       -7.83
+      ],
+      [
+       113.33,
+       -8.67
+      ],
+      [
+       112.5,
+       -8.67
+      ],
+      [
+       112.5,
+       -7.83
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "icaoId": "UHPP",
+    "firId": "UHPP",
+    "firName": "PETROPAVLOVSK-KAMCHATSKY",
+    "receiptTime": "2026-12-10T10:03:00Z",
+    "validTimeFrom": "2026-12-10T10:00:00Z",
+    "validTimeTo": "2026-12-10T16:00:00Z",
+    "seriesId": "2",
+    "hazard": "VA",
+    "qualifier": "",
+    "base": 0,
+    "top": 25000,
+    "dir": "E",
+    "spd": 20,
+    "chng": "NC",
+    "rawSigmet": "UHPP SIGMET 2 VALID 101000/101600 UHPP- UHPP PETROPAVLOVSK-KAMCHATSKY FIR VA ERUPTION MT SHEVELUCH PSN N5638 E16119 VA CLD OBS AT 1000Z WI N5700 E16000 - N5700 E16400 - N5500 E16400 - N5500 E16000 - N5700 E16000 SFC/FL250 MOV E 20KT NC="
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       160,
+       57
+      ],
+      [
+       164,
+       57
+      ],
+      [
+       164,
+       55
+      ],
+      [
+       160,
+       55
+      ],
+      [
+       160,
+       57
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "icaoId": "WIIF",
+    "firId": "WIIF",
+    "firName": "JAKARTA",
+    "receiptTime": "2026-12-10T10:03:00Z",
+    "validTimeFrom": "2026-12-10T10:00:00Z",
+    "validTimeTo": "2026-12-10T16:00:00Z",
+    "seriesId": "2",
+    "hazard": "VA",
+    "qualifier": "",
+    "base": 10000,
+    "top": 18000,
+    "dir": null,
+    "spd": null,
+    "chng": "NC",
+    "rawSigmet": "WIIF SIGMET 5 VALID 101000/101600 WIII- WIIF JAKARTA FIR VA ERUPTION MT SEMERU PSN S0806 E11255  va  cld OBS AT 1000Z WI S0750 E11230 - S0750 E11320 - S0840 E11320 - S0840 E11230 - S0750 E11230 FL100/FL180 STNR NC="
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       112.5,
+       -7.83
+      ],
+      [
+       113.33,
+       -7.83
+      ],
+      [
+       113.33,
+       -8.67
+      ],
+      [
+       112.5,
+       -8.67
+      ],
+      [
+       112.5,
+       -7.83
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "icaoId": "UHPP",
+    "firId": "UHPP",
+    "firName": "PETROPAVLOVSK-KAMCHATSKY",
+    "receiptTime": "2026-12-10T10:03:00Z",
+    "validTimeFrom": "2026-12-10T10:00:00Z",
+    "validTimeTo": "2026-12-10T16:00:00Z",
+    "seriesId": "2",
+    "hazard": "VA",
+    "qualifier": "",
+    "base": 0,
+    "top": 10000,
+    "dir": null,
+    "spd": null,
+    "chng": "NC",
+    "rawSigmet": "UHPP SIGMET 3 VALID 101000/101600 UHPP- UHPP PETROPAVLOVSK-KAMCHATSKY FIR VA ERUPTION MT EBEKO PSN N5041 E15601 VA CLD OBS AT 1000Z N5041 E15601 SFC/FL100 STNR NC="
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     156.02,
+     50.68
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "icaoId": "RPHI",
+    "firId": "RPHI",
+    "firName": "MANILA",
+    "receiptTime": "2026-12-10T10:03:00Z",
+    "validTimeFrom": "2026-12-10T02:00:00Z",
+    "validTimeTo": "2026-12-10T08:00:00Z",
+    "seriesId": "2",
+    "hazard": "VA",
+    "qualifier": "",
+    "base": 0,
+    "top": 12000,
+    "dir": null,
+    "spd": null,
+    "chng": "NC",
+    "rawSigmet": "RPHI SIGMET 1 VALID 100200/100800 RPLL- RPHI MANILA FIR VA ERUPTION MT KANLAON PSN N1025 E12308 VA CLD OBS AT 0200Z SFC/FL120 STNR NC="
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       122.9,
+       10.67
+      ],
+      [
+       123.5,
+       10.67
+      ],
+      [
+       123.5,
+       10.17
+      ],
+      [
+       122.9,
+       10.17
+      ],
+      [
+       122.9,
+       10.67
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "icaoId": "KZAK",
+    "firId": "KZAK",
+    "firName": "OAKLAND OCEANIC",
+    "receiptTime": "2026-12-10T10:03:00Z",
+    "validTimeFrom": "2026-12-10T10:00:00Z",
+    "validTimeTo": "2026-12-10T14:00:00Z",
+    "seriesId": "2",
+    "hazard": "TS",
+    "qualifier": "",
+    "base": null,
+    "top": 45000,
+    "dir": null,
+    "spd": null,
+    "chng": "NC",
+    "rawSigmet": "KZAK SIGMET A1 VALID 101000/101400 KKCI- OAKLAND OCEANIC FIR EMBD TS OBS TOP FL450 NC="
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -150,
+       25
+      ],
+      [
+       -145,
+       25
+      ],
+      [
+       -145,
+       20
+      ],
+      [
+       -150,
+       20
+      ],
+      [
+       -150,
+       25
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "icaoId": "PAZA",
+    "firId": "PAZA",
+    "firName": "ANCHORAGE OCEANIC",
+    "receiptTime": "2026-12-10T10:03:00Z",
+    "validTimeFrom": "2026-12-10T11:00:00Z",
+    "validTimeTo": "2026-12-10T17:00:00Z",
+    "seriesId": "2",
+    "hazard": "VA",
+    "qualifier": "",
+    "base": null,
+    "top": null,
+    "dir": null,
+    "spd": null,
+    "chng": "NC",
+    "rawSigmet": "PAZA SIGMET K1 VALID 101100/101700 PAWU- PAZA ANCHORAGE OCEANIC FIR VA ERUPTION MT SEMISOPOCHNOI PSN N5155 E17936 VA CLD OBS AT 1100Z WI N5230 E17800 - N5230 W17800 - N5030 W17800 - N5030 E17800 - N5230 E17800 SFC/FL150 MOV SE 10KT NC="
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       178,
+       52.5
+      ],
+      [
+       -178,
+       52.5
+      ],
+      [
+       -178,
+       50.5
+      ],
+      [
+       178,
+       50.5
+      ],
+      [
+       178,
+       52.5
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}

@@ -28,6 +28,8 @@ import {
 import { tourEscape } from "./tour";
 import { closeWhatsNew } from "./whatsnew";
 import { toggleWxMap } from "./wxcard";
+import { foldSpace, toggleSpaceCard } from "./spacecard";
+import { closeSpacePanel } from "./spacepanel";
 
 const ACTIONS: Record<string, () => void> = {
   s: () => toggleLayer("ships"),
@@ -50,6 +52,9 @@ const ACTIONS: Record<string, () => void> = {
   h: () => toggleWxMap("temperature"),
   u: () => toggleWxMap("rain"),
   b: () => toggleWxMap("wind"),
+  // From satellites (docs/ARCHITECTURE.md, "From satellites"): its card opens, the keyboard on its first switch, or
+  // folds. K: the keys of the four layers' own names are taken.
+  k: toggleSpaceCard,
   // The earth as a ball, or the flat map again (docs/ARCHITECTURE.md, "Globe"). G for globe.
   g: toggleGlobe,
   // The night side shaded, with city lights (docs/ARCHITECTURE.md, "Day and night"). D for day.
@@ -103,6 +108,8 @@ const ACTIONS: Record<string, () => void> = {
     if (active && document.getElementById("search")?.contains(active) && closeSearch()) return;
     // The Travel advice panel, while the keyboard is in it: it folds (the layer stays on).
     if (active && document.getElementById("advisories")?.contains(active) && foldAdvisories()) return;
+    // The From satellites card, while the keyboard is in it: it folds (its layers stay on).
+    if (foldSpace()) return;
     if (settingsEscape()) return;
     // The Moon's close-up (docs/ARCHITECTURE.md, "Looking at the Moon"): Esc goes back to the view it was opened
     // from, before it closes a side panel or lets go of what the camera follows.
@@ -110,7 +117,7 @@ const ACTIONS: Record<string, () => void> = {
     if (closeShipFilter() || closeSettings() || closeMarketChart() || closeCredits() || closeMarketCard()) return;
     // (The race form, the hazard form and the port and airport form close at the camera's step: they never share the panel.)
     if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera() && !closeRace() && !closeHazard()
-      && !closeInfra() && !closeCountry() && !centerAgain() && !putAwayFoundPlace()) {
+      && !closeInfra() && !closeCountry() && !closeSpacePanel() && !centerAgain() && !putAwayFoundPlace()) {
       stopFollowing();
     }
   },

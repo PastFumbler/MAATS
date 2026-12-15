@@ -584,7 +584,7 @@ def test_make_advisories_and_the_view_setting(tmp_path):
 async def test_the_layer_the_route_and_the_message(start):
     client = await start(source="fake")
     state = await (await client.get("/api/state")).json()
-    assert state["layers"] == layers() and list(state["layers"])[-1] == "advisories"
+    assert state["layers"] == layers() and list(state["layers"])[14] == "advisories"
     assert state["settings"]["advisories_on"] is False and state["settings"]["advisory_view"] == {}
     entries = [entry for entry in state["sources"] if entry["kind"] == "advisories"]
     # (and the made-up notices for ships and planes, in the FAA's shape: test_advisory_notices.py)

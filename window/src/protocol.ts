@@ -107,11 +107,16 @@ export interface Layers {
    * not send it: off.
    */
   advisories?: boolean;
+  /**
+   * From satellites (docs/ARCHITECTURE.md, "From satellites"; the card, the key K): live clouds, fire hot spots,
+   * volcanic ash and the aurora. An older engine does not send them: off.
+   */
+  clouds?: boolean; fires?: boolean; ash?: boolean; aurora?: boolean;
 }
 
 export interface SourceStatus {
   id: string; label: string;
-  kind: "ships" | "planes" | "cameras" | "weather" | "news" | "markets" | "races" | "hazards" | "advisories";
+  kind: "ships" | "planes" | "cameras" | "weather" | "news" | "markets" | "races" | "hazards" | "advisories" | "fromspace";
   /** "stale" (camera lists only): an older list is shown because the last fetch failed. */
   state: "off" | "connecting" | "live" | "stale" | "error";
   detail: string; count: number; age: number | null;
@@ -336,6 +341,11 @@ export interface Settings {
    * (docs/ARCHITECTURE.md, "TL;DR in a news item"). Absent: true, true, "".
    */
   tldr_on?: boolean; tldr_ai?: boolean; tldr_model?: string;
+  /**
+   * From satellites (docs/ARCHITECTURE.md, "From satellites"): each layer was on when last switched (switched on
+   * again at start), and the Aurora layer's option "Where long-range radio fades". Optional: an older engine.
+   */
+  clouds_on?: boolean; fires_on?: boolean; ash_on?: boolean; aurora_on?: boolean; aurora_radio?: boolean;
   /**
    * The first-open tour was finished or skipped (docs/ARCHITECTURE.md, "The first-open tour").
    * Default false. An older engine that does not send it: the tour never opens by itself.
@@ -1281,6 +1291,8 @@ export type FromEngine =
   | ({ t: "advisories" } & Record<string, unknown>)
   // The weather maps (docs/ARCHITECTURE.md, "Weather maps"): checked by cleanWx before anything uses it.
   | ({ t: "wxmaps" } & Record<string, unknown>)
+  // From satellites (docs/ARCHITECTURE.md, "From satellites"): the four layers' parts. Untrusted: cleanSpace.
+  | ({ t: "space" } & Record<string, unknown>)
   // After a map was installed or removed: what is in the packs folder now (docs/ARCHITECTURE.md, "Map library").
   | { t: "packs"; packs: Pack[] }
   // Whether a newer version is published: at connection, and whenever it changes. Untrusted: cleanUpdate.
