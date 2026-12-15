@@ -743,7 +743,7 @@ test("k: no page-policy violation, nothing left this PC, and the page reported n
   assert.deepEqual(errors.filter((error) => !/^404 for .*\/api\/photo/.test(error)), []);
 });
 
-test("l: with no map installed the outlines are the only borders; without the place lists the switch says why", async () => {
+test("l: with no map installed the outlines are the only borders; without the place lists the built-in outlines are drawn", async () => {
   // No map pack: the "No map installed" look, made-up shapes.
   const bare = mkdtempSync(join(tmpdir(), "maats-countries-bare-"));
   const atPort = await freePort();
@@ -770,7 +770,8 @@ test("l: with no map installed the outlines are the only borders; without the pl
     await stopEngine(second);
     rmSync(bare, { recursive: true, force: true });
   }
-  // No place lists (--source none, no lists in the folder): the switch says why and offers the Data tab.
+  // No place lists (--source none, no lists in the folder): the app's own copy of Natural Earth's outlines is
+  // drawn straight away (a friend's report: switched on after install, nothing showed), and no download is asked for.
   const empty = mkdtempSync(join(tmpdir(), "maats-countries-none-"));
   cpSync(join(TEST_HOME, "packs"), join(empty, "packs"), { recursive: true });
   const thirdPort = await freePort();
@@ -782,23 +783,23 @@ test("l: with no map installed the outlines are the only borders; without the pl
     await openDisplay(other);
     await other.click(SWITCH);
     await until(async () => (await engineState(other)).settings.countries === true, "Countries was not saved on");
-    await until(async () => (await probe(other)).state === "none", async () => JSON.stringify(await probe(other)));
+    await until(async () => (await probe(other)).state === "full", async () => JSON.stringify(await probe(other)));
     assert.equal(await text("#settings-countries-state", other),
-      "Needs the place lists: download them in Settings, Data, Place lists.");
-    assert.ok(await other.isVisible("#settings-countries-get"));
+      "240 countries and territories, from Natural Earth (public domain).");
+    assert.ok(!(await other.isVisible("#settings-countries-get")));
     await shot(other, FOLDER, "l-no-lists", other.locator("#settings-panel"));
-    const seen = await probe(other);
-    assert.equal(seen.order.line, -1);
-    assert.equal(await other.evaluate(() => window.__maats.countries.keyAt(600, 400)), null);
-    // The button opens the Data tab.
-    await other.click("#settings-countries-get");
-    await until(async () => (await attr("#settings-tab-data", "aria-selected", other)) === "true", "the Data tab did not open");
-    // Nothing breaks: pointing and clicking the map do nothing.
     await closeSettings(other);
-    await other.mouse.move(600, 400);
-    await other.mouse.click(600, 400);
-    await sleep(500);
-    assert.equal((await probe(other)).chosen, null);
+    await until(async () => {
+      const seen = await probe(other);
+      return seen.on && seen.state === "full" && seen.count === 240 && seen.order.line >= 0 && seen.sources.outlines > 0;
+    }, async () => `the built-in outlines were not drawn: ${JSON.stringify(await probe(other))}`);
+    await other.evaluate(() => window.__maats.map.jumpTo({ center: [134, -25], zoom: 3 }));
+    await mapSettled(other);
+    assert.equal(await keyThere(134, -25, other), "AU");
+    await other.evaluate(() => window.__maats.map.jumpTo({ center: [2.5, 46.5], zoom: 4 }));
+    await mapSettled(other);
+    assert.equal(await keyThere(2.5, 46.5, other), "FR");
+    await shot(other, FOLDER, "l-no-lists-map");
     assert.deepEqual(opened.external, []);
     assert.deepEqual(opened.errors, []);
     await opened.context.close();

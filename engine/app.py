@@ -10,7 +10,7 @@ travel advice (engine/advisories, layer "advisories"), the weather maps (wxmaps.
 the photo look-up for the details
 panel (photos.py), the notes of each version (whatsnew.py, "What's new"), the search of the top strip (search.py), the city
 lights of Day and night (lights.py, from the place lists) and the country
-outlines (countries.py, from the place lists' Natural Earth file). The user's
+outlines (countries.py, from the place lists' Natural Earth file or the app's own copy). The user's
 own keys (keys.py) never leave it: the Settings panel can send a key in, and
 nothing ever sends one back (keytest.py tests one; storage.py, placejob.py
 and the Map library's mapcatalog.py and mapjob.py are the panel's Data tab).
@@ -297,7 +297,7 @@ class Engine:
         self._lights: dict | None = None
         self._lights_lock = asyncio.Lock()
         # The country outlines (docs/ARCHITECTURE.md, "Countries"): read from the place lists' Natural
-        # Earth file the first time the page asks, then kept in memory as the JSON sent (engine/countries.py).
+        # Earth file (else the app's own copy) the first time the page asks, then kept in memory as the JSON sent (engine/countries.py).
         self._countries: str | None = None
         self._country_shapes: CountryShapes | None = None
         self._country_lists = "none"
@@ -1992,7 +1992,7 @@ class Engine:
 
     async def _get_countries(self, request: web.Request) -> web.Response:
         """The country outlines (docs/ARCHITECTURE.md, "Countries"): Natural Earth's countries from
-        the place lists on this PC, trimmed; none without them, and `lists` says why. Read once, in
+        the place lists on this PC, else the app's own copy, trimmed. Read once, in
         a thread, and kept: the page asks only while its Countries switch is on."""
         if request.query:
             raise web.HTTPNotFound()

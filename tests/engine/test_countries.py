@@ -6,6 +6,7 @@ saying why. Every shape here is made up."""
 
 import json
 import sqlite3
+from types import SimpleNamespace
 
 import pytest
 
@@ -212,28 +213,61 @@ async def test_the_shapes_come_from_the_place_lists_and_are_kept(start, home):
     assert (await client.get("/api/countries?bbox=1,2,3,4")).status == 404
 
 
-async def test_no_place_lists_no_shapes(start, home):
-    write_shapes(home, MADE_UP)                 # the file alone is not enough: the lists are not in use
+def built_in_keys():
+    return [one["key"] for one in countries.trim(json.loads(countries.BUILT_IN_FILE.read_text(encoding="utf-8")))]
+
+
+def test_the_apps_own_copy_is_natural_earth_whole():
+    # Natural Earth v5.1.2's 242 features give 240 countries and territories (Australia's two small
+    # territories join it); the odd codes are there: France, Norway and Kosovo by ISO_A2_EH, Somaliland by A3.
+    collection = json.loads(countries.BUILT_IN_FILE.read_text(encoding="utf-8"))
+    assert len(collection["features"]) == 242
+    keys = built_in_keys()
+    assert len(keys) == 240
+    for key in ("FR", "NO", "XK", "TW", "PS", "EH", "A3:SOL", "A3:CYN", "RU", "FJ", "AQ"):
+        assert key in keys
+    # Only what countries.py reads is kept in the copy.
+    allowed = {"ISO_A2_EH", "ISO_A2", "ADM0_A3", "NAME_EN", "NAME", "ADMIN", "LABEL_X", "LABEL_Y", "WIKIDATAID"}
+    assert all(set(feature["properties"]) <= allowed for feature in collection["features"])
+    assert countries.BUILT_IN_FILE.stat().st_size < 3_000_000
+
+
+async def test_no_place_lists_the_apps_own_copy(start, home):
+    write_shapes(home, MADE_UP)                 # the file alone is not used: the lists are not in use
     client = await start(source="none")
     body = await (await client.get("/api/countries")).json()
-    assert body == {"lists": "none", "credits": [], "countries": []}
+    assert body["lists"] == "full"
+    assert body["credits"] == [countries.CREDIT]
+    assert [country["key"] for country in body["countries"]] == built_in_keys()
 
 
-async def test_place_lists_without_the_countries_file(start, home):
+async def test_place_lists_without_the_countries_file_the_apps_own_copy(start, home):
     make_places(home, naturalearth="missing: the download failed")
     client = await start(source="none")
     body = await (await client.get("/api/countries")).json()
-    assert body == {"lists": "missing", "credits": [], "countries": []}
+    assert body["lists"] == "full"
+    assert [country["key"] for country in body["countries"]] == built_in_keys()
 
 
 @pytest.mark.parametrize("content", ["{not json", json.dumps({"type": "FeatureCollection", "features": []}),
                                      json.dumps([1, 2, 3])])
-async def test_a_file_that_cannot_be_read(start, home, content):
+async def test_a_file_that_cannot_be_read_the_apps_own_copy(start, home, content):
     make_places(home)
     write_shapes(home, content)
     client = await start(source="none")
     body = await (await client.get("/api/countries")).json()
-    assert body == {"lists": "broken", "credits": [], "countries": []}
+    assert body["lists"] == "full"
+    assert [country["key"] for country in body["countries"]] == built_in_keys()
+
+
+@pytest.mark.parametrize("lists, why", [(None, "none"), ("missing", "missing"), ("broken", "broken")])
+def test_a_damaged_install_says_why(home, monkeypatch, tmp_path, lists, why):
+    # The app's own copy gone or unreadable: no outlines, and the old reasons point to the place lists.
+    monkeypatch.setattr(countries, "BUILT_IN_FILE", tmp_path / "gone.geojson")
+    places = None if lists is None else SimpleNamespace(lists="full")     # countries_answer reads only .lists
+    if lists == "broken":
+        write_shapes(home, "{not json")
+    assert countries.countries_answer(places, home, "none") == {"lists": why, "credits": [], "countries": []}
 
 
 async def test_the_made_up_shapes_of_source_fake(start, home):

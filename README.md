@@ -148,7 +148,9 @@ What works today:
   card opens: its flag, a short description and key facts from Wikipedia
   (read once and kept on your PC), the ships flagged there and planes
   registered there, and the news that mentions it. **Esc** lets it go. The
-  outlines are from the place lists already on your PC (see "Countries").
+  outlines come with the app (Natural Earth, public domain), so they work
+  straight after install; when the place lists are on your PC their copy is
+  used (see "Countries").
 - **Travel advice** (its switch on the left under Hazards, Settings,
   Display, or **V**; off until you switch it on, then remembered) opens a panel over the top right of the map with
   the official travel advice of three governments, side by side: the US
@@ -787,7 +789,7 @@ back and follows the ship again.
 |---|---|---|
 | [GeoNames](https://www.geonames.org/) cities1000 | about 172,000 towns and cities with their country and region | CC BY 4.0: the credit "GeoNames" is shown in the Credits panel |
 | [Wikidata](https://www.wikidata.org/) | about 46,000 port codes (UN/LOCODE) with a point | CC0 |
-| [Natural Earth](https://www.naturalearthdata.com/) | about 1,000 ports, country outlines, about 300 seas, straits and gulfs with their outlines | public domain |
+| [Natural Earth](https://www.naturalearthdata.com/) | about 1,000 ports, country outlines (also carried by the app itself), about 300 seas, straits and gulfs with their outlines | public domain |
 | [OurAirports](https://ourairports.com/data/) | about 49,000 airports with their codes and runways, for the place search and the airports on the map (never matched to a ship) | public domain |
 
 `get_places.py --dry-run` says what it would download, `list` what is

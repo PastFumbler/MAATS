@@ -1,4 +1,8 @@
 {"notes": [
+  {"version": "0.3.30", "date": "2026-12-15", "lines": [
+    "Country outlines now come with the app, so they show as soon as you switch them on, without downloading the place lists first.",
+    "The country card and the travel advice map colours work straight after install too."
+  ]},
   {"version": "0.3.29", "date": "2026-12-13", "lines": [
     "New map colours for travel advice: switch on Map colours in the Travel advice panel to tint each country by the US, Canada and UK travel advice.",
     "A country takes the highest level of the governments you choose. Stripes mean a higher level for only part of the country.",

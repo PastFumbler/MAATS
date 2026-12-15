@@ -5,7 +5,10 @@ pointer and mark the one clicked. The shapes are Natural Earth's admin-0
 countries at the 1:50 million scale (public domain), the very file
 tools/get_places.py downloads with the place lists and keeps as it came, in
 <data folder>\\places\\raw\\naturalearth\\. Nothing is downloaded for it,
-ever: without the place lists there are no outlines, and the answer says why.
+ever. The app also carries its own copy (engine/data/countries_naturalearth.geojson:
+v5.1.2, only the properties read here kept; trimmed, it gives exactly the same
+countries), so the outlines work straight after install: the place lists' file
+is used when it is there and can be read, else the app's own copy.
 
 The file is read once, the first time the page asks (in a thread), trimmed,
 and kept in memory for the engine's life:
@@ -47,6 +50,8 @@ log = logging.getLogger(__name__)
 # Where tools/get_places.py keeps the file it downloaded, under <data folder>\places\.
 SHAPES_FILE = Path("raw") / "naturalearth" / "ne_50m_admin_0_countries.geojson"
 FAKE_FILE = Path(__file__).resolve().parent / "data" / "fake_countries.json"
+# The app's own copy, for a PC without the place lists (or with a missing or broken file in them).
+BUILT_IN_FILE = Path(__file__).resolve().parent / "data" / "countries_naturalearth.geojson"
 # A file larger than this is not Natural Earth's (3,083,490 bytes for v5.1.2).
 MOST_BYTES = 40_000_000
 DECIMALS = 3
@@ -185,20 +190,30 @@ def _read(path: Path) -> list[dict]:
 def countries_answer(places: PlaceDB | None, home: Path, source: str) -> dict:
     """GET /api/countries: where the shapes come from and the shapes (run in a thread: it reads a 3 MB file once).
 
-    `lists`: "fake" (made up), "full" (the place lists' file), "none" (no place lists on this PC),
-    "missing" (place lists without the countries' file) or "broken" (that file could not be read).
+    `lists`: "fake" (made up) or "full" (Natural Earth's countries: the place lists' file when it is
+    there and can be read, else the app's own copy). Only when the app's own copy cannot be read either
+    (a damaged install): "none" (no place lists on this PC), "missing" (place lists without the
+    countries' file) or "broken" (that file could not be read), with no countries.
     """
     if source == "fake":
         return {"lists": "fake", "credits": [dict(FAKE_CREDIT)], "countries": _read(FAKE_FILE)}
-    if places is None or places.lists != "full":
-        return {"lists": "none", "credits": [], "countries": []}
-    path = home / "places" / SHAPES_FILE
-    if not path.is_file():
-        log.info("countries: the place lists hold no country outlines (%s is missing)", path.name)
-        return {"lists": "missing", "credits": [], "countries": []}
+    why = "none"
+    if places is not None and places.lists == "full":
+        path = home / "places" / SHAPES_FILE
+        if not path.is_file():
+            log.info("countries: the place lists hold no country outlines (%s is missing)", path.name)
+            why = "missing"
+        else:
+            try:
+                return {"lists": "full", "credits": [dict(CREDIT)], "countries": _read(path)}
+            except (OSError, ShapesUnreadable) as error:
+                log.warning("countries: %s could not be read (%s)", path, error)
+                why = "broken"
     try:
-        countries = _read(path)
+        countries = _read(BUILT_IN_FILE)
     except (OSError, ShapesUnreadable) as error:
-        log.warning("countries: %s could not be read (%s); no country outlines", path, error)
-        return {"lists": "broken", "credits": [], "countries": []}
+        log.warning("countries: the app's own copy %s could not be read (%s); no country outlines",
+                    BUILT_IN_FILE.name, error)
+        return {"lists": why, "credits": [], "countries": []}
+    log.info("countries: the app's own copy of the outlines (place lists: %s)", why)
     return {"lists": "full", "credits": [dict(CREDIT)], "countries": countries}

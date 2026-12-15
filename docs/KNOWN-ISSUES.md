@@ -5438,8 +5438,9 @@ military alert or threat level.
 - **Canada's "regional advisories" carry no level** in its feed: no stripes
   come from them. The card shows Canada's own words, which say "(with
   regional advisories)".
-- **The colours need Country outlines** (the place lists). Without them
-  nothing is coloured, and the switch's line says why.
+- **The colours need Country outlines** (Settings, Display). The outlines
+  come with the app since 0.3.30, so the place lists are no longer needed
+  for them.
 - **The first start after the update asks the US's and Canada's advice
   again once:** their kept files had no whole-country level. The UK's kept
   file is worked out again from what was kept and is not asked again early.

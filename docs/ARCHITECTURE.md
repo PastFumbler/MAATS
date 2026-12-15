@@ -64,7 +64,7 @@ engine/                 Python package
                         (see "Day and night")
   infra.py              the ports and airports on the map: the marks of a view, a place's
                         card, the addresses it may open (see "Ports and airports on the map")
-  countries.py          the country outlines, from the place lists' Natural Earth file, trimmed
+  countries.py          the country outlines, from the place lists' Natural Earth file or the app's own copy, trimmed
                         once; made-up shapes for --source fake (see "Countries")
   news/                 the news that affects cargo (see "News"): store.py (the list in
                         memory), fetch.py (the one polite queue), feeds.py (RSS and Atom),
@@ -1188,7 +1188,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/wx`, `POST /api/wx/time`, `GET /wx/map/...`, `GET /api/wx/field/wind/...`, `GET /wx/radar/...` | the weather maps (see "Weather maps", "Routes", "Wind (round W2)" and "Radar (round W2)") |
 | `GET /api/country/<key>` | one country's card (see "Countries", "The card"): its flag, its description and facts read from Wikipedia and kept on this PC, the ships and planes of that country held now, its news; 404 while the Countries switch is off, for a key not among the shapes and for any query. Also `POST /api/open {"country": "wikipedia:<key>" \| "licence"}` (the engine opens the article it read, or the licence) |
 | `GET /api/advisories` | `{"on": bool, "rev": n, "govs": [GOV, ...], "rows": [ROW, ...], "alerts": [AALERT, ...], "notices": NOTES}`: the governments' travel advice, one row per country, each government in its own column, and counts of notices for ships and planes apart (see "Travel advice", "For ships and planes"); `{"on": false, "rev": 0, "govs": [], "rows": [], "alerts": []}` while the layer is off. Also `POST /api/open {"advisory": "<gov>:<KEY>"}` (the engine opens that government's own page; `<kind>:<KEY>` with `easa`, `faa` or `ukmto` that source's) and, with `--source fake` only, `POST /api/test/advisories {"rise": true}` |
-| `GET /api/countries` | `{"lists": "full" \| "fake" \| "none" \| "missing" \| "broken", "credits": [...], "countries": [{"key", "cc", "name", "label": [lon, lat], "wikidata", "parts": [[[lon, lat, ...], ...], ...]}, ...]}`: every country's shape, from the place lists' Natural Earth file, read once and kept in memory; none without the place lists ("none"), without that file ("missing") or when it cannot be read ("broken"); 404 for any query (see "Countries") |
+| `GET /api/countries` | `{"lists": "full" \| "fake" \| "none" \| "missing" \| "broken", "credits": [...], "countries": [{"key", "cc", "name", "label": [lon, lat], "wikidata", "parts": [[[lon, lat, ...], ...], ...]}, ...]}`: every country's shape, from the place lists' Natural Earth file, else the app's own copy (`engine/data/countries_naturalearth.geojson`), read once and kept in memory; "none", "missing" or "broken" (no shapes) only when the app's own copy cannot be read either; 404 for any query (see "Countries") |
 | `GET /api/lights` | `{"lists": "full" \| "fake" \| "none", "lights": [[lon, lat, people], ...]}`: the city lights of Day and night, from the place lists on this PC, worked out once and kept in memory; none without the place lists or without GeoNames towns in them; 404 for any query (see "Day and night") |
 | `GET /packs/<path>` | a file under the data folder's `packs/`, with correct `Range` support (206, `Accept-Ranges: bytes`, `Content-Range`), `Cache-Control: no-store` for `.pmtiles` |
 | `GET /ws` | the websocket |
@@ -15330,7 +15330,8 @@ anything that opens in the details panel (one thing at a time). The choice
 goes out on the bus (`country:select`): the line a screen reader hears
 (see "Heard") says it, and the country's card opens in the details panel
 (round 19d, see "The card"). The shapes are never fetched from outside:
-they are Natural Earth's countries from the place lists already on this PC.
+they are Natural Earth's countries, from the place lists on this PC when
+they are there, else from the app's own copy (round CO1, 15 December 2026).
 Only the card's description and facts are, from Wikipedia, once per country
 opened, and kept on this PC.
 
@@ -15343,12 +15344,24 @@ opened, and kept on this PC.
   only a box per country went into `places.sqlite`. The engine reads that
   file itself, the first time the page asks, in a thread (0.17 s measured),
   and keeps the answer in memory, as the JSON sent, for its life (as the
-  city lights). The download is unchanged; no table was added. Only when
-  the place lists are in use (`places.lists` "full"): with none, `lists` is
-  "none"; with place lists but no such file (Natural Earth's download had
-  failed), "missing"; with a file that cannot be read (not JSON, no
-  country, larger than 40 MB), "broken". Each time the answer says why and
-  holds no shape. With `--source fake` the real file is never opened: the
+  city lights). The download is unchanged; no table was added.
+- **The app's own copy** (round CO1, 15 December 2026: a user switched the
+  outlines on straight after install, without the 42 MB place lists, and saw
+  nothing; the only hint was the switch's line in Settings). The same file,
+  v5.1.2, ships as `engine/data/countries_naturalearth.geojson` (2.3 MB)
+  with only the properties read here kept (`ISO_A2_EH`, `ISO_A2`,
+  `ADM0_A3`, `NAME_EN`, `NAME`, `ADMIN`, `LABEL_X`, `LABEL_Y`,
+  `WIKIDATAID`) and every geometry as it came: trimmed, it gives exactly the
+  same 240 countries as the full file (a test checks the count, the odd
+  codes and the properties). The place lists' file is used when the place
+  lists are in use (`places.lists` "full") and it can be read; otherwise
+  the app's own copy, and `lists` is "full" either way (the credit is the
+  same: Natural Earth, public domain). Only when the app's own copy cannot
+  be read either (a damaged install) does the answer hold no shape, with
+  the old reasons: "none" (no place lists), "missing" (place lists without
+  that file: Natural Earth's download had failed) or "broken" (a file that
+  cannot be read: not JSON, no country, larger than 40 MB). With
+  `--source fake` neither real file is opened: the
   made-up shapes of `engine/data/fake_countries.json` (rough boxes in
   Natural Earth's own form, for every case below: Finland, the Netherlands,
   Greece, Czechia, France, Norway, Kosovo, Taiwan, Somaliland, Russia,
