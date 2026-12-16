@@ -65,6 +65,8 @@ const A = (n) => `n:fake-alerts:0000000000b${n}`;
 const C = (n) => `n:fake-chokepoints:0000000000c${n}`;
 /** The sinking ships of "Sinking ships": d1 to d4 are press headlines, d5 an official alert. */
 const D = (n) => (n === 5 ? `n:fake-alerts:0000000000d${n}` : `n:fake-press:0000000000d${n}`);
+/** 16 December 2026: the made-up stories of "Busiest places in the news" (in the list only, no position). */
+const E = (n) => `n:fake-press:0000000000e${n}`;
 /** The news circles. */
 const ON_MAP = [P(1), P(3), A(1), A(2), A(3), C(1), C(3)];
 /** The sinking items with a position: on the map too, as sinking markers, not circles (d4 is in the list only). */
@@ -72,7 +74,8 @@ const SINKING_ON_MAP = [D(1), D(5), D(2), D(3)];
 /** Every row "on the map". */
 const ON_MAP_ROWS = [...ON_MAP, ...SINKING_ON_MAP];
 /** Newest first, ties by id: the order of the list. */
-const ORDER = [P(1), A(1), D(1), P(2), D(5), A(2), P(3), P(4), D(2), A(3), P(5), P(6), D(3), D(4),
+const ORDER = [P(1), A(1), D(1), P(2), D(5), A(2), P(3), P(4), D(2), A(3), P(5), P(6), D(3),
+  E(1), E(2), E(3), E(4), E(5), E(6), E(7), E(8), D(4),
   // 7 December 2026: the made-up news of two areas, found by "Look for news in this area" (in the list only).
   P(8), P(9), P("a"), P("b"),
   C(1), C(2), C(3),
@@ -158,6 +161,23 @@ function fakeItems(start) {
       "freight.example.org", { severity: 2, symbol: "strike" }),
     press(P("b"), "Rail freight through the Brodsko Uplands slowed by track works", "Example Shipping Daily", 40 * HOUR,
       ["other"], "news.example.com", { symbol: "other" }),
+    // 16 December 2026: they name made-up countries for "Busiest places in the news"; no position.
+    press(E(1), "Greece: ferry crews strike for a second day, island sailings cancelled", "Example Shipping Daily", 9 * HOUR,
+      ["strike"], "news.example.com", { severity: 2, symbol: "strike" }),
+    press(E(2), "Container volumes through Greece climb for a fifth month", "Example Freight Wire", 11 * HOUR, ["port"],
+      "freight.example.org", { symbol: "port" }),
+    press(E(3), "Greece and Norway sign a short-sea shipping agreement", "Example Shipping Daily", 13 * HOUR, ["trade"],
+      "news.example.com", { symbol: "trade" }),
+    press(E(4), "Norway asks coastal tankers to slow down in winter fjord traffic", "Example Freight Wire", 15 * HOUR, ["oil"],
+      "freight.example.org", { symbol: "oil" }),
+    press(E(5), "Finland sends icebreakers north as Bothnian ice thickens early", "Example Shipping Daily", 17 * HOUR,
+      ["weather"], "news.example.com", { severity: 1, symbol: "weather" }),
+    press(E(6), "Netherlands barge operators warn of low water on the Rhine", "Example Freight Wire", 19 * HOUR, ["weather"],
+      "freight.example.org", { severity: 1, symbol: "weather" }),
+    press(E(7), "South Africa reopens the coal rail line to its export terminal", "Example Shipping Daily", 21 * HOUR,
+      ["other"], "news.example.com", { symbol: "other" }),
+    press(E(8), "France: air cargo handlers at Paris airports call off their walkout", "Example Air Cargo", 22 * HOUR, ["air"],
+      "aircargo.example.net", { severity: 1, symbol: "air" }),
     alert(A(4), "Security report: suspicious approach to a cargo ship in the Gulf of Testland", 4 * DAY, ["security"], 1,
       null, null, null, null, "This is made-up test data: a small boat approached a cargo ship.",
       { located: null, ping: false, symbol: "piracy" }),
@@ -593,7 +613,7 @@ test("c: a press story is its headline, its publisher and its age; signs in a he
     tags: [...row.querySelectorAll(".news-tag")].map((tag) => tag.textContent),
     all: row.textContent,
   })));
-  assert.equal(press.length, 15);
+  assert.equal(press.length, 23);
   const expected = Object.fromEntries(fakeItems(0).filter((item) => item.kind === "press").map((item) => [item.id, item]));
   for (const row of press) {
     const item = expected[row.id];
@@ -636,7 +656,8 @@ test("d: the list can be filtered by topics (tick boxes) and by what is on the m
   // Every topic has an item in the made-up news (4 December 2026: Closure, Conflict and security and Other
   // were 0 before, which is what the owner saw in test mode). A topic with nothing in it stays, greyed, so
   // that it can be chosen before such news comes: newslogic.test.ts checks that rule.
-  for (const [tag, words] of [["closure", "Closure 1"], ["security", "Conflict and security 1"], ["other", "Other 2"]]) {
+  // (16 December 2026: "e7" of "Busiest places" is a third Other.)
+  for (const [tag, words] of [["closure", "Closure 1"], ["security", "Conflict and security 1"], ["other", "Other 3"]]) {
     assert.equal(await text(`#newspanel-filters label[data-tag="${tag}"]`), words);
     assert.notEqual(await attr(`#newspanel-filters label[data-tag="${tag}"]`, "data-empty"), "true", tag);
   }
@@ -646,12 +667,13 @@ test("d: the list can be filtered by topics (tick boxes) and by what is on the m
   assert.equal(await text("#newspanel-empty"), "Nothing matches these filters");
   assert.equal(await text("#newspanel-topics-words"), "Topics: none");
   await page.check('#newspanel-filters input[data-tag="strike"]');
-  // (Since 7 December 2026 the made-up news has a second strike, "aa", for "News for an area".)
-  await listShows([P(1), P("a")]);
+  // (Since 7 December 2026 the made-up news has a second strike, "aa", for "News for an area", and since
+  // 16 December 2026 a third, "e1", for "Busiest places in the news".)
+  await listShows([P(1), E(1), P("a")]);
   assert.equal(await text("#newspanel-topics-words"), "Topics: 1 of 12");
   await page.check('#newspanel-filters input[data-tag="chokepoint"]');
   // Any tag ticked shows the item: P(3) is tagged chokepoint and accident.
-  await listShows([P(1), P(3), P("a"), C(1), C(2), C(3)]);
+  await listShows([P(1), P(3), E(1), P("a"), C(1), C(2), C(3)]);
   // The block of the most serious stands over what the topics let through.
   assert.deepEqual(await topIds(), [C(3), C(1)]);
   await save("d-filter-topic", page.locator("#details"));

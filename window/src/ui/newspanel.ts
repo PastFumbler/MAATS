@@ -12,6 +12,10 @@
 // A few official notices get a TL;DR above their Open button (ui/tldr.ts; docs/ARCHITECTURE.md, "TL;DR in a
 // news item"): only when the engine says the item may have one. Press stories never do.
 //
+// Above the list a switch chooses between the newest news and the busiest places (ui/busiest.ts;
+// docs/ARCHITECTURE.md, "Busiest places in the news"). A place chosen there shows its news here the way
+// "Look for news in this area" does, and its way back leads to the busiest places again.
+//
 // Everything a feed sent is put on the page as plain text (textContent), and
 // nothing of it is ever an address this window goes to: the window holds no
 // article address at all. The only links are a credit's home page and the oil
@@ -19,6 +23,7 @@
 
 import { api } from "../api";
 import { bus } from "../bus";
+import { placeCountWords, placeNoteWords, theName, whyWords } from "../busiestlogic";
 import { engineNow } from "../clock";
 import {
   areaCountWords, areaSearchedWords, areaWhyWords, cleanItem, cleanOil, cleanPins, cleanRows, countTags, dayWords,
@@ -29,6 +34,7 @@ import type { NewsArea } from "../newslogic";
 import { glyphSvg, LEGEND_NOTES, NEWS_SYMBOLS, pinSignSvg, SYMBOL_NAMES, symbolPrefix, symbolWords } from "../newsglyphs";
 import { NEWS_TAGS } from "../protocol";
 import type { NewsItem, NewsList, NewsRow, NewsSymbol, NewsTag, Oil, StormName } from "../protocol";
+import { initBusiest } from "./busiest";
 import { latitude, longitude } from "./format";
 import { byId, el, icon } from "./kit";
 import { dockDo, dockNow, newsInFront, onDock } from "./newstabs";
@@ -141,6 +147,7 @@ export function initNewsPanel(): void {
   const list = byId("newspanel-list");
   const itemView = byId("newspanel-item");
   const back = byId<HTMLButtonElement>("newsitem-back");
+  const backWords = back.querySelector("span")!;
   const body = byId("newsitem-body");
   const notice = byId("newsitem-notice");
   const kindLine = byId("newsitem-kind");
@@ -164,6 +171,14 @@ export function initNewsPanel(): void {
   const areaCount = byId("newspanel-area-count");
   const areaWords = byId("newspanel-area-words");
   const areaBack = byId<HTMLButtonElement>("newspanel-area-back");
+  const areaBackWords = areaBack.querySelector("span") ?? areaBack;
+  const views = byId("newspanel-views");
+  const viewNewest = byId<HTMLButtonElement>("newspanel-view-newest");
+  const viewBusiest = byId<HTMLButtonElement>("newspanel-view-busiest");
+  const busiestView = byId("newspanel-busiest");
+  const busy = initBusiest();
+  /** What the list view shows: the newest news, or the busiest places. Not kept: Newest each time the layer comes on. */
+  let view: "newest" | "busiest" = "newest";
   /** The note under a press story's Open button, as index.html has it. */
   const pressNote = note.textContent ?? "";
   const tldr = initTldr(body);
@@ -379,8 +394,8 @@ export function initNewsPanel(): void {
         list.querySelector<HTMLElement>(`[data-top="${focusedTop}"]`)?.focus({ preventScroll: true });
       }
     }
-    list.hidden = shown.length === 0;
-    empty.hidden = !list.hidden;
+    list.hidden = shown.length === 0 || busiestFront();
+    empty.hidden = shown.length !== 0 || busiestFront();
     const fetching = bus.latest("state")?.sources
       .some((source) => source.kind === "news" && source.state === "connecting") ?? false;
     let words = "Nothing matches these filters";
@@ -388,6 +403,31 @@ export function initNewsPanel(): void {
     else if (!loaded) words = failed ? "The engine did not answer. Trying again" : "Fetching the news";
     else if (rows.length === 0) words = fetching ? "Fetching the news" : "No news at the moment";
     if (empty.textContent !== words) empty.textContent = words;
+  }
+
+  /** The busiest places stand in the list view's place (a place's own news is an area's list). */
+  const busiestFront = (): boolean => view === "busiest" && area === null;
+
+  /** The switch, and which of the two views stands in the list view; the busiest places ask only while in front. */
+  function showView(): void {
+    const busiest = busiestFront();
+    viewNewest.setAttribute("aria-pressed", String(view === "newest"));
+    viewBusiest.setAttribute("aria-pressed", String(view === "busiest"));
+    // While an area's or a place's news is on show its own way back leads out of it.
+    views.hidden = area !== null;
+    busiestView.hidden = !busiest;
+    onMap.hidden = busiest;
+    const now = dockNow();
+    busy.setShown(busiest && now.layerOn && now.item === null && newsInFront());
+  }
+
+  function chooseView(next: "newest" | "busiest"): void {
+    if (next === view) return;
+    view = next;
+    if (next === "newest") busy.leave();
+    showView();
+    showList();
+    list.scrollTop = 0;
   }
 
   function focusRow(id: string): void {
@@ -605,8 +645,16 @@ export function initNewsPanel(): void {
     also.replaceChildren(el("p", "section-label", "Also at this spot on the map"), alsoList);
   }
 
+  /** An item's way back says where it leads: a place's or an area's news, else all the news. */
+  function showBackWords(): void {
+    const words = area?.place ? `Back to news for ${theName(area.place.name, area.place.kind)}`
+      : area ? "Back to this area's news" : "All news";
+    if (backWords.textContent !== words) backWords.textContent = words;
+  }
+
   function showItem(id: string): void {
     const mine = ++itemTurn;
+    showBackWords();
     if (tldr.showing() !== id) {
       tldr.stop();
       shownTldr = null;
@@ -722,10 +770,13 @@ export function initNewsPanel(): void {
       also.replaceChildren();
       blankItem("");
       showNotice("");
+      view = "newest";
+      busy.leave();
       showOil();
       showList();
     }
     arrange(now);
+    showView();
     const back = viewing(now);
     if (back !== null && back === before.item && viewing(before) === null && back === shownId && shownTldr) {
       tldr.show(back, shownTldr, creditWords);
@@ -797,28 +848,51 @@ export function initNewsPanel(): void {
 
   // ---------------------------------------------------------------- an area's news
 
-  /** The line over an area's items: how many, what was looked for, and the way back. */
+  /** The line over an area's items: how many, what was looked for, and the way back. A busiest place's say so. */
   function showArea(): void {
     areaBlock.hidden = area === null;
     if (!area) return;
-    areaCount.textContent = areaCountWords(area.rows.length);
-    areaWords.textContent = areaSearchedWords(area);
+    const place = area.place;
+    areaCount.textContent = place ? placeCountWords(area.total ?? area.rows.length, theName(place.name, place.kind),
+      area.rows.length) : areaCountWords(area.rows.length);
+    areaWords.textContent = place ? placeNoteWords(place) : areaSearchedWords(area);
+    areaBackWords.textContent = place ? "Back to busiest places" : "Back to all news";
   }
   bus.on("news:area", (next) => {
+    const before = area?.place;
     area = next;
-    areaWhy = new Map((next?.rows ?? []).map((one) => [one.row.id, areaWhyWords(one.why, one.inView)]));
+    const place = next?.place;
+    // A place's news put away: its name on the map goes too (the map stays where it is). Only the place's own.
+    if (before && place?.key !== before.key && bus.latest("place:show")?.label === before.name) {
+      bus.emit("place:show", null);
+    }
+    // An area of the map was looked at from the busiest places: its way back leads to all the news.
+    if (next && !place && view === "busiest") {
+      view = "newest";
+      busy.leave();
+    }
+    areaWhy = new Map((next?.rows ?? []).map((one) => [one.row.id,
+      place ? whyWords(one.how, place.name, one.row.place, place.kind) : areaWhyWords(one.why, one.inView)]));
     areaSpot = new Map((next?.pins ?? []).map((pin) => [pin[0], [pin[1], pin[2]] as [number, number]]));
-    byId("newspanel-title").textContent = next ? "News for this area" : "What affects cargo";
-    list.setAttribute("aria-label", next ? "News for this area, newest first" : "News, newest first");
+    const titled = place ? `News for ${theName(place.name, place.kind)}` : next ? "News for this area" : "What affects cargo";
+    byId("newspanel-title").textContent = titled;
+    showBackWords();
+    list.setAttribute("aria-label", next ? `${titled}, newest first` : "News, newest first");
     showArea();
+    showView();
     showList();
     list.scrollTop = 0;
   });
   areaBack.addEventListener("click", () => {
+    const from = area?.place;
     bus.emit("news:area", null);
-    // The button has gone from under the keyboard: to the list's first row, else the topics button.
-    (list.querySelector<HTMLElement>("[data-news], [data-top]") ?? topicsOpen).focus({ preventScroll: true });
+    // The button has gone from under the keyboard: back to the place's row in the busiest places, else to the
+    // list's first row, else the topics button.
+    if (from && busiestFront()) busy.focusPlace(from.key);
+    else (list.querySelector<HTMLElement>("[data-news], [data-top]") ?? topicsOpen).focus({ preventScroll: true });
   });
+  viewNewest.addEventListener("click", () => chooseView("newest"));
+  viewBusiest.addEventListener("click", () => chooseView("busiest"));
   ship.addEventListener("click", () => {
     if (!shipOf || ship.disabled) return;
     bus.emit("search:go", { id: shipOf.id, kind: 0, lat: shipOf.lat, lon: shipOf.lon });
@@ -851,6 +925,7 @@ export function initNewsPanel(): void {
   }, AGES_EVERY_MS);
 
   arrange();
+  showView();
   showOil();
   showList();
 }

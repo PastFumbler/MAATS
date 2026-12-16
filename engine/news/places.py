@@ -69,6 +69,7 @@ NAME_AFTER = frozenset((
     "Insurance", "Club", "Partners", "Ventures", "Investments", "Trading", "Carriers", "Navigation",
     "Ferries", "Cruises", "Towage", "Salvage", "Bunkering", "Chartering", "Shipmanagement",
     "Ocean", "Airport", "Airports", "Aviation", "Cargo", "Global", "Gateway", "Authority",
+    "Island", "Islands",            # "Norfolk Island" is not Norfolk in Virginia
 ))
 # A place that speaks or acts is a government or a company, not a spot on the map.
 SPEAKS = frozenset((
@@ -183,6 +184,20 @@ class Matcher:
         if len(found) != 1:
             return None                 # none, or two different places: no position
         return self.places[found.pop()]
+
+    def find_all(self, text: str) -> list[Place]:
+        """Every place the text names, in the order it first names them (with the same care as find())."""
+        if self._pattern is None or not isinstance(text, str):
+            return []
+        folded = _canon(_fold(text))
+        order: list[int] = []
+        for match in self._pattern.finditer(folded):
+            if self._is_a_name(folded, match.start(), match.end()):
+                continue
+            index = self._by_form[match.group(0)]
+            if index not in order:
+                order.append(index)
+        return [self.places[index] for index in order]
 
     @staticmethod
     def _is_a_name(text: str, start: int, end: int) -> bool:

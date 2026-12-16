@@ -1303,6 +1303,15 @@ weather, conflict and security, accident, oil and fuel, rates and trade, air
 cargo, other) or to what is on the map. Nothing is fetched until you switch it on;
 everything stops when you switch it off. No key, no sign-up, no account.
 
+**Busiest places** (0.3.36), beside **Newest** at the top of the News tab,
+lists the countries and named seas with the most separate stories in the
+last 24 hours: each with its count, a dot in the colour of its most serious
+story, and its newest headline. A story told by several publishers counts
+once; it is a plain count, not a danger level. Click a place to see its
+stories in the list and on the map, and "Back to busiest places" to return.
+Nothing new is fetched for it: it counts the news the app already holds, with
+the same topics and sources.
+
 There are three kinds of item, and the difference matters:
 
 - **Press headlines.** From the RSS feeds of gCaptain, Splash247, The

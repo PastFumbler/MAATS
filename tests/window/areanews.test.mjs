@@ -43,7 +43,7 @@ const FIJI = [P(8), P(9)];
 /** Inland, newest first. */
 const BOHEMIA = [P("a"), P("b")];
 /** Every item of the made-up news (docs/ARCHITECTURE.md, "--source fake"). */
-const TOTAL = 24;
+const TOTAL = 32;
 
 let port, home, engine, browser, page, external, errors;
 /** The bodies of POST /api/news/area the page sent. */

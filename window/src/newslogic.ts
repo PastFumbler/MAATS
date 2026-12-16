@@ -5,6 +5,7 @@
 // writes. The engine cleans it; this file checks it once more on arrival, so
 // that the page can rely on the shapes and never on the sender.
 
+import type { BusyHow } from "./busiestlogic";
 import { NEWS_PLACEMENTS, NEWS_SYMBOLS, NEWS_TAGS, STORM_NAMES } from "./protocol";
 import type {
   NewsAlert, NewsItem, NewsKind, NewsList, NewsPin, NewsPlacement, NewsRow, NewsSink, NewsSymbol, NewsTag, Oil,
@@ -865,8 +866,14 @@ export function areaBox(bbox: readonly number[], center: readonly number[]): [nu
 
 export interface AreaKeyword { name: string; kind: string }
 
-/** One item the button found, with why: the names of the view it holds, or its own position in the view. */
-export interface AreaRow { row: NewsRow; why: string[]; inView: boolean }
+/**
+ * One item the button found, with why: the names of the view it holds, or its own position in the view. A busiest
+ * place's item also says how it counts for the place (`how`, docs/ARCHITECTURE.md, "Busiest places in the news").
+ */
+export interface AreaRow { row: NewsRow; why: string[]; inView: boolean; how?: BusyHow }
+
+/** The busiest place whose news this is (GET /api/news/busiest/<key>); absent for an area of the map. */
+export interface AreaPlace { key: string; name: string; kind: "country" | "waters" }
 
 export interface NewsArea {
   bbox: [number, number, number, number];
@@ -877,6 +884,22 @@ export interface NewsArea {
   rows: AreaRow[];
   /** One circle per item found, at its own position in the view or at the place it names. */
   pins: NewsPin[];
+  /** Only for a busiest place's news: the place (the list then says so, and leads back to the busiest places). */
+  place?: AreaPlace;
+  /** Only for a busiest place's news: how many stories it has, when more than the rows sent (the newest 100). */
+  total?: number;
+}
+
+const AREA_HOWS: readonly string[] = ["in", "names", "port", "at"];
+const PLACE_KEY = /^(?:[A-Z]{2}|A3:[A-Z0-9]{3}|w:[a-z0-9-]{1,80})$/;
+
+function areaPlaceOf(raw: unknown): AreaPlace | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const place = raw as Record<string, unknown>;
+  const name = line(place.name, 80);
+  if (typeof place.key !== "string" || !PLACE_KEY.test(place.key) || !name) return undefined;
+  if (place.kind !== "country" && place.kind !== "waters") return undefined;
+  return { key: place.key, name, kind: place.kind };
 }
 
 /**
@@ -903,16 +926,22 @@ export function cleanArea(raw: unknown): NewsArea | null {
     const area = (one as Record<string, unknown>).area as Record<string, unknown> | undefined;
     const why = (Array.isArray(area?.why) ? area!.why : []).map((name) => line(name, 80)).filter(Boolean)
       .slice(0, AREA_WHY_AT_MOST);
-    rows.push({ row, why, inView: area?.in_view === true });
+    const how = AREA_HOWS.includes(area?.how as string) ? area!.how as BusyHow : undefined;
+    rows.push({ row, why, inView: area?.in_view === true, ...(how ? { how } : {}) });
   }
   const pins = cleanPins(answer.pins).filter((pin) => seen.has(pin[0]) && pin[8] !== "sinking");
   // An item with a circle here is "on the map" while the area's answer is on show ("On the map only" keeps it).
   const circled = new Set(pins.map((pin) => pin[0]));
   for (const one of rows) if (circled.has(one.row.id)) one.row = { ...one.row, ping: true };
+  const place = areaPlaceOf(answer.place);
+  const total = answer.total;
+  const more = place && typeof total === "number" && Number.isInteger(total) && total > rows.length ? total : null;
   return {
     bbox: answer.bbox as [number, number, number, number],
     keywords, rows, pins,
     lists: AREA_LISTS.includes(answer.lists as string) ? answer.lists as NewsArea["lists"] : "none",
+    ...(place ? { place } : {}),
+    ...(more !== null ? { total: more } : {}),
   };
 }
 

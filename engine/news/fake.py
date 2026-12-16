@@ -1,10 +1,12 @@
-"""The made-up news of --source fake: twenty-four fixed items, seven of them
+"""The made-up news of --source fake: thirty-two fixed items, seven of them
 circles on the map and four sinking-ship markers, and an oil price. Nobody
 is contacted. Every one of the twelve topics has at least one item (a7, b4
 and b5 were added on 4 December 2026: before them Closure, Conflict and
 security and Other always showed 0 in test mode). a8 to ab (7 December
 2026) are found by the "Look for news in this area" button: they name
 places of the made-up place list near the 180 degree line and inland.
+e1 to e8 (16 December 2026) fill the News tab's "Busiest places": they name
+made-up countries of the made-up outlines and have no position.
 
 The list is exactly the tables in docs/ARCHITECTURE.md ("News" and "Sinking
 ships", "--source fake"): complete the moment the layer is switched on, then
@@ -63,6 +65,25 @@ PRESS = (
      "freight.example.org", 36 * HOUR, ("strike",), 2, None, ()),
     ("ab", "Rail freight through the Brodsko Uplands slowed by track works", "Example Shipping Daily",
      "news.example.com", 40 * HOUR, ("other",), 0, None, ()),
+    # For "Busiest places in the news" (16 December 2026): no position (no circle, no change to the map),
+    # from 9 to 22 hours old, each naming countries of the made-up outlines that no area test looks at.
+    # Greece is named three times, Norway twice, the Netherlands once more (a1 lies inside it).
+    ("e1", "Greece: ferry crews strike for a second day, island sailings cancelled", "Example Shipping Daily",
+     "news.example.com", 9 * HOUR, ("strike",), 2, None, ()),
+    ("e2", "Container volumes through Greece climb for a fifth month", "Example Freight Wire",
+     "freight.example.org", 11 * HOUR, ("port",), 0, None, ()),
+    ("e3", "Greece and Norway sign a short-sea shipping agreement", "Example Shipping Daily",
+     "news.example.com", 13 * HOUR, ("trade",), 0, None, ()),
+    ("e4", "Norway asks coastal tankers to slow down in winter fjord traffic", "Example Freight Wire",
+     "freight.example.org", 15 * HOUR, ("oil",), 0, None, ()),
+    ("e5", "Finland sends icebreakers north as Bothnian ice thickens early", "Example Shipping Daily",
+     "news.example.com", 17 * HOUR, ("weather",), 1, None, ()),
+    ("e6", "Netherlands barge operators warn of low water on the Rhine", "Example Freight Wire",
+     "freight.example.org", 19 * HOUR, ("weather",), 1, None, ()),
+    ("e7", "South Africa reopens the coal rail line to its export terminal", "Example Shipping Daily",
+     "news.example.com", 21 * HOUR, ("other",), 0, None, ()),
+    ("e8", "France: air cargo handlers at Paris airports call off their walkout", "Example Air Cargo",
+     "aircargo.example.net", 22 * HOUR, ("air",), 1, None, ()),
 )
 # (id ending, title, age, tag, severity, lat, lon, place, has a page, text)
 ALERTS = (

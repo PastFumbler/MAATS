@@ -2,7 +2,8 @@
 // GIVEN file: both the map side and the interface side use these; keep the signatures.
 
 import type {
-  CameraDetail, CameraList, HazardsList, KeyName, Layers, LinkId, MarketHistory, MarketsList, NewsAreaAnswer, NewsItem, NewsList,
+  CameraDetail, CameraList, HazardsList, KeyName, Layers, LinkId, MarketHistory, MarketsList, NewsAreaAnswer, NewsBusiest,
+  NewsBusyPlaceAnswer, NewsItem, NewsList,
   ObjectDetail, Photo,
   RacesList, Settings, StandingsList, State, Weather, WeatherHere,
 } from "./protocol";
@@ -98,6 +99,13 @@ export const api = {
    * [west, south, east, north] or lies in it. Untrusted: check with cleanArea.
    */
   findAreaNews: (bbox: [number, number, number, number]) => call<NewsAreaAnswer>("POST", "/api/news/area", { bbox }),
+  /**
+   * "Busiest places" in the News tab: the places with the most stories held of the last 24 hours, counted by the
+   * engine. Untrusted: check with cleanBusiest.
+   */
+  getBusiest: () => call<NewsBusiest>("GET", "/api/news/busiest"),
+  /** One busiest place's stories, in the shape of an area's news. Untrusted: check with cleanArea. */
+  getBusyPlace: (key: string) => call<NewsBusyPlaceAnswer>("GET", `/api/news/busiest/${encodeURIComponent(key)}`),
   /**
    * The market figures the engine holds. The engine sends them by itself whenever
    * they change; this is for a window that missed the message. Untrusted: check with cleanFigures.

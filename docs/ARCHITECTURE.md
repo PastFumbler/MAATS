@@ -1198,6 +1198,8 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/news` | the news list, newest first, with the optional filters `bbox`, `tag`, `map` and `limit` (see "News", "Routes"); as if there were nothing while the layer is off |
 | `GET /api/news/<id>` | one news item in full (see "News"); 404 when unknown or the layer is off |
 | `POST /api/news/area` | body `{"bbox": [west, south, east, north]}`: the news held that names a place of the box or lies in it, with the keywords looked for and one circle per item (see "News for an area"); 400 for another body, a box too wide, or one whose west and east are equal, 409 while the News layer is off |
+| `GET /api/news/busiest` | the places with the most stories held of the last 24 hours (see "Busiest places in the news"); as if there were nothing while the layer is off; 400 with anything after the address |
+| `GET /api/news/busiest/<key>` | one of those places' stories, in the shape of `POST /api/news/area` (see "Busiest places in the news"); 404 for a key that is no place, 409 while the News layer is off |
 | `GET /api/markets` | `{"on": bool, "rev": n, "figures": [FIGURE, ...]}`: the market figures in their fixed order (see "Markets"); `{"on": false, "rev": 0, "figures": []}` while the layer is off |
 | `GET /api/markets/history/<id>?range=1m\|3m\|1y\|5y` | the past of one market figure, for its chart (see "Markets", "History and the chart"); 400 for another range, 404 for an id that is not one of the ten figures, 409 while the Markets layer is off, 502 or 503 as said there |
 | `GET /api/races` | `{"on": bool, "rev": n, "races": [RACE, ...], "next": {...} \| null}`: the motor races of the next 30 days (see "Races"); `{"on": false, "rev": 0, "races": [], "next": null}` while the layer is off |
@@ -3065,6 +3067,7 @@ source's file and may be tuned, but the meaning of 0 to
 | `GET /api/news` | `{"on": bool, "rev": n, "total": n, "items": [ROW, ...], "tags": [[id, label, count], ...], "oil": OIL or null}`. `items` newest first by `published` (ties by `id`). Optional, all combinable: `bbox=w,s,e,n` (only items with a position inside the box; west greater than east spans the 180 degree line), `tag=<id>` (only items carrying that tag), `map=1` (only items with `ping` true), `limit=n` (1 to 300, default 300). `total` is how many items are held before any filter; `tags` always lists all eleven tags in the fixed order with the count of held items carrying each, whatever the filter. While the layer is off: `{"on": false, "rev": 0, "total": 0, "items": [], "tags": [the eleven, each with 0], "oil": null}`. 400 for a malformed `bbox`, an unknown `tag`, or a `map` or `limit` that is not as described |
 | `GET /api/news/<id>` | the full item (shape above). 404 when the id is unknown or the layer is off |
 | `POST /api/news/area` | ADDED 7 December 2026: the items held that name a place of a box, or lie in it (see "News for an area") |
+| `GET /api/news/busiest`, `GET /api/news/busiest/<key>` | ADDED 16 December 2026 (0.3.36): the busiest places of the last 24 hours, and one place's stories (see "Busiest places in the news"). Registered before `GET /api/news/<id>`, which would otherwise take "busiest" for an id |
 | `POST /api/news/<id>/tldr` | ADDED, TL;DR (0.3.28): starts the item's TL;DR, or gives the one kept; answers ANSWER (see "TL;DR in a news item"). 400 for a malformed id, 404 when the item is not held or the layer is off, 409 `{"reason": "off"}` or `{"reason": "not-allowed"}` when the item may have none now |
 | `GET /api/news/<id>/tldr` | ADDED, TL;DR (0.3.28): how the item's TL;DR stands (ANSWER, state `none` when nothing was started); never starts one. Same refusals |
 | `POST /api/news/<id>/tldr/cancel` | ADDED, TL;DR (0.3.28): the TL;DR being made for the item is dropped; 204 (also when there was none) |
@@ -3858,6 +3861,14 @@ real one (the tests put a recorder in place of the browser).
 | `n:fake-press:0000000000a9` | press | Ferry services between Fiji and Tonga cut back after engine failures | Example Freight Wire | 30 h | accident | 1 | none | no | freight.example.org |
 | `n:fake-press:0000000000aa` | press | Truck drivers block the ring road around Brodvice | Example Freight Wire | 36 h | strike | 2 | none | no | freight.example.org |
 | `n:fake-press:0000000000ab` | press | Rail freight through the Brodsko Uplands slowed by track works | Example Shipping Daily | 40 h | other | 0 | none | no | news.example.com |
+| `n:fake-press:0000000000e1` | press | Greece: ferry crews strike for a second day, island sailings cancelled | Example Shipping Daily | 9 h | strike | 2 | none | no | news.example.com |
+| `n:fake-press:0000000000e2` | press | Container volumes through Greece climb for a fifth month | Example Freight Wire | 11 h | port | 0 | none | no | freight.example.org |
+| `n:fake-press:0000000000e3` | press | Greece and Norway sign a short-sea shipping agreement | Example Shipping Daily | 13 h | trade | 0 | none | no | news.example.com |
+| `n:fake-press:0000000000e4` | press | Norway asks coastal tankers to slow down in winter fjord traffic | Example Freight Wire | 15 h | oil | 0 | none | no | freight.example.org |
+| `n:fake-press:0000000000e5` | press | Finland sends icebreakers north as Bothnian ice thickens early | Example Shipping Daily | 17 h | weather | 1 | none | no | news.example.com |
+| `n:fake-press:0000000000e6` | press | Netherlands barge operators warn of low water on the Rhine | Example Freight Wire | 19 h | weather | 1 | none | no | freight.example.org |
+| `n:fake-press:0000000000e7` | press | South Africa reopens the coal rail line to its export terminal | Example Shipping Daily | 21 h | other | 0 | none | no | news.example.com |
+| `n:fake-press:0000000000e8` | press | France: air cargo handlers at Paris airports call off their walkout | Example Air Cargo | 22 h | air | 1 | none | no | aircargo.example.net |
 
 (ADDED, 4 December 2026: a7, b4 and b5. Before them the made-up news had
 nothing tagged `closure`, `security` or `other`, so those three topics
@@ -3877,6 +3888,16 @@ area" puts them on the map. Their symbols: a8 `port`, a9 `collision`, aa
 `strike`, ab `other`. With them `total` is 24 and the tag counts are
 sinking 5, strike 2, closure 1, port 3, chokepoint 4, weather 2, security 1,
 accident 8, oil 1, trade 1, air 1, other 2.)
+
+(ADDED, 16 December 2026: e1 to e8, for "Busiest places in the news". They
+have no position and change no pin; they are 9 to 22 hours old, so they
+stand between d3 and d4 in the list, and each names countries of the
+made-up outlines that no area test looks at (Greece three times, Norway
+twice, Finland, the Netherlands, South Africa, France). Their symbols: e1
+`strike`, e2 `port`, e3 `trade`, e4 `oil`, e5 and e6 `weather`, e7 `other`,
+e8 `air`. With them `total` is 32 (`fake-press` counts 23) and the tag
+counts are sinking 5, strike 3, closure 1, port 4, chokepoint 4, weather 4,
+security 1, accident 8, oil 2, trade 2, air 2, other 3.)
 
 So: `total` 12; seven pins (a1, a3, b1, b2, b3, c1, c3), in `pins` newest
 first; one item of every severity on the map (1: a1, a3, b3; 2: b2, c1;
@@ -12160,7 +12181,10 @@ Rules without a page in `src/newslogic.ts` (`rankPins`, `pinBudget`,
   ids, none twice. `PUT /api/settings` answers 400 with the reason for
   anything else; a value in `settings.json` that fails is ignored at start
   (all ticked), as for every other key. The engine itself filters nothing
-  with it: the routes, the message and the alerts are as before. The
+  with it: the routes, the message and the alerts are as before.
+  (AMENDED, 16 December 2026: GET /api/news/busiest and
+  /api/news/busiest/<key> count only what it lets through, with the
+  list's rule.) The
   window saves it through `settings:set` 500 ms after the last tick (the
   list and the map follow every tick at once), and at once on `pagehide`
   with `api.saveSettingsOnLeave`, like `ship_filter`.
@@ -15329,6 +15353,242 @@ come from the downloaded lists if there are some, else the built-in list.
   over the made-up fleet (at most 2 ms more with an area's circles, at rest
   and panning); no page-policy violation, nothing leaving the PC, only boxes
   sent. Screenshots go to `tests/artifacts/areanews/`.
+
+## Busiest places in the news (round W1, 16 December 2026, 0.3.36)
+
+The owner approved on 7 December 2026: "Built from the app's own news: a
+'Busiest places' view in the News tab listing the places with the most
+separate stories in the last 24 hours, each with its story count, a colour
+from its most serious item and the newest headline. Click a place for its
+news. Plain counts, no made-up HIGH/ELEVATED levels. Reuses the country
+card's name matching." Nothing new is fetched: only the headlines, times
+and places the news store already holds are counted. Later rounds may add a
+second group beside the places and soft rings on the map; nothing of them
+is built here.
+
+### What a place is
+
+Two kinds, nothing finer:
+
+- **A country**: a key of the country outlines ("Countries", the card's
+  keys: "GR", "A3:SOL"), named as the card names it. A story counts for it
+  when its own position lies inside the outline (`how` "in"), when its
+  words name the country ("names": the card's own `AreaMatcher` over the
+  title, the place and the first 600 characters of an official text, every
+  country's names matched together, so that "South Sudan" is South Sudan's
+  only and a ship called after a country is refused), or when it was placed
+  at a port or cargo airport of the built-in list whose point lies in no
+  outline ("port": the outlines are 1:50m, and 142 of the 341 built-in
+  ports and airports stand a little out at sea). Such a port counts for the
+  country whose outline is nearest within 50 km (`PORT_NEAR_KM`; worked out
+  once, in a thread, about 0.3 s; every built-in port and airport has one).
+  Towns, ports, airports and regions roll up into their country this way. A
+  headline that names only a town or a region, with no position, is not
+  counted for its country.
+- **A named water**: a sea, strait, canal or waterway of the built-in list
+  (`engine/data/places.json`, kinds `sea`, `chokepoint`, `waterway`; the
+  "(approximate area)" coastal seas too, shown without those words). A
+  story counts for it ("at") when the place it was given is that entry: the
+  headline named it, or an official service did (GDACS "South China Sea");
+  and ("names") when its title, place or official text names it as a name
+  is written (with the care of the headline places: "Suez Canal traffic
+  falls as Red Sea attacks continue" counts for both, though it is placed
+  nowhere). Waters do not roll up into a country, nor a country into a
+  water.
+- **A water's name is no country's.** Before the countries are looked for,
+  every way of writing a named water is blanked out, whatever its case:
+  "Gulf of Guinea", "Gulf of Mexico", "Sea of Japan", "Taiwan Strait" do not
+  name Guinea, Mexico, Japan or Taiwan. The rough coastal areas are left as
+  they are ("off Malta" names Malta). The country card's own count does not
+  do this.
+- **Two namesakes refused for everyone** (the headline places and the
+  card's matching too): a place name followed by "Island" or "Islands" is
+  no headline place ("Storm hits Norfolk Island" is not the Port of
+  Virginia's Norfolk; `NAME_AFTER` in `engine/news/places.py`), and
+  "Georgia" after "Strait of" or before "Ports Authority" is not the
+  country (`_refused` in `engine/news/area.py`).
+
+One story can count for several places ("Greece and Norway sign ..." counts
+for both; a sinking in the Kiel Canal counts for the canal and for Germany,
+whose outline holds it), so the counts do not add up to the stories. A
+story at sea with no named water and no country named (a navigation
+warning in mid-ocean) counts for nobody.
+
+Keys: a country's own; a water's "w:" and its name in small letters, digits
+and hyphens, at most 80 ("w:strait-of-hormuz",
+"w:sea-off-malta-approximate-area"). Every key matches
+`^(?:[A-Z]{2}|A3:[A-Z0-9]{3}|w:[a-z0-9-]{1,80})$` (`BUSIEST_KEY` in
+`engine/protocol.py`).
+
+### What is counted
+
+- **One item held is one story.** The store's own merging is the only rule:
+  one link is one item, another publisher's telling of a story held is
+  folded into it (its name in `also`), one publisher's retelling is one
+  item, an alert is one item per event. A story told by five publishers
+  counts once.
+- **Press stories and official notices** (kinds `press` and `alert`). Never
+  the chokepoint traffic figures (MAATS's own counts) or the oil price.
+- **The last 24 hours** (`BUSIEST_HOURS`): 0 <= now - `published` <= 24 h,
+  on the store's clock. `published` is the story's own time (a merged
+  story's earliest telling).
+- **The sources switched on, and the News topics**: the engine reads the
+  setting `news_topics_off` itself, with the list's rule (an item shows
+  when any of its tags is ticked). The window asks again once the engine
+  has a changed setting.
+
+### Ranking, colour, what a place carries
+
+Most stories first; then the most serious story; then the newest; then the
+name (A to Z, case folded); then the key. A place's newest headline is the
+first of its own news (newest, then by id, as the list orders them). At
+most 20 places are sent
+(`BUSIEST_PLACES_MOST`); the window shows 10 and "More places (n)" for the
+rest. A place needs one story; a short list is never padded.
+
+The colour is the news colour of the place's most serious story: notice
+`--news-1`, warning `--news-2`, severe `--news-3`; information (severity
+0) a hollow, uncoloured dot. There is no level of a place: the words
+"notice", "warning" and "severe" appear only in a row's tooltip and
+screen-reader words ("most serious a warning"), about its story.
+
+### Routes
+
+Both are registered BEFORE `GET /api/news/<id>`, which would otherwise take
+"busiest" for an item's id. Nothing in either answer is an address, a link
+or a press text: only ids, headlines, publishers, times and places.
+
+| Route | Meaning |
+|---|---|
+| `GET /api/news/busiest` | `{"on": true, "rev": n, "hours": 24, "since": seconds, "lists": "fake" \| "full" \| ..., "stories": n, "placed": n, "places": [PLACE, ...]}`. `stories`: how many were counted; `placed`: how many of them count for at least one place. PLACE: `{"key", "name", "kind": "country" \| "waters", "count", "press", "official", "severity": 0 to 3, "newest": [id, title, publisher, published], "lat", "lon", "bbox": [west, south, east, north]}`: the point is a country's label point or the water's point; the box is that of the outline part holding the label point (else the largest part), or about 3 degrees of latitude round a water's point. Layer off: `{"on": false, "rev": 0, "hours": 24, "since": null, "lists", "stories": 0, "placed": 0, "places": []}`. 400 with anything after the address |
+| `GET /api/news/busiest/<key>` | one place's stories of the last 24 hours, in the shape of `POST /api/news/area` (the window reads it with `cleanArea`): `{"on": true, "bbox", "keywords": [{"name", "kind": "country" \| "sea"}], "lists", "online": false, "place": PLACE, "total": n, "items": [ROW + "area", ...], "pins": [PIN, ...]}`; `items` newest first, at most 100, each with `"area": {"why": [name] or [], "in_view": bool, "at": "own" or the place's name, "how": "in" \| "names" \| "port" \| "at"}`; one pin per item, at its own position when that is where it counts, else at the place's point; none for a sinking ship's item (it keeps its marker). A place with no story now: `total` 0. 404 for a key that does not match or is no place; 409 while the News layer is off; 400 with anything after the address |
+
+### The window
+
+- **The switch.** In the News tab's list view, above the controls:
+  `#newspanel-views` (`role="group"`, "What the News list shows") with two
+  `aria-pressed` buttons, "Newest" and "Busiest places". It is not kept: the
+  tab is on Newest each time the layer comes on.
+- **The view** `#newspanel-busiest` (its first group
+  `#newspanel-busiest-group`): the heading "Busiest places, last 24 hours",
+  one line on what is counted, the list `#newspanel-busiest-list` (an `ol`)
+  of buttons `.busy-row[data-place][data-severity]`, each with its dot, the
+  name, "1 story" or "3 stories", the newest headline (cut to two lines)
+  and its age (kept current with the panel's other ages); then "More
+  places (n)" and the line "From 21 stories of the last 24 hours; 7 name no
+  country or named sea." Each row's tooltip and label: "Greece: 3 stories in
+  the last 24 hours (3 from the press), most serious a warning. Newest:
+  ..., 9 h ago." In this view the newest list, its "Most serious on the map"
+  block and "On the map only" are hidden; Topics, Alerts and Symbols stay.
+- **A place chosen** (click or Enter): the page asks
+  `GET /api/news/busiest/<key>` and shows the answer as an area's news
+  ("News for an area"): the title "News for Greece", "3 stories for Greece in
+  the last 24 hours", why under each headline ("Names Greece", "Lies in
+  the Netherlands", "At the Port of Rotterdam, beside the Netherlands", "At
+  the Kiel Canal", "Names the Rhine"), the place's circles on the map
+  instead of the usual ones; a country whose name takes "the" in a
+  sentence has it there ("News for the United States", `theName` in
+  `src/busiestlogic.ts`); a place with more than the 100 stories sent
+  keeps its own count ("140 stories for the United States in the last 24
+  hours, the newest 100 shown", from the answer's `total`);
+  and `place:show` flies the map to the place's box and shows its name (it
+  goes as a place shown from a card goes). The way back is "Back to busiest places"
+  (the keyboard goes to that place's row, and the place's name leaves the
+  map, which stays where it is); an item opened from it leads back with
+  "Back to news for Greece" (an area's: "Back to this area's news"); Esc, closing the news side or the
+  layer switched off end it as an area's. The place's news is taken at the
+  click and not refreshed. A failure says "The engine did not answer. Try
+  again" for 4 seconds; a place with nothing any more says so.
+- **Kept up** while the view is in front (the News tab in front, the layer
+  on, no area's or place's news on show): asked again when the "news"
+  message's `rev` moves (at most every 5 seconds), when the engine has a
+  changed topics setting, and every 60 seconds (the 24 hours slide on with
+  no change). One ask at a time, also when the view is put away and shown
+  again while one is on its way (its answer is dropped and it asks again);
+  an answer of an earlier turn is dropped. The list is rebuilt only when
+  what it says changes, and the keyboard stays on its row; each row's
+  tooltip and screen-reader words follow its age every 20 seconds.
+- **States** (`#newspanel-busiest-empty`, `role="status"`): "Counting the
+  news" before the first answer; "The engine did not answer. Trying again"
+  (asked again after 4 seconds); "Fetching the news" while sources are on
+  their first answer and nothing is counted; "No news in the last 24 hours";
+  "None of the N stories of the last 24 hours names a country or a named
+  sea"; "No topic is ticked: choose some under Topics".
+
+### Speed
+
+Where a story belongs is worked out once per story (kept while its title,
+place, position and text stay the same), in a thread, from snapshots taken
+on the engine's loop; the count itself runs on the loop. For 3,000 made-up
+stories with the built-in outlines the first answer takes about a second,
+later ones a few milliseconds. The window gets at most 20 places, a few kB.
+
+### `--source fake`
+
+The made-up outlines and news give (every topic ticked):
+
+| Place | Stories | Colour | Newest |
+|---|---|---|---|
+| Greece | 3 (e1, e2, e3) | warning | e1 |
+| France | 2 (d1, which lies inside the made-up outline, and e8) | warning | d1 |
+| Netherlands | 2 (a1 inside it, e6) | notice | a1 |
+| Norway | 2 (e3, e4) | none | e3 |
+| South China Sea | 1 (b1) | severe | b1 |
+| Bay of Biscay | 1 (d1) | warning | d1 |
+| Kiel Canal | 1 (d2) | warning | d2 |
+| Sea off Malta | 1 (d3) | warning | d3 |
+| Singapore Strait | 1 (a3, told by two publishers) | notice | a3 |
+| Finland | 1 (e5) | notice | e5 |
+| Rhine | 1 (e6, which names it and the Netherlands) | notice | e6 |
+| South Africa | 1 (e7) | none | e7 |
+
+Twelve places, ten shown and "More places (2)"; 21 stories counted, 14 of
+them placed. Out of the 24 hours: a7 to ab, b4, b5 and d4 (a day and the
+seconds since the start). Counted for no place: a2, a4, a5, a6 (Kenya has
+no made-up outline), b2, b3 and d5. With Weather and hazards unticked, the
+South China Sea, Finland and the Rhine go and the Netherlands has 1. `POST
+/api/test/news {"add": ["serious"]}` (Antwerp, inside the made-up
+Netherlands) puts the Netherlands first with 3, a warning, newest now.
+
+### Files
+
+`engine/news/busiest.py` (places, counting, ranking), `engine/news/store.py`
+(`busiest`, `busy_place`, `busy_pending`), `engine/app.py` (the routes),
+`engine/protocol.py` (`BUSIEST_HOURS`, `BUSIEST_PLACES_MOST`,
+`BUSIEST_KEY`), `engine/news/fake.py` (e1 to e8), `engine/news/places.py`
+(`Matcher.find_all`, "Island"), `engine/news/area.py` ("Georgia");
+`window/src/busiestlogic.ts` (checking and words), `window/src/ui/busiest.ts`
+(asking, drawing, clicks), `window/src/ui/newspanel.ts` (the switch, a
+place's words and way back), `window/src/newslogic.ts` (`cleanArea` keeps
+`place` and `how`), `window/src/api.ts`, `window/src/protocol.ts`.
+
+### Tests
+
+- `tests/engine/test_news_busiest.py`: which places a story counts for
+  (in, names, port within 50 km and not beyond, waters by the place given
+  and by an official service, a water named in the words and a water's
+  name that is no country's, two countries at once, "South Sudan", a
+  ship's name, nothing at sea); what counts (24 hours to the second, never
+  chokepoint figures, topics by any tag, a source switched off, two
+  publishers' tellings and one publisher's retelling merged by the real
+  store count once); the ranking and its ties, at most 20, the place
+  answer; every built-in port and airport counts for a country and 3,000
+  stories are counted in under 3 seconds the first time; the routes with
+  `--source fake` (the table above, a country's and a water's stories, 404,
+  400, 409, the topics setting, a story arriving, no address in any answer,
+  a news item's own routes unchanged); the 0.3.36 What's new entry.
+- `src/busiestlogic.test.ts`: `cleanBusiest` (junk, wrong types, keys twice,
+  at most 20), the words of a row, a place's why ("the Netherlands"), the
+  count of a place with more than 100 stories, the states, and a place's
+  news read by `cleanArea` (with its `total`).
+- `tests/window/busiest.test.mjs`, against the engine with `--source fake`
+  in a scratch data folder: the switch, the list's order, counts, colours,
+  headline and age, "More places"; Greece chosen (its rows with why, its
+  circles, its name on the map; an item's way back to the place's news);
+  the way back with the keyboard on its row and the place's name gone
+  from the map; the topics; a story arriving now; the keyboard alone; the layer off
+  and on; no page-policy violation, nothing leaving the PC, no error.
+  Screenshots at 1366 by 768 and 1920 by 1080 go to `tests/artifacts/busiest/`.
 
 ## Live race standings
 

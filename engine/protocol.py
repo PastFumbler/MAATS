@@ -70,6 +70,8 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # plane_filter: which planes the map shows ({} = every plane; see "Plane filters").
 # news_topics_off: the news topics the user unticked ([] = all ticked; see "News on the map:
 # what shows when, topics, read pins"). The window filters with it; the engine only keeps it.
+# (AMENDED, 16 December 2026: GET /api/news/busiest and /api/news/busiest/<key> count only what it
+# lets through, with the list's rule.)
 # chart: reserved for sea charts later; nothing reads it today and the panel
 # does not show it. ("sound" was removed on 3 December 2026: nothing read it.)
 # terrain_contours, terrain_tints: the Terrain look's two switches, Contour
@@ -394,6 +396,11 @@ NEWS_KINDS = ("press", "alert", "chokepoint")
 NEWS_LIMIT = 300                # items in one answer of GET /api/news, at most (the store holds up to its CEILING)
 NEWS_PUSH_SECONDS = 5.0         # the "news" message goes out at most this often
 NEWS_READ_MOST = 50             # ids in one POST /api/news/read, at most
+# Busiest places in the news (docs/ARCHITECTURE.md, "Busiest places in the news"): engine/news/busiest.py.
+BUSIEST_HOURS = 24              # the stories of this many hours are counted
+BUSIEST_PLACES_MOST = 20        # places in one answer of GET /api/news/busiest, at most
+# A place's key: a country's (as the country card's) or "w:" and a named water's name in small letters.
+BUSIEST_KEY = re.compile(r"^(?:[A-Z]{2}|A3:[A-Z0-9]{3}|w:[a-z0-9-]{1,80})$")
 
 # Markets (docs/ARCHITECTURE.md, "Markets"). The figures, their order and the
 # classes of `age` are in engine/markets/base.py (SPECS).

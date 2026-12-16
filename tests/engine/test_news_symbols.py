@@ -303,6 +303,9 @@ def test_the_made_up_news_has_the_contracts_symbols():
         "a7": ("other", None), "b4": ("piracy", None), "b5": ("closure", None),
         # 7 December 2026: the made-up news of two areas ("News for an area").
         "a8": ("port", None), "a9": ("collision", None), "aa": ("strike", None), "ab": ("other", None),
+        # 16 December 2026: the made-up news of "Busiest places in the news".
+        "e1": ("strike", None), "e2": ("port", None), "e3": ("trade", None), "e4": ("oil", None),
+        "e5": ("weather", None), "e6": ("weather", None), "e7": ("other", None), "e8": ("air", None),
     }
 
 

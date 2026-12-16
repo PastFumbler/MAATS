@@ -5661,6 +5661,52 @@ outbreak (0.3.35). Details in docs/ARCHITECTURE.md, "Disease outbreaks",
   year ("... Activities - 2025") is not an outbreak, so it is not shown and
   not counted.
 
+## Busiest places in the news (round W1)
+
+The News tab's "Busiest places" view counts the stories of the last 24
+hours by country and named sea (0.3.36). Details in docs/ARCHITECTURE.md,
+"Busiest places in the news".
+
+- **It is a count of headlines, not a measure of danger.** A place many
+  publishers write about is not more dangerous for it; the colour is only
+  that of its most serious story.
+- **Only what the app holds is counted:** the switched-on sources, the
+  ticked topics, and stories the feeds still carry. A quiet feed or a
+  source switched off makes a place look quieter.
+- **A headline naming only a town or a region, with no position, is not
+  counted for its country,** and a story at sea with no named sea counts
+  for nobody. The footnote says how many stories name no place.
+- **Names can mislead.** A country is counted when a headline names it, so
+  a story about trade with Greece counts for Greece. Ships named after a
+  country, and the names of seas ("Gulf of Guinea" is not Guinea, "Sea of
+  Japan" not Japan), are refused, but other uses of a name may slip
+  through: "Michael Jordan" counts for Jordan, "Turkey prices rise before
+  Thanksgiving" for Turkey, "Savannah, Georgia" for the country Georgia,
+  and "Halifax, West Yorkshire" is placed at the port
+  of Halifax in Canada.
+- **A country's card still counts a sea's name for the country** ("Gulf of
+  Guinea" for Guinea); only this view leaves the sea's name out.
+- **A named sea counts when its name is written as a name** ("Red Sea",
+  "Gulf of Mexico"); written in small letters ("the red sea") it is not
+  counted.
+- **Stories that only name a country are all shown at the country's
+  centre,** so several may look like one circle on the map.
+- **A place with more than 100 stories** opens with its newest 100; the
+  count line says so ("140 stories ..., the newest 100 shown").
+- **A port just outside the country outlines** counts for the nearest
+  country within 50 km; a port on a border could be given to the
+  neighbour.
+- **A country's card can show another count.** The card counts every story
+  it holds that names the country or lies in it (up to 7 days old), not
+  only the last 24 hours, and has no port rule.
+- **A place's news is taken at the click** and is not refreshed while it
+  is on show; go back to the list for the latest count.
+- **Just after a topic is ticked,** the list may for a moment show the old
+  count, until the setting reaches the engine (about half a second).
+- **One story can count for several places** (a country and the sea it
+  lies in, or two countries it names), so the counts do not add up to the
+  number of stories.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

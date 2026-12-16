@@ -30,7 +30,9 @@ ROW_KEYS = {"id", "kind", "title", "source", "source_id", "also", "published", "
 # The tag counts of the made-up list, in the fixed order (sinking first).
 # (4 December 2026: a7, b4 and b5 give Closure, Conflict and security and Other one each.)
 # (7 December 2026: a8 to ab, for "News for an area", give Port, Accident, Strike and Other one more each.)
-COUNTS = [5, 2, 1, 3, 4, 2, 1, 8, 1, 1, 1, 2]
+# (16 December 2026: e1 to e8, for "Busiest places", give Strike, Port, Oil, Rates and trade, Air cargo
+# and Other one more each, and Weather and hazards two.)
+COUNTS = [5, 3, 1, 4, 4, 4, 1, 8, 2, 2, 2, 3]
 
 # id ending -> (kind, title, source, age in seconds, tags, severity, lat, lon, place, located, ping, link_site)
 TABLE = {
@@ -107,6 +109,31 @@ TABLE = {
     "fake-press:0000000000ab": ("press", "Rail freight through the Brodsko Uplands slowed by track works",
                                 "Example Shipping Daily", 144000, ["other"], 0, None, None, None, None, False,
                                 "news.example.com"),
+    # Added 16 December 2026: the busiest places' made-up stories, naming made-up outlines' countries (no position).
+    "fake-press:0000000000e1": ("press", "Greece: ferry crews strike for a second day, island sailings cancelled",
+                                "Example Shipping Daily", 32400, ["strike"], 2, None, None, None, None, False,
+                                "news.example.com"),
+    "fake-press:0000000000e2": ("press", "Container volumes through Greece climb for a fifth month",
+                                "Example Freight Wire", 39600, ["port"], 0, None, None, None, None, False,
+                                "freight.example.org"),
+    "fake-press:0000000000e3": ("press", "Greece and Norway sign a short-sea shipping agreement",
+                                "Example Shipping Daily", 46800, ["trade"], 0, None, None, None, None, False,
+                                "news.example.com"),
+    "fake-press:0000000000e4": ("press", "Norway asks coastal tankers to slow down in winter fjord traffic",
+                                "Example Freight Wire", 54000, ["oil"], 0, None, None, None, None, False,
+                                "freight.example.org"),
+    "fake-press:0000000000e5": ("press", "Finland sends icebreakers north as Bothnian ice thickens early",
+                                "Example Shipping Daily", 61200, ["weather"], 1, None, None, None, None, False,
+                                "news.example.com"),
+    "fake-press:0000000000e6": ("press", "Netherlands barge operators warn of low water on the Rhine",
+                                "Example Freight Wire", 68400, ["weather"], 1, None, None, None, None, False,
+                                "freight.example.org"),
+    "fake-press:0000000000e7": ("press", "South Africa reopens the coal rail line to its export terminal",
+                                "Example Shipping Daily", 75600, ["other"], 0, None, None, None, None, False,
+                                "news.example.com"),
+    "fake-press:0000000000e8": ("press", "France: air cargo handlers at Paris airports call off their walkout",
+                                "Example Air Cargo", 79200, ["air"], 1, None, None, None, None, False,
+                                "aircargo.example.net"),
 }
 PLACEMENTS = {"d1": "headline", "d2": "headline", "d3": "area", "d4": "list", "d5": "source"}
 
@@ -182,7 +209,7 @@ async def test_the_made_up_list_is_exactly_the_contracts_table(start):
     await news_on(client)
     answer = await listing(client)
     assert set(answer) == {"on", "rev", "total", "items", "tags", "oil"}
-    assert (answer["on"], answer["rev"], answer["total"], len(answer["items"])) == (True, 1, 24, 24)
+    assert (answer["on"], answer["rev"], answer["total"], len(answer["items"])) == (True, 1, 32, 32)
     assert [tag[2] for tag in answer["tags"]] == COUNTS
     assert [tag[:2] for tag in answer["tags"]] == [tag[:2] for tag in TAGS_OFF]
     seen = {}
@@ -226,12 +253,12 @@ async def test_the_filters_of_the_list(start):
 
     async def ids(query):
         answer = await listing(client, query)
-        assert answer["total"] == 24 and [tag[2] for tag in answer["tags"]] == COUNTS
+        assert answer["total"] == 32 and [tag[2] for tag in answer["tags"]] == COUNTS
         return [row["id"][-2:] for row in answer["items"]]
-    assert await ids("?tag=port") == ["a1", "a6", "a8"]
+    assert await ids("?tag=port") == ["a1", "a6", "e2", "a8"]
     assert await ids("?tag=chokepoint") == ["a3", "c1", "c2", "c3"]
     assert await ids("?tag=security") == ["b4"]
-    assert await ids("?tag=closure") == ["b5"] and await ids("?tag=other") == ["ab", "a7"]
+    assert await ids("?tag=closure") == ["b5"] and await ids("?tag=other") == ["e7", "ab", "a7"]
     assert await ids("?map=1") == ["a1", "b1", "d1", "d5", "b2", "a3", "d2", "b3", "d3", "c1", "c3"]
     assert await ids("?map=1&tag=chokepoint") == ["a3", "c1", "c3"]
     assert await ids("?tag=sinking") == ["d1", "d5", "d2", "d3", "d4"]
@@ -369,7 +396,7 @@ async def test_the_news_message_on_switching_and_on_connecting(start):
     assert status["layers"]["news"] is True
     message = await next_message(ws, "news")
     assert set(message) == {"t", "rev", "total", "pins", "oil", "alerts", "sinkings"}
-    assert (message["rev"], message["total"]) == (1, 24)
+    assert (message["rev"], message["total"]) == (1, 32)
     assert message["alerts"] == []                           # all of it came at the switch: nothing alerts
     assert [sink[0][-2:] for sink in message["sinkings"]] == ["d1", "d5", "d2", "d3"]
     assert message["sinkings"][1] == ["n:fake-alerts:0000000000d5", 34.2, 24.8, 2, "alert",
@@ -447,7 +474,7 @@ async def test_four_status_entries_live_while_the_layer_is_on(start):
     state = await (await client.get("/api/state")).json()
     news = [entry for entry in state["sources"] if entry["kind"] == "news"]
     assert [(entry["id"], entry["label"], entry["state"], entry["count"]) for entry in news] == [
-        ("fake-press", "Test press", "live", 15), ("fake-alerts", "Test alerts", "live", 6),
+        ("fake-press", "Test press", "live", 23), ("fake-alerts", "Test alerts", "live", 6),
         ("fake-chokepoints", "Test chokepoints", "live", 3), ("fake-oil", "Test oil price", "live", 1)]
     for entry in news:
         assert (entry["credit"], entry["link"], entry["credit_detail"]) == ("", "", "")   # like the fake fleet
@@ -483,7 +510,7 @@ async def test_a_news_source_can_be_switched_off_in_the_settings(start):
         assert answer.status == 400 and "news_off" in (await answer.json())["error"], bad
     # A real source's id is a valid name whatever --source is in use, and the setting is kept.
     assert (await client.put("/api/settings", json={"news_off": ["press-loadstar", "gdacs"]})).status == 200
-    assert (await listing(client))["total"] == 24
+    assert (await listing(client))["total"] == 32
     await ws.close()
 
 
@@ -493,7 +520,7 @@ async def test_the_setting_is_read_at_the_start(start, home):
     client = await start(source="fake")
     await news_on(client)
     body = await listing(client)
-    assert body["total"] == 15 and {row["kind"] for row in body["items"]} == {"press"}
+    assert body["total"] == 23 and {row["kind"] for row in body["items"]} == {"press"}
 
 
 async def test_the_setting_news_on_is_checked_saved_and_read_back(start, home):

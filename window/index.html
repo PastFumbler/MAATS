@@ -926,6 +926,12 @@
       <p id="newspanel-oil" hidden></p>
 
       <div id="newspanel-listview">
+        <!-- What the list shows: the newest news, or the busiest places of the last 24 hours (ui/busiest.ts). -->
+        <div id="newspanel-views" role="group" aria-label="What the News list shows">
+          <button type="button" id="newspanel-view-newest" aria-pressed="true">Newest</button>
+          <button type="button" id="newspanel-view-busiest" aria-pressed="false"
+                  data-tip="The places with the most stories in the last 24 hours">Busiest places</button>
+        </div>
         <div class="news-controls">
           <!-- The topics: tick boxes for the list and the map, folded away under this button. -->
           <button type="button" id="newspanel-topics-open" aria-expanded="false" aria-controls="newspanel-filters"
@@ -961,6 +967,19 @@
             <span>Back to all news</span>
           </button>
         </div>
+        <!-- "Busiest places" (ui/busiest.ts): counted by the engine from the news it holds, plain counts only.
+             Each place is a button; its news then stands in the list above, the way an area's does. -->
+        <section id="newspanel-busiest" aria-labelledby="newspanel-busiest-head" hidden>
+          <div id="newspanel-busiest-group">
+            <h3 id="newspanel-busiest-head">Busiest places, last 24 hours</h3>
+            <p id="newspanel-busiest-note"></p>
+            <p id="newspanel-busiest-empty" role="status">Counting the news</p>
+            <ol id="newspanel-busiest-list" aria-label="Busiest places, most stories first"></ol>
+            <button type="button" id="newspanel-busiest-more" hidden></button>
+            <p id="newspanel-busiest-said" role="status"></p>
+            <p id="newspanel-busiest-foot" hidden></p>
+          </div>
+        </section>
         <p id="newspanel-empty" role="status">Fetching the news</p>
         <ul id="newspanel-list" aria-label="News, newest first"></ul>
       </div>

@@ -235,6 +235,7 @@ def test_a_headline_that_names_one_place_is_put_there(headline, place):
     "Ships divert from Rotterdam to Antwerp",                  # two different places
     "ROTTERDAM STRIKE ENDS",                                   # not as the name is written
     "Turkish Cargo signs deal with Shenzhen Airport",          # an airport that is not in the list
+    "Storm hits Norfolk Island",                               # an island of the same name
     "",
 ])
 def test_when_in_doubt_there_is_no_position(headline):
@@ -249,6 +250,10 @@ def test_the_matcher_takes_any_list_and_survives_an_empty_one():
     assert matcher.find("Nothing here") is None
     assert Matcher([]).find("Strike at Testhaven") is None
     assert place_of(None) is None
+    # Every place named, in order, with the same care ("MSC Testhaven" is a ship).
+    assert [one.name for one in matcher.find_all("Testhaven port and port of Testhaven")] == ["Port of Testhaven"]
+    assert matcher.find_all("MSC Testhaven sails") == [] and Matcher([]).find_all("Testhaven") == []
+    assert matcher.find_all(None) == []
 
 
 def test_a_damaged_place_list_gives_no_places(tmp_path):

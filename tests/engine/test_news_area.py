@@ -213,6 +213,14 @@ def test_a_quoted_name_and_what_is_not_one():
     assert names("Port closed after 'unrest'\nFiji", fiji) == ["Fiji"]
 
 
+def test_georgia_in_a_strait_or_a_ports_authority_is_not_the_country():
+    georgia = keyword("Georgia", kind="country", country=True)
+    assert names("Strait of Georgia ferry cancelled in the storm", georgia) == []
+    assert names("Georgia Ports Authority adds cranes at Savannah", georgia) == []
+    assert names("Georgia signs a transit deal with Azerbaijan", georgia) == ["Georgia"]
+    assert names("Tbilisi: Georgia ports reopen", georgia) == ["Georgia"]
+
+
 def test_matching_finds_the_names_in_the_order_written():
     assert names("Ferry services between Fiji and Tonga", keyword("Tonga"), keyword("Fiji")) == ["Fiji", "Tonga"]
 

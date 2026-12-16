@@ -53,7 +53,10 @@ from .markets.fake import TEST_MODES as MARKET_TEST_MODES
 from .news import make_news
 from .news.area import area_keywords, bbox_problem
 from .news.fake import CROWD_MOST as NEWS_CROWD_MOST, TEST_KINDS as NEWS_TEST_KINDS
+from .news.busiest import Busiest
 from .news.model import ID_PATTERN as NEWS_ID, TAG_IDS as NEWS_TAGS
+from .news.places import load_places as builtin_places
+from .news.store import busiest_off
 from .news.readmarks import ReadMarks
 from .news.tldr import Gone as TldrGone, NotOffered as TldrNotOffered, make_tldr
 from .news.tldr.ollama import loopback_base
@@ -79,7 +82,7 @@ from .policy import WORKER_FILES, WORKER_POLICY, page_policy
 from .races import make_races
 from .races.base import ID_PATTERN as RACE_ID
 from .races.tracks import TRACK_WAIT_SECONDS, answer as track_answer
-from .protocol import (CAMERA_FIRST_ZOOM, CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_ID, I_KIND, I_LAT, I_LON, I_NAME, I_PLANE_SHAPE, I_SPEED,
+from .protocol import (BUSIEST_KEY, CAMERA_FIRST_ZOOM, CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_ID, I_KIND, I_LAT, I_LON, I_NAME, I_PLANE_SHAPE, I_SPEED,
                        I_TS, KIND_PLANE, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
                        NEWS_READ_MOST, PROTOCOL_VERSION, RACES_PUSH_SECONDS, HAZARDS_PUSH_SECONDS, ADVISORIES_PUSH_SECONDS,
                        SPACE_PUSH_SECONDS, plane_types,
@@ -312,6 +315,10 @@ class Engine:
         self._country_shapes: CountryShapes | None = None
         self._country_lists = "none"
         self._countries_lock = asyncio.Lock()
+        # Busiest places in the news (docs/ARCHITECTURE.md, "Busiest places in the news"): made from the same
+        # outlines and the built-in place list the first time the window asks, then kept (engine/news/busiest.py).
+        self._busiest: Busiest | None = None
+        self._busiest_lock = asyncio.Lock()
         # A country's card ("Countries", "The card"): its description and facts from its Wikipedia article, asked
         # only when a card opens for a country with nothing kept (or kept over 30 days), and kept in the data
         # folder's countries\ (engine/countryfacts.py). --source fake makes them up; --source none asks nothing.
@@ -479,6 +486,9 @@ class Engine:
             web.get("/api/space/fires/{name}", self._get_space_fires),
             web.get("/space/{kind}/{stamp}/{z}/{x}/{name}", self._get_space_tile),
             web.get("/api/news", self._get_news),
+            # (Before "/api/news/{id}": "busiest" is no news id.)
+            web.get("/api/news/busiest", self._get_news_busiest),
+            web.get("/api/news/busiest/{key}", self._get_news_busy_place),
             web.get("/api/news/{id}", self._get_news_item),
             web.post("/api/news/read", self._post_news_read),
             web.post("/api/news/area", self._post_news_area),
@@ -2252,6 +2262,57 @@ class Engine:
             raise web.HTTPNotFound()
         item["tldr"] = self.tldr.offer(self.news.item(request.match_info["id"]))
         return self._reply(item)
+
+    # ---------------------------------------------------- busiest places (news/busiest.py)
+
+    async def _load_busiest(self) -> Busiest:
+        """The counting of the busiest places: made once the country outlines are read (in a thread), with the
+        built-in place list, and kept."""
+        shapes = await self._load_countries()
+        async with self._busiest_lock:
+            if self._busiest is None or self._busiest.shapes is not shapes:
+                self._busiest = await asyncio.to_thread(Busiest, shapes, builtin_places())
+            return self._busiest
+
+    def _topics_off(self) -> tuple[str, ...]:
+        """The News topics the user unticked (the setting `news_topics_off`): the list's own rule."""
+        return tuple(self.settings.values.get("news_topics_off") or ())
+
+    async def _busy_ready(self) -> Busiest:
+        """The counting, with every story that counts worked out: the new ones in a thread (the first time
+        up to 3,000 of them, about a second), then the rest is a few milliseconds on the engine's own loop."""
+        busy = await self._load_busiest()
+        pending = self.news.busy_pending(busy, self._topics_off())
+        if pending or not busy.ready:
+            await asyncio.to_thread(busy.prepare, pending)
+        return busy
+
+    async def _get_news_busiest(self, request: web.Request) -> web.Response:
+        """The News tab's "Busiest places" (docs/ARCHITECTURE.md, "Busiest places in the news"): the places
+        with the most stories held of the last 24 hours. Nobody is asked: only the news held is counted. As if
+        there were nothing while the layer is off."""
+        if request.query:
+            return web.json_response({"error": "wanted: nothing after the address"}, status=400)
+        if not self.layers["news"]:
+            return self._reply(busiest_off(self._country_lists))
+        busy = await self._busy_ready()
+        return self._reply(self.news.busiest(busy, self._topics_off(), self._country_lists))
+
+    async def _get_news_busy_place(self, request: web.Request) -> web.Response:
+        """One busiest place's stories of the last 24 hours, in the shape of "News for an area". 404 for a key
+        that is no place, 409 while the News layer is off."""
+        key = request.match_info["key"]
+        if request.query:
+            return web.json_response({"error": "wanted: nothing after the address"}, status=400)
+        if not BUSIEST_KEY.match(key):
+            raise web.HTTPNotFound()
+        if not self.layers["news"]:
+            return web.json_response({"error": "the News layer is off"}, status=409)
+        busy = await self._busy_ready()
+        answer = self.news.busy_place(busy, key, self._topics_off(), self._country_lists)
+        if answer is None:
+            raise web.HTTPNotFound()
+        return self._reply(answer)
 
     # ---------------------------------------------------- TL;DR (news/tldr)
 

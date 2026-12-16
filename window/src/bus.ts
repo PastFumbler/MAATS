@@ -216,7 +216,9 @@ export interface Events {
    * The answer of "Look for news in this area", checked (ui/areanews.ts sends
    * it): the News list shows its items and the map its circles instead of the
    * usual ones, until null (the way back, the news side closed, the layer off).
-   * See docs/ARCHITECTURE.md, "News for an area".
+   * See docs/ARCHITECTURE.md, "News for an area". The News tab's "Busiest places"
+   * (ui/busiest.ts) sends one place's news the same way, with its `place`
+   * ("Busiest places in the news").
    */
   "news:area": NewsArea | null;
   /** Alerts not yet seen in the News tab, for the tab and the handle (ui/alerts.ts). */

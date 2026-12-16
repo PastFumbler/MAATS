@@ -1,4 +1,9 @@
 {"notes": [
+  {"version": "0.3.36", "date": "2026-12-16", "lines": [
+    "The News tab has a new Busiest places view: the countries and named seas with the most stories in the last 24 hours.",
+    "Each place shows its story count, a dot in the colour of its most serious story, and its newest headline. A story told by several publishers counts once.",
+    "Click a place to see its stories in the list and on the map, then Back to busiest places to return."
+  ]},
   {"version": "0.3.35", "date": "2026-12-16", "lines": [
     "Disease outbreaks now come from more voices: the UK's TravelHealthPro joins CDC, and WHO's Disease Outbreak News can be switched on in Settings (for private study only).",
     "The same disease in the same country shows as one outbreak, with each agency's own level and an 'Also reported by' line.",

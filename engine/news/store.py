@@ -14,6 +14,8 @@ the counter `rev`, the pins and the filters.
     store.ships_changed()                 # the Ships layer was switched: place sinkings again now
     store.marks = ReadMarks(path)         # which items the user has read (the one thing kept on disk)
     store.mark_read(ids)                  # POST /api/news/read
+    store.busiest(busy, off, lists)       # GET /api/news/busiest (engine/news/busiest.py does the counting)
+    store.busy_place(busy, key, off, lists)   # GET /api/news/busiest/<key>, or None
 
 Every item taken in is marked: "fill" when it came in its source's first
 answer since that source was started, else "new", with the moment (`seen`).
@@ -39,8 +41,9 @@ import re
 import time
 
 from ..cameras.base import Busy, SourceError
-from ..protocol import I_KIND, I_LAT, I_LON, I_NAME, I_TS, KIND_SHIP
+from ..protocol import BUSIEST_HOURS, I_KIND, I_LAT, I_LON, I_NAME, I_TS, KIND_SHIP
 from .area import _texts as area_texts, find_in_area
+from .busiest import ROWS_MOST as BUSY_ROWS_MOST
 from .base import NewsSource, link_allowed
 from .fetch import Fetcher
 from .model import CEILING, PINS_MAX, PRESS_PER_SOURCE_MAX, TAGS, NewsItem
@@ -146,6 +149,12 @@ def empty_tags() -> list[list]:
 def off_listing() -> dict:
     """GET /api/news while the layer is off."""
     return {"on": False, "rev": 0, "total": 0, "items": [], "tags": empty_tags(), "oil": None}
+
+
+def busiest_off(lists: str = "none") -> dict:
+    """GET /api/news/busiest while the layer is off."""
+    return {"on": False, "rev": 0, "hours": BUSIEST_HOURS, "since": None, "lists": lists, "stories": 0,
+            "placed": 0, "places": []}
 
 
 OFF_MESSAGE = {"t": "news", "rev": 0, "total": 0, "pins": [], "oil": None, "alerts": [], "sinkings": []}
@@ -399,6 +408,49 @@ class NewsStore:
                 lat, lon = (item.lat, item.lon) if own else point
                 rows.append([item.id, item.title, item.source, item.published, lat, lon, "in" if lies_in else "names"])
         return {"count": count, "rows": rows}
+
+    def busy_pending(self, busy, off=()) -> list[tuple]:
+        """What engine/news/busiest.py has still to work out (taken now, worked out in a thread)."""
+        return busy.pending(self._visible(), self._clock(), frozenset(off or ())) if self.running else []
+
+    def busiest(self, busy, off=(), lists: str = "none") -> dict:
+        """GET /api/news/busiest (docs/ARCHITECTURE.md, "Busiest places in the news"): the places with the
+        most stories held of the last 24 hours, from the sources switched on, with the topics `off` left out.
+        Nothing is asked."""
+        if not self.running:
+            return busiest_off(lists)
+        return {"on": True, "rev": self.rev, "lists": lists,
+                **busy.tally(self._visible(), self._clock(), frozenset(off or ()))}
+
+    def busy_place(self, busy, key: str, off=(), lists: str = "none") -> dict | None:
+        """GET /api/news/busiest/<key>: one place's stories of the last 24 hours, newest first, in the shape
+        of POST /api/news/area (the window shows them the same way). Each row's `area` says how it counts:
+        "in" (its own position lies in the country), "names", "port" (at a port just off its coast) or "at"
+        (placed at the named water). One pin per story, at its own position when it lies at the place,
+        else at the place's point; none for a sinking ship's story (it keeps its marker). None for a key
+        that is no place, or while the layer is off."""
+        if not self.running:
+            return None
+        found = busy.place(self._visible(), key, self._clock(), frozenset(off or ()))
+        if found is None:
+            return None
+        place = found["place"]
+        items, pins = [], []
+        for item, how in found["found"][:BUSY_ROWS_MOST]:
+            read = self._read(item)
+            own = item.lat is not None and item.lon is not None and how != "names"
+            lat, lon = (item.lat, item.lon) if own else (place["lat"], place["lon"])
+            items.append({**item.row(read), "area": {"why": [place["name"]] if how == "names" else [],
+                                                     "in_view": how == "in", "at": "own" if own else place["name"],
+                                                     "how": how}})
+            if not item.sinking:
+                pin = item.pin(read)
+                pin[1], pin[2] = lat, lon
+                pins.append(pin)
+        return {"on": True, "bbox": list(place["bbox"]),
+                "keywords": [{"name": place["name"], "kind": "country" if place["kind"] == "country" else "sea"}],
+                "lists": lists, "online": False, "place": place, "total": found["total"], "items": items,
+                "pins": pins}
 
     def get(self, item_id: str) -> dict | None:
         item = self._held(item_id)

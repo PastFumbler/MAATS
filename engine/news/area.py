@@ -171,6 +171,8 @@ HYPHEN_BEFORE = frozenset(("trans", "pan", "non", "ex", "sub", "saint", "st"))
 # A headline in Title Case: at least this share of its words (but the small ones) begin with a capital.
 TITLE_CASE_SHARE = 0.8
 _OF_BEFORE = re.compile(r"\b(Spirit|Pride|Star|Queen|Princess|Lady|Duke)\s+of\s+$")
+_STRAIT_OF_BEFORE = re.compile(r"\bStrait\s+of\s+$", re.IGNORECASE)
+_PORTS_AUTHORITY_AFTER = re.compile(r"^\s+Ports?\s+Authority\b", re.IGNORECASE)
 _SUFFIX = re.compile(r"^-(flagged|registered|owned|listed|crewed|operated|managed)\b", re.IGNORECASE)
 _ROMAN = re.compile(r"^(II|III|IV|V|VI|VII|VIII|IX|X|XI|XII)$")
 _WORD = re.compile(r"[\w/'.-]+")
@@ -544,6 +546,8 @@ def _refused(text: str, start: int, end: int) -> bool:
         return True                     # "Trans-Tonga Line" (but "China-US talks" names the US)
     if _OF_BEFORE.search(before):
         return True                     # "Spirit of Tonga"
+    if name.casefold() == "georgia" and (_STRAIT_OF_BEFORE.search(before) or _PORTS_AUTHORITY_AFTER.match(after)):
+        return True                     # "Strait of Georgia" (Canada), "Georgia Ports Authority" (the US state)
     opened = before.rstrip(" ")
     if opened[-1:] in ("'", '"', "“") and not (opened[-1:] == "'" and opened[-2:-1].isalpha()):
         # (An apostrophe after a letter is not a quote: "Dockers' Brodvice blockade".)

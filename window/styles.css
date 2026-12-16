@@ -2136,6 +2136,53 @@ kbd {
 #newspanel-area-back:hover { background: var(--panel-hover); border-color: var(--accent); }
 #newspanel-area-back .icon { width: 1rem; height: 1rem; color: var(--accent); }
 .news-why { font-size: 0.85rem; color: var(--accent); }
+/* "Newest" or "Busiest places" (ui/busiest.ts): two buttons over the controls, the one in front lit. */
+#newspanel-views { flex: none; display: flex; gap: 0.3rem; padding: 0.55rem 1rem 0; }
+#newspanel-views button {
+  flex: 1; padding: 0.22rem 0.6rem; border: 1px solid var(--line-lit); border-radius: 2px;
+  background: var(--panel-raised); color: var(--dim); cursor: pointer; font-size: 0.88rem; white-space: nowrap;
+  transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+#newspanel-views button:hover { background: var(--panel-hover); color: var(--text); }
+#newspanel-views button[aria-pressed="true"] { border-color: var(--accent); background: var(--panel-hover); color: var(--text); }
+/* The busiest places: a dot in the news colour of each place's most serious story (no level of its own), the
+   name and count on one line, the newest headline under them, cut to two lines. */
+#newspanel-busiest { flex: 1; min-height: 0; overflow-y: auto; scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin; }
+#newspanel-busiest-head {
+  padding: 0.6rem 1rem 0.15rem; font-size: 0.74rem; font-weight: normal;
+  text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim);
+}
+#newspanel-busiest-note { padding: 0 1rem 0.5rem; border-bottom: 1px solid var(--line); font-size: 0.82rem; color: var(--dim); }
+#newspanel-busiest-empty { padding: 1.1rem 1rem; color: var(--dim); }
+#newspanel-busiest-list { margin: 0; padding: 0; list-style: none; }
+.busy-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 0.2rem 0.55rem;
+  width: 100%; padding: 0.55rem 0.9rem 0.55rem 0.8rem;
+  border: 0; border-bottom: 1px solid var(--line); background: none; cursor: pointer; text-align: left;
+  transition: background-color 120ms;
+}
+.busy-row:hover { background: var(--panel-hover); }
+.busy-dot {
+  grid-row: 1; align-self: center; width: 0.72rem; height: 0.72rem; border-radius: 50%;
+  border: 1px solid var(--line-lit); background: transparent;
+}
+.busy-row[data-severity="1"] .busy-dot { background: var(--news-1); border-color: rgb(6 10 16 / 0.8); }
+.busy-row[data-severity="2"] .busy-dot { background: var(--news-2); border-color: rgb(6 10 16 / 0.8); }
+.busy-row[data-severity="3"] .busy-dot { background: var(--news-3); border-color: rgb(6 10 16 / 0.8); }
+.busy-name { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.busy-count { font-size: 0.86rem; white-space: nowrap; }
+.busy-headline {
+  grid-column: 2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  overflow: hidden; font-size: 0.85rem; line-height: 1.3; color: var(--dim); overflow-wrap: anywhere;
+}
+.busy-row .news-age { grid-column: 3; align-self: start; font-size: 0.85rem; color: var(--dim); }
+#newspanel-busiest-more {
+  margin: 0.55rem 1rem 0; padding: 0.3rem 0.65rem;
+  border: 1px solid var(--line-lit); border-radius: 2px; background: none; cursor: pointer;
+}
+#newspanel-busiest-more:hover { background: var(--panel-hover); border-color: var(--accent); }
+#newspanel-busiest-said:not(:empty) { padding: 0.5rem 1rem 0; color: var(--dim); }
+#newspanel-busiest-foot { padding: 0.55rem 1rem 0.9rem; font-size: 0.8rem; color: var(--dim); }
 
 #newspanel-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin; }
 .news-row {

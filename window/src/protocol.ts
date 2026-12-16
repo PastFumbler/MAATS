@@ -722,6 +722,40 @@ export interface NewsAreaAnswer {
   items: (NewsRow & { area: { why: string[]; in_view: boolean; at: string } })[]; pins: NewsPin[];
 }
 
+/**
+ * One place of GET /api/news/busiest (docs/ARCHITECTURE.md, "Busiest places in the news"). `newest`:
+ * [id, title, publisher, published]; `severity`: the most serious of its stories. Checked by cleanBusiest.
+ */
+export interface NewsBusyPlace {
+  key: string; name: string; kind: "country" | "waters";
+  count: number; press: number; official: number; severity: 0 | 1 | 2 | 3;
+  newest: [id: string, title: string, source: string, published: number] | null;
+  lat: number; lon: number; bbox: [number, number, number, number];
+}
+
+/**
+ * Answer of GET /api/news/busiest: the places with the most stories held of the last `hours` (24), at most
+ * BUSIEST_PLACES_MOST, most first. `stories`: how many were counted; `placed`: how many of them count for a place.
+ */
+export interface NewsBusiest {
+  on: boolean; rev: number; hours: number; since: number | null; lists: string;
+  stories: number; placed: number; places: NewsBusyPlace[];
+}
+
+/**
+ * Answer of GET /api/news/busiest/<key>: one place's stories of the last 24 hours, in the shape of
+ * NewsAreaAnswer (cleanArea reads it), with the place and how each story counts for it.
+ */
+export interface NewsBusyPlaceAnswer extends Omit<NewsAreaAnswer, "items" | "lists"> {
+  lists: string; place: NewsBusyPlace;
+  items: (NewsRow & { area: { why: string[]; in_view: boolean; at: string; how: "in" | "names" | "port" | "at" } })[];
+}
+
+/** Places in one answer of GET /api/news/busiest, at most (the engine's BUSIEST_PLACES_MOST). */
+export const BUSIEST_PLACES_MOST = 20;
+/** The hours counted (the engine's BUSIEST_HOURS). */
+export const BUSIEST_HOURS = 24;
+
 /** Answer of GET /api/news. */
 export interface NewsList {
   on: boolean; rev: number; total: number; items: NewsRow[];
