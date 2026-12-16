@@ -136,7 +136,7 @@ def test_settings_survive_a_damaged_file(home):
                                "tour_seen": False, "projection": "mercator",
                                "daynight": False, "globe_spin": False, "countries": False, "hazards_on": False,
                                "hazards_off": [],
-                               "hazard_filter": {},
+                               "hazard_filter": {}, "outbreak_sort": "newest",
                                "ports_on": False, "airports_on": False, "youtube_note_ok": False,
                                "advisories_on": False, "advisory_view": {},
                                "advisories_tint_on": False, "advisories_tint_off": [],

@@ -349,9 +349,10 @@ class Engine:
         self._standings_sent = 0.0                   # when the "standings" message last went out
         self._standings_waiting = False
         # Natural hazards: asked for only while their layer is on, through the same polite queue.
-        # The fake's open route opens nothing.
+        # The fake's open route opens nothing. The disease outbreaks' last good list is kept in the data
+        # folder's hazards\, and their symbols stand at the countries of "Countries" (the same outlines).
         self.hazards = make_hazards(source, self.news, switched_off=self.settings.values["hazards_off"],
-                                    places=self.places)
+                                    places=self.places, folder=home / "hazards", outlines=self._load_countries)
         self.hazards.on_change = self._hazards_changed
         self._hazards_sent = 0.0                     # when the "hazards" message last went out
         self._hazards_waiting = False

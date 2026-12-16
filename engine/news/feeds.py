@@ -165,9 +165,12 @@ def _credit_of(element) -> str | None:
     return clean_line(_words(name if name is not None else element), CREDIT_MAX) or None
 
 
-def read_feed(body: bytes, with_text: bool = False, with_credit: bool = False) -> list[Entry]:
-    """The entries of an RSS or Atom document, in the feed's order. Raises
-    SourceError when the document cannot be read at all."""
+def read_feed(body: bytes, with_text: bool = False, with_credit: bool = False,
+              most: int = MAX_ENTRIES) -> list[Entry]:
+    """The entries of an RSS or Atom document, in the feed's order (at most
+    `most`: MAX_ENTRIES unless a source asks for more, as the CDC's list of
+    travel health notices does). Raises SourceError when the document cannot
+    be read at all."""
     root = parse_xml(body)
     entries: list[Entry] = []
     for element in root.iter():
@@ -203,6 +206,6 @@ def read_feed(body: bytes, with_text: bool = False, with_credit: bool = False) -
         if title:
             entries.append(Entry(title, link, published, text if with_text else None, guid,
                                  credit if with_credit else None))
-        if len(entries) >= MAX_ENTRIES:
+        if len(entries) >= most:
             break
     return entries

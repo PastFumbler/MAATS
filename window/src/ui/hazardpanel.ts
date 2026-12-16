@@ -6,6 +6,14 @@
 // spot is marked) and the source's page, which the ENGINE opens in the PC's
 // browser (POST /api/open {"hazard": id}): the window never holds the address.
 //
+// A disease outbreak ("Disease outbreaks") has the same form: chosen on the
+// map, its symbol's country; chosen in the Outbreaks list for a notice that
+// is in the list only (worldwide, a region, a place not on the map), the
+// notice itself, without "Show on map". Its rows are the agency's own level in
+// the agency's own words, when it was posted or updated, where, what the
+// agency says, and the other countries; never "How serious". "See all
+// outbreaks" opens the list (ui/outbreakpanel.ts).
+//
 // Opening a hazard never changes what is tracked. Every word is plain text:
 // a fact that looks like a web address (the feeds' words are copied as they
 // came) is shown as words, never as a link.
@@ -14,8 +22,9 @@ import { api } from "../api";
 import { bus } from "../bus";
 import { engineNow } from "../clock";
 import { hazardSignSvg } from "../hazardglyphs";
-import { hazardCard } from "../hazardlogic";
-import type { Hazard } from "../protocol";
+import { hazardCard, outbreakCard } from "../hazardlogic";
+import { outbreakTone } from "../outbreaklogic";
+import type { Hazard, HazardKind, OutbreakNotice } from "../protocol";
 import { byId, el, fillPairs, watch } from "./kit";
 
 /** The words (an age, "Ends in ...") are written again this often. */
@@ -31,6 +40,7 @@ export function closeHazard(): boolean {
 
 export function initHazardPanel(): void {
   const sign = byId("hazard-sign");
+  const label = byId("hazard-label");
   const title = byId("hazard-title");
   const kindLine = byId("hazard-kind");
   const notice = byId("hazard-notice");
@@ -39,7 +49,9 @@ export function initHazardPanel(): void {
   const locate = byId<HTMLButtonElement>("hazard-locate");
   const open = byId<HTMLButtonElement>("hazard-open");
   const openText = byId("hazard-open-text");
+  const outbreaks = byId<HTMLButtonElement>("hazard-outbreaks");
   const credit = byId("hazard-credit");
+  const note = byId("hazard-note");
 
   let shown: string | null = null;
   let signKind = "";
@@ -53,30 +65,58 @@ export function initHazardPanel(): void {
     if (lastsMs) noticeTimer = window.setTimeout(() => showNotice(""), lastsMs);
   }
 
-  const held = (): Hazard | undefined =>
-    shown === null ? undefined : bus.latest("hazards")?.hazards.find((hazard) => hazard.id === shown);
+  /** What is on show: a hazard (an outbreak's symbol among them), or a notice that is in the list only. */
+  function held(): { hazard: Hazard | null; outbreak: OutbreakNotice | null } | null {
+    if (shown === null) return null;
+    const brief = bus.latest("hazards");
+    const hazard = brief?.hazards.find((one) => one.id === shown) ?? null;
+    if (hazard) {
+      const outbreak = hazard.kind === "outbreak"
+        ? brief?.outbreaks.find((one) => one.id === hazard.notice) ?? null : null;
+      return { hazard, outbreak };
+    }
+    const outbreak = brief?.outbreaks.find((one) => one.id === shown) ?? null;
+    return outbreak ? { hazard: null, outbreak } : null;
+  }
+
+  function setSign(kind: HazardKind, severity: number, tone: number | null): void {
+    sign.dataset.severity = String(severity);
+    if (tone === null) delete sign.dataset.level;
+    else sign.dataset.level = String(tone);
+    if (signKind !== kind) {
+      sign.replaceChildren(hazardSignSvg(kind));
+      signKind = kind;
+    }
+  }
 
   function render(): void {
     if (shown === null) return;
-    const hazard = held();
-    if (!hazard) {
-      // Gone from the engine's list (a warning ended, an event closed): the card goes with it.
+    const found = held();
+    if (!found) {
+      // Gone from the engine's list (a warning ended, an event closed, a notice taken down): the card goes with it.
       closeHazard();
       return;
     }
-    const card = hazardCard(hazard, engineNow());
-    sign.dataset.severity = String(hazard.severity);
-    if (signKind !== hazard.kind) {
-      sign.replaceChildren(hazardSignSvg(hazard.kind));
-      signKind = hazard.kind;
-    }
+    const { hazard, outbreak } = found;
+    const now = engineNow();
+    const all = bus.latest("hazards")?.hazards ?? [];
+    const card = outbreak ? outbreakCard(outbreak, hazard, all, now) : hazardCard(hazard!, now);
+    const isOutbreak = outbreak !== null || hazard?.kind === "outbreak";
+    setSign(isOutbreak ? "outbreak" : hazard!.kind, hazard?.severity ?? 1,
+      isOutbreak ? outbreakTone(outbreak?.agency ?? hazard?.agency, outbreak?.level ?? hazard?.level) : null);
+    label.textContent = isOutbreak ? "Disease outbreak" : "Natural hazard";
     title.textContent = card.title;
-    kindLine.textContent = `${card.kind}, ${card.severity.toLowerCase()}`;
+    kindLine.textContent = card.line;
     place.textContent = card.place ?? "";
     place.hidden = card.place === null;
     fillPairs(facts, card.rows, { plainText: true });
+    // A notice that is in the list only has no spot on the map to show.
+    locate.hidden = hazard === null;
     open.hidden = card.site === null;
-    if (card.site !== null) openText.textContent = `Open on ${card.site}`;
+    if (card.site !== null) {
+      openText.textContent = outbreak ? `Open ${outbreak.agency_name}'s page` : `Open on ${card.site}`;
+    }
+    outbreaks.hidden = !isOutbreak;
     credit.replaceChildren();
     if (card.credit) {
       credit.append("Source: ");
@@ -90,6 +130,7 @@ export function initHazardPanel(): void {
       } else credit.append(card.credit);
     }
     credit.hidden = !card.credit;
+    if (note.textContent !== card.note) note.textContent = card.note;
   }
 
   function openCard(id: string): void {
@@ -116,15 +157,21 @@ export function initHazardPanel(): void {
       openCard(selection.id);
     }
   });
-  // A camera or a race chosen takes the panel from the hazard.
+  // A camera or a race chosen takes the panel from the hazard; so does the Outbreaks list.
   bus.on("camera:select", (selection) => { if (selection && shown !== null) closeHazard(); });
   bus.on("race:select", (selection) => { if (selection && shown !== null) closeHazard(); });
+  bus.on("outbreaks:open", (selection) => { if (selection && shown !== null) closeHazard(); });
   bus.on("hazards", render);
   // The layer switched off: the form closes with it.
   watch("state", (state) => { if (state.layers.hazards !== true && shown !== null) closeHazard(); });
 
   locate.addEventListener("click", () => {
     if (shown !== null) bus.emit("hazard:locate", { id: shown });
+  });
+  outbreaks.addEventListener("click", () => {
+    const found = held();
+    const id = found?.outbreak?.id ?? found?.hazard?.notice ?? null;
+    bus.emit("outbreaks:open", { id });
   });
   open.addEventListener("click", () => {
     const id = shown;

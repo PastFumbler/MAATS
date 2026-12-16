@@ -28,7 +28,7 @@ NOW = datetime(2026, 12, 6, 18, 0, tzinfo=timezone.utc).timestamp()
 HOUR = 3600.0
 LOCAL = ("127.0.0.1",)
 HAZARD_KEYS = {"id", "kind", "source_id", "title", "severity", "lat", "lon", "time", "until", "place", "facts",
-               "site", "credit", "credit_link", "area", "track", "alert"}
+               "site", "credit", "credit_link", "area", "track", "alert", "notice", "level", "agency"}
 
 
 def iso(seconds: float) -> str:
@@ -408,7 +408,8 @@ def test_a_record_that_cannot_be_read_is_left_out_alone(monkeypatch, reader, bod
 async def test_nothing_is_asked_while_the_layer_is_off(service, fetcher):
     store = HazardsStore(live_sources(service), fetcher=fetcher, clock=Clock())
     await asyncio.sleep(0.2)
-    assert service.seen == [] and store.listing() == {"on": False, "rev": 0, "hazards": [], "alerts": []}
+    assert service.seen == [] and store.listing() == {"on": False, "rev": 0, "hazards": [], "alerts": [],
+                                                      "outbreaks": []}
     assert [entry["state"] for entry in store.status()] == ["off", "off", "off"]
     await store.start()
     try:
@@ -652,7 +653,7 @@ async def test_the_made_up_hazards_have_every_kind_and_cross_the_180_degree_line
     store = make_hazards("fake", type("News", (), {"fetcher": fetcher})())
     await store.start()
     try:
-        await wait_for(lambda: len(store.hazards()) > 10)
+        await wait_for(lambda: len(store.hazards()) == 23)          # 16 hazards and 7 outbreak symbols
         found = store.hazards()
         assert {record["kind"] for record in found} == set(KINDS)
         assert any(record["track"] and max(point[0] for point in record["track"]) > 180 for record in found)
@@ -666,7 +667,7 @@ async def test_the_made_up_hazards_have_every_kind_and_cross_the_180_degree_line
     again = make_hazards("fake", type("News", (), {"fetcher": Fetcher()})())
     await again.start()
     try:
-        await wait_for(lambda: len(again.hazards()) > 10)
+        await wait_for(lambda: len(again.hazards()) == 23)
         assert [record["id"] for record in again.hazards()] == first      # always the same
     finally:
         await again.stop()
@@ -674,7 +675,8 @@ async def test_the_made_up_hazards_have_every_kind_and_cross_the_180_degree_line
     await nothing.start()
     assert nothing.hazards() == [] and nothing.status() == []
     await nothing.stop()
-    assert LIVE_IDS == ("usgs-quakes", "nasa-eonet", "nws-alerts") and "fake-hazards" in ALL_SOURCE_IDS
+    assert LIVE_IDS == ("usgs-quakes", "nasa-eonet", "nws-alerts", "cdc-notices")
+    assert {"fake-hazards", "fake-outbreaks"} <= ALL_SOURCE_IDS
     assert "gdacs" not in " ".join(ALL_SOURCE_IDS)
 
 
@@ -687,21 +689,23 @@ async def test_the_layer_the_route_and_the_message(start):
     assert state["settings"]["hazards_on"] is False and state["settings"]["hazards_off"] == []
     entry = next(entry for entry in state["sources"] if entry["id"] == "fake-hazards")
     assert entry["kind"] == "hazards" and entry["state"] == "off" and entry["enabled"] is True
-    assert await (await client.get("/api/hazards")).json() == {"on": False, "rev": 0, "hazards": [], "alerts": []}
+    assert await (await client.get("/api/hazards")).json() == {"on": False, "rev": 0, "hazards": [], "alerts": [],
+                                                               "outbreaks": []}
     ws = await open_ws(client)
     answer = await client.post("/api/layers", json={"hazards": True})
     assert await answer.json() == layers(hazards=True)
     message = await next_message(ws, "hazards")
-    while not message["hazards"]:
+    while len(message["hazards"]) < 23:                 # the made-up outbreaks may come a round later
         message = await next_message(ws, "hazards", timeout=8)
     assert {record["kind"] for record in message["hazards"]} == set(KINDS) and message["alerts"] == []
+    assert len(message["outbreaks"]) == 8 and all("link" not in notice for notice in message["outbreaks"])
     listing = await (await client.get("/api/hazards")).json()
     assert listing["on"] is True and listing["rev"] == message["rev"] and listing["hazards"] == message["hazards"]
     await client.post("/api/layers", json={"hazards": False})
     message = await next_message(ws, "hazards")
     while message["rev"] != 0:
         message = await next_message(ws, "hazards")
-    assert message == {"t": "hazards", "rev": 0, "hazards": [], "alerts": []}
+    assert message == {"t": "hazards", "rev": 0, "hazards": [], "alerts": [], "outbreaks": []}
     await ws.close()
 
 
@@ -764,7 +768,7 @@ async def test_the_hazard_settings(start):
     for bad in ({"hazards_on": "yes"}, {"hazards_off": ["gdacs"]}, {"hazards_off": "usgs-quakes"},
                 {"hazards_off": ["usgs-quakes", "usgs-quakes"]}):
         assert (await client.put("/api/settings", json=bad)).status == 400
-    await client.put("/api/settings", json={"hazards_off": ["fake-hazards"]})
+    await client.put("/api/settings", json={"hazards_off": ["fake-hazards", "fake-outbreaks"]})
     await client.post("/api/layers", json={"hazards": True})
     await asyncio.sleep(0.2)
     assert client.engine.hazards.hazards() == []

@@ -5,6 +5,7 @@
     answer.changed          False: the service said "nothing new" (HTTP 304)
     answer.body             the bytes (empty when not changed)
     answer.etag, .modified  what to send next time
+    answer.date             the answer's own Date (a source may send it back as If-Modified-Since)
 
 One request at a time, never two within GAP_SECONDS, whatever the source.
 Only https; only the hosts the source declares, and a redirect is followed
@@ -54,6 +55,7 @@ class Answer:
     body: bytes = b""
     etag: str | None = None
     modified: str | None = None
+    date: str | None = None
 
 
 def _validator(value) -> str | None:
@@ -133,7 +135,8 @@ class Fetcher:
                     refused = SourceError(f"the service answered HTTP {status}")
                     refused.status = status
                     raise refused
-                return Answer(True, body, _validator(sent.get("etag")), _validator(sent.get("last-modified")))
+                return Answer(True, body, _validator(sent.get("etag")), _validator(sent.get("last-modified")),
+                              _validator(sent.get("date")))
         raise SourceError("the service sent us elsewhere too many times")
 
     async def _ask(self, url: str, headers: dict, max_bytes: int) -> tuple[int, dict, bytes]:
@@ -145,7 +148,7 @@ class Fetcher:
             async with self._session.get(url, headers=headers, allow_redirects=False,
                                          timeout=aiohttp.ClientTimeout(total=REQUEST_SECONDS)) as answer:
                 sent = {name.lower(): value for name, value in answer.headers.items()
-                        if name.lower() in ("location", "retry-after", "etag", "last-modified")}
+                        if name.lower() in ("location", "retry-after", "etag", "last-modified", "date")}
                 if answer.status != 200:
                     return answer.status, sent, b""
                 parts, size = [], 0

@@ -182,7 +182,10 @@ export function initHazardFilters(): void {
     const on = bus.latest("state")?.layers.hazards === true;
     toolButton.disabled = !on;
     toolButton.dataset.active = String(filtering);
-    setText(toolText, filtering ? "Filter on" : "Filter");
+    // Its row is shared with the Outbreaks button: the word stays "Filter" (amber says it is set), and
+    // screen readers hear "Filter on".
+    setText(toolText, "Filter");
+    toolButton.setAttribute("aria-label", filtering ? "Filter on" : "Filter");
     const tip = on ? OPEN_TIP : OFF_TIP;
     if (toolButton.dataset.tip !== tip) setTip(toolButton, tip);
   }

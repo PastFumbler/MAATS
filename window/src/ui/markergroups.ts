@@ -48,6 +48,8 @@ export function initMarkerGroups(): void {
     // severity (styles.css, through data-severity), or the sinking marker's own.
     dress: (disc, item, entry) => {
       disc.dataset.severity = String(entry.severity);
+      // A disease outbreak's plate is in the colour of its agency's level (styles.css, through data-level).
+      if (entry.tone !== undefined) disc.dataset.level = String(entry.tone);
       disc.dataset.kind = entry.kind;
       item.dataset.kind = entry.kind;
       disc.append(entry.kind === "hazard" ? hazardSignSvg(entry.symbol as HazardKind) : pinSignSvg(entry.symbol as NewsSymbol));

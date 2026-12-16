@@ -7,6 +7,7 @@ import { syncClock } from "./clock";
 import { cleanPacks } from "./maplibrarylogic";
 import { cleanAdvisories, NO_ADVISORIES } from "./advisorylogic";
 import { cleanHazardAlerts, cleanHazards } from "./hazardlogic";
+import { cleanOutbreaks } from "./outbreaklogic";
 import { cleanSpace, NO_SPACE, SPACE_LAYERS, SPACE_SETTINGS, spaceAny } from "./fromspacelogic";
 import type { SpaceAnswer } from "./fromspacelogic";
 import { cleanFigures } from "./marketlogic";
@@ -183,11 +184,14 @@ function publishStandings(rev: number, standings: unknown): void {
   });
 }
 
-/** Tells the map, the card and the banner what hazards the engine holds; rev 0 and nothing while the layer is off. */
-function publishHazards(rev: number, hazards: unknown, alerts: unknown): void {
+/**
+ * Tells the map, the card, the banner and the Outbreaks list what hazards (and outbreak notices) the engine holds;
+ * rev 0 and nothing while the layer is off. An older engine sends no `outbreaks`: none.
+ */
+function publishHazards(rev: number, hazards: unknown, alerts: unknown, outbreaks: unknown = []): void {
   bus.emit("hazards", {
     rev: Number.isFinite(rev) && rev > 0 ? Math.floor(rev) : 0, hazards: cleanHazards(hazards),
-    alerts: cleanHazardAlerts(alerts),
+    alerts: cleanHazardAlerts(alerts), outbreaks: cleanOutbreaks(outbreaks),
   });
 }
 
@@ -199,7 +203,7 @@ function askHazards(): void {
       const answer = await api.getHazards();
       const held = bus.latest("hazards")?.rev ?? 0;
       if (state?.layers.hazards === true && answer.on === true && answer.rev >= held) {
-        publishHazards(answer.rev, answer.hazards, answer.alerts);
+        publishHazards(answer.rev, answer.hazards, answer.alerts, answer.outbreaks);
       }
     } catch (error) {
       console.warn("could not read the hazards", error);
@@ -591,7 +595,7 @@ function receive(message: FromEngine, fleet: FleetSink): void {
     case "hazards":
       // The same: the whole list and the alerts, every time.
       if (state !== undefined && state.layers.hazards !== true) break;
-      publishHazards(message.rev, message.hazards, message.alerts);
+      publishHazards(message.rev, message.hazards, message.alerts, message.outbreaks);
       break;
     case "advisories":
       // The same: every row and the alerts, every time.

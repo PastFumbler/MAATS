@@ -8,8 +8,13 @@ status entries, the message, the alerts and the address for the open route.
     store.message()                       # the websocket message "hazards"
     store.status()                        # one entry per source for the `sources` list
     store.set_switches(off)               # the setting `hazards_off` changed
-    store.open_address(hazard_id)         # what POST /api/open {"hazard"} opens, or None
+    store.open_address(hazard_id)         # what POST /api/open {"hazard"} opens (a hazard's or a notice's id), or None
     await store.stop()                    # the layer was switched off
+
+Disease outbreaks (engine/hazards/cdc.py) are hazards of the kind
+"outbreak" on the map, one per country a notice names; the notices
+themselves, the worldwide and regional ones too, go out beside them as the
+list `outbreaks` (a source's `notices`, the newest first). They never flash.
 
 Nothing is fetched until start(), and every request stops with stop(). What
 is held stays in memory across stop() and start(), and so does each
@@ -48,10 +53,12 @@ ALERTED_MOST = 5000
 
 def off_listing() -> dict:
     """GET /api/hazards while the layer is off."""
-    return {"on": False, "rev": 0, "hazards": [], "alerts": []}
+    return {"on": False, "rev": 0, "hazards": [], "alerts": [], "outbreaks": []}
 
 
-OFF_MESSAGE = {"t": "hazards", "rev": 0, "hazards": [], "alerts": []}
+OFF_MESSAGE = {"t": "hazards", "rev": 0, "hazards": [], "alerts": [], "outbreaks": []}
+OUTBREAKS_MOST = 150                # notices in one answer, at most
+OUTBREAK_SYMBOLS_MOST = 300         # outbreak symbols in one answer, at most (cut apart from the natural hazards)
 
 
 def alert_of(record: dict, seen: float) -> list:
@@ -139,26 +146,30 @@ class HazardsStore:
     def listing(self) -> dict:
         if not self.running:
             return off_listing()
-        hazards, alerts = self._picture(self._clock())
-        return {"on": True, "rev": self.rev, "hazards": hazards, "alerts": alerts}
+        hazards, alerts, outbreaks = self._picture(self._clock())
+        return {"on": True, "rev": self.rev, "hazards": hazards, "alerts": alerts, "outbreaks": outbreaks}
 
     def message(self) -> dict:
         if not self.running:
-            return dict(OFF_MESSAGE)
-        hazards, alerts = self._picture(self._clock())
-        return {"t": "hazards", "rev": self.rev, "hazards": hazards, "alerts": alerts}
+            return {**OFF_MESSAGE, "outbreaks": []}
+        hazards, alerts, outbreaks = self._picture(self._clock())
+        return {"t": "hazards", "rev": self.rev, "hazards": hazards, "alerts": alerts, "outbreaks": outbreaks}
 
     def open_address(self, hazard_id) -> str | None:
         """The page POST /api/open {"hazard"} opens: only while the layer is
-        on and the hazard is on the map; the address the source built
-        from the feed, checked when it was read and again here (a plain
-        https address on the host its card names)."""
+        on and the hazard is on the map (or the outbreak notice is in the
+        list); the address the source built from the feed, checked when it
+        was read and again here (a plain https address on the host its card
+        names)."""
         if not self.running or not isinstance(hazard_id, str):
             return None
         for source in self.sources:
             if self.enabled(source):
                 record = source.items.get(hazard_id)
                 if record is not None and self._showing(record, self._clock()):
+                    return link_ok(record["link"], (record["site"],)) if record["link"] and record["site"] else None
+                record = getattr(source, "notices", {}).get(hazard_id)
+                if record is not None:
                     return link_ok(record["link"], (record["site"],)) if record["link"] and record["site"] else None
         return None
 
@@ -169,10 +180,15 @@ class HazardsStore:
         for source in self.sources:
             shown = self.running and self.enabled(source)
             state, detail = self._state(source) if shown else ("off", "")
+            # A source of outbreak notices counts its notices (a notice may be on the map in several countries,
+            # or in the list only), the others their hazards on the map.
+            notices = getattr(source, "notices", None)
+            count = (len(notices) if shown else 0) if notices is not None else \
+                sum(1 for record in hazards if record["source_id"] == source.id)
             entries.append({
                 "id": source.id, "label": source.label, "kind": "hazards",
                 "state": state, "detail": detail,
-                "count": sum(1 for record in hazards if record["source_id"] == source.id),
+                "count": count,
                 "age": int(now - source.answered) if shown and source.answered is not None else None,
                 "credit": source.credit, "link": source.link, "credit_detail": source.credit_detail,
                 "enabled": self.enabled(source),
@@ -185,18 +201,32 @@ class HazardsStore:
     def _showing(record: dict, now: float) -> bool:
         return record["until"] is None or record["until"] > now
 
-    def _picture(self, now: float) -> tuple[list[dict], list[list]]:
-        """(the HAZARDs on show, the HALERTs), the gravest and newest first."""
+    def _picture(self, now: float) -> tuple[list[dict], list[list], list[dict]]:
+        """(the HAZARDs on show, the HALERTs, the outbreak NOTICEs), the gravest and newest first (the
+        notices the newest first). The outbreak symbols are cut apart from the natural hazards (the highest
+        level first), so that neither pushes the other out: their fixed severity 1 and their dates, days or
+        weeks back, would otherwise put them last."""
         found = [record for source in self.sources if self.enabled(source)
                  for record in source.items.values() if self._showing(record, now)]
+        outbreaks = sorted((record for record in found if record["kind"] == "outbreak"),
+                           key=lambda record: (-(record["level"] or 0), -record["time"], record["id"]))
+        outbreaks = outbreaks[:OUTBREAK_SYMBOLS_MOST]
+        natural = [record for record in found if record["kind"] != "outbreak"]
+        natural.sort(key=lambda record: (-record["severity"], -record["time"], record["id"]))
+        found = natural[:HAZARDS_MOST - len(outbreaks)] + outbreaks
         found.sort(key=lambda record: (-record["severity"], -record["time"], record["id"]))
         alerts = [alert for alert in self._alerts if now - alert[6] < ALERT_LIST_SECONDS]
-        return [public(record) for record in found[:HAZARDS_MOST]], alerts
+        notices = [record for source in self.sources if self.enabled(source)
+                   for record in getattr(source, "notices", {}).values()]
+        notices.sort(key=lambda record: (-record["time"], -record["level"], record["id"]))
+        return ([public(record) for record in found], alerts,
+                [public(record) for record in notices[:OUTBREAKS_MOST]])
 
     def _state(self, source: HazardSource) -> tuple[str, str]:
         """connecting | live | stale | error, and the line that goes with it."""
         if source.problem:
-            return ("stale" if source.items else "error"), source.detail or f"{source.label}: {source.problem}"
+            held = source.items or getattr(source, "notices", None)
+            return ("stale" if held else "error"), source.detail or f"{source.label}: {source.problem}"
         if source.answered is None:
             return "connecting", ""
         return "live", source.remark
@@ -260,8 +290,22 @@ class HazardsStore:
                 except Exception:
                     log.exception("the hazards store's on_change failed")
 
+    async def _prepare(self) -> None:
+        """What a source kept at an earlier start (once): on the map at once, and it only fills."""
+        for source in self.sources:
+            try:
+                took = await source.prepare(self._clock())
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("hazard source %s could not read what it kept", source.id)
+                continue
+            if took and self.enabled(source) and source.id not in self._filled:
+                self._fill_held(source, self._clock())
+
     async def _run(self) -> None:
         try:
+            await self._prepare()
             while True:
                 self._look()
                 now = self._clock()

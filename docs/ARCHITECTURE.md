@@ -79,7 +79,8 @@ engine/                 Python package
   hazards/              the natural hazards (see "Natural hazards"): base.py (what a
                         hazard and a source are), store.py (the list in memory, the
                         alerts), usgs.py, eonet.py, nws.py (one file per service),
-                        fake.py. It shares the news's polite queue
+                        cdc.py (the CDC's travel health notices: disease outbreaks, see
+                        "Disease outbreaks"), fake.py. It shares the news's polite queue
   protocol.py           wire constants shared with the window (see below)
   world.py              the live picture: every ship and plane currently known
   packs.py              installed map packs: listing and byte-range serving
@@ -163,7 +164,10 @@ window/                 the page shown in the window
                         zoom rule), tested without a browser; src/ui/hazardpanel.ts the card;
                         src/hazardfilterlogic.ts the hazard filters' rule and words, tested
                         without a browser; src/ui/hazardfilters.ts their button and block
-                        (see "Hazard filters")
+                        (see "Hazard filters"); src/outbreaklogic.ts the disease outbreak
+                        notices' plain rules (checking, the agencies' levels, the two
+                        orders, the words), tested without a browser; src/ui/outbreakpanel.ts
+                        the Outbreaks list (see "Disease outbreaks")
   src/infra.ts          the ports and airports on the map: rings, plane signs, names and the
                         airport outlines (see "Ports and airports on the map"); src/infralogic.ts
                         their plain rules, tested without a browser; src/ui/infrapanel.ts the card
@@ -1199,7 +1203,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/races` | `{"on": bool, "rev": n, "races": [RACE, ...], "next": {...} \| null}`: the motor races of the next 30 days (see "Races"); `{"on": false, "rev": 0, "races": [], "next": null}` while the layer is off |
 | `GET /api/races/<id>/track` | the outline of that race's track, or why there is none (see "Races", "Track outlines"); 404 for an id not in the list or while the layer is off |
 | `GET /api/races/standings` | `{"on": bool, "rev": n, "standings": [STANDINGS, ...]}`: the live standings and results the engine holds (see "Live race standings"); `{"on": false, "rev": 0, "standings": []}` while the Races layer is off |
-| `GET /api/hazards` | `{"on": bool, "rev": n, "hazards": [HAZARD, ...], "alerts": [HALERT, ...]}`: the natural hazards (see "Natural hazards"); `{"on": false, "rev": 0, "hazards": [], "alerts": []}` while the layer is off. Also `POST /api/open {"hazard": "<id>"}` (the engine opens that hazard's page) and, with `--source fake` only, `POST /api/test/hazards {"arrive": true}` |
+| `GET /api/hazards` | `{"on": bool, "rev": n, "hazards": [HAZARD, ...], "alerts": [HALERT, ...], "outbreaks": [NOTICE, ...]}`: the natural hazards and the disease outbreak notices (see "Natural hazards", "Disease outbreaks"); `{"on": false, "rev": 0, "hazards": [], "alerts": [], "outbreaks": []}` while the layer is off. Also `POST /api/open {"hazard": "<id>"}` (the engine opens that hazard's page, or a notice's by its id) and, with `--source fake` only, `POST /api/test/hazards {"arrive": true}` |
 | `GET /api/infra?bbox=w,s,e,n&zoom=z`, `GET /api/infra/<id>` | the marks of the ports and airports in a view, and one place's card (see "Ports and airports on the map"); 400 for a box that cannot be read, 404 for a card while its layer is off. Also `POST /api/open {"place": "wikipedia:<id>" \| "site:<id>"}` (the engine opens that airport's page, checked again) |
 | `GET /api/wx`, `POST /api/wx/time`, `GET /wx/map/...`, `GET /api/wx/field/wind/...`, `GET /wx/radar/...` | the weather maps (see "Weather maps", "Routes", "Wind (round W2)" and "Radar (round W2)") |
 | `GET /api/country/<key>` | one country's card (see "Countries", "The card"): its flag, its description and facts read from Wikipedia and kept on this PC, the ships and planes of that country held now, its news; 404 while the Countries switch is off, for a key not among the shapes and for any query. Also `POST /api/open {"country": "wikipedia:<key>" \| "licence"}` (the engine opens the article it read, or the licence) |
@@ -1475,7 +1479,7 @@ be now:
 | `race:select` | races or ui | `{ids} | null`: a race marker was clicked: show its races in the details panel's race form; null closes the form. It never touches `fleet:select`; the map moves only to show the track's outline when one is found (tracks.ts lets the camera go, as "Show on map" does; see "Races", "Track outlines"); it closes `camera:select` (and is closed by it) |
 | `races:standings` | net | `{rev, standings}`: the body of the latest `standings` message (or the answer of `/api/races/standings`), already checked (`cleanStandings`); `rev` 0 and none while the races layer is off (net sends that itself the moment the layer goes off, and drops a message that arrives after it) (see "Live race standings") |
 | `race:track` | tracks | `{id, state, words, source} | null`: the track asked for the race form (`state` "loading", "found", "none", "rally" or "failed"; `words` the form's line), or null when it is put away (see "Races", "Track outlines") |
-| `hazards` | net | `{rev, hazards, alerts}`: the body of the latest `hazards` message (or the answer of `/api/hazards`), already checked; `rev` 0 and empty while the layer is off (see "Natural hazards", "Bus events") |
+| `hazards` | net | `{rev, hazards, alerts, outbreaks}`: the body of the latest `hazards` message (or the answer of `/api/hazards`), already checked; `rev` 0 and empty while the layer is off (see "Natural hazards", "Bus events", "Disease outbreaks") |
 | `hazard:hover` | hazards | `{id, x, y} | null`: pointer over a hazard's symbol |
 | `advisories` | net | `{rev, govs, rows, alerts, notices}`: the latest `advisories` message (or the answer of `/api/advisories`), already checked; empty while the layer is off (see "Travel advice") |
 | `advisory:select` | ui (alerts, the country card) | `{key}`: show that country in the Travel advice panel (see "Travel advice", "Alerts") |
@@ -13910,12 +13914,14 @@ the light says why in plain words. An answer is read record by record: one
 record of an unexpected shape (a list where a word should be, a number
 that is not one) is left out alone, and the rest of the answer stands.
 What a source holds stays in memory only, at most 400 hazards a source and
-600 in all. Nothing is written to disk.
+600 in all. Nothing is written to disk (except the CDC notices' last list,
+AMENDED 16 December 2026, see "Disease outbreaks").
 
 | Source (`id`) | Asked | Every | Terms (read on 6 December 2026) | Credit |
 |---|---|---|---|---|
 | USGS earthquakes (`usgs-quakes`) | `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson` (magnitude 2.5 and up, past day; `If-Modified-Since`) and `.../significant_week.geojson` (the significant ones of the week) | 5 minutes; the week's list 30 minutes | "USGS-authored or produced data and information are considered to be in the U.S. Public Domain"; the credit asked for is "U.S. Geological Survey" (usgs.gov, "Copyrights and Credits") | "USGS"; in the credits panel "Earthquakes: U.S. Geological Survey (public domain). Automatic figures may change. Credit: U.S. Geological Survey." |
 | NASA EONET (`nasa-eonet`) | `https://eonet.gsfc.nasa.gov/api/v3/events?status=open&category=severeStorms,volcanoes,floods,seaLakeIce` and `...?status=open&category=wildfires&days=14` | 30 minutes | the EONET v3 documentation states no terms of use; NASA's data are open; each event names its own sources (JTWC, NHC, the Smithsonian's volcano programme, InciWeb, the US National Ice Center and others), which the card credits; its rate limit is 60 requests an hour, and this asks 4 | "NASA EONET, from <the event's sources>"; in the credits panel "Wildfires, storms, volcanoes, floods and ice: NASA's Earth Observatory Natural Event Tracker (EONET), with each event's own sources named on its card." |
+| CDC travel health notices (`cdc-notices`; added 16 December 2026, see "Disease outbreaks") | `https://wwwnc.cdc.gov/travel/rss/notices.xml` (RSS 2.0; it sends no ETag or Last-Modified, so the Date of its last answer goes back as `If-Modified-Since`, which it answers with 304 while the feed is unchanged (tried 16 December 2026; its validators instead if it ever sends one), and an answer the same as the last one is not read again); its robots file lets every program in, with `Crawl-delay: 20`; `www.cdc.gov` is never asked (it answered the app's plain User-Agent "403 Access Denied", even for its robots file) | 6 hours at most | the notice pages state no terms of their own; they are works of the US Government, public domain in the United States (17 U.S.C. 105); CDC's general reuse page is on `www.cdc.gov` and could not be read | "CDC" (each notice: "CDC Travelers' Health", linked to `https://wwwnc.cdc.gov/travel/notices`); in the credits panel "Disease outbreaks: the travel health notices of the US Centers for Disease Control and Prevention (CDC, Travelers' Health), with CDC's own levels 1 to 4 and its own words. Works of the US Government, public domain in the United States. Credit: CDC. Not endorsed by CDC." |
 | US Weather Service warnings (`nws-alerts`) | `https://api.weather.gov/alerts/active?event=Tornado%20Warning,Flash%20Flood%20Warning,Flood%20Warning` (`Accept: application/geo+json`, `If-None-Match`) | 2 minutes | "All of the information presented via the API is intended to be open data, free to use for any purpose"; "A User Agent is required to identify your application" (weather.gov, "API Web Service") | "US National Weather Service"; in the credits panel "Tornado and flood warnings in the United States: the National Weather Service (api.weather.gov), open data, free to use for any purpose." |
 
 The User-Agent is the engine's plain one, `MAATS/<version> (desktop
@@ -14014,9 +14020,14 @@ HAZARD = {"id": "h:usgs-quakes:us7000abcd", "kind": "earthquake", "source_id": "
           "time": 1796173583.4, "until": null, "place": "48 km SSW of Somewhere",
           "facts": [["Magnitude", "6.1 (mww)"], ["Depth", "24 km"]],
           "site": "earthquake.usgs.gov", "credit": "USGS", "credit_link": "https://earthquake.usgs.gov/",
-          "area": null, "track": null, "alert": true}
+          "area": null, "track": null, "alert": true, "notice": null, "level": null, "agency": null}
 HALERT = [id, severity, kind, "title: place", credit, time, seen, lat, lon]
 ```
+
+(AMENDED 16 December 2026: `kind` may also be `outbreak`, and the HAZARD has
+three more keys, null for every other kind: `notice`, the id of the
+outbreak NOTICE the symbol belongs to; `level`, that agency's own level; and
+`agency`, its id (`cdc`). See "Disease outbreaks".)
 
 - `id` is `h:<source id>:<the source's own id>` (`^h:[a-z0-9-]{1,24}:[A-Za-z0-9._-]{1,64}$`).
 - `kind` is one of `earthquake`, `tornado`, `flood`, `storm`, `wildfire`,
@@ -14045,7 +14056,7 @@ HALERT = [id, severity, kind, "title: place", credit, time, seen, lat, lon]
 
 | Route | Meaning |
 |---|---|
-| `GET /api/hazards` | `{"on": bool, "rev": n, "hazards": [HAZARD, ...], "alerts": [HALERT, ...]}`, the gravest and newest first; `{"on": false, "rev": 0, "hazards": [], "alerts": []}` while the layer is off |
+| `GET /api/hazards` | `{"on": bool, "rev": n, "hazards": [HAZARD, ...], "alerts": [HALERT, ...], "outbreaks": [NOTICE, ...]}`, the gravest and newest first (the notices newest first, see "Disease outbreaks"); `{"on": false, "rev": 0, "hazards": [], "alerts": [], "outbreaks": []}` while the layer is off |
 | `POST /api/open` with `{"hazard": "<id>"}` | the ENGINE opens that hazard's page (the address it read from the feed and checked) in the PC's browser; 204; 404 while the layer is off, for an id it does not hold or one without a page. With `--source fake` it notes the address and opens nothing |
 | `POST /api/test/hazards` | `--source fake` only (404 otherwise): `{"arrive": true}` makes one strong made-up earthquake arrive now (an alert); 409 while the layer is off or before the made-up hazards are in; 400 for any other body |
 
@@ -14054,11 +14065,12 @@ when the list changes, at once when the layer is switched, and after
 "status" to a window that connects while it is on:
 
 ```
-{"t": "hazards", "rev": n, "hazards": [HAZARD, ...], "alerts": [HALERT, ...]}
+{"t": "hazards", "rev": n, "hazards": [HAZARD, ...], "alerts": [HALERT, ...], "outbreaks": [NOTICE, ...]}
 ```
 
 With the layer off it is `{"t": "hazards", "rev": 0, "hazards": [],
-"alerts": []}`.
+"alerts": [], "outbreaks": []}`. (`outbreaks` AMENDED 16 December 2026, see
+"Disease outbreaks"; `POST /api/open {"hazard": id}` takes a notice's id too.)
 
 Status entries: one per source, `kind: "hazards"`, with the usual `state`,
 `detail`, `count` and `age`, and `enabled` (false when switched off in
@@ -14086,6 +14098,9 @@ Settings (both in `engine/config.py` and `engine/protocol.py`):
 - `hazard_filter`: which hazards the map shows and flashes, default `{}`;
   `{"kinds_off": [...], "min_severity": 1 | 2 | 3}`, checked by
   `hazard_filter_problem` (added 7 December 2026, see "Hazard filters").
+- `outbreak_sort`: the Outbreaks list's order, `"newest"` (the default) or
+  `"level"`, checked by `outbreak_sort_problem` (added 16 December 2026, see
+  "Disease outbreaks").
 
 ### `--source fake` and `--source none`
 
@@ -14298,6 +14313,7 @@ neither could be pointed at.
 | `hazard:select` | hazards, ui (alerts) | `{id, from: "map" | "alert"} | null`: show that hazard's card; from an alert the map also flies there. It never touches `fleet:select`; it closes `camera:select` and `race:select` (and is closed by them) |
 | `hazard:locate` | ui (the card) | `{id}`: Show on map |
 | `hazard-filter:set` | ui (hazardfilters) | `{kindsOff, minSeverity}`: the hazard filter in force (see "Hazard filters") |
+| `outbreaks:open` | ui (the Outbreaks button, the card's "See all outbreaks") | `{id: string | null} | null`: the Outbreaks list open (on that notice's row), or closed (see "Disease outbreaks"); `hazard:select` also takes `from: "list"` and a notice's id |
 
 For tests the page has `window.__maats.hazards`: `hazards()`, `spots()`
 (each symbol shown, with where it is on the page and `group`: the key of
@@ -14311,7 +14327,7 @@ and `atlasDraws()`.
 
 | Part | Files |
 |---|---|
-| Engine | `engine/hazards/` (`__init__.py`, `base.py`, `store.py`, `usgs.py`, `eonet.py`, `nws.py`, `fake.py`); `engine/app.py` (routes, message, layer, settings, open); `engine/protocol.py` (layer, settings, `HAZARDS_PUSH_SECONDS`); `engine/config.py` (`hazards_on`, `hazards_off`) |
+| Engine | `engine/hazards/` (`__init__.py`, `base.py`, `store.py`, `usgs.py`, `eonet.py`, `nws.py`, `cdc.py` (added 16 December 2026, see "Disease outbreaks"), `fake.py`); `engine/app.py` (routes, message, layer, settings, open); `engine/protocol.py` (layer, settings, `HAZARDS_PUSH_SECONDS`); `engine/config.py` (`hazards_on`, `hazards_off`) |
 | Window | `src/hazards.ts` (the map), `src/hazardglyphs.ts` (the symbols), `src/hazardlogic.ts` (checking, words, the zoom rule, tested without a browser in `src/hazardlogic.test.ts`), `src/ui/hazardpanel.ts` (the card); changed: `protocol.ts`, `api.ts`, `bus.ts`, `net.ts`, `main.ts`, `wxlogic.ts`, `newsglyphs.ts`, `alertlogic.ts`, `creditlogic.ts`, `settingslogic.ts`, `tourlogic.ts`, `ui/alerts.ts`, `ui/bottomstrip.ts`, `ui/details.ts`, `ui/hovercard.ts`, `ui/index.ts`, `ui/kit.ts` (`fillPairs` with `plainText`), `ui/layers.ts`, `ui/newstabs.ts`, `ui/settings.ts`, `ui/shortcuts.ts`, `index.html`, `styles.css`; the filters: see "Hazard filters", "Files" |
 | Tests | `tests/engine/test_hazards.py` (each feed against stand-in answers: what is read, left out and bounded; one odd record left out alone; a link kept only when plain; the intervals, back-off and size limits against a stand-in server on 127.0.0.1; alerts once and never from a first answer, nor from what a source held; the 180 degree line; the routes, message, settings and the made-up hazards); `tests/window/hazards.test.mjs` |
 
@@ -14355,7 +14371,9 @@ flashes, the Settings tab, bus events, element ids), this section is right.
 ### What can be chosen
 
 - **Kind**: one tick box per kind the app knows (`HAZARD_KINDS`, the seven of
-  `engine/hazards/base.py`, `KINDS`), in that order: Earthquakes, Tornado
+  `engine/hazards/base.py`, `KINDS`; eight since 16 December 2026, the last
+  "Disease outbreaks (CDC travel notices)", see "Disease outbreaks"), in that
+  order: Earthquakes, Tornado
   warnings, Floods and flood warnings, Storms, Wildfires, Volcanoes, Icebergs
   and sea ice. EONET's floods and the Weather Service's Flood and Flash Flood
   Warnings are one kind, `flood`, so they share a box ("Floods and flood
@@ -14368,6 +14386,11 @@ flashes, the Settings tab, bus events, element ids), this section is right.
   (2 and up) or "Severe only" (3).
 - **The rule**: a hazard passes when its kind is ticked AND its severity is
   at least the one chosen (`passes` in `src/hazardfilterlogic.ts`).
+  (AMENDED 16 December 2026: a disease outbreak passes on its tick box
+  alone. Its agency's level is not a severity, so "How serious" never
+  leaves it out; the Hazards tab says so in one line,
+  `#hazard-filter-outbreaks`. The words count eight kinds: "Filters: 7 of 8
+  kinds".)
 - **Not built: an earthquake's least magnitude.** The HAZARD carries the
   magnitude only as words, in its title ("M 7.2 earthquake") and its facts
   (`["Magnitude", "7.2 (mww)"]`), never as a number. Reading it back out of
@@ -14425,7 +14448,9 @@ the map stays in sight and follows every tick at once.
 - **The Hazards switch** says "12 of 16" (those that pass, of those held)
   while a filter is set, and carries `data-filtered="true"` (on or off);
   without a filter it says the count, as before. The Filter button under it
-  carries `data-active="true"` and says "Filter on".
+  carries `data-active="true"` (amber) and the name "Filter on"
+  (`aria-label`; AMENDED 16 December 2026: its word stays "Filter", now that
+  it shares its row with the Outbreaks button, see "Disease outbreaks").
 - **Unchanged**: the bottom strip's Hazards light ("16 from 1 of 1 source")
   counts what the sources sent; in Settings each source's row now says "16
   held" (it said "16 on the map", which a filter can make untrue); the
@@ -14465,8 +14490,9 @@ hazard_filter = {"kinds_off": ["wildfire", "ice"], "min_severity": 2}
 
 - **The Filter button.** `button#hazard-filter-open.filter-open` in
   `#toolbar-left`, straight under the Hazards switch, the ships' compact
-  row: the icon `#i-filter` and `#hazard-filter-open-text`, "Filter" or
-  "Filter on"; `data-active`; `aria-controls="hazard-filters"`; tip "Choose
+  row: the icon `#i-filter` and `#hazard-filter-open-text`, "Filter"
+  (its `aria-label` "Filter on" while a filter is set); `data-active`;
+  `aria-controls="hazard-filters"`; tip "Choose
   which hazards to show: kind and how serious". While Hazards is off it is
   `disabled`, tip "Switch on Hazards to filter them". A press opens Settings
   on its Hazards tab with the block unfolded and in view; pressed with the
@@ -14583,6 +14609,269 @@ in it. Its screenshots go to `tests/artifacts/hazardfilters/`.
 With the made-up fleet (more than 2,500 ships and 1,000 planes) and the
 made-up hazards, at 1366 by 768: frames at rest 6.9 ms median with and
 without a filter; panning 6.9 to 7.0 ms median either way.
+
+## Disease outbreaks
+
+Round OB1 (16 December 2026, version 0.3.34): disease outbreaks join the
+Hazards layer as a new kind, `outbreak` ("Disease outbreak"), from the
+travel health notices of the US Centers for Disease Control and Prevention
+(CDC, Travelers' Health), with CDC's own Level 1 to 4. Everything "Natural
+hazards" and "Hazard filters" say holds unless this section says otherwise;
+where they disagree (the HAZARD's keys, the message, the open route, the
+settings, the kinds, bus events, element ids), this section is right.
+
+Decided, and why:
+
+- **No severity of the app's.** A notice carries its agency's own level, out
+  of that agency's own number of levels, with the agency's own words. CDC's,
+  read on its notices page on 15 December 2026: Level 1 "Practice Usual
+  Precautions", 2 "Practice Enhanced Precautions", 3 "Reconsider
+  Nonessential Travel", 4 "Avoid All Travel". An outbreak's symbol has the
+  fixed `severity` 1, never shown: its card says "CDC level", never "How
+  serious". No case count, no death rate, nothing made up.
+- **Ready for more agencies, none added.** A NOTICE names its `agency` and
+  carries that agency's `levels` and `level_words`; the window knows each
+  agency's levels only to check what arrives (`AGENCY_LEVELS` in
+  `src/outbreaklogic.ts`) and shows an agency it does not know in grey, in
+  its own words. One agency's level is never weighed against another's (the
+  list's "by level" order takes the agencies one after the other).
+- **Never an alert.** A notice never flashes the banner, whatever its level.
+- **Colours**: the steps Travel advice gives a government's levels, 2
+  yellow, 3 orange, 4 red (the news colours), and a calm blue-grey for
+  level 1 (`OUTBREAK_LEVEL_1` in `src/palette.ts`); grey for an agency the
+  window does not know (`OUTBREAK_LEVEL_0`). In CSS `--outbreak-0` to
+  `--outbreak-4`.
+
+### The source (`engine/hazards/cdc.py`, `cdc-notices`)
+
+`GET https://wwwnc.cdc.gov/travel/rss/notices.xml` (RSS 2.0, one `<item>`
+per notice in force), asked once on 15 December 2026: 200, 27 notices in
+23.7 kB, sent as `text/html` (the content type is not looked at), with no
+ETag, no Last-Modified and `Cache-Control: no-cache`. So:
+
+- Asked every 6 hours at most, only while the layer is on and the source is
+  switched on, one request a round, through the news's polite queue with the
+  plain User-Agent `MAATS/<version> (desktop tracker)`. The `Date` of CDC's
+  last answer goes back as `If-Modified-Since` (CDC answered 304 to it on 16
+  December 2026; the PC's clock is never sent; its validators instead if it
+  ever sends one, `Answer.date` in `engine/news/fetch.py`); an answer whose
+  SHA-256 is the last one's is not read again. A 304 or an answer the same as
+  the last one is still a good round: the kept list's time read is written
+  again. An answer that is the feed but none of whose notices can be read
+  (CDC changed its shape) fails the round ("none of its notices could be
+  read"): the last good list stays on show and on disk ("stale"), and the
+  answer is read again next round; when only some cannot be read, the light
+  says how many ("2 could not be read"). A failed round waits 15 minutes, then 30, 1 h, 2 h, 4 h, then
+  6 h (or what a 429 or 503 asked for, up to 6 h). An answer over 512 kB is
+  refused; one that is not the notices feed (no RSS channel or item), or
+  that has a DOCTYPE or an entity, is refused whole (the light says why).
+- The robots file of `wwwnc.cdc.gov` lets every program in (`Crawl-delay:
+  20`, `/travel` allowed). `www.cdc.gov` is never asked: it answered the
+  app's plain name "403 Access Denied", even for its robots file. The
+  notices' own pages are opened in the PC's browser through the open route,
+  never by the engine.
+- At most 300 items are read, 150 notices held (the newest) and 300 symbols.
+  The store cuts the outbreak symbols apart from the natural hazards (at
+  most 300 of them, the highest level first, `OUTBREAK_SYMBOLS_MOST`; the
+  natural hazards fill the rest of the 600), so that neither pushes the
+  other off the map.
+  A notice's link must be a plain https address on `wwwnc.cdc.gov` whose
+  path is `/travel/notices/level<1-4>/<slug>`; its id is
+  `h:cdc-notices:<slug>`, kept when its level changes (CDC moves the address
+  then). The level is the title's ("Level 2 - ..."), else the address's.
+  Its `time` is the `pubDate`, the date CDC posted or last updated it
+  (always midnight US Eastern: a date, not a moment); a notice without one
+  that can be read (or outside 2000 to 2100) is left out and counted as not
+  read: no date is made up. The title (at most 200 characters, without
+  "Level N - "; its symbols' titles at most 120, cut at a word with "...")
+  and a summary (CDC's words before the first "Country List", cut at the end
+  of a sentence, at most 300 characters) are plain text.
+- Whose notices they are is the source's `agency` (`Agency` in `cdc.py`:
+  its id, its short name and its own level words; `CDC_AGENCY` here), handed
+  to the reader, so another agency's source reading the same shape would be
+  labelled with its own name and words ("<name> level").
+- **The last good list is kept** in the data folder as
+  `hazards\cdc-notices.json` (format 1; the notices as read, never the raw
+  answer; written beside and swapped in). When the layer first comes on, a
+  kept list is on show at once; under 6 hours old it counts as this round's
+  answer and nothing is asked; older, CDC is asked at once and the kept list
+  shows as "stale" if that fails. A kept file that is broken, over 512 kB,
+  dated in the future or of another format is ignored whole; a notice in it
+  whose link (or level, date or words) does not pass the check is left out
+  (the file is ignored if none is left).
+
+**Where a notice is** (`where_of`): the words after the last " in " of its
+title.
+
+| Title | Scope | On the map |
+|---|---|---|
+| "Global ..." | `world` | no: in the list only, with the countries its first "Country List" names (at most 80 names, 1,200 characters) |
+| "... in Africa" (a region: Africa, Asia, Europe, the Americas, the Caribbean, the Middle East, the Pacific Islands and others) | `region` | no: in the list only, with its Country List |
+| "... in Testland" | `country` | one symbol at the country's label point |
+| "... in Testland, Otherland, and Thirdland" | `countries` | one symbol per country named |
+| "... in parts of Testland", "... in the North and East Provinces of Testland", "... in North Province, Testland" | `country` | at the country's label point (the province is in the title) |
+| a place no country's name matches, or a title without " in " (CDC said nothing of where) | `unplaced` | no: in the list only, "(not on the map)" |
+
+A Country List never places anything. The label points are those of the
+country outlines of "Countries" (Natural Earth's label point,
+`CountryShapes.by_key[key]["label"]`, through `App._load_countries`), read
+when the source first needs them; if they cannot be read, every notice is in
+the list only and the light says so, and they are tried again next round.
+France's five overseas regions have no outline of their own there (they are
+part of France's), so their points are written in (`OVERSEAS`, each checked
+to lie inside France's outline): French Guiana (GF) 53.2 W 3.9 N, Guadeloupe
+(GP) 61.5 W 16.25 N, Martinique (MQ) 61.0 W 14.65 N, Reunion (RE) 55.55 E
+21.13 S, Mayotte (YT) 45.15 E 12.82 S. The symbols' ids are
+`h:cdc-notices:<slug>.<country code>`; their `place` is the country's name.
+
+### The NOTICE
+
+```
+NOTICE = {"id": "h:cdc-notices:example-fever-testland", "source_id": "cdc-notices", "agency": "cdc",
+          "agency_name": "CDC", "level": 2, "levels": 4, "level_words": "Practice Enhanced Precautions",
+          "title": "Example Fever in Testland", "summary": "Cases of example fever have been reported ...",
+          "time": 1796864400, "scope": "country", "where": "Testland", "countries": ["XT"],
+          "named": [], "named_more": 0, "symbols": ["h:cdc-notices:example-fever-testland.XT"],
+          "site": "wwwnc.cdc.gov", "credit": "CDC Travelers' Health",
+          "credit_link": "https://wwwnc.cdc.gov/travel/notices"}
+```
+
+- `scope` is `country`, `countries`, `region`, `world` or `unplaced`;
+  `where` the place in CDC's words; `countries` the codes placed;
+  `symbols` the ids of its symbols (none for the list only); `named` the
+  names of its Country List and `named_more` how many more it names.
+- The address of the notice's page stays in the engine: `POST /api/open
+  {"hazard": "<notice id or symbol id>"}` opens it (404 while the layer is
+  off, or for a notice no longer held). The message and `GET /api/hazards`
+  carry `"outbreaks": [NOTICE, ...]`, the newest first, at most 150, from the
+  sources switched on. A source with notices counts them on its status entry
+  (Settings says "8 held").
+- The page checks every NOTICE again (`cleanOutbreak` in
+  `src/outbreaklogic.ts`): a wrong id, agency, level (not a whole number
+  from 1 to the agency's levels) or scope leaves it out; odd parts are
+  dropped. Every word is put on the page as plain text.
+
+### The window
+
+- **The symbols** (`src/hazards.ts`): the hazards' diamond plate, in the
+  colour of the agency's level, with a germ glyph (`OUTBREAK_GLYPH` in
+  `src/hazardlogic.ts`). Which show at which zoom: the news pins' rule
+  again, in a second round among the outbreaks only, ranked by level,
+  around the places the natural hazards already took (`chooseHazards`,
+  `choosePins`' `taken`): a notice never pushes a natural hazard off the
+  map. The hover card says "Disease outbreak, CDC level 4", where, and the
+  date. Close to a news item or another hazard, a symbol joins its group
+  marker (the group's disc takes the level's colour).
+- **The card** (the details panel's form `hazard`, `src/ui/hazardpanel.ts`):
+  `#hazard-label` "Disease outbreak", the title, the kind line ("Disease
+  outbreak, CDC level 2"; for a notice in the list only "Disease outbreak,
+  worldwide" or "Disease outbreak, Africa"), the country, then the rows:
+  "CDC level" ("Level 2: Practice Enhanced Precautions"), "Posted or
+  updated" ("10 Dec 2026, 5 days ago", CDC's date), "Where", "What CDC
+  says", "Also in" (the other countries of the same notice), "Countries CDC
+  names"; the note "Shown for awareness only. ..."; **Show on map** (not for
+  a notice in the list only), **See all outbreaks** (`#hazard-outbreaks`)
+  and **Open CDC's page**, which the engine opens.
+- **The Outbreaks list** (`src/ui/outbreakpanel.ts`, the details panel's
+  form `outbreaks`): opened by the **Outbreaks** button (`#outbreaks-open`,
+  beside Filter in `#hazard-tools` under the Hazards switch; greyed while
+  Hazards is off or no outbreak source is switched on) and by "See all
+  outbreaks". `#outbreaks-sign`, `#outbreaks-title` "Disease outbreaks",
+  `#outbreaks-summary` ("8 notices, 5 on the map", counted from the
+  symbols actually on the map; "Loading", or what is
+  wrong with the source); `#outbreaks-sort` (`role="radiogroup"`,
+  `#outbreaks-sort-newest`, `#outbreaks-sort-level`; the arrow keys move
+  it); `#outbreaks-filtered` (shown while the filter hides the symbols);
+  `#outbreaks-list`, one `button.outbreak-row[data-id][data-placed]` per
+  notice, with its chip (`.outbreak-chip[data-level]`, "Level 4", the
+  agency's words in its tip and for screen readers), its title, where and
+  the date; `#outbreaks-legend` (the agency's levels in its words, highest
+  first); `#outbreaks-credit` ("Source: CDC Travelers' Health", linked);
+  `#outbreaks-note`; `#outbreaks-close`. A row of a notice on the map opens
+  the card of its first country's symbol and the map flies there; a row in
+  the list only opens its card as it is; opened with the keyboard, the
+  card's "See all outbreaks" takes the keyboard. Esc closes the list; so does the
+  layer going off. It takes the panel from a camera, race, hazard, place,
+  country or satellite card, and gives it up to them.
+- **"Newest"** orders by the date, then the higher level, then the title;
+  **"Level"** by each agency's own level, highest first, then the newest.
+  The choice is saved as `outbreak_sort` half a second after a change (at
+  once if the page goes) and kept between starts.
+- **The filter**: the tick box "Disease outbreaks (CDC travel notices)"
+  hides their symbols, never the list; "How serious" never hides them.
+- **Settings, Hazards**: the source "CDC travel health notices" with its
+  own switch (its notices and symbols leave the list and the map when it is
+  off); a line in the alerts' note says disease outbreaks never flash.
+- **Credits**: the source's `credit_detail` in the Hazards group.
+
+Bus: `outbreaks:open` (`{id: string | null} | null`, the list open on that
+notice's row, or closed); `hazard:select` also takes `from: "list"` and a
+notice's id (a notice in the list only).
+
+### `--source fake`
+
+A second made-up source, `fake-outbreaks` ("Test outbreaks", credited
+"Made-up outbreaks"), whose made-up feed in the CDC's shape is read by the
+real reader: 8 notices, the same at every start: level 4 "Example Fever in
+parts of Greece", level 3 "Sample Flu in Fiji" (by the 180 degree line),
+level 2 "Made-up Pox in Finland, Norway, and Czechia" (three symbols) and
+"Test Cough in the Republic of Tonga", level 1 "Example Rash in Australia";
+in the list only, level 1 "Global Example Disease" (its Country List
+repeated, with "United Kingdom, including England, ..."), level 2 "Sample
+Fever in Africa" and level 1 "Example Chills in Atlantis" (unplaced). 7
+symbols, 5 notices on the map. Their pages are under
+`https://hazards.example/` and are never opened (the fake's open route
+notes the address). Nothing is asked and nothing is kept.
+
+### Files
+
+| Part | Files |
+|---|---|
+| Engine | new: `engine/hazards/cdc.py`; changed: `engine/hazards/base.py` (the kind, the three keys, `prepare`), `store.py` (the notices, the message, the open route, the counts, the kept list at the start), `__init__.py`, `fake.py` (the made-up outbreaks), `engine/news/feeds.py` (`read_feed`'s `most`), `engine/app.py` (the data folder and the country outlines handed over), `engine/protocol.py` and `engine/config.py` (`outbreak_sort`) |
+| Window | new: `src/outbreaklogic.ts` (tested without a browser in `src/outbreaklogic.test.ts`), `src/ui/outbreakpanel.ts`; changed: `protocol.ts`, `palette.ts`, `hazardlogic.ts`, `hazardfilterlogic.ts`, `newslogic.ts` (`choosePins`' `taken`), `markergrouplogic.ts`, `markergroups.ts`, `hazards.ts`, `net.ts`, `bus.ts`, `countries.ts`, `ui/hazardpanel.ts`, `ui/details.ts`, `ui/shortcuts.ts`, `ui/newstabs.ts`, `ui/spacepanel.ts`, `ui/infrapanel.ts`, `ui/markergroups.ts`, `ui/hovercard.ts`, `ui/index.ts`, `index.html`, `styles.css`, `package.json` (`test:window`) |
+| Tests | `tests/engine/test_hazard_outbreaks.py` (new); `test_hazards.py`, `test_hazard_filter.py`, `test_api.py`, `test_world.py`, `conftest.py`; `src/outbreaklogic.test.ts` (new), `src/hazardlogic.test.ts`, `src/hazardfilterlogic.test.ts`, `src/markergrouplogic.test.ts`; `tests/window/outbreaks.test.mjs` (new), `hazards.test.mjs`, `hazardfilters.test.mjs` |
+
+### Tests
+
+`test_hazard_outbreaks.py` (no test reaches the internet): every shape of
+title (a country, several, part of one, a region, worldwide, a place not
+found, the overseas regions), no outlines, the id kept when the level
+changes, a feed refused (not a feed, a DOCTYPE), a notice without a date
+left out, the limits, a long title cut at a word on its symbols only, the
+agency handed to the reader, outbreak symbols never pushed off by 700
+natural hazards; against a stand-in server on 127.0.0.1 sending `text/html`
+and no validators: the User-Agent and Accept, nothing asked while off or
+switched off, the 6 hours, the back-off and a 429's and a 503's
+Retry-After, validators sent back, the answer's Date sent back as
+If-Modified-Since and its 304, a feed none of whose notices can be read
+keeping the last good list (stale, the kept file untouched, read again next
+round), an answer too big; the kept list written, a start within 6 hours
+asking nothing, an older one asking at once and stale on a failure, an
+unchanged answer writing the time read again (a start an hour later asks
+nothing), five kinds of damaged file ignored, no data folder writing
+nothing; the open route for a symbol and for a notice; the setting; the
+made-up outbreaks.
+
+`outbreaks.test.mjs` runs against the engine with `--source fake` in a
+scratch data folder of its own: the Outbreaks button greyed while off; a
+symbol at each country with the agency's level, none for the list-only
+notices; the plates' colours by their pixels (red, blue-grey, orange); the
+hover card; the list with every notice, newest first, the chips, the
+legend, the credit and the note, and no severity, case or death words; by
+level, saved and kept over a reload, and the arrow keys; a row on the map
+opening its card at its first country and flying there, "Open CDC's page"
+through the engine, "See all outbreaks", a worldwide notice's card without
+Show on map, Esc, Enter on a row leaving the keyboard on "See all
+outbreaks"; the kind unticked hiding the symbols but not the list,
+"Serious and up" keeping them; a title with markup shown as words; the
+source switched off emptying the list and the map, and back; the layer off
+closing the list; no page-policy violation, nothing leaving the PC, no
+error. Its screenshots go to `tests/artifacts/outbreaks/`.
+`hazards.test.mjs` and `hazardfilters.test.mjs` count the 7 outbreak
+symbols among the 23 made-up hazards and the eighth kind;
+`hazardfilters.test.mjs` also checks that the Filter button's word fits
+beside the Outbreaks button with a filter set (1000 by 560, 1920 by 1080,
+1366 by 768).
 
 ## News for an area
 

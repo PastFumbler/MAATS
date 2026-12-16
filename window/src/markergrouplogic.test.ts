@@ -113,6 +113,14 @@ test("each button's words say what it is, how serious, where, and how many items
   assert.equal(newsWhat("other", null, "press", 1), "Press headline, notice");
   const sinking = item("sinking", "s1", 0, 0, 2, { title: "Made-up tug sinks", what: SINKING_WHAT });
   assert.equal(markerWords(markerEntry(sinking)), "Made-up tug sinks. Sinking ship");
+  // A disease outbreak says its agency's own level, never a severity; its colour step goes along to its button.
+  assert.equal(hazardWhat("outbreak", 1, "CDC level 3"), "Disease outbreak, CDC level 3");
+  assert.equal(hazardWhat("outbreak", 1), "Disease outbreak");
+  const outbreak = item("hazard", "h:cdc-notices:x.CU", 0, 0, 1,
+    { title: "Example fever in Cuba", what: hazardWhat("outbreak", 1, "CDC level 2"), place: "Cuba", tone: 2 });
+  assert.equal(markerWords(markerEntry(outbreak)), "Example fever in Cuba. Disease outbreak, CDC level 2, Cuba");
+  assert.equal(markerEntry(outbreak).tone, 2);
+  assert.equal(markerEntry(quake).tone, undefined);
 });
 
 test("a group's words name what it holds", () => {

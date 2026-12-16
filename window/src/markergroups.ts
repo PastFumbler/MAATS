@@ -77,6 +77,7 @@ const at = (group: MarkerGroup): [number, number] => [group.head.lon, group.head
 
 const HAZARD_HEAD: HazardSymbolOf<MarkerGroup> = {
   position: at, kind: (group) => group.head.symbol as HazardKind, severity: (group) => group.head.severity,
+  tone: (group) => group.head.tone ?? null,
 };
 /** A news circle drawn for a group is at full strength while any circle of the group has an unread item. */
 const NEWS_HEAD: NewsDotOf<MarkerGroup> = {

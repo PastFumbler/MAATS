@@ -101,12 +101,14 @@ export function initSpacePanel(): void {
     }
     // It takes the panel from the camera, the race, the hazard, the place or the country on show (the ship or plane
     // stays tracked); those take it back when chosen (below).
-    for (const other of ["camera:select", "race:select", "hazard:select", "infra:select", "country:select"] as const) {
+    for (const other of ["camera:select", "race:select", "hazard:select", "infra:select", "country:select",
+      "outbreaks:open"] as const) {
       if (bus.latest(other)) bus.emit(other, null);
     }
     open(selection);
   });
-  for (const other of ["camera:select", "race:select", "hazard:select", "infra:select", "country:select"] as const) {
+  for (const other of ["camera:select", "race:select", "hazard:select", "infra:select", "country:select",
+    "outbreaks:open"] as const) {
     bus.on(other, (selection) => { if (selection && shown !== null) closeSpacePanel(); });
   }
   bus.on("space", render);

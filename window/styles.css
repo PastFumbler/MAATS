@@ -19,6 +19,13 @@
   --news-1: #ffdd57;
   --news-2: #ff8c2e;
   --news-3: #ff4848;
+  /* A disease outbreak's plate and chip, by its agency's own level ("Disease outbreaks"; palette.ts, OUTBREAK_COLOURS):
+     2 to 4 the news colours (as Travel advice colours a government's levels), 1 a calm blue-grey, 0 an agency not known. */
+  --outbreak-0: #b0b6be;
+  --outbreak-1: #96b8d6;
+  --outbreak-2: var(--news-1);
+  --outbreak-3: var(--news-2);
+  --outbreak-4: var(--news-3);
   /* A sinking ship: its own deep magenta, used for nothing else. The same as SINKING in src/palette.ts. */
   --sinking: #d62496;
   /* A camera whose live stream plays inside the app: a deep crimson with a pale outline, used for nothing
@@ -390,6 +397,9 @@ kbd {
   #toolbar-left .tool { padding: 0.15rem 0.15rem 0.1rem; }
   #toolbar-left .tool .tool-value { line-height: 1rem; }
   #toolbar-left :is(#ship-filter-open, #plane-filter-open, #hazard-filter-open) { padding: 0.08rem 0.2rem; margin-bottom: 0.15rem; }
+  #toolbar-left #hazard-tools { margin-bottom: 0.15rem; }
+  #toolbar-left #hazard-tools #hazard-filter-open { margin-bottom: 0; }
+  #toolbar-left #outbreaks-open { padding: 0.08rem 0.25rem; }
   #toolbar-left .later { padding: 0.15rem 0.2rem 0.1rem; }
 }
 /* And where not even that fits (35.2rem inside): smaller signs and
@@ -411,6 +421,10 @@ kbd {
     padding: 0.03rem 0.2rem; margin-bottom: 0.1rem; font-size: 0.72rem; line-height: 1.1;
   }
   #toolbar-left :is(#ship-filter-open, #plane-filter-open, #hazard-filter-open) .icon { width: 0.8rem; height: 0.8rem; }
+  #toolbar-left #hazard-tools { margin-bottom: 0.1rem; }
+  #toolbar-left #hazard-tools #hazard-filter-open { margin-bottom: 0; }
+  #toolbar-left #outbreaks-open { padding: 0.03rem 0.25rem; font-size: 0.72rem; line-height: 1.1; }
+  #toolbar-left #outbreaks-open .icon { width: 0.8rem; height: 0.8rem; }
   #toolbar-left .later { padding: 0.05rem 0.2rem 0; line-height: 1.1; }
 }
 
@@ -1353,6 +1367,8 @@ kbd {
 #details[data-form="country"] .form-camera { display: none; }
 #details:not([data-form="space"]) .form-space, #details[data-form="space"] .form-object,
 #details[data-form="space"] .form-camera { display: none; }
+#details:not([data-form="outbreaks"]) .form-outbreaks, #details[data-form="outbreaks"] .form-object,
+#details[data-form="outbreaks"] .form-camera { display: none; }
 
 /* Cameras near what is tracked: each line is a button that shows that camera. */
 #details-near { list-style: none; display: grid; gap: 0.3rem; }
@@ -1471,6 +1487,14 @@ kbd {
   border-left: 3px solid var(--line-lit);
   background: var(--panel-raised);
 }
+/* "Opened in your browser." over a hazard's or an outbreak's card, as over a race's. */
+#hazard-notice {
+  margin: 0;
+  padding: 0.55rem 1rem;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid var(--line-lit);
+  background: var(--panel-raised);
+}
 /* Whether the track's outline is on the map (amber edge, like the line drawn), or why not. */
 .race-track {
   margin: 0 0 0.9rem; padding: 0.45rem 0.7rem;
@@ -1568,6 +1592,12 @@ kbd {
 [data-severity="3"] > .hazard-sign .hazard-sign-plate, [data-severity="3"] .card-head .hazard-sign .hazard-sign-plate {
   color: var(--news-3);
 }
+/* A disease outbreak's sign: in the colour of its agency's level, whatever the severity says (it is always 1). */
+[data-level="0"] > .hazard-sign .hazard-sign-plate, [data-level="0"] .card-head .hazard-sign .hazard-sign-plate { color: var(--outbreak-0); }
+[data-level="1"] > .hazard-sign .hazard-sign-plate, [data-level="1"] .card-head .hazard-sign .hazard-sign-plate { color: var(--outbreak-1); }
+[data-level="2"] > .hazard-sign .hazard-sign-plate, [data-level="2"] .card-head .hazard-sign .hazard-sign-plate { color: var(--outbreak-2); }
+[data-level="3"] > .hazard-sign .hazard-sign-plate, [data-level="3"] .card-head .hazard-sign .hazard-sign-plate { color: var(--outbreak-3); }
+[data-level="4"] > .hazard-sign .hazard-sign-plate, [data-level="4"] .card-head .hazard-sign .hazard-sign-plate { color: var(--outbreak-4); }
 .hazard-sign .hazard-sign-glyph { color: var(--news-glyph-ink); }
 .hazard-sign-box { flex: none; display: inline-flex; width: 2rem; height: 2rem; }
 .hazard-sign-box .hazard-sign { width: 100%; height: 100%; }
@@ -1608,6 +1638,45 @@ kbd {
 #hazard-actions { display: grid; gap: 0.4rem; margin-top: 0.8rem; }
 #hazard-credit, #hazard-note { margin-top: 0.7rem; font-size: 0.85rem; color: var(--dim); overflow-wrap: anywhere; }
 #hazard-credit a { color: var(--focus); text-underline-offset: 0.2em; }
+#hazard-filter-outbreaks { margin: 0.3rem 0 0; }
+
+/* The Outbreaks list (ui/outbreakpanel.ts, "Disease outbreaks"): the order as two radio buttons, then one button per
+   notice (its level's chip, its title, where and when), the agency's levels, the credit and the note. */
+#outbreaks-sign { margin-top: 1.05rem; }
+#outbreaks-summary { color: var(--dim); overflow-wrap: anywhere; }
+#outbreaks-sort { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.6rem; }
+.outbreaks-sort-label { font-size: 0.85rem; color: var(--dim); }
+#outbreaks-sort button {
+  padding: 0.22rem 0.7rem; border: 1px solid var(--line); border-radius: 2px; background: none; color: var(--dim);
+  cursor: pointer; white-space: nowrap;
+}
+#outbreaks-sort button:hover { background: var(--panel-hover); color: var(--text); }
+#outbreaks-sort button[aria-checked="true"] { border-color: var(--accent); background: var(--panel); color: var(--text); }
+#outbreaks-filtered { margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--accent); }
+#outbreaks-list { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.3rem; }
+.outbreak-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 0.55rem; row-gap: 0.1rem; align-items: baseline;
+  width: 100%; padding: 0.4rem 0.5rem; border: 1px solid var(--line); border-radius: 2px;
+  background: var(--panel-raised); color: var(--text); text-align: left; cursor: pointer; font: inherit;
+}
+.outbreak-row:hover { background: var(--panel-hover); border-color: var(--line-lit); }
+.outbreak-row .outbreak-chip { grid-row: 1 / span 2; align-self: start; }
+.outbreak-row-title { font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.outbreak-row-where { grid-column: 2; font-size: 0.82rem; color: var(--dim); overflow-wrap: anywhere; }
+.outbreak-row[data-placed="false"] .outbreak-row-where { font-style: italic; }
+.outbreak-chip {
+  display: inline-block; padding: 0.05rem 0.4rem; border-radius: 2px; white-space: nowrap;
+  font-size: 0.75rem; font-weight: 600; line-height: 1.4; color: var(--news-glyph-ink); background: var(--outbreak-0);
+}
+.outbreak-chip[data-level="1"] { background: var(--outbreak-1); }
+.outbreak-chip[data-level="2"] { background: var(--outbreak-2); }
+.outbreak-chip[data-level="3"] { background: var(--outbreak-3); }
+.outbreak-chip[data-level="4"] { background: var(--outbreak-4); }
+#outbreaks-form h3.section-label { margin-top: 0.9rem; }
+#outbreaks-legend { list-style: none; display: grid; gap: 0.25rem; margin-top: 0.3rem; font-size: 0.85rem; }
+.outbreak-legend-words { color: var(--dim); }
+#outbreaks-credit, #outbreaks-note { margin-top: 0.7rem; font-size: 0.85rem; color: var(--dim); overflow-wrap: anywhere; }
+#outbreaks-credit a { color: var(--focus); text-underline-offset: 0.2em; }
 
 /* The port and airport form (ui/infrapanel.ts): plain lines, lists of buttons, two link buttons. */
 #infra-where { font-weight: 500; overflow-wrap: anywhere; }
@@ -2399,6 +2468,26 @@ kbd {
 #ship-filter-open[data-active="true"], #plane-filter-open[data-active="true"],
 #hazard-filter-open[data-active="true"] { border-color: rgba(255, 184, 77, 0.6); color: var(--accent); }
 #ship-filter-open:disabled, #plane-filter-open:disabled, #hazard-filter-open:disabled { border-color: transparent; color: var(--faint); cursor: default; }
+/* Under the Hazards switch the Filter button shares its row with the Outbreaks button (a germ; its words are for
+   screen readers and its tooltip), so that the left toolbar is no higher than before. */
+#hazard-tools { display: flex; gap: 0.25rem; width: calc(100% - 0.8rem); margin: 0 0.4rem 0.3rem; }
+/* (Its sign and word a little closer, so that "Filter" fits beside the germ in the narrowest toolbar, 1000 by 560.) */
+#hazard-tools #hazard-filter-open {
+  flex: 1 1 auto; width: auto; min-width: 0; margin: 0; overflow: hidden; gap: 0.15rem; padding-left: 0.08rem;
+  padding-right: 0.08rem;
+}
+#outbreaks-open {
+  flex: none; display: flex; align-items: center; justify-content: center; padding: 0.16rem 0.25rem;
+  border: 1px solid var(--line); border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
+  font-size: 0.8rem; line-height: 1.2; transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+#outbreaks-open .icon { width: 0.95rem; height: 0.95rem; }
+#outbreaks-open-text {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+#outbreaks-open:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
+#outbreaks-open[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+#outbreaks-open:disabled { border-color: transparent; color: var(--faint); cursor: default; }
 
 /* The panel: over the map beside the left toolbar, at its top; never wider
    than 22rem nor taller than the map (its list scrolls inside). It lies in

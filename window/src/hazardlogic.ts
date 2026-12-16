@@ -6,20 +6,28 @@
 //
 // Every word of a hazard came from a feed: it is put on the page as plain
 // text only.
+//
+// A disease outbreak (kind "outbreak", docs/ARCHITECTURE.md, "Disease
+// outbreaks") is a hazard whose symbol marks one country of an agency's
+// notice: its card says the agency's own level in the agency's own words, and
+// never "How serious" (outbreaklogic.ts holds the notices' own reckoning).
 
 import { choosePins, newsAge, isHttps, PIN_SPACING_PIXELS, SPOT_RADIUS_PIXELS } from "./newslogic";
 import type { PinChoice } from "./newslogic";
 import { GLYPHS } from "./newsglyphs";
 import type { GlyphPart } from "./newsglyphs";
-import type { Hazard, HazardAlert, HazardKind, NewsAlert, NewsPin, SourceStatus } from "./protocol";
+import { AGENCY_LEVELS, dateWords, isOutbreakId, OUTBREAK_NOTE, outbreakKindLine, outbreakLevelLine, outbreakRows }
+  from "./outbreaklogic";
+import type { Hazard, HazardAlert, HazardKind, NewsAlert, NewsPin, OutbreakNotice, SourceStatus } from "./protocol";
 import { dayWords, timeWords } from "./raceslogic";
 
-export const HAZARD_KINDS: readonly HazardKind[] = ["earthquake", "tornado", "flood", "storm", "wildfire", "volcano", "ice"];
+export const HAZARD_KINDS: readonly HazardKind[] = ["earthquake", "tornado", "flood", "storm", "wildfire", "volcano", "ice",
+  "outbreak"];
 
 /** What each kind is called on the card, the hover card and the Settings panel. */
 export const HAZARD_KIND_WORDS: Record<HazardKind, string> = {
   earthquake: "Earthquake", tornado: "Tornado warning", flood: "Flood", storm: "Storm", wildfire: "Wildfire",
-  volcano: "Volcano", ice: "Iceberg or sea ice",
+  volcano: "Volcano", ice: "Iceberg or sea ice", outbreak: "Disease outbreak",
 };
 
 /** The three severities in words (1 to 3); the colours are the news colours (palette.ts, NEWS_COLOURS). */
@@ -54,6 +62,26 @@ export const ICE_GLYPH: readonly GlyphPart[] = [
   { d: "M5.5 18.2L8.6 21.5H15.6L18.8 18", width: 2 },
 ];
 /**
+ * A germ: a round body with two specks in it and eight short spokes, each
+ * ending in a dot: a disease outbreak. Drawn for Planeteer - MAATS.
+ */
+export const OUTBREAK_GLYPH: readonly GlyphPart[] = [
+  {
+    d: "M17.2 12A5.2 5.2 0 1 1 6.8 12A5.2 5.2 0 1 1 17.2 12Z"
+      + "M11.9 10.6A1.5 1.5 0 1 0 8.9 10.6A1.5 1.5 0 1 0 11.9 10.6Z"
+      + "M15.1 13.8A1.3 1.3 0 1 0 12.5 13.8A1.3 1.3 0 1 0 15.1 13.8Z",
+    fill: true, evenodd: true,
+  },
+  { d: "M17.2 12H19.6M6.8 12H4.4M12 6.8V4.4M12 17.2V19.6M15.7 8.3L17.4 6.6M8.3 15.7L6.6 17.4M15.7 15.7L17.4 17.4M8.3 8.3L6.6 6.6", width: 1.9 },
+  {
+    d: "M22.6 12A1.5 1.5 0 1 1 19.6 12A1.5 1.5 0 1 1 22.6 12Z M4.4 12A1.5 1.5 0 1 1 1.4 12A1.5 1.5 0 1 1 4.4 12Z"
+      + "M13.5 2.9A1.5 1.5 0 1 1 10.5 2.9A1.5 1.5 0 1 1 13.5 2.9Z M13.5 21.1A1.5 1.5 0 1 1 10.5 21.1A1.5 1.5 0 1 1 13.5 21.1Z"
+      + "M19.3 5.7A1.5 1.5 0 1 1 16.3 5.7A1.5 1.5 0 1 1 19.3 5.7Z M7.7 18.3A1.5 1.5 0 1 1 4.7 18.3A1.5 1.5 0 1 1 7.7 18.3Z"
+      + "M19.3 18.3A1.5 1.5 0 1 1 16.3 18.3A1.5 1.5 0 1 1 19.3 18.3Z M7.7 5.7A1.5 1.5 0 1 1 4.7 5.7A1.5 1.5 0 1 1 7.7 5.7Z",
+    fill: true,
+  },
+];
+/**
  * The plate every hazard symbol stands on: a diamond, like a road sign that
  * warns of danger, so that a hazard is never taken for a news circle.
  */
@@ -68,7 +96,7 @@ export const PLATE: readonly GlyphPart[] = [
  */
 export const HAZARD_GLYPHS: Record<HazardKind, readonly GlyphPart[]> = {
   earthquake: GLYPHS.earthquake, flood: GLYPHS.flood, storm: GLYPHS.storm, wildfire: GLYPHS.wildfire,
-  volcano: GLYPHS.volcano, tornado: TORNADO_GLYPH, ice: ICE_GLYPH,
+  volcano: GLYPHS.volcano, tornado: TORNADO_GLYPH, ice: ICE_GLYPH, outbreak: OUTBREAK_GLYPH,
 };
 
 /** The pictures of the hazards' atlas, in its order: the plate, then one glyph per kind. */
@@ -116,12 +144,22 @@ export function cleanHazard(raw: unknown): Hazard | null {
     if (area.length === 0) area = null;
   }
   const track = cleanLine(r.track, TRACK_POINTS_AT_MOST, 540);
+  // An outbreak's symbol names its notice, the agency's own level and the agency; without them it is dropped.
+  let notice: string | null = null, level: number | null = null, agency: string | null = null;
+  if (kind === "outbreak") {
+    if (!isOutbreakId(r.notice) || typeof r.agency !== "string" || !SOURCE_ID.test(r.agency)) return null;
+    const most = AGENCY_LEVELS[r.agency]?.levels ?? 10;
+    if (typeof r.level !== "number" || !Number.isInteger(r.level) || r.level < 1 || r.level > most) return null;
+    notice = r.notice;
+    level = r.level;
+    agency = r.agency;
+  }
   return {
     id: r.id, kind, source_id: r.source_id, title, severity: r.severity, lat: r.lat, lon: r.lon, time: r.time,
     until: finite(r.until) ? r.until : null, place: text(r.place, 160), facts,
     site: typeof r.site === "string" && HOST.test(r.site) ? r.site : null,
     credit: text(r.credit, 120) ?? "", credit_link: isHttps(r.credit_link) ? r.credit_link : null,
-    area, track, alert: r.alert === true,
+    area, track, alert: r.alert === true, notice, level, agency,
   };
 }
 
@@ -169,8 +207,10 @@ export function asBannerAlert(alert: HazardAlert): NewsAlert {
 
 type Box = [west: number, south: number, east: number, north: number];
 
-/** A hazard as a news pin, for the news's own zoom rule. */
-const pinOf = (hazard: Hazard): NewsPin => [hazard.id, hazard.lat, hazard.lon, hazard.severity, "alert", hazard.title];
+/** A hazard as a news pin, for the news's own zoom rule (an outbreak ranks by its agency's level, among outbreaks only). */
+const pinOf = (hazard: Hazard): NewsPin =>
+  [hazard.id, hazard.lat, hazard.lon, hazard.kind === "outbreak" ? (hazard.level ?? 1) as NewsPin[3] : hazard.severity, "alert",
+    hazard.title];
 
 /**
  * Which hazards show at a zoom: the news pins' rule ("News on the map", 1).
@@ -180,13 +220,31 @@ const pinOf = (hazard: Hazard): NewsPin => [hazard.id, hazard.lat, hazard.lon, h
  * one just shown with "Show on map", an alert on the banner) are drawn
  * whatever the zoom. `hazards` come most severe first, then newest, as the
  * engine sends them.
+ *
+ * The disease outbreaks are chosen in a second round by the same rule (a
+ * budget of their own), the highest level and then the newest first, kept
+ * apart from the symbols the first round kept: so that minor earthquakes
+ * never crowd out a level 4 notice, and no agency's level is weighed
+ * against a hazard's severity.
  */
 export function chooseHazards(hazards: readonly Hazard[], zoom: number, view: Box,
   always: ReadonlySet<string> = new Set(), radius = SPOT_RADIUS_PIXELS, spacing = PIN_SPACING_PIXELS,
   before: ReadonlySet<string> = new Set()): { shown: Hazard[]; choice: Omit<PinChoice<NewsPin>, "shown"> } {
   const byId = new Map(hazards.map((hazard) => [hazard.id, hazard]));
-  const { shown, ...choice } = choosePins(hazards.map(pinOf), zoom, view, always, radius, spacing, before);
-  return { shown: shown.map((pin) => byId.get(pin[0])!), choice };
+  const natural = hazards.filter((hazard) => hazard.kind !== "outbreak");
+  const first = choosePins(natural.map(pinOf), zoom, view, always, radius, spacing, before);
+  if (natural.length === hazards.length) {
+    const { shown, ...choice } = first;
+    return { shown: shown.map((pin) => byId.get(pin[0])!), choice };
+  }
+  const taken = first.shown.map((pin) => [pin[1], pin[2]] as [number, number]);
+  const outbreaks = hazards.filter((hazard) => hazard.kind === "outbreak");
+  const second = choosePins(outbreaks.map(pinOf), zoom, view, always, radius, spacing, before, taken);
+  const kept = new Set([...first.shown, ...second.shown].map((pin) => pin[0]));
+  return {
+    shown: hazards.filter((hazard) => kept.has(hazard.id)),
+    choice: { budget: first.budget, inView: first.inView + second.inView, thinned: first.thinned + second.thinned },
+  };
 }
 
 // ---------------------------------------------------------------- words
@@ -211,8 +269,9 @@ export function untilWords(until: number | null, now: number, zone?: string): st
   return `Ends in ${span} (${left >= 20 * 3600 ? momentWords(until, zone) : timeWords(until, zone)})`;
 }
 
-/** The time line's label: a warning is issued, a quake happens, an event is last reported. */
+/** The time line's label: a warning is issued, a quake happens, an event is last reported, a notice posted or updated. */
 export function timeLabel(hazard: Pick<Hazard, "kind" | "until">): string {
+  if (hazard.kind === "outbreak") return "Posted or updated";
   if (hazard.until !== null) return "Issued";
   return hazard.kind === "earthquake" ? "Happened" : "Last reported";
 }
@@ -220,6 +279,10 @@ export function timeLabel(hazard: Pick<Hazard, "kind" | "until">): string {
 /** What the card shows (ui/hazardpanel.ts), in plain words. */
 export interface HazardCard {
   kind: string; title: string; place: string | null; severity: string;
+  /** The line under the title: "Earthquake, severe", "Disease outbreak, CDC level 2". */
+  line: string;
+  /** Under the facts: the note that goes with this kind. */
+  note: string;
   rows: [label: string, value: string][];
   /** Who it comes from, as their terms ask: the credit, and where it links to (null: plain words). */
   credit: string; creditLink: string | null;
@@ -228,7 +291,10 @@ export interface HazardCard {
 }
 
 export function hazardCard(hazard: Hazard, now: number, zone?: string): HazardCard {
-  const rows: [string, string][] = [
+  // A disease outbreak's symbol whose notice is not held (left out by the checks): its agency's level and date,
+  // never "How serious" (its severity is a fixed 1 that means nothing).
+  const outbreak = hazard.kind === "outbreak";
+  const rows: [string, string][] = outbreak ? [[timeLabel(hazard), dateWords(hazard.time)]] : [
     ["How serious", HAZARD_SEVERITY_WORDS[hazard.severity]],
     [timeLabel(hazard), `${agoWords(now - hazard.time)} (${momentWords(hazard.time, zone)})`],
   ];
@@ -237,13 +303,47 @@ export function hazardCard(hazard: Hazard, now: number, zone?: string): HazardCa
   rows.push(...hazard.facts);
   return {
     kind: HAZARD_KIND_WORDS[hazard.kind], title: hazard.title, place: hazard.place,
-    severity: HAZARD_SEVERITY_WORDS[hazard.severity], rows,
+    severity: outbreak ? "" : HAZARD_SEVERITY_WORDS[hazard.severity], rows,
+    line: outbreak ? hoverWords(hazard, now, zone).kind
+      : `${HAZARD_KIND_WORDS[hazard.kind]}, ${HAZARD_SEVERITY_WORDS[hazard.severity].toLowerCase()}`,
+    note: outbreak ? OUTBREAK_NOTE : HAZARD_NOTE,
     credit: hazard.credit, creditLink: hazard.credit_link, site: hazard.site,
   };
 }
 
+/** The note under a natural hazard's facts. */
+export const HAZARD_NOTE = "Shown for awareness only. For your safety, follow your local authorities' warnings.";
+
+/**
+ * The card of a disease outbreak notice (docs/ARCHITECTURE.md, "Disease outbreaks"): opened from one of its
+ * symbols (`symbol`, whose country is "Where") or from the Outbreaks list for a notice with none on the map
+ * (`symbol` null). `hazards`: every hazard held, for the other countries it is on the map in. No "How serious".
+ */
+export function outbreakCard(notice: OutbreakNotice, symbol: Hazard | null, hazards: readonly Hazard[],
+  now: number): HazardCard {
+  // The other countries in the notice's own order (its title's).
+  const others = notice.symbols.filter((id) => id !== symbol?.id)
+    .map((id) => hazards.find((one) => one.id === id && one.notice === notice.id)?.place)
+    .filter((place): place is string => typeof place === "string" && place !== "");
+  return {
+    kind: HAZARD_KIND_WORDS.outbreak, title: notice.title, place: symbol?.place ?? null, severity: "",
+    rows: outbreakRows(notice, now, symbol, symbol ? others : []),
+    line: outbreakKindLine(notice, symbol !== null), note: OUTBREAK_NOTE,
+    credit: notice.credit, creditLink: notice.credit_link, site: notice.site,
+  };
+}
+
+/** "CDC" for an outbreak symbol's agency (the name the window knows, else its id in capitals). */
+const agencyName = (agency: string | null): string => (agency ? AGENCY_LEVELS[agency]?.name ?? agency.toUpperCase() : "");
+
 /** The hover card's words: what it is and how serious, then where and when. */
 export function hoverWords(hazard: Hazard, now: number, zone?: string): { kind: string; rows: [string, string][] } {
+  if (hazard.kind === "outbreak") {
+    const rows: [string, string][] = [];
+    if (hazard.place) rows.push(["Where", hazard.place]);
+    rows.push([timeLabel(hazard), dateWords(hazard.time)]);
+    return { kind: outbreakLevelLine({ agency_name: agencyName(hazard.agency), level: hazard.level ?? 1 }), rows };
+  }
   const rows: [string, string][] = [];
   if (hazard.place) rows.push(["Where", hazard.place]);
   const until = hazard.until !== null && hazard.until > now ? untilWords(hazard.until, now, zone) : null;
@@ -264,5 +364,5 @@ export function switchWords(hazards: readonly Hazard[], sources: readonly Source
 }
 
 /** What the Hazards light's tooltip always says. */
-export const HAZARDS_TIP = "Earthquakes, storms, fires, volcanoes, floods and ice, and US tornado and flood warnings. "
-  + "Not a warning service: for safety, follow your local authorities.";
+export const HAZARDS_TIP = "Earthquakes, storms, fires, volcanoes, floods and ice, US tornado and flood warnings, and "
+  + "disease outbreaks (CDC travel health notices). Not a warning service: for safety, follow your local authorities.";

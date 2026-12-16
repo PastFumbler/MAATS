@@ -2,7 +2,8 @@
 // real page in headless Edge against the real engine with --source fake, whose
 // made-up hazards (engine/hazards/fake.py) are of every kind, some by the 180
 // degree line, with warnings' outlines in Alabama, Texas and across the 180
-// degree line in the Aleutians.
+// degree line in the Aleutians, and 7 symbols of made-up disease outbreaks
+// (their list and card: outbreaks.test.mjs).
 //
 //   - the eighth switch, under Races, key Z, off at the start, nothing asked;
 //     the left toolbar still fits at 1000 x 560; on and off remembered;
@@ -40,7 +41,9 @@ const FOLDER = "hazards";
 const VIEWPORT = { width: 1366, height: 768 };
 const BUTTON = '#toolbar-left [data-layer="hazards"]';
 const H = (own) => `h:fake-hazards:${own}`;
-const KINDS = ["earthquake", "tornado", "flood", "storm", "wildfire", "volcano", "ice"];
+const KINDS = ["earthquake", "tornado", "flood", "storm", "wildfire", "volcano", "ice", "outbreak"];
+/** 16 natural hazards and 7 outbreak symbols (engine/hazards/fake.py). */
+const HELD = 23;
 /** The severities' colours (palette.ts, NEWS_COLOURS): minor, serious, severe. */
 const COLOURS = { 1: [255, 221, 87], 2: [255, 140, 46], 3: [255, 72, 72] };
 
@@ -276,14 +279,14 @@ test("b: Z brings the made-up hazards, every kind with its own symbol; switched 
   assert.equal(await attr(BUTTON, "aria-pressed"), "true");
   await until(async () => (await engineState()).settings.hazards_on === true, "on was not saved");
   const held = await probe("hazards");
-  assert.equal(held.length, 16);
+  assert.equal(held.length, HELD);
   assert.deepEqual([...new Set(held.map((hazard) => hazard.kind))].sort(), [...KINDS].sort());
   // None of them carries an address: the engine keeps those.
   assert.ok(held.every((hazard) => !("link" in hazard)), "an address reached the page");
   await until(async () => /^\d+$/.test(await text(`${BUTTON} .tool-value`)), "the switch does not count the hazards");
-  assert.equal(await text(`${BUTTON} .tool-value`), "16");
+  assert.equal(await text(`${BUTTON} .tool-value`), String(HELD));
   await until(async () => (await attr('#sources li[data-source="hazards"]', "data-state")) === "live", "the hazards light is not lit");
-  assert.match(await text('#sources li[data-source="hazards"]'), /16 from 1 of 1 source/);
+  assert.match(await text('#sources li[data-source="hazards"]'), /23 from 2 of 2 sources/);
   // The symbols' atlas is painted once.
   await goTo(page, 0, 20, 1.3);
   assert.equal(await probe("atlasDraws"), 1);
@@ -296,7 +299,7 @@ test("b: Z brings the made-up hazards, every kind with its own symbol; switched 
   assert.equal((await ask("POST", "/api/layers", { hazards: false })).status, 200);
   await page.reload();
   await page.evaluate(() => window.__maats.ready);
-  await until(async () => (await attr(BUTTON, "aria-pressed")) === "true" && (await probe("hazards")).length === 16,
+  await until(async () => (await attr(BUTTON, "aria-pressed")) === "true" && (await probe("hazards")).length === HELD,
     "Hazards was not remembered");
   assert.equal((await engineState()).layers.hazards, true);
   await mapSettled(page);
@@ -592,10 +595,13 @@ test("j: the Settings tab: each source has its own switch; switched off, its haz
   await shot(page, FOLDER, "j-settings", page.locator("#settings-panel"));
   await page.click(`${row} [role=switch]`);
   await until(async () => (await engineState()).settings.hazards_off.includes("fake-hazards"), "the switch was not saved");
-  await until(async () => (await probe("hazards")).length === 0, "the source's hazards stayed", 15000);
+  const mine = async () => (await probe("hazards")).filter((hazard) => hazard.source_id === "fake-hazards").length;
+  await until(async () => (await mine()) === 0, "the source's hazards stayed", 15000);
+  // The other source's (the made-up outbreaks) stay.
+  assert.equal((await probe("hazards")).length, 7);
   await page.click(`${row} [role=switch]`);
   await until(async () => (await engineState()).settings.hazards_off.length === 0, "the switch was not saved");
-  await until(async () => (await probe("hazards")).length > 0, "the source's hazards did not come back", 15000);
+  await until(async () => (await mine()) > 0, "the source's hazards did not come back", 15000);
   await page.click("#settings-close");
   nothingLeftThisPc();
 });

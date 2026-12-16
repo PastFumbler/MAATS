@@ -1,6 +1,8 @@
 // Natural hazards on the map (docs/ARCHITECTURE.md, "Natural hazards"): one
 // symbol per hazard, a diamond plate in the colour of its severity (yellow,
-// orange, red: the news colours) with the dark glyph of its kind on it; a
+// orange, red: the news colours) with the dark glyph of its kind on it (a
+// disease outbreak's plate in the colour of its agency's own level instead,
+// outbreaklogic.ts, outbreakTone; "Disease outbreaks"); a
 // storm's recent track as a thin line under its symbol; and the outline of a
 // US warning (a tornado or flood warning's polygon) as a thin line with a
 // light fill.
@@ -46,7 +48,9 @@ import { addToEveryStyle, nearSide, viewBox } from "./map";
 import { hazardWhat, markerKey } from "./markergrouplogic";
 import type { MarkerItem } from "./markergrouplogic";
 import type { MarkerGrouping } from "./markergroups";
-import { NEWS_CHOSEN_RIM, NEWS_COLOURS, NEWS_GLYPH_INK, RIM_COLOUR } from "./palette";
+import { agencyLevelWords, AGENCY_LEVELS, outbreakTone } from "./outbreaklogic";
+import type { OutbreakTone } from "./outbreaklogic";
+import { NEWS_CHOSEN_RIM, NEWS_COLOURS, NEWS_GLYPH_INK, OUTBREAK_COLOURS, RIM_COLOUR } from "./palette";
 import type { Ink } from "./palette";
 import { PLACE_PING_MS, placePingAt } from "./placelogic";
 import type { Hazard, HazardKind } from "./protocol";
@@ -96,19 +100,27 @@ const AREA_FILL_OPACITY = 0.16;
 /** A plate's colour by severity: the same arrays every time. */
 const PLATE_COLOURS: readonly Rgba[] = NEWS_COLOURS.map((colour) => [...colour, 255] as Rgba);
 const plateColourOf = (severity: number): Rgba => PLATE_COLOURS[severity] ?? PLATE_COLOURS[1]!;
+/** A disease outbreak's plate, by its agency's level (outbreaklogic.ts, outbreakTone). */
+const OUTBREAK_PLATES: readonly Rgba[] = OUTBREAK_COLOURS.map((colour) => [...colour, 255] as Rgba);
+const toneOf = (hazard: Hazard): OutbreakTone | null =>
+  hazard.kind === "outbreak" ? outbreakTone(hazard.agency, hazard.level) : null;
 const trackColour = (hazard: Hazard): Rgba => [...(NEWS_COLOURS[hazard.severity] ?? NEWS_COLOURS[1]!), 220] as Rgba;
 const position = (hazard: Hazard): LonLat => [hazard.lon, hazard.lat];
 const kindOf = (hazard: Hazard): HazardKind => hazard.kind;
 const NO_MARKERS: readonly MarkerItem[] = [];
 
-/** How a hazard's symbol is drawn from whatever stands for it: where, which kind, how serious. */
+/**
+ * How a hazard's symbol is drawn from whatever stands for it: where, which kind, how serious (a disease
+ * outbreak: `tone`, the colour step of its agency's level, in place of the severity).
+ */
 export interface HazardSymbolOf<T> {
   position(one: T): LonLat;
   kind(one: T): HazardKind;
   severity(one: T): number;
+  tone?(one: T): OutbreakTone | null;
 }
 
-const OWN_SYMBOL: HazardSymbolOf<Hazard> = { position, kind: kindOf, severity: (hazard) => hazard.severity };
+const OWN_SYMBOL: HazardSymbolOf<Hazard> = { position, kind: kindOf, severity: (hazard) => hazard.severity, tone: toneOf };
 
 /**
  * A hazard's symbol, as three icon layers: the dark rim, the plate in the
@@ -123,7 +135,10 @@ export function hazardSymbolLayers<T>(prefix: string, data: readonly T[], scale:
     new IconLayer<T>({ ...icons, id: `${prefix}-rims`, data, getIcon: () => "plate",
       getSize: PLATE_RIM_SIZE * scale, getColor: RIM_COLOUR }),
     new IconLayer<T>({ ...icons, id: `${prefix}-plates`, data, getIcon: () => "plate",
-      getSize: PLATE_SIZE * scale, getColor: (one: T) => plateColourOf(of.severity(one)), pickable }),
+      getSize: PLATE_SIZE * scale, getColor: (one: T) => {
+        const tone = of.tone?.(one) ?? null;
+        return tone === null ? plateColourOf(of.severity(one)) : OUTBREAK_PLATES[tone] ?? OUTBREAK_PLATES[0]!;
+      }, pickable }),
     new IconLayer<T>({ ...icons, id: `${prefix}-glyphs`, data, getIcon: of.kind,
       getSize: GLYPH_SIZE * scale, getColor: GLYPH_INK }),
   ];
@@ -142,7 +157,9 @@ export interface HazardsProbe {
   /** The hazard filter at work: how many are held, how many take part (the one open on its card included), which. */
   filtered(): { held: number; shown: number; ids: string[] };
   /** The symbols shown (`group`: the key of the group marker drawn for it instead, or null where it is drawn itself). */
-  spots(): { id: string; kind: HazardKind; severity: number; lat: number; lon: number; x: number; y: number; group: string | null }[];
+  spots(): { id: string; kind: HazardKind; severity: number; lat: number; lon: number; x: number; y: number; group: string | null;
+    /** An outbreak's colour step (its agency's level), else null. */
+    tone: OutbreakTone | null }[];
   detail(): { zoom: number; budget: number; inView: number; shown: number; thinned: number };
   /** When which symbols show was last worked out (performance.now()), without working it out. */
   choiceAt(): number;
@@ -345,7 +362,7 @@ export class Hazards implements Underlay {
           return {
             id: hazard.id, kind: hazard.kind, severity: hazard.severity, lat: hazard.lat, lon: hazard.lon,
             x: corner.left + window.scrollX + at.x, y: corner.top + window.scrollY + at.y,
-            group: this.groups.groupOf(markerKey("hazard", hazard.id)),
+            group: this.groups.groupOf(markerKey("hazard", hazard.id)), tone: toneOf(hazard),
           };
         });
       },
@@ -393,7 +410,7 @@ export class Hazards implements Underlay {
   /** The hazards that take part: those that pass the filter, and the one open on its card. */
   private applyFilter(): void {
     this.list = [...filterHazards(this.all, this.filter, this.selected)];
-    const key = this.list.map((hazard) => `${hazard.id}/${hazard.severity}`).join("|");
+    const key = this.list.map((hazard) => `${hazard.id}/${hazard.severity}/${hazard.level ?? ""}`).join("|");
     if (key !== this.listKey) this.fresh = true;
     this.listKey = key;
     this.chooseNow = true;
@@ -453,11 +470,18 @@ export class Hazards implements Underlay {
     this.markersOf = this.shown;
     // The layer's own order: the most severe, then the newest, first.
     const ranked = [...this.shown].sort((a, b) => b.severity - a.severity || b.time - a.time);
-    this.markers = ranked.map((hazard, order) => ({
-      key: markerKey("hazard", hazard.id), id: hazard.id, kind: "hazard", lat: hazard.lat, lon: hazard.lon,
-      severity: hazard.severity, symbol: hazard.kind, title: hazard.title, what: hazardWhat(hazard.kind, hazard.severity),
-      place: hazard.place, ids: [hazard.id], unread: false, order,
-    }));
+    this.markers = ranked.map((hazard, order) => {
+      const tone = toneOf(hazard);
+      const level = hazard.kind === "outbreak" && hazard.level !== null
+        ? agencyLevelWords({ agency_name: AGENCY_LEVELS[hazard.agency ?? ""]?.name ?? (hazard.agency ?? "").toUpperCase(),
+          level: hazard.level }) : null;
+      return {
+        key: markerKey("hazard", hazard.id), id: hazard.id, kind: "hazard" as const, lat: hazard.lat, lon: hazard.lon,
+        severity: hazard.severity, symbol: hazard.kind, title: hazard.title,
+        what: hazardWhat(hazard.kind, hazard.severity, level), place: hazard.place, ids: [hazard.id], unread: false, order,
+        ...(tone !== null ? { tone } : {}),
+      };
+    });
     return this.markers;
   }
 

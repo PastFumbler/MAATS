@@ -31,7 +31,9 @@ from urllib.parse import urlsplit, urlunsplit
 from ..cameras.base import Busy, host_allowed
 from ..races.base import plain
 
-KINDS = ("earthquake", "tornado", "flood", "storm", "wildfire", "volcano", "ice")
+# "outbreak" (a disease outbreak: an agency's travel health notice, engine/hazards/cdc.py) came last, so that
+# the order of the others stays put.
+KINDS = ("earthquake", "tornado", "flood", "storm", "wildfire", "volcano", "ice", "outbreak")
 ID_PATTERN = re.compile(r"^h:[a-z0-9-]{1,24}:[A-Za-z0-9._-]{1,64}$")
 OWN_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
@@ -139,9 +141,15 @@ def ring_centre(ring: list) -> tuple[float, float]:
 def hazard(source_id: str, own_id: str, kind: str, *, title: str, severity: int, lat: float, lon: float,
            time: float, until: float | None = None, place: str | None = None, facts=(),
            link: str | None = None, credit: str = "", credit_link: str | None = None,
-           area: list | None = None, track: list | None = None, alert: bool = False) -> dict:
+           area: list | None = None, track: list | None = None, alert: bool = False,
+           notice: str | None = None, level: int | None = None, agency: str | None = None,
+           title_most: int = TITLE_MOST) -> dict:
     """The HAZARD of the contract. `link` is what POST /api/open {"hazard"}
-    opens: it stays in the engine (the window is told only its `site`)."""
+    opens: it stays in the engine (the window is told only its `site`).
+    `notice`, `level` and `agency` are an outbreak's only (null for every
+    other kind): the id of the agency's notice it marks, the agency's own
+    level of it, and the agency's id. `title_most`: the title's length, at
+    most (an outbreak's, cut at a word by its source, may be longer)."""
     lines = []
     for label, value in list(facts)[:FACTS_MOST]:
         value = text(value, FACT_MOST)
@@ -149,13 +157,14 @@ def hazard(source_id: str, own_id: str, kind: str, *, title: str, severity: int,
             lines.append([label, value])
     return {
         "id": f"h:{source_id}:{own_id}", "kind": kind, "source_id": source_id,
-        "title": text(title, TITLE_MOST) or kind.capitalize(), "severity": max(1, min(3, int(severity))),
+        "title": text(title, title_most) or kind.capitalize(), "severity": max(1, min(3, int(severity))),
         "lat": round(lat, 4), "lon": round(lon, 4), "time": time, "until": until,
         "place": text(place, PLACE_MOST), "facts": lines,
         "site": urlsplit(link).hostname if link else None,
         "credit": credit, "credit_link": credit_link,
         # An outline's longitudes run on across the 180 degree line (179, 181), as a track's do.
         "area": [unwrap(ring) for ring in area] if area else None, "track": track or None, "alert": bool(alert),
+        "notice": notice, "level": level, "agency": agency,
         "link": link,
     }
 
@@ -174,6 +183,11 @@ class HazardSource:
     credit_detail = ""              # the full wording, for the credits panel
     hosts: tuple[str, ...] = ()
     period = 600.0
+
+    async def prepare(self, now: float) -> bool:
+        """Once, as the layer first comes on, before anything is asked: what a source kept on disk at an
+        earlier start (engine/hazards/cdc.py keeps its list). True when it took something."""
+        return False
 
     def __init__(self):
         # Owned by the store (see the top of this file).

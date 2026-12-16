@@ -71,6 +71,14 @@ export const NEWS_COLOURS: readonly Rgb[] = [NEWS_NOTICE, NEWS_NOTICE, NEWS_WARN
  * (newsglyphs.test.ts works it out); the same as --news-glyph-ink in styles.css.
  */
 export const NEWS_GLYPH_INK: Rgb = [16, 20, 28];
+/**
+ * A disease outbreak's plate ("Disease outbreaks"), by the agency's own level (outbreaklogic.ts, outbreakTone):
+ * 2 to 4 the steps Travel advice gives a government's levels (the news colours), 1 a calm blue-grey, and a plain
+ * grey for an agency the window does not know. The same as --outbreak-0 to --outbreak-4 in styles.css.
+ */
+export const OUTBREAK_LEVEL_0: Rgb = [176, 182, 190];
+export const OUTBREAK_LEVEL_1: Rgb = [150, 184, 214];
+export const OUTBREAK_COLOURS: readonly Rgb[] = [OUTBREAK_LEVEL_0, OUTBREAK_LEVEL_1, NEWS_NOTICE, NEWS_WARNING, NEWS_SEVERE];
 /** The rim round the news circle whose item is open in the panel. */
 export const NEWS_CHOSEN_RIM: Rgba = [255, 255, 255, 255];
 

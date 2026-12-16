@@ -15,6 +15,7 @@ import { closeShipFilter, toggleShipFilter } from "./filters";
 import { toggleLayer } from "./layers";
 import { chooseStyle, STYLE_IDS, toggleDayNight, toggleGlobe } from "./mapbar";
 import { closeHazard } from "./hazardpanel";
+import { closeOutbreaks } from "./outbreakpanel";
 import { closeInfra } from "./infrapanel";
 import { closeMarketChart } from "./marketchart";
 import { closeMarkerRing } from "./markergroups";
@@ -117,7 +118,8 @@ const ACTIONS: Record<string, () => void> = {
     if (closeShipFilter() || closeSettings() || closeMarketChart() || closeCredits() || closeMarketCard()) return;
     // (The race form, the hazard form and the port and airport form close at the camera's step: they never share the panel.)
     if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera() && !closeRace() && !closeHazard()
-      && !closeInfra() && !closeCountry() && !closeSpacePanel() && !centerAgain() && !putAwayFoundPlace()) {
+      && !closeOutbreaks() && !closeInfra() && !closeCountry() && !closeSpacePanel() && !centerAgain()
+      && !putAwayFoundPlace()) {
       stopFollowing();
     }
   },

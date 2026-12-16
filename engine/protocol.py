@@ -101,6 +101,8 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # hazards_off: the hazard sources the user switched off ([] = all on).
 # hazard_filter: which hazards the map shows and flashes ({} = every one; see "Hazard filters").
 # The window filters with it; the engine only keeps it.
+# outbreak_sort: how the Outbreaks list sorts its notices: "newest" (the default) or "level" (each agency's own
+# level, the highest first; docs/ARCHITECTURE.md, "Disease outbreaks"). Only the page reads it.
 # ports_on, airports_on: the Ports and the Airports layer were on when last switched: the page switches
 # them on again at start, as Hazards (docs/ARCHITECTURE.md, "Ports and airports on the map").
 # advisories_on: the Travel advice layer (its panel, the key V) was on when last switched: the page
@@ -134,6 +136,7 @@ DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "seabed_contours": True, "plates": False, "wxmap_opacity": 60, "check_updates": True,
                     "tour_seen": False, "projection": "mercator", "daynight": False, "globe_spin": False,
                     "countries": False, "hazards_on": False, "hazards_off": [], "hazard_filter": {},
+                    "outbreak_sort": "newest",
                     "ports_on": False, "airports_on": False, "youtube_note_ok": False,
                     "advisories_on": False, "advisory_view": {},
                     "advisories_tint_on": False, "advisories_tint_off": [],
@@ -367,6 +370,16 @@ def hazard_filter_problem(value) -> str | None:
         severity = value["min_severity"]
         if isinstance(severity, bool) or not isinstance(severity, int) or severity not in HAZARD_SEVERITIES:
             return "hazard_filter.min_severity must be 1, 2 or 3"
+    return None
+
+# The Outbreaks list's order (docs/ARCHITECTURE.md, "Disease outbreaks"): the setting outbreak_sort.
+OUTBREAK_SORTS = ("newest", "level")
+
+
+def outbreak_sort_problem(value) -> str | None:
+    """Why an `outbreak_sort` setting cannot be accepted, or None if it can: "newest" or "level"."""
+    if not isinstance(value, str) or value not in OUTBREAK_SORTS:
+        return f"outbreak_sort must be one of {', '.join(OUTBREAK_SORTS)}"
     return None
 
 # News (docs/ARCHITECTURE.md, "News"). The tags and their order are in

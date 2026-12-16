@@ -8,7 +8,9 @@
 //
 // The rule: a hazard passes when its kind is ticked AND its severity is at
 // least the one chosen. The setting lists the kinds UNticked, so that a kind
-// added in a later version is shown.
+// added in a later version is shown. A disease outbreak passes on its tick box
+// alone: it carries an agency's own level, which is not the app's severity,
+// so "How serious" does not judge it (docs/ARCHITECTURE.md, "Hazard filters").
 
 import { HAZARD_KINDS } from "./hazardlogic";
 import type { Hazard, HazardAlert, HazardFilterSetting, HazardKind } from "./protocol";
@@ -35,6 +37,7 @@ export const SEVERITY_CHOICES: readonly { value: HazardSeverity; words: string }
 export const HAZARD_KIND_PLURALS: Record<HazardKind, string> = {
   earthquake: "Earthquakes", tornado: "Tornado warnings", flood: "Floods and flood warnings", storm: "Storms",
   wildfire: "Wildfires", volcano: "Volcanoes", ice: "Icebergs and sea ice",
+  outbreak: "Disease outbreaks (CDC travel notices)",
 };
 
 const isSeverity = (value: unknown): value is HazardSeverity => value === 1 || value === 2 || value === 3;
@@ -86,9 +89,9 @@ export function sameFilter(a: HazardFilter, b: HazardFilter): boolean {
   return a.minSeverity === b.minSeverity && a.kindsOff.join() === b.kindsOff.join();
 }
 
-/** The rule: the kind is ticked and the severity is at least the one chosen. */
+/** The rule: the kind is ticked and the severity is at least the one chosen (an outbreak: its tick box alone). */
 export function passes(filter: HazardFilter, kind: HazardKind, severity: number): boolean {
-  return severity >= filter.minSeverity && !filter.kindsOff.includes(kind);
+  return (kind === "outbreak" || severity >= filter.minSeverity) && !filter.kindsOff.includes(kind);
 }
 
 /**

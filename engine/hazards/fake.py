@@ -5,13 +5,49 @@ Their times are counted back from the moment the layer first comes on, so
 that the cards read "2 h ago" whatever the day. `arrive()` (the test route
 POST /api/test/hazards) adds one strong earthquake that happens "now", the
 alert the window tests watch flash.
+
+Beside them, made-up disease outbreaks (FakeOutbreaks): a small made-up
+travel notices feed, written here in the shape of the CDC's (no word of it
+is the CDC's), read by the very same reader as the real one
+(engine/hazards/cdc.py) and placed on the made-up countries of --source fake.
+One of each kind of notice: for part of a country, by the 180 degree line,
+for three countries, written "the Republic of ...", worldwide (with its list
+of countries twice), for a region, and for a place no country is called.
 """
 
+import asyncio
+from xml.sax.saxutils import escape
+
 from .base import HazardSource, hazard
+from .cdc import CdcNotices
 from .store import HazardsStore
 
 HOUR = 3600.0
 SITE = "https://hazards.example/"
+OUTBREAK_HOSTS = ("hazards.example",)
+# (level, title, slug, hours before the start, CDC-shaped description). Every word made up.
+OUTBREAKS = (
+    (4, "Example Fever in parts of Greece", "example-fever-greece", 6,
+     "An outbreak of example fever has been reported in parts of Greece. Avoid contact with sick test animals."),
+    (3, "Sample Flu in Fiji", "sample-flu-fiji", 30,
+     "Cases of sample flu are rising in Fiji. Make sure you are up to date with your made-up vaccines."),
+    (2, "Made-up Pox in Finland, Norway, and Czechia", "made-up-pox-europe", 50,
+     "Made-up pox is spreading in three countries. Wash your hands often."),
+    (2, "Test Cough in the Republic of Tonga", "test-cough-tonga", 80,
+     "There is an outbreak of test cough in Tonga. Cover your mouth when you cough."),
+    (1, "Example Rash in Australia", "example-rash-australia", 100,
+     "Some travellers to Australia have reported an example rash. See a doctor if you get a rash."),
+    (1, "Global Example Disease", "global-example-disease", 200,
+     "Example disease is found in many places around the world. Get the example vaccine before you travel. "
+     "Country List :  Finland, Kosovo, Taiwan, United Kingdom, including England, Scotland, Wales, and Northern "
+     "Ireland Country List :  Finland, Kosovo, Taiwan, United Kingdom, including England, Scotland, Wales, and "
+     "Northern Ireland"),
+    (2, "Sample Fever in Africa", "sample-fever-africa", 300,
+     "There are outbreaks of sample fever in several countries in Africa. "
+     "Country List :  South Africa, Lesotho, Testland"),
+    (1, "Example Chills in Atlantis", "example-chills-atlantis", 400,
+     "Example chills have been reported in Atlantis. Keep warm."),
+)
 
 
 def _square(lon: float, lat: float, size: float) -> list:
@@ -88,12 +124,58 @@ class FakeHazardSource(HazardSource):
         return record
 
 
+def outbreaks_feed(start: float) -> bytes:
+    """The made-up notices as an RSS 2.0 document in the CDC's shape (times counted back from `start`)."""
+    from email.utils import formatdate
+    items = []
+    for level, title, slug, hours_ago, words in OUTBREAKS:
+        link = f"{SITE}travel/notices/level{level}/{slug}"
+        items.append(
+            f"<item><title>Level {level} - {escape(title)}</title>"
+            f"<description><![CDATA[{words}]]></description><link>{link}</link>"
+            f"<pubDate>{formatdate(start - hours_ago * HOUR, usegmt=True)}</pubDate><guid>{link}</guid></item>")
+    return ('<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>Made-up travel notices</title>'
+            f"<link>{SITE}travel/notices</link>{''.join(items)}</channel></rss>").encode("utf-8")
+
+
+async def fake_outlines():
+    """The made-up countries of --source fake, when no loader was handed over (tests)."""
+    from ..countries import FAKE_FILE, _read
+    from ..countrycard import CountryShapes
+    return CountryShapes(await asyncio.to_thread(_read, FAKE_FILE))
+
+
+class FakeOutbreaks(CdcNotices):
+    """Made-up outbreaks, read by the real source's reader from a made-up feed; nothing is asked or kept."""
+    id, label = "fake-outbreaks", "Test outbreaks"
+    credit, link = "Made-up outbreaks", ""
+    credit_detail = "Made-up disease outbreak notices, in the shape of the CDC's travel health notices, for trying the app out."
+    hosts = page_hosts = OUTBREAK_HOSTS
+    notice_credit, notice_credit_link = "Made-up outbreaks", None
+
+    def __init__(self, outlines=None):
+        super().__init__(None, outlines or fake_outlines)
+        self.start: float | None = None
+
+    async def fetch(self, fetcher, now: float) -> None:
+        if self.start is None:
+            self.start = now
+        from . import cdc
+        labels = await self.labels()
+        notices, symbols, counts = cdc.read(outbreaks_feed(self.start), labels, self.id, self.page_hosts,
+                                            self.notice_credit, self.notice_credit_link, self.agency)
+        self.reads += 1
+        self._cores = [self._core_of(notice) for notice in notices.values()]
+        self.notices, self.items, self.counts = notices, symbols, counts
+        self.remark = cdc.remark_of(counts, self._outlines_missing)
+
+
 class FakeHazards(HazardsStore):
-    """The store with the made-up source; its open route notes the address and opens nothing."""
+    """The store with the made-up sources; its open route notes the address and opens nothing."""
     opens = False
 
-    def __init__(self, fetcher=None, switched_off=()):
-        super().__init__([FakeHazardSource()], fetcher=fetcher, switched_off=switched_off)
+    def __init__(self, fetcher=None, switched_off=(), outlines=None):
+        super().__init__([FakeHazardSource(), FakeOutbreaks(outlines)], fetcher=fetcher, switched_off=switched_off)
         self.opened: list[str] = []
         self._arrivals = 0
 
@@ -101,8 +183,8 @@ class FakeHazards(HazardsStore):
         """The test route: one strong made-up earthquake arrives now (only while the layer is on)."""
         if not self.running:
             return None
-        source = self.sources[0]
-        if source.start is None or self.sources[0].id in self._off:
+        source = next(source for source in self.sources if source.id == FakeHazardSource.id)
+        if source.start is None or source.id in self._off:
             return None
         self._arrivals += 1
         record = source.arrive(self._clock(), self._arrivals)

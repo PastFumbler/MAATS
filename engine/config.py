@@ -8,7 +8,8 @@ import re
 from pathlib import Path
 
 from .protocol import (DEFAULT_SETTINGS, MAP_STYLES, advisory_tint_off_problem, advisory_view_problem,
-                       hazard_filter_problem, news_topics_problem, plane_filter_problem, projection_problem, ship_filter_problem)
+                       hazard_filter_problem, news_topics_problem, outbreak_sort_problem, plane_filter_problem,
+                       projection_problem, ship_filter_problem)
 
 # The built page. The only folder outside the data folder that is ever served.
 WINDOW_DIST = Path(__file__).resolve().parent.parent / "window" / "dist"
@@ -122,6 +123,9 @@ def _problem(key: str, value) -> str | None:
     if key == "hazard_filter":
         # Replaced whole by a PUT; nothing inside it is merged (docs/ARCHITECTURE.md, "Hazard filters").
         return hazard_filter_problem(value)
+    if key == "outbreak_sort":
+        # How the Outbreaks list sorts (docs/ARCHITECTURE.md, "Disease outbreaks").
+        return outbreak_sort_problem(value)
     if key == "advisory_view":
         # Replaced whole by a PUT; nothing inside it is merged (docs/ARCHITECTURE.md, "Travel advice").
         return advisory_view_problem(value)

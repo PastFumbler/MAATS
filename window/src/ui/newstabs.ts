@@ -193,6 +193,8 @@ export function initNewsTabs(): void {
   bus.on("race:select", (selection) => { if (selection) dockDo({ type: "chosen" }); });
   // And a natural hazard chosen on the map or on the alert banner.
   bus.on("hazard:select", (selection) => { if (selection) dockDo({ type: "chosen" }); });
+  // And the Outbreaks list (ui/outbreakpanel.ts).
+  bus.on("outbreaks:open", (selection) => { if (selection) dockDo({ type: "chosen" }); });
   // And a country chosen on the map (its card, ui/countrypanel.ts).
   bus.on("country:select", (selection) => { if (selection) dockDo({ type: "chosen" }); });
   // And a fire hot spot or a volcanic ash warning chosen on the map (ui/spacepanel.ts).

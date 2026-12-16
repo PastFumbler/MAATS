@@ -260,7 +260,7 @@ export function initInfraPanel(): void {
     }
   });
   // A camera, a race or a hazard chosen takes the panel from the place.
-  for (const event of ["camera:select", "race:select", "hazard:select"] as const) {
+  for (const event of ["camera:select", "race:select", "hazard:select", "outbreaks:open"] as const) {
     bus.on(event, (selection) => { if (selection && shown !== null) closeInfra(); });
   }
   // A layer switched: the live parts change at once (the card closes with its own layer, infra.ts).

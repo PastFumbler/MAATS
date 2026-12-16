@@ -5577,6 +5577,41 @@ The small weather card that shows where the mouse rests while Weather is on
   reopening it starts the count again, so a day of heavy pointing with
   restarts could go past Open-Meteo's free 10,000.
 
+## Disease outbreaks (round OB1)
+
+The CDC's travel health notices in the Hazards layer, with CDC's own Level
+1 to 4 (0.3.34). Details in docs/ARCHITECTURE.md, "Disease outbreaks".
+
+- **CDC's feed sends no ETag and no Last-Modified.** The app asks "has it
+  changed?" with the date of CDC's own last answer, which CDC answered with
+  "not changed" when tried on 16 December 2026. If it ever stops doing so,
+  each round reads the whole feed again (about 24 kB, 5 kB as sent), at
+  most every 6 hours and only while Hazards is on; an answer that is the
+  same as the last one is not read again.
+- **CDC's general page about reuse was not read.** It is on www.cdc.gov,
+  which refuses the app ("403 Access Denied"), so the app never asks it. The
+  notice pages say nothing about reuse themselves; they are works of the US
+  Government, public domain in the United States, and the app credits and
+  links the CDC anyway. The owner may want to read that page in a browser.
+- **A notice for a province or two is shown at the middle of the country.**
+  "... in the North and East Provinces of Testland" stands at the country's
+  label point, not at the provinces; the card's title says where.
+- **Places without an outline of their own are in the list only,** except
+  France's five overseas regions (French Guiana, Guadeloupe, Martinique,
+  Reunion and Mayotte), whose points are written into the app. Another
+  territory folded into its country's outline in the built-in country file
+  would not get a symbol; its notice says "(not on the map)" in the list.
+- **Outbreaks never flash the alert banner,** not even a new Level 4. The
+  levels are travel advice, not warnings of something happening now; this
+  can be changed later if wanted.
+- **The date is CDC's,** when the notice was posted or last updated, not
+  when the outbreak began. CDC gives a date without a time (always midnight
+  US Eastern), so the card shows the day only. A notice without a date the
+  app can read is left out (Settings says how many could not be read).
+- **"Also in" uses the map's country names,** not CDC's words: a notice
+  for "Finland, Norway, and Czechia" lists "Czech Republic" on Norway's
+  card. The title above it is CDC's own.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

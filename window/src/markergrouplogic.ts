@@ -10,6 +10,7 @@
 import { gatherNear, GROUP_PIXELS } from "./camgrouplogic";
 import { HAZARD_KIND_WORDS, HAZARD_SEVERITY_WORDS } from "./hazardlogic";
 import { symbolPrefix } from "./newsglyphs";
+import type { OutbreakTone } from "./outbreaklogic";
 import { NEWS_KIND_WORDS, SEVERITY_WORDS } from "./newslogic";
 import type { HazardKind, NewsKind, NewsSymbol, StormName } from "./protocol";
 
@@ -46,6 +47,8 @@ export interface MarkerItem {
   unread: boolean;
   /** Its place in its own layer's order (most severe, then newest, first). */
   order: number;
+  /** A disease outbreak's symbol: the colour step of its agency's level (outbreaklogic.ts); absent for the rest. */
+  tone?: OutbreakTone;
 }
 
 /** Markers drawn as one: the first (`head`) is drawn, with a badge counting every item. A marker alone is a group of one. */
@@ -117,8 +120,12 @@ export function markerGroupPulse(group: MarkerGroup): MarkerItem | null {
 
 // ---------------------------------------------------------------- the words
 
-/** A hazard's "what": "Earthquake, severe". */
-export function hazardWhat(kind: HazardKind, severity: 1 | 2 | 3): string {
+/**
+ * A hazard's "what": "Earthquake, severe"; a disease outbreak's "Disease outbreak, CDC level 2" (`level`: its
+ * agency's own words for it, "CDC level 2": never the app's severity).
+ */
+export function hazardWhat(kind: HazardKind, severity: 1 | 2 | 3, level: string | null = null): string {
+  if (kind === "outbreak") return `${HAZARD_KIND_WORDS.outbreak}${level ? `, ${level}` : ""}`;
   return `${HAZARD_KIND_WORDS[kind] ?? "Natural hazard"}, ${(HAZARD_SEVERITY_WORDS[severity] ?? "").toLowerCase()}`;
 }
 
@@ -139,6 +146,8 @@ export interface MarkerEntry {
   count: number;
   /** The other items of a news circle or sinking marker (they go along to the panel: "Also at this spot"). */
   mates: string[];
+  /** A disease outbreak's colour step (its sign's plate); absent for the rest. */
+  tone?: OutbreakTone;
 }
 
 /** A group as the interface is told about it ("marker:groups", "marker:group"). */
@@ -157,6 +166,7 @@ export function markerEntry(item: MarkerItem): MarkerEntry {
   return {
     key: item.key, id: item.id, kind: item.kind, severity: item.severity, symbol: item.symbol, title: item.title,
     what: item.what, place: item.place, count: item.ids.length, mates: item.ids.slice(1),
+    ...(item.tone !== undefined ? { tone: item.tone } : {}),
   };
 }
 

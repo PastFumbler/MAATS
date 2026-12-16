@@ -24,6 +24,7 @@ import { initNewsTabs } from "./newstabs";
 import { initNewsTopics } from "./newstopics";
 import { initHazardFilters } from "./hazardfilters";
 import { initHazardPanel } from "./hazardpanel";
+import { initOutbreakPanel } from "./outbreakpanel";
 import { initCountryPanel } from "./countrypanel";
 import { initInfraPanel } from "./infrapanel";
 import { initRacePanel } from "./racepanel";
@@ -69,6 +70,8 @@ export function initUi(): void {
   initRacePanel();
   // After the details too: it tells them when a natural hazard's card is on show.
   initHazardPanel();
+  // After the hazard form: the list hands its rows' cards to it (docs/ARCHITECTURE.md, "Disease outbreaks").
+  initOutbreakPanel();
   initSpacePanel();
   initInfraPanel();
   initCountryPanel();

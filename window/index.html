@@ -48,6 +48,8 @@
     <symbol id="i-markets" viewBox="0 0 24 24"><path d="M3.5 19.5h17M4.5 15.5l4.5-5 3.5 3 6.5-8M15 5.5h4v4"/></symbol>
     <!-- A warning triangle: the Hazards switch and the hazard form (src/hazardglyphs.ts draws the map's own signs). -->
     <symbol id="i-hazards" viewBox="0 0 24 24"><path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 9.5v5M12 17.3v.2"/></symbol>
+    <!-- A germ: the Outbreaks button under the Hazards switch (the map's own sign is src/hazardlogic.ts, OUTBREAK_GLYPH). -->
+    <symbol id="i-outbreak" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6"/><path d="M12 7.4V4.6M12 16.6v2.8M7.4 12H4.6M16.6 12h2.8M15.3 8.7l1.9-1.9M8.7 15.3l-1.9 1.9M15.3 15.3l1.9 1.9M8.7 8.7L6.8 6.8"/><g fill="currentColor" stroke="none"><circle cx="12" cy="3.4" r="1.3"/><circle cx="12" cy="20.6" r="1.3"/><circle cx="3.4" cy="12" r="1.3"/><circle cx="20.6" cy="12" r="1.3"/><circle cx="18" cy="6" r="1.3"/><circle cx="6" cy="18" r="1.3"/><circle cx="18" cy="18" r="1.3"/><circle cx="6" cy="6" r="1.3"/></g></symbol>
     <!-- A passport: the Travel advice panel, and a rise of a government's travel advice on the alert banner. -->
     <symbol id="i-advice" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><circle cx="12" cy="10" r="3.2"/><path d="M8.8 10h6.4M12 6.8c-1.2 1.4-1.2 5 0 6.4M12 6.8c1.2 1.4 1.2 5 0 6.4M9 17h6"/></symbol>
     <!-- An anchor: the Ports switch and the port form. A plane over a runway: the Airports switch and the airport form. -->
@@ -251,18 +253,26 @@
     </button>
     <!-- Natural hazards (src/hazards.ts): kept on for the next start, as Ports and Airports are. -->
     <button type="button" class="tool" data-layer="hazards" aria-pressed="false"
-            aria-keyshortcuts="Z" data-tip="Show or hide natural hazards: earthquakes, storms, fires, volcanoes, floods, ice, US tornado and flood warnings" data-keys="Z">
+            aria-keyshortcuts="Z" data-tip="Show or hide natural hazards: earthquakes, storms, fires, volcanoes, floods, ice, US tornado and flood warnings, and disease outbreaks (CDC travel health notices)" data-keys="Z">
       <svg class="icon" aria-hidden="true"><use href="#i-hazards"/></svg>
       <span class="tool-label">Hazards</span>
       <span class="tool-value"></span>
     </button>
-    <!-- Which hazards to show (ui/hazardfilters.ts): opens Settings on its Hazards tab, the filters unfolded.
-         Disabled while Hazards is off. -->
-    <button type="button" id="hazard-filter-open" class="filter-open" data-active="false" aria-controls="hazard-filters"
-            data-tip="Choose which hazards to show: kind and how serious" disabled>
-      <svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg>
-      <span id="hazard-filter-open-text">Filter</span>
-    </button>
+    <!-- One row under the Hazards switch, so that the left toolbar keeps its height: which hazards to show
+         (ui/hazardfilters.ts: opens Settings on its Hazards tab, the filters unfolded), and the Outbreaks list
+         (ui/outbreakpanel.ts; docs/ARCHITECTURE.md, "Disease outbreaks"). Both disabled while Hazards is off. -->
+    <div id="hazard-tools">
+      <button type="button" id="hazard-filter-open" class="filter-open" data-active="false" aria-controls="hazard-filters"
+              data-tip="Choose which hazards to show: kind and how serious" disabled>
+        <svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg>
+        <span id="hazard-filter-open-text">Filter</span>
+      </button>
+      <button type="button" id="outbreaks-open" aria-expanded="false" aria-controls="outbreaks-form"
+              data-tip="The list of disease outbreak notices: CDC travel health notices, newest or by level" disabled>
+        <svg class="icon" aria-hidden="true"><use href="#i-outbreak"/></svg>
+        <span id="outbreaks-open-text">Outbreaks</span>
+      </button>
+    </div>
     <!-- Travel advice (ui/advisorypanel.ts; docs/ARCHITECTURE.md, "Travel advice"): the layer "advisories", the
          same as the key V and the switch in Settings, Display; on, its panel stands over the top right of the map. -->
     <button type="button" class="tool" data-layer="advisories" aria-pressed="false"
@@ -676,7 +686,7 @@
     <header class="details-head form-hazard">
       <span id="hazard-sign" class="hazard-sign-box" data-severity="1"></span>
       <div>
-        <p class="section-label">Natural hazard</p>
+        <p class="section-label" id="hazard-label">Natural hazard</p>
         <h2 id="hazard-title"></h2>
         <p id="hazard-kind"></p>
       </div>
@@ -692,6 +702,10 @@
         <button type="button" id="hazard-open" class="action" hidden>
           <svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span id="hazard-open-text">Open the source's page</span>
         </button>
+        <!-- A disease outbreak's card only: the Outbreaks list (ui/outbreakpanel.ts). -->
+        <button type="button" id="hazard-outbreaks" class="action" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-outbreak"/></svg><span>See all outbreaks</span>
+        </button>
       </div>
       <p id="hazard-credit"></p>
       <p id="hazard-note">Shown for awareness only. For your safety, follow your local authorities' warnings.</p>
@@ -699,6 +713,36 @@
     <footer class="details-foot form-hazard">
       <button type="button" id="hazard-close" class="action" aria-keyshortcuts="Escape">
         <span>Close hazard</span> <kbd>Esc</kbd>
+      </button>
+    </footer>
+
+    <!-- The Outbreaks list; ui/outbreakpanel.ts fills it in, every word plain text (docs/ARCHITECTURE.md, "Disease
+         outbreaks"): one button per notice, sorted by Newest or by Level (the setting outbreak_sort); a row opens
+         its card in the hazard form. -->
+    <header class="details-head form-outbreaks">
+      <span id="outbreaks-sign" class="hazard-sign-box" data-level="2"></span>
+      <div>
+        <p class="section-label">Hazards</p>
+        <h2 id="outbreaks-title">Disease outbreaks</h2>
+        <p id="outbreaks-summary" role="status"></p>
+      </div>
+    </header>
+    <div id="outbreaks-form" class="details-body form-outbreaks" tabindex="0" aria-label="Disease outbreaks">
+      <div id="outbreaks-sort" role="radiogroup" aria-label="Sort the notices">
+        <span class="outbreaks-sort-label" aria-hidden="true">Sort</span>
+        <button type="button" role="radio" id="outbreaks-sort-newest" data-sort="newest" aria-checked="true">Newest</button>
+        <button type="button" role="radio" id="outbreaks-sort-level" data-sort="level" aria-checked="false" tabindex="-1">Level</button>
+      </div>
+      <p id="outbreaks-filtered" hidden>Hidden on the map by the filter: every notice is still listed here.</p>
+      <ul id="outbreaks-list" aria-label="Disease outbreak notices"></ul>
+      <h3 class="section-label">CDC's levels</h3>
+      <ul id="outbreaks-legend"></ul>
+      <p id="outbreaks-credit"></p>
+      <p id="outbreaks-note"></p>
+    </div>
+    <footer class="details-foot form-outbreaks">
+      <button type="button" id="outbreaks-close" class="action" aria-keyshortcuts="Escape">
+        <span>Close list</span> <kbd>Esc</kbd>
       </button>
     </footer>
 
@@ -1357,8 +1401,9 @@
 
     <!-- The natural hazards' sources (ui/settings.ts, renderHazards): the setting hazards_off. -->
     <div id="settings-hazards" class="settings-section" role="tabpanel" aria-labelledby="settings-tab-hazards" tabindex="0" hidden>
-      <p class="settings-note">Earthquakes, storms, wildfires, volcanoes, floods and ice around the world, and tornado
-        and flood warnings in the United States. Once you switch Hazards on, it is on again the next time the app opens.</p>
+      <p class="settings-note">Earthquakes, storms, wildfires, volcanoes, floods and ice around the world, tornado
+        and flood warnings in the United States, and disease outbreaks from CDC's travel health notices (the germ
+        button, Outbreaks, beside Filter under the Hazards switch lists them). Once you switch Hazards on, it is on again the next time the app opens.</p>
       <!-- The hazard filters (ui/hazardfilters.ts; the setting hazard_filter), folded away until asked for. -->
       <button type="button" id="hazard-filters-open" aria-expanded="false" aria-controls="hazard-filters" data-active="false">
         <svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg><span id="hazard-filters-words">Filters: all hazards</span>
@@ -1373,12 +1418,14 @@
           <button type="button" role="radio" data-severity="2" aria-checked="false" tabindex="-1">Serious and up</button>
           <button type="button" role="radio" data-severity="3" aria-checked="false" tabindex="-1">Severe only</button>
         </div>
+        <p id="hazard-filter-outbreaks" class="settings-note">Disease outbreaks use CDC's own levels and are not judged by this.</p>
         <p id="hazard-filter-summary" role="status"></p>
       </div>
       <h3 class="settings-head">Alerts</h3>
       <p class="settings-note">A big hazard flashes on the alert banner, once: an earthquake of magnitude 6 or more (or
         one USGS expects to do damage), a storm with winds of 64 knots or more, a tornado warning, or a flash flood
-        emergency in the United States. The switch "Flash a banner when serious news arrives" under News covers them too.</p>
+        emergency in the United States. The switch "Flash a banner when serious news arrives" under News covers them too.
+        Disease outbreaks (CDC) never flash.</p>
       <h3 class="settings-head">Sources</h3>
       <p class="settings-note">Each switch takes effect at once, whether Hazards is on or off.</p>
       <p id="settings-hazards-layer" class="settings-note is-lit" hidden>Hazards is off: no source is asked until you switch it on.</p>

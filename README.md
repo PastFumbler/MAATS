@@ -221,7 +221,12 @@ What works today:
   warning, a flash flood emergency) flashes on the alert banner, once (see
   "Natural hazards"). The **Filter** button under the Hazards switch
   chooses which kinds show and how serious they must be (see "Hazard
-  filters").
+  filters"). Disease outbreaks from CDC's travel health notices show
+  there too, a sign at each country a notice names in the colour of
+  CDC's own Level 1 to 4; the **Outbreaks** button (a germ sign) beside
+  Filter opens the
+  list of every notice, worldwide and regional ones too (see "Disease
+  outbreaks").
   Where hazards and news lie so close on the map that one would hide
   another (an earthquake and the news of it), they become one marker with
   a number on it, as cameras do: rest the pointer on it, click it, or reach
@@ -704,7 +709,7 @@ full path holds your Windows user name.
 | News | 41 trade, official, regional and local feeds (among them the UK's three accident investigation branches, HM Coastguard, the European Maritime Safety Agency, EASA's news, and regional news from Latin America, Africa, Asia, the Pacific and Europe; 18 more, the Panama Canal Authority's and other publishers' whose terms allow personal use only, allow websites only, or could not be read or found, off until you switch them on), GDACS, USGS, NOAA (hurricanes and tsunami messages), NASA EONET, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
 | Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
 | Race results | [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) (CC BY-NC-SA 4.0), asked only after an F1 race or sprint has finished, every 10 minutes until the result is in | F1 race and sprint results; no series has live timing that may be shown (see "Races", "Standings and results") |
-| Hazards | [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), [NASA EONET](https://eonet.gsfc.nasa.gov/) (wildfires, storms, volcanoes, floods, ice) and the [US National Weather Service](https://www.weather.gov/documentation/services-web-api) (tornado and flood warnings) | Earthquakes of magnitude 2.5 and up and natural events world-wide; warnings in the United States |
+| Hazards | [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), [NASA EONET](https://eonet.gsfc.nasa.gov/) (wildfires, storms, volcanoes, floods, ice) and the [US National Weather Service](https://www.weather.gov/documentation/services-web-api) (tornado and flood warnings); disease outbreaks from [CDC Travelers' Health travel health notices](https://wwwnc.cdc.gov/travel/notices) (public domain in the US) | Earthquakes of magnitude 2.5 and up and natural events world-wide; warnings in the United States; CDC's current travel health notices world-wide |
 | Travel advice | The [US State Department's travel advisories](https://cadataapi.state.gov/) (public domain), [Global Affairs Canada's travel advice](https://open.canada.ca/data/en/dataset/bef2ebb3-ca9a-485f-aaff-5dc36eb89426) (Open Government Licence - Canada) and the [UK Foreign, Commonwealth & Development Office's foreign travel advice](https://www.gov.uk/foreign-travel-advice), read from the [GOV.UK Content API](https://content-api.publishing.service.gov.uk/) (Open Government Licence v3.0), each read at most every 6 hours while the panel is on (the UK's only the countries that changed); for ships and planes, the [FAA's Prohibitions, Restrictions and Notices](https://www.faa.gov/air_traffic/publications/us_restrictions) (public domain, read at most once a day while the panel is on) and the News sources EASA, NGA and UKMTO | Each government's level of advice for travellers, country by country; counts of official notices for ships and planes |
 | Countries | [Wikipedia](https://en.wikipedia.org/) (English), the country's article page, read once when its card first opens and again after 30 days; flags from [flag-icons](https://github.com/lipis/flag-icons), built in | A country's description, capital, population, currency and languages |
 | Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes, ports, airports, seas and country outlines, for reading ships' destinations and for the place search; nothing is asked online while the app runs |
@@ -1828,6 +1833,7 @@ a warning service: for your safety, follow your local authorities.
 | Earthquakes, magnitude 2.5 and up in the past day, and the week's significant ones | [USGS](https://earthquake.usgs.gov/) (public domain; credit: U.S. Geological Survey) | every 5 minutes |
 | Wildfires (the past 14 days), storms and cyclones (with their track), volcanoes, floods, icebergs and sea ice | [NASA EONET](https://eonet.gsfc.nasa.gov/), with each event's own source named (hurricane centres, InciWeb, the Smithsonian's volcano programme, the US National Ice Center and others) | every 30 minutes |
 | Tornado warnings, flash flood warnings and flood warnings in the United States, with their areas outlined | the [US National Weather Service](https://www.weather.gov/) (open data, free to use for any purpose) | every 2 minutes |
+| Disease outbreaks (see "Disease outbreaks") | [CDC Travelers' Health travel health notices](https://wwwnc.cdc.gov/travel/notices) (works of the US Government, public domain in the US; credit: CDC) | every 6 hours at most |
 
 - **Point at a sign** for what it is, where and when; **click** it for its
   card on the right: how serious, when it happened or was issued (in your
@@ -1852,21 +1858,57 @@ a warning service: for your safety, follow your local authorities.
   asked at all.
 - **Settings, Hazards** has one switch per source.
 
+## Disease outbreaks
+
+With **Hazards** on, the CDC's travel health notices show as disease
+outbreaks: a germ sign on a diamond at each country a notice names in its
+title, in the colour of the CDC's own level: **Level 1** "Practice Usual
+Precautions" (blue-grey), **Level 2** "Practice Enhanced Precautions"
+(yellow), **Level 3** "Reconsider Nonessential Travel" (orange) and **Level
+4** "Avoid All Travel" (red). The app makes up no severity of its own, no
+case count and no death rate: what it shows is the CDC's level and the
+CDC's own words.
+
+- **Click a sign** for the notice's card: the CDC's level and its words,
+  the date the notice was posted or last updated (not when the outbreak
+  began), where, what the CDC says, the other countries the same notice
+  names, **Show on map**, **See all outbreaks**, and **Open CDC's page**,
+  which opens the notice in your browser.
+- **The Outbreaks button** (the germ sign beside Filter, under the Hazards
+  switch) opens the list of every notice, also the worldwide ones ("Global ...") and
+  those for a region ("... in Africa"), which have no sign on the map; their
+  cards list the countries the CDC names. Sort it by **Newest** or by
+  **Level**; the choice is kept (`outbreak_sort` in `settings.json`). Click
+  a row for its card; one on the map flies there.
+- A notice for part of a country ("... in parts of Greece") is shown at
+  the country. The CDC's list is read at most every 6 hours, only while
+  Hazards is on; the last list read is kept on this PC, so the signs are
+  there at once when the app starts again.
+- Outbreaks never flash the alert banner. Unticking **Disease outbreaks** in
+  the filters hides their signs but not the list; **How serious** never
+  hides them (a CDC level is not a severity).
+- Shown for awareness only. The notices are works of the US Government
+  (public domain in the US); the app credits and links the CDC, and the CDC
+  does not endorse it. Switch them off in **Settings, Hazards** ("CDC travel
+  health notices").
+
 ## Hazard filters
 
 The **Filter** button straight under the Hazards switch (greyed while
 Hazards is off) opens **Settings, Hazards** with its **Filters** unfolded:
 
 - **Kinds**: a tick box for each kind (earthquakes, tornado warnings, floods
-  and flood warnings, storms, wildfires, volcanoes, icebergs and sea ice),
-  each with its sign and how many are held, and **All** and **None**. All
-  are ticked at first.
+  and flood warnings, storms, wildfires, volcanoes, icebergs and sea ice,
+  disease outbreaks), each with its sign and how many are held, and **All**
+  and **None**. All are ticked at first.
 - **How serious**: **All**, **Serious and up** (orange and red) or **Severe
-  only** (red).
+  only** (red). It never leaves out disease outbreaks, whose CDC level is
+  not a severity: only their tick box does.
 
 A change shows on the map at once. A hazard you filtered out is not drawn
 (nor its track or outline), cannot be pointed at or clicked, is not counted
-on the Hazards switch (which then says "12 of 16") and does not flash on the
+on the Hazards switch (which then says "12 of 16"; the Filter button turns
+amber) and does not flash on the
 alert banner, not even later when you let it back in. The one whose card is
 open stays until you close the card. The filters only choose what you see:
 the source switches below them still decide what is fetched. The choice is

@@ -11,8 +11,9 @@ import { AlertBook, SEEN_AT_MOST } from "./alertlogic";
 import {
   agoWords, asBannerAlert, chooseHazards, cleanHazard, cleanHazardAlerts, cleanHazards, HAZARD_GLYPHS, HAZARD_ICONS,
   HAZARD_KIND_WORDS, HAZARD_KINDS, HAZARD_SEVERITY_WORDS, HAZARDS_AT_MOST, hazardCard, hoverWords, ICE_GLYPH,
-  isHazardId, switchWords, TORNADO_GLYPH, untilWords,
+  isHazardId, OUTBREAK_GLYPH, outbreakCard, switchWords, timeLabel, TORNADO_GLYPH, untilWords,
 } from "./hazardlogic";
+import type { OutbreakNotice } from "./protocol";
 import { GLYPHS } from "./newsglyphs";
 import { NEWS_COLOURS } from "./palette";
 import type { Hazard, NewsAlert, SourceStatus } from "./protocol";
@@ -28,7 +29,8 @@ function raw(more: Record<string, unknown> = {}): Record<string, unknown> {
     id: "h:fake-hazards:quake-1", kind: "earthquake", source_id: "fake-hazards", title: "M 6.4 earthquake", severity: 2,
     lat: 10.5, lon: 20.25, time: NOW - 2 * HOUR, until: null, place: "12 km N of Testville",
     facts: [["Magnitude", "6.4 (mww)"], ["Depth", "10 km"]], site: "hazards.example", credit: "Made-up hazards",
-    credit_link: "https://hazards.example/terms", area: null, track: null, alert: true, ...more,
+    credit_link: "https://hazards.example/terms", area: null, track: null, alert: true, notice: null, level: null,
+    agency: null, ...more,
   };
 }
 
@@ -77,15 +79,16 @@ test("a list keeps each hazard once and at most 600", () => {
 });
 
 test("every kind has its glyph: the news symbols' own where there is one, a tornado and ice drawn anew", () => {
-  assert.deepEqual([...HAZARD_KINDS], ["earthquake", "tornado", "flood", "storm", "wildfire", "volcano", "ice"]);
+  assert.deepEqual([...HAZARD_KINDS], ["earthquake", "tornado", "flood", "storm", "wildfire", "volcano", "ice", "outbreak"]);
   assert.deepEqual(Object.keys(HAZARD_GLYPHS).sort(), [...HAZARD_KINDS].sort());
   for (const kind of ["earthquake", "flood", "storm", "wildfire", "volcano"] as const) {
     assert.equal(HAZARD_GLYPHS[kind], GLYPHS[kind], `${kind} is the news symbol`);
   }
   assert.equal(HAZARD_GLYPHS.tornado, TORNADO_GLYPH);
   assert.equal(HAZARD_GLYPHS.ice, ICE_GLYPH);
+  assert.equal(HAZARD_GLYPHS.outbreak, OUTBREAK_GLYPH);
   // Drawn in the same outline language: within the 24 unit box.
-  for (const part of [...TORNADO_GLYPH, ...ICE_GLYPH]) {
+  for (const part of [...TORNADO_GLYPH, ...ICE_GLYPH, ...OUTBREAK_GLYPH]) {
     for (const number of part.d.match(/-?\d+(\.\d+)?/g) ?? []) assert.ok(Number(number) >= 0 && Number(number) <= 24);
   }
   assert.deepEqual([...HAZARD_ICONS], ["plate", ...HAZARD_KINDS]);
@@ -173,4 +176,68 @@ test("an alert: checked, in the banner's shape, and flashed once however often i
   for (let n = 0; n < SEEN_AT_MOST + 100; n++) book.take([[`h:usgs-quakes:x${n}`, 2, "alert", "x", "USGS", NOW, NOW, false, 0, 0], banner]);
   assert.equal(book.remembered, SEEN_AT_MOST);
   assert.equal(book.take([banner]).length, 0);
+});
+
+test("an outbreak's symbol: its notice, agency and the agency's own level, or it is dropped", () => {
+  const symbol = (more: Record<string, unknown> = {}) => cleanHazard(raw({
+    id: "h:fake-outbreaks:testpox-testland.FI", kind: "outbreak", source_id: "fake-outbreaks", title: "Testpox in Testland",
+    severity: 1, place: "Finland", facts: [["CDC level", "Level 3: Reconsider Nonessential Travel"]], alert: false,
+    notice: "h:fake-outbreaks:testpox-testland", level: 3, agency: "cdc", ...more,
+  }));
+  const made = symbol();
+  assert.ok(made);
+  assert.equal(made.notice, "h:fake-outbreaks:testpox-testland");
+  assert.equal(made.level, 3);
+  assert.equal(made.agency, "cdc");
+  for (const more of [{ notice: null }, { notice: "<b>" }, { level: null }, { level: 5 }, { level: 0 }, { level: 2.5 },
+    { agency: null }, { agency: "Not An Agency" }]) assert.equal(symbol(more), null, JSON.stringify(more));
+  // Another agency's level is checked against at most ten levels only.
+  assert.equal(symbol({ agency: "other", level: 6 })?.level, 6);
+  // A natural hazard carries no notice, whatever arrives.
+  assert.equal(hazard({ notice: "h:fake-outbreaks:x", level: 2, agency: "cdc" }).notice, null);
+  assert.equal(timeLabel(made), "Posted or updated");
+  assert.deepEqual(hoverWords(made, NOW), {
+    kind: "Disease outbreak, CDC level\u00a03", rows: [["Where", "Finland"], ["Posted or updated", "6 Dec 2026"]],
+  });
+  // Its card when its notice is not held: the agency's level, never "How serious" or the fixed severity's words.
+  const alone = hazardCard(made, NOW);
+  assert.equal(alone.line, "Disease outbreak, CDC level\u00a03");
+  assert.equal(alone.severity, "");
+  assert.ok(alone.note.startsWith("Shown for awareness only.") && !alone.note.includes("local authorities"));
+  assert.ok(!alone.rows.some(([label]) => label === "How serious"), JSON.stringify(alone.rows));
+  assert.deepEqual(alone.rows[0], ["Posted or updated", "6 Dec 2026"]);
+  assert.ok(!/minor|serious|severe/i.test(JSON.stringify(alone)));
+});
+
+test("an outbreak's card: the agency's level and words, no \"How serious\", the other countries", () => {
+  const notice: OutbreakNotice = {
+    id: "h:fake-outbreaks:testpox", source_id: "fake-outbreaks", agency: "cdc", agency_name: "CDC", level: 2, levels: 4,
+    level_words: "Practice Enhanced Precautions", title: "Testpox in Finland and Norway", summary: "", time: NOW - 86400,
+    scope: "countries", where: "Finland and Norway", countries: ["FI", "NO"], named: [], named_more: 0,
+    symbols: ["h:fake-outbreaks:testpox.FI", "h:fake-outbreaks:testpox.NO"], site: "hazards.example",
+    credit: "Made-up outbreaks", credit_link: null,
+  };
+  const symbols = ["FI", "NO"].map((key, n) => cleanHazard(raw({
+    id: `h:fake-outbreaks:testpox.${key}`, kind: "outbreak", source_id: "fake-outbreaks", title: notice.title, severity: 1,
+    place: ["Finland", "Norway"][n], facts: [], alert: false, notice: notice.id, level: 2, agency: "cdc",
+  }))!);
+  const card = outbreakCard(notice, symbols[0]!, symbols, NOW);
+  assert.equal(card.kind, "Disease outbreak");
+  assert.equal(card.line, "Disease outbreak, CDC level\u00a02");
+  assert.equal(card.severity, "");
+  assert.ok(card.note?.startsWith("Shown for awareness only."));
+  assert.deepEqual(card.rows, [
+    ["CDC level", "Level 2: Practice Enhanced Precautions"], ["Posted or updated", "5 Dec 2026, 1 day ago"],
+    ["Where", "Finland"], ["Also in", "Norway"],
+  ]);
+  assert.ok(!card.rows.some(([label]) => label === "How serious"));
+  // The other countries in the notice's own order, whatever order the hazards came in.
+  const three = { ...notice, symbols: [...notice.symbols, "h:fake-outbreaks:testpox.CZ"] };
+  const czech = cleanHazard(raw({ id: "h:fake-outbreaks:testpox.CZ", kind: "outbreak", source_id: "fake-outbreaks",
+    title: notice.title, severity: 1, place: "Czechia", facts: [], alert: false, notice: notice.id, level: 2, agency: "cdc" }))!;
+  assert.deepEqual(outbreakCard(three, symbols[0]!, [czech, symbols[1]!, symbols[0]!], NOW).rows.at(-1), ["Also in", "Norway, Czechia"]);
+  const listOnly = outbreakCard({ ...notice, scope: "world", where: "Worldwide", symbols: [] }, null, symbols, NOW);
+  assert.equal(listOnly.line, "Disease outbreak, worldwide");
+  assert.equal(listOnly.place, null);
+  assert.ok(!listOnly.rows.some(([label]) => label === "Also in"));
 });

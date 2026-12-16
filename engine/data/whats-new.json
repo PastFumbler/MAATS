@@ -1,4 +1,9 @@
 {"notes": [
+  {"version": "0.3.34", "date": "2026-12-16", "lines": [
+    "Hazards now shows disease outbreaks from CDC's travel health notices, with CDC's own Level 1 to 4.",
+    "A symbol marks each country a notice names; worldwide and regional notices are in the new Outbreaks list.",
+    "Open the list with the germ button (Outbreaks) beside Filter under Hazards, and sort it by newest or by level. CDC's list is checked every 6 hours at most."
+  ]},
   {"version": "0.3.33", "date": "2026-12-16", "lines": [
     "Live clouds now cover Europe, Africa and the Indian Ocean too.",
     "Pictures there come once an hour and are 40 to 105 minutes old; everywhere else they still come every 10 minutes.",

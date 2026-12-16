@@ -552,13 +552,14 @@ export interface PinChoice<P extends NewsPin> {
  */
 export function choosePins<P extends NewsPin>(pins: readonly P[], zoom: number, view: Box,
   always: ReadonlySet<string> = new Set(), radius = SPOT_RADIUS_PIXELS, spacing = PIN_SPACING_PIXELS,
-  before: ReadonlySet<string> = new Set()): PinChoice<P> {
+  before: ReadonlySet<string> = new Set(), taken: readonly (readonly [lat: number, lon: number])[] = []): PinChoice<P> {
   const budget = pinBudget(zoom);
   const box = widenView(view);
   const inView = pins.filter((pin) => inside(pin[1], pin[2], box)).length;
   if (budget === Infinity) return { shown: [...pins], inView, thinned: 0, budget };
   const size = WORLD_PIXELS * 2 ** zoom;
-  const placed: [number, number][] = [];
+  // `taken`: places already kept by another round (the hazards' outbreaks are chosen after the others): kept apart from.
+  const placed: [number, number][] = taken.map(([lat, lon]) => worldPixels(lat, lon, zoom));
   const keep = new Set<string>();
   const nearest = (x: number, y: number): number => {
     let best = Infinity;

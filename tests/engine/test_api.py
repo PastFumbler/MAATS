@@ -79,28 +79,28 @@ async def test_state_lists_fake_sources_as_off(start):
     assert [s["id"] for s in state["sources"]] == [
         "fake-ships", "fake-planes", "fake-cameras", "fake-weather", "fake-gfs", "fake-rainviewer",
         "fake-press", "fake-alerts", "fake-chokepoints", "fake-oil", "fake-markets", "fake-races",
-        "fake-hazards", "fake-us-advice", "fake-ca-advice", "fake-uk-advice", "fake-notices"]
+        "fake-hazards", "fake-outbreaks", "fake-us-advice", "fake-ca-advice", "fake-uk-advice", "fake-notices"]
     for source in state["sources"]:
         assert set(source) >= SOURCE_KEYS
         assert source["state"] == "off" and source["count"] == 0 and source["age"] is None
     assert [s["kind"] for s in state["sources"]] == ["ships", "planes", "cameras", "weather", "weather",
                                                      "weather", "news", "news", "news", "news", "markets", "races",
-                                                     "hazards", "advisories", "advisories", "advisories", "advisories"]
+                                                     "hazards", "hazards", "advisories", "advisories", "advisories", "advisories"]
     assert [s["label"] for s in state["sources"]] == [
         "Test ships", "Test planes", "Test cameras", "Test weather", "Test weather maps",
         "Test radar", "Test press", "Test alerts", "Test chokepoints", "Test oil price", "Test markets", "Test races",
-        "Test hazards", "Test travel advice (US shape)",
+        "Test hazards", "Test outbreaks", "Test travel advice (US shape)",
         "Test travel advice (Canada shape)", "Test travel advice (UK shape)",
         "Test notices for ships and planes"]
     # A camera source says a little more about itself, a news source whether
     # it is switched on; the others exactly the usual.
-    ships, planes, cameras, weather, wxmaps, radar, *news, markets, races, hazards, us_advice, ca_advice, uk_advice, \
-        notices = state["sources"]
+    ships, planes, cameras, weather, wxmaps, radar, *news, markets, races, hazards, outbreaks, us_advice, ca_advice, \
+        uk_advice, notices = state["sources"]
     assert (set(ships) == set(planes) == set(weather) == set(wxmaps) == set(radar) == set(markets) == set(races)
             == SOURCE_KEYS)
     assert set(cameras) == SOURCE_KEYS | {"error", "licence", "default_on", "enabled"}
     assert all(set(entry) == SOURCE_KEYS | {"enabled", "opt_in"} for entry in news)
-    assert set(hazards) == SOURCE_KEYS | {"enabled"}
+    assert set(hazards) == set(outbreaks) == SOURCE_KEYS | {"enabled"}
     # Travel advice names its licence, and where it is written out; and whether it is a list of notices for
     # ships and planes (no government's advice).
     assert (set(us_advice) == set(ca_advice) == set(uk_advice) == set(notices)

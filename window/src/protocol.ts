@@ -337,6 +337,11 @@ export interface Settings {
    * the least severity shown. Default {} (every hazard); an older engine does not send it. Untrusted: cleanHazardFilter.
    */
   hazard_filter?: HazardFilterSetting;
+  /**
+   * How the Outbreaks list sorts (docs/ARCHITECTURE.md, "Disease outbreaks"): "newest" first (the default) or by
+   * "level" (each agency's own, the highest first). An older engine does not send it. Untrusted: cleanOutbreakSort.
+   */
+  outbreak_sort?: OutbreakSort;
   /** Ask GitHub once a day whether a newer version is published. Default true. */
   check_updates?: boolean;
   /** Camera source ids: opt-in sources switched on, and default sources switched off. */
@@ -971,20 +976,44 @@ export interface StandingsBrief { rev: number; standings: RaceStandings[]; }
 // See docs/ARCHITECTURE.md, "Natural hazards". Everything here came from a
 // feed: plain text only. Untrusted: check with cleanHazards (hazardlogic.ts).
 
-export type HazardKind = "earthquake" | "tornado" | "flood" | "storm" | "wildfire" | "volcano" | "ice";
+export type HazardKind = "earthquake" | "tornado" | "flood" | "storm" | "wildfire" | "volcano" | "ice" | "outbreak";
 
 /**
  * One natural hazard on the map. `time`: when it happened or was last reported (Unix seconds);
  * `until`: when a warning ends (null: no end given). `site`: the host of the page the open route
  * opens, or null when there is none. `area`: outlines [[lon, lat], ...] (warnings only; longitudes
  * may run past 180 across the 180 degree line); `track`: a storm's latest points, the same way.
+ * An outbreak's symbol (kind "outbreak", one per country its notice names) also carries `notice` (the id of
+ * its OutbreakNotice), `level` (the agency's own level) and `agency` (its id); null for every other kind. Its
+ * `severity` is always 1 and is never shown: an agency's level is not the app's severity.
  */
 export interface Hazard {
   id: string; kind: HazardKind; source_id: string; title: string; severity: 1 | 2 | 3;
   lat: number; lon: number; time: number; until: number | null; place: string | null;
   facts: [label: string, value: string][]; site: string | null; credit: string; credit_link: string | null;
   area: [number, number][][] | null; track: [number, number][] | null; alert: boolean;
+  notice: string | null; level: number | null; agency: string | null;
 }
+
+/**
+ * One disease outbreak notice of an agency (docs/ARCHITECTURE.md, "Disease outbreaks"): the CDC's travel health
+ * notices in this version. `level`: the agency's own, 1 to `levels`, with its own words (`level_words`); no number
+ * here is comparable across agencies. `time`: when it was posted or last updated (a date). `scope`: "country",
+ * "countries" (a symbol at each of `countries`), "region" or "world" (in the list only), "unplaced" (no country of
+ * its title could be placed). `named`: the agency's own list of countries, words only; `named_more`: how many more
+ * it names.
+ * `symbols`: the ids of its symbols on the map. Every word came from a feed: plain text only. Untrusted: cleanOutbreaks.
+ */
+export interface OutbreakNotice {
+  id: string; source_id: string; agency: string; agency_name: string; level: number; levels: number;
+  level_words: string; title: string; summary: string; time: number;
+  scope: "country" | "countries" | "region" | "world" | "unplaced"; where: string; countries: string[];
+  named: string[]; named_more: number; symbols: string[]; site: string | null; credit: string;
+  credit_link: string | null;
+}
+
+/** The setting `outbreak_sort`. */
+export type OutbreakSort = "newest" | "level";
 
 /** A hazard serious enough to flash, that arrived while the layer was on ("Natural hazards", "Alerts"). */
 export type HazardAlert = [id: string, severity: 1 | 2 | 3, kind: HazardKind, title: string, source: string,
@@ -998,10 +1027,10 @@ export type HazardAlert = [id: string, severity: 1 | 2 | 3, kind: HazardKind, ti
 export interface HazardFilterSetting { kinds_off?: HazardKind[]; min_severity?: 1 | 2 | 3; }
 
 /** Answer of GET /api/hazards. */
-export interface HazardsList { on: boolean; rev: number; hazards: Hazard[]; alerts: HazardAlert[]; }
+export interface HazardsList { on: boolean; rev: number; hazards: Hazard[]; alerts: HazardAlert[]; outbreaks: OutbreakNotice[]; }
 
 /** The body of the "hazards" message: the whole list, every time. */
-export interface HazardsBrief { rev: number; hazards: Hazard[]; alerts: HazardAlert[]; }
+export interface HazardsBrief { rev: number; hazards: Hazard[]; alerts: HazardAlert[]; outbreaks: OutbreakNotice[]; }
 
 /** What the engine found of a race's track ("Races", "Track outlines"). */
 export type RaceTrackState = "found" | "none" | "rally" | "failed";

@@ -20,7 +20,7 @@ import type { Hazard, HazardAlert, HazardKind, SourceStatus } from "./protocol";
 const made = (id: string, kind: HazardKind, severity: 1 | 2 | 3): Hazard => ({
   id: `h:fake-hazards:${id}`, kind, source_id: "fake-hazards", title: id, severity, lat: 0, lon: 0, time: 0,
   until: null, place: null, facts: [], site: null, credit: "Made-up hazards", credit_link: null, area: null,
-  track: null, alert: false,
+  track: null, alert: false, notice: null, level: null, agency: null,
 });
 
 /** Every kind, the severities spread: 16, as the engine's made-up hazards. */
@@ -157,16 +157,16 @@ test("counts per kind: every kind, whatever the filter says", () => {
   const counts = kindCounts(HELD);
   assert.deepEqual([...counts.keys()], [...HAZARD_KINDS]);
   assert.deepEqual(Object.fromEntries(counts),
-    { earthquake: 4, tornado: 1, flood: 3, storm: 2, wildfire: 2, volcano: 2, ice: 2 });
+    { earthquake: 4, tornado: 1, flood: 3, storm: 2, wildfire: 2, volcano: 2, ice: 2, outbreak: 0 });
   assert.deepEqual(Object.fromEntries(kindCounts([])),
-    { earthquake: 0, tornado: 0, flood: 0, storm: 0, wildfire: 0, volcano: 0, ice: 0 });
+    { earthquake: 0, tornado: 0, flood: 0, storm: 0, wildfire: 0, volcano: 0, ice: 0, outbreak: 0 });
 });
 
 test("the words: the fold button, the summary, the Hazards switch, the boxes and the choices", () => {
   assert.equal(filterWords(NO_HAZARD_FILTER), "Filters: all hazards");
-  assert.equal(filterWords(filterOf(["ice", "storm"], 1)), "Filters: 5 of 7 kinds");
+  assert.equal(filterWords(filterOf(["ice", "storm"], 1)), "Filters: 6 of 8 kinds");
   assert.equal(filterWords(filterOf([], 2)), "Filters: serious and up");
-  assert.equal(filterWords(filterOf(["ice"], 3)), "Filters: 6 of 7 kinds, severe only");
+  assert.equal(filterWords(filterOf(["ice"], 3)), "Filters: 7 of 8 kinds, severe only");
   assert.equal(filterWords(filterOf([...HAZARD_KINDS], 1)), "Filters: no kind ticked");
   assert.equal(summaryWords(16, 16, false), "Showing every hazard held: 16");
   assert.equal(summaryWords(1, 1, false), "Showing the 1 hazard held");
@@ -178,6 +178,15 @@ test("the words: the fold button, the summary, the Hazards switch, the boxes and
   assert.equal(switchWords(HELD, live, 0), "0 of 16");
   assert.deepEqual(Object.keys(HAZARD_KIND_PLURALS).sort(), [...HAZARD_KINDS].sort());
   assert.equal(HAZARD_KIND_PLURALS.flood, "Floods and flood warnings");
+  assert.equal(HAZARD_KIND_PLURALS.outbreak, "Disease outbreaks (CDC travel notices)");
   assert.deepEqual(SEVERITY_CHOICES.map((one) => [one.value, one.words]),
     [[1, "All"], [2, "Serious and up"], [3, "Severe only"]]);
+});
+
+test("disease outbreaks: shown or hidden by their tick only, never by \"How serious\"", () => {
+  assert.ok(passes(filterOf([], 3), "outbreak", 1));
+  assert.ok(!passes(filterOf(["outbreak"], 1), "outbreak", 4));
+  const held = [...HELD, made("outbreak-1", "outbreak", 1)];
+  assert.deepEqual(ids(filterHazards(held, filterOf([], 3))), ["quake-1", "storm-1", "fire-1", "tornado-1", "outbreak-1"]);
+  assert.equal(HAZARD_KIND_PLURALS.outbreak, "Disease outbreaks (CDC travel notices)");
 });

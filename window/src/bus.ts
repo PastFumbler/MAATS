@@ -271,7 +271,13 @@ export interface Events {
    * details panel, or null to close the card. Nothing is tracked; chosen on the
    * banner, the map eases to it.
    */
-  "hazard:select": { id: string; from: "map" | "alert" } | null;
+  "hazard:select": { id: string; from: "map" | "alert" | "list" } | null;
+  /**
+   * The Outbreaks list (ui/outbreakpanel.ts; docs/ARCHITECTURE.md, "Disease outbreaks") opens in the details panel,
+   * `id` the notice to bring into view (or null), or it closes (null). "hazard:select" may also name a NOTICE id
+   * ("from": "list"): the card of a notice that is in the list only.
+   */
+  "outbreaks:open": { id: string | null } | null;
   /** The card's "Show on map": the map flies to the hazard and marks it for six seconds. */
   "hazard:locate": { id: string };
   /**

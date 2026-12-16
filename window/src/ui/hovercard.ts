@@ -5,6 +5,7 @@
 import { bus, type Events } from "../bus";
 import { KIND_WORDS, MODE_WORDS, playsLive, sourceOfCamera } from "../camlogic";
 import { hazardSignSvg } from "../hazardglyphs";
+import { outbreakTone } from "../outbreaklogic";
 import { hoverWords } from "../hazardlogic";
 import { NEWS_KIND_WORDS, SEVERITY_WORDS } from "../newslogic";
 import { pinSignSvg, symbolPrefix } from "../newsglyphs";
@@ -108,6 +109,7 @@ export function initHoverCard(): void {
       delete card.dataset.severity;
       delete card.dataset.symbol;
     }
+    if (!hazard) delete card.dataset.level;
     if (iconName === shownIcon) return;
     const sign = iconName.startsWith("sign:") ? pinSignSvg(iconName.slice(5) as NewsSymbol)
       : hazard ? hazardSignSvg(iconName.slice(7) as HazardKind) : icon(iconName);
@@ -221,6 +223,9 @@ export function initHoverCard(): void {
     if (!hazard) return;
     setIcon(`hazard:${hazard.kind}`);
     card.dataset.severity = String(hazard.severity);
+    // A disease outbreak's sign is in the colour of its agency's level (styles.css, through data-level).
+    if (hazard.kind === "outbreak") card.dataset.level = String(outbreakTone(hazard.agency, hazard.level));
+    else delete card.dataset.level;
     delete card.dataset.symbol;
     const words = hoverWords(hazard, engineNow());
     name.textContent = hazard.title;
