@@ -111,6 +111,17 @@ def _problem(key: str, value) -> str | None:
         if unknown:
             return f"hazards_off: unknown hazard source {unknown[0][:40]!r}"
         return None
+    if key == "hazards_opt_in":
+        # The opt-in hazard sources switched on (docs/ARCHITECTURE.md, "Disease outbreaks").
+        if not isinstance(value, list) or not all(isinstance(name, str) for name in value):
+            return "hazards_opt_in must be a list of hazard source ids"
+        if len(set(value)) != len(value):
+            return "hazards_opt_in names a hazard source twice"
+        from .hazards import FAKE_OPT_IN_IDS, OPT_IN_IDS
+        unknown = sorted(set(value) - set(OPT_IN_IDS) - set(FAKE_OPT_IN_IDS))
+        if unknown:
+            return f"hazards_opt_in: {unknown[0][:40]!r} is not a hazard source that starts off"
+        return None
     if key == "ship_filter":
         # Replaced whole by a PUT; nothing inside it is merged (docs/ARCHITECTURE.md, "Ship filters").
         return ship_filter_problem(value)

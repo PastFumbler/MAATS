@@ -127,8 +127,9 @@ export interface SourceStatus {
   /** Race results (`jolpica-f1`) and travel advice, with `licence`: where the licence is written out (https). */
   licence_link?: string | null;
   /**
-   * News sources only: true for a source that starts off because its terms allow personal use only;
-   * it is on only while named in `news_on` (docs/ARCHITECTURE.md, "Status entries and settings").
+   * News and hazard sources: true for a source that starts off because its terms allow personal use only;
+   * it is on only while named in `news_on` (`hazards_opt_in` for a hazard source; docs/ARCHITECTURE.md,
+   * "Status entries and settings").
    */
   opt_in?: boolean;
   /** Travel advice only: true for a list of notices for ships and planes (the FAA's), which is no government's advice. */
@@ -332,6 +333,8 @@ export interface Settings {
   ports_on?: boolean; airports_on?: boolean;
   /** Hazard source ids switched off (the Settings panel's Hazards tab). Default []. */
   hazards_off?: string[];
+  /** Opt-in hazard source ids switched on (WHO's outbreak news: off at start). Default []. */
+  hazards_opt_in?: string[];
   /**
    * Which hazards the map shows and flashes (docs/ARCHITECTURE.md, "Hazard filters"): the kinds unticked and
    * the least severity shown. Default {} (every hazard); an older engine does not send it. Untrusted: cleanHazardFilter.
@@ -984,32 +987,39 @@ export type HazardKind = "earthquake" | "tornado" | "flood" | "storm" | "wildfir
  * opens, or null when there is none. `area`: outlines [[lon, lat], ...] (warnings only; longitudes
  * may run past 180 across the 180 degree line); `track`: a storm's latest points, the same way.
  * An outbreak's symbol (kind "outbreak", one per country its notice names) also carries `notice` (the id of
- * its OutbreakNotice), `level` (the agency's own level) and `agency` (its id); null for every other kind. Its
- * `severity` is always 1 and is never shown: an agency's level is not the app's severity.
+ * its OutbreakNotice), `level` (the agency's own level; null when the agency gives no levels) and `agency` (its
+ * id); null for every other kind. Its `severity` is always 1 and is never shown: an agency's level is not the
+ * app's severity. `also`: the ids of the other agencies' notices of the same disease in the same country, which
+ * the symbol stands for too ([] when alone; null for every other kind).
  */
 export interface Hazard {
   id: string; kind: HazardKind; source_id: string; title: string; severity: 1 | 2 | 3;
   lat: number; lon: number; time: number; until: number | null; place: string | null;
   facts: [label: string, value: string][]; site: string | null; credit: string; credit_link: string | null;
   area: [number, number][][] | null; track: [number, number][] | null; alert: boolean;
-  notice: string | null; level: number | null; agency: string | null;
+  notice: string | null; level: number | null; agency: string | null; also: string[] | null;
 }
 
 /**
- * One disease outbreak notice of an agency (docs/ARCHITECTURE.md, "Disease outbreaks"): the CDC's travel health
- * notices in this version. `level`: the agency's own, 1 to `levels`, with its own words (`level_words`); no number
- * here is comparable across agencies. `time`: when it was posted or last updated (a date). `scope`: "country",
+ * One disease outbreak notice or report of an agency (docs/ARCHITECTURE.md, "Disease outbreaks"): CDC's travel
+ * health notices, TravelHealthPro's outbreak reports (the UK) and WHO's Disease Outbreak News. `level`: the
+ * agency's own, 1 to `levels`, with its own words (`level_words`); null, with `levels` 0 and no words, for an
+ * agency that gives no levels (the UK, WHO). No number here is comparable across agencies. `time`: when it was posted or last updated (a date). `scope`: "country",
  * "countries" (a symbol at each of `countries`), "region" or "world" (in the list only), "unplaced" (no country of
  * its title could be placed). `named`: the agency's own list of countries, words only; `named_more`: how many more
  * it names.
- * `symbols`: the ids of its symbols on the map. Every word came from a feed: plain text only. Untrusted: cleanOutbreaks.
+ * `symbols`: the ids of the symbols that stand for its countries on the map (another agency's, when the same
+ * disease in the same country is grouped under it). `disease`: the agency's own words for the disease;
+ * `disease_key`: what groups it with other agencies' (null: never grouped). `named_keys`: the country keys of
+ * `named` (for the country card). `cite`: the address of its article, cited as WHO asks (text, never a link).
+ * Every word came from a feed: plain text only. Untrusted: cleanOutbreaks.
  */
 export interface OutbreakNotice {
-  id: string; source_id: string; agency: string; agency_name: string; level: number; levels: number;
+  id: string; source_id: string; agency: string; agency_name: string; level: number | null; levels: number;
   level_words: string; title: string; summary: string; time: number;
   scope: "country" | "countries" | "region" | "world" | "unplaced"; where: string; countries: string[];
   named: string[]; named_more: number; symbols: string[]; site: string | null; credit: string;
-  credit_link: string | null;
+  credit_link: string | null; disease: string; disease_key: string | null; named_keys: string[]; cite: string | null;
 }
 
 /** The setting `outbreak_sort`. */

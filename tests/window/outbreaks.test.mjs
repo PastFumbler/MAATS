@@ -18,14 +18,16 @@
 //   - a feed's words with markup in them are shown as words;
 //   - no page-policy violation, nothing left this PC, no error.
 //
-// A data folder of its own (a COPY of the test map pack, deleted afterwards).
+// The made-up UK reports are switched off in its settings, so that this file
+// sees the CDC's alone; tests/window/outbreaks2.test.mjs has the agencies
+// together. A data folder of its own (a COPY of the test map pack, deleted afterwards).
 // Every notice, place and address here is made up. Screenshots go to
 // tests/artifacts/outbreaks/.
 //
 //   cd window && npm run test:window
 
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -151,6 +153,7 @@ before(async () => {
     "the test map pack is missing: run tools/get_pack.py --home tests/data --maxzoom 5");
   home = mkdtempSync(join(tmpdir(), "maats-outbreaks-"));
   cpSync(join(TEST_HOME, "packs"), join(home, "packs"), { recursive: true });
+  writeFileSync(join(home, "settings.json"), JSON.stringify({ hazards_off: ["fake-thp"] }), "utf-8");
   port = await freePort();
   engine = await startTestEngine(port, home);
   browser = await launchBrowser();
@@ -391,7 +394,7 @@ test("g: the source switched off empties the list and the map; on again, they co
     "the outbreaks stayed", 15000);
   await closeSettings();
   await until(async () => page.isDisabled("#outbreaks-open"), "the Outbreaks button is not greyed");
-  assert.match(await attr("#outbreaks-open", "data-tip"), /Switch on CDC travel health notices/);
+  assert.match(await attr("#outbreaks-open", "data-tip"), /Switch on a source of disease outbreaks/);
   // The natural hazards stay.
   assert.equal((await probe("hazards")).length, 16);
   await page.click("#settings-open");

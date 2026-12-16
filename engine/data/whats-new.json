@@ -1,4 +1,9 @@
 {"notes": [
+  {"version": "0.3.35", "date": "2026-12-16", "lines": [
+    "Disease outbreaks now come from more voices: the UK's TravelHealthPro joins CDC, and WHO's Disease Outbreak News can be switched on in Settings (for private study only).",
+    "The same disease in the same country shows as one outbreak, with each agency's own level and an 'Also reported by' line.",
+    "A country's card now lists the disease outbreaks reported there while Hazards is on."
+  ]},
   {"version": "0.3.34", "date": "2026-12-16", "lines": [
     "Hazards now shows disease outbreaks from CDC's travel health notices, with CDC's own Level 1 to 4.",
     "A symbol marks each country a notice names; worldwide and regional notices are in the new Outbreaks list.",

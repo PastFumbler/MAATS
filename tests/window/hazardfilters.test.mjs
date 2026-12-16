@@ -46,12 +46,15 @@ const VIEWPORT = { width: 1366, height: 768 };
 const SWITCH = '#toolbar-left [data-layer="hazards"]';
 const H = (own) => `h:fake-hazards:${own}`;
 const KINDS = ["earthquake", "tornado", "flood", "storm", "wildfire", "volcano", "ice", "outbreak"];
-/** The made-up hazards by kind, and by severity (engine/hazards/fake.py): 16 natural ones and 7 outbreak symbols. */
-const HELD_BY_KIND = { earthquake: 4, tornado: 1, flood: 3, storm: 2, wildfire: 2, volcano: 2, ice: 2, outbreak: 7 };
-const HELD = 23;
+/**
+ * The made-up hazards by kind, and by severity (engine/hazards/fake.py): 16 natural ones and 8 outbreak symbols (the
+ * CDC's 7 and a made-up UK report's own).
+ */
+const HELD_BY_KIND = { earthquake: 4, tornado: 1, flood: 3, storm: 2, wildfire: 2, volcano: 2, ice: 2, outbreak: 8 };
+const HELD = 24;
 /** The outbreak symbols: shown whatever "How serious" says. */
 const OUTBREAKS = ["example-fever-greece.GR", "sample-flu-fiji.FJ", "made-up-pox-europe.FI", "made-up-pox-europe.NO",
-  "made-up-pox-europe.CZ", "test-cough-tonga.TO", "example-rash-australia.AU"];
+  "made-up-pox-europe.CZ", "test-cough-tonga.TO", "example-rash-australia.AU", "test-rash-in-netherlands.NL"];
 const SERIOUS = ["quake-1", "quake-2", "storm-1", "fire-1", "volcano-1", "volcano-2", "flood-1", "tornado-1", "flood-2",
   ...OUTBREAKS];
 const SEVERE = ["quake-1", "storm-1", "fire-1", "tornado-1", ...OUTBREAKS];
@@ -218,7 +221,7 @@ test("a: the Filter button under Hazards opens the filters, every kind with its 
   await until(async () => !(await page.isDisabled("#hazard-filter-open")), "the Filter button stayed greyed");
   assert.equal(await attr("#hazard-filter-open", "data-tip"), "Choose which hazards to show: kind and how serious");
   assert.equal(await attr("#hazard-filter-open", "data-active"), "false");
-  assert.equal(await text(`${SWITCH} .tool-value`), "23");
+  assert.equal(await text(`${SWITCH} .tool-value`), "24");
   assert.equal(await attr(SWITCH, "data-filtered"), "false");
   // Pressed: Settings on its Hazards tab, the filters unfolded at its top.
   await page.click("#hazard-filter-open");
@@ -236,13 +239,13 @@ test("a: the Filter button under Hazards opens the filters, every kind with its 
   assert.deepEqual(Object.fromEntries(rows.map((row) => [row.kind, row.count])), HELD_BY_KIND);
   assert.equal(rows.find((row) => row.kind === "flood").name, "Floods and flood warnings");
   assert.equal(rows.find((row) => row.kind === "tornado").name, "Tornado warnings");
-  assert.equal(rows.find((row) => row.kind === "outbreak").name, "Disease outbreaks (CDC travel notices)");
+  assert.equal(rows.find((row) => row.kind === "outbreak").name, "Disease outbreaks");
   assert.ok(await page.isDisabled('#hazard-filter-kinds [data-kinds="all"]'));
   assert.ok(!(await page.isDisabled('#hazard-filter-kinds [data-kinds="none"]')));
   assert.deepEqual(await page.$$eval("#hazard-filter-severity [role=radio]", (all) => all.map((one) =>
     [one.dataset.severity, one.textContent, one.getAttribute("aria-checked")])),
   [["1", "All", "true"], ["2", "Serious and up", "false"], ["3", "Severe only", "false"]]);
-  assert.equal(await text("#hazard-filter-summary"), "Showing every hazard held: 23");
+  assert.equal(await text("#hazard-filter-summary"), "Showing every hazard held: 24");
   // The sources below say "held", not "on the map".
   assert.match(await text('#settings-hazards-list li[data-source="fake-hazards"]'), /16 held/);
   await shot(page, FOLDER, "a-filters", page.locator("#settings-panel"));
@@ -325,11 +328,11 @@ test("b: unticking a kind takes its symbols, outlines and tracks off the map and
   assert.equal(await probe("tracks"), 2);
   // Floods and flood warnings off: three hazards, two of them warnings with outlines.
   await tick("flood", false);
-  await until(async () => (await probe("filtered")).shown === 20, "the floods did not leave");
+  await until(async () => (await probe("filtered")).shown === 21, "the floods did not leave");
   assert.ok((await shownIds()).every((id) => !id.startsWith("flood")), (await shownIds()).join(" "));
   assert.ok((await spots()).every((spot) => spot.kind !== "flood"), "a flood symbol is drawn");
   await until(async () => (await areaCount()) === 1, "the flood warnings' outlines stayed");
-  assert.equal(await text(`${SWITCH} .tool-value`), "20 of 23");
+  assert.equal(await text(`${SWITCH} .tool-value`), "21 of 24");
   assert.equal(await attr(SWITCH, "data-filtered"), "true");
   assert.equal(await text("#hazard-filters-words"), "Filters: 7 of 8 kinds");
   assert.equal(await attr("#hazard-filters-open", "data-active"), "true");
@@ -353,17 +356,17 @@ test("b: unticking a kind takes its symbols, outlines and tracks off the map and
   } finally {
     await page.setViewportSize(VIEWPORT);
   }
-  assert.equal(await text("#hazard-filter-summary"), "Showing 20 of 23 hazards");
+  assert.equal(await text("#hazard-filter-summary"), "Showing 21 of 24 hazards");
   // The boxes still count every hazard held.
   assert.equal(await text('#hazard-filter-kinds label[data-kind="flood"] .news-topic-count'), "3");
   // Storms off: their tracks go too.
   await tick("storm", false);
   await until(async () => (await probe("tracks")) === 0, "the storm tracks stayed");
-  assert.equal(await text(`${SWITCH} .tool-value`), "18 of 23");
+  assert.equal(await text(`${SWITCH} .tool-value`), "19 of 24");
   // Tornado warnings off: no outline left, and the map's source and layers go.
   await tick("tornado", false);
   await until(async () => (await areaCount()) === 0, "the tornado warning's outline stayed");
-  assert.equal(await text(`${SWITCH} .tool-value`), "17 of 23");
+  assert.equal(await text(`${SWITCH} .tool-value`), "18 of 24");
   await until(async () => (await probe("areas"))?.source === false, "the outlines' source stayed in the map");
   await shot(page, FOLDER, "b-three-kinds-off", page.locator("#map"));
   // Nothing left out can be pointed at or clicked: over Alabama the tornado warning is not found.
@@ -392,7 +395,7 @@ test("b: unticking a kind takes its symbols, outlines and tracks off the map and
   await until(async () => (await areaCount()) === 3, "the outlines did not come back");
   await closeSettings();
   await until(async () => (await spots()).some((spot) => spot.id === H("tornado-1")), "the tornado warning is not drawn again");
-  assert.equal(await text(`${SWITCH} .tool-value`), "23");
+  assert.equal(await text(`${SWITCH} .tool-value`), "24");
   assert.equal(await attr(SWITCH, "data-filtered"), "false");
   await goTo(page, 180, -10, 2.6);
   await until(async () => (await probe("tracks")) >= 1, "the storm track did not come back");
@@ -408,7 +411,7 @@ test("c: None, then All", async () => {
   assert.deepEqual(await spots(), []);
   assert.equal(await probe("tracks"), 0);
   await until(async () => (await areaCount()) === 0, "outlines stayed with None");
-  assert.equal(await text(`${SWITCH} .tool-value`), "0 of 23");
+  assert.equal(await text(`${SWITCH} .tool-value`), "0 of 24");
   assert.equal(await text("#hazard-filters-words"), "Filters: no kind ticked");
   assert.ok(await page.isDisabled('#hazard-filter-kinds [data-kinds="none"]'));
   await shot(page, FOLDER, "c-none");
@@ -416,7 +419,7 @@ test("c: None, then All", async () => {
   await until(async () => (await probe("filtered")).shown === HELD, "All did not bring them back");
   for (const kind of KINDS) assert.equal(await page.isChecked(box(kind)), true, kind);
   await until(async () => (await areaCount()) === 3, "the outlines did not come back with All");
-  assert.equal(await text(`${SWITCH} .tool-value`), "23");
+  assert.equal(await text(`${SWITCH} .tool-value`), "24");
   assert.equal(await text("#hazard-filters-words"), "Filters: all hazards");
   // The keyboard: the button pressed is greyed at once, so the keyboard goes to the other of the pair, never to nowhere.
   const focused = () => page.evaluate(() => {
@@ -444,20 +447,20 @@ test("d: How serious: Serious and up, then Severe only; with a kind unticked too
   assert.ok((await spots()).every((spot) => spot.severity >= 2 || spot.kind === "outbreak"), "a minor hazard is drawn");
   await until(async () => (await areaCount()) === 2, "the minor flood warning's outline stayed");
   assert.equal(await probe("tracks"), 1);
-  assert.equal(await text(`${SWITCH} .tool-value`), "16 of 23");
+  assert.equal(await text(`${SWITCH} .tool-value`), "17 of 24");
   assert.equal(await text("#hazard-filters-words"), "Filters: serious and up");
   await severity(3);
   await until(async () => (await probe("filtered")).shown === SEVERE.length, "Severe only did not filter");
   assert.deepEqual(await shownIds(), [...SEVERE].sort());
   assert.ok((await spots()).every((spot) => spot.severity === 3 || spot.kind === "outbreak"), "a hazard less than severe is drawn");
   await until(async () => (await areaCount()) === 1, "outlines of less than severe warnings stayed");
-  assert.equal(await text(`${SWITCH} .tool-value`), "11 of 23");
+  assert.equal(await text(`${SWITCH} .tool-value`), "12 of 24");
   await shot(page, FOLDER, "d-severe-only");
   // With a kind unticked as well: both must pass.
   await tick("wildfire", false);
   await until(async () => (await probe("filtered")).shown === SEVERE.length - 1, "the kind and the severity do not both count");
   assert.equal(await text("#hazard-filters-words"), "Filters: 7 of 8 kinds, severe only");
-  assert.equal(await text("#hazard-filter-summary"), "Showing 10 of 23 hazards");
+  assert.equal(await text("#hazard-filter-summary"), "Showing 11 of 24 hazards");
   // The arrow keys move the choice, as in any group of radio buttons.
   await page.focus('#hazard-filter-severity [data-severity="3"]');
   await page.keyboard.press("ArrowLeft");

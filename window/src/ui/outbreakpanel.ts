@@ -1,9 +1,12 @@
 // The details panel in its Outbreaks form (docs/ARCHITECTURE.md, "Disease
-// outbreaks"): every disease outbreak notice the engine holds, the worldwide
-// and regional ones too, one row each: the agency's own level (a chip in the
-// colour of that level, its words in the tip and for screen readers), the
-// notice's title in the agency's words, where, and the date it was posted or
-// last updated. Sorted by Newest or by Level (the setting `outbreak_sort`,
+// outbreaks"): every disease outbreak notice the engine holds, of every
+// agency switched on (CDC, TravelHealthPro, WHO), the worldwide and regional
+// ones too, one row each: the agency's own level (a chip in the colour of
+// that level, its words in the tip and for screen readers; "Report", grey,
+// for an agency that gives no levels), the agency's name and the notice's
+// title in its words, where, and the date it was posted or last updated. A
+// report of the same disease in the same country that another agency's
+// notice leads on the map is folded under that row ("Also reported by"). Sorted by Newest or by Level (the setting `outbreak_sort`,
 // saved half a second after a change). A row opens the notice's card (the
 // hazard form, ui/hazardpanel.ts): a notice on the map at the symbol of its
 // first country, and the map flies there; a notice in the list only, as it
@@ -18,23 +21,24 @@ import { api } from "../api";
 import { bus } from "../bus";
 import { engineNow } from "../clock";
 import { hazardSignSvg } from "../hazardglyphs";
+import { isHttps } from "../newslogic";
 import {
-  AGENCY_LEVELS, chipWords, cleanOutbreakSort, dateWords, daysAgoWords, listSummary, OUTBREAK_NOTE, outbreakTone,
-  scopeWords, sortOutbreaks,
+  AGENCY_LEVELS, agencyRank, cardTarget, chipText, chipWords, citeLine, cleanOutbreakSort, dateWords, daysAgoWords, groupRows,
+  listSummary, OUTBREAK_NOTE, OUTBREAK_SOURCES, outbreakTone, scopeWords, sortOutbreaks,
 } from "../outbreaklogic";
+import type { OutbreakRow } from "../outbreaklogic";
 import type { Hazard, OutbreakNotice, OutbreakSort, SourceStatus } from "../protocol";
 import { byId, el, watch } from "./kit";
 import { setTip } from "./tooltip";
 
-/** The sources whose notices this list shows (their status says "loading" or what went wrong). */
-export const OUTBREAK_SOURCES: readonly string[] = ["cdc-notices", "fake-outbreaks"];
+export { OUTBREAK_SOURCES };
 /** A change of order is saved this long after the last one. */
 const SAVE_AFTER_MS = 500;
 /** The age words are written again this often while the list is open. */
 const REFRESH_MS = 60_000;
-const OPEN_TIP = "The list of disease outbreak notices: CDC travel health notices, newest or by level";
+const OPEN_TIP = "The list of disease outbreak notices from CDC, UK TravelHealthPro and WHO, newest or by level";
 const OFF_TIP = "Switch on Hazards to see the disease outbreak notices";
-const NO_SOURCE_TIP = "Switch on CDC travel health notices (Settings, Hazards) to see the disease outbreak notices";
+const NO_SOURCE_TIP = "Switch on a source of disease outbreaks (Settings, Hazards) to see the outbreak notices";
 
 /** Closes the Outbreaks list, if it is open. True if it was. */
 export function closeOutbreaks(): boolean {
@@ -84,78 +88,121 @@ export function initOutbreakPanel(): void {
 
   // ---------------------------------------------------------------- the rows
 
-  function rowOf(notice: OutbreakNotice, now: number): HTMLLIElement {
+  function rowOf({ notice, also }: OutbreakRow, now: number): HTMLLIElement {
     const item = el("li", "outbreak-item");
     const button = el("button", "outbreak-row");
     button.type = "button";
     button.dataset.id = notice.id;
+    button.dataset.agency = notice.agency;
     button.dataset.placed = String(notice.symbols.length > 0);
-    const chip = el("span", "outbreak-chip", `Level ${notice.level}`);
+    const chip = el("span", "outbreak-chip", chipText(notice));
     chip.dataset.level = String(outbreakTone(notice.agency, notice.level));
     chip.dataset.tip = chipWords(notice);
-    const head = el("span", "outbreak-row-title", notice.title);
+    // The agency's name, then the title in its own span (its words alone).
+    const head = el("span", "outbreak-row-head");
+    head.append(el("span", "outbreak-row-agency", notice.agency_name), " ", el("span", "outbreak-row-title", notice.title));
     const where = el("span", "outbreak-row-where", `${scopeWords(notice)} · ${dateWords(notice.time)}`);
     where.title = daysAgoWords(notice.time, now);
     button.append(chip, head, where);
-    button.setAttribute("aria-label", `${notice.title}. ${chipWords(notice)}. ${scopeWords(notice)}. `
-      + `Posted or updated ${dateWords(notice.time)}${notice.symbols.length ? "" : ". In the list only"}`);
+    const others = [...new Set(also.map((one) => one.agency_name))];
+    if (others.length) {
+      button.dataset.also = also.map((one) => one.id).join(" ");
+      button.append(el("span", "outbreak-row-also", `Also reported by ${others.join(", ")}`));
+    }
+    // WHO's terms: its article's address goes with what is shown of it (as words, never a link).
+    const cite = citeLine([notice, ...also]);
+    if (cite) button.append(el("span", "outbreak-row-cite", cite));
+    button.setAttribute("aria-label", `${notice.agency_name}: ${notice.title}. ${chipWords(notice)}. ${scopeWords(notice)}. `
+      + `Posted or updated ${dateWords(notice.time)}${notice.symbols.length ? "" : ". In the list only"}`
+      + (others.length ? `. Also reported by ${others.join(", ")}` : "") + (cite ? `. ${cite}` : ""));
     item.append(button);
     return item;
   }
 
   function renderRows(): void {
-    const notices = bus.latest("hazards")?.outbreaks ?? [];
-    const ordered = sortOutbreaks(notices, sort);
-    const key = `${sort}|${ordered.map((notice) => `${notice.id}/${notice.level}/${notice.time}/${notice.symbols.length}`
-      + `/${notice.title}/${notice.where}`).join("|")}`;
+    const brief = bus.latest("hazards");
+    const rows = groupRows(sortOutbreaks(brief?.outbreaks ?? [], sort), brief?.hazards ?? []);
+    const key = `${sort}|${rows.map(({ notice, also }) => `${notice.id}/${notice.level}/${notice.time}`
+      + `/${notice.symbols.length}/${notice.title}/${notice.where}/${notice.cite}/${also.map((one) => one.id).join(",")}`)
+      .join("|")}`;
     if (key === rowsKey) return;
     rowsKey = key;
     // The keyboard stays on the row it was on, if that row is still listed.
     const had = document.activeElement instanceof HTMLElement && list.contains(document.activeElement)
       ? document.activeElement.closest<HTMLElement>("[data-id]")?.dataset.id : undefined;
     const now = engineNow();
-    list.replaceChildren(...ordered.map((notice) => rowOf(notice, now)));
+    list.replaceChildren(...rows.map((row) => rowOf(row, now)));
     if (had) list.querySelector<HTMLElement>(`[data-id="${CSS.escape(had)}"]`)?.focus();
   }
 
   function renderLegend(): void {
     const notices = bus.latest("hazards")?.outbreaks ?? [];
-    const agencies = [...new Set(notices.map((notice) => notice.agency))];
+    // The agencies the window knows first, in their fixed order (CDC, the UK, WHO), whatever order the notices came in.
+    const agencies = [...new Set(notices.map((notice) => notice.agency))]
+      .sort((a, b) => (AGENCY_LEVELS[a] ? 0 : 1) - (AGENCY_LEVELS[b] ? 0 : 1) || agencyRank(a) - agencyRank(b));
     if (agencies.length === 0) agencies.push("cdc");
     const items: HTMLElement[] = [];
+    const nameOf = (agency: string): string => AGENCY_LEVELS[agency]?.name
+      ?? notices.find((notice) => notice.agency === agency)?.agency_name ?? agency.toUpperCase();
     for (const agency of agencies) {
       const known = AGENCY_LEVELS[agency];
-      const name = known?.name ?? notices.find((notice) => notice.agency === agency)?.agency_name ?? agency.toUpperCase();
       for (let level = known?.levels ?? 0; level >= 1; level--) {
         const row = el("li", "outbreak-legend-row");
         const chip = el("span", "outbreak-chip", `Level ${level}`);
         chip.dataset.level = String(outbreakTone(agency, level));
-        row.append(chip, " ", el("span", "outbreak-legend-words", `${name}: ${known!.words[level] ?? ""}`));
+        row.append(chip, " ", el("span", "outbreak-legend-words", `${nameOf(agency)}: ${known!.words[level] ?? ""}`));
         items.push(row);
       }
     }
-    legend.replaceChildren(...items);
-    // Who the notices come from, as each one says (CDC Travelers' Health, linked to its notices page).
-    credit.replaceChildren();
-    const credits = new Map<string, string | null>();
-    for (const notice of notices) if (notice.credit && !credits.has(notice.credit)) credits.set(notice.credit, notice.credit_link);
-    if (credits.size === 0) {
-      const source = outbreakSources(bus.latest("state")?.sources ?? [])[0];
-      if (source?.credit) credits.set(source.credit, source.link || null);
+    // The agencies that give no levels: one grey line for all of them.
+    const levelless = agencies.filter((agency) => AGENCY_LEVELS[agency]?.levels === 0).map(nameOf);
+    if (levelless.length) {
+      const row = el("li", "outbreak-legend-row");
+      const chip = el("span", "outbreak-chip", "Report");
+      chip.dataset.level = "0";
+      const words = levelless.length === 1 ? `${levelless[0]} gives no levels: its reports are grey.`
+        : `${levelless.slice(0, -1).join(", ")} and ${levelless.at(-1)} give no levels: their reports are grey.`;
+      row.append(chip, " ", el("span", "outbreak-legend-words", words));
+      items.push(row);
     }
-    if (credits.size) credit.append("Source: ");
+    legend.replaceChildren(...items);
+    // Who the notices come from, as each one says (CDC Travelers' Health, linked to its notices page), with the
+    // licence a source states (the UK's Open Government Licence) and what WHO's extracts are for.
+    credit.replaceChildren();
+    const sources = bus.latest("state")?.sources ?? [];
+    const credits = new Map<string, { link: string | null; licence: string | null; licenceLink: string | null;
+      study: boolean }>();
+    // In the agencies' fixed order (CDC, the UK, WHO), as the legend.
+    for (const notice of [...notices].sort((a, b) => agencyRank(a.agency) - agencyRank(b.agency))) {
+      if (!notice.credit || credits.has(notice.credit)) continue;
+      const source = sources.find((one) => one.id === notice.source_id);
+      const licenceLink = source?.licence_link;
+      credits.set(notice.credit, {
+        link: notice.credit_link, licence: source?.licence ?? null, licenceLink: isHttps(licenceLink) ? licenceLink : null,
+        study: notice.agency === "who",
+      });
+    }
+    if (credits.size === 0) {
+      const source = outbreakSources(sources)[0];
+      if (source?.credit) credits.set(source.credit, { link: source.link || null, licence: null, licenceLink: null, study: false });
+    }
+    if (credits.size) credit.append(credits.size === 1 ? "Source: " : "Sources: ");
+    const linked = (words: string, link: string | null): Node | string => {
+      if (!link) return words;
+      // A link that opens outside the window: target=_blank is handed to the PC's own browser.
+      const anchor = el("a", "", words);
+      anchor.href = link;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      return anchor;
+    };
     let first = true;
-    for (const [words, link] of credits) {
+    for (const [words, one] of credits) {
       if (!first) credit.append("; ");
       first = false;
-      if (link) {
-        // A link that opens outside the window: target=_blank is handed to the PC's own browser.
-        const anchor = el("a", "", words);
-        anchor.href = link;
-        anchor.target = "_blank";
-        anchor.rel = "noopener noreferrer";
-        credit.append(anchor);
-      } else credit.append(words);
+      credit.append(linked(words, one.link));
+      if (one.licence) credit.append(", ", linked(one.licence, one.licenceLink));
+      if (one.study) credit.append(" (extracts for private study)");
     }
     credit.hidden = credits.size === 0;
   }
@@ -243,11 +290,11 @@ export function initOutbreakPanel(): void {
     const notice = id ? bus.latest("hazards")?.outbreaks.find((one) => one.id === id) : undefined;
     if (!notice) return;
     const byKeyboard = event.detail === 0;
-    const symbol = notice.symbols.find((symbolId) => bus.latest("hazards")?.hazards.some((one) => one.id === symbolId));
-    if (symbol) {
-      bus.emit("hazard:select", { id: symbol, from: "list" });
-      bus.emit("hazard:locate", { id: symbol });
-    } else bus.emit("hazard:select", { id: notice.id, from: "list" });
+    // Its symbol's card; a notice behind a notice of its own agency there (CDC's Level 2 behind its Level 4): its own.
+    const brief = bus.latest("hazards");
+    const target = cardTarget(notice, brief?.hazards ?? [], brief?.outbreaks ?? []);
+    bus.emit("hazard:select", { id: target.select, from: "list" });
+    if (target.locate) bus.emit("hazard:locate", { id: target.locate });
     // Opened with the keyboard: the card's "See all outbreaks" takes it, so its place (and the way back) is not lost.
     if (byKeyboard) requestAnimationFrame(() => byId("hazard-outbreaks").focus());
   });

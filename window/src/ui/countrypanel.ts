@@ -20,13 +20,21 @@
 // ENGINE open the page (POST /api/open {"advisory": "<gov or kind>:<KEY>"}):
 // no address is ever in the page. "Show in Travel advice" lights the row in
 // the panel (bus "advisory:select").
+//
+// Its Disease outbreaks (round OB2; countrycardlogic.ts cardOutbreaks): from
+// the hazards the page already holds while Hazards is on, never asked for
+// the card: one line per outbreak on the map in the country, its other
+// agencies ("Also reported by"), "Show" (the outbreak's card on the map) and
+// "Open page" (the ENGINE opens the lead agency's page, POST /api/open
+// {"hazard": <notice id>}); then the worldwide and regional notices that name
+// the country. Every word is plain text.
 
 import { ADVISORIES_WORDS } from "../advisorylogic";
 import { api } from "../api";
 import { bus } from "../bus";
 import {
-  aboutWords, cardAdvice, cleanCountryCard, creditWords, flagAddress, moreWords, newsRowFacts, newsShown, newsWords,
-  paragraphsOf, planesWords, refreshAfter, shipsWords,
+  aboutWords, cardAdvice, cardOutbreaks, cleanCountryCard, creditWords, flagAddress, moreWords, newsRowFacts, newsShown,
+  newsWords, OUTBREAKS_CARD_NOTE, paragraphsOf, planesWords, refreshAfter, shipsWords,
 } from "../countrycardlogic";
 import type { CountryCredit } from "../creditlogic";
 import type { CountryCard } from "../protocol";
@@ -66,6 +74,11 @@ export function initCountryPanel(): void {
   const adviceNotices = byId("country-advice-notices");
   const adviceShow = byId<HTMLButtonElement>("country-advice-show");
   byId("country-advice-note").textContent = ADVISORIES_WORDS;
+  const outbreaksWords = byId("country-outbreaks-words");
+  const outbreaksOn = byId<HTMLButtonElement>("country-outbreaks-on");
+  const outbreaksList = byId<HTMLUListElement>("country-outbreaks");
+  const outbreaksNamed = byId("country-outbreaks-named");
+  byId("country-outbreaks-note").textContent = OUTBREAKS_CARD_NOTE;
 
   let shown: { key: string; name: string } | null = null;
   let card: CountryCard | null = null;
@@ -77,6 +90,70 @@ export function initCountryPanel(): void {
   let creditKey = "";
   /** The governments whose parts were unfolded with "More" (until another country opens). */
   const partsOpen = new Set<string>();
+  /** The outbreaks whose "Also reported by" line was unfolded with "More" (until another country opens). */
+  const alsoOpen = new Set<string>();
+
+  /**
+   * The Disease outbreaks section, from the hazards the page holds: rebuilt only when what it says changes, the
+   * keyboard kept on the same button when it is.
+   */
+  function fillOutbreaks(): void {
+    const want = shown;
+    if (!want) return;
+    const state = bus.latest("state");
+    const made = cardOutbreaks(state?.layers.hazards === true, bus.latest("hazards") ?? null, state?.sources ?? [], want.key);
+    setText(outbreaksWords, made.words || null);
+    const onHadFocus = document.activeElement === outbreaksOn;
+    outbreaksOn.hidden = made.state !== "off";
+    if (onHadFocus && outbreaksOn.hidden) form.focus({ preventScroll: true });
+    setText(outbreaksNamed, made.named || null);
+    const key = JSON.stringify([want.key, made, [...alsoOpen].sort()]);
+    if (outbreaksList.dataset.rows === key) return;
+    outbreaksList.dataset.rows = key;
+    const active = document.activeElement;
+    const had = active instanceof HTMLElement && outbreaksList.contains(active)
+      ? `${active.className}|${active.dataset.id ?? ""}` : null;
+    outbreaksList.replaceChildren(...made.lines.map((line) => {
+      const item = el("li", "country-outbreak-line");
+      item.dataset.level = String(line.tone);
+      item.dataset.symbol = line.symbol;
+      const buttons = el("span", "country-outbreak-buttons");
+      const show = el("button", "country-outbreak-show", "Show");
+      show.type = "button";
+      show.dataset.id = line.select;
+      show.dataset.spot = line.symbol;   // not data-locate: that is the news rows' "Show on map"
+      show.setAttribute("aria-label", `Show ${line.disease} on the map`);
+      const page = el("button", "country-outbreak-page", "Open page");
+      page.type = "button";
+      page.dataset.id = line.notice;
+      page.setAttribute("aria-label", `Open ${line.agency}'s page on ${line.disease}`);
+      setTip(page, `Open ${line.agency}'s own page`);
+      buttons.append(show, page);
+      item.append(el("span", "country-outbreak-disease", line.disease), buttons,
+        el("span", "country-outbreak-words", line.words));
+      if (line.also) {
+        const unfolded = alsoOpen.has(line.symbol) || line.alsoShort === null;
+        const also = el("p", "country-outbreak-also", unfolded ? line.also : line.alsoShort!);
+        if (line.alsoShort !== null) {
+          const toggle = el("button", "country-outbreak-more", unfolded ? "Less" : "More");
+          toggle.type = "button";
+          toggle.dataset.id = line.symbol;
+          toggle.setAttribute("aria-expanded", String(unfolded));
+          also.append(" ", toggle);
+        }
+        item.append(also);
+      }
+      // WHO's terms: its article's address goes with what is shown of it (as words, never a link).
+      if (line.cite) item.append(el("p", "country-outbreak-cite", line.cite));
+      return item;
+    }));
+    outbreaksList.hidden = made.lines.length === 0;
+    if (had) {
+      const again = [...outbreaksList.querySelectorAll<HTMLElement>("button")]
+        .find((one) => `${one.className}|${one.dataset.id ?? ""}` === had);
+      (again ?? form).focus({ preventScroll: true });
+    }
+  }
 
   function showNotice(text: string, lastsMs = 0): void {
     clearTimeout(noticeTimer);
@@ -336,6 +413,9 @@ export function initCountryPanel(): void {
     partsOpen.clear();
     delete adviceList.dataset.rows;
     fillAdvice();
+    alsoOpen.clear();
+    delete outbreaksList.dataset.rows;
+    fillOutbreaks();
     form.scrollTop = 0;
     tellCredit({ key: selection.key, name: selection.name, title: null, shortened: false, flag: false });
     void refresh();
@@ -376,6 +456,10 @@ export function initCountryPanel(): void {
   bus.on("advisories", fillAdvice);
   bus.on("state", fillAdvice);
   adviceOn.addEventListener("click", () => bus.emit("layers:set", { advisories: true }));
+  // The hazards the page holds (only while Hazards is on), and the layer and the sources switched.
+  bus.on("hazards", fillOutbreaks);
+  bus.on("state", fillOutbreaks);
+  outbreaksOn.addEventListener("click", () => bus.emit("layers:set", { hazards: true }));
   adviceShow.addEventListener("click", () => { if (shown) bus.emit("advisory:select", { key: shown.key }); });
 
   form.addEventListener("click", (event) => {
@@ -398,6 +482,31 @@ export function initCountryPanel(): void {
         () => showNotice("Opened in your browser.", OPENED_SHOWN_MS),
         () => showNotice("The page could not be opened."),
       ).finally(() => { page.disabled = false; });
+      return;
+    }
+    // Disease outbreaks: "Show" opens the outbreak's card on the map; "Open page" has the engine open the lead
+    // agency's page; More / Less of the "Also reported by" line.
+    const showOutbreak = target?.closest<HTMLButtonElement>("button.country-outbreak-show");
+    if (showOutbreak?.dataset.id) {
+      bus.emit("hazard:select", { id: showOutbreak.dataset.id, from: "list" });
+      bus.emit("hazard:locate", { id: showOutbreak.dataset.spot ?? showOutbreak.dataset.id });
+      return;
+    }
+    const outbreakPage = target?.closest<HTMLButtonElement>("button.country-outbreak-page");
+    if (outbreakPage?.dataset.id && !outbreakPage.disabled) {
+      outbreakPage.disabled = true;
+      api.openHazard(outbreakPage.dataset.id).then(
+        () => showNotice("Opened in your browser.", OPENED_SHOWN_MS),
+        () => showNotice("The page could not be opened."),
+      ).finally(() => { outbreakPage.disabled = false; });
+      return;
+    }
+    const alsoToggle = target?.closest<HTMLButtonElement>("button.country-outbreak-more");
+    if (alsoToggle?.dataset.id) {
+      const id = alsoToggle.dataset.id;
+      if (alsoOpen.has(id)) alsoOpen.delete(id);
+      else alsoOpen.add(id);
+      fillOutbreaks();
       return;
     }
     const toggle = target?.closest<HTMLButtonElement>("button.country-advice-more");

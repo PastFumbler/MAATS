@@ -1,14 +1,18 @@
 // The disease outbreaks' reckoning (docs/ARCHITECTURE.md, "Disease
 // outbreaks"): the checking of the notices that arrive, the agencies' own
-// levels and their colours, the two orders of the Outbreaks list, and the
-// words of the list, the card and the hover card. Plain reckoning, no page:
-// tested by outbreaklogic.test.ts.
+// levels and their colours, the two orders of the Outbreaks list, its rows
+// (a report of the same disease in the same country folded under the row
+// that leads it, "Also reported by"), the country card's outbreaks
+// (outbreaksFor, also the hook for watched areas later), and the words of
+// the list, the card and the hover card. Plain reckoning, no page: tested by
+// outbreaklogic.test.ts.
 //
 // No number here is comparable across agencies: each notice carries its
 // agency's own level, out of that agency's own number of levels, with the
-// agency's own words. The app makes up no severity, no case count and no
-// death rate. Every word of a notice came from a feed: it is put on the page
-// as plain text only.
+// agency's own words, or no level at all (TravelHealthPro and WHO give none:
+// their reports are grey and never ranked against CDC's levels). The app
+// makes up no level, no severity, no case count and no death rate. Every word
+// of a notice came from a feed: it is put on the page as plain text only.
 
 import { isHttps } from "./newslogic";
 import type { Hazard, OutbreakNotice, OutbreakSort } from "./protocol";
@@ -30,10 +34,27 @@ export const AGENCY_LEVELS: Readonly<Record<string, AgencyLevels>> = {
       3: "Reconsider Nonessential Travel", 4: "Avoid All Travel",
     },
   },
+  // TravelHealthPro (NaTHNaC, the UK) and WHO publish no levels for their outbreak reports.
+  "uk-thp": { name: "TravelHealthPro (UK)", levels: 0, words: {} },
+  who: { name: "WHO", levels: 0, words: {} },
 };
 
-/** At most this many notices are held (the engine sends at most 150). */
-export const OUTBREAKS_AT_MOST = 150;
+/** The sources of outbreak notices (their status says "loading" or what went wrong): the real ones and the made-up. */
+export const OUTBREAK_SOURCES: readonly string[] = ["cdc-notices", "thp-outbreaks", "who-don", "fake-outbreaks",
+  "fake-thp", "fake-who"];
+
+/** The agencies' order everywhere (the engine's too): CDC, the UK, WHO; an agency the window does not know after. */
+export const AGENCY_ORDER: readonly string[] = ["cdc", "uk-thp", "who"];
+export function agencyRank(agency: string): number {
+  const at = AGENCY_ORDER.indexOf(agency);
+  return at < 0 ? AGENCY_ORDER.length : at;
+}
+
+/** At most this many notices are held (the engine sends at most 200, of all the agencies). */
+export const OUTBREAKS_AT_MOST = 200;
+/** Where a cited article may be: WHO's site (and the made-up site of --source fake, a name that never resolves). */
+const CITE_HOSTS = ["www.who.int", "hazards.example"];
+const DISEASE_KEY = /^[a-z0-9][a-z0-9 :-]{0,63}$/;
 const NAMED_AT_MOST = 80;
 const SYMBOLS_AT_MOST = 40;
 const SCOPES = ["country", "countries", "region", "world", "unplaced"] as const;
@@ -72,14 +93,23 @@ export function cleanOutbreak(raw: unknown): OutbreakNotice | null {
   if (!isOutbreakId(r.id) || typeof r.source_id !== "string" || !SOURCE_ID.test(r.source_id)) return null;
   if (typeof r.agency !== "string" || !AGENCY_ID.test(r.agency)) return null;
   const levels = r.levels;
-  if (typeof levels !== "number" || !Number.isInteger(levels) || levels < 1 || levels > 10) return null;
-  const level = r.level;
-  if (typeof level !== "number" || !Number.isInteger(level) || level < 1 || level > levels) return null;
+  if (typeof levels !== "number" || !Number.isInteger(levels) || levels < 0 || levels > 10) return null;
   const known = AGENCY_LEVELS[r.agency];
   if (known && known.levels !== levels) return null;
+  // An agency that gives no levels (`levels` 0): no level and no words, never one made up.
+  let level: number | null = null;
+  let words = "";
+  if (levels === 0) {
+    if (r.level !== null && r.level !== undefined) return null;
+  } else {
+    if (typeof r.level !== "number" || !Number.isInteger(r.level) || r.level < 1 || r.level > levels) return null;
+    level = r.level;
+    const said = text(r.level_words, 80);
+    if (said === null) return null;
+    words = said;
+  }
   const title = text(r.title, 200);
-  const words = text(r.level_words, 80);
-  if (title === null || words === null || !finite(r.time)) return null;
+  if (title === null || !finite(r.time)) return null;
   const scope = SCOPES.find((one) => one === r.scope);
   if (scope === undefined) return null;
   const countries = Array.isArray(r.countries)
@@ -87,6 +117,9 @@ export function cleanOutbreak(raw: unknown): OutbreakNotice | null {
   const named = Array.isArray(r.named)
     ? r.named.slice(0, NAMED_AT_MOST).map((name) => text(name, 200)).filter((name): name is string => name !== null) : [];
   const symbols = Array.isArray(r.symbols) ? r.symbols.filter(isOutbreakId).slice(0, SYMBOLS_AT_MOST) : [];
+  const namedKeys = Array.isArray(r.named_keys)
+    ? r.named_keys.filter((key): key is string => typeof key === "string" && KEY.test(key)).slice(0, NAMED_AT_MOST) : [];
+  const cite = isHttps(r.cite) && CITE_HOSTS.includes(new URL(r.cite).hostname) ? r.cite : null;
   const more = r.named_more;
   return {
     id: r.id, source_id: r.source_id, agency: r.agency, agency_name: text(r.agency_name, 40) ?? r.agency.toUpperCase(),
@@ -95,6 +128,9 @@ export function cleanOutbreak(raw: unknown): OutbreakNotice | null {
     named_more: typeof more === "number" && Number.isInteger(more) && more > 0 ? Math.min(more, 10_000) : 0,
     symbols, site: typeof r.site === "string" && HOST.test(r.site) ? r.site : null,
     credit: text(r.credit, 120) ?? "", credit_link: isHttps(r.credit_link) ? r.credit_link : null,
+    disease: text(r.disease, 80) ?? "",
+    disease_key: typeof r.disease_key === "string" && DISEASE_KEY.test(r.disease_key) ? r.disease_key : null,
+    named_keys: namedKeys, cite,
   };
 }
 
@@ -119,36 +155,205 @@ export function cleanOutbreakSort(raw: unknown): OutbreakSort {
 }
 
 const byTitle = (a: OutbreakNotice, b: OutbreakNotice): number => (a.title < b.title ? -1 : a.title > b.title ? 1 : 0);
+const byAgency = (a: OutbreakNotice, b: OutbreakNotice): number => agencyRank(a.agency) - agencyRank(b.agency)
+  || (a.agency < b.agency ? -1 : a.agency > b.agency ? 1 : 0);
 
 /**
- * The list in its order. "newest": the latest posted or updated first, then the higher level, then by title.
- * "level": the highest of each agency's own levels first, then the newest; with notices of several agencies, the
- * agencies one after the other (by name), since one agency's level is not another's.
+ * The list in its order. "newest": the latest posted or updated first, then by agency (CDC, the UK, WHO), then
+ * the higher level (within one agency), then by title. "level": the agencies that give levels first, agency by
+ * agency, each by its own level (the highest first) and then the newest; then the agencies that give none,
+ * agency by agency, the newest first. One agency's level is never weighed against another's.
  */
 export function sortOutbreaks(notices: readonly OutbreakNotice[], sort: OutbreakSort): OutbreakNotice[] {
   const list = [...notices];
   if (sort === "level") {
-    return list.sort((a, b) => (a.agency_name < b.agency_name ? -1 : a.agency_name > b.agency_name ? 1 : 0)
-      || b.level - a.level || b.time - a.time || byTitle(a, b));
+    return list.sort((a, b) => Number(a.level === null) - Number(b.level === null) || byAgency(a, b)
+      || (b.level ?? 0) - (a.level ?? 0) || b.time - a.time || byTitle(a, b));
   }
-  return list.sort((a, b) => b.time - a.time || (a.agency === b.agency ? b.level - a.level : 0) || byTitle(a, b));
+  return list.sort((a, b) => b.time - a.time || byAgency(a, b)
+    || (a.agency === b.agency ? (b.level ?? 0) - (a.level ?? 0) : 0) || byTitle(a, b));
+}
+
+/** A row of the Outbreaks list: a notice, and the other agencies' reports folded under it ("Also reported by"). */
+export interface OutbreakRow { notice: OutbreakNotice; also: OutbreakNotice[]; }
+
+/** The notice that leads the group a symbol stands for: the symbol's own notice (its id says whose it is). */
+type SymbolOf = Pick<Hazard, "id"> & Partial<Pick<Hazard, "notice">>;
+function leadOf(symbolId: string, hazards: ReadonlyMap<string, SymbolOf>): string {
+  return hazards.get(symbolId)?.notice ?? symbolId.slice(0, symbolId.lastIndexOf("."));
+}
+
+/**
+ * The list's rows, in the order of `notices` (sorted first). A notice is a row of its own unless every one of its
+ * countries is on the map under the same notice of ANOTHER agency (the same disease in the same country, led by
+ * that agency): then it is folded under that notice's row, in agency order. A notice in the list only (worldwide,
+ * a region, a place not on the map) is never folded, nor is one behind a notice of its own agency (CDC's Level 3
+ * behind its Level 4 there): that is a row of its own, never "Also reported by" its own agency.
+ */
+export function groupRows(notices: readonly OutbreakNotice[], hazards: readonly SymbolOf[] = []): OutbreakRow[] {
+  const byId = new Map(hazards.map((hazard) => [hazard.id, hazard]));
+  const listed = new Map(notices.map((notice) => [notice.id, notice]));
+  const parentOf = new Map<string, string>();
+  for (const notice of notices) {
+    if (notice.symbols.length === 0) continue;
+    const leads = new Set(notice.symbols.map((id) => leadOf(id, byId)));
+    const [lead] = leads;
+    const leader = lead === undefined ? undefined : listed.get(lead);
+    if (leads.size === 1 && leader !== undefined && leader.id !== notice.id && leader.agency !== notice.agency) {
+      parentOf.set(notice.id, leader.id);
+    }
+  }
+  // A parent that is itself folded (it cannot be: a lead leads its own symbols) would lose its children: kept as a row.
+  for (const [child, parent] of [...parentOf]) if (parentOf.has(parent)) parentOf.delete(child);
+  const rows: OutbreakRow[] = [];
+  const at = new Map<string, OutbreakRow>();
+  for (const notice of notices) {
+    if (parentOf.has(notice.id)) continue;
+    const row = { notice, also: [] as OutbreakNotice[] };
+    rows.push(row);
+    at.set(notice.id, row);
+  }
+  for (const notice of notices) {
+    const parent = parentOf.get(notice.id);
+    if (parent) at.get(parent)!.also.push(notice);
+  }
+  for (const row of rows) row.also.sort((a, b) => byAgency(a, b) || b.time - a.time);
+  return rows;
+}
+
+/** A group symbol: its id, its lead notice and the other agencies' notices the engine names (`also`). */
+type GroupSymbol = Pick<Hazard, "also"> & Partial<Pick<Hazard, "id" | "notice">>;
+
+/**
+ * The other agencies' notices a group symbol stands for, in agency order (those held), the newest first within
+ * an agency: those the engine names in `also`, and any other report of another agency whose symbol stands
+ * behind this one (an agency's second report there, such as a WHO report of several countries).
+ */
+export function membersOf(symbol: GroupSymbol | null, notices: readonly OutbreakNotice[]): OutbreakNotice[] {
+  const ids = symbol?.also ?? [];
+  const named = ids.map((id) => notices.find((notice) => notice.id === id))
+    .filter((notice): notice is OutbreakNotice => notice !== undefined);
+  const lead = symbol?.notice ? notices.find((notice) => notice.id === symbol.notice) : undefined;
+  if (!symbol?.id || !lead) return named;
+  const behind = notices.filter((notice) => notice.id !== lead.id && notice.agency !== lead.agency
+    && !ids.includes(notice.id) && notice.symbols.includes(symbol.id!));
+  return behind.length ? [...named, ...behind].sort((a, b) => byAgency(a, b) || b.time - a.time) : named;
+}
+
+/**
+ * The notices of the lead's OWN agency that a group symbol stands for besides its lead (CDC's Level 3 and Level 2
+ * of the disease there, behind its Level 4): the highest level first, then the newest. They are rows and lines of
+ * their own, never "Also reported by".
+ */
+export function sameAgencyOf(symbol: GroupSymbol | null, notices: readonly OutbreakNotice[]): OutbreakNotice[] {
+  const lead = symbol?.notice ? notices.find((notice) => notice.id === symbol.notice) : undefined;
+  if (!symbol?.id || !lead) return [];
+  return notices.filter((notice) => notice.id !== lead.id && notice.agency === lead.agency
+    && notice.symbols.includes(symbol.id!))
+    .sort((a, b) => (b.level ?? 0) - (a.level ?? 0) || b.time - a.time || byTitle(a, b));
+}
+
+/**
+ * What a notice's card is, chosen in the list or on a country's card: the symbol on the map that stands for it
+ * (its own, or the group's when another agency leads there: that card names it under "Also reported by"), or,
+ * for a notice behind a notice of its own agency there, the notice itself, with the map flown to the symbol.
+ * A notice in the list only: the notice itself, nowhere to fly.
+ */
+export function cardTarget(notice: Pick<OutbreakNotice, "id" | "agency" | "symbols">,
+  hazards: readonly Pick<Hazard, "id" | "notice">[], notices: readonly Pick<OutbreakNotice, "id" | "agency">[]):
+  { select: string; locate: string | null } {
+  const spot = notice.symbols.map((id) => hazards.find((hazard) => hazard.id === id))
+    .find((hazard) => hazard !== undefined);
+  if (!spot) return { select: notice.id, locate: null };
+  const lead = spot.notice ? notices.find((one) => one.id === spot.notice) : undefined;
+  if (spot.notice === notice.id || !lead || lead.agency !== notice.agency) return { select: spot.id, locate: spot.id };
+  return { select: notice.id, locate: spot.id };
+}
+
+/** WHO's terms: its article's address goes with what is shown of it. "Source: WHO, https://..."; "" with none. */
+export function citeLine(notices: readonly Pick<OutbreakNotice, "agency_name" | "cite">[]): string {
+  const cited = notices.filter((notice) => notice.cite).map((notice) => `${notice.agency_name}, ${notice.cite}`);
+  return cited.length ? `Source: ${[...new Set(cited)].join("; ")}` : "";
+}
+
+/** "TravelHealthPro (UK), 14 Dec 2026"; with a level, "CDC, level 2: Practice Enhanced Precautions, 10 Dec 2026". */
+export function memberWords(notice: Pick<OutbreakNotice, "agency_name" | "level" | "level_words" | "time">): string {
+  const level = notice.level === null ? "" : `, level ${notice.level}: ${notice.level_words}`;
+  return `${notice.agency_name}${level}, ${dateWords(notice.time)}`;
+}
+
+/** "Also reported by: TravelHealthPro (UK), 14 Dec 2026; WHO, 4 Dec 2026"; "" with no other agency. */
+export function alsoWords(members: readonly Pick<OutbreakNotice, "agency_name" | "level" | "level_words" | "time">[]): string {
+  return members.length ? `Also reported by: ${members.map(memberWords).join("; ")}` : "";
+}
+
+/** The country card's outbreaks at one country (and, later, a watched area's): see outbreaksFor. */
+export interface CountryOutbreaks {
+  /**
+   * One per outbreak on the map in this country: the disease in the lead's words, the lead, the other agencies;
+   * each followed by the lead agency's other notices there (`leads` false: the symbol stands for them, its card is
+   * the lead's), each a line of its own without members.
+   */
+  groups: { disease: string; symbol: string; lead: OutbreakNotice; members: OutbreakNotice[]; leads: boolean }[];
+  /** Notices that only NAME the country in a worldwide or regional list of theirs (not on the map there). */
+  named: OutbreakNotice[];
+}
+
+/**
+ * The outbreaks of one country, from what the page holds: the groups whose symbol stands at `key` (newest
+ * first), and the notices that name it in their own list without being on the map there. Pure: the hook for the
+ * country card and for watched areas.
+ */
+export function outbreaksFor(key: string, notices: readonly OutbreakNotice[],
+  hazards: readonly Pick<Hazard, "id" | "kind" | "notice" | "also">[]): CountryOutbreaks {
+  type Group = CountryOutbreaks["groups"][number];
+  const found: { head: Group; same: Group[] }[] = [];
+  const inGroups = new Set<string>();
+  for (const hazard of hazards) {
+    if (hazard.kind !== "outbreak" || !hazard.id.endsWith(`.${key}`) || !hazard.notice) continue;
+    const lead = notices.find((notice) => notice.id === hazard.notice);
+    if (!lead) continue;
+    const members = membersOf(hazard, notices);
+    const same = sameAgencyOf(hazard, notices).map((notice) => ({
+      disease: notice.disease || notice.title, symbol: hazard.id, lead: notice, members: [], leads: false }));
+    found.push({ head: { disease: lead.disease || lead.title, symbol: hazard.id, lead, members, leads: true }, same });
+    for (const one of [lead, ...members, ...same.map((line) => line.lead)]) inGroups.add(one.id);
+  }
+  found.sort((a, b) => b.head.lead.time - a.head.lead.time || byAgency(a.head.lead, b.head.lead)
+    || byTitle(a.head.lead, b.head.lead));
+  const groups = found.flatMap(({ head, same }) => [head, ...same]);
+  const named = notices.filter((notice) => !inGroups.has(notice.id) && notice.named_keys.includes(key)
+    && !notice.countries.includes(key));
+  return { groups, named: sortOutbreaks(named, "newest") };
 }
 
 // ---------------------------------------------------------------- words
 
-/** "Level 2: Practice Enhanced Precautions". */
+/** The words for an agency that gives no levels. */
+export const NO_LEVEL_WORDS = "Gives no level";
+
+/** "Level 2: Practice Enhanced Precautions"; "Gives no level". */
 export function levelWords(notice: Pick<OutbreakNotice, "level" | "level_words">): string {
-  return `Level ${notice.level}: ${notice.level_words}`;
+  return notice.level === null ? NO_LEVEL_WORDS : `Level ${notice.level}: ${notice.level_words}`;
 }
 
-/** "CDC level 2". */
+/** "CDC level 2"; "TravelHealthPro (UK): report" for an agency that gives no levels. */
 export function agencyLevelWords(notice: Pick<OutbreakNotice, "agency_name" | "level">): string {
-  return `${notice.agency_name} level ${notice.level}`;
+  return notice.level === null ? `${notice.agency_name}: report` : `${notice.agency_name} level ${notice.level}`;
 }
 
-/** "Disease outbreak, CDC level 2": a kind line, its level's number kept on the line of "level" (a no-break space). */
+/**
+ * "Disease outbreak, CDC level 2": a kind line, its level's number kept on the line of "level" (a no-break space);
+ * "Disease outbreak, TravelHealthPro (UK) report" for an agency that gives no levels.
+ */
 export function outbreakLevelLine(notice: Pick<OutbreakNotice, "agency_name" | "level">): string {
-  return `Disease outbreak, ${notice.agency_name} level\u00a0${notice.level}`;
+  return notice.level === null ? `Disease outbreak, ${notice.agency_name} report`
+    : `Disease outbreak, ${notice.agency_name} level\u00a0${notice.level}`;
+}
+
+/** A chip's own words: "Level 2", or "Report" for an agency that gives no levels. */
+export function chipText(notice: Pick<OutbreakNotice, "level">): string {
+  return notice.level === null ? "Report" : `Level ${notice.level}`;
 }
 
 /** How many countries the agency names, in words ("9 countries"), or "" when none. */
@@ -190,20 +395,27 @@ export function postedWords(seconds: number, now: number): string {
 }
 
 /**
- * The list's status line: "8 notices, 6 on the map"; "No notices just now". `hazards`: what is on the map, to count
- * only the notices with a symbol there (without it, those with a symbol at all).
+ * The list's status line, its rows counted (a report folded under another row is not counted again): "8 notices,
+ * 6 on the map" from one agency, "12 outbreaks from 3 agencies, 9 on the map" from several; "No notices just now".
+ * `hazards`: what is on the map, to count only the rows with a symbol there (without it, those with a symbol at all).
  */
-export function listSummary(notices: readonly OutbreakNotice[], hazards?: readonly Pick<Hazard, "id">[]): string {
+export function listSummary(notices: readonly OutbreakNotice[], hazards?: readonly SymbolOf[]): string {
   if (notices.length === 0) return "No notices just now";
+  const rows = groupRows(notices, hazards ?? []);
   const shown = hazards ? new Set(hazards.map((hazard) => hazard.id)) : null;
-  const placed = notices.filter((notice) => shown
+  const placed = rows.filter(({ notice }) => shown
     ? notice.symbols.some((id) => shown.has(id)) : notice.symbols.length > 0).length;
-  return `${notices.length} ${notices.length === 1 ? "notice" : "notices"}, ${placed} on the map`;
+  const agencies = new Set(notices.map((notice) => notice.agency)).size;
+  if (agencies > 1) return `${rows.length} ${rows.length === 1 ? "outbreak" : "outbreaks"} from ${agencies} agencies, ${placed} on the map`;
+  return `${rows.length} ${rows.length === 1 ? "notice" : "notices"}, ${placed} on the map`;
 }
 
-/** A chip's words for screen readers and its tooltip: "CDC level 2: Practice Enhanced Precautions". */
+/**
+ * A chip's words for screen readers and its tooltip: "CDC level 2: Practice Enhanced Precautions";
+ * "TravelHealthPro (UK) gives no level".
+ */
 export function chipWords(notice: Pick<OutbreakNotice, "agency_name" | "level" | "level_words">): string {
-  return `${agencyLevelWords(notice)}: ${notice.level_words}`;
+  return notice.level === null ? `${notice.agency_name} gives no level` : `${agencyLevelWords(notice)}: ${notice.level_words}`;
 }
 
 /** The card's kind line: "Disease outbreak, CDC level 2" (on the map), "Disease outbreak, worldwide", ", Africa". */
@@ -222,11 +434,12 @@ export function outbreakKindLine(notice: Pick<OutbreakNotice, "agency_name" | "l
 export function outbreakRows(notice: OutbreakNotice, now: number, symbol: Pick<Hazard, "place"> | null,
   others: readonly string[]): [string, string][] {
   const rows: [string, string][] = [
-    [`${notice.agency_name} level`, levelWords(notice)],
+    notice.level === null ? [notice.agency_name, NO_LEVEL_WORDS] : [`${notice.agency_name} level`, levelWords(notice)],
     ["Posted or updated", postedWords(notice.time, now)],
     ["Where", symbol?.place ?? scopeWords(notice)],
   ];
   if (notice.summary) rows.push([`What ${notice.agency_name} says`, notice.summary]);
+  if (notice.cite) rows.push(...citeRows(notice));
   if (others.length) rows.push(["Also in", others.join(", ")]);
   if (notice.named.length) {
     const more = notice.named_more ? ` and ${notice.named_more} more` : "";
@@ -235,6 +448,26 @@ export function outbreakRows(notice: OutbreakNotice, now: number, symbol: Pick<H
   return rows;
 }
 
+/** What WHO's terms ask to go with an extract: its article's address (as text), and what the extract is for. */
+export const EXTRACT_WORDS = "Extract for private study, from WHO's Disease Outbreak News";
+function citeRows(notice: Pick<OutbreakNotice, "agency_name" | "cite">): [string, string][] {
+  return notice.cite ? [["Source", `${notice.agency_name}, ${notice.cite}`], ["Use", EXTRACT_WORDS]] : [];
+}
+
+/**
+ * The rows of the other agencies a group symbol stands for, in agency order, under "Also reported by": each its
+ * level in its own words (or that it gives none) and its date, what it says, and WHO's cited address.
+ */
+export function memberRows(members: readonly OutbreakNotice[], now: number): [string, string][] {
+  const rows: [string, string][] = [];
+  for (const member of members) {
+    rows.push([member.agency_name, `${levelWords(member)}, ${postedWords(member.time, now)}`]);
+    if (member.summary) rows.push([`What ${member.agency_name} says`, member.summary]);
+    rows.push(...citeRows(member));
+  }
+  return rows;
+}
+
 /** The note under the list and on the card. */
-export const OUTBREAK_NOTE = "Shown for awareness only. These are CDC's travel advice levels; the app shows no case "
-  + "or death counts. Read the notice on CDC's page before you travel.";
+export const OUTBREAK_NOTE = "Shown for awareness only. Each agency's notices are shown in its own words and with its "
+  + "own levels, where it has any; the app makes up no levels or counts. Read the agency's own page before you travel.";

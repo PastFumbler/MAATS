@@ -410,6 +410,21 @@ export function switchNews(settings: { news_off?: readonly string[]; news_on?: r
   return { news_off: switchNewsSource(settings.news_off, source.id, on), news_on: [...(settings.news_on ?? [])] };
 }
 
+/**
+ * The two hazard settings after one hazard source is switched, as switchNews: an opt-in source (WHO's outbreak
+ * news, off at start) is switched with `hazards_opt_in` (and taken out of `hazards_off` when switched on); every
+ * other one with `hazards_off`.
+ */
+export function switchHazards(settings: { hazards_off?: readonly string[]; hazards_opt_in?: readonly string[] },
+  source: { id: string; optIn: boolean }, on: boolean): { hazards_off: string[]; hazards_opt_in: string[] } {
+  const made = switchNews({ news_off: settings.hazards_off, news_on: settings.hazards_opt_in }, source, on);
+  return { hazards_off: made.news_off, hazards_opt_in: made.news_on };
+}
+
+/** The note under an opt-in hazard source in Settings (WHO's terms allow extracts for private study only). */
+export const HAZARD_OPT_IN_NOTE = "Off at start. WHO allows extracts of its pages for research or private study only, "
+  + "not for sale or commercial use.";
+
 // ---------------------------------------------------------------- sizes and the Data tab
 
 const UNITS = ["KB", "MB", "GB", "TB"] as const;

@@ -13915,13 +13915,16 @@ record of an unexpected shape (a list where a word should be, a number
 that is not one) is left out alone, and the rest of the answer stands.
 What a source holds stays in memory only, at most 400 hazards a source and
 600 in all. Nothing is written to disk (except the CDC notices' last list,
-AMENDED 16 December 2026, see "Disease outbreaks").
+AMENDED 16 December 2026, and since round OB2 the UK's and WHO's last lists
+too, see "Disease outbreaks").
 
 | Source (`id`) | Asked | Every | Terms (read on 6 December 2026) | Credit |
 |---|---|---|---|---|
 | USGS earthquakes (`usgs-quakes`) | `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson` (magnitude 2.5 and up, past day; `If-Modified-Since`) and `.../significant_week.geojson` (the significant ones of the week) | 5 minutes; the week's list 30 minutes | "USGS-authored or produced data and information are considered to be in the U.S. Public Domain"; the credit asked for is "U.S. Geological Survey" (usgs.gov, "Copyrights and Credits") | "USGS"; in the credits panel "Earthquakes: U.S. Geological Survey (public domain). Automatic figures may change. Credit: U.S. Geological Survey." |
 | NASA EONET (`nasa-eonet`) | `https://eonet.gsfc.nasa.gov/api/v3/events?status=open&category=severeStorms,volcanoes,floods,seaLakeIce` and `...?status=open&category=wildfires&days=14` | 30 minutes | the EONET v3 documentation states no terms of use; NASA's data are open; each event names its own sources (JTWC, NHC, the Smithsonian's volcano programme, InciWeb, the US National Ice Center and others), which the card credits; its rate limit is 60 requests an hour, and this asks 4 | "NASA EONET, from <the event's sources>"; in the credits panel "Wildfires, storms, volcanoes, floods and ice: NASA's Earth Observatory Natural Event Tracker (EONET), with each event's own sources named on its card." |
 | CDC travel health notices (`cdc-notices`; added 16 December 2026, see "Disease outbreaks") | `https://wwwnc.cdc.gov/travel/rss/notices.xml` (RSS 2.0; it sends no ETag or Last-Modified, so the Date of its last answer goes back as `If-Modified-Since`, which it answers with 304 while the feed is unchanged (tried 16 December 2026; its validators instead if it ever sends one), and an answer the same as the last one is not read again); its robots file lets every program in, with `Crawl-delay: 20`; `www.cdc.gov` is never asked (it answered the app's plain User-Agent "403 Access Denied", even for its robots file) | 6 hours at most | the notice pages state no terms of their own; they are works of the US Government, public domain in the United States (17 U.S.C. 105); CDC's general reuse page is on `www.cdc.gov` and could not be read | "CDC" (each notice: "CDC Travelers' Health", linked to `https://wwwnc.cdc.gov/travel/notices`); in the credits panel "Disease outbreaks: the travel health notices of the US Centers for Disease Control and Prevention (CDC, Travelers' Health), with CDC's own levels 1 to 4 and its own words. Works of the US Government, public domain in the United States. Credit: CDC. Not endorsed by CDC." |
+| UK TravelHealthPro outbreak reports (`thp-outbreaks`; added 16 December 2026, round OB2, on at start) | `https://travelhealthpro.org.uk/rss-outbreaks.php` (see "Disease outbreaks", "More agencies") | 6 hours at most | the Open Government Licence v3.0 | "TravelHealthPro (UK)", with the licence statement |
+| WHO Disease Outbreak News (`who-don`; added 16 December 2026, round OB2, OFF at start: `hazards_opt_in`) | `https://www.who.int/api/news/diseaseoutbreaknews?...` (see "Disease outbreaks", "More agencies") | 6 hours at most, only once switched on | extracts for research or private study only, with WHO named and the article's address cited | "WHO" |
 | US Weather Service warnings (`nws-alerts`) | `https://api.weather.gov/alerts/active?event=Tornado%20Warning,Flash%20Flood%20Warning,Flood%20Warning` (`Accept: application/geo+json`, `If-None-Match`) | 2 minutes | "All of the information presented via the API is intended to be open data, free to use for any purpose"; "A User Agent is required to identify your application" (weather.gov, "API Web Service") | "US National Weather Service"; in the credits panel "Tornado and flood warnings in the United States: the National Weather Service (api.weather.gov), open data, free to use for any purpose." |
 
 The User-Agent is the engine's plain one, `MAATS/<version> (desktop
@@ -14074,7 +14077,10 @@ With the layer off it is `{"t": "hazards", "rev": 0, "hazards": [],
 
 Status entries: one per source, `kind: "hazards"`, with the usual `state`,
 `detail`, `count` and `age`, and `enabled` (false when switched off in
-Settings). The bottom strip shows them as ONE light, "Hazards", like the
+Settings; for an opt-in source, false until switched on). Since round OB2
+each also has `opt_in` (true for WHO's outbreak news), and a source that
+states a licence has `licence` and `licence_link` (the UK's Open Government
+Licence). The bottom strip shows them as ONE light, "Hazards", like the
 news's: "16 from 3 of 3 sources" and the names in its tooltip. With an
 eighth light the strip ran out of room beside the three credits that never
 give way (1000 to 1600 pixels wide, with cameras and the weather on), so
@@ -14095,6 +14101,13 @@ Settings (both in `engine/config.py` and `engine/protocol.py`):
   naming an unknown id, or one id twice, is refused (400); in a hand-edited
   settings.json such a list is ignored whole. A change takes effect at
   once, layer on or off; a source switched on again fills the map first.
+- `hazards_opt_in`: the ids of the opt-in sources the user switched on,
+  default `[]` (added 16 December 2026, round OB2: `who-don`, and
+  `fake-who` with `--source fake`). An opt-in source is asked only when it
+  is listed here and not in `hazards_off`. A list naming an id that is not
+  an opt-in source, or one id twice, is refused (400), "... is not a hazard
+  source that starts off". Settings' switch for an opt-in row writes this
+  list (`switchHazards` in `src/settingslogic.ts`).
 - `hazard_filter`: which hazards the map shows and flashes, default `{}`;
   `{"kinds_off": [...], "min_severity": 1 | 2 | 3}`, checked by
   `hazard_filter_problem` (added 7 December 2026, see "Hazard filters").
@@ -14872,6 +14885,181 @@ symbols among the 23 made-up hazards and the eighth kind;
 `hazardfilters.test.mjs` also checks that the Filter button's word fits
 beside the Outbreaks button with a filter set (1000 by 560, 1920 by 1080,
 1366 by 768).
+
+### More agencies (round OB2, 16 December 2026, version 0.3.35)
+
+Round OB2 adds two agencies to the CDC's notices: the UK's TravelHealthPro
+(on at start) and WHO's Disease Outbreak News (off at start, switched on by
+the user only). Where this subsection disagrees with the ones above (the
+NOTICE's keys, the HAZARD's `level`, the list's rows and order, the
+settings), it is right. Canada's travel health notices were left out: no
+feed exists, and their terms page, on `www.canada.ca`, refused the app, so
+the terms could not be read (docs/KNOWN-ISSUES.md).
+
+| Source (`id`) | Asked | Every | Terms (read on 16 December 2026) | Credit |
+|---|---|---|---|---|
+| UK TravelHealthPro outbreak reports (`thp-outbreaks`, agency `uk-thp`, on at start) | `https://travelhealthpro.org.uk/rss-outbreaks.php` (RSS 2.0, its 20 latest reports, about 10 kB; at most 256 kB read; it sends no ETag or Last-Modified and answers 200 to `If-Modified-Since`; its `<lastBuildDate>` changes often and is not the reports' date); its robots file lets every program in, with no crawl delay | 6 hours at most | `https://travelhealthpro.org.uk/about.php`: "All content on this website is available under the Open Government License v3.0 except where otherwise stated." | "TravelHealthPro (UK)" (each report: "TravelHealthPro (NaTHNaC, UK)", linked to its Outbreak surveillance page); the licence statement "Contains public sector information licensed under the Open Government Licence v3.0." with a link to the licence, in the credits panel, the list's credit line and the status entry (`licence`, `licence_link`) |
+| WHO Disease Outbreak News (`who-don`, agency `who`, OFF at start) | `https://www.who.int/api/news/diseaseoutbreaknews?$select=DonId,UrlName,Title,OverrideTitle,UseOverrideTitle,PublicationDate,LastModified,Summary&$orderby=PublicationDate%20desc&$top=20` (WHO's OData JSON, about 40 kB; at most 1 MB read; no ETag or Last-Modified); its robots file has no rule for all programs nor for this app | 6 hours at most, only once switched on | `https://www.who.int/about/policies/copyright-notice`: "Extracts of the information in the web site may be reviewed, reproduced or translated for research or private study but not for sale or for use in conjunction with commercial purposes." and "Any use of information in the web site should be accompanied by an acknowledgment of WHO as the source, citing the uniform resource locator (URL) of the article." | "WHO" (each item: "WHO Disease Outbreak News", with its article's address cited as words, `cite`); labelled "private study only" in Settings, the list's credit says "(extracts for private study)" |
+
+Decided, and why:
+
+- **Agencies without levels.** NaTHNaC and WHO publish no levels: their
+  notices have `level` null, `levels` 0 and `level_words` "", and their
+  symbols `level` null. The window shows "Report" in grey (tone 0) and
+  "Gives no level"; it never makes a level up, and never ranks a report
+  against a CDC level. `AGENCY_LEVELS` (`src/outbreaklogic.ts`) knows
+  `uk-thp` and `who` with 0 levels: a level from them is refused.
+- **Reports, not notices in force** (`REPORT_DAYS` = 90 in
+  `engine/hazards/notices.py`): a UK or WHO report shows while it is in the
+  latest answer and is at most 90 days old; within one agency the reports
+  of the same disease for the same place are folded into the newest (the
+  answer's `older` and `folded` counts say how many went).
+- **The same disease in the same country is one outbreak.** The disease is
+  read from the title (`engine/hazards/diseases.py`, `disease_of`: CDC "X in
+  Y", the UK "X in Y", WHO "X - Y" at the last dash) and keyed
+  (`disease_key`) by a fixed table of spellings (25 diseases: mpox, dengue,
+  cholera, measles, avian flu H5N1, Ebola, Marburg, MERS, ...), else by its
+  exact words normalised (`n:<words>`, accents and case dropped). Words that
+  name several diseases ("avian influenza" without a type, "arboviral
+  diseases") are not table keys. `engine/hazards/grouping.py`
+  (`group_outbreaks`) groups the symbols of all the switched-on agencies by
+  (disease key, country): one symbol per group, with one member of each
+  agency: its highest level there, then its newest (so CDC's Level 4 is
+  never hidden behind a newer Level 2 of its own). **The lead** is the member of an agency that gives levels
+  (the CDC), then the agencies' order (CDC, UK, WHO), the highest level,
+  the newest; the group symbol keeps the lead's id and gains `also`, the
+  other members' notice ids in the agencies' order. A symbol with no disease
+  key stands alone. Each NOTICE's `symbols` is rewritten to the group
+  symbols that stand for it, so a UK report folded under the CDC's symbol
+  points at the CDC's symbol, and a CDC notice behind the CDC's own lead
+  there (its Level 2 behind its Level 4) points at the lead's. A source switched off leaves every group it
+  was in at once (the next lead takes over). The 300-symbol cut
+  (`OUTBREAK_SYMBOLS_MOST`) is made after grouping; at most 200 notices of
+  all the agencies (`OUTBREAKS_MOST`) go in one answer.
+- **The NOTICE's new keys**: `disease` (the words read from the title),
+  `disease_key` (or null), `named_keys` (the country keys a worldwide or
+  regional notice names, at most 80, for a country's card), `cite` (WHO's
+  article address as words, else null). The HAZARD gains `also` (a list for
+  an outbreak, null for a natural hazard); its `level` may be null for an
+  agency without levels.
+- **"Same answer"** is decided by the SHA-256 of the reports as read, not of
+  the body (the UK's body changes at every request). The base class of the
+  three sources is `NoticeSource` (`engine/hazards/notices.py`); the CDC's
+  reading is unchanged apart from the shared place rules under **Places**
+  below. Each keeps its last good list in the data folder's
+  `hazards\<id>.json`, read at start under 6 hours old.
+- **WHO's opt-in**: the setting `hazards_opt_in` (default `[]`) lists the
+  opt-in hazard sources the user switched on (`who-don`, and `fake-who` for
+  `--source fake`). A hazard source is asked when it is not in
+  `hazards_off` and, if it is opt-in, is in `hazards_opt_in`; a list
+  naming an id that is not opt-in, an unknown id or an id twice is refused
+  (400). Status entries carry `opt_in` (true for WHO) and, for a source that
+  states one, `licence` and `licence_link`. Settings shows WHO's row off
+  with the note "Off at start. WHO allows extracts of its pages for
+  research or private study only, not for sale or commercial use." Only the
+  title, the date, the place and an extract of at most 300 characters (cut
+  at the end of a sentence) are kept; nothing is reworded.
+- **Places.** "X (Y)" is read as X (a few parts of an island are mapped:
+  Borneo (Malaysia), Borneo (Indonesia), Tibet (China)); "St " is "Saint ";
+  "Kingdom of Saudi Arabia" is Saudi Arabia; "Global", "Global situation"
+  and "Multi-country" are worldwide; WHO's six regions, with or without
+  "WHO " ("WHO African Region", "Region of the Americas"), are regions. A
+  WHO item whose last part is only a year ("... Activities - 2025") is a
+  yearly report, not an outbreak: it is left out without being counted.
+  Kosovo (`XK`), which the built-in country names leave out, is named
+  "Kosovo" on its symbol. A UK or WHO report that grows older than 90 days
+  while its agency cannot be reached leaves the list all the same (placed
+  again in `failed`).
+
+The window:
+
+- **The symbol**: one plate per group, in the lead's level colour (grey for
+  a UK or WHO lead); the hover card says "Disease outbreak, CDC level 4 + 1
+  more agency". **The card** (`#hazard-also`, `#hazard-also-facts`,
+  `#hazard-also-pages`) lists "Also reported by" each member: its agency,
+  "Gives no level" or its level, its date, "What <agency> says", WHO's
+  cited address and "Extract for private study, from WHO's Disease Outbreak
+  News"; a button `.hazard-also-page` (`data-id` = the notice's id) opens
+  that agency's page through `POST /api/open {"hazard": <notice id>}`.
+- **The list**: each row starts with the agency's name
+  (`.outbreak-row-agency`, then `.outbreak-row-title`); a report whose
+  symbols are all led by another agency's notice is folded under that row
+  (`groupRows`; the row's `data-also` holds the folded ids, and
+  `.outbreak-row-also` says "Also reported by TravelHealthPro (UK)"); a
+  report in the list only is never folded, nor is a notice behind a notice
+  of its own agency (the CDC's Level 3 and Level 2 behind its Level 4 are
+  rows of their own; `sameAgencyOf`). A row opens its symbol's card; a
+  notice behind its own agency's lead opens its own card, and the map flies
+  to the symbol (`cardTarget`; the card's **Show on map** flies there too).
+  A row with WHO's words, its own or folded, ends with
+  `.outbreak-row-cite`, "Source: WHO, <the article's address>", as WHO's
+  terms ask. The summary counts rows: "14
+  outbreaks from 3 agencies, 7 on the map". **Newest** sorts by time, then
+  the agencies' order; **Level** puts the agencies with levels first,
+  highest first, then the reports without, agency by agency, newest first.
+  The legend has a grey "Report" line ("TravelHealthPro (UK) and WHO give no
+  levels: their reports are grey."); the credit line names every agency
+  held, in the agencies' order, with the UK's licence linked (only an https
+  address) and "(extracts for private study)" after WHO. The card's
+  "Source" line names the lead's source and each other agency's whose words
+  are under "Also reported by"; its members include another agency's second
+  report there (a WHO report of several countries; `membersOf`).
+- **A country's card** (`src/countrycardlogic.ts` `cardOutbreaks`,
+  `src/ui/countrypanel.ts`) has a "Disease outbreaks" section after Travel
+  advice: `#country-outbreaks-words` ("Hazards is off.", "No source of
+  disease outbreaks is switched on.", "Reading the disease outbreak
+  notices…", "No outbreak notices name this country."), `#country-outbreaks-on` ("Turn on Hazards"),
+  `ul#country-outbreaks` with one `li.country-outbreak-line` per group at
+  the country (`data-level`, `data-symbol`; the disease, the lead's agency,
+  level and date, "Also reported by: ..." cut at 140 characters with
+  More/Less, `.country-outbreak-show` and `.country-outbreak-page`, and
+  `.country-outbreak-cite` with WHO's article addresses; the lead agency's
+  other notices there follow as lines of their own, whose **Show** opens
+  their own card),
+  `#country-outbreaks-named` ("Also named in: Global Example Disease (CDC,
+  level 1)") and `#country-outbreaks-note`. It follows the bus's
+  "hazards" and "state" as they change.
+- **Watched areas** do not exist yet: `outbreaksFor(key, notices, hazards)`
+  (`src/outbreaklogic.ts`), the pure reckoning the country's card uses, is
+  ready for them.
+
+`--source fake` has two more sources: `fake-thp` ("Test outbreak reports
+(UK shape)", on) with 6 made-up reports (one of them too old, one at a
+place not on the map), and `fake-who` ("Test outbreak news (WHO shape)",
+opt-in, off) with 7 made-up news items (one folded into a newer one, a
+worldwide, a regional and an unplaced one, and a yearly report that is left
+out). With the UK on: 13 notices and
+24 hazards (16 natural, 8 outbreak symbols: the CDC's 7, three of them
+standing for UK reports too, and a grey UK one in the Netherlands); with
+`fake-who` switched on, 18 notices, and Greece's symbol stands for all
+three agencies.
+
+Files: `engine/hazards/notices.py` (the shared base), `diseases.py`,
+`grouping.py`, `thp.py`, `who.py` (new); `cdc.py`, `store.py`, `base.py`,
+`fake.py`, `__init__.py`, `engine/app.py`, `engine/config.py`,
+`engine/protocol.py`; `window/src/outbreaklogic.ts`, `hazardlogic.ts`,
+`countrycardlogic.ts`, `settingslogic.ts`, `creditlogic.ts`,
+`hazardfilterlogic.ts`, `protocol.ts`, `hazards.ts`, `ui/outbreakpanel.ts`,
+`ui/hazardpanel.ts`, `ui/countrypanel.ts`, `ui/settings.ts`,
+`window/index.html`, `window/styles.css`.
+
+Tests: `tests/engine/test_outbreaks_more.py` (the disease table and
+matching, the places, the UK and WHO readers with hostile and broken
+answers, the grouping and its lead, the store's picture, cuts and opt-in,
+the pacing against a stand-in server on 127.0.0.1, the kept files, the
+setting through the API, the made-up agencies, the live sources' order);
+the window's unit tests (`outbreaklogic`, `hazardlogic`,
+`countrycardlogic`, `settingslogic`, `hazardfilterlogic`); and
+`tests/window/outbreaks2.test.mjs` against `--source fake` (WHO off at start
+with its note, Greece's one red plate standing for the UK's report and
+then WHO's, the "Also reported by" buttons through the engine, the grey
+Netherlands plate, the folded rows, the legend and credits, by level, the
+country's card in every state, the UK switched off, markup shown as words,
+nothing leaving the PC; screenshots in `tests/artifacts/outbreaks2/`).
+`outbreaks.test.mjs` switches `fake-thp` off in its settings and so keeps
+testing the CDC's notices alone; `hazards.test.mjs` and
+`hazardfilters.test.mjs` now count 24 made-up hazards and 8 outbreak
+symbols.
 
 ## News for an area
 

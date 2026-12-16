@@ -57,9 +57,9 @@ async def test_saved_kept_and_a_bad_one_means_no_filter(start, home):
     assert (await (await again.get("/api/state")).json())["settings"]["hazard_filter"] == {"min_severity": 3}
     # The engine filters nothing with it: every made-up hazard is listed and sent.
     await again.post("/api/layers", json={"hazards": True})
-    await wait_for(lambda: len(again.engine.hazards.hazards()) == 23)      # 16 hazards, 7 outbreak symbols
+    await wait_for(lambda: len(again.engine.hazards.hazards()) == 24)      # 16 hazards, 8 outbreak symbols
     listed = await (await again.get("/api/hazards")).json()
-    assert len(listed["hazards"]) == 23
+    assert len(listed["hazards"]) == 24
     assert {hazard["kind"] for hazard in listed["hazards"]} == set(KINDS)
     # A hand-edited value that fails is ignored at the start (no filter); the other settings stay.
     stored = json.loads((home / "settings.json").read_text(encoding="utf-8"))

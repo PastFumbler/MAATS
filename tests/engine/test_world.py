@@ -135,7 +135,7 @@ def test_settings_survive_a_damaged_file(home):
                                "seabed_contours": True, "plates": False, "wxmap_opacity": 60, "check_updates": True,
                                "tour_seen": False, "projection": "mercator",
                                "daynight": False, "globe_spin": False, "countries": False, "hazards_on": False,
-                               "hazards_off": [],
+                               "hazards_off": [], "hazards_opt_in": [],
                                "hazard_filter": {}, "outbreak_sort": "newest",
                                "ports_on": False, "airports_on": False, "youtube_note_ok": False,
                                "advisories_on": False, "advisory_view": {},

@@ -1,20 +1,29 @@
 """The natural hazards held right now: in memory, with the counter `rev`, the
 status entries, the message, the alerts and the address for the open route.
 
-    store = HazardsStore(sources, switched_off=settings["hazards_off"], fetcher=news.fetcher)
+    store = HazardsStore(sources, switched_off=settings["hazards_off"], fetcher=news.fetcher,
+                         switched_on=settings["hazards_opt_in"])
     store.on_change = callback            # called (no arguments) whenever `rev` grows
     await store.start()                   # the Hazards layer was switched on
     store.listing()                       # the dict of GET /api/hazards
     store.message()                       # the websocket message "hazards"
     store.status()                        # one entry per source for the `sources` list
     store.set_switches(off)               # the setting `hazards_off` changed
+    store.set_opt_in(ids)                 # the setting `hazards_opt_in` changed (opt-in sources switched on)
     store.open_address(hazard_id)         # what POST /api/open {"hazard"} opens (a hazard's or a notice's id), or None
     await store.stop()                    # the layer was switched off
 
-Disease outbreaks (engine/hazards/cdc.py) are hazards of the kind
-"outbreak" on the map, one per country a notice names; the notices
-themselves, the worldwide and regional ones too, go out beside them as the
-list `outbreaks` (a source's `notices`, the newest first). They never flash.
+Disease outbreaks (engine/hazards/notices.py: CDC, TravelHealthPro, WHO) are
+hazards of the kind "outbreak" on the map, one per country a notice names;
+the same disease in the same country, reported by several agencies, is one
+symbol (engine/hazards/grouping.py), whose `also` names the other agencies'
+notices. The notices themselves, the worldwide and regional ones too, go out
+beside them as the list `outbreaks` (the newest first), each with the
+`symbols` that stand for its countries. They never flash.
+
+A source is switched on when it is not in `hazards_off` and, if it is
+opt-in (WHO's outbreak news), is in `hazards_opt_in`: a saved `hazards_off`
+of [] never switches an opt-in source on by itself.
 
 Nothing is fetched until start(), and every request stops with stop(). What
 is held stays in memory across stop() and start(), and so does each
@@ -41,6 +50,7 @@ from ..cameras.base import SourceError
 from ..news.fetch import Fetcher
 from ..news.store import _minutes
 from .base import HAZARDS_MOST, HazardSource, link_ok, public
+from .grouping import group_outbreaks
 
 log = logging.getLogger(__name__)
 
@@ -57,8 +67,9 @@ def off_listing() -> dict:
 
 
 OFF_MESSAGE = {"t": "hazards", "rev": 0, "hazards": [], "alerts": [], "outbreaks": []}
-OUTBREAKS_MOST = 150                # notices in one answer, at most
-OUTBREAK_SYMBOLS_MOST = 300         # outbreak symbols in one answer, at most (cut apart from the natural hazards)
+OUTBREAKS_MOST = 200                # notices in one answer, at most (of all the agencies)
+OUTBREAK_SYMBOLS_MOST = 300         # outbreak symbols in one answer, at most (after grouping; cut apart from the
+                                    # natural hazards)
 
 
 def alert_of(record: dict, seen: float) -> list:
@@ -73,11 +84,12 @@ class HazardsStore:
     opens = True                    # the open route really opens the address (the fake's does not)
 
     def __init__(self, sources: list[HazardSource], switched_off=(), fetcher: Fetcher | None = None,
-                 clock=time.time):
+                 clock=time.time, switched_on=()):
         self.sources = list(sources)
         self.fetcher = fetcher or Fetcher()
         self._clock = clock
         self._off = set(switched_off or ())          # the setting `hazards_off`
+        self._on = set(switched_on or ())            # the setting `hazards_opt_in` (opt-in sources switched on)
         self._task: asyncio.Task | None = None
         self._poke = asyncio.Event()
         self._shown: tuple | None = None
@@ -94,7 +106,11 @@ class HazardsStore:
         return self._task is not None
 
     def enabled(self, source: HazardSource) -> bool:
-        return source.id not in self._off
+        return self._enabled(source, self._off, self._on)
+
+    @staticmethod
+    def _enabled(source: HazardSource, off, on) -> bool:
+        return source.id not in off and (not getattr(source, "opt_in", False) or source.id in on)
 
     async def start(self) -> None:
         if self._task is not None:
@@ -124,18 +140,25 @@ class HazardsStore:
     def set_switches(self, switched_off) -> None:
         """The setting `hazards_off`: takes effect at once. A source switched
         on again fills the map first, as when the layer comes on."""
-        off = set(switched_off or ())
-        if off == self._off:
+        self._switch(set(switched_off or ()), self._on)
+
+    def set_opt_in(self, switched_on) -> None:
+        """The setting `hazards_opt_in` (the opt-in sources switched on): as set_switches."""
+        self._switch(self._off, set(switched_on or ()))
+
+    def _switch(self, off: set, on: set) -> None:
+        if off == self._off and on == self._on:
             return
         for source in self.sources:
-            if source.id in self._off and source.id not in off:
+            if not self.enabled(source) and self._enabled(source, off, on):
                 self._filled.discard(source.id)
                 self._rest(source, self._clock())
-        self._off = off
+        self._off, self._on = off, on
         for source in self.sources:
             if source.id not in self._filled:
                 self._fill_held(source, self._clock())
-        self._alerts = [alert for alert in self._alerts if alert[0].split(":")[1] not in off]
+        on_ids = {source.id for source in self.sources if self.enabled(source)}
+        self._alerts = [alert for alert in self._alerts if alert[0].split(":")[1] in on_ids]
         if self.running:
             self._look()
             self._poke.set()
@@ -185,14 +208,17 @@ class HazardsStore:
             notices = getattr(source, "notices", None)
             count = (len(notices) if shown else 0) if notices is not None else \
                 sum(1 for record in hazards if record["source_id"] == source.id)
-            entries.append({
+            entry = {
                 "id": source.id, "label": source.label, "kind": "hazards",
                 "state": state, "detail": detail,
                 "count": count,
                 "age": int(now - source.answered) if shown and source.answered is not None else None,
                 "credit": source.credit, "link": source.link, "credit_detail": source.credit_detail,
-                "enabled": self.enabled(source),
-            })
+                "enabled": self.enabled(source), "opt_in": bool(getattr(source, "opt_in", False)),
+            }
+            if getattr(source, "licence", None):
+                entry["licence"], entry["licence_link"] = source.licence, getattr(source, "licence_link", None)
+            entries.append(entry)
         return entries
 
     # ---------------------------------------------------------------- inside
@@ -203,24 +229,32 @@ class HazardsStore:
 
     def _picture(self, now: float) -> tuple[list[dict], list[list], list[dict]]:
         """(the HAZARDs on show, the HALERTs, the outbreak NOTICEs), the gravest and newest first (the
-        notices the newest first). The outbreak symbols are cut apart from the natural hazards (the highest
-        level first), so that neither pushes the other out: their fixed severity 1 and their dates, days or
-        weeks back, would otherwise put them last."""
-        found = [record for source in self.sources if self.enabled(source)
-                 for record in source.items.values() if self._showing(record, now)]
-        outbreaks = sorted((record for record in found if record["kind"] == "outbreak"),
-                           key=lambda record: (-(record["level"] or 0), -record["time"], record["id"]))
+        notices the newest first, then in agency order). The outbreak symbols are grouped across the agencies
+        (engine/hazards/grouping.py), then cut apart from the natural hazards (one with a level first, the
+        highest level first, then the newest), so that neither pushes the other out: their fixed severity 1
+        and their dates, days or weeks back, would otherwise put them last."""
+        enabled = [source for source in self.sources if self.enabled(source)]
+        found = [record for source in enabled for record in source.items.values()
+                 if record["kind"] != "outbreak" and self._showing(record, now)]
+        notice_sources = [source for source in enabled if getattr(source, "notices", None) is not None]
+        outbreaks, by_notice = group_outbreaks(notice_sources)
+        outbreaks.sort(key=lambda record: (record["level"] is None, -(record["level"] or 0), -record["time"],
+                                           record["id"]))
         outbreaks = outbreaks[:OUTBREAK_SYMBOLS_MOST]
-        natural = [record for record in found if record["kind"] != "outbreak"]
-        natural.sort(key=lambda record: (-record["severity"], -record["time"], record["id"]))
-        found = natural[:HAZARDS_MOST - len(outbreaks)] + outbreaks
+        kept = {record["id"] for record in outbreaks}
+        found.sort(key=lambda record: (-record["severity"], -record["time"], record["id"]))
+        found = found[:HAZARDS_MOST - len(outbreaks)] + outbreaks
         found.sort(key=lambda record: (-record["severity"], -record["time"], record["id"]))
         alerts = [alert for alert in self._alerts if now - alert[6] < ALERT_LIST_SECONDS]
-        notices = [record for source in self.sources if self.enabled(source)
-                   for record in getattr(source, "notices", {}).values()]
-        notices.sort(key=lambda record: (-record["time"], -record["level"], record["id"]))
-        return ([public(record) for record in found], alerts,
-                [public(record) for record in notices[:OUTBREAKS_MOST]])
+        notices = [(order, record) for order, source in enumerate(notice_sources)
+                   for record in source.notices.values()]
+        notices.sort(key=lambda pair: (-pair[1]["time"], pair[0], -(pair[1]["level"] or 0), pair[1]["id"]))
+        sent = []
+        for _, record in notices[:OUTBREAKS_MOST]:
+            notice = public(record)
+            notice["symbols"] = [symbol_id for symbol_id in by_notice.get(record["id"], []) if symbol_id in kept]
+            sent.append(notice)
+        return [public(record) for record in found], alerts, sent
 
     def _state(self, source: HazardSource) -> tuple[str, str]:
         """connecting | live | stale | error, and the line that goes with it."""

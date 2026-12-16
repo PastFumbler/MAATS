@@ -148,7 +148,7 @@ def hazard(source_id: str, own_id: str, kind: str, *, title: str, severity: int,
     opens: it stays in the engine (the window is told only its `site`).
     `notice`, `level` and `agency` are an outbreak's only (null for every
     other kind): the id of the agency's notice it marks, the agency's own
-    level of it, and the agency's id. `title_most`: the title's length, at
+    level of it (null when the agency gives no levels), and the agency's id. `title_most`: the title's length, at
     most (an outbreak's, cut at a word by its source, may be longer)."""
     lines = []
     for label, value in list(facts)[:FACTS_MOST]:
@@ -165,6 +165,9 @@ def hazard(source_id: str, own_id: str, kind: str, *, title: str, severity: int,
         # An outline's longitudes run on across the 180 degree line (179, 181), as a track's do.
         "area": [unwrap(ring) for ring in area] if area else None, "track": track or None, "alert": bool(alert),
         "notice": notice, "level": level, "agency": agency,
+        # An outbreak's: the ids of the other agencies' notices of the same disease in the same country, which its
+        # symbol stands for too (the store fills it in; [] when alone). null for every other kind.
+        "also": [] if kind == "outbreak" else None,
         "link": link,
     }
 
@@ -183,6 +186,9 @@ class HazardSource:
     credit_detail = ""              # the full wording, for the credits panel
     hosts: tuple[str, ...] = ()
     period = 600.0
+    # True: off until the user switches it on (the setting `hazards_opt_in`; WHO's outbreak news, whose terms
+    # allow extracts for private study only).
+    opt_in = False
 
     async def prepare(self, now: float) -> bool:
         """Once, as the layer first comes on, before anything is asked: what a source kept on disk at an

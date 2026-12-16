@@ -1636,6 +1636,10 @@ kbd {
 #hazard-facts { margin-top: 0.6rem; }
 #hazard-facts dd { overflow-wrap: anywhere; }
 #hazard-actions { display: grid; gap: 0.4rem; margin-top: 0.8rem; }
+/* The other agencies an outbreak's symbol stands for ("Also reported by"), each with its own page's button. */
+#hazard-also { margin-top: 0.8rem; }
+#hazard-also-facts dd { overflow-wrap: anywhere; }
+#hazard-also-pages { display: grid; gap: 0.4rem; margin-top: 0.5rem; }
 #hazard-credit, #hazard-note { margin-top: 0.7rem; font-size: 0.85rem; color: var(--dim); overflow-wrap: anywhere; }
 #hazard-credit a { color: var(--focus); text-underline-offset: 0.2em; }
 #hazard-filter-outbreaks { margin: 0.3rem 0 0; }
@@ -1661,9 +1665,13 @@ kbd {
 }
 .outbreak-row:hover { background: var(--panel-hover); border-color: var(--line-lit); }
 .outbreak-row .outbreak-chip { grid-row: 1 / span 2; align-self: start; }
-.outbreak-row-title { font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.outbreak-row-head { font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
 .outbreak-row-where { grid-column: 2; font-size: 0.82rem; color: var(--dim); overflow-wrap: anywhere; }
 .outbreak-row[data-placed="false"] .outbreak-row-where { font-style: italic; }
+/* The agency's name before the title; the other agencies whose reports are folded under the row. */
+.outbreak-row-agency { font-weight: 600; color: var(--dim); }
+.outbreak-row-also { grid-column: 2; font-size: 0.8rem; color: var(--dim); overflow-wrap: anywhere; }
+.outbreak-row-cite { grid-column: 2; font-size: 0.75rem; color: var(--dim); overflow-wrap: anywhere; }
 .outbreak-chip {
   display: inline-block; padding: 0.05rem 0.4rem; border-radius: 2px; white-space: nowrap;
   font-size: 0.75rem; font-weight: 600; line-height: 1.4; color: var(--news-glyph-ink); background: var(--outbreak-0);
@@ -1762,6 +1770,33 @@ kbd {
 .country-advice-notice-list .country-advice-notice-page { grid-column: 2; }
 #country-advice-on:not([hidden]), #country-advice-show:not([hidden]) { margin-top: 0.4rem; }
 #country-advice-note { margin-top: 0.3rem; }
+/* The card's Disease outbreaks (round OB2): one outbreak a line, its plate's colour on the left, Show and Open page. */
+.country-outbreaks { list-style: none; display: grid; gap: 0.35rem; margin-top: 0.35rem; }
+.country-outbreak-line {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.4rem; row-gap: 0.1rem;
+  padding-left: 0.45rem; border-left: 3px solid var(--outbreak-0);
+}
+.country-outbreak-line[data-level="1"] { border-left-color: var(--outbreak-1); }
+.country-outbreak-line[data-level="2"] { border-left-color: var(--outbreak-2); }
+.country-outbreak-line[data-level="3"] { border-left-color: var(--outbreak-3); }
+.country-outbreak-line[data-level="4"] { border-left-color: var(--outbreak-4); }
+.country-outbreak-disease { font-weight: 500; overflow-wrap: anywhere; }
+.country-outbreak-words { grid-column: 1; color: var(--dim); font-size: 0.82rem; overflow-wrap: anywhere; }
+.country-outbreak-also { grid-column: 1 / -1; margin: 0; color: var(--dim); font-size: 0.8rem; overflow-wrap: anywhere; }
+.country-outbreak-cite { grid-column: 1 / -1; margin: 0; color: var(--dim); font-size: 0.75rem; overflow-wrap: anywhere; }
+.country-outbreak-buttons { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 0.3rem; align-items: start; }
+.country-outbreak-show, .country-outbreak-page {
+  padding: 0.1rem 0.4rem; border: 1px solid var(--line); border-radius: 2px; background: var(--panel-raised);
+  color: var(--dim); font: inherit; font-size: 0.8rem; cursor: pointer;
+}
+.country-outbreak-show:hover, .country-outbreak-page:hover { background: var(--panel-hover); color: var(--text); }
+.country-outbreak-more {
+  margin-left: 0.3rem; padding: 0 0.2rem; border: 0; background: none; color: var(--accent); font: inherit;
+  text-decoration: underline; cursor: pointer;
+}
+#country-outbreaks-on:not([hidden]) { margin-top: 0.4rem; }
+#country-outbreaks-named:not([hidden]) { margin-top: 0.3rem; font-size: 0.85rem; overflow-wrap: anywhere; }
+#country-outbreaks-note { margin-top: 0.3rem; }
 
 /* "No race in the next 30 days. Next: ..." over the bottom left corner of the map. */
 #races-note {

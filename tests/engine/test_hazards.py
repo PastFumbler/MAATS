@@ -28,7 +28,8 @@ NOW = datetime(2026, 12, 6, 18, 0, tzinfo=timezone.utc).timestamp()
 HOUR = 3600.0
 LOCAL = ("127.0.0.1",)
 HAZARD_KEYS = {"id", "kind", "source_id", "title", "severity", "lat", "lon", "time", "until", "place", "facts",
-               "site", "credit", "credit_link", "area", "track", "alert", "notice", "level", "agency"}
+               "site", "credit", "credit_link", "area", "track", "alert", "notice", "level", "agency",
+               "also"}
 
 
 def iso(seconds: float) -> str:
@@ -653,7 +654,7 @@ async def test_the_made_up_hazards_have_every_kind_and_cross_the_180_degree_line
     store = make_hazards("fake", type("News", (), {"fetcher": fetcher})())
     await store.start()
     try:
-        await wait_for(lambda: len(store.hazards()) == 23)          # 16 hazards and 7 outbreak symbols
+        await wait_for(lambda: len(store.hazards()) == 24)          # 16 hazards and 8 outbreak symbols
         found = store.hazards()
         assert {record["kind"] for record in found} == set(KINDS)
         assert any(record["track"] and max(point[0] for point in record["track"]) > 180 for record in found)
@@ -667,7 +668,7 @@ async def test_the_made_up_hazards_have_every_kind_and_cross_the_180_degree_line
     again = make_hazards("fake", type("News", (), {"fetcher": Fetcher()})())
     await again.start()
     try:
-        await wait_for(lambda: len(again.hazards()) == 23)
+        await wait_for(lambda: len(again.hazards()) == 24)
         assert [record["id"] for record in again.hazards()] == first      # always the same
     finally:
         await again.stop()
@@ -675,7 +676,7 @@ async def test_the_made_up_hazards_have_every_kind_and_cross_the_180_degree_line
     await nothing.start()
     assert nothing.hazards() == [] and nothing.status() == []
     await nothing.stop()
-    assert LIVE_IDS == ("usgs-quakes", "nasa-eonet", "nws-alerts", "cdc-notices")
+    assert LIVE_IDS == ("usgs-quakes", "nasa-eonet", "nws-alerts", "cdc-notices", "thp-outbreaks", "who-don")
     assert {"fake-hazards", "fake-outbreaks"} <= ALL_SOURCE_IDS
     assert "gdacs" not in " ".join(ALL_SOURCE_IDS)
 
@@ -695,10 +696,10 @@ async def test_the_layer_the_route_and_the_message(start):
     answer = await client.post("/api/layers", json={"hazards": True})
     assert await answer.json() == layers(hazards=True)
     message = await next_message(ws, "hazards")
-    while len(message["hazards"]) < 23:                 # the made-up outbreaks may come a round later
+    while len(message["hazards"]) < 24:                 # the made-up outbreaks may come a round later
         message = await next_message(ws, "hazards", timeout=8)
     assert {record["kind"] for record in message["hazards"]} == set(KINDS) and message["alerts"] == []
-    assert len(message["outbreaks"]) == 8 and all("link" not in notice for notice in message["outbreaks"])
+    assert len(message["outbreaks"]) == 13 and all("link" not in notice for notice in message["outbreaks"])
     listing = await (await client.get("/api/hazards")).json()
     assert listing["on"] is True and listing["rev"] == message["rev"] and listing["hazards"] == message["hazards"]
     await client.post("/api/layers", json={"hazards": False})
@@ -768,7 +769,7 @@ async def test_the_hazard_settings(start):
     for bad in ({"hazards_on": "yes"}, {"hazards_off": ["gdacs"]}, {"hazards_off": "usgs-quakes"},
                 {"hazards_off": ["usgs-quakes", "usgs-quakes"]}):
         assert (await client.put("/api/settings", json=bad)).status == 400
-    await client.put("/api/settings", json={"hazards_off": ["fake-hazards", "fake-outbreaks"]})
+    await client.put("/api/settings", json={"hazards_off": ["fake-hazards", "fake-outbreaks", "fake-thp"]})
     await client.post("/api/layers", json={"hazards": True})
     await asyncio.sleep(0.2)
     assert client.engine.hazards.hazards() == []

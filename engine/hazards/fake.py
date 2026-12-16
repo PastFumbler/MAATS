@@ -13,14 +13,28 @@ is the CDC's), read by the very same reader as the real one
 One of each kind of notice: for part of a country, by the 180 degree line,
 for three countries, written "the Republic of ...", worldwide (with its list
 of countries twice), for a region, and for a place no country is called.
+
+And the other agencies' shapes, each read by its real reader: made-up
+outbreak reports in the shape of TravelHealthPro's feed (FakeThpOutbreaks,
+"fake-thp": no links, no levels; on at start) and made-up outbreak news in
+the shape of WHO's (FakeWhoDon, "fake-who": no levels; opt-in, off at start,
+as WHO's is). Some of them are the same disease in the same country as a
+made-up CDC notice (Greece, Norway, Fiji), so they group with it; one is
+too old and one is an older report of the same outbreak (folded); others
+are worldwide, a region and a place no country is called; and one is a
+yearly report, not an outbreak (left out, as WHO's own would be).
 """
 
 import asyncio
+import json
 from xml.sax.saxutils import escape
 
 from .base import HazardSource, hazard
 from .cdc import CdcNotices
+from .notices import REPORT_DAYS
 from .store import HazardsStore
+from .thp import ThpOutbreaks
+from .who import WhoDon
 
 HOUR = 3600.0
 SITE = "https://hazards.example/"
@@ -47,6 +61,38 @@ OUTBREAKS = (
      "Country List :  South Africa, Lesotho, Testland"),
     (1, "Example Chills in Atlantis", "example-chills-atlantis", 400,
      "Example chills have been reported in Atlantis. Keep warm."),
+)
+
+
+# (title, hours before the start, NaTHNaC-shaped words). Every word made up.
+THP_REPORTS = (
+    ("Example Fever in Greece", 10,
+     "As of 1 December, a made-up number of example fever cases have been reported in parts of Greece. "
+     "Please see our made-up article for further details on example fever."),
+    ("Made-up Pox in Norway", 20, "Made-up pox cases continue to be reported in Norway. Wash your hands often."),
+    ("Sample Flu in Fiji", 40, "Sample flu cases are rising in Fiji. Check your made-up vaccines before you go."),
+    ("Test Rash in Netherlands", 60, "A small cluster of test rash has been reported in the Netherlands."),
+    ("Example Cough in Atlantis", 70, "Example cough has been reported in Atlantis."),
+    ("Old Example Fever in Finland", (REPORT_DAYS + 5) * 24, "An old made-up report that is too old to be shown."),
+)
+_LONG = (" Health officials in the made-up ministry continue to follow the situation closely, and test teams "
+         "have been sent to the affected areas to look for further cases. Travellers are asked to take the usual "
+         "made-up precautions, to wash their hands often and to see a doctor if they feel unwell after they "
+         "return. More made-up words follow here that will never fit in the extract.")
+# (DonId, title, override title or None, hours before the start, WHO-shaped words). Every word made up.
+WHO_NEWS = (
+    ("2026-DON901", "Example Fever - Greece", None, 15,
+     "Example fever cases have been reported to the made-up office in Greece." + _LONG),
+    ("2026-DON900", "Example Fever- Greece", None, 300,
+     "An earlier made-up report of example fever in Greece." + _LONG),
+    ("2026-DON902", "Made-up Pox, Kosovo and Taiwan", "Made-up Pox - Kosovo and Taiwan", 25,
+     "Made-up pox has been reported in Kosovo and Taiwan." + _LONG),
+    ("2026-DON903", "Test Cough - Global", None, 45, "Test cough is reported in many made-up places." + _LONG),
+    ("2026-DON904", "Sample Chills - WHO African Region", None, 55,
+     "Sample chills are reported across a made-up region." + _LONG),
+    ("2026-DON905", "Example Rash \u2013 Example Island", None, 65, "Example rash is reported on a made-up island." + _LONG),
+    # A yearly report, not an outbreak (its last part is a year): left out by the reader, as WHO's own would be.
+    ("2026-DON906", "Example Activities \u2013 2025", None, 75, "A made-up yearly report of example activities." + _LONG),
 )
 
 
@@ -138,6 +184,32 @@ def outbreaks_feed(start: float) -> bytes:
             f"<link>{SITE}travel/notices</link>{''.join(items)}</channel></rss>").encode("utf-8")
 
 
+def thp_feed(start: float) -> bytes:
+    """The made-up reports as an RSS 2.0 document in TravelHealthPro's shape: no <link>, no <guid>, a
+    <lastBuildDate> of the moment asked, dates at midnight."""
+    from email.utils import formatdate
+    items = []
+    for title, hours_ago, words in THP_REPORTS:
+        day = (start - hours_ago * HOUR) // 86400 * 86400
+        items.append(f"<item><title>{escape(title)}</title><description>{escape(words)}</description>"
+                     f"<pubDate>{formatdate(day, usegmt=True)}</pubDate></item>")
+    return ('<?xml version="1.0" encoding="UTF-8" ?><rss version="2.0"><channel><title>Made-up reports</title>'
+            f"<link>{SITE}</link><lastBuildDate>{formatdate(start, usegmt=True)}</lastBuildDate>"
+            f"{''.join(items)}</channel></rss>").encode("utf-8")
+
+
+def who_list(start: float) -> bytes:
+    """The made-up news as JSON in the shape of WHO's (the eight keys asked for)."""
+    from datetime import datetime, timezone
+    value = []
+    for don, title, override, hours_ago, words in WHO_NEWS:
+        when = datetime.fromtimestamp(start - hours_ago * HOUR, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        value.append({"DonId": don, "UrlName": don, "Title": title, "OverrideTitle": override or title,
+                      "UseOverrideTitle": override is not None, "PublicationDate": when, "LastModified": when,
+                      "Summary": words})
+    return json.dumps({"@odata.context": f"{SITE}api/$metadata", "value": value}).encode("utf-8")
+
+
 async def fake_outlines():
     """The made-up countries of --source fake, when no loader was handed over (tests)."""
     from ..countries import FAKE_FILE, _read
@@ -160,22 +232,56 @@ class FakeOutbreaks(CdcNotices):
     async def fetch(self, fetcher, now: float) -> None:
         if self.start is None:
             self.start = now
-        from . import cdc
-        labels = await self.labels()
-        notices, symbols, counts = cdc.read(outbreaks_feed(self.start), labels, self.id, self.page_hosts,
-                                            self.notice_credit, self.notice_credit_link, self.agency)
-        self.reads += 1
-        self._cores = [self._core_of(notice) for notice in notices.values()]
-        self.notices, self.items, self.counts = notices, symbols, counts
-        self.remark = cdc.remark_of(counts, self._outlines_missing)
+        await self.take_body(outbreaks_feed(self.start), now)
+
+
+class FakeThpOutbreaks(ThpOutbreaks):
+    """Made-up reports in TravelHealthPro's shape, read by its real reader; nothing is asked or kept."""
+    id, label = "fake-thp", "Test outbreak reports (UK shape)"
+    credit, link = "Made-up reports", ""
+    credit_detail = "Made-up disease outbreak reports, in the shape of TravelHealthPro's, for trying the app out."
+    licence = licence_link = None
+    hosts = page_hosts = OUTBREAK_HOSTS
+    page = f"{SITE}outbreaks"
+    notice_credit, notice_credit_link = "Made-up reports", None
+
+    def __init__(self, outlines=None):
+        super().__init__(None, outlines or fake_outlines)
+        self.start: float | None = None
+
+    async def fetch(self, fetcher, now: float) -> None:
+        if self.start is None:
+            self.start = now
+        await self.take_body(thp_feed(self.start), now)
+
+
+class FakeWhoDon(WhoDon):
+    """Made-up outbreak news in WHO's shape, read by its real reader; opt-in as WHO's; nothing asked or kept."""
+    id, label = "fake-who", "Test outbreak news (WHO shape)"
+    credit, link = "Made-up outbreak news", ""
+    credit_detail = "Made-up disease outbreak news, in the shape of WHO's, for trying the app out."
+    hosts = page_hosts = OUTBREAK_HOSTS
+    item_page = f"{SITE}emergencies/disease-outbreak-news/item/"
+    notice_credit, notice_credit_link = "Made-up outbreak news", None
+
+    def __init__(self, outlines=None):
+        super().__init__(None, outlines or fake_outlines)
+        self.start: float | None = None
+
+    async def fetch(self, fetcher, now: float) -> None:
+        if self.start is None:
+            self.start = now
+        await self.take_body(who_list(self.start), now)
 
 
 class FakeHazards(HazardsStore):
     """The store with the made-up sources; its open route notes the address and opens nothing."""
     opens = False
 
-    def __init__(self, fetcher=None, switched_off=(), outlines=None):
-        super().__init__([FakeHazardSource(), FakeOutbreaks(outlines)], fetcher=fetcher, switched_off=switched_off)
+    def __init__(self, fetcher=None, switched_off=(), outlines=None, switched_on=()):
+        super().__init__([FakeHazardSource(), FakeOutbreaks(outlines), FakeThpOutbreaks(outlines),
+                          FakeWhoDon(outlines)], fetcher=fetcher, switched_off=switched_off,
+                         switched_on=switched_on)
         self.opened: list[str] = []
         self._arrivals = 0
 

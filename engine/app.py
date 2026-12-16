@@ -352,7 +352,8 @@ class Engine:
         # The fake's open route opens nothing. The disease outbreaks' last good list is kept in the data
         # folder's hazards\, and their symbols stand at the countries of "Countries" (the same outlines).
         self.hazards = make_hazards(source, self.news, switched_off=self.settings.values["hazards_off"],
-                                    places=self.places, folder=home / "hazards", outlines=self._load_countries)
+                                    places=self.places, folder=home / "hazards", outlines=self._load_countries,
+                                    switched_on=self.settings.values["hazards_opt_in"])
         self.hazards.on_change = self._hazards_changed
         self._hazards_sent = 0.0                     # when the "hazards" message last went out
         self._hazards_waiting = False
@@ -867,6 +868,9 @@ class Engine:
             self.tldr.forget()          # every TL;DR out of memory at once
         if "hazards_off" in patch:
             self.hazards.set_switches(values["hazards_off"])
+            self._status_changed()
+        if "hazards_opt_in" in patch:
+            self.hazards.set_opt_in(values["hazards_opt_in"])
             self._status_changed()
         if "check_updates" in patch:
             self.updates.set_on(values["check_updates"])

@@ -30,7 +30,7 @@ function raw(more: Record<string, unknown> = {}): Record<string, unknown> {
     lat: 10.5, lon: 20.25, time: NOW - 2 * HOUR, until: null, place: "12 km N of Testville",
     facts: [["Magnitude", "6.4 (mww)"], ["Depth", "10 km"]], site: "hazards.example", credit: "Made-up hazards",
     credit_link: "https://hazards.example/terms", area: null, track: null, alert: true, notice: null, level: null,
-    agency: null, ...more,
+    agency: null, also: null, ...more,
   };
 }
 
@@ -215,7 +215,7 @@ test("an outbreak's card: the agency's level and words, no \"How serious\", the 
     level_words: "Practice Enhanced Precautions", title: "Testpox in Finland and Norway", summary: "", time: NOW - 86400,
     scope: "countries", where: "Finland and Norway", countries: ["FI", "NO"], named: [], named_more: 0,
     symbols: ["h:fake-outbreaks:testpox.FI", "h:fake-outbreaks:testpox.NO"], site: "hazards.example",
-    credit: "Made-up outbreaks", credit_link: null,
+    credit: "Made-up outbreaks", credit_link: null, disease: "Testpox", disease_key: "n:testpox", named_keys: [], cite: null,
   };
   const symbols = ["FI", "NO"].map((key, n) => cleanHazard(raw({
     id: `h:fake-outbreaks:testpox.${key}`, kind: "outbreak", source_id: "fake-outbreaks", title: notice.title, severity: 1,
@@ -240,4 +240,54 @@ test("an outbreak's card: the agency's level and words, no \"How serious\", the 
   assert.equal(listOnly.line, "Disease outbreak, worldwide");
   assert.equal(listOnly.place, null);
   assert.ok(!listOnly.rows.some(([label]) => label === "Also in"));
+});
+
+test("an outbreak symbol from an agency that gives no levels, and the agencies it stands for", () => {
+  const symbol = (more: Record<string, unknown> = {}) => cleanHazard(raw({
+    id: "h:fake-outbreaks:testpox-testland.FI", kind: "outbreak", source_id: "fake-thp", title: "Testpox in Testland",
+    severity: 1, place: "Finland", facts: [["TravelHealthPro (UK)", "Gives no level"]], alert: false,
+    notice: "h:fake-thp:testpox-in-testland", level: null, agency: "uk-thp", ...more,
+  }));
+  const uk = symbol();
+  assert.ok(uk);
+  assert.equal(uk.level, null);
+  assert.deepEqual(uk.also, []);
+  // A level from an agency that gives none is refused, never shown; a level-less CDC symbol is refused too.
+  assert.equal(symbol({ level: 2 }), null);
+  assert.equal(symbol({ agency: "cdc", level: null }), null);
+  assert.equal(symbol({ agency: "who", level: null })?.level, null);
+  assert.deepEqual(hoverWords(uk, NOW).kind, "Disease outbreak, TravelHealthPro (UK) report");
+  // `also`: only outbreak notice ids, never its own notice, at most six.
+  const many = Array.from({ length: 9 }, (_, n) => `h:fake-who:2026-don90${n}`);
+  const led = symbol({ also: ["h:fake-thp:testpox-in-testland", "<b>", 7, ...many] });
+  assert.ok(led);
+  assert.deepEqual(led.also, many.slice(0, 6));
+  const two = symbol({ also: ["h:fake-who:2026-don901"] })!;
+  assert.equal(hoverWords(two, NOW).kind, "Disease outbreak, TravelHealthPro (UK) report + 1 more agency");
+  const cdc = cleanHazard(raw({
+    id: "h:fake-outbreaks:testpox.FI", kind: "outbreak", source_id: "fake-outbreaks", title: "Testpox", severity: 1,
+    place: "Finland", facts: [], alert: false, notice: "h:fake-outbreaks:testpox", level: 2, agency: "cdc",
+    also: ["h:fake-thp:testpox-in-testland", "h:fake-who:2026-don901"],
+  }))!;
+  assert.equal(hoverWords(cdc, NOW).kind, "Disease outbreak, CDC level 2 + 2 more agencies");
+  // A natural hazard never stands for other notices.
+  assert.equal(hazard({ also: ["h:fake-thp:x"] }).also, null);
+});
+
+test("an outbreak's card lists the other agencies' notices it stands for, each with its page", () => {
+  const base = {
+    source_id: "fake-thp", summary: "", time: NOW - 86400, scope: "country" as const, where: "Finland", countries: ["FI"],
+    named: [], named_more: 0, symbols: ["h:fake-outbreaks:testpox.FI"], credit: "Made-up", credit_link: null,
+    disease: "Testpox", disease_key: "n:testpox", named_keys: [], cite: null, title: "Testpox in Finland",
+  };
+  const lead: OutbreakNotice = { ...base, id: "h:fake-outbreaks:testpox", source_id: "fake-outbreaks", agency: "cdc",
+    agency_name: "CDC", level: 2, levels: 4, level_words: "Practice Enhanced Precautions", site: "hazards.example" };
+  const uk: OutbreakNotice = { ...base, id: "h:fake-thp:testpox", agency: "uk-thp", agency_name: "TravelHealthPro (UK)",
+    level: null, levels: 0, level_words: "", site: "hazards.example" };
+  const who: OutbreakNotice = { ...base, id: "h:fake-who:2026-don901", source_id: "fake-who", agency: "who", agency_name: "WHO",
+    level: null, levels: 0, level_words: "", site: null };
+  const card = outbreakCard(lead, null, [], NOW, [uk, who]);
+  assert.deepEqual(card.also.map(([label]) => label), ["TravelHealthPro (UK)", "WHO"]);
+  assert.deepEqual(card.alsoPages, [{ id: uk.id, words: "Open TravelHealthPro (UK)'s page" }]);
+  assert.deepEqual(outbreakCard(lead, null, [], NOW).also, []);
 });

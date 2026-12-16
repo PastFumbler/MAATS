@@ -253,7 +253,7 @@
     </button>
     <!-- Natural hazards (src/hazards.ts): kept on for the next start, as Ports and Airports are. -->
     <button type="button" class="tool" data-layer="hazards" aria-pressed="false"
-            aria-keyshortcuts="Z" data-tip="Show or hide natural hazards: earthquakes, storms, fires, volcanoes, floods, ice, US tornado and flood warnings, and disease outbreaks (CDC travel health notices)" data-keys="Z">
+            aria-keyshortcuts="Z" data-tip="Show or hide natural hazards: earthquakes, storms, fires, volcanoes, floods, ice, US tornado and flood warnings, and disease outbreaks (CDC, UK TravelHealthPro and, if you switch it on, WHO)" data-keys="Z">
       <svg class="icon" aria-hidden="true"><use href="#i-hazards"/></svg>
       <span class="tool-label">Hazards</span>
       <span class="tool-value"></span>
@@ -268,7 +268,7 @@
         <span id="hazard-filter-open-text">Filter</span>
       </button>
       <button type="button" id="outbreaks-open" aria-expanded="false" aria-controls="outbreaks-form"
-              data-tip="The list of disease outbreak notices: CDC travel health notices, newest or by level" disabled>
+              data-tip="The list of disease outbreak notices from CDC, UK TravelHealthPro and WHO, newest or by level" disabled>
         <svg class="icon" aria-hidden="true"><use href="#i-outbreak"/></svg>
         <span id="outbreaks-open-text">Outbreaks</span>
       </button>
@@ -695,6 +695,13 @@
     <div id="hazard-form" class="details-body form-hazard" tabindex="0" aria-label="Natural hazard">
       <p id="hazard-place" hidden></p>
       <dl id="hazard-facts" class="pairs"></dl>
+      <!-- A disease outbreak that stands for other agencies' reports of the same disease in the same country
+           (docs/ARCHITECTURE.md, "Disease outbreaks"): their rows, and one "Open <agency>'s page" button each. -->
+      <div id="hazard-also" hidden>
+        <h3 class="section-label">Also reported by</h3>
+        <dl id="hazard-also-facts" class="pairs"></dl>
+        <div id="hazard-also-pages"></div>
+      </div>
       <div id="hazard-actions">
         <button type="button" id="hazard-locate" class="action">
           <svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg><span>Show on map</span>
@@ -735,7 +742,7 @@
       </div>
       <p id="outbreaks-filtered" hidden>Hidden on the map by the filter: every notice is still listed here.</p>
       <ul id="outbreaks-list" aria-label="Disease outbreak notices"></ul>
-      <h3 class="section-label">CDC's levels</h3>
+      <h3 class="section-label">Each agency's levels</h3>
       <ul id="outbreaks-legend"></ul>
       <p id="outbreaks-credit"></p>
       <p id="outbreaks-note"></p>
@@ -852,6 +859,14 @@
       </div>
       <button type="button" id="country-advice-show" class="action" hidden>Show in Travel advice</button>
       <p id="country-advice-note" class="infra-note"></p>
+      <!-- Disease outbreaks (round OB2; ui/countrypanel.ts, countrycardlogic.ts cardOutbreaks): one line per outbreak
+           on the map in the country, with its other agencies, from the hazards the page holds while Hazards is on. -->
+      <h3 class="section-label">Disease outbreaks</h3>
+      <p id="country-outbreaks-words" class="infra-line"></p>
+      <button type="button" id="country-outbreaks-on" class="action" hidden>Turn on Hazards</button>
+      <ul id="country-outbreaks" class="country-outbreaks" hidden></ul>
+      <p id="country-outbreaks-named" class="infra-line" hidden></p>
+      <p id="country-outbreaks-note" class="infra-note"></p>
       <h3 class="section-label">Ships and planes held now</h3>
       <p id="country-ships" class="infra-line"></p>
       <p id="country-planes" class="infra-line"></p>
@@ -1402,8 +1417,9 @@
     <!-- The natural hazards' sources (ui/settings.ts, renderHazards): the setting hazards_off. -->
     <div id="settings-hazards" class="settings-section" role="tabpanel" aria-labelledby="settings-tab-hazards" tabindex="0" hidden>
       <p class="settings-note">Earthquakes, storms, wildfires, volcanoes, floods and ice around the world, tornado
-        and flood warnings in the United States, and disease outbreaks from CDC's travel health notices (the germ
-        button, Outbreaks, beside Filter under the Hazards switch lists them). Once you switch Hazards on, it is on again the next time the app opens.</p>
+        and flood warnings in the United States, and disease outbreaks from CDC's travel health notices, the UK's
+        TravelHealthPro and, if you switch it on below, WHO's Disease Outbreak News (the germ button, Outbreaks, beside
+        Filter under the Hazards switch lists them). Once you switch Hazards on, it is on again the next time the app opens.</p>
       <!-- The hazard filters (ui/hazardfilters.ts; the setting hazard_filter), folded away until asked for. -->
       <button type="button" id="hazard-filters-open" aria-expanded="false" aria-controls="hazard-filters" data-active="false">
         <svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg><span id="hazard-filters-words">Filters: all hazards</span>
@@ -1418,14 +1434,14 @@
           <button type="button" role="radio" data-severity="2" aria-checked="false" tabindex="-1">Serious and up</button>
           <button type="button" role="radio" data-severity="3" aria-checked="false" tabindex="-1">Severe only</button>
         </div>
-        <p id="hazard-filter-outbreaks" class="settings-note">Disease outbreaks use CDC's own levels and are not judged by this.</p>
+        <p id="hazard-filter-outbreaks" class="settings-note">Disease outbreaks use each agency's own levels and are not judged by this.</p>
         <p id="hazard-filter-summary" role="status"></p>
       </div>
       <h3 class="settings-head">Alerts</h3>
       <p class="settings-note">A big hazard flashes on the alert banner, once: an earthquake of magnitude 6 or more (or
         one USGS expects to do damage), a storm with winds of 64 knots or more, a tornado warning, or a flash flood
         emergency in the United States. The switch "Flash a banner when serious news arrives" under News covers them too.
-        Disease outbreaks (CDC) never flash.</p>
+        Disease outbreaks never flash.</p>
       <h3 class="settings-head">Sources</h3>
       <p class="settings-note">Each switch takes effect at once, whether Hazards is on or off.</p>
       <p id="settings-hazards-layer" class="settings-note is-lit" hidden>Hazards is off: no source is asked until you switch it on.</p>

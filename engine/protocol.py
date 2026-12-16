@@ -98,7 +98,10 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # True or false only; off at first; only the page reads it.
 # hazards_on: the Hazards layer was on when last switched: the page switches it on again
 # at start (remembered, as Ports and Airports are; docs/ARCHITECTURE.md, "Natural hazards").
-# hazards_off: the hazard sources the user switched off ([] = all on).
+# hazards_off: the hazard sources the user switched off ([] = all on, but the opt-in ones).
+# hazards_opt_in: the opt-in hazard sources the user switched on ([] = none). WHO's Disease Outbreak
+# News is one: its terms allow extracts for private study only, so it starts off (`OPT_IN_IDS` in
+# engine/hazards/__init__.py; docs/ARCHITECTURE.md, "Disease outbreaks").
 # hazard_filter: which hazards the map shows and flashes ({} = every one; see "Hazard filters").
 # The window filters with it; the engine only keeps it.
 # outbreak_sort: how the Outbreaks list sorts its notices: "newest" (the default) or "level" (each agency's own
@@ -135,7 +138,8 @@ DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "terrain_contours": True, "terrain_tints": True, "terrain_seabed": True,
                     "seabed_contours": True, "plates": False, "wxmap_opacity": 60, "check_updates": True,
                     "tour_seen": False, "projection": "mercator", "daynight": False, "globe_spin": False,
-                    "countries": False, "hazards_on": False, "hazards_off": [], "hazard_filter": {},
+                    "countries": False, "hazards_on": False, "hazards_off": [], "hazards_opt_in": [],
+                    "hazard_filter": {},
                     "outbreak_sort": "newest",
                     "ports_on": False, "airports_on": False, "youtube_note_ok": False,
                     "advisories_on": False, "advisory_view": {},

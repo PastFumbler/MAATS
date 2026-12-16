@@ -472,7 +472,8 @@ export class Hazards implements Underlay {
     const ranked = [...this.shown].sort((a, b) => b.severity - a.severity || b.time - a.time);
     this.markers = ranked.map((hazard, order) => {
       const tone = toneOf(hazard);
-      const level = hazard.kind === "outbreak" && hazard.level !== null
+      // An outbreak: its agency's level ("CDC level 2"), or "TravelHealthPro (UK): report" for one that gives none.
+      const level = hazard.kind === "outbreak"
         ? agencyLevelWords({ agency_name: AGENCY_LEVELS[hazard.agency ?? ""]?.name ?? (hazard.agency ?? "").toUpperCase(),
           level: hazard.level }) : null;
       return {

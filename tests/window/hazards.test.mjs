@@ -42,8 +42,8 @@ const VIEWPORT = { width: 1366, height: 768 };
 const BUTTON = '#toolbar-left [data-layer="hazards"]';
 const H = (own) => `h:fake-hazards:${own}`;
 const KINDS = ["earthquake", "tornado", "flood", "storm", "wildfire", "volcano", "ice", "outbreak"];
-/** 16 natural hazards and 7 outbreak symbols (engine/hazards/fake.py). */
-const HELD = 23;
+/** 16 natural hazards and 8 outbreak symbols: the CDC's 7 and a made-up UK report's own (engine/hazards/fake.py). */
+const HELD = 24;
 /** The severities' colours (palette.ts, NEWS_COLOURS): minor, serious, severe. */
 const COLOURS = { 1: [255, 221, 87], 2: [255, 140, 46], 3: [255, 72, 72] };
 
@@ -286,7 +286,7 @@ test("b: Z brings the made-up hazards, every kind with its own symbol; switched 
   await until(async () => /^\d+$/.test(await text(`${BUTTON} .tool-value`)), "the switch does not count the hazards");
   assert.equal(await text(`${BUTTON} .tool-value`), String(HELD));
   await until(async () => (await attr('#sources li[data-source="hazards"]', "data-state")) === "live", "the hazards light is not lit");
-  assert.match(await text('#sources li[data-source="hazards"]'), /23 from 2 of 2 sources/);
+  assert.match(await text('#sources li[data-source="hazards"]'), /24 from 3 of 3 sources/);
   // The symbols' atlas is painted once.
   await goTo(page, 0, 20, 1.3);
   assert.equal(await probe("atlasDraws"), 1);
@@ -597,8 +597,8 @@ test("j: the Settings tab: each source has its own switch; switched off, its haz
   await until(async () => (await engineState()).settings.hazards_off.includes("fake-hazards"), "the switch was not saved");
   const mine = async () => (await probe("hazards")).filter((hazard) => hazard.source_id === "fake-hazards").length;
   await until(async () => (await mine()) === 0, "the source's hazards stayed", 15000);
-  // The other source's (the made-up outbreaks) stay.
-  assert.equal((await probe("hazards")).length, 7);
+  // The other sources' (the made-up outbreaks and UK reports) stay.
+  assert.equal((await probe("hazards")).length, 8);
   await page.click(`${row} [role=switch]`);
   await until(async () => (await engineState()).settings.hazards_off.length === 0, "the switch was not saved");
   await until(async () => (await mine()) > 0, "the source's hazards did not come back", 15000);

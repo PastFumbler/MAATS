@@ -10,8 +10,8 @@ import type { SourceStatus } from "./protocol";
 import {
   cleanJob, cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanKeyRow, cleanStorage, cleanTest, fileCount,
   filterStateWords, isSection, jobWords, KEY_PLACES, keyStateWords, localDate, newsGroupOf, newsGroups, packLine,
-  placesWords, readViewNote, REGIONAL_NEWS, saveWaits, switchNews, switchNewsSource, viewNote, waitFromSentence,
-  waitWords, windowsSize,
+  HAZARD_OPT_IN_NOTE, placesWords, readViewNote, REGIONAL_NEWS, saveWaits, switchHazards, switchNews, switchNewsSource,
+  viewNote, waitFromSentence, waitWords, windowsSize,
 } from "./settingslogic";
 
 const n = (value: number): string => new Intl.NumberFormat().format(value);
@@ -364,4 +364,20 @@ test("the map's view kept over the reload of a first Windy key: only a view that
     '{"center":["0","0"],"zoom":3}', `{"center":[0,0],"zoom":3,"x":"${"y".repeat(300)}"}`]) {
     assert.equal(readViewNote(odd, 1, 18), null, String(odd));
   }
+});
+
+test("a hazard source that starts off (WHO) is switched with hazards_opt_in; the others with hazards_off", () => {
+  const who = { id: "who-don", optIn: true };
+  const thp = { id: "thp-outbreaks", optIn: false };
+  assert.deepEqual(switchHazards({ hazards_off: ["eonet"], hazards_opt_in: [] }, who, true),
+    { hazards_off: ["eonet"], hazards_opt_in: ["who-don"] });
+  assert.deepEqual(switchHazards({ hazards_off: ["eonet"], hazards_opt_in: ["who-don"] }, who, false),
+    { hazards_off: ["eonet"], hazards_opt_in: [] });
+  // Switched on, it also leaves hazards_off (a hand-edited file), so that it really comes on; never named twice.
+  assert.deepEqual(switchHazards({ hazards_off: ["who-don"], hazards_opt_in: ["who-don"] }, who, true),
+    { hazards_off: [], hazards_opt_in: ["who-don"] });
+  assert.deepEqual(switchHazards({}, thp, false), { hazards_off: ["thp-outbreaks"], hazards_opt_in: [] });
+  assert.deepEqual(switchHazards({ hazards_off: ["thp-outbreaks"], hazards_opt_in: ["who-don"] }, thp, true),
+    { hazards_off: [], hazards_opt_in: ["who-don"] });
+  assert.match(HAZARD_OPT_IN_NOTE, /^Off at start\. WHO allows extracts .* private study only/);
 });

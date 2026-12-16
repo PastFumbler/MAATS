@@ -8,11 +8,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  agencyLevelWords, chipWords, cleanOutbreak, cleanOutbreaks, cleanOutbreakSort, dateWords, daysAgoWords,
-  isOutbreakId, levelWords, listSummary, outbreakKindLine, outbreakRows, OUTBREAKS_AT_MOST, outbreakTone,
-  postedWords, scopeWords, sortOutbreaks,
+  agencyLevelWords, alsoWords, cardTarget, chipText, chipWords, citeLine, cleanOutbreak, cleanOutbreaks, cleanOutbreakSort,
+  dateWords, daysAgoWords, EXTRACT_WORDS, groupRows, isOutbreakId, levelWords, listSummary, memberRows, membersOf,
+  OUTBREAK_NOTE, outbreakKindLine, outbreakLevelLine, outbreakRows, OUTBREAKS_AT_MOST, outbreaksFor, outbreakTone,
+  postedWords, sameAgencyOf, scopeWords, sortOutbreaks,
 } from "./outbreaklogic";
-import type { OutbreakNotice } from "./protocol";
+import type { Hazard, OutbreakNotice } from "./protocol";
 
 /** Wednesday 16 December 2026, 12:00 UTC. */
 const NOW = Date.UTC(2026, 11, 16, 12, 0) / 1000;
@@ -73,7 +74,8 @@ test("hostile or broken notices are refused, odd parts dropped", () => {
   assert.equal(notice({ title: "<b>Testpox</b>" }).title, "<b>Testpox</b>");
 });
 
-test("the list: each notice once, at most 150", () => {
+test("the list: each notice once, at most 200 (of all the agencies)", () => {
+  assert.equal(OUTBREAKS_AT_MOST, 200);
   assert.deepEqual(cleanOutbreaks("notices"), []);
   const many = Array.from({ length: 400 }, (_, n) => raw({ id: `h:fake-outbreaks:n${n}` }));
   assert.equal(cleanOutbreaks(many).length, OUTBREAKS_AT_MOST);
@@ -147,4 +149,177 @@ test("the card's rows: no severity of the app's, no counts, the countries the ag
     ["Where", "Worldwide: CDC names 4 countries"], ["Countries CDC names", "Aland; Bland and 2 more"],
   ]);
   for (const [label] of outbreakRows(world, NOW, null, [])) assert.ok(!/serious|cases|deaths/i.test(label), label);
+});
+
+// ---------------------------------------------------------------- several agencies (round OB2)
+
+/** A made-up report of an agency that gives no levels: TravelHealthPro's (the UK) or WHO's shape. */
+function report(agency: "uk-thp" | "who", more: Record<string, unknown> = {}): OutbreakNotice {
+  const source = agency === "who" ? "fake-who" : "fake-thp";
+  const made = cleanOutbreak(raw({
+    id: `h:${source}:testpox`, source_id: source, agency, agency_name: agency === "who" ? "WHO" : "TravelHealthPro (UK)",
+    level: null, levels: 0, level_words: "", symbols: [`h:fake-outbreaks:testpox-testland.FI`], disease: "Testpox",
+    disease_key: "n:testpox", named_keys: [], cite: null, ...more,
+  }));
+  assert.ok(made, "the made-up report is accepted");
+  return made;
+}
+
+/** A symbol on the map, as cleanHazards gives it (only what the reckoning reads). */
+const symbol = (id: string, notice: string, also: string[] = []): Hazard => ({
+  id, kind: "outbreak", source_id: id.split(":")[1]!, title: "x", severity: 1, lat: 0, lon: 0, time: NOW, until: null,
+  place: null, facts: [], site: null, credit: "", credit_link: null, area: null, track: null, alert: false, notice,
+  level: null, agency: null, also,
+});
+
+test("an agency that gives no levels: no level, no words, never one made up", () => {
+  const uk = report("uk-thp");
+  assert.equal(uk.level, null);
+  assert.equal(uk.levels, 0);
+  assert.equal(uk.level_words, "");
+  assert.equal(uk.disease, "Testpox");
+  assert.equal(uk.disease_key, "n:testpox");
+  // A level from an agency that gives none, or no level from one that does: refused.
+  assert.equal(cleanOutbreak(raw({ agency: "uk-thp", agency_name: "TravelHealthPro (UK)", levels: 0, level: 2 })), null);
+  assert.equal(cleanOutbreak(raw({ agency: "who", levels: 4, level: 2 })), null);
+  assert.equal(cleanOutbreak(raw({ level: null })), null);
+  // The cited address: WHO's site (or the made-up one) only, https only; anything else dropped.
+  assert.equal(report("who", { cite: "https://www.who.int/emergencies/disease-outbreak-news/item/2026-DON1" }).cite,
+    "https://www.who.int/emergencies/disease-outbreak-news/item/2026-DON1");
+  assert.equal(report("who", { cite: "https://elsewhere.example/x" }).cite, null);
+  assert.equal(report("who", { cite: "http://www.who.int/x" }).cite, null);
+  assert.equal(report("who", { disease_key: "<b>x</b>" }).disease_key, null);
+  assert.deepEqual(report("who", { named_keys: ["FI", "fi", 3, "XYZ"] }).named_keys, ["FI"]);
+  // Grey, "Report", and its words.
+  assert.equal(outbreakTone("uk-thp", null), 0);
+  assert.equal(chipText(uk), "Report");
+  assert.equal(chipText(notice()), "Level 2");
+  assert.equal(levelWords(uk), "Gives no level");
+  assert.equal(agencyLevelWords(uk), "TravelHealthPro (UK): report");
+  assert.equal(chipWords(uk), "TravelHealthPro (UK) gives no level");
+  assert.equal(outbreakLevelLine(uk), "Disease outbreak, TravelHealthPro (UK) report");
+  assert.ok(OUTBREAK_NOTE.includes("each agency's") || OUTBREAK_NOTE.includes("Each agency's"));
+});
+
+test("the two orders with three agencies: never one agency's level against another's", () => {
+  const list = [
+    notice({ id: "h:fake-outbreaks:a", title: "A", level: 1, time: NOW - DAY }),
+    notice({ id: "h:fake-outbreaks:b", title: "B", level: 4, time: NOW - 9 * DAY }),
+    report("who", { id: "h:fake-who:c", title: "C", time: NOW - DAY }),
+    report("uk-thp", { id: "h:fake-thp:d", title: "D", time: NOW - DAY }),
+    report("uk-thp", { id: "h:fake-thp:e", title: "E", time: NOW }),
+    report("who", { id: "h:fake-who:f", title: "F", time: NOW - 2 * DAY }),
+  ];
+  const titles = (sorted: OutbreakNotice[]): string => sorted.map((one) => one.title).join("");
+  // Newest first; on the same day CDC, then the UK, then WHO.
+  assert.equal(titles(sortOutbreaks(list, "newest")), "EADCFB");
+  // By level: CDC's by its own levels, then the agencies that give none, agency by agency, newest first.
+  assert.equal(titles(sortOutbreaks(list, "level")), "BAEDCF");
+});
+
+test("the list's rows: a report under the notice that leads its outbreak on the map", () => {
+  const cdc = notice({ id: "h:fake-outbreaks:pox", title: "Pox", symbols: ["h:fake-outbreaks:pox.FI", "h:fake-outbreaks:pox.NO"],
+    countries: ["FI", "NO"] });
+  const uk = report("uk-thp", { id: "h:fake-thp:pox-no", symbols: ["h:fake-outbreaks:pox.NO"], countries: ["NO"] });
+  const who = report("who", { id: "h:fake-who:pox", symbols: ["h:fake-outbreaks:pox.NO", "h:fake-who:pox.TW"],
+    countries: ["NO", "TW"] });
+  const world = report("who", { id: "h:fake-who:world", scope: "world", symbols: [], countries: [] });
+  const alone = report("uk-thp", { id: "h:fake-thp:rash", symbols: ["h:fake-thp:rash.NL"], countries: ["NL"] });
+  const hazards = [symbol("h:fake-outbreaks:pox.FI", cdc.id), symbol("h:fake-outbreaks:pox.NO", cdc.id, [uk.id, who.id]),
+    symbol("h:fake-who:pox.TW", who.id), symbol("h:fake-thp:rash.NL", alone.id)];
+  const rows = groupRows([world, who, uk, cdc, alone], hazards);
+  assert.deepEqual(rows.map((row) => [row.notice.id, row.also.map((one) => one.id)]), [
+    ["h:fake-who:world", []],
+    ["h:fake-who:pox", []],                       // also on the map in Taiwan on its own: a row of its own
+    ["h:fake-outbreaks:pox", ["h:fake-thp:pox-no"]],
+    ["h:fake-thp:rash", []],
+  ]);
+  // Without the hazards, the lead is read from the symbol's id.
+  assert.equal(groupRows([cdc, uk]).length, 1);
+  assert.equal(listSummary([world, who, uk, cdc, alone], hazards), "4 outbreaks from 3 agencies, 3 on the map");
+  assert.equal(listSummary([cdc], hazards), "1 notice, 1 on the map");
+  // The members of a symbol, in the order the engine gave (agency order), and their words.
+  const members = membersOf(hazards[1]!, [cdc, uk, who]);
+  assert.deepEqual(members.map((one) => one.id), [uk.id, who.id]);
+  assert.equal(alsoWords([]), "");
+  assert.equal(alsoWords([{ ...uk, time: NOW - 2 * DAY }, { ...who, time: NOW - 12 * DAY }]),
+    "Also reported by: TravelHealthPro (UK), 14 Dec 2026; WHO, 4 Dec 2026");
+  assert.equal(alsoWords([notice({ time: NOW - 6 * DAY })]),
+    "Also reported by: CDC, level 2: Practice Enhanced Precautions, 10 Dec 2026");
+});
+
+test("the card's rows for the other agencies, and WHO's cited address as words", () => {
+  const cite = "https://www.who.int/emergencies/disease-outbreak-news/item/2026-DON1";
+  const who = report("who", { cite, summary: "A made-up extract." });
+  const uk = report("uk-thp", { summary: "" });
+  assert.deepEqual(memberRows([uk, who], NOW), [
+    ["TravelHealthPro (UK)", "Gives no level, 11 Dec 2026, 5 days ago"],
+    ["WHO", "Gives no level, 11 Dec 2026, 5 days ago"], ["What WHO says", "A made-up extract."],
+    ["Source", `WHO, ${cite}`], ["Use", EXTRACT_WORDS],
+  ]);
+  // A WHO-led card says the same of its own extract.
+  const rows = outbreakRows(who, NOW, { place: "Finland" }, []);
+  assert.deepEqual(rows[0], ["WHO", "Gives no level"]);
+  assert.ok(rows.some(([label, value]) => label === "Source" && value === `WHO, ${cite}`));
+  assert.ok(rows.some(([, value]) => value === EXTRACT_WORDS));
+});
+
+test("a country's outbreaks: each group once, and the notices that only name it", () => {
+  const cdc = notice({ id: "h:fake-outbreaks:fever", title: "Fever in Greece", disease: "Fever", symbols: ["h:fake-outbreaks:fever.GR"],
+    countries: ["GR"] });
+  const uk = report("uk-thp", { id: "h:fake-thp:fever", symbols: ["h:fake-outbreaks:fever.GR"], countries: ["GR"] });
+  const world = notice({ id: "h:fake-outbreaks:global", title: "Global Example", scope: "world", symbols: [], countries: [],
+    named_keys: ["GR", "FI"], level: 1 });
+  const other = report("who", { id: "h:fake-who:other", symbols: ["h:fake-who:other.FI"], countries: ["FI"] });
+  const hazards = [symbol("h:fake-outbreaks:fever.GR", cdc.id, [uk.id]), symbol("h:fake-who:other.FI", other.id)];
+  const greece = outbreaksFor("GR", [cdc, uk, world, other], hazards);
+  assert.deepEqual(greece.groups.map((group) => [group.disease, group.symbol, group.lead.id, group.members.map((one) => one.id)]),
+    [["Fever", "h:fake-outbreaks:fever.GR", cdc.id, [uk.id]]]);
+  assert.deepEqual(greece.named.map((one) => one.id), [world.id]);
+  const finland = outbreaksFor("FI", [cdc, uk, world, other], hazards);
+  assert.deepEqual(finland.groups.map((group) => group.lead.id), [other.id]);
+  assert.deepEqual(finland.named.map((one) => one.id), [world.id]);
+  assert.deepEqual(outbreaksFor("NO", [cdc, uk, world, other], hazards), { groups: [], named: [] });
+});
+
+test("an agency's own notices behind its lead: rows and lines of their own, never 'Also reported by'", () => {
+  // CDC's Level 4 leads the outbreak in Finland; its Level 3 and a newer Level 2 there stand behind it, as do a UK
+  // report and two WHO reports (one of them of several countries).
+  const SPOT = "h:fake-outbreaks:grave.FI";
+  const grave = notice({ id: "h:fake-outbreaks:grave", title: "Grave", level: 4, level_words: "Avoid All Travel",
+    time: NOW - 9 * DAY, symbols: [SPOT] });
+  const middle = notice({ id: "h:fake-outbreaks:middle", title: "Middle", level: 3, level_words: "Reconsider Nonessential Travel",
+    time: NOW - 9 * DAY, symbols: [SPOT] });
+  const mild = notice({ id: "h:fake-outbreaks:mild", title: "Mild", level: 2, time: NOW - DAY, symbols: [SPOT] });
+  const uk = report("uk-thp", { id: "h:fake-thp:pox", symbols: [SPOT] });
+  const cite = "https://www.who.int/emergencies/disease-outbreak-news/item/2026-DON1";
+  const who = report("who", { id: "h:fake-who:2026-don1", symbols: [SPOT], cite, time: NOW - DAY });
+  const whoMany = report("who", { id: "h:fake-who:2026-don2", symbols: [SPOT, "h:fake-who:2026-don2.TW"], time: NOW - 3 * DAY,
+    countries: ["FI", "TW"] });
+  const all = [grave, middle, mild, uk, who, whoMany];
+  const hazards = [symbol(SPOT, grave.id, [uk.id, who.id]), symbol("h:fake-who:2026-don2.TW", whoMany.id)];
+  // The list: the UK and the first WHO report fold under CDC's Level 4; CDC's own two are rows of their own.
+  const rows = groupRows(sortOutbreaks(all, "level"), hazards);
+  assert.deepEqual(rows.map((row) => [row.notice.id, row.also.map((one) => one.id)]), [
+    [grave.id, [uk.id, who.id]], [middle.id, []], [mild.id, []], [whoMany.id, []],
+  ]);
+  // The card's members: the other agencies only, the WHO report of several countries too; never CDC's own.
+  assert.deepEqual(membersOf(hazards[0]!, all).map((one) => one.id), [uk.id, who.id, whoMany.id]);
+  assert.deepEqual(sameAgencyOf(hazards[0]!, all).map((one) => one.id), [middle.id, mild.id]);
+  assert.deepEqual(sameAgencyOf(null, all), []);
+  // The country: CDC's Level 4 with its other agencies, then its Level 3 and Level 2 as lines of their own.
+  const finland = outbreaksFor("FI", all, hazards);
+  assert.deepEqual(finland.groups.map((group) => [group.lead.id, group.symbol, group.leads, group.members.map((one) => one.id)]), [
+    [grave.id, SPOT, true, [uk.id, who.id, whoMany.id]], [middle.id, SPOT, false, []], [mild.id, SPOT, false, []],
+  ]);
+  assert.deepEqual(finland.named, []);
+  // What a row opens: its symbol's card, or, behind its own agency's lead, its own card with the map flown there.
+  assert.deepEqual(cardTarget(grave, hazards, all), { select: SPOT, locate: SPOT });
+  assert.deepEqual(cardTarget(uk, hazards, all), { select: SPOT, locate: SPOT });
+  assert.deepEqual(cardTarget(mild, hazards, all), { select: mild.id, locate: SPOT });
+  assert.deepEqual(cardTarget(notice({ id: "h:fake-outbreaks:world", symbols: [] }), hazards, all),
+    { select: "h:fake-outbreaks:world", locate: null });
+  // WHO's article address goes with what is shown of it.
+  assert.equal(citeLine([grave, uk, who]), `Source: WHO, ${cite}`);
+  assert.equal(citeLine([grave, uk]), "");
 });

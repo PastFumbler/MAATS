@@ -13,6 +13,11 @@
 //   in its own words, the date and its page, the parts it names, and the
 //   counts for ships and planes, from the travel advice the page already
 //   holds while that layer is on (nothing is asked while it is off).
+// - Its Disease outbreaks (round OB2; cardOutbreaks): one line per outbreak
+//   on the map in the country (the same disease reported by several agencies
+//   is one line, "Also reported by"), and the worldwide or regional notices
+//   that name it, from the hazards the page already holds while Hazards is
+//   on (outbreaklogic.ts outbreaksFor; nothing is asked for the card).
 
 import {
   advisoriesLoading, changedWords, govName, LOADING_WORDS, noColumnWords, noticeLines, NOTICES_HEAD, NOTICES_WORDS,
@@ -21,10 +26,11 @@ import {
 import type { NoticeLine } from "./advisorylogic";
 import { TEST_DATA_WORDS } from "./creditlogic";
 import { isNewsId } from "./newslogic";
+import { alsoWords, citeLine, memberWords, outbreaksFor, outbreakTone, OUTBREAK_SOURCES } from "./outbreaklogic";
 import { ADVISORY_GOVS } from "./protocol";
 import type {
   AdvisoriesBrief, AdvisoryColumn, AdvisoryGov, AdvisoryGovInfo, AdvisoryLevel, CountriesAnswer, CountryAbout, CountryCard, CountryCount, CountryNewsRow,
-  SourceStatus,
+  HazardsBrief, SourceStatus,
 } from "./protocol";
 
 /** A card's news shows this many rows, then "More" shows the rest the engine sent. */
@@ -388,4 +394,76 @@ export function cardAdvice(on: boolean, brief: AdvisoriesBrief, sources: readonl
     noticesWords: notes === null ? null : notes.fault ? NOTICES_FAULT_WORDS : notices.length ? null : NO_NOTICES_WORDS,
     noticesHead: NOTICES_HEAD, noticesNote: NOTICES_WORDS, show: true,
   };
+}
+
+// ------------------------------------------------------------- disease outbreaks
+
+export const OUTBREAKS_OFF_WORDS = "Hazards is off.";
+export const OUTBREAKS_ON_WORDS = "Turn on Hazards";
+export const NO_OUTBREAK_SOURCE_WORDS = "No source of disease outbreaks is switched on.";
+export const NO_OUTBREAKS_WORDS = "No outbreak notices name this country.";
+export const NO_OUTBREAKS_PLACE_WORDS = "No outbreak notices name this place.";
+export const LOADING_OUTBREAKS_WORDS = "Reading the disease outbreak notices…";
+/** The note under the section: the Outbreaks list's, short. */
+export const OUTBREAKS_CARD_NOTE = "For awareness only, in each agency's own words and levels. Read the agency's own "
+  + "page before you travel.";
+/** An "Also reported by" line longer than this is cut, with More and Less. */
+export const ALSO_SHORT = 140;
+
+/** One outbreak on the map in the country: its disease, its lead agency's words, the other agencies. */
+export interface CardOutbreakLine {
+  /** The symbol on the map (where "Show" flies) and the line's notice ("Open page"). */
+  symbol: string; notice: string;
+  /**
+   * What "Show" opens: the symbol's card; for a notice behind a notice of its own agency there (CDC's Level 2
+   * behind its Level 4), that notice's own card.
+   */
+  select: string;
+  /** WHO's article addresses, as its terms ask ("Source: WHO, https://..."), or "". */
+  cite: string;
+  disease: string; words: string; tone: number;
+  also: string; alsoShort: string | null;
+  /** The lead agency's name, for the button's words. */
+  agency: string;
+}
+
+/** The card's Disease outbreaks section. */
+export interface CardOutbreaks {
+  state: "off" | "none" | "loading" | "empty" | "shown";
+  /** The line in place of the outbreaks ("" when there are some). */
+  words: string;
+  lines: CardOutbreakLine[];
+  /** "Also named in: Global Example Disease (CDC, level 1)", or "". */
+  named: string;
+}
+
+/**
+ * What the card says about a country's disease outbreaks: Hazards off (with a button to turn it on), no outbreak
+ * source switched on, still loading, none, or one line per outbreak on the map there and the notices that name
+ * it in a worldwide or regional list. `key`: the country's key (a place that is not a country, a key that is not
+ * two letters, is never named by a notice).
+ */
+export function cardOutbreaks(on: boolean, brief: Pick<HazardsBrief, "hazards" | "outbreaks"> | null,
+  sources: readonly SourceStatus[], key: string): CardOutbreaks {
+  const empty = { lines: [], named: "" };
+  if (!on) return { state: "off", words: OUTBREAKS_OFF_WORDS, ...empty };
+  const ours = sources.filter((source) => source.kind === "hazards" && OUTBREAK_SOURCES.includes(source.id)
+    && source.enabled !== false);
+  if (ours.length === 0) return { state: "none", words: NO_OUTBREAK_SOURCE_WORDS, ...empty };
+  const notices = brief?.outbreaks ?? [];
+  if (notices.length === 0 && ours.every((source) => source.state === "connecting")) {
+    return { state: "loading", words: LOADING_OUTBREAKS_WORDS, ...empty };
+  }
+  if (!/^[A-Z]{2}$/.test(key)) return { state: "empty", words: NO_OUTBREAKS_PLACE_WORDS, ...empty };
+  const found = outbreaksFor(key, notices, brief?.hazards ?? []);
+  if (found.groups.length === 0 && found.named.length === 0) return { state: "empty", words: NO_OUTBREAKS_WORDS, ...empty };
+  const lines = found.groups.map(({ disease, symbol, lead, members, leads }) => {
+    const also = alsoWords(members);
+    return { symbol, notice: lead.id, select: leads ? symbol : lead.id, disease, words: memberWords(lead),
+      tone: outbreakTone(lead.agency, lead.level), also, alsoShort: cutWords(also, ALSO_SHORT), agency: lead.agency_name,
+      cite: citeLine([lead, ...members]) };
+  });
+  const named = found.named.length ? `Also named in: ${found.named.map((notice) => `${notice.title} (${notice.agency_name}`
+    + `${notice.level === null ? "" : `, level ${notice.level}`}${notice.cite ? `, ${notice.cite}` : ""})`).join("; ")}` : "";
+  return { state: "shown", words: "", lines, named };
 }

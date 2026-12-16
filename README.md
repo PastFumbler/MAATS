@@ -221,10 +221,11 @@ What works today:
   warning, a flash flood emergency) flashes on the alert banner, once (see
   "Natural hazards"). The **Filter** button under the Hazards switch
   chooses which kinds show and how serious they must be (see "Hazard
-  filters"). Disease outbreaks from CDC's travel health notices show
-  there too, a sign at each country a notice names in the colour of
-  CDC's own Level 1 to 4; the **Outbreaks** button (a germ sign) beside
-  Filter opens the
+  filters"). Disease outbreaks from CDC's travel health notices and the
+  UK's TravelHealthPro (and, if you switch it on, WHO's Disease Outbreak
+  News) show there too, one sign for each disease in each country, in the
+  colour of CDC's own Level 1 to 4 or grey for an agency that gives no
+  levels; the **Outbreaks** button (a germ sign) beside Filter opens the
   list of every notice, worldwide and regional ones too (see "Disease
   outbreaks").
   Where hazards and news lie so close on the map that one would hide
@@ -709,7 +710,7 @@ full path holds your Windows user name.
 | News | 41 trade, official, regional and local feeds (among them the UK's three accident investigation branches, HM Coastguard, the European Maritime Safety Agency, EASA's news, and regional news from Latin America, Africa, Asia, the Pacific and Europe; 18 more, the Panama Canal Authority's and other publishers' whose terms allow personal use only, allow websites only, or could not be read or found, off until you switch them on), GDACS, USGS, NOAA (hurricanes and tsunami messages), NASA EONET, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
 | Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
 | Race results | [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) (CC BY-NC-SA 4.0), asked only after an F1 race or sprint has finished, every 10 minutes until the result is in | F1 race and sprint results; no series has live timing that may be shown (see "Races", "Standings and results") |
-| Hazards | [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), [NASA EONET](https://eonet.gsfc.nasa.gov/) (wildfires, storms, volcanoes, floods, ice) and the [US National Weather Service](https://www.weather.gov/documentation/services-web-api) (tornado and flood warnings); disease outbreaks from [CDC Travelers' Health travel health notices](https://wwwnc.cdc.gov/travel/notices) (public domain in the US) | Earthquakes of magnitude 2.5 and up and natural events world-wide; warnings in the United States; CDC's current travel health notices world-wide |
+| Hazards | [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), [NASA EONET](https://eonet.gsfc.nasa.gov/) (wildfires, storms, volcanoes, floods, ice) and the [US National Weather Service](https://www.weather.gov/documentation/services-web-api) (tornado and flood warnings); disease outbreaks from [CDC Travelers' Health travel health notices](https://wwwnc.cdc.gov/travel/notices) (public domain in the US), [TravelHealthPro (UK)](https://travelhealthpro.org.uk/outbreaks) (Open Government Licence v3.0) and, off at start, [WHO Disease Outbreak News](https://www.who.int/emergencies/disease-outbreak-news) (extracts for private study only) | Earthquakes of magnitude 2.5 and up and natural events world-wide; warnings in the United States; CDC's current travel health notices, the UK's latest outbreak reports and WHO's latest outbreak news world-wide |
 | Travel advice | The [US State Department's travel advisories](https://cadataapi.state.gov/) (public domain), [Global Affairs Canada's travel advice](https://open.canada.ca/data/en/dataset/bef2ebb3-ca9a-485f-aaff-5dc36eb89426) (Open Government Licence - Canada) and the [UK Foreign, Commonwealth & Development Office's foreign travel advice](https://www.gov.uk/foreign-travel-advice), read from the [GOV.UK Content API](https://content-api.publishing.service.gov.uk/) (Open Government Licence v3.0), each read at most every 6 hours while the panel is on (the UK's only the countries that changed); for ships and planes, the [FAA's Prohibitions, Restrictions and Notices](https://www.faa.gov/air_traffic/publications/us_restrictions) (public domain, read at most once a day while the panel is on) and the News sources EASA, NGA and UKMTO | Each government's level of advice for travellers, country by country; counts of official notices for ships and planes |
 | Countries | [Wikipedia](https://en.wikipedia.org/) (English), the country's article page, read once when its card first opens and again after 30 days; flags from [flag-icons](https://github.com/lipis/flag-icons), built in | A country's description, capital, population, currency and languages |
 | Places | [GeoNames](https://www.geonames.org/), [Wikidata](https://www.wikidata.org/), [Natural Earth](https://www.naturalearthdata.com/), [OurAirports](https://ourairports.com/data/), downloaded once by `tools\get_places.py` | Towns, port codes, ports, airports, seas and country outlines, for reading ships' destinations and for the place search; nothing is asked online while the app runs |
@@ -1834,6 +1835,8 @@ a warning service: for your safety, follow your local authorities.
 | Wildfires (the past 14 days), storms and cyclones (with their track), volcanoes, floods, icebergs and sea ice | [NASA EONET](https://eonet.gsfc.nasa.gov/), with each event's own source named (hurricane centres, InciWeb, the Smithsonian's volcano programme, the US National Ice Center and others) | every 30 minutes |
 | Tornado warnings, flash flood warnings and flood warnings in the United States, with their areas outlined | the [US National Weather Service](https://www.weather.gov/) (open data, free to use for any purpose) | every 2 minutes |
 | Disease outbreaks (see "Disease outbreaks") | [CDC Travelers' Health travel health notices](https://wwwnc.cdc.gov/travel/notices) (works of the US Government, public domain in the US; credit: CDC) | every 6 hours at most |
+| Disease outbreak reports (see "Disease outbreaks") | [TravelHealthPro](https://travelhealthpro.org.uk/outbreaks), the website of the UK's National Travel Health Network and Centre (NaTHNaC), a service commissioned by the UK Health Security Agency ("Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)"; credit: TravelHealthPro (UK)) | every 6 hours at most |
+| Disease outbreak news, off at start (see "Disease outbreaks") | [WHO Disease Outbreak News](https://www.who.int/emergencies/disease-outbreak-news) (WHO's copyright notice allows extracts for research or private study only, with WHO named as the source; credit: WHO) | every 6 hours at most, only once you switch it on |
 
 - **Point at a sign** for what it is, where and when; **click** it for its
   card on the right: how serious, when it happened or was issued (in your
@@ -1866,8 +1869,38 @@ title, in the colour of the CDC's own level: **Level 1** "Practice Usual
 Precautions" (blue-grey), **Level 2** "Practice Enhanced Precautions"
 (yellow), **Level 3** "Reconsider Nonessential Travel" (orange) and **Level
 4** "Avoid All Travel" (red). The app makes up no severity of its own, no
-case count and no death rate: what it shows is the CDC's level and the
-CDC's own words.
+case count and no death rate: what it shows is each agency's level, where
+it has any, and each agency's own words.
+
+Three agencies can report outbreaks:
+
+- **CDC** (US), with its Level 1 to 4, on from the start.
+- **TravelHealthPro (UK)**, the outbreak reports of the UK's National
+  Travel Health Network and Centre, on from the start. It gives no levels:
+  its reports are grey and say "Report", never a level made up for it.
+  Its feed holds only its 20 latest reports, with no page of their own, so
+  **Open TravelHealthPro (UK)'s page** opens its Outbreak surveillance page.
+- **WHO Disease Outbreak News**, **off at start**: WHO's copyright notice
+  allows extracts of its pages for research or private study only, not for
+  sale or commercial use. Switched on (**Settings, Hazards**), it shows each
+  report's title, date, place and a short extract in WHO's own words, with
+  the address of WHO's article; it gives no levels either.
+
+- **One outbreak, several agencies.** When two or three agencies report
+  the same disease in the same country, the map shows one sign: the one of
+  the agency that gives levels (the CDC) leads, and its card lists **Also
+  reported by** each other agency, in its own words and with its own date,
+  each with a button that opens that agency's page. Pointing at the sign
+  says "+ 1 more agency". Diseases are matched by a fixed list of their
+  names or by the very same words; one written another way shows apart.
+  When one agency has several notices of the same outbreak in a country
+  (a CDC Level 4 for some provinces and a Level 2 for the country), the
+  sign shows its highest level; the others keep their own rows in the
+  list and their own lines on the country's card. Wherever WHO's words are
+  shown, the address of its article goes with them.
+- UK and WHO reports older than 90 days are left out, and an agency's
+  older reports of the same disease in the same place are folded into its
+  newest.
 
 - **Click a sign** for the notice's card: the CDC's level and its words,
   the date the notice was posted or last updated (not when the outbreak
@@ -1877,20 +1910,33 @@ CDC's own words.
 - **The Outbreaks button** (the germ sign beside Filter, under the Hazards
   switch) opens the list of every notice, also the worldwide ones ("Global ...") and
   those for a region ("... in Africa"), which have no sign on the map; their
-  cards list the countries the CDC names. Sort it by **Newest** or by
-  **Level**; the choice is kept (`outbreak_sort` in `settings.json`). Click
-  a row for its card; one on the map flies there.
+  cards list the countries the CDC names. Each row starts with the agency's
+  name; another agency's report of the same outbreak is folded under the
+  row that leads it ("Also reported by TravelHealthPro (UK)"). Sort it by
+  **Newest** or by **Level** (the CDC's levels first, highest first, then
+  the reports that have no level, agency by agency, newest first); the choice is kept
+  (`outbreak_sort` in `settings.json`). Click a row for its card; one on
+  the map flies there.
+- **A country's card** (click a country with **Countries** on) has a
+  **Disease outbreaks** section while Hazards is on: one line for each
+  outbreak on the map there, with its agencies, **Show** and **Open page**,
+  and the worldwide or regional notices that name the country. With
+  Hazards off it says so, with a **Turn on Hazards** button.
 - A notice for part of a country ("... in parts of Greece") is shown at
-  the country. The CDC's list is read at most every 6 hours, only while
-  Hazards is on; the last list read is kept on this PC, so the signs are
-  there at once when the app starts again.
+  the country. Each agency's list is read at most every 6 hours, only while
+  Hazards is on and that source is switched on; the last list read is kept
+  on this PC, so the signs are there at once when the app starts again.
 - Outbreaks never flash the alert banner. Unticking **Disease outbreaks** in
   the filters hides their signs but not the list; **How serious** never
   hides them (a CDC level is not a severity).
-- Shown for awareness only. The notices are works of the US Government
-  (public domain in the US); the app credits and links the CDC, and the CDC
-  does not endorse it. Switch them off in **Settings, Hazards** ("CDC travel
-  health notices").
+- Shown for awareness only. The CDC's notices are works of the US
+  Government (public domain in the US); TravelHealthPro's reports are under
+  the Open Government Licence v3.0 ("Contains public sector information
+  licensed under the Open Government Licence v3.0"); WHO's are extracts for
+  private study. The app credits and links each agency, and none of them
+  endorses it. Switch each one on or off in **Settings, Hazards** ("CDC
+  travel health notices", "UK TravelHealthPro outbreak reports", "WHO
+  Disease Outbreak News (private study only)").
 
 ## Hazard filters
 
@@ -1902,8 +1948,8 @@ Hazards is off) opens **Settings, Hazards** with its **Filters** unfolded:
   disease outbreaks), each with its sign and how many are held, and **All**
   and **None**. All are ticked at first.
 - **How serious**: **All**, **Serious and up** (orange and red) or **Severe
-  only** (red). It never leaves out disease outbreaks, whose CDC level is
-  not a severity: only their tick box does.
+  only** (red). It never leaves out disease outbreaks, whose agencies'
+  levels are not a severity: only their tick box does.
 
 A change shows on the map at once. A hazard you filtered out is not drawn
 (nor its track or outline), cannot be pointed at or clicked, is not counted

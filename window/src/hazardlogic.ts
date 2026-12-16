@@ -16,7 +16,7 @@ import { choosePins, newsAge, isHttps, PIN_SPACING_PIXELS, SPOT_RADIUS_PIXELS } 
 import type { PinChoice } from "./newslogic";
 import { GLYPHS } from "./newsglyphs";
 import type { GlyphPart } from "./newsglyphs";
-import { AGENCY_LEVELS, dateWords, isOutbreakId, OUTBREAK_NOTE, outbreakKindLine, outbreakLevelLine, outbreakRows }
+import { AGENCY_LEVELS, dateWords, isOutbreakId, memberRows, OUTBREAK_NOTE, outbreakKindLine, outbreakLevelLine, outbreakRows }
   from "./outbreaklogic";
 import type { Hazard, HazardAlert, HazardKind, NewsAlert, NewsPin, OutbreakNotice, SourceStatus } from "./protocol";
 import { dayWords, timeWords } from "./raceslogic";
@@ -105,6 +105,9 @@ export const HAZARD_ICONS: readonly HazardIcon[] = ["plate", ...HAZARD_KINDS];
 
 // ---------------------------------------------------------------- checking what arrives
 
+/** The other agencies one outbreak symbol stands for, at most. */
+const ALSO_AT_MOST = 6;
+
 const text = (value: unknown, most: number): string | null =>
   typeof value === "string" && value.trim() !== "" ? value.trim().slice(0, most) : null;
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
@@ -144,22 +147,28 @@ export function cleanHazard(raw: unknown): Hazard | null {
     if (area.length === 0) area = null;
   }
   const track = cleanLine(r.track, TRACK_POINTS_AT_MOST, 540);
-  // An outbreak's symbol names its notice, the agency's own level and the agency; without them it is dropped.
+  // An outbreak's symbol names its notice, the agency's own level and the agency; without them it is dropped. An
+  // agency that gives no levels (the window knows which) has none; `also`: the other agencies' notices it stands for.
   let notice: string | null = null, level: number | null = null, agency: string | null = null;
+  let also: string[] | null = null;
   if (kind === "outbreak") {
     if (!isOutbreakId(r.notice) || typeof r.agency !== "string" || !SOURCE_ID.test(r.agency)) return null;
     const most = AGENCY_LEVELS[r.agency]?.levels ?? 10;
-    if (typeof r.level !== "number" || !Number.isInteger(r.level) || r.level < 1 || r.level > most) return null;
+    if (most === 0) {
+      if (r.level !== null && r.level !== undefined) return null;
+    } else if (typeof r.level !== "number" || !Number.isInteger(r.level) || r.level < 1 || r.level > most) return null;
     notice = r.notice;
-    level = r.level;
+    level = most === 0 ? null : r.level as number;
     agency = r.agency;
+    also = Array.isArray(r.also) ? r.also.filter((id): id is string => isOutbreakId(id) && id !== notice)
+      .slice(0, ALSO_AT_MOST) : [];
   }
   return {
     id: r.id, kind, source_id: r.source_id, title, severity: r.severity, lat: r.lat, lon: r.lon, time: r.time,
     until: finite(r.until) ? r.until : null, place: text(r.place, 160), facts,
     site: typeof r.site === "string" && HOST.test(r.site) ? r.site : null,
     credit: text(r.credit, 120) ?? "", credit_link: isHttps(r.credit_link) ? r.credit_link : null,
-    area, track, alert: r.alert === true, notice, level, agency,
+    area, track, alert: r.alert === true, notice, level, agency, also,
   };
 }
 
@@ -207,7 +216,10 @@ export function asBannerAlert(alert: HazardAlert): NewsAlert {
 
 type Box = [west: number, south: number, east: number, north: number];
 
-/** A hazard as a news pin, for the news's own zoom rule (an outbreak ranks by its agency's level, among outbreaks only). */
+/**
+ * A hazard as a news pin, for the news's own zoom rule (an outbreak ranks by its agency's level, among outbreaks
+ * only; a report of an agency that gives no levels ranks with level 1's, the newest first).
+ */
 const pinOf = (hazard: Hazard): NewsPin =>
   [hazard.id, hazard.lat, hazard.lon, hazard.kind === "outbreak" ? (hazard.level ?? 1) as NewsPin[3] : hazard.severity, "alert",
     hazard.title];
@@ -288,6 +300,12 @@ export interface HazardCard {
   credit: string; creditLink: string | null;
   /** The page the open button opens, by its host; null: there is none, and no button. */
   site: string | null;
+  /**
+   * A disease outbreak that stands for other agencies' reports too: their rows, under "Also reported by", and one
+   * "Open <agency>'s page" button each (the notice's id, for the open route). Empty otherwise.
+   */
+  also: [label: string, value: string][];
+  alsoPages: { id: string; words: string }[];
 }
 
 export function hazardCard(hazard: Hazard, now: number, zone?: string): HazardCard {
@@ -307,7 +325,7 @@ export function hazardCard(hazard: Hazard, now: number, zone?: string): HazardCa
     line: outbreak ? hoverWords(hazard, now, zone).kind
       : `${HAZARD_KIND_WORDS[hazard.kind]}, ${HAZARD_SEVERITY_WORDS[hazard.severity].toLowerCase()}`,
     note: outbreak ? OUTBREAK_NOTE : HAZARD_NOTE,
-    credit: hazard.credit, creditLink: hazard.credit_link, site: hazard.site,
+    credit: hazard.credit, creditLink: hazard.credit_link, site: hazard.site, also: [], alsoPages: [],
   };
 }
 
@@ -318,9 +336,11 @@ export const HAZARD_NOTE = "Shown for awareness only. For your safety, follow yo
  * The card of a disease outbreak notice (docs/ARCHITECTURE.md, "Disease outbreaks"): opened from one of its
  * symbols (`symbol`, whose country is "Where") or from the Outbreaks list for a notice with none on the map
  * (`symbol` null). `hazards`: every hazard held, for the other countries it is on the map in. No "How serious".
+ * `members`: the other agencies' notices the symbol stands for (the same disease in the same country), in agency
+ * order: their rows under "Also reported by", and a button for each one's page.
  */
 export function outbreakCard(notice: OutbreakNotice, symbol: Hazard | null, hazards: readonly Hazard[],
-  now: number): HazardCard {
+  now: number, members: readonly OutbreakNotice[] = []): HazardCard {
   // The other countries in the notice's own order (its title's).
   const others = notice.symbols.filter((id) => id !== symbol?.id)
     .map((id) => hazards.find((one) => one.id === id && one.notice === notice.id)?.place)
@@ -330,19 +350,29 @@ export function outbreakCard(notice: OutbreakNotice, symbol: Hazard | null, haza
     rows: outbreakRows(notice, now, symbol, symbol ? others : []),
     line: outbreakKindLine(notice, symbol !== null), note: OUTBREAK_NOTE,
     credit: notice.credit, creditLink: notice.credit_link, site: notice.site,
+    also: memberRows(members, now),
+    alsoPages: members.filter((member) => member.site !== null)
+      .map((member) => ({ id: member.id, words: `Open ${member.agency_name}'s page` })),
   };
 }
 
 /** "CDC" for an outbreak symbol's agency (the name the window knows, else its id in capitals). */
-const agencyName = (agency: string | null): string => (agency ? AGENCY_LEVELS[agency]?.name ?? agency.toUpperCase() : "");
+export const agencyName = (agency: string | null): string =>
+  (agency ? AGENCY_LEVELS[agency]?.name ?? agency.toUpperCase() : "");
 
-/** The hover card's words: what it is and how serious, then where and when. */
+/**
+ * The hover card's words: what it is and how serious, then where and when. An outbreak: "Disease outbreak, CDC
+ * level 2" or "Disease outbreak, TravelHealthPro (UK) report", and "+ 2 more agencies" when it stands for others.
+ */
 export function hoverWords(hazard: Hazard, now: number, zone?: string): { kind: string; rows: [string, string][] } {
   if (hazard.kind === "outbreak") {
     const rows: [string, string][] = [];
     if (hazard.place) rows.push(["Where", hazard.place]);
     rows.push([timeLabel(hazard), dateWords(hazard.time)]);
-    return { kind: outbreakLevelLine({ agency_name: agencyName(hazard.agency), level: hazard.level ?? 1 }), rows };
+    const count = hazard.also?.length ?? 0;
+    const more = count ? ` + ${count} more ${count === 1 ? "agency" : "agencies"}` : "";
+    const level = AGENCY_LEVELS[hazard.agency ?? ""]?.levels === 0 ? null : hazard.level ?? 1;
+    return { kind: `${outbreakLevelLine({ agency_name: agencyName(hazard.agency), level })}${more}`, rows };
   }
   const rows: [string, string][] = [];
   if (hazard.place) rows.push(["Where", hazard.place]);
@@ -365,4 +395,5 @@ export function switchWords(hazards: readonly Hazard[], sources: readonly Source
 
 /** What the Hazards light's tooltip always says. */
 export const HAZARDS_TIP = "Earthquakes, storms, fires, volcanoes, floods and ice, US tornado and flood warnings, and "
-  + "disease outbreaks (CDC travel health notices). Not a warning service: for safety, follow your local authorities.";
+  + "disease outbreaks (CDC, UK TravelHealthPro and, if you switch it on, WHO). Not a warning service: for safety, "
+  + "follow your local authorities.";

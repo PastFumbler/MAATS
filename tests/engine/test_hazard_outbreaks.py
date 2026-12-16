@@ -39,7 +39,7 @@ LABELS = {"CU": (-79.0, 21.6), "BF": (-1.5, 12.3), "CI": (-5.5, 7.6), "GH": (-1.
           **cdc.OVERSEAS}
 NOTICE_KEYS = {"id", "source_id", "agency", "agency_name", "level", "levels", "level_words", "title", "summary",
                "time", "scope", "where", "countries", "named", "named_more", "symbols", "site", "credit",
-               "credit_link"}
+               "credit_link", "named_keys", "disease", "disease_key", "cite"}
 
 
 def item(level, title, slug, when=NOW - DAY, words="Cases of an example illness were reported. Avoid sick animals.",
@@ -213,7 +213,7 @@ def test_at_most_so_many_notices_and_symbols():
     notices, symbols, _ = cdc.read(feed(*many), LABELS)
     assert len(notices) == cdc.NOTICES_MOST and len(symbols) == cdc.SYMBOLS_MOST
     assert sum(len(notice["symbols"]) for notice in notices.values()) == cdc.SYMBOLS_MOST
-    assert OUTBREAKS_MOST == 150
+    assert OUTBREAKS_MOST == 200 and cdc.NOTICES_MOST == 150
 
 
 def test_outbreak_symbols_are_never_pushed_off_the_map_by_natural_hazards():
@@ -614,7 +614,7 @@ async def test_the_outbreak_settings(start):
 
 async def test_the_made_up_outbreaks():
     fetcher = Fetcher()
-    store = make_hazards("fake", type("News", (), {"fetcher": fetcher})())
+    store = make_hazards("fake", type("News", (), {"fetcher": fetcher})(), switched_off=["fake-thp"])
     await store.start()
     try:
         await wait_for(lambda: len(store.listing()["outbreaks"]) == 8)
@@ -649,10 +649,10 @@ async def test_the_made_up_outbreaks():
 async def test_the_fake_open_route_notes_a_notice(start):
     client = await start(source="fake")
     await client.post("/api/layers", json={"hazards": True})
-    await wait_for(lambda: len(client.engine.hazards.listing()["outbreaks"]) == 8, timeout=8)
+    await wait_for(lambda: len(client.engine.hazards.listing()["outbreaks"]) == 13, timeout=8)   # CDC 8, UK 5
     ws = await open_ws(client)
     message = await next_message(ws, "hazards")
-    while len(message["outbreaks"]) < 8:
+    while len(message["outbreaks"]) < 13:
         message = await next_message(ws, "hazards", timeout=8)
     assert all("link" not in notice for notice in message["outbreaks"])
     answer = await client.post("/api/open", json={"hazard": "h:fake-outbreaks:sample-fever-africa"})

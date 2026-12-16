@@ -8,12 +8,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  cardAdvice, cutWords, headWords, PARTS_SHORT, partsWords,
+  ALSO_SHORT, cardAdvice, cardOutbreaks, cutWords, headWords, LOADING_OUTBREAKS_WORDS, NO_OUTBREAK_SOURCE_WORDS,
+  NO_OUTBREAKS_PLACE_WORDS, NO_OUTBREAKS_WORDS, OUTBREAKS_OFF_WORDS, PARTS_SHORT, partsWords,
   aboutWords, cleanCountryCard, creditWords, dayWords, FETCHING_REFRESH_MS, flagAddress, moreWords, NEWS_AT_MOST,
   NEWS_FIRST, newsRowFacts, newsShown, newsWords, paragraphsOf, planesWords, REFRESH_MS, refreshAfter, shipsWords,
 } from "./countrycardlogic";
 import { TEST_DATA_WORDS } from "./creditlogic";
-import type { AdvisoriesBrief, CountryCard, SourceStatus } from "./protocol";
+import type { AdvisoriesBrief, CountryCard, Hazard, OutbreakNotice, SourceStatus } from "./protocol";
 
 const NOW = 1_800_000_000;
 
@@ -288,4 +289,103 @@ test("a long list of parts is cut on a word with an ellipsis, and kept whole for
   assert.ok(words.full.startsWith(words.short!.slice(0, -1)));
   assert.deepEqual(partsWords([]), { full: "", short: null });
   assert.equal(cutWords("short", 140), null);
+});
+
+// ---------------------------------------------------------------- Disease outbreaks
+
+const outbreak = (id: string, more: Partial<OutbreakNotice> = {}): OutbreakNotice => ({
+  id, source_id: id.split(":")[1]!, agency: "cdc", agency_name: "CDC", level: 2, levels: 4,
+  level_words: "Practice Enhanced Precautions", title: "Testpox in Alphaland", summary: "", time: NOW - 86400,
+  scope: "country", where: "Alphaland", countries: ["AA"], named: [], named_more: 0, symbols: [], site: "hazards.example",
+  credit: "Made-up outbreaks", credit_link: null, disease: "Testpox", disease_key: "n:testpox", named_keys: [], cite: null,
+  ...more,
+});
+const outbreakSymbol = (id: string, notice: string, also: string[] = []): Hazard => ({
+  id, kind: "outbreak", source_id: id.split(":")[1]!, title: "Testpox in Alphaland", severity: 1, lat: 0, lon: 0,
+  time: NOW, until: null, place: "Alphaland", facts: [], site: null, credit: "", credit_link: null, area: null,
+  track: null, alert: false, notice, level: 2, agency: "cdc", also,
+});
+const hazardSource = (id: string, state: SourceStatus["state"], enabled = true): SourceStatus => ({
+  id, label: "x", kind: "hazards", state, detail: "", count: 0, age: null, credit: "", link: "", credit_detail: "", enabled,
+});
+
+test("the card's Disease outbreaks: off, no source, loading, none, a place that is not a country", () => {
+  const live = [hazardSource("fake-outbreaks", "live"), hazardSource("fake-thp", "live")];
+  const brief = { hazards: [], outbreaks: [] };
+  assert.deepEqual(cardOutbreaks(false, brief, live, "AA"), { state: "off", words: OUTBREAKS_OFF_WORDS, lines: [], named: "" });
+  // Only the earthquakes and the like on, or the outbreak sources switched off: none.
+  assert.equal(cardOutbreaks(true, brief, [hazardSource("fake-usgs", "live")], "AA").words, NO_OUTBREAK_SOURCE_WORDS);
+  assert.equal(cardOutbreaks(true, brief, [hazardSource("fake-outbreaks", "live", false)], "AA").state, "none");
+  // Still being read (every outbreak source connecting, nothing yet): loading.
+  const connecting = [hazardSource("fake-outbreaks", "connecting"), hazardSource("fake-thp", "connecting")];
+  assert.deepEqual(cardOutbreaks(true, null, connecting, "AA"),
+    { state: "loading", words: LOADING_OUTBREAKS_WORDS, lines: [], named: "" });
+  assert.equal(LOADING_OUTBREAKS_WORDS, "Reading the disease outbreak notices…", "not the travel advice's words");
+  assert.equal(cardOutbreaks(true, brief, live, "AA").words, NO_OUTBREAKS_WORDS);
+  assert.equal(cardOutbreaks(true, brief, live, "AA").state, "empty");
+  const held = { hazards: [], outbreaks: [outbreak("h:fake-outbreaks:testpox", { scope: "world", named_keys: ["AA"] })] };
+  assert.equal(cardOutbreaks(true, held, live, "aa-north").words, NO_OUTBREAKS_PLACE_WORDS);
+});
+
+test("the card's Disease outbreaks: one line per outbreak, its agencies, and the lists that name the country", () => {
+  const live = [hazardSource("fake-outbreaks", "live"), hazardSource("fake-thp", "error"), hazardSource("fake-who", "live")];
+  const cdc = outbreak("h:fake-outbreaks:testpox", { symbols: ["h:fake-outbreaks:testpox.AA"] });
+  const uk = outbreak("h:fake-thp:testpox", { agency: "uk-thp", agency_name: "TravelHealthPro (UK)", level: null, levels: 0,
+    level_words: "", time: NOW - 2 * 86400, symbols: ["h:fake-outbreaks:testpox.AA"] });
+  const world = outbreak("h:fake-who:2026-don903", { agency: "who", agency_name: "WHO", level: null, levels: 0, level_words: "",
+    title: "Test Cough - Global", scope: "world", where: "Worldwide", countries: [], named_keys: ["AA", "BB"] });
+  const brief = { hazards: [outbreakSymbol("h:fake-outbreaks:testpox.AA", cdc.id, [uk.id])], outbreaks: [cdc, uk, world] };
+  const card = cardOutbreaks(true, brief, live, "AA");
+  assert.equal(card.state, "shown");
+  assert.equal(card.words, "");
+  assert.equal(card.lines.length, 1);
+  const [line] = card.lines;
+  assert.equal(line!.symbol, "h:fake-outbreaks:testpox.AA");
+  assert.equal(line!.notice, cdc.id);
+  assert.equal(line!.disease, "Testpox");
+  assert.equal(line!.agency, "CDC");
+  assert.equal(line!.tone, 2);
+  assert.match(line!.words, /^CDC, level 2: Practice Enhanced Precautions, /);
+  assert.match(line!.also, /^Also reported by: TravelHealthPro \(UK\), /);
+  assert.ok(!/level/.test(line!.also), "no level is made up for an agency that gives none");
+  assert.equal(line!.alsoShort, null, "short enough to show whole");
+  assert.equal(card.named, "Also named in: Test Cough - Global (WHO)");
+  // A country only named in the worldwide list: no lines, the list named.
+  const beta = cardOutbreaks(true, brief, live, "BB");
+  assert.equal(beta.state, "shown");
+  assert.deepEqual(beta.lines, []);
+  assert.equal(beta.named, "Also named in: Test Cough - Global (WHO)");
+  // A long "Also reported by" is cut for the short line.
+  const many = Array.from({ length: 6 }, (_, n) => outbreak(`h:fake-thp:testpox-${n}`, { agency: "uk-thp",
+    agency_name: `Made-up agency number ${n} with a long name`, level: null, levels: 0, level_words: "" }));
+  const long = cardOutbreaks(true, { hazards: [outbreakSymbol("h:fake-outbreaks:testpox.AA", cdc.id, many.map((one) => one.id))],
+    outbreaks: [cdc, ...many] }, live, "AA");
+  assert.ok(long.lines[0]!.also.length > ALSO_SHORT);
+  assert.ok(long.lines[0]!.alsoShort !== null && long.lines[0]!.alsoShort.length <= ALSO_SHORT + 1);
+});
+
+test("the card's Disease outbreaks: an agency's own notices behind its lead, and WHO's cited addresses", () => {
+  const live = [hazardSource("fake-outbreaks", "live"), hazardSource("fake-who", "live")];
+  const SPOT = "h:fake-outbreaks:grave.AA";
+  const grave = outbreak("h:fake-outbreaks:grave", { level: 4, level_words: "Avoid All Travel", time: NOW - 9 * 86400,
+    symbols: [SPOT] });
+  const mild = outbreak("h:fake-outbreaks:mild", { symbols: [SPOT] });
+  const cite = "https://www.who.int/emergencies/disease-outbreak-news/item/2026-DON1";
+  const who = outbreak("h:fake-who:2026-don1", { agency: "who", agency_name: "WHO", level: null, levels: 0, level_words: "",
+    symbols: [SPOT], cite });
+  const world = outbreak("h:fake-who:2026-don3", { agency: "who", agency_name: "WHO", level: null, levels: 0, level_words: "",
+    title: "Test Cough - Global", scope: "world", where: "Worldwide", countries: [], named_keys: ["AA"],
+    cite: "https://www.who.int/emergencies/disease-outbreak-news/item/2026-DON3" });
+  const card = cardOutbreaks(true, { hazards: [outbreakSymbol(SPOT, grave.id, [who.id])], outbreaks: [grave, mild, who, world] },
+    live, "AA");
+  assert.deepEqual(card.lines.map((line) => [line.notice, line.symbol, line.select]), [
+    [grave.id, SPOT, SPOT], [mild.id, SPOT, mild.id],
+  ]);
+  assert.match(card.lines[0]!.words, /^CDC, level 4: Avoid All Travel, /);
+  assert.match(card.lines[0]!.also, /^Also reported by: WHO, /);
+  assert.equal(card.lines[0]!.cite, `Source: WHO, ${cite}`);
+  assert.equal(card.lines[1]!.also, "", "never 'also reported by' its own agency");
+  assert.equal(card.lines[1]!.cite, "");
+  assert.equal(card.named, "Also named in: Test Cough - Global (WHO, "
+    + "https://www.who.int/emergencies/disease-outbreak-news/item/2026-DON3)");
 });

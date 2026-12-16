@@ -20,7 +20,7 @@ import type { Hazard, HazardAlert, HazardKind, SourceStatus } from "./protocol";
 const made = (id: string, kind: HazardKind, severity: 1 | 2 | 3): Hazard => ({
   id: `h:fake-hazards:${id}`, kind, source_id: "fake-hazards", title: id, severity, lat: 0, lon: 0, time: 0,
   until: null, place: null, facts: [], site: null, credit: "Made-up hazards", credit_link: null, area: null,
-  track: null, alert: false, notice: null, level: null, agency: null,
+  track: null, alert: false, notice: null, level: null, agency: null, also: null,
 });
 
 /** Every kind, the severities spread: 16, as the engine's made-up hazards. */
@@ -178,7 +178,7 @@ test("the words: the fold button, the summary, the Hazards switch, the boxes and
   assert.equal(switchWords(HELD, live, 0), "0 of 16");
   assert.deepEqual(Object.keys(HAZARD_KIND_PLURALS).sort(), [...HAZARD_KINDS].sort());
   assert.equal(HAZARD_KIND_PLURALS.flood, "Floods and flood warnings");
-  assert.equal(HAZARD_KIND_PLURALS.outbreak, "Disease outbreaks (CDC travel notices)");
+  assert.equal(HAZARD_KIND_PLURALS.outbreak, "Disease outbreaks");
   assert.deepEqual(SEVERITY_CHOICES.map((one) => [one.value, one.words]),
     [[1, "All"], [2, "Serious and up"], [3, "Severe only"]]);
 });
@@ -188,5 +188,5 @@ test("disease outbreaks: shown or hidden by their tick only, never by \"How seri
   assert.ok(!passes(filterOf(["outbreak"], 1), "outbreak", 4));
   const held = [...HELD, made("outbreak-1", "outbreak", 1)];
   assert.deepEqual(ids(filterHazards(held, filterOf([], 3))), ["quake-1", "storm-1", "fire-1", "tornado-1", "outbreak-1"]);
-  assert.equal(HAZARD_KIND_PLURALS.outbreak, "Disease outbreaks (CDC travel notices)");
+  assert.equal(HAZARD_KIND_PLURALS.outbreak, "Disease outbreaks");
 });

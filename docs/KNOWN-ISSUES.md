@@ -5612,6 +5612,55 @@ The CDC's travel health notices in the Hazards layer, with CDC's own Level
   for "Finland, Norway, and Czechia" lists "Czech Republic" on Norway's
   card. The title above it is CDC's own.
 
+## Disease outbreaks (round OB2)
+
+The UK's TravelHealthPro and, if switched on, WHO's Disease Outbreak News
+join the CDC's notices; the same disease in the same country is one
+outbreak (0.3.35). Details in docs/ARCHITECTURE.md, "Disease outbreaks",
+"More agencies".
+
+- **Canada's travel health notices are not shown.** No feed or data file
+  exists, and the terms page they point to is on www.canada.ca, which
+  refused the app (the connection was reset, 16 December 2026), so the
+  terms could not be read. The owner may read
+  https://www.canada.ca/en/transparency/terms.html in a browser; a later
+  round could add them.
+- **TravelHealthPro's feed holds only its 20 latest reports, with no links
+  of their own:** "Open TravelHealthPro (UK)'s page" goes to its Outbreak
+  surveillance page, not to the report. It sends no ETag or Last-Modified
+  and ignores "has it changed?", so its list (about 10 kB) is read each
+  time, at most every 6 hours and only while Hazards is on.
+- **TravelHealthPro and WHO give no levels.** Their reports are grey and say
+  "Report"; they are never ranked against CDC's levels. Sorted by level,
+  they come after CDC's notices.
+- **WHO's outbreak news is off at start.** WHO's copyright notice allows
+  extracts for research or private study only, so it is switched on by the
+  user only, and only an extract of at most 300 characters is shown, cut at
+  the end of a sentence and never reworded, with the article's address.
+- **WHO's article addresses are usually its news number,** but one was seen
+  made of the title's words instead; the app accepts any plain address of
+  letters, digits and dashes there and always opens it on www.who.int.
+- **Disease names are matched only through a fixed table or the very same
+  words.** A disease one agency writes another way shows as a separate
+  outbreak until the table learns that spelling. Words that name several
+  diseases ("avian influenza" without its type) are never matched to one.
+- **Reports older than 90 days leave the list,** even if the outbreak goes
+  on, and an agency's older reports of the same disease in the same place
+  are folded into its newest.
+- **TravelHealthPro's own words include case and death counts.** The app
+  shows them as written and computes nothing from them.
+- **Grouping is by country.** Two agencies' reports of the same disease in
+  different parts of one country are one outbreak; one worldwide or
+  regional notice is never grouped with a country's.
+- **One sign per outbreak in a country.** When one agency has several
+  notices of the same disease in one country (the CDC's Level 4 for two
+  provinces and its Level 2 for the country), the map shows only the
+  highest level; the others are rows of their own in the list and lines of
+  their own on the country's card, whose **Show** opens their own card.
+- **WHO's yearly reports are left out.** A WHO item whose title ends in a
+  year ("... Activities - 2025") is not an outbreak, so it is not shown and
+  not counted.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

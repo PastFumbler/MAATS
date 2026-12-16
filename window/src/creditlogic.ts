@@ -365,8 +365,18 @@ export function creditGroups(
       return made;
     }));
   }
-  // The natural hazards' services, each in its own words (each event's own sources are named on its card).
-  if (layers.hazards) add("hazards", rowsOf(used("hazards"), full));
+  // The natural hazards' services, each in its own words (each event's own sources are named on its card), with the
+  // licence a source states linked to where it is written out (TravelHealthPro's Open Government Licence asks for it).
+  if (layers.hazards) {
+    add("hazards", rowsOf(used("hazards"), (source) => {
+      const made = full(source);
+      if (made && source.licence) {
+        made.licence = source.licence;
+        made.licenceLink = isHttps(source.licence_link) ? source.licence_link : null;
+      }
+      return made;
+    }));
+  }
   // The governments' travel advice, each in its own full words, with its licence linked to where it is written out
   // (Canada's Open Government Licence asks for its statement; docs/ARCHITECTURE.md, "Travel advice").
   // For ships and planes, the panel also counts the notices of the News layer's EASA, NGA and UKMTO, each while it

@@ -32,9 +32,10 @@ import { platesKeyWords, platesStateWords, PLATES_WORDS } from "../plateslogic";
 import { saveSettingsNow } from "../net";
 import type { KeyName, KeyRow, PlacesJob, Settings, SourceStatus, Storage } from "../protocol";
 import {
-  cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanStorage, fileCount, filterStateWords, isSection, jobWords, KEY_PLACES,
+  cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanStorage, fileCount, filterStateWords, HAZARD_OPT_IN_NOTE, isSection,
+  jobWords, KEY_PLACES,
   keyStateWords, newsGroups, PLACES_ABOUT_WORDS, PLACES_WAITING_WORDS, placesWords, RELOAD_AFTER_MS,
-  RELOAD_MARK, RELOAD_VIEW, SAID_FOR_MS, saveWaits, SECTIONS, switchNews, switchNewsSource, TEST_EVERY_MS, viewNote, waitFromSentence,
+  RELOAD_MARK, RELOAD_VIEW, SAID_FOR_MS, saveWaits, SECTIONS, switchHazards, switchNews, TEST_EVERY_MS, viewNote, waitFromSentence,
   waitWords, WINDY_SAVED_WORDS, windowsSize,
 } from "../settingslogic";
 import type { KeyPlace, NewsSourceRow, Section } from "../settingslogic";
@@ -671,9 +672,13 @@ export function initSettings(): void {
     setSwitch(flip, wished ?? source.enabled !== false);
     flip.disabled = wished !== undefined;
     const note = li.querySelector<HTMLElement>(".setting-note")!;
-    const words = [source.detail && source.state !== "off" ? source.detail : "", source.credit_detail].filter(Boolean).join(" ");
+    // An opt-in source (WHO's outbreak news) says why it starts off, before its credit.
+    // The status's own words end with a full stop, so the sentences after them do not run on.
+    const words = [source.detail && source.state !== "off" ? source.detail.replace(/[.;:,]?\s*$/, ".") : "",
+      source.opt_in === true ? HAZARD_OPT_IN_NOTE : "", source.credit_detail].filter(Boolean).join(" ");
     setText(note, words);
     note.hidden = words === "";
+    li.dataset.optIn = String(source.opt_in === true);
   }
 
   function renderHazards(): void {
@@ -692,10 +697,11 @@ export function initSettings(): void {
     const state = bus.latest("state");
     if (!flip || !li || !id || !state || hazardsWished.has(id)) return;
     const on = flip.getAttribute("aria-checked") !== "true";
+    // An opt-in source (WHO's outbreak news) is switched with `hazards_opt_in`, the others with `hazards_off`.
+    const optIn = state.sources.some((source) => source.kind === "hazards" && source.id === id && source.opt_in === true);
     hazardsWished.set(id, on);
     renderHazards();
-    void saveNow({ hazards_off: switchNewsSource(state.settings.hazards_off, id, on) },
-      li.querySelector<HTMLElement>(".setting-said")!)
+    void saveNow(switchHazards(state.settings, { id, optIn }, on), li.querySelector<HTMLElement>(".setting-said")!)
       .finally(() => {
         hazardsWished.delete(id);
         renderHazards();

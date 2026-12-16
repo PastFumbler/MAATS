@@ -37,7 +37,7 @@ export const SEVERITY_CHOICES: readonly { value: HazardSeverity; words: string }
 export const HAZARD_KIND_PLURALS: Record<HazardKind, string> = {
   earthquake: "Earthquakes", tornado: "Tornado warnings", flood: "Floods and flood warnings", storm: "Storms",
   wildfire: "Wildfires", volcano: "Volcanoes", ice: "Icebergs and sea ice",
-  outbreak: "Disease outbreaks (CDC travel notices)",
+  outbreak: "Disease outbreaks",
 };
 
 const isSeverity = (value: unknown): value is HazardSeverity => value === 1 || value === 2 || value === 3;
