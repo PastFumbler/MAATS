@@ -189,7 +189,8 @@ test("a: Ports and Airports are two switches under Hazards, keys O and A, off at
     return [Math.round(box.width), Math.round(box.height), Math.round(box.top), Math.round(box.bottom)];
   }));
   assert.ok(boxes.every((box) => box[0] === boxes[0][0] && box[1] === boxes[0][1]), `the switches differ: ${JSON.stringify(boxes)}`);
-  const filterRow = await page.$eval("#hazard-filter-open", (row) => {
+  // Since 0.3.34 the Filter button shares a row with the Outbreaks button (#hazard-tools); the row keeps the gap.
+  const filterRow = await page.$eval("#hazard-tools", (row) => {
     const box = row.getBoundingClientRect();
     return { top: Math.round(box.top), below: Math.round(box.bottom + parseFloat(getComputedStyle(row).marginBottom)) };
   });
