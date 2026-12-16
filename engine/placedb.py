@@ -480,8 +480,11 @@ class PlaceDB:
         return [(place_id, name, lat, lon, size, (self.codes_of(place_id) or [None])[0])
                 for place_id, name, lat, lon, size in found[:limit]]
 
-    def places_near(self, lat: float, lon: float, km: float, kinds: tuple[str, ...]) -> list[tuple[float, Place]]:
-        """The places of these kinds within `km` of a point, nearest first, as (distance, place)."""
+    def places_near(self, lat: float, lon: float, km: float, kinds: tuple[str, ...],
+                    connection: sqlite3.Connection | None = None) -> list[tuple[float, Place]]:
+        """The places of these kinds within `km` of a point, nearest first, as (distance, place). Read with
+        the engine's connection, or the one given (a thread's own, see _apart)."""
+        db = self._db if connection is None else connection
         dlat = km / 111.0
         dlon = km / (111.0 * max(0.05, math.cos(math.radians(min(89.0, abs(lat))))))
         marks = ", ".join("?" * len(kinds))
@@ -489,7 +492,7 @@ class PlaceDB:
         wrap = lambda value: (value + 180.0) % 360.0 - 180.0  # noqa: E731
         ranges = [(-180.0, 180.0)] if dlon >= 180 else lon_ranges(wrap(lon - dlon), wrap(lon + dlon))
         for west, east in ranges:
-            rows = self._db.execute(
+            rows = db.execute(
                 f"SELECT {_COLUMNS} FROM place WHERE kind IN ({marks}) AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?",
                 (*kinds, lat - dlat, lat + dlat, west, east))
             for row in rows:
@@ -499,6 +502,17 @@ class PlaceDB:
                     found.append((distance, place))
         found.sort(key=lambda pair: (pair[0], pair[1].id))
         return found
+
+    def names_near(self, spots: list[tuple[float, float]], km: float, kinds: tuple[str, ...]) -> list[str | None]:
+        """For each spot (lat, lon), the name of the nearest place of these kinds within `km`, or None. Read
+        apart (it runs in a thread): the Favourites list's "near" (engine/favourites)."""
+        def read(connection):
+            names = []
+            for lat, lon in spots:
+                found = self.places_near(lat, lon, km, kinds, connection)
+                names.append(found[0][1].name if found else None)
+            return names
+        return self._apart(read)
 
     def box_of(self, place_id: str) -> tuple[float, float, float, float] | None:
         if not self.has_boxes:

@@ -60,6 +60,9 @@ engine/                 Python package
   photos.py             one photo of a ship or plane for the details panel (see "Photos")
   placedb.py            the place lists on this PC (places.sqlite), opened once, read-only;
                         the made-up list for --source fake (see "Places and ship destinations")
+  favourites/           the starred ships and planes and where each was seen while the app ran
+                        (see "Favourites (part 1)"): __init__.py the sampling, the hiding
+                        rule and the list; store.py the only code that touches favourites.sqlite
   destination.py        reads a ship's destination text into a place (same section); never online
   lights.py             the city lights of Day and night from the place lists, thinned once
                         (see "Day and night")
@@ -187,7 +190,9 @@ window/                 the page shown in the window
                         made by ui/ringmenu.ts,
                         the weather readout (ui/weather.ts), the ribbon
                         of market figures (ui/ribbon.ts), the credits panel (ui/creditspanel.ts),
-                        the ship filter's button, panel and map note (ui/filters.ts)
+                        the ship filter's button, panel and map note (ui/filters.ts),
+                        the Favourites list (ui/favourites.ts; its plain reckoning in
+                        favouritelogic.ts, tested without a browser)
 tools/get_pack.py       downloads a map pack and the fonts/symbols into the data folder
 tools/get_places.py     downloads the free place lists once and builds places/places.sqlite
 tools/make_release.py   builds the release zip MAATS-windows-x64.zip and SHA256SUMS.txt (see "Installing")
@@ -238,6 +243,8 @@ tests/window/           Playwright (Node) against a headless Edge and the fake s
                         against the engine's made-up 9.9.9; Update and its notes with
                         the engine playing an installed copy),
                         tour.test.mjs (the first-open tour, see "The first-open tour"),
+                        favourites.test.mjs (the star, the list, Clear and the hiding rule,
+                        in a data folder of its own, see "Favourites (part 1)"),
                         planeicons.test.mjs (each plane drawn as its shape, see "Plane shapes"),
                         showcase.mjs and real-window.mjs
                         (pictures, not verdicts),
@@ -9529,7 +9536,7 @@ Plus the two new forms of `POST /api/open` (which keeps its own rules).
 | `POST /api/keys/<name>/test` | `{"value": "<key>"}` or `{}` | 200 `{"key": KEYROW, "test": TEST, "said": "<sentence>"}`. With `value`: tests that text and saves nothing. With `{}`: tests the saved key (400 "No key is set to test" when none). At most one test per name per 30 s, whoever asked (429 `{"error": "Tested a moment ago. Try again in 25 s."}`). 400 unknown name, `windy_map_forecast` ("This key cannot be tested"), or a bad value |
 | `DELETE /api/keys/<name>` | none | 200 `{"key": KEYROW, "said": "<sentence>"}` (`set` now false); removing a key that is not set answers the same. 400 unknown name; 409 keys.json unreadable |
 | `GET /api/storage` | none | STORAGE |
-| `POST /api/storage/clear` | `{"what": "camera-lists"}` | 200 STORAGE after clearing. 400 `{"error": "only the camera lists can be cleared"}` for anything else; 409 `{"error": "Switch Cameras off first"}` while the Cameras layer is on |
+| `POST /api/storage/clear` | `{"what": "camera-lists"}` or (AMENDED 16 December 2026) `{"what": "favourites"}` | 200 STORAGE after clearing. 400 `{"error": "only the camera lists and the favourites' positions can be cleared"}` for anything else; 409 `{"error": "Switch Cameras off first"}` while the Cameras layer is on (camera lists only); 500 when the favourites' positions could not be cleared (see "Favourites (part 1)") |
 | `POST /api/places/download` | `{}` | 202 `{"job": JOB}` (started). 409 `{"error": "The place lists are already being downloaded"}` while a job of this engine runs. (CHANGED while building the engine: when the tool is already running by hand, the engine cannot see that before starting it, so the POST answers 202 and the job fails at once with the tool's own sentence, "FAILED: the tool is already running (another window?); let it finish, then try again".) 409 `{"error": "Nothing is downloaded with --source none"}` |
 | `GET /api/places/download` | none | `{"job": JOB \| null}`: the running job, or the last one of this engine's life, or null |
 | `POST /api/open` | `{"folder": "data"}` | NEW FORM: the engine opens the data folder in Windows' Explorer (`os.startfile` on that one fixed folder; never a path from the page); 204, 500 if it could not |
@@ -9561,7 +9568,8 @@ JOB     = {"state": "running" | "done" | "failed", "step": 3, "of": 10,
   app closed.", AMENDED 4 December 2026 to "Remove maps in the Map library
   above."), `places` "Place lists" (`places/`, with `"waiting": true`
   when `places-new.sqlite` is there), `camera-lists` "Camera lists" (the
-  `*.json` files directly in `cameras/`; the only one with `clear` true),
+  `*.json` files directly in `cameras/`; the only one with `clear` true,
+  AMENDED 16 December 2026: with `favourites`, see "Favourites (part 1)"),
   `market-history` "Market chart history" (`markets/history/`; note "Kept
   so the charts open without asking again. Part of the dollar index's past
   cannot be fetched again."), `tools` "Map tool (pmtiles.exe)" (`bin/`). A
@@ -12745,7 +12753,9 @@ minutes. The pacing belongs to the source, not to one run of it: switching a
 layer off and on does not reset a request budget, a connection spacing or a
 pause a service asked for. Nothing they send is written to disk (AMENDED
 4 December 2026: except the weather maps' forecast fields, the newest two
-runs, see "Weather maps", "On this PC"). The figures
+runs, see "Weather maps", "On this PC"; AMENDED 16 December 2026: and the
+positions of the ships and planes the user starred, never of a plane hidden
+at its owner's request, see "Favourites (part 1)"). The figures
 below are constants at the top of each file.
 
 **Planes: `adsbfi` (opendata.adsb.fi).** The service answers "the planes
@@ -18182,6 +18192,7 @@ the constants (tested in `src/slidelogic.test.ts`).
 | Settings (`#settings-panel`) | right | 2.5rem | yes (the right toolbar) |
 | The credits panel (`#credits-panel`) | bottom | 2.5rem | yes (the bottom strip) |
 | The ship filter (`#ship-filter`) | left | 2.5rem | yes (the left toolbar) |
+| The Favourites list (`#favourites`, 16 December 2026) | left | 2.5rem | yes (the left toolbar) |
 | Travel advice (`#advisories`) | right | 2.5rem | yes (the details panel or toolbar) |
 | The camera sources (`#camera-sources`) | bottom | 2.5rem | yes (the bottom strip) |
 | The market chart (`#market-chart`) | bottom | 1.5rem | no |
@@ -18454,6 +18465,200 @@ ever asked.
 `tests/engine/test_tldr.py`, `tests/engine/test_tldr_api.py`,
 `window/src/tldrlogic.test.ts` and `tests/window/tldr.test.mjs` (see
 "Tests").
+
+## Favourites (part 1)
+
+(16 December 2026, 0.3.38.) The user stars ships and planes; the Favourites
+list shows each one's status; while the app runs, their positions are
+recorded on this PC. Where this section and an older part of this file
+disagree, this section is right. It is written so that the next parts
+(export, import and merge of the file; voyages, tracks and CSV/GPX) need no
+rework: every favourite has a stable key, every time is UTC, and the file
+says which version of its tables it holds. There is no server code.
+
+### The hiding rule (first, because it overrides everything below)
+
+A plane hidden at its owner's request (`Source.hidden(id)`, read from the
+feed that holds it: adsb.fi's `dbFlags` 4 or 8; in `--source fake` the
+made-up `PRIVATE_PLANES`, one in twenty by address, and any plane the fake
+route below hides) is NEVER tracked:
+
+- It cannot be starred: `POST /api/favourites` answers 409 "Hidden at its
+  owner's request: it cannot be a favourite", and the details' star is
+  disabled with the same words.
+- A starred plane that becomes hidden is caught by `see()` (every drained
+  frame, about 4 a second) and by the sweep (every 10 s), as soon as the
+  app next receives it: the flag is read from the item held, so a plane
+  that becomes hidden while out of range or while the app is closed keeps
+  its points (and its "Out of range" row) until it is received again (see
+  docs/KNOWN-ISSUES.md). Then, at once, its
+  waiting points and last position go from memory, it is marked `hidden`
+  in the file, and a job of its own deletes every point of it, clears its
+  `last_*` columns, runs `incremental_vacuum` and a WAL checkpoint
+  (`secure_delete` is on, so the deleted bytes are overwritten). A write
+  that was already queued cannot bring its points back: each waiting point
+  carries the favourite's generation, which the hiding bumps, and the one
+  worker runs the jobs in order. A purge that fails (the file locked) is
+  tried again by the sweep and, at the latest, by `close()` before the last
+  write. The checkpoint must empty the WAL: when a reader holds it
+  (`wal_checkpoint` says busy) the purge counts as failed and is tried
+  again. The purge also deletes every copy set aside (below).
+- Its row says only "Hidden at its owner's request · nothing about it is
+  recorded" (no place, time, speed or count, also not in the answer: the
+  engine sends `state: "hidden"` with only `id`, `kind`, `ident`, `name`
+  and `added` filled in, `kept` 0 and every other field empty, and the
+  window empties such a row again on its own); it can be removed.
+- When the feed no longer says it is hidden, recording starts again from
+  nothing.
+- At start, a favourite marked hidden that still has points (a crash in
+  the middle of a purge) loses them before anything else is read.
+
+### The file
+
+`<data folder>/favourites/favourites.sqlite` (`engine/favourites/store.py`,
+the only code that touches it). Made at the first star, never before.
+SQLite, WAL, `synchronous = NORMAL`, `foreign_keys`, `secure_delete`,
+`auto_vacuum = INCREMENTAL`, `busy_timeout` 5 s. `PRAGMA user_version` is
+the version of its tables, now 1 (`SCHEMA`); `MIGRATIONS` (from-version to
+the step that brings it one version up) is empty while there is one.
+
+```
+meta(key PRIMARY KEY, value)       schema, created_utc, store_id (a random id of this file), written_by (the version)
+favourite(fav INTEGER PRIMARY KEY, kind 'ship'|'plane', ident, name, imo, callsign, registration, type,
+          added_utc, changed_utc, hidden 0|1, last_utc, last_lat, last_lon, last_speed_kn, last_course,
+          last_alt_ft, UNIQUE(kind, ident))
+point(fav REFERENCES favourite ON DELETE CASCADE, t, lat, lon, speed_kn, course, alt_ft,
+      PRIMARY KEY (fav, t)) WITHOUT ROWID;  INDEX point_t ON point(t)
+```
+
+- **Keys.** Outside the file a favourite is `(kind, ident)`: `ship` and its
+  MMSI, or `plane` and its ICAO address (six lower-case hex digits). The
+  window's id is `s:<MMSI>` or `p:<address>`. A plane with no fixed address
+  (`p:~...`) cannot be starred ("This plane sends no fixed address, so it
+  cannot be followed over time").
+- **Times** are whole UTC seconds since 1970, everywhere.
+- **Opening.** `quick_check` first. A file that is not SQLite or fails the
+  check is set aside as `favourites-broken-<UTC stamp>.sqlite` (with its
+  `-wal` and `-shm`), the list says so (`problem: "set-aside"`) and a new
+  file is begun at the next star. A copy set aside may hold positions too,
+  so it is deleted by Clear, by any hidden plane's purge, and once its last
+  write is older than a year (at opening and at the hourly trim). A file
+  locked at the start is read again by the sweep (or at the next star),
+  and the favourites it holds join those in memory. A file of a
+  newer version is never written: `problem: "newer"`, starring is refused
+  ("Your favourites were saved by a newer version of Planeteer - MAATS.
+  Update to use them."). An empty version-0 file is deleted.
+- **One writer.** Every job (open, add, remove, write, trim, purge, clear,
+  close) runs on ONE worker thread, in order, never on the engine's loop.
+  A write is one transaction. `changed_utc` changes only when the favourite
+  itself does (starred, renamed, hidden or shown again), never for a new
+  position.
+- **Closing.** `Engine._close_down` closes the favourites right after the
+  feeds stop (well inside the window's 5 s of grace). From the first step
+  of `close()` nothing new is started: `see()`, the sweep and the hiding
+  rule's jobs return at once; then a purge still due is done, what waits
+  is written, and the file closed. A job asked for after that fails as a
+  locked file would.
+
+### Caps
+
+| Cap | Value | What goes |
+|---|---|---|
+| `FAVOURITES_MOST` (engine/protocol.py) | 200 favourites | starring the 201st is refused (409) |
+| `KEEP_DAYS` | 365 | points older than a year, at start and once an hour |
+| `POINTS_EACH_MOST` | 200,000 per favourite | the oldest of that favourite |
+| `POINTS_MOST` | 1,000,000 in all | the oldest 10 % of all points, then `incremental_vacuum` |
+| `FILE_MOST_BYTES` | 80 MB (`page_count * page_size`) | the same |
+
+Point counts are kept in memory (read once at start), so the list never
+counts rows.
+
+### Recording
+
+Only while the app runs, and only from what it already receives: `see()` is
+handed the items `World.drain()` gives `_send_changes`; no feed is asked
+anything for a favourite. A point is kept when the item's own time is newer
+than the last one, and at least 60 s (ships) or 15 s (planes) after the last
+kept point; if it has moved less than 30 m (ships) or 150 m (planes), only
+every 30 minutes. Points wait in memory (at most 20,000) and are written
+every 60 s or at 500 waiting, at the sweep, and at close. A write that fails
+puts them back (unless the favourite was hidden or removed meanwhile) and
+the list says `problem: "unsaved"`; while writes fail, they are tried again
+by the sweep every 60 s, not at every update.
+
+### Routes and messages
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /api/favourites` | none | `{"rev", "most": 200, "keep_days": 365, "problem": null \| "newer" \| "set-aside" \| "unsaved", "items": [ROW]}` |
+| `POST /api/favourites` | `{"id"}` | 201 the list. 400 not an id; 404 "Not in the picture now: a ship or plane can be starred while the app receives it."; 409 hidden, no fixed address, newer file or 200 already; 500 not saved |
+| `DELETE /api/favourites/<id>` | none | 200 the list (the favourite and every point of it gone). 404 not starred; 500 not saved |
+| `POST /api/test/favourites` (`--source fake` only) | exactly one of `{"hide": "p:..."}`, `{"show": "p:..."}`, `{"drop": id}`, `{"back": id}`, `{"flush": true}`: `drop` takes a made-up ship or plane out of the picture and stops its reports reaching it (so its row is "Out of range") until `back` | the list; 400 for an id the fake feeds do not have |
+
+The writing routes need the page's cookie, header and Origin, as every
+other. `ROW` is `{id, kind, ident, name, added, state, moving, speed_kn,
+seen, lat, lon, near, kept, since}`; `state` is one of `FAV_STATES`:
+`live` (held now), `away` (its layer is on but the app does not receive it:
+"Out of range"), `off` (its layer is off), `hidden`, `none` (nothing
+recorded yet). `near` is the nearest port or town within 30 km, from the
+place lists on this PC (read in a thread, kept by the spot rounded to 0.01
+degree), or null. `GET /api/object/<id>` gains `"favourite": {"starred",
+"can", "why"}`. The websocket sends `{"t": "favourites", "rev", "starred":
+[id]}` on connect and whenever the starred set or a plane's hidden state
+changes (the window's bus: `favourites`; the list's `favourites:panel`
+`{open, via}`).
+
+### The window
+
+- **The star** (`#details-star`, in `.details-head`, with `#details-star-said`
+  for what the engine said): pressed or not (`aria-pressed`), disabled with
+  its reason when it cannot be pressed. **\*** presses it. While a press is
+  on its way it is only `aria-disabled` (a disabled button would drop the
+  keyboard's focus to the page).
+- **The hover card** says "In your Favourites" (`.card-star`).
+- **The button** `#favourites-open` shares the Planes Filter row
+  (`#plane-tools`, with `#plane-filter-open`) on the left toolbar, and
+  steps down with it as the toolbar's steps do. **J** opens and closes the
+  list.
+- **The list** `#favourites` slides in from the left where the ship filter
+  stands (opening one closes the other): `#favourites-count`,
+  `#favourites-problem`, `#favourites-empty`, `#favourites-list` (rows with
+  `.fav-go` and `.fav-unstar`), `#favourites-note` and
+  `#favourites-settings` (Settings, Data, at the favourites' row),
+  `#favourites-close`. It asks the engine every 5 s while open and when the
+  websocket's `rev` changes (Clear changes it too); nothing while closed.
+  A row's cross is a plain button ("Remove X from Favourites; its recorded
+  positions are deleted", or only "Remove X from Favourites" for a hidden
+  one); removed from the keyboard, the focus goes on to the next row's
+  cross, or to `#favourites-close` when none is left.
+- **Esc order:** the ship filter, then the Favourites list, then Settings
+  and the rest as before.
+- **Settings, Data:** a part `favourites`, "Favourites' recorded positions"
+  (the whole `favourites/` folder, the WAL included). AMENDED: two parts
+  now have `clear` true, `camera-lists` and `favourites`; the favourites'
+  Clear is always enabled, deletes every point and every last position
+  (`VACUUM` after) and every copy set aside, and keeps the favourites. It
+  cannot be undone, so it is pressed twice: the first press turns the
+  button into "Press again" and says so for 5 s (`clearWords(part).confirm`
+  in `src/settingslogic.ts`); the camera lists' Clear is pressed once.
+- `engine/sources/adsbfi.py`'s "Nothing it sends is saved to disk" and
+  "The real feeds" are AMENDED with this one exception.
+
+### Tests
+
+`tests/engine/test_favourites.py` (the file and its version, refusals,
+sampling, writing and reading back, a crash, a broken and a newer file, a
+failed write, the caps, the hiding rule down to the file's bytes, the
+routes; a write already queued and a purge still due at close, a reader
+holding the WAL, a file locked at the start, the copies set aside, nothing
+started once closing, no write tried at every update while writes fail,
+`changed_utc`, and that no feed is ever asked anything; every ship and
+plane made up) and `tests/window/favourites.test.mjs` (the star and the
+list's cross keeping the keyboard's focus, an "Out of range" row and its
+click, the list (also right after Clear), Clear pressed twice, Esc, the
+hiding rule in the window, the left
+toolbar at 1366 x 768 and 1000 x 560; its own data folder; screenshots to
+`tests/artifacts/favourites/`).
 
 ## Rendering rules
 

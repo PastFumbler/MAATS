@@ -32,7 +32,7 @@ import { platesKeyWords, platesStateWords, PLATES_WORDS } from "../plateslogic";
 import { saveSettingsNow } from "../net";
 import type { KeyName, KeyRow, PlacesJob, Settings, SourceStatus, Storage } from "../protocol";
 import {
-  cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanStorage, fileCount, filterStateWords, HAZARD_OPT_IN_NOTE, isSection,
+  cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanStorage, clearWords, CONFIRM_BUTTON, CONFIRM_MS, fileCount, filterStateWords, HAZARD_OPT_IN_NOTE, isSection,
   jobWords, KEY_PLACES,
   keyStateWords, newsGroups, PLACES_ABOUT_WORDS, PLACES_WAITING_WORDS, placesWords, RELOAD_AFTER_MS,
   RELOAD_MARK, RELOAD_VIEW, SAID_FOR_MS, saveWaits, SECTIONS, switchHazards, switchNews, TEST_EVERY_MS, viewNote, waitFromSentence,
@@ -62,8 +62,6 @@ const STATE_WORDS: Record<SourceStatus["state"], string> = {
 const NO_ENGINE = "Could not reach the engine. Nothing was changed.";
 const FILTER_TIP = "Choose which ships to show: flag, type, registered in, AIS class";
 const FILTER_OFF_TIP = "Switch on Ships to filter them";
-const CLEAR_OFF_TIP = "Switch Cameras off first";
-const CLEARED_WORDS = "Cleared. Each list is fetched again, at most once a day, when you next switch Cameras on.";
 /** How often the Data tab asks how a place-list download is getting on. */
 const JOB_ASK_MS = 1000;
 
@@ -1148,8 +1146,11 @@ export function initSettings(): void {
       note.hidden = !part.note;
       const clear = li.querySelector<HTMLButtonElement>(".part-clear");
       if (clear) {
-        clear.disabled = camerasOn || clear.dataset.busy === "true";
-        const tip = camerasOn ? CLEAR_OFF_TIP : "Delete the camera lists kept on this PC";
+        // The camera lists wait for Cameras off; the favourites' positions can be cleared at any time.
+        const words = clearWords(part.id);
+        const waiting = words.offTip !== null && camerasOn;
+        clear.disabled = waiting || clear.dataset.busy === "true";
+        const tip = waiting ? words.offTip! : words.tip;
         if (clear.dataset.tip !== tip) setTip(clear, tip);
       }
     });
@@ -1175,21 +1176,40 @@ export function initSettings(): void {
     );
   });
 
+  /** Clear waits no longer for its second press. */
+  const confirmTimers = new WeakMap<HTMLButtonElement, number>();
+  function disarm(clear: HTMLButtonElement): void {
+    window.clearTimeout(confirmTimers.get(clear));
+    delete clear.dataset.armed;
+    setText(clear, "Clear");
+  }
+
   caches.addEventListener("click", (event) => {
     const clear = event.target instanceof Element ? event.target.closest<HTMLButtonElement>(".part-clear") : null;
     const li = clear?.closest<HTMLElement>("li[data-part]");
     const part = li?.dataset.part;
     if (!clear || !li || !part || clear.disabled) return;
+    const said = li.querySelector<HTMLElement>(".setting-said")!;
+    // A part that cannot be got back (the favourites' positions): the first press only asks for a second one.
+    const words = clearWords(part);
+    window.clearTimeout(confirmTimers.get(clear));
+    if (words.confirm !== null && clear.dataset.armed !== "true") {
+      clear.dataset.armed = "true";
+      setText(clear, CONFIRM_BUTTON);
+      say(said, words.confirm, false, CONFIRM_MS);
+      confirmTimers.set(clear, window.setTimeout(() => disarm(clear), CONFIRM_MS));
+      return;
+    }
+    disarm(clear);
     clear.dataset.busy = "true";
     clear.disabled = true;
-    const said = li.querySelector<HTMLElement>(".setting-said")!;
     api.clearStorage(part).then((answer) => {
       storage = cleanStorage(answer) ?? storage;
       delete clear.dataset.busy;
       renderData();
       // (The row may have been built again: its line is found anew.)
       const row = caches.querySelector<HTMLElement>(`li[data-part="${CSS.escape(part)}"] .setting-said`);
-      if (row) say(row, CLEARED_WORDS);
+      if (row) say(row, clearWords(part).cleared);
     }, (error) => {
       delete clear.dataset.busy;
       say(said, refusalWords(error), true);

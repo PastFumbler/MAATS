@@ -706,6 +706,8 @@ export function initFilters(): void {
   };
   togglePanel = (keyboard) => (open ? setOpen(false) : setOpen(true, keyboard, preferred()));
   openPanel = (keyboard) => setOpen(true, keyboard, ships);
+  // The Favourites list (ui/favourites.ts) stands in the same spot: it opening closes the filter.
+  bus.on("favourites:panel", ({ open: listOpened }) => { if (listOpened) setOpen(false); });
 
   function choose(side: Side, choice: string): void {
     if (choice === side.tab) return;

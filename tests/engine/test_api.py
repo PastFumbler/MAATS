@@ -249,7 +249,10 @@ async def test_object_detail(start):
         assert reply.status == 200
         detail = await reply.json()
         assert set(detail) == {"id", "kind", "cls", "name", "fields", "lat", "lon", "speed_kn",
-                               "course", "ts", "source", "trail", "cameras_near", "destination", "shape"}
+                               "course", "ts", "source", "trail", "cameras_near", "destination", "shape",
+                               "favourite"}
+        # Its star ("Favourites (part 1)"): nothing starred here.
+        assert detail["favourite"]["starred"] is False
         # What the map draws it as ("Plane shapes"): a plane's own, nothing for a ship.
         assert detail["shape"] == (item[16] if item is plane else None)
         # A ship's destination, read beside its plain row (about one ship in

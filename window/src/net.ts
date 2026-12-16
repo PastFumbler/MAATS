@@ -6,6 +6,7 @@ import { bus } from "./bus";
 import { syncClock } from "./clock";
 import { cleanPacks } from "./maplibrarylogic";
 import { cleanAdvisories, NO_ADVISORIES } from "./advisorylogic";
+import { cleanStarred } from "./favouritelogic";
 import { cleanHazardAlerts, cleanHazards } from "./hazardlogic";
 import { cleanOutbreaks } from "./outbreaklogic";
 import { cleanSpace, NO_SPACE, SPACE_LAYERS, SPACE_SETTINGS, spaceAny } from "./fromspacelogic";
@@ -617,6 +618,11 @@ function receive(message: FromEngine, fleet: FleetSink): void {
       if (update) bus.emit("update", update);
       break;
     }
+    case "favourites":
+      // The starred ships and planes (no positions): the hover card's star and the details panel's.
+      bus.emit("favourites", { rev: Number.isFinite(message.rev) && message.rev > 0 ? Math.floor(message.rev) : 0,
+        starred: cleanStarred(message.starred) });
+      break;
     case "window":
       // The window was minimised: whatever plays in it stops (the camera panel listens).
       if (message.state === "minimised") bus.emit("window:minimised", { at: performance.now() });

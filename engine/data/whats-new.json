@@ -1,4 +1,9 @@
 {"notes": [
+  {"version": "0.3.38", "date": "2026-12-16", "lines": [
+    "Star a ship or plane: press the star in its details to add it to your Favourites.",
+    "The Favourites list (the star button under Planes, or the key J) shows each one live, moving or stopped, or when and where it was last seen.",
+    "While the app runs, your favourites' positions are kept on this PC for up to a year. Clear them in Settings, Data. Planes hidden at their owner's request are never kept."
+  ]},
   {"version": "0.3.37", "date": "2026-12-16", "lines": [
     "The News tab's Busiest places view now also shows World today: the day's short world events from Wikipedia, grouped as Wikipedia groups them.",
     "Places named in an event show on the map; click a place to fly there.",

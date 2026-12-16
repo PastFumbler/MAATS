@@ -49,6 +49,14 @@ CARRY_SECONDS = {KIND_SHIP: 180, KIND_PLANE: 60}
 LAYERS = ("ships", "planes", "cameras", "weather", "news", "markets", "races", "hazards", "temperature", "rain",
           "wind", "radar", "ports", "airports", "advisories", "clouds", "fires", "ash", "aurora")
 
+# Favourites (docs/ARCHITECTURE.md, "Favourites (part 1)"): how a favourite stands in GET /api/favourites
+# ("live": received now; "away": its layer on, not received now; "off": its layer off; "hidden": a plane hidden at
+# its owner's request, with no time and no place; "none": nothing recorded yet), and the most there can be
+# (engine/favourites/store.py keeps the caps). The message {"t": "favourites", "rev", "starred": [ids]} carries
+# no positions.
+FAV_STATES = ("live", "away", "off", "hidden", "none")
+FAVOURITES_MOST = 200
+
 # Every camera is sent from this zoom on.
 CAMERA_MIN_ZOOM = 9
 # Nothing about cameras is sent while the map is zoomed out further than this.

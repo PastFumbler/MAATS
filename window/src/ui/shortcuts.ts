@@ -9,7 +9,8 @@ import { closeCamera, shrinkCamera } from "./camerapanel";
 import { closeCameraRing } from "./camgroups";
 import { centerAgain } from "./centerbutton";
 import { closeCredits } from "./creditspanel";
-import { stopFollowing } from "./details";
+import { pressStar, stopFollowing } from "./details";
+import { closeFavourites, toggleFavourites } from "./favourites";
 import { foldAdvisories, toggleAdvisories } from "./advisorypanel";
 import { closeShipFilter, toggleShipFilter } from "./filters";
 import { toggleLayer } from "./layers";
@@ -69,6 +70,11 @@ const ACTIONS: Record<string, () => void> = {
   "/": openSearch,
   // The ship filter panel, only while Ships is on (the panel says so itself).
   f: () => toggleShipFilter(),
+  // Favourites (docs/ARCHITECTURE.md, "Favourites (part 1)"): * stars (or unstars) the ship or plane on show in
+  // the details panel (any keyboard's *, the number pad's too; nothing while none is on show); J opens or closes the
+  // Favourites list (J sits by F, the filter, on the home row).
+  "*": () => void pressStar(),
+  j: toggleFavourites,
   // The Settings panel (the keyboard goes to the tab in front).
   ",": () => toggleSettings(true),
   // The Map library: Settings, Data, the keyboard on the library (as the toolbar's Maps button). L for library.
@@ -83,7 +89,8 @@ const ACTIONS: Record<string, () => void> = {
 // advice panel, while the keyboard is in it (it folds); while the
   // keyboard is in the Settings panel, a key box with text in it is emptied,
   // else the panel closes (Esc in its text boxes is handled by the panel
-  // itself); the Moon's close-up (back to the view it was opened from); the ship filter panel; the Settings panel; the chart of a market
+  // itself); the Moon's close-up (back to the view it was opened from); the ship filter panel; the Favourites list (which
+  // stands in the same spot); the Settings panel; the chart of a market
   // figure; the credits panel; then a pinned market card (none of these ever
   // touches the tracking or the tabs); then the list of camera sources; then,
   // with the News tab in front, the news item and then the news itself (never
@@ -115,7 +122,7 @@ const ACTIONS: Record<string, () => void> = {
     // The Moon's close-up (docs/ARCHITECTURE.md, "Looking at the Moon"): Esc goes back to the view it was opened
     // from, before it closes a side panel or lets go of what the camera follows.
     if (moonEscape()) return;
-    if (closeShipFilter() || closeSettings() || closeMarketChart() || closeCredits() || closeMarketCard()) return;
+    if (closeShipFilter() || closeFavourites() || closeSettings() || closeMarketChart() || closeCredits() || closeMarketCard()) return;
     // (The race form, the hazard form and the port and airport form close at the camera's step: they never share the panel.)
     if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera() && !closeRace() && !closeHazard()
       && !closeOutbreaks() && !closeInfra() && !closeCountry() && !closeSpacePanel() && !centerAgain()

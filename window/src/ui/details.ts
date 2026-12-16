@@ -14,9 +14,15 @@
 // "Center on <name>" button (or T, or Esc) takes the map back (centerbutton.ts).
 // See docs/ARCHITECTURE.md, "Places and ship destinations" and "Tracking and
 // looking around".
+//
+// Its head has a star (docs/ARCHITECTURE.md, "Favourites (part 1)"): pressed, the ship or plane is added to the
+// Favourites, pressed again taken out (and every position kept of it deleted). The engine says whether it may
+// be starred ("favourite" in its record): a plane hidden at its owner's request never can, and the star is then
+// disabled with the engine's words beside it. The * key presses it.
 
-import { api } from "../api";
+import { api, EngineSaid } from "../api";
 import { bus } from "../bus";
+import { starButton } from "../favouritelogic";
 import { cleanDestination, destinationRow, placeShowFor } from "../placelogic";
 import type { DestinationRow } from "../placelogic";
 import { withShapeRow } from "../planeshapelogic";
@@ -35,6 +41,13 @@ const REFRESH_MS = 3000;
 
 /** The row of the engine's fields that holds the ship's destination, as the ship sent it. */
 const DESTINATION_ROW = "Destination";
+
+let pressStarImpl: () => boolean = () => false;
+
+/** The * key: presses the star of the ship or plane on show in the panel; nothing when none is. True if pressed. */
+export function pressStar(): boolean {
+  return pressStarImpl();
+}
 
 /** Lets go of whatever is being followed. The panel closes itself on the event. */
 export function stopFollowing(): void {
@@ -109,7 +122,11 @@ export function initDetails(): void {
   const nearList = byId("details-near");
   const stop = byId<HTMLButtonElement>("details-stop");
   const stopKey = stop.querySelector("kbd");
+  const star = byId<HTMLButtonElement>("details-star");
+  const starSaid = byId("details-star-said");
   const photo = initPhoto();
+  /** A star press is on its way to the engine: the panel's refreshes leave the star alone meanwhile. */
+  let starBusy = false;
 
   /** The ship's destination as the engine read it, checked; null when there is none to read. */
   let destination: Destination | null = null;
@@ -273,6 +290,23 @@ export function initDetails(): void {
     showData();
   }
 
+  /** The star as the engine's record says: pressed or not, whether it can be pressed, and its words. */
+  function showStar(field: ObjectDetail["favourite"], said?: string): void {
+    const look = starButton(field);
+    star.setAttribute("aria-pressed", String(look.pressed));
+    // While a press is on its way the star only says it is busy (aria-disabled): a disabled button would
+    // drop the keyboard's focus to the page.
+    star.disabled = look.disabled;
+    star.setAttribute("aria-disabled", String(look.disabled || starBusy));
+    if (star.getAttribute("aria-label") !== look.label) {
+      star.setAttribute("aria-label", look.label);
+      star.dataset.tip = look.label;
+    }
+    const words = said ?? look.said;
+    if (starSaid.textContent !== words) starSaid.textContent = words;
+    starSaid.hidden = words === "";
+  }
+
   function showNotice(text: string): void {
     if (notice.textContent !== text) notice.textContent = text;
     notice.hidden = text === "";
@@ -285,6 +319,7 @@ export function initDetails(): void {
       const record = await api.getObject(id);
       if (selected !== id) return;   // the selection changed while we waited
       showDetail(record);
+      if (!starBusy) showStar(record.favourite);
       showNotice("");
       if (!photoAsked) {
         // Only now, with the words on show: the engine's record of the object
@@ -337,6 +372,7 @@ export function initDetails(): void {
     credit.hidden = true;
     showNear([]);
     showNotice("");
+    showStar(undefined);
     photo.wait();
     const known = lastHovered && lastHovered[I.id] === id ? lastHovered : null;
     showHeading(null, known?.[I.name] ?? id.slice(2).toUpperCase());
@@ -417,6 +453,36 @@ export function initDetails(): void {
     if (id) bus.emit("camera:select", { id });
   });
   stop.addEventListener("click", stopFollowing);
+
+  star.addEventListener("click", () => {
+    const id = selected;
+    if (id === null || star.disabled || starBusy) return;
+    const adding = star.getAttribute("aria-pressed") !== "true";
+    starBusy = true;
+    star.setAttribute("aria-disabled", "true");
+    (adding ? api.addFavourite(id) : api.removeFavourite(id)).then(() => {
+      starBusy = false;
+      star.setAttribute("aria-disabled", String(star.disabled));
+      if (selected === id) showStar({ starred: adding, can: true, why: null });
+      void refresh();
+    }, (error) => {
+      starBusy = false;
+      star.setAttribute("aria-disabled", String(star.disabled));
+      if (selected !== id) return;
+      const words = error instanceof EngineSaid && error.sentence ? error.sentence : "Could not reach the engine.";
+      showStar(detail?.favourite, words);
+    });
+  });
+  pressStarImpl = () => {
+    if (selected === null || panel.hidden || panel.dataset.form !== "object" || star.disabled) return false;
+    if (!starBusy) star.click();
+    return true;
+  };
+  // The stars changed elsewhere (the Favourites list, another window): the star follows at once.
+  bus.on("favourites", (message) => {
+    if (selected === null || starBusy) return;
+    if (message.starred.includes(selected) !== (star.getAttribute("aria-pressed") === "true")) void refresh();
+  });
 
   // A click on the destination shows it on the map. The ship stays selected and this panel stays open.
   fields.addEventListener("click", (event) => {

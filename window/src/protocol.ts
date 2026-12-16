@@ -564,6 +564,40 @@ export interface ObjectDetail {
   destination?: Destination | null;
   /** What the map draws a plane as ("Plane shapes"); null for a ship or when not known; missing from an older engine. */
   shape?: string | null;
+  /**
+   * Its star ("Favourites (part 1)"): starred, whether the star may be pressed (to add, or to remove), and the
+   * engine's words when it may not (or what to know); missing from an older engine.
+   */
+  favourite?: { starred: boolean; can: boolean; why: string | null };
+}
+
+// ------------------------------------------------------------ Favourites (docs/ARCHITECTURE.md, "Favourites (part 1)")
+
+/** The most favourites there can be (engine/favourites/store.py FAVOURITES_MOST). */
+export const FAVOURITES_MOST = 200;
+/**
+ * How a favourite stands: received now ("live"), its layer on but not received now ("away"), its layer off ("off"),
+ * a plane hidden at its owner's request ("hidden": no time and no place, ever), or nothing recorded yet ("none").
+ */
+export const FAV_STATES = ["live", "away", "off", "hidden", "none"] as const;
+export type FavState = typeof FAV_STATES[number];
+
+/** One row of GET /api/favourites. Times are UTC seconds since 1970. Untrusted: favouritelogic.ts checks it. */
+export interface Fav {
+  id: string; kind: "ship" | "plane"; ident: string; name: string | null; added: number;
+  state: FavState; moving: boolean | null; speed_kn: number | null; seen: number | null;
+  lat: number | null; lon: number | null;
+  /** The nearest port or town within 30 km, from the place lists on this PC; null when none. */
+  near: string | null;
+  /** Positions kept, and the time of the oldest. */
+  kept: number; since: number | null;
+}
+
+/** GET /api/favourites. `problem`: the file was saved by a newer version, set aside, or could not be written now. */
+export interface Favourites {
+  rev: number; most: number; keep_days: number;
+  problem: "newer" | "set-aside" | "unsaved" | null;
+  items: Fav[];
 }
 
 /**
@@ -1419,7 +1453,10 @@ export type FromEngine =
   | ({ t: "update" } & Record<string, unknown>)
   // The native window was minimised: a live stream playing in the page stops (docs/ARCHITECTURE.md,
   // "A live stream in the panel"). Nothing is said when it comes back: a stream never starts by itself.
-  | { t: "window"; state: "minimised" };
+  | { t: "window"; state: "minimised" }
+  // Which ships and planes are starred and not hidden (the hover card's star; "Favourites (part 1)"). At connection,
+  // and whenever a star or a plane's hidden state changes. No positions. Untrusted: cleanStarred.
+  | { t: "favourites"; rev: number; starred: unknown };
 
 export type ToEngine =
   // center: the middle of the screen as [lon, lat]; a box as wide as the world cannot tell.

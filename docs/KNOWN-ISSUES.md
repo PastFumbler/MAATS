@@ -5762,6 +5762,43 @@ today from Wikipedia".
   not yet shown in the window with live data; the tests use a made-up page
   in the same shape.
 
+## Favourites, part 1 (16 December 2026)
+
+- **Recorded only while the app runs.** Nothing is recorded while
+  Planeteer - MAATS is closed, so a favourite's positions have gaps for
+  every time the app was not running.
+- **Only what the app already receives.** No feed is asked anything for a
+  favourite. Planes are received only round the area on screen and ships
+  in view or in the live streams, so a favourite far from the map shows as
+  "Out of range" with when and where it was last seen, and nothing is
+  recorded for it meanwhile.
+- **Planes hidden at their owner's request are never kept.** One cannot be
+  starred; one that becomes hidden after it was starred loses every
+  position kept of it at once, and its row shows only that it is hidden.
+  If the feed later stops saying it is hidden, recording starts again from
+  nothing.
+- **A plane is known to be hidden only once the app receives it.** The app
+  learns of an owner's request from what the feed sends with the plane. A
+  starred plane that becomes hidden while it is out of range, or while the
+  app is closed, keeps its recorded positions, and its row keeps saying
+  "Out of range" with when and where it was last seen, until the app
+  receives it again (which may never happen within the year they are kept).
+  The same holds when its positions could not be deleted even at closing
+  (the file locked by another program).
+- **The cap on all positions does not share fairly.** Past 1,000,000
+  positions in all the oldest tenth go, whichever favourite they belong to.
+  Many starred planes in view (each kept every 15 seconds) can therefore
+  take the older history of ships that report far less often, well before
+  the year is up. A fairer share per favourite is for a later part.
+- **An MMSI can pass to another ship** (a ship is sold or a number reused).
+  This is not detected yet: the new ship's positions would follow the old
+  one's under the same favourite.
+- **No tracks on the map, no voyages and no export yet.** The positions are
+  kept for the next rounds; part 1 shows only the list and the star.
+- **Settings, Data counts the whole favourites folder,** the database's
+  write-ahead file included, so the size can stay a little above what the
+  positions alone take until SQLite folds that file back in.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

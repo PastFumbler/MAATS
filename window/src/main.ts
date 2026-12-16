@@ -52,6 +52,7 @@ import { chartProbe } from "./ui/marketchart";
 import { racesNote } from "./ui/racepanel";
 import { marketsProbe } from "./ui/ribbon";
 import { whatsNewProbe } from "./ui/whatsnew";
+import { favouritesProbe } from "./ui/favourites";
 
 declare global {
   interface Window {
@@ -138,6 +139,8 @@ declare global {
       wxHere: () => WeatherHereProbe;
       /** World today's markers on the map ("World today from Wikipedia"): those drawn, and the one under the pointer. */
       world: () => WorldMarksProbe;
+      /** Favourites ("Favourites (part 1)"): the list's last answer, the ids starred (not hidden), whether it is open. */
+      favourites: typeof favouritesProbe;
     };
   }
 }
@@ -232,6 +235,7 @@ window.__maats = {
   spaceFires: (most) => space.fireSpots(most),
   wxHere: () => weatherHere.probe(),
   world: () => world.probe(),
+  favourites: favouritesProbe,
   races: {
     races: () => races.races(), spots: () => races.spots(), moving: () => races.moving(),
     stillGreen: () => races.stillGreen(), note: racesNote,

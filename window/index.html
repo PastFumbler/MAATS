@@ -70,6 +70,8 @@
     <symbol id="i-sinking" viewBox="0 0 24 24"><path d="M6.1 8.7L19.3 13.5L16 16.6L6.6 13.2z" fill="currentColor"/><path d="M12.7 11.1L14.7 5.5M2.5 18.6q2.4-1.7 4.8 0t4.8 0t4.8 0t4.8 0"/></symbol>
     <!-- A bell: the switch for the news alerts. -->
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14zM10 20.5h4"/></symbol>
+    <!-- A star: Favourites. -->
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.2l2.75 5.6 6.15.9-4.45 4.3 1.05 6.1L12 17.2l-5.5 2.9 1.05-6.1L3.1 9.7l6.15-.9z"/></symbol>
     <!-- A funnel: the ship filter. -->
     <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6.2 7.4v5.8l-3.6 1.8v-7.6z"/></symbol>
     <!-- Three maps stacked: the right toolbar's Maps button (the Map library). -->
@@ -214,13 +216,23 @@
       <span class="tool-label">Planes</span>
       <span class="tool-value"></span>
     </button>
-    <!-- Which planes to show (ui/filters.ts): opens #ship-filter on its Planes side. Disabled while Planes is off. -->
-    <button type="button" id="plane-filter-open" class="filter-open" data-active="false" aria-expanded="false"
-            aria-controls="ship-filter" data-tip="Choose which planes to show: airline, type, country, kind, altitude"
-            disabled>
-      <svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg>
-      <span id="plane-filter-open-text">Filter</span>
-    </button>
+    <!-- One row under the Planes switch, so that the left toolbar keeps its height (as under Hazards): which planes to
+         show (ui/filters.ts: opens #ship-filter on its Planes side; disabled while Planes is off), and the Favourites
+         list (ui/favourites.ts; docs/ARCHITECTURE.md, "Favourites (part 1)"), always there, a star. -->
+    <div id="plane-tools">
+      <button type="button" id="plane-filter-open" class="filter-open" data-active="false" aria-expanded="false"
+              aria-controls="ship-filter" data-tip="Choose which planes to show: airline, type, country, kind, altitude"
+              disabled>
+        <svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg>
+        <span id="plane-filter-open-text">Filter</span>
+      </button>
+      <button type="button" id="favourites-open" aria-expanded="false" aria-controls="favourites" aria-keyshortcuts="J"
+              data-keys="J" aria-label="Favourites"
+              data-tip="Favourites: the ships and planes you starred, live or when and where last seen (J)">
+        <svg class="icon" aria-hidden="true"><use href="#i-star"/></svg>
+        <span id="favourites-open-text">Favourites</span>
+      </button>
+    </div>
     <button type="button" class="tool" data-layer="cameras" aria-pressed="false"
             aria-keyshortcuts="C" data-tip="Show or hide cameras (they appear when you zoom in)" data-keys="C">
       <svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>
@@ -540,6 +552,26 @@
     </button>
   </section>
 
+  <!-- The Favourites list (ui/favourites.ts; docs/ARCHITECTURE.md, "Favourites (part 1)"): over the map beside the
+       left toolbar, where the ship filter stands (opening one closes the other). One row per starred ship or plane,
+       its status in words; every word is plain text. A plane hidden at its owner's request shows no time and no place. -->
+  <section id="favourites" role="region" aria-labelledby="favourites-title" data-open="false" data-tip-side="right" hidden>
+    <header>
+      <h2 class="section-label" id="favourites-title">Favourites</h2>
+      <p id="favourites-count"></p>
+    </header>
+    <p id="favourites-problem" role="status" hidden></p>
+    <p id="favourites-empty" hidden>No favourites yet. Track a ship or plane and press the star in its details (or the * key).</p>
+    <ul id="favourites-list" aria-label="Your favourites"></ul>
+    <footer>
+      <p id="favourites-note">Positions are kept only while Planeteer - MAATS runs, from what it already receives, on this PC, for up to a year.</p>
+      <button type="button" id="favourites-settings">Clear recorded positions in Settings</button>
+    </footer>
+    <button type="button" id="favourites-close" aria-label="Close the Favourites list" title="Close the Favourites list (Esc or J)">
+      <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+    </button>
+  </section>
+
   <!-- At the right edge of the map while the News layer is on and the panel is put away: brings the news back. -->
   <button type="button" id="dock-handle" hidden>
     <svg class="icon" aria-hidden="true"><use href="#i-news"/></svg>
@@ -590,7 +622,15 @@
         <h2 id="details-title"></h2>
         <p id="details-kind"></p>
       </div>
+      <!-- Its star (ui/details.ts; docs/ARCHITECTURE.md, "Favourites (part 1)"): adds it to the Favourites, or
+           takes it out. Disabled, with the engine's words, when it cannot be a favourite. -->
+      <button type="button" id="details-star" aria-pressed="false" aria-keyshortcuts="*" data-keys="*"
+              aria-label="Add to Favourites: where it goes is kept on this PC while the app runs"
+              data-tip="Add to Favourites: where it goes is kept on this PC while the app runs" data-tip-side="left" disabled>
+        <svg class="icon" aria-hidden="true"><use href="#i-star"/></svg>
+      </button>
     </header>
+    <p id="details-star-said" class="form-object" role="status" hidden></p>
     <p id="details-notice" class="form-object" role="status" hidden></p>
     <!-- Only while the ship tracked is one the ship filter would hide (ui/details.ts). -->
     <p id="details-filtered" class="form-object" role="status" hidden>Hidden by your ship filter: shown while you track it.</p>

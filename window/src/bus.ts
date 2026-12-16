@@ -402,6 +402,13 @@ export interface Events {
   "whatsnew:closed": { mode: WhatsNewMode };
   /** Update pressed in What's new, for that version (ui/update.ts starts it as its own Update button does). */
   "update:install": { version: string };
+  /**
+   * Which ships and planes are starred and not hidden (net, from the engine's "favourites" message, checked):
+   * the hover card's star and the details panel's (docs/ARCHITECTURE.md, "Favourites (part 1)").
+   */
+  "favourites": { rev: number; starred: string[] };
+  /** The Favourites list opened or closed (ui/favourites.ts): the ship filter, which shares its spot, closes. */
+  "favourites:panel": { open: boolean; via?: "key" | "click" };
 }
 
 type Handler<K extends keyof Events> = (payload: Events[K]) => void;

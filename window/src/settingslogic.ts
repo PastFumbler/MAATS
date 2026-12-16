@@ -511,6 +511,38 @@ export function jobWords(job: PlacesJob | null, lists: Places["lists"] | undefin
     : "Downloaded. Close Planeteer - MAATS and start it again to use the new lists.";
 }
 
+/**
+ * What the Clear button of a part of the data folder says (its tip, its tip while it must wait for a layer to be
+ * switched off, null when it never waits), what is said when it must be pressed twice (null when once is enough)
+ * and what is said once it has cleared. The camera lists wait for Cameras off and are simply fetched again; the
+ * favourites' recorded positions never wait, but cannot be got back, so Clear is pressed twice for them
+ * (docs/ARCHITECTURE.md, "Favourites (part 1)").
+ */
+export interface ClearWords { tip: string; offTip: string | null; confirm: string | null; cleared: string }
+
+/** How long a Clear pressed once waits for the second press. */
+export const CONFIRM_MS = 5000;
+/** The button's word while it waits for the second press. */
+export const CONFIRM_BUTTON = "Press again";
+
+export const CLEAR_WORDS: Readonly<Record<string, ClearWords>> = {
+  "camera-lists": {
+    tip: "Delete the camera lists kept on this PC", offTip: "Switch Cameras off first", confirm: null,
+    cleared: "Cleared. Each list is fetched again, at most once a day, when you next switch Cameras on.",
+  },
+  favourites: {
+    tip: "Delete every position recorded for your favourites. They stay in your Favourites.", offTip: null,
+    confirm: "Press Clear again within 5 seconds to delete every recorded position. This cannot be undone.",
+    cleared: "Cleared. Your favourites stay; their positions are recorded again from now while the app runs.",
+  },
+};
+
+/** The words of a part's Clear button (plain ones for a part this window does not know). */
+export function clearWords(part: string): ClearWords {
+  return CLEAR_WORDS[part]
+    ?? { tip: "Delete what is kept on this PC for this part", offTip: null, confirm: null, cleared: "Cleared." };
+}
+
 /** The two ways the engine names the data folder. Anything else is never shown: it could be a full path. */
 const FOLDERS = ["%LOCALAPPDATA%\\MAATS", "the folder named by MAATS_HOME"] as const;
 

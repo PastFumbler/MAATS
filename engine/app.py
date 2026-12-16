@@ -10,8 +10,10 @@ travel advice (engine/advisories, layer "advisories"), the weather maps (wxmaps.
 and "aurora"),
 the photo look-up for the details
 panel (photos.py), the notes of each version (whatsnew.py, "What's new"), the search of the top strip (search.py), the city
-lights of Day and night (lights.py, from the place lists) and the country
-outlines (countries.py, from the place lists' Natural Earth file or the app's own copy). The user's
+lights of Day and night (lights.py, from the place lists), the country
+outlines (countries.py, from the place lists' Natural Earth file or the app's own copy) and the
+Favourites (engine/favourites: the starred ships and planes, and where each was seen while the app ran,
+from what it already receives). The user's
 own keys (keys.py) never leave it: the Settings panel can send a key in, and
 nothing ever sends one back (keytest.py tests one; storage.py, placejob.py
 and the Map library's mapcatalog.py and mapjob.py are the panel's Data tab).
@@ -45,6 +47,8 @@ from .cameras.links import why_not
 from .cameras.sources import windy
 from .config import WINDOW_DIST, Settings, data_home
 from .destination import DestinationReader
+from .favourites import Favourites
+from .favourites import SWEEP_S as FAVOURITES_SWEEP_S
 from .keys import (BY_NAME as KEY_NAMES, KNOWN as KNOWN_KEYS, Keys, KeysFileUnreadable, key_shape_ok,
                    load_keys, read_keys_file, save_keys)
 from .markets import RANGES as MARKET_RANGES, make_markets
@@ -391,6 +395,13 @@ class Engine:
         self.places_open = source != "fake"
         self.places_opened: list[str] = []
         self.layers = {layer: False for layer in LAYERS}
+        # Favourites (docs/ARCHITECTURE.md, "Favourites (part 1)"): the starred ships and planes, and where
+        # each is seen while the app runs, from the ITEMs sent to the window anyway (_send_changes): no feed is
+        # asked anything for them. Its file (favourites\favourites.sqlite) is read at start if there is one, and
+        # made at the first star; every job on it runs on one worker thread of its own.
+        self.favourites = Favourites(home / "favourites", self.world, self._owner_of, self.layers,
+                                     places=self.places)
+        self.favourites.on_change = self._favourites_changed
         # The search of the top strip: what the world holds, and one plane looked up remotely.
         # Places too, from the place lists on this PC; its index of notable places is
         # made in a thread at start ("Place search").
@@ -479,6 +490,9 @@ class Engine:
             web.post("/api/layers", self._post_layers),
             web.put("/api/settings", self._put_settings),
             web.get("/api/object/{id}", self._get_object),
+            web.get("/api/favourites", self._get_favourites),
+            web.post("/api/favourites", self._post_favourites),
+            web.delete("/api/favourites/{id}", self._delete_favourite),
             web.get("/api/cameras", self._get_cameras),
             web.get("/api/camera/{id}", self._get_camera),
             web.post("/api/open", self._post_open),
@@ -532,19 +546,23 @@ class Engine:
                             web.post("/api/test/advisories", self._post_test_advisories),
                             web.post("/api/test/space", self._post_test_space),
                             web.post("/api/test/update", self._post_test_update),
-                            web.post("/api/test/tldr", self._post_test_tldr)])
+                            web.post("/api/test/tldr", self._post_test_tldr),
+                            web.post("/api/test/favourites", self._post_test_favourites)])
         app.cleanup_ctx.append(self._lifetime)
         app.on_shutdown.append(self._close_down)
         return app
 
     async def _lifetime(self, app: web.Application):
         self._loop = asyncio.get_running_loop()
+        await self.favourites.start()
         broadcaster = asyncio.create_task(self._broadcast_forever())
+        favourites = asyncio.create_task(self._favourites_forever())
         self.updates.start()
         yield
         self._loop = None
         broadcaster.cancel()
-        await asyncio.gather(broadcaster, return_exceptions=True)
+        favourites.cancel()
+        await asyncio.gather(broadcaster, favourites, return_exceptions=True)
 
     async def _close_down(self, app: web.Application) -> None:
         """Stop the feeds and hang up on the windows. This runs before aiohttp
@@ -553,6 +571,12 @@ class Engine:
         as a page stays open."""
         for source in self.sources:
             await source.stop()
+        # What waits of the favourites' positions is written, and their file closed: early, while the window's
+        # few seconds of grace last (the feeds have stopped, so nothing new comes in after it).
+        try:
+            await self.favourites.close()
+        except Exception:
+            log.exception("the favourites could not be closed")
         await self.cameras.stop()
         await self.weather.stop()
         await self.wxmaps.stop()
@@ -926,7 +950,91 @@ class Engine:
             "destination": self._destination(item, fields),
             # What the map draws a plane as (docs/ARCHITECTURE.md, "Plane shapes"); null for a ship.
             "shape": item[I_PLANE_SHAPE] if item[I_KIND] == KIND_PLANE and len(item) > I_PLANE_SHAPE else None,
+            # Its star ("Favourites (part 1)"): starred, whether the star may be pressed, and why not.
+            "favourite": self.favourites.object_field(object_id),
         })
+
+    def _owner_of(self, object_id: str):
+        """The feed whose report of this object is held, or None."""
+        owner = self.world.owner(object_id)
+        return next((s for s in self.sources if s.id == owner), None) if owner is not None else None
+
+    # ------------------------------------------------------------ favourites
+
+    async def _get_favourites(self, request: web.Request) -> web.Response:
+        """GET /api/favourites (docs/ARCHITECTURE.md, "Favourites (part 1)"): every favourite and how it stands."""
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        return self._reply(await self.favourites.answer())
+
+    async def _post_favourites(self, request: web.Request) -> web.Response:
+        """POST /api/favourites {"id"}: stars a ship or plane held now. 201 with the list; 400, 404 or 409
+        with the words of the refusal (a plane hidden at its owner's request is refused)."""
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        body, refused = await self._page_body(request)
+        if refused:
+            return refused
+        if set(body) != {"id"}:
+            return self._reply({"error": 'wanted: {"id": "<the id of a ship or plane>"}'}, 400)
+        status, words = await self.favourites.star(body["id"])
+        if words is not None:
+            return self._reply({"error": words}, status)
+        return self._reply(await self.favourites.answer(), 201)
+
+    async def _delete_favourite(self, request: web.Request) -> web.Response:
+        """DELETE /api/favourites/<id>: removes one, and every position kept of it. 200 with the list."""
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        status, words = await self.favourites.unstar(request.match_info["id"])
+        if words is not None:
+            return self._reply({"error": words}, status)
+        return self._reply(await self.favourites.answer())
+
+    async def _post_test_favourites(self, request: web.Request) -> web.Response:
+        """--source fake only: {"hide": "<plane id>"} or {"show": ...} marks a made-up plane hidden at its
+        owner's request (or not) from now on; {"drop": "<id>"} puts a made-up ship or plane out of range (gone
+        from the picture until {"back": ...}); {"flush": true} writes the waiting positions now. The list."""
+        body = await self._json_object(request)
+        wanted = ("hide", "show", "drop", "back")
+        if len(body) != 1 or not (any(isinstance(body.get(name), str) for name in wanted) or body.get("flush") is True):
+            return web.json_response(
+                {"error": 'wanted: {"hide": id}, {"show": id}, {"drop": id}, {"back": id} or {"flush": true}'},
+                status=400)
+        if body.get("flush") is True:
+            await self.favourites.flush()
+        elif "drop" in body or "back" in body:
+            object_id = body.get("drop") or body.get("back")
+            fakes = [source for source in self.sources if hasattr(source, "drop")]
+            done = [(source.drop if "drop" in body else source.back)(object_id) for source in fakes]
+            if not any(done):
+                return web.json_response({"error": "not a made-up ship or plane held now"}, status=400)
+        else:
+            plane = body.get("hide") or body.get("show")
+            planes = [source for source in self.sources if source.kind == "planes" and hasattr(source, "hide")]
+            if not plane.startswith("p:") or not planes:
+                return web.json_response({"error": "not a made-up plane"}, status=400)
+            for source in planes:
+                (source.hide if "hide" in body else source.show)(plane)
+            self.favourites.check_hidden()
+        return self._reply(await self.favourites.answer())
+
+    def _favourites_changed(self) -> None:
+        """The starred set or a plane's hidden state changed: every window hears it (the hover card's star)."""
+        if self._loop is not None:
+            self._soon(self._send(self.favourites.message()))
+
+    async def _favourites_forever(self) -> None:
+        """Every few seconds: the hiding rule over the starred planes held, a write when one is due, the trim."""
+        while True:
+            await asyncio.sleep(FAVOURITES_SWEEP_S)
+            try:
+                await self.favourites.sweep()
+            except Exception:
+                log.exception("the favourites' sweep failed")
 
     def _destination(self, item: list, fields: list) -> dict | None:
         """Where a ship says it is going, read (docs/ARCHITECTURE.md, "Places
@@ -1710,8 +1818,14 @@ class Engine:
         body, refused = await self._page_body(request)
         if refused:
             return refused
-        if body.get("what") != CLEARABLE or len(body) != 1:
-            return self._reply({"error": "only the camera lists can be cleared"}, 400)
+        if body.get("what") not in CLEARABLE or len(body) != 1:
+            return self._reply({"error": "only the camera lists and the favourites' positions can be cleared"}, 400)
+        if body["what"] == "favourites":
+            # Every position recorded for the favourites goes; the favourites stay. Nothing to do without a file.
+            if not await self.favourites.clear():
+                return self._reply({"error": "The positions could not be cleared just now. Try again in a minute."},
+                                   500)
+            return self._reply(await asyncio.to_thread(storage_of, self.home))
         async with self._switching:
             if self.layers["cameras"]:
                 return self._reply({"error": "Switch Cameras off first"}, 409)
@@ -3058,6 +3172,8 @@ class Engine:
             if self.space.any_on():
                 await ws.send_str(self._text(self.space.message()))
             await ws.send_str(self._text({"t": "update", **self.updates.answer()}))
+            # Which ships and planes are starred (and not hidden): the hover card's star.
+            await ws.send_str(self._text(self.favourites.message()))
             # The first page after an update tells the swap that the new version works.
             self.updates.page_connected()
             # A page opened or reloaded while layers are on gets the whole
@@ -3125,6 +3241,11 @@ class Engine:
 
     async def _send_changes(self) -> None:
         items, gone = self.world.drain()
+        # The favourites' positions are kept from these very ITEMs: nothing is asked for them.
+        try:
+            self.favourites.see(items)
+        except Exception:
+            log.exception("the favourites could not take the changes")
         if gone:
             await self._send({"t": "gone", "ids": gone})
         if items:

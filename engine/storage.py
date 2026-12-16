@@ -4,8 +4,9 @@ panel (docs/ARCHITECTURE.md, "Settings panel", `GET /api/storage`).
 Sizes are counted fresh at every answer, in a thread (never on the engine's
 loop). Links and junctions are read for their sizes only (a packs folder may
 be a junction to another disk) and never cleared through. Only the camera
-lists can be cleared, and only the regular files `cameras/*.json` and
-`cameras/*.json.tmp` directly in that folder.
+lists can be cleared (only the regular files `cameras/*.json` and
+`cameras/*.json.tmp` directly in that folder), and the positions recorded for
+the favourites (engine/favourites clears them: the favourites stay).
 
 The full path of the data folder is never in an answer: it holds the Windows
 user name and would end up in screenshots.
@@ -37,9 +38,12 @@ PARTS = (
     ("advisories", "Travel advice", "advisories",
      "The newest US, Canadian and UK travel advice, so the panel opens at once. Read again every 6 hours at "
      "most while Travel advice is on (the UK's a page per country, only those that changed)."),
+    ("favourites", "Favourites' recorded positions", "favourites",
+     "Where your favourites were seen while the app ran, kept for up to a year (the oldest go first past "
+     "1,000,000 positions or 80 MB). Clearing keeps your favourites."),
     ("tools", "Map tool (pmtiles.exe)", "bin", ""),
 )
-CLEARABLE = "camera-lists"
+CLEARABLE = ("camera-lists", "favourites")
 MEMORY_ONLY = ["news", "windy squares", "photos", "market figures"]
 NEW_PLACES = "places-new.sqlite"
 MOST_FILES = 200_000           # a folder that holds more is counted no further
@@ -141,7 +145,7 @@ def storage(home: Path) -> dict:
     parts = []
     for part_id, words, relative, note in PARTS:
         folder = home / relative
-        if part_id == CLEARABLE:
+        if part_id == "camera-lists":
             lists = [] if is_link(folder) else _camera_list_files(folder)
             size = 0
             for path in lists:
@@ -153,7 +157,7 @@ def storage(home: Path) -> dict:
         else:
             counted = _count(folder, top_only=False) if folder.is_dir() else (0, 0)
         part = {"id": part_id, "label": words, "bytes": counted[0], "files": counted[1],
-                "clear": part_id == CLEARABLE, "note": note}
+                "clear": part_id in CLEARABLE, "note": note}
         if part_id == "places":
             part["waiting"] = (folder / NEW_PLACES).is_file()
         parts.append(part)

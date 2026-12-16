@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import type { SourceStatus } from "./protocol";
 import {
-  cleanJob, cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanKeyRow, cleanStorage, cleanTest, fileCount,
+  cleanJob, cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanKeyRow, cleanStorage, cleanTest, clearWords, fileCount,
   filterStateWords, isSection, jobWords, KEY_PLACES, keyStateWords, localDate, newsGroupOf, newsGroups, packLine,
   HAZARD_OPT_IN_NOTE, placesWords, readViewNote, REGIONAL_NEWS, saveWaits, switchHazards, switchNews, switchNewsSource,
   viewNote, waitFromSentence, waitWords, windowsSize,
@@ -326,6 +326,18 @@ test("storage and jobs from the engine are checked; a folder is never shown as a
   assert.equal(cleanStorage({ ...raw, folder: "C:\\Users\\someone\\AppData\\Local\\MAATS" })?.folder, "the data folder");
   assert.equal(cleanStorage({ ...raw, folder: "the folder named by MAATS_HOME" })?.folder, "the folder named by MAATS_HOME");
   assert.equal(cleanStorage({ folder: "x" }), null);
+  // Each clearable part's own words: the camera lists wait for Cameras off, the favourites' positions never do.
+  assert.equal(clearWords("camera-lists").offTip, "Switch Cameras off first");
+  assert.match(clearWords("camera-lists").cleared, /fetched again/);
+  assert.equal(clearWords("favourites").offTip, null);
+  assert.equal(clearWords("favourites").tip, "Delete every position recorded for your favourites. They stay in your Favourites.");
+  assert.equal(clearWords("favourites").cleared,
+    "Cleared. Your favourites stay; their positions are recorded again from now while the app runs.");
+  assert.equal(clearWords("something-new").cleared, "Cleared.");
+  // The favourites' positions cannot be got back: Clear is pressed twice; the camera lists once.
+  assert.equal(clearWords("camera-lists").confirm, null);
+  assert.match(clearWords("favourites").confirm ?? "", /^Press Clear again within 5 seconds .* cannot be undone\.$/);
+  assert.equal(clearWords("something-new").confirm, null);
 
   assert.deepEqual(cleanJob({ state: "running", step: 12, of: 10, line: "a\nb", gaps: 1, started: 5, ended: null }), {
     state: "running", step: 10, of: 10, line: "a b", gaps: false, started: 5, ended: null, restart: false,

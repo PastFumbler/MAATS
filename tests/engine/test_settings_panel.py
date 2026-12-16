@@ -756,12 +756,12 @@ async def test_storage_counts_each_part(start, home, tmp_path):
     assert body["memory_only"] == ["news", "windy squares", "photos", "market figures"]
     parts = {part["id"]: part for part in body["parts"]}
     assert list(parts) == ["packs", "places", "camera-lists", "market-history", "weather-maps", "country-facts",
-                          "advisories", "tools"]
+                          "advisories", "favourites", "tools"]
     assert (parts["packs"]["bytes"], parts["packs"]["files"]) == (1324, 3)     # through the junction too
     assert (parts["places"]["bytes"], parts["places"]["waiting"]) == (50, False)
     assert (parts["camera-lists"]["bytes"], parts["camera-lists"]["files"]) == (15, 2)
     assert (parts["market-history"]["bytes"], parts["tools"]["bytes"]) == (4, 6)
-    assert [part["clear"] for part in body["parts"]] == [False, False, True, False, False, False, False, False]
+    assert [part["clear"] for part in body["parts"]] == [False, False, True, False, False, False, False, True, False]
     assert parts["camera-lists"]["note"] == "Fetched again, at most once a day, when Cameras is on."
     write(home / "places" / "places-new.sqlite", 9)
     body = await (await client.get("/api/storage", headers=page(client, write=False))).json()
@@ -797,7 +797,8 @@ async def test_clearing_removes_only_the_camera_lists(start, home, tmp_path):
         for wrong in ({"what": "packs"}, {"what": "places"}, {}, {"what": "camera-lists", "also": 1}):
             status, body, _ = await answer(await client.post("/api/storage/clear", json=wrong,
                                                              headers=page(client)))
-            assert (status, body) == (400, {"error": "only the camera lists can be cleared"}), wrong
+            assert (status, body) == (400, {"error": "only the camera lists and the favourites' positions can be "
+                                                     "cleared"}), wrong
         status, body, _ = await answer(await client.post("/api/storage/clear", json={"what": "camera-lists"},
                                                          headers=page(client)))
         assert status == 200 and body["parts"][2]["bytes"] == 0

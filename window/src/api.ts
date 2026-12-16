@@ -245,7 +245,7 @@ export const api = {
   removeKey: (name: KeyName) => ask<unknown>("DELETE", `/api/keys/${encodeURIComponent(name)}`),
   /** The sizes of the parts of the data folder. */
   getStorage: () => ask<unknown>("GET", "/api/storage"),
-  /** Only "camera-lists" can be cleared, and only while Cameras is off. Answers the new sizes. */
+  /** "camera-lists" (only while Cameras is off) or "favourites" (their recorded positions). Answers the new sizes. */
   clearStorage: (what: string) => ask<unknown>("POST", "/api/storage/clear", { what }),
   /** Starts a download of the place lists (used from the next start). Answers `{job}`. */
   startPlaces: () => ask<unknown>("POST", "/api/places/download", {}),
@@ -297,6 +297,16 @@ export const api = {
 
   /** The app's own notes, newest first, and the version whose notes had been seen when this run started. */
   whatsNew: () => ask<unknown>("GET", "/api/whats-new"),
+
+  // ------------------------------------------------------------ Favourites
+  // docs/ARCHITECTURE.md, "Favourites (part 1)". Untrusted answers: favouritelogic.ts (cleanFavourites) checks them.
+
+  /** Every favourite and how it stands. */
+  getFavourites: () => ask<unknown>("GET", "/api/favourites"),
+  /** Stars a ship or plane the app receives now. Answers the list; a refusal throws the engine's words. */
+  addFavourite: (id: string) => ask<unknown>("POST", "/api/favourites", { id }),
+  /** Removes one, and every position kept of it. Answers the list. */
+  removeFavourite: (id: string) => ask<unknown>("DELETE", `/api/favourites/${encodeURIComponent(id)}`),
 };
 
 /** A TL;DR route: never from the browser's cache; a refusal carries its status and the engine's reason code. */

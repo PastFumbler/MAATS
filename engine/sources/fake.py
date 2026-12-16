@@ -1005,6 +1005,35 @@ class FakeSource(Source):
         self._fleet_class = fleet_class
         self._seed = seed
         self._fleet: Fleet | None = None
+        # Planes the tests mark as hidden at their owners' request now (POST /api/test/favourites):
+        # every part of the app then treats them as hidden, as it would a real feed's mark.
+        self._hidden_now: set[str] = set()
+        # Ships and planes the tests put out of range (POST /api/test/favourites {"drop"}): not sent on.
+        self._dropped: set[str] = set()
+
+    def hide(self, object_id: str) -> None:
+        """--source fake only: this plane is from now on hidden at its owner's request."""
+        self._hidden_now.add(object_id)
+
+    def show(self, object_id: str) -> None:
+        """The opposite of hide(): its own made-up mark (if any) holds again."""
+        self._hidden_now.discard(object_id)
+
+    def drop(self, object_id: str) -> bool:
+        """--source fake only: this ship or plane goes out of range (gone from the picture, its reports not
+        sent on) until back(). False when this feed does not have it."""
+        if self.world.owner(object_id) != self.id and object_id not in self._dropped:
+            return False
+        self._dropped.add(object_id)
+        self.world.remove(self.id, [object_id])
+        return True
+
+    def back(self, object_id: str) -> bool:
+        """The opposite of drop(): its next report brings it back."""
+        if object_id not in self._dropped:
+            return False
+        self._dropped.discard(object_id)
+        return True
 
     async def run(self) -> None:
         self._fleet = self._fleet_class(self._seed, time.time())
@@ -1012,6 +1041,8 @@ class FakeSource(Source):
         try:
             while True:
                 items, gone = self._fleet.step(time.time())
+                if self._dropped:
+                    items = [item for item in items if item[0] not in self._dropped]
                 self.world.remove(self.id, gone)
                 self.world.update(self.id, items)
                 self.state = "live"
@@ -1047,6 +1078,8 @@ class FakeSource(Source):
     def hidden(self, object_id: str) -> bool:
         if self.kind != "planes" or not object_id.startswith("p:"):
             return False
+        if object_id in self._hidden_now:
+            return True
         address = object_id[2:]
         return address in PRIVATE_PLANES or (
             not address.startswith("000b") and random.Random(f"privacy:{address}").random() < PRIVATE_SHARE)

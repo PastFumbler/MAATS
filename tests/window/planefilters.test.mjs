@@ -220,10 +220,13 @@ after(async () => {
 });
 
 test("a: the Filter button under the Planes switch opens the panel on its Planes side", async () => {
+  // It shares one row with the Favourites button ("Favourites (part 1)"), straight under the Planes switch.
   assert.deepEqual(await page.evaluate(() => {
     const button = document.getElementById("plane-filter-open");
-    return [button.previousElementSibling.dataset.layer, button.nextElementSibling.dataset.layer, button.parentElement.id];
-  }), ["planes", "cameras", "toolbar-left"]);
+    const row = button.parentElement;
+    return [row.previousElementSibling.dataset.layer, row.nextElementSibling.dataset.layer, row.id,
+      button.nextElementSibling.id, row.parentElement.id];
+  }), ["planes", "cameras", "plane-tools", "favourites-open", "toolbar-left"]);
   // The ship filter's button still stands straight under the Ships switch, before the Planes switch.
   assert.equal(await page.evaluate(() => document.getElementById("ship-filter-open").nextElementSibling.dataset.layer), "planes");
   assert.equal(await attr("#plane-filter-open", "aria-controls"), "ship-filter");

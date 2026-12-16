@@ -21,7 +21,9 @@ adsb.fi has no "where has this plane been" request, so the trail of a plane is
 what MAATS itself has seen since the plane came into the picture.
 
 Terms of adsb.fi: personal, non-commercial use; the app must name adsb.fi and
-link to it. Nothing it sends is saved to disk.
+link to it. Nothing it sends is saved to disk, except the positions of the
+planes the user starred, kept on this PC while the app runs (never of a plane
+hidden at its owner's request; docs/ARCHITECTURE.md, "Favourites (part 1)").
 
 Layout of this file: settings, geometry and the circle cover, turning one
 aircraft of the feed into an ITEM, the details rows, pacing, the source.

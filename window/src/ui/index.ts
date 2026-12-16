@@ -13,6 +13,7 @@ import { initCenterButton } from "./centerbutton";
 import { initCreditsPanel } from "./creditspanel";
 import { initDetails } from "./details";
 import { initFilters } from "./filters";
+import { initFavourites } from "./favourites";
 import { initHoverCard } from "./hovercard";
 import { initLayers } from "./layers";
 import { initMapBar } from "./mapbar";
@@ -50,6 +51,8 @@ export function initUi(): void {
   initWeather();
   initLayers();
   initFilters();
+  // The Favourites list (docs/ARCHITECTURE.md, "Favourites (part 1)"): beside the left toolbar, where the filter stands.
+  initFavourites();
   initMapBar();
   initWxCard();
   initSpaceCard();

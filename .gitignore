@@ -23,6 +23,7 @@ tests/data/
 *.mbtiles
 *.part
 packs/
+**/favourites/*.sqlite*
 settings.json
 *.token
 

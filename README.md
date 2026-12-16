@@ -430,7 +430,9 @@ its details: a click flies the map to that place (see "Ship destinations").
 **F** (while Ships or Planes is on) opens and closes the filter panel, on
 the side you used last (Ships or Planes). **,** (or
 **Ctrl+,**) opens and closes Settings. **L** opens the Map library, as the
-**Maps** button under the map styles does.
+**Maps** button under the map styles does. **\*** stars the ship or plane
+whose details are open (or takes its star away), and **J** opens and closes
+the Favourites list (see "Favourites").
 
 `run.py --source fake` runs the same window with a made-up fleet (3,000 ships,
 1,500 planes), made-up cameras, made-up weather and made-up photos, and no internet at all;
@@ -633,10 +635,12 @@ lists** or a map's **Download**. It has eight tabs:
 - **Your keys**: your own Windy webcams key and Open Waters token (below).
 - **Data**: the **Map library** (see "Maps": download, cancel and remove
   maps), and what is kept on this PC and how big it is (map packs, place
-  lists, camera lists, the market charts' history, the map tool), with an
-  **Open folder** button. The camera lists can be cleared (only while
-  Cameras is off; each is fetched again, at most once a day, when you next
-  switch Cameras on); apart from maps, nothing else can be deleted from here. **Download
+  lists, camera lists, your favourites' recorded positions, the market
+  charts' history, the map tool), with an **Open folder** button. The
+  camera lists can be cleared (only while Cameras is off; each is fetched
+  again, at most once a day, when you next switch Cameras on), and so can
+  your favourites' recorded positions (your favourites stay); apart from
+  maps, nothing else can be deleted from here. **Download
   place lists** (or **Update place lists**) runs the same steps as
   `tools\get_places.py`: about 42 MB, a few minutes, with a progress bar;
   it carries on if you close the panel, and the new lists are used from the
@@ -1009,6 +1013,46 @@ is drawn at its real wingspan, but never smaller than about 26 pixels; the
 hover card and the details panel name the shape in words. The shape is only
 how a plane is drawn: the plane filter's "Kind" is unchanged. Every shape is
 drawn by the app itself.
+
+## Favourites
+
+Star the ships and planes you care about, and keep an eye on them in one
+list.
+
+- **Starring.** Open a ship's or a plane's details and press the star by its
+  name (or press **\***). Press it again to take the star away. Only what the
+  app receives at that moment can be starred, up to 200 favourites. A plane
+  that sends no fixed address cannot be starred: it could not be told apart
+  from the next one. The hover card says "In your Favourites" for a starred
+  one.
+- **The list.** The star button under the Planes switch (or **J**) opens
+  the Favourites list on the left. Each row says whether the favourite is
+  live (moving, with its speed, or stopped) and near which port or town, or,
+  when the app does not receive it now, when and where it was last seen
+  ("Out of range": planes are received only round the area on screen, ships
+  in view or in the live streams; "Ships are off" or "Planes are off" when
+  that layer is switched off). A click on a live one tracks it, a click on
+  one out of range shows where it was last seen; the cross removes it.
+  **Esc** closes the list.
+- **Where they have been.** While Planeteer - MAATS runs, the positions of
+  your favourites are written to a file on this PC,
+  `%LOCALAPPDATA%\MAATS\favourites\favourites.sqlite`: a ship's at most once a
+  minute and a plane's about every 15 seconds while it moves, much less
+  often while it stays put. They come only from what the app already
+  receives for the map: no feed is asked anything more for them, and nothing
+  is recorded while the app is closed. Nothing is sent anywhere. Positions
+  older than a year go, and so do the oldest when there are more than
+  200,000 for one favourite, 1,000,000 in all, or the file passes about
+  80 MB. **Settings → Data → Favourites' recorded positions → Clear**
+  (pressed twice, as it cannot be undone) deletes every position, and any
+  copy of an unreadable favourites file that was set aside; your favourites
+  stay. Removing a favourite deletes its positions too.
+- **Planes hidden at their owner's request are never kept.** A plane whose
+  owner has asked for it not to be shown publicly cannot be starred. If one
+  you starred becomes hidden, recording stops and every position kept of it
+  is deleted as soon as the app next receives it (it learns of the owner's
+  request only from what it receives); its row then says only that it is
+  hidden, and you can remove it.
 
 ## Cameras
 
@@ -2286,7 +2330,9 @@ The first-open tour never opens in the window tests, except in its own
 (`tour.test.mjs`), which starts the engine with `--tour` in a scratch data
 folder. The plane shapes are checked on the made-up flight line
 (`planeicons.test.mjs`): every plane on a screenshot must look most like its
-own shape.
+own shape. The Favourites test (`favourites.test.mjs`) starts the engine in
+a data folder of its own, so its recorded positions never mix with yours,
+and deletes that folder afterwards.
 
 `npm run test:window` needs Microsoft Edge and a small test map, fetched once
 (15 MB plus fonts) with:

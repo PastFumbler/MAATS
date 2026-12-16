@@ -736,9 +736,13 @@ test("g: Data: the map pack, the place lists and their made-up download, the fol
   assert.equal(await text("#settings-folder"), "the folder named by MAATS_HOME");
   assert.ok(!(await text("#settings-panel")).includes(home), "the data folder's full path is shown");
   assert.deepEqual(await page.$$eval("#settings-caches li", (rows) => rows.map((li) => li.dataset.part)),
-    ["packs", "places", "camera-lists", "market-history", "weather-maps", "country-facts", "advisories", "tools"]);
+    ["packs", "places", "camera-lists", "market-history", "weather-maps", "country-facts", "advisories", "favourites",
+      "tools"]);
   assert.match(await text('#settings-caches li[data-part="packs"] .part-size'), /^\d[\d.]* (KB|MB|GB|bytes) · [\d,]+ files?$/);
-  assert.equal(await page.$$eval("#settings-caches .part-clear", (buttons) => buttons.length), 1, "only one part can be cleared");
+  // Two parts can be cleared: the camera lists, and the favourites' recorded positions (never waiting for a layer).
+  assert.deepEqual(await page.$$eval("#settings-caches .part-clear", (buttons) => buttons.map((one) => one.closest("li").dataset.part)),
+    ["camera-lists", "favourites"]);
+  assert.equal(await page.isDisabled('#settings-caches li[data-part="favourites"] .part-clear'), false);
   // Clear: not while Cameras is on (the button, and the engine).
   const clear = '#settings-caches li[data-part="camera-lists"] .part-clear';
   assert.ok(await page.isDisabled(clear));
