@@ -15,6 +15,7 @@
 // Above the list a switch chooses between the newest news and the busiest places (ui/busiest.ts;
 // docs/ARCHITECTURE.md, "Busiest places in the news"). A place chosen there shows its news here the way
 // "Look for news in this area" does, and its way back leads to the busiest places again.
+// Under the busiest places stands World today from Wikipedia (ui/worldtoday.ts; "World today from Wikipedia").
 //
 // Everything a feed sent is put on the page as plain text (textContent), and
 // nothing of it is ever an address this window goes to: the window holds no
@@ -35,6 +36,7 @@ import { glyphSvg, LEGEND_NOTES, NEWS_SYMBOLS, pinSignSvg, SYMBOL_NAMES, symbolP
 import { NEWS_TAGS } from "../protocol";
 import type { NewsItem, NewsList, NewsRow, NewsSymbol, NewsTag, Oil, StormName } from "../protocol";
 import { initBusiest } from "./busiest";
+import { initWorldToday } from "./worldtoday";
 import { latitude, longitude } from "./format";
 import { byId, el, icon } from "./kit";
 import { dockDo, dockNow, newsInFront, onDock } from "./newstabs";
@@ -177,6 +179,8 @@ export function initNewsPanel(): void {
   const viewBusiest = byId<HTMLButtonElement>("newspanel-view-busiest");
   const busiestView = byId("newspanel-busiest");
   const busy = initBusiest();
+  // World today from Wikipedia: the view's second group, under the busiest places (ui/worldtoday.ts).
+  const world = initWorldToday();
   /** What the list view shows: the newest news, or the busiest places. Not kept: Newest each time the layer comes on. */
   let view: "newest" | "busiest" = "newest";
   /** The note under a press story's Open button, as index.html has it. */
@@ -418,13 +422,18 @@ export function initNewsPanel(): void {
     busiestView.hidden = !busiest;
     onMap.hidden = busiest;
     const now = dockNow();
-    busy.setShown(busiest && now.layerOn && now.item === null && newsInFront());
+    const inFront = busiest && now.layerOn && now.item === null && newsInFront();
+    busy.setShown(inFront);
+    world.setShown(inFront);
   }
 
   function chooseView(next: "newest" | "busiest"): void {
     if (next === view) return;
     view = next;
-    if (next === "newest") busy.leave();
+    if (next === "newest") {
+      busy.leave();
+      world.leave();
+    }
     showView();
     showList();
     list.scrollTop = 0;
@@ -772,6 +781,7 @@ export function initNewsPanel(): void {
       showNotice("");
       view = "newest";
       busy.leave();
+      world.leave();
       showOil();
       showList();
     }
@@ -870,6 +880,7 @@ export function initNewsPanel(): void {
     if (next && !place && view === "busiest") {
       view = "newest";
       busy.leave();
+      world.leave();
     }
     areaWhy = new Map((next?.rows ?? []).map((one) => [one.row.id,
       place ? whyWords(one.how, place.name, one.row.place, place.kind) : areaWhyWords(one.why, one.inView)]));

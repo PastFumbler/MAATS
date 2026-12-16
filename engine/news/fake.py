@@ -6,13 +6,16 @@ security and Other always showed 0 in test mode). a8 to ab (7 December
 2026) are found by the "Look for news in this area" button: they name
 places of the made-up place list near the 180 degree line and inland.
 e1 to e8 (16 December 2026) fill the News tab's "Busiest places": they name
-made-up countries of the made-up outlines and have no position.
+made-up countries of the made-up outlines and have no position. "fake-world"
+holds a made-up World today (WORLD, never Wikipedia's words) for today and
+yesterday (UTC, by the store's clock), in the shape of Wikipedia's portal as
+engine/news/worldtoday.py reads it; nothing is written to disk.
 
 The list is exactly the tables in docs/ARCHITECTURE.md ("News" and "Sinking
 ships", "--source fake"): complete the moment the layer is switched on, then
 unchanged (`rev` is 1 and stays 1) unless the test route POST /api/test/news
-makes an item arrive (`add_test`, "Alerts"), the setting `news_off` (or
-`news_on`) changes,
+makes an item arrive (`add_test`, "Alerts") or swaps in the changed World
+today (`world_next`), the setting `news_off` (or `news_on`) changes,
 or the sinking ship SILVER TESTWAVE turns up (the Ships layer). Ages are
 counted from the moment the engine started, so what a test sees does not
 depend on when it looks. Every address is on an
@@ -28,6 +31,7 @@ from .base import NewsSource
 from .model import NewsItem
 from .store import NewsStore
 from .symbols import SYMBOLS
+from .worldtoday import day_page, event_id, today_of
 
 MINUTE, HOUR, DAY = 60.0, 3600.0, 86400.0
 PRESS_HOSTS = ("news.example.com", "freight.example.org", "aircargo.example.net")
@@ -173,6 +177,72 @@ CHOKEPOINTS = (
 )
 
 
+# The made-up World today ("World today from Wikipedia", --source fake): (day: 0 today, 1 yesterday, group,
+# [(topic words, article title or None), ...], text, [cited], [(shown words, article title), ...]). Each event
+# is made to try one rule of the places: a town inside a named country (a marker), a country only (no
+# marker), a named water and no country (a marker), two towns far apart (no marker), no place at all.
+WORLD = (
+    (0, "Armed conflicts and attacks", [("Testland border dispute", "Testland border dispute"),
+                                         ("Brodsko Uplands protests", None)],
+     "Truck convoys are stopped at roadblocks outside Brodvice, Czech Republic, as made-up protests over fuel "
+     "prices continue for a third day.",
+     ["Example Wire"], [("Brodvice", "Brodvice"), ("Czech Republic", "Czechia")]),
+    (0, "Armed conflicts and attacks", [],
+     "A made-up patrol boat is reported missing in the Gulf of Guinea after a night of storms.",
+     ["Example Daily"], []),
+    (0, "Disasters and accidents", [],
+     "Floods cut the road between Kalimera and the coast, Greece, leaving made-up villages without power.",
+     ["Example Wire"], [("Floods", "Flood"), ("Kalimera", "Kalimera"), ("Greece", "Greece")]),
+    (0, "Disasters and accidents", [("Test ferry services", None)],
+     "Ferry services between Navutoka in Fiji and Ulavai in Tonga are suspended after made-up engine failures "
+     "on two vessels.",
+     ["Example Daily", "Example Wire"],
+     [("Navutoka", "Navutoka"), ("Fiji", "Fiji"), ("Ulavai", "Ulavai"), ("Tonga", "Tonga")]),
+    (0, "Business and economy", [("Economy of the Netherlands", "Economy of the Netherlands")],
+     "The Netherlands reports a made-up rise in barge freight on its rivers for the month.",
+     ["Example Wire"], [("Netherlands", "Netherlands")]),
+    (1, "Science and technology", [],
+     "A made-up test satellite completes its first orbit and sends back its first pictures.",
+     ["Example Daily"], []),
+    (1, "Science and technology", [],
+     "Researchers in Testhaven, Netherlands, open a made-up harbour laboratory for testing tugboats.",
+     ["Example Wire"], [("Testhaven", "Testhaven"), ("Netherlands", "Netherlands")]),
+    (1, "Sports", [("Test sailing race", None)],
+     "A made-up sailing race around Greece is postponed by storms.",
+     ["Example Daily"], [("Greece", "Greece")]),
+)
+# POST /api/test/news {"world": "next"}: the third event edited (a new id), and one more added.
+WORLD_EDITED = (2, "Floods cut the road between Kalimera and the coast, Greece, leaving forty made-up villages "
+                   "without power.")
+WORLD_ADDED = (0, "Disasters and accidents", [],
+               "A made-up landslide closes the coast road near Kalimera, Greece, overnight.",
+               ["Example Wire"], [("Kalimera", "Kalimera"), ("Greece", "Greece")])
+
+
+def made_up_world(now: float, changed: bool = False) -> list[dict]:
+    """The made-up World today, in worldtoday.read_days' shape, for today and yesterday (UTC) of `now`."""
+    rows = list(WORLD)
+    if changed:
+        at, text = WORLD_EDITED
+        rows[at] = (*rows[at][:3], text, *rows[at][4:])
+        rows.append(WORLD_ADDED)
+    today = today_of(now)
+    days = []
+    for back in (0, 1):
+        day = today - timedelta(days=back)
+        groups: dict[str, list[dict]] = {}
+        for ago, group, topics, text, cited, links in rows:
+            if ago != back:
+                continue
+            groups.setdefault(group, []).append({
+                "id": event_id(day, group, [words for words, _title in topics], text), "text": text,
+                "cited": list(cited), "links": [[words, title] for words, title in links],
+                "topics": [[words, title] for words, title in topics]})
+        days.append({"day": day.isoformat(), "page": day_page(day),
+                     "groups": [{"name": name, "events": events} for name, events in groups.items()]})
+    return days
+
+
 class FakeSource(NewsSource):
     """A status entry of the made-up news. It asks nobody, ever."""
 
@@ -183,6 +253,7 @@ class FakeSource(NewsSource):
         self.id, self.label, self.kind = source_id, label, kind
         self.link_hosts = tuple(link_hosts)
         self.oil: dict | None = None
+        self.days: list[dict] = []      # kind "world" only
 
     async def fetch(self, fetcher, now: float):
         return None
@@ -241,11 +312,14 @@ class FakeNews(NewsStore):
             "brent": 80.25, "previous": 79.9,
             "date": (datetime.fromtimestamp(self.started, timezone.utc) - timedelta(days=7)).date().isoformat(),
             "credit": "Test oil price (made-up data)", "link": None}
+        world = FakeSource("fake-world", "Test world today", "world")
+        world.days = made_up_world(self.started)
         super().__init__([
             FakeSource("fake-press", "Test press", "press", PRESS_HOSTS),
             FakeSource("fake-alerts", "Test alerts", "alert", ALERT_HOSTS),
             FakeSource("fake-chokepoints", "Test chokepoints", "chokepoint"),
             oil,
+            world,
         ], switched_off=switched_off, clock=clock, switched_on=switched_on)
         for item in made_up_items(self.started):
             self._items[item.id] = item
@@ -264,6 +338,14 @@ class FakeNews(NewsStore):
         # (the setting `news_off`, the test route and the sinking ship's
         # placement move it on).
         self.rev = 1
+
+    def world_next(self) -> int:
+        """POST /api/test/news {"world": "next"}: the changed copy of the made-up World today (one event
+        edited, one added), as if Wikipedia's page had changed. Answers how many events it holds."""
+        source = self.world_source()
+        source.days = made_up_world(self.started, changed=True)
+        self._changed()
+        return sum(len(group["events"]) for day in source.days for group in day["groups"])
 
     def _feed_cap(self, source_id: str) -> int | float:
         """The made-up crowd (up to CROWD_MOST pins) rides on fake-press beside its own stories: the

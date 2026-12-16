@@ -17,6 +17,7 @@ import type {
 import type { SpinState } from "./spinlogic";
 import type { TrackLineState } from "./tracklogic";
 import type { WhatsNewMode } from "./whatsnewlogic";
+import type { WorldMark } from "./worldlogic";
 import type { WxMaps } from "./wxlogic";
 import type { FirePoint, SpaceAnswer } from "./fromspacelogic";
 
@@ -221,6 +222,21 @@ export interface Events {
    * ("Busiest places in the news").
    */
   "news:area": NewsArea | null;
+  /**
+   * World today from Wikipedia ("World today from Wikipedia"): the markers of the day on show, sent by the News
+   * tab's group (ui/worldtoday.ts) whenever they change; none while the group is not on show or "On the map" is
+   * off. The map (worldmarks.ts) draws them.
+   */
+  "world:marks": { marks: WorldMark[] };
+  /** Pointer over a World today marker (x, y in page pixels), or null: the hover card shows its first words. */
+  "world:hover": { id: string; x: number; y: number; tip: string; name: string } | null;
+  /**
+   * A World today marker was clicked: the row of its first event (`id`) scrolls into view and takes the keyboard,
+   * and the rows of every event at that place (`ids`) are outlined for a moment.
+   */
+  "world:focus": { id: string; ids: string[] };
+  /** A World today event's words were clicked: the map eases to its marker when it lies out of sight (worldmarks.ts). */
+  "world:show": { lat: number; lon: number };
   /** Alerts not yet seen in the News tab, for the tab and the handle (ui/alerts.ts). */
   "news:alerts": { unseen: number; severity: 0 | 2 | 3; sinking: boolean };
   /** Take the map to this object and track it (from the search box or a sinking item). Only the map side acts on it. */

@@ -178,11 +178,11 @@ async def test_news_is_the_fifth_layer_and_off_at_start(start):
 async def test_nothing_of_the_news_is_contacted_or_made_until_the_layer_is_on(dist):
     engine = Engine(token=TOKEN, source="live", dist=dist)
     try:
-        assert len(engine.news.sources) == 71 and engine.news.running is False
+        assert len(engine.news.sources) == 72 and engine.news.running is False
         assert engine.news.fetcher.requests == 0
         assert all(source.requests == 0 and source.state == "off" for source in engine.news.sources)
         assert engine.news.fetcher._session is None         # not even a connection pool exists yet
-        assert [entry["state"] for entry in engine.news.status()] == ["off"] * 71
+        assert [entry["state"] for entry in engine.news.status()] == ["off"] * 72
         assert all(entry["kind"] == "news" for entry in engine.news.status())
         # EIA's article feed and GDACS start switched off (their robots files), and so do the opt-in
         # ones: UKMTO (its host refuses the app), the Panama Canal Authority and seven feeds of
@@ -468,14 +468,15 @@ async def test_no_news_message_is_sent_after_the_layer_went_off(start, monkeypat
 
 # ---------------------------------------------------- status entries, settings
 
-async def test_four_status_entries_live_while_the_layer_is_on(start):
+async def test_five_status_entries_live_while_the_layer_is_on(start):
     client = await start(source="fake")
     await news_on(client)
     state = await (await client.get("/api/state")).json()
     news = [entry for entry in state["sources"] if entry["kind"] == "news"]
     assert [(entry["id"], entry["label"], entry["state"], entry["count"]) for entry in news] == [
         ("fake-press", "Test press", "live", 23), ("fake-alerts", "Test alerts", "live", 6),
-        ("fake-chokepoints", "Test chokepoints", "live", 3), ("fake-oil", "Test oil price", "live", 1)]
+        ("fake-chokepoints", "Test chokepoints", "live", 3), ("fake-oil", "Test oil price", "live", 1),
+        ("fake-world", "Test world today", "live", 8)]           # World today's made-up events
     for entry in news:
         assert (entry["credit"], entry["link"], entry["credit_detail"]) == ("", "", "")   # like the fake fleet
         assert entry["enabled"] is True and entry["detail"] == "" and entry["age"] == 0

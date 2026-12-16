@@ -208,8 +208,10 @@ def test_the_live_sources_are_the_ones_the_contract_names():
         "press-mexico-news-daily", "press-tico-times", "press-batimes", "press-agencia-brasil", "press-premium-times",
         "press-africanews", "press-egypt-independent", "press-aa", "press-middle-east-eye",
         "press-ukrinform", "press-err", "press-notes-from-poland", "press-iceland-review", "press-vnexpress",
-        "press-bangkok-post", "press-antara", "press-economynext", "press-post-courier"}
-    assert len(LIVE_IDS) == 71
+        "press-bangkok-post", "press-antara", "press-economynext", "press-post-courier",
+        # 16 December 2026: World today from Wikipedia's Current events (no items; "World today from Wikipedia").
+        "wikipedia"}
+    assert len(LIVE_IDS) == 72
     for source in sources:
         assert source.hosts and all("*" not in host for host in source.hosts)
         assert source.link == "" or source.link.startswith("https://")

@@ -202,20 +202,36 @@ class Busiest:
         self._cache[snap[0]] = (snap, found)
         return found
 
-    def _work_out(self, snap: tuple) -> tuple[tuple[str, str], ...]:
-        _id, title, place, spot, located, lat, lon, kind, text = snap
+    def named_places(self, words: str) -> list[tuple[str, str]]:
+        """The countries and named waters some words name, as (key, "names"), in the order they are found:
+        the countries first (every water's name blanked before they are looked for, so "Gulf of Guinea" is not
+        Guinea), then the waters. Also used by World today (engine/news/worldtoday.py)."""
         found: dict[str, str] = {}
-        words = "\n".join([title or "", place or "", *([text] if text else [])])
         if self._countries:
-            inside = self.countries_at(lat, lon) if lat is not None and lon is not None else []
-            for key in inside:
-                found.setdefault(key, "in")
             # A water's name is blanked first (as long, so that the rest stays where it was).
             blanked = _fold(words) if self._water_words is None else self._water_words.sub(
                 lambda match: " " * len(match.group(0)), _fold(words))
             for index in self.shapes.matcher.find(blanked):
                 for key in self._of_keyword.get(index, ()):
                     found.setdefault(key, "names")
+        for named in self._water_names.find_all(words):
+            water = self._waters.get(named.name)
+            if water is not None:
+                found.setdefault(water[0], "names")
+        return list(found.items())
+
+    def _work_out(self, snap: tuple) -> tuple[tuple[str, str], ...]:
+        _id, title, place, spot, located, lat, lon, kind, text = snap
+        found: dict[str, str] = {}
+        words = "\n".join([title or "", place or "", *([text] if text else [])])
+        named = self.named_places(words)
+        if self._countries:
+            inside = self.countries_at(lat, lon) if lat is not None and lon is not None else []
+            for key in inside:
+                found.setdefault(key, "in")
+            for key, how in named:
+                if not key.startswith("w:"):
+                    found.setdefault(key, how)
             if located == "headline" and spot in self._ports and not inside:
                 key = self.port_country(spot)
                 if key is not None:
@@ -223,10 +239,9 @@ class Busiest:
         water = self._waters.get(spot if spot else place) if (spot or place) else None
         if water is not None:
             found.setdefault(water[0], "at")
-        for named in self._water_names.find_all(words):
-            water = self._waters.get(named.name)
-            if water is not None:
-                found.setdefault(water[0], "names")
+        for key, how in named:
+            if key.startswith("w:"):
+                found.setdefault(key, how)
         return tuple(found.items())
 
     def prepare(self, snaps: list[tuple]) -> None:

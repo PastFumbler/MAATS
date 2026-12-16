@@ -2153,6 +2153,13 @@ kbd {
   text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim);
 }
 #newspanel-busiest-note { padding: 0 1rem 0.5rem; border-bottom: 1px solid var(--line); font-size: 0.82rem; color: var(--dim); }
+/* The way down to World today: a quiet line under the note, above the busiest list. */
+#newspanel-busiest-jump {
+  display: block; width: 100%; padding: 0.35rem 1rem; border: 0; border-bottom: 1px solid var(--line);
+  background: none; cursor: pointer; text-align: left; font-size: 0.82rem; color: var(--accent);
+}
+#newspanel-busiest-jump:hover { background: var(--panel-hover); }
+#newspanel-world-head:focus { outline: none; }
 #newspanel-busiest-empty { padding: 1.1rem 1rem; color: var(--dim); }
 #newspanel-busiest-list { margin: 0; padding: 0; list-style: none; }
 .busy-row {
@@ -2183,6 +2190,72 @@ kbd {
 #newspanel-busiest-more:hover { background: var(--panel-hover); border-color: var(--accent); }
 #newspanel-busiest-said:not(:empty) { padding: 0.5rem 1rem 0; color: var(--dim); }
 #newspanel-busiest-foot { padding: 0.55rem 1rem 0.9rem; font-size: 0.8rem; color: var(--dim); }
+/* World today from Wikipedia: the second group under the busiest places. One day at a time; each event's sentence
+   cut to three lines until "More"; small white place chips; the credit under it all. */
+#newspanel-world-group { border-top: 1px solid var(--line-lit); }
+#newspanel-world-head {
+  padding: 0.75rem 1rem 0.15rem; font-size: 0.74rem; font-weight: normal;
+  text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim);
+}
+#newspanel-world-note { padding: 0 1rem 0.45rem; font-size: 0.82rem; color: var(--dim); }
+#newspanel-world-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; padding: 0 1rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+#newspanel-world-days { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.world-day, #newspanel-world-map {
+  padding: 0.18rem 0.55rem; border: 1px solid var(--line-lit); border-radius: 2px;
+  background: var(--panel-raised); color: var(--dim); cursor: pointer; font-size: 0.84rem; white-space: nowrap;
+  transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+.world-day:hover, #newspanel-world-map:hover { background: var(--panel-hover); color: var(--text); }
+.world-day[aria-pressed="true"] { border-color: var(--accent); background: var(--panel-hover); color: var(--text); }
+#newspanel-world-map { display: inline-flex; align-items: center; gap: 0.3rem; margin-left: auto; }
+#newspanel-world-map .icon { width: 0.9rem; height: 0.9rem; }
+#newspanel-world-map[aria-pressed="true"] { border-color: var(--accent); color: var(--text); }
+#newspanel-world-map[aria-pressed="true"] .icon { color: var(--accent); }
+#newspanel-world-later:not([hidden]) { padding: 0.55rem 1rem 0; font-size: 0.85rem; color: var(--dim); }
+#newspanel-world-empty { padding: 1.1rem 1rem; color: var(--dim); }
+.world-group {
+  margin: 0; padding: 0.6rem 1rem 0.3rem; font-size: 0.8rem; font-weight: 600; color: var(--dim);
+  border-bottom: 1px solid var(--line);
+}
+.world-rows { margin: 0; padding: 0; list-style: none; }
+.world-row {
+  padding: 0.5rem 0.9rem 0.55rem 1rem; border-bottom: 1px solid var(--line);
+  outline: 2px solid transparent; outline-offset: -2px; transition: outline-color 300ms, background-color 300ms;
+}
+.world-row:focus-visible, .world-row.is-marked { outline-color: var(--accent); background: var(--panel-hover); }
+.world-row[data-pin] .world-text { cursor: pointer; }
+.world-topics { margin-bottom: 0.15rem; font-size: 0.78rem; color: var(--dim); overflow-wrap: anywhere; }
+.world-topic {
+  padding: 0; border: 0; background: none; color: var(--dim); cursor: pointer; font-size: inherit;
+  text-decoration: underline dotted; text-underline-offset: 2px; text-align: left;
+}
+.world-topic:hover { color: var(--text); }
+.world-text {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3;
+  overflow: hidden; font-size: 0.88rem; line-height: 1.35; overflow-wrap: anywhere;
+}
+.world-row.is-open .world-text { display: block; -webkit-line-clamp: unset; line-clamp: none; }
+.world-more {
+  padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; font-size: 0.8rem;
+}
+.world-cited { margin-top: 0.15rem; font-size: 0.76rem; color: var(--dim); }
+.world-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; margin-top: 0.35rem; }
+.world-chip, .world-page, #newspanel-world-foot button {
+  padding: 0.1rem 0.5rem; border: 1px solid var(--line-lit); border-radius: 999px;
+  background: none; color: var(--text); cursor: pointer; font-size: 0.78rem;
+}
+.world-page, #newspanel-world-foot button { border-radius: 2px; color: var(--dim); }
+.world-chip:hover, .world-page:hover, #newspanel-world-foot button:hover {
+  background: var(--panel-hover); border-color: var(--accent); color: var(--text);
+}
+.world-page { margin-left: auto; }
+#newspanel-world-said:not(:empty) { padding: 0.5rem 1rem 0; color: var(--dim); }
+#newspanel-world-foot { padding: 0.6rem 1rem 0.9rem; font-size: 0.78rem; color: var(--dim); }
+#newspanel-world-credit { margin-bottom: 0.4rem; }
+#newspanel-world-foot button { margin-right: 0.3rem; }
 
 #newspanel-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin; }
 .news-row {

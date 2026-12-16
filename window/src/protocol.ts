@@ -751,6 +751,30 @@ export interface NewsBusyPlaceAnswer extends Omit<NewsAreaAnswer, "items" | "lis
   items: (NewsRow & { area: { why: string[]; in_view: boolean; at: string; how: "in" | "names" | "port" | "at" } })[];
 }
 
+/**
+ * Answer of GET /api/news/world ("World today from Wikipedia"): the days held of Wikipedia's Current events, newest
+ * first, each event with the places it names and its one marker (or null). `state`: "live", "stale" (an older
+ * copy, Wikipedia not reached just now), "error" (nothing held), "waiting" (first answer pending) or "off".
+ * No address is in it: the engine opens pages by name (POST /api/open {"world": ...}).
+ */
+export interface NewsWorld {
+  on: boolean; rev: number; enabled: boolean; state: "live" | "stale" | "error" | "waiting" | "off"; detail: string;
+  read: number | null; today: string; lists: string;
+  days: {
+    day: string; events: number;
+    groups: {
+      name: string;
+      events: {
+        id: string; text: string; cited: string[]; topics: [string, boolean][]; links: [string, number][];
+        places: { key: string; name: string; kind: "country" | "waters" | "town" | "port" | "airport";
+          how: "link" | "names"; lat: number; lon: number; bbox: [number, number, number, number] }[];
+        pin: [number, number, string] | null;
+      }[];
+    }[];
+  }[];
+  credit: { by: string; licence: string };
+}
+
 /** Places in one answer of GET /api/news/busiest, at most (the engine's BUSIEST_PLACES_MOST). */
 export const BUSIEST_PLACES_MOST = 20;
 /** The hours counted (the engine's BUSIEST_HOURS). */

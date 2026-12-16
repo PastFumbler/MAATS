@@ -1,5 +1,6 @@
 """The news sources of --source live, in the order they are first asked:
-the official services (their items have positions), then the press feeds."""
+the official services (their items have positions), World today from
+Wikipedia (no items: its days are held on the source), then the press feeds."""
 
 from ..base import NewsSource
 from .easa import Easa
@@ -15,16 +16,18 @@ from .press import FEEDS, press_feeds
 from .tsunami import Tsunami
 from .ukmto import Ukmto
 from .usgs import Usgs
+from .wikipedia import CurrentEvents
 
 OFFICIAL_IDS = ("oil", "gdacs", "usgs", "portwatch", "nhc", "faa", "eia", "nga", "ukmto", "easa",
-                "tsunami", "eonet")
+                "tsunami", "eonet", "wikipedia")
 LIVE_IDS = OFFICIAL_IDS + tuple(feed[0] for feed in FEEDS)
 
 
-def live_sources(places=None) -> list[NewsSource]:
-    """`places`: the place lists (a PlaceDB, or None), for EONET's bad-point check."""
+def live_sources(places=None, world_folder=None) -> list[NewsSource]:
+    """`places`: the place lists (a PlaceDB, or None), for EONET's bad-point check. `world_folder`: where
+    World today keeps its last good copy (the data folder's news\\; None: nothing is kept)."""
     return [OilPrice(), Gdacs(), Usgs(), PortWatch(), Nhc(), Faa(), Eia(), Nga(), Ukmto(), Easa(),
-            Tsunami(), Eonet(places), *press_feeds()]
+            Tsunami(), Eonet(places), CurrentEvents(world_folder), *press_feeds()]
 
 
 # The sources that start off because their terms allow personal use only, or the

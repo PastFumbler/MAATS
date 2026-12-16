@@ -200,10 +200,11 @@ def eonet_answer(*events) -> bytes:
 def test_the_new_sources_their_switches_hosts_and_periods():
     sources = live_sources()
     ids = [source.id for source in sources]
-    assert ids == list(LIVE_IDS) and len(ids) == 71 == len(set(ids)) and len(FEEDS) == 59
-    assert OFFICIAL_IDS[-2:] == ("tsunami", "eonet") and ids[10:12] == ["tsunami", "eonet"]
+    assert ids == list(LIVE_IDS) and len(ids) == 72 == len(set(ids)) and len(FEEDS) == 59
+    # (World today from Wikipedia, 16 December 2026, comes after them: tests/engine/test_news_world.py.)
+    assert OFFICIAL_IDS[-3:] == ("tsunami", "eonet", "wikipedia") and ids[10:13] == ["tsunami", "eonet", "wikipedia"]
     assert set(OPT_IN_IDS) == {*OLD_OPT_IN, *NEW_OPT_IN} and len(OPT_IN_IDS) == 19
-    assert sum(1 for source in sources if not source.opt_in) == 52     # 50 on, and EIA and GDACS off by news_off
+    assert sum(1 for source in sources if not source.opt_in) == 53     # 51 on, and EIA and GDACS off by news_off
     rows = {row[0]: row for row in FEEDS}
     assert [row[0] for row in FEEDS[32:]] == [*TRADE, *REGIONAL]
     for source_id in (*TRADE, *REGIONAL):

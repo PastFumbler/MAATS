@@ -1,6 +1,6 @@
 // The card that appears beside the pointer while it is over a ship, a plane, a camera, a news circle,
 // a race marker, a natural hazard's symbol, a port or an airport, a fire hot spot or a volcanic ash warning's
-// label, or the Moon or the Sun beside the globe.
+// label, a World today marker, or the Moon or the Sun beside the globe.
 
 import { bus, type Events } from "../bus";
 import { KIND_WORDS, MODE_WORDS, playsLive, sourceOfCamera } from "../camlogic";
@@ -99,7 +99,8 @@ export function initHoverCard(): void {
   function setIcon(iconName: string, live = false): void {
     more.hidden = true;
     // A headline needs its lines; everything else on the card is one line each.
-    const news = iconName.startsWith("sign:") || iconName === "sinking";
+    // (A World today marker's first words are a sentence too: they have the news card's look.)
+    const news = iconName.startsWith("sign:") || iconName === "sinking" || iconName === "globe";
     const hazard = iconName.startsWith("hazard:");
     card.classList.toggle("is-news", news);
     card.classList.toggle("is-hazard", hazard);
@@ -121,7 +122,7 @@ export function initHoverCard(): void {
   function hideUnlessHeld(): void {
     if (!bus.latest("fleet:hover") && !bus.latest("camera:hover") && !bus.latest("news:hover")
       && !bus.latest("race:hover") && !bus.latest("hazard:hover") && !bus.latest("infra:hover")
-      && !bus.latest("sky:hover") && !bus.latest("space:hover")) card.hidden = true;
+      && !bus.latest("sky:hover") && !bus.latest("space:hover") && !bus.latest("world:hover")) card.hidden = true;
   }
 
   function fill(item: Item): void {
@@ -276,6 +277,21 @@ export function initHoverCard(): void {
       fillPairs(table, rows, { plainText: true });
       foot.textContent = "Click for the full warning";
     }
+    card.hidden = false;
+    place(hover.x, hover.y);
+  });
+  // A World today marker ("World today from Wikipedia"): the event's first words and whose they are. No request.
+  bus.on("world:hover", (hover) => {
+    if (!hover) {
+      hideUnlessHeld();
+      return;
+    }
+    setIcon("globe");
+    const [words = "", whose = ""] = hover.tip.split("\n");
+    name.textContent = words;
+    kind.textContent = `${whose}. ${hover.name}`;
+    fillPairs(table, []);
+    foot.textContent = "Click to find it in the News tab";
     card.hidden = false;
     place(hover.x, hover.y);
   });

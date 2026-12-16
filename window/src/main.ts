@@ -44,6 +44,8 @@ import type { WindProbe } from "./wind";
 import { WxMapLayer } from "./wxmaps";
 import type { WxProbe } from "./wxmaps";
 import { WeatherHere } from "./wxhere";
+import { WorldMarks } from "./worldmarks";
+import type { WorldMarksProbe } from "./worldmarks";
 import type { WeatherHereProbe } from "./wxhere";
 import { initUi } from "./ui/index";
 import { chartProbe } from "./ui/marketchart";
@@ -134,6 +136,8 @@ declare global {
        * requests went to the engine and how many answers came from the window's memory, the last square and answer.
        */
       wxHere: () => WeatherHereProbe;
+      /** World today's markers on the map ("World today from Wikipedia"): those drawn, and the one under the pointer. */
+      world: () => WorldMarksProbe;
     };
   }
 }
@@ -189,6 +193,9 @@ fleet.addUnderlay(hazards);
 // Ports and airports: above the hazards, under the news circles and the cameras (their outlines are in the map's style).
 const infra = new Infra(map, fleet);
 fleet.addUnderlay(infra);
+// World today's markers (worldmarks.ts) lie under the news circles.
+const world = new WorldMarks(map, fleet);
+fleet.addUnderlay(world);
 const news = new News(map, fleet, markerGroups);
 fleet.addUnderlay(news);
 fleet.addUnderlay(markerGroups);
@@ -224,6 +231,7 @@ window.__maats = {
   space: () => ({ ...space.probe(), timers: { ageTimer: spaceAgeTimer(), safetyNet: spaceSafetyNet() } }),
   spaceFires: (most) => space.fireSpots(most),
   wxHere: () => weatherHere.probe(),
+  world: () => world.probe(),
   races: {
     races: () => races.races(), spots: () => races.spots(), moving: () => races.moving(),
     stillGreen: () => races.stillGreen(), note: racesNote,

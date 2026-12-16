@@ -3,7 +3,7 @@
 
 import type {
   CameraDetail, CameraList, HazardsList, KeyName, Layers, LinkId, MarketHistory, MarketsList, NewsAreaAnswer, NewsBusiest,
-  NewsBusyPlaceAnswer, NewsItem, NewsList,
+  NewsBusyPlaceAnswer, NewsItem, NewsList, NewsWorld,
   ObjectDetail, Photo,
   RacesList, Settings, StandingsList, State, Weather, WeatherHere,
 } from "./protocol";
@@ -106,6 +106,17 @@ export const api = {
   getBusiest: () => call<NewsBusiest>("GET", "/api/news/busiest"),
   /** One busiest place's stories, in the shape of an area's news. Untrusted: check with cleanArea. */
   getBusyPlace: (key: string) => call<NewsBusyPlaceAnswer>("GET", `/api/news/busiest/${encodeURIComponent(key)}`),
+  /**
+   * World today from Wikipedia ("World today from Wikipedia"): the days the engine holds of Wikipedia's Current
+   * events, each event with the places it names. No address in it. Untrusted: check with cleanWorld.
+   */
+  getWorld: () => call<NewsWorld>("GET", "/api/news/world"),
+  /**
+   * Asks the engine to open a page of World today in the PC's browser: a day's page ("page:<day>"), an article an
+   * event links ("<event id>/link:<n>") or a topic above it ("<event id>/topic:<n>"), the portal or the licence.
+   * The engine builds the address; the window never holds one.
+   */
+  openWorld: (which: string) => call<void>("POST", "/api/open", { world: which }),
   /**
    * The market figures the engine holds. The engine sends them by itself whenever
    * they change; this is for a window that missed the message. Untrusted: check with cleanFigures.

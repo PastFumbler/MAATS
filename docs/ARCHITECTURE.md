@@ -1200,6 +1200,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `POST /api/news/area` | body `{"bbox": [west, south, east, north]}`: the news held that names a place of the box or lies in it, with the keywords looked for and one circle per item (see "News for an area"); 400 for another body, a box too wide, or one whose west and east are equal, 409 while the News layer is off |
 | `GET /api/news/busiest` | the places with the most stories held of the last 24 hours (see "Busiest places in the news"); as if there were nothing while the layer is off; 400 with anything after the address |
 | `GET /api/news/busiest/<key>` | one of those places' stories, in the shape of `POST /api/news/area` (see "Busiest places in the news"); 404 for a key that is no place, 409 while the News layer is off |
+| `GET /api/news/world` | World today: the days held of Wikipedia's Current events, each event with the places it names (see "World today from Wikipedia"); `{"on": false, ...}` while the layer is off; 400 with anything after the address. Also `POST /api/open {"world": "page:<day>" \| "<event id>/link:<n>" \| "<event id>/topic:<n>" \| "portal" \| "licence"}` (the engine builds the address and opens it) and, with `--source fake` only, `POST /api/test/news {"world": "next"}` |
 | `GET /api/markets` | `{"on": bool, "rev": n, "figures": [FIGURE, ...]}`: the market figures in their fixed order (see "Markets"); `{"on": false, "rev": 0, "figures": []}` while the layer is off |
 | `GET /api/markets/history/<id>?range=1m\|3m\|1y\|5y` | the past of one market figure, for its chart (see "Markets", "History and the chart"); 400 for another range, 404 for an id that is not one of the ten figures, 409 while the Markets layer is off, 502 or 503 as said there |
 | `GET /api/races` | `{"on": bool, "rev": n, "races": [RACE, ...], "next": {...} \| null}`: the motor races of the next 30 days (see "Races"); `{"on": false, "rev": 0, "races": [], "next": null}` while the layer is off |
@@ -2960,7 +2961,10 @@ element ids), this section is right.
   there were nothing. Nothing of the news is ever written to disk. (AMENDED,
   3 December 2026: only the ids of the items the user has read, with their
   severity and when, are kept in `news-read.json`; see "News on the map:
-  what shows when, topics, read pins".)
+  what shows when, topics, read pins". AMENDED again, 16 December 2026: and
+  the last copy of World today read from Wikipedia, `news\world-today.json`,
+  today and the two days before only, replaced each time; see "World today
+  from Wikipedia".)
 
 ### The item
 
@@ -3068,6 +3072,7 @@ source's file and may be tuned, but the meaning of 0 to
 | `GET /api/news/<id>` | the full item (shape above). 404 when the id is unknown or the layer is off |
 | `POST /api/news/area` | ADDED 7 December 2026: the items held that name a place of a box, or lie in it (see "News for an area") |
 | `GET /api/news/busiest`, `GET /api/news/busiest/<key>` | ADDED 16 December 2026 (0.3.36): the busiest places of the last 24 hours, and one place's stories (see "Busiest places in the news"). Registered before `GET /api/news/<id>`, which would otherwise take "busiest" for an id |
+| `GET /api/news/world` | ADDED 16 December 2026 (0.3.37): World today (see "World today from Wikipedia"). Registered before `GET /api/news/<id>` too |
 | `POST /api/news/<id>/tldr` | ADDED, TL;DR (0.3.28): starts the item's TL;DR, or gives the one kept; answers ANSWER (see "TL;DR in a news item"). 400 for a malformed id, 404 when the item is not held or the layer is off, 409 `{"reason": "off"}` or `{"reason": "not-allowed"}` when the item may have none now |
 | `GET /api/news/<id>/tldr` | ADDED, TL;DR (0.3.28): how the item's TL;DR stands (ANSWER, state `none` when nothing was started); never starts one. Same refusals |
 | `POST /api/news/<id>/tldr/cancel` | ADDED, TL;DR (0.3.28): the TL;DR being made for the item is dropped; 204 (also when there was none) |
@@ -3145,7 +3150,9 @@ twenty are built and none was left out (see "What was found"). (AMENDED,
 7 December 2026: forty-two, with nineteen more press feeds; see "More news
 sources (7 December 2026)". AMENDED again, 10 December 2026: seventy-one,
 with twenty-seven more press feeds and the official `tsunami` and `eonet`;
-see "More news sources (10 December 2026)".)
+see "More news sources (10 December 2026)". AMENDED again, 16 December
+2026: seventy-two, with `wikipedia`, World today; see "World today from
+Wikipedia".)
 
 (ADDED, 4 December 2026) Every news status entry also carries `opt_in`:
 true for a source that starts off because its terms allow personal use
@@ -15589,6 +15596,284 @@ place's words and way back), `window/src/newslogic.ts` (`cleanArea` keeps
   from the map; the topics; a story arriving now; the keyboard alone; the layer off
   and on; no page-policy violation, nothing leaving the PC, no error.
   Screenshots at 1366 by 768 and 1920 by 1080 go to `tests/artifacts/busiest/`.
+
+## World today from Wikipedia (round W2, 16 December 2026, 0.3.37)
+
+The second group of the News tab's "Busiest places" view, under the busiest
+places: short world events from Wikipedia's Current events page
+(`https://en.wikipedia.org/wiki/Portal:Current_events`), grouped as
+Wikipedia groups them, one day at a time (today, yesterday and the day
+before), with the places each event names on the map. They are NOT news
+items: not counted in the busiest places, not in the Newest list, never an
+alert, not in a country card's news, never given a TL;DR.
+
+### Where it comes from, and how politely
+
+- **One page.** The portal is an ordinary article page: today and the six
+  days before it. One request gives every day kept; the daily pages are
+  never asked. `en.wikipedia.org`'s robots.txt has no group for any Claude
+  or Anthropic agent, so its `User-agent: *` rules apply: they allow
+  `/wiki/` and close `/w/` and `/api/` (the Action API and the REST API) to
+  every program, so neither is used.
+- **A news source like the others** (`engine/news/sources/wikipedia.py`,
+  id `wikipedia`, label "Wikipedia: Current events", kind `world`), asked
+  through the one polite queue (`engine/news/fetch.py`): https only, the
+  host `en.wikipedia.org` only, the app's name, version and public address
+  as the User-Agent (Wikimedia's User-Agent policy; never a browser's name),
+  gzip, no cookie, at most 2 MB. Asked only while the News layer is on and
+  the source is not switched off in Settings > Sources (`news_off`), at most
+  every 30 minutes, "only if changed" (`If-Modified-Since` and
+  `If-None-Match` when the server gave them; a 304 changes nothing). After
+  a failure 30 minutes, then 1, 2, 4 and at most 6 hours (`retry_floor`: a
+  source's failure pause is never shorter than this); a 429 or 503 as long
+  as it says, at most 6 hours.
+- **A page not understood** (no dated day block, or not one event in any of
+  the dated blocks, the days not kept included: a content block renamed or
+  bullets gone) is a failure: what is held stays, on show and on disk, the
+  source's light and the group say "not understood", it is asked again
+  later. The older read view (articles as `href="/wiki/<Title>"` with no
+  `mw:` rel, outlets as `a.external` with `rel="nofollow"`) is read as well
+  as today's Parsoid page (`rel="mw:WikiLink"`, `rel="mw:ExtLink"`).
+- **maxlag** is a parameter of Wikipedia's API only; the app reads the
+  cached article page, so it is not used.
+- **Its status entry** is an ordinary news entry (kind `news` on the wire),
+  its count the events held; credit "Wikipedia" and its `credit_detail`
+  give the Credits panel and the bottom strip their line.
+
+### Reading the page (`engine/news/worldtoday.py`)
+
+Pure functions over the page's bytes (the standard library's HTML parser;
+only `href`, `title`, `class`, `rel`, `id` and `style` (only whether it
+hides the element) are read; styles, scripts and footnote marks are not):
+
+- **Days**: each block `div.current-events-main` dated by its heading or
+  its id (`2026_December_15`). Kept: today (UTC: Wikipedia's days are UTC
+  days) and the two days before (`WORLD_KEEP_DAYS` = 3 in
+  `engine/protocol.py`), and one day ahead for a clock's skew; older days
+  are dropped at each answer. The "Ongoing", "Recent deaths" and "More"
+  boxes are not days and are not read.
+- **Groups**: a bold line ("Armed conflicts and attacks"), in the page's
+  order; at most 16 a day, 60 characters each. Bullets before any heading
+  go to a group named "" (the window says "Other").
+- **Events**: a bullet that cites an outlet (an outside link written
+  "(AP)") is an event; the bullets above it are its topics (at most 3, each
+  with the first article it links, if any, which is its button, and the
+  second, which gives places only); deeper than 4 levels everything is an
+  event. An event keeps its words as written (at most 600 characters,
+  longer ones shortened with "…", spaces tidied, "<" and ">" left out), the
+  outlets' names (at most 4, taken out of the sentence, never their
+  addresses), and the articles it links (at most 16: their words and
+  titles). At most 120 events a day.
+- **Ids**: `wt:` + the day (YYYYMMDD) + 12 hex of a SHA-256 of its group,
+  topics and words (`WORLD_ID` in `engine/protocol.py`): an edited event is
+  a new one.
+- **Titles** are checked (no `#<>[]{}|\`, no control characters, no other
+  namespace such as `File:` or `Category:`), and addresses are built only by
+  the engine (`https://en.wikipedia.org/wiki/<title>`), through the source's
+  link hosts. No address is ever sent to the window.
+
+### The places an event names (`WorldPlaces`, in a thread)
+
+Worked out once per event (kept by its id) from the place lists on this PC:
+
+- **Countries**: the articles it or its topics link whose title is a
+  country's (its outline's names, the country card's Wikipedia titles, and
+  `PART_OF_COUNTRY`: "Gaza Strip", "West Bank" and "Palestinian
+  territories" are Palestine; "England", "Scotland", "Wales" and "Northern
+  Ireland" the United Kingdom), then the country names in its words and its
+  topics' words, with the busiest places' rule that a water's name is no
+  country's ("Gulf of Guinea" is not Guinea; `Busiest.named_places`,
+  shared). Words that link a namesake of a country ("Georgia" linking
+  "Georgia (U.S. state)") are blanked first: they are not that country.
+- **Waters**: a sea, strait, canal or waterway of the built-in list named
+  in the event's own sentence (never in a topic line: "Eritrea–United
+  Kingdom relations, English Channel crossings" above an event about a
+  travel ban puts no marker in the Channel).
+- **Towns, ports, airports**: a linked article (never a name in the words
+  alone) that is a place of the lists INSIDE one of the event's countries
+  (`_town`): "Kalimera, Greece" and "Kalimera (Greece)" name the country
+  they are in (and are not taken when the event does not name it); any
+  other part after a comma names a region ("Portland, Maine": only a
+  Portland in a region of that name, else none); any other part in
+  brackets ("Georgia (U.S. state)", "Washington (state)") means it is not
+  that town; a title that is also the name of a region of the country
+  ("Florida") is only a town of that name inside that region. The place
+  named exactly is preferred; a town under 1,000 people counts only when
+  it is the only one; one place in two lists (within 25 km) is one; of
+  places of one name further apart, the weightiest only when it is ten
+  times each other's size, else none.
+- At most 6 places, countries first. **One marker** (`pin`) only when every
+  place found that is not a country lies within 100 km of the others: a
+  town's, port's or airport's point, or a water's. An event that names only
+  countries, or places far apart, has none: never a marker at a country's
+  middle.
+
+### The last copy, kept on this PC
+
+`<data folder>\news\world-today.json` (the one thing of the news kept on
+disk besides the read marks of "News on the map"): `{"format": 1, "read",
+"revision", "modified", "etag", "days"}`, the days as read (no page, no
+outlet address), at most 256 kB (a bigger copy is not written), written as
+`.tmp` and then renamed: when the days change, when the `Last-Modified`
+moves (an edit to a day not kept), and after a 304 at most once every 30
+minutes (its `read` moves on). Read once at the first switch-on of a
+session, in a thread, checked as strictly as an answer (a file that is not
+one is left alone and nothing is shown from it); only the days still kept
+are taken.
+Under 30 minutes old it is that period's answer: a restart asks nobody.
+`--source fake` and `--source none` never read or write it.
+
+### Routes
+
+| Route | Meaning |
+|---|---|
+| `GET /api/news/world` | `{"on": true, "rev": n, "enabled": bool, "state": "live" \| "stale" \| "error" \| "waiting" \| "off", "detail", "read": unix or null, "today": "YYYY-MM-DD", "lists", "days": [DAY, ...], "credit": {"by": "Wikipedia's contributors", "licence": "CC BY-SA 4.0"}}`, newest day first. DAY: `{"day", "events": n, "groups": [{"name", "events": [EVENT, ...]}]}`. EVENT: `{"id", "text", "cited": [outlet, ...], "topics": [[words, has an article], ...], "links": [[words, n], ...], "places": [PLACE, ...], "pin": [lat, lon, name] or null}`. PLACE: `{"key", "name", "kind": "country" \| "waters" \| "town" \| "port" \| "airport", "how": "link" \| "names", "lat", "lon", "bbox"}` (a town's key `p:<id>`, its box 0.25 degrees either side). `read`: when Wikipedia last confirmed the copy shown. Source switched off: `enabled` false, `state` "off", no days. Layer off: `{"on": false, "rev": 0, "state": "off", "read": null, "days": [], ...}`. 400 with anything after the address. Nobody is asked by it |
+| `POST /api/open {"world": ...}` | `"page:<day held>"` that day's page; `"<event id>/link:<n>"` or `"<event id>/topic:<n>"` an article the event links or a topic above it; `"portal"` the portal; `"licence"` the CC BY-SA 4.0 deed. The engine builds the address and opens it in the PC's browser; 404 for anything not held, while the layer is off or the source switched off. With `--source fake` it is noted, never opened |
+| `POST /api/test/news {"world": "next"}` | `--source fake` only: the made-up World today changes (below); 409 while the layer is off |
+
+`NewsStore.world_brief(days=2)` gives the same days as plain text for a
+later World briefing (each day's page address for its credit; words,
+topics, place names, country keys; no outlet, no id); nothing uses it yet.
+While the layer is off or the source switched off it has the same keys,
+with `"read": null` and no day.
+Whatever is made from it, reworded or summed up, must say "Text from
+Wikipedia, CC BY-SA 4.0" with the day's page and stays under CC BY-SA.
+
+### The window
+
+- **The group** `#newspanel-world-group`, under `#newspanel-busiest-group`
+  in `#newspanel-busiest`: the heading "World today, from Wikipedia", the
+  line "Short world events from Wikipedia's Current events page, grouped as
+  Wikipedia groups them. Wikipedia's days are UTC days. Not counted in the
+  busiest places.", the day
+  switch `#newspanel-world-days` (`role="group"`, `aria-pressed` buttons
+  "Today", "Yesterday", "Monday 14 December": only days held) and the tick
+  "On the map" (`#newspanel-world-map`, `aria-pressed`, on by default, not
+  kept; shown only while there is a list). It opens on today, or on
+  yesterday while today has no event yet,
+  with the line "Nothing yet for today: Wikipedia's page fills during the
+  day". Then one block per group: `h4` "Disasters and accidents (2)" and a
+  list of `li.world-row[data-id]`.
+- **An event**: its topics in small type ("Testland border dispute ›
+  Brodsko Uplands protests"; a topic with an article is a button that opens
+  it), the sentence as plain text cut to three lines with "More" ("Less")
+  where it is longer, "Cited: Example Wire", up to 4 place buttons (a chip
+  sends `place:show` with the place's point and box: the map flies there
+  and names it, as a busiest place does; Esc, closing the News side or
+  leaving the view puts the name away), and "On Wikipedia" (that day's
+  page). A click on the words of an event with a marker eases the map to
+  it when it lies out of sight, the zoom kept, as a news item chosen in the
+  list does (`world:show`; never while a ship or plane is followed).
+- **The way down** `#newspanel-busiest-jump`, under the busiest places'
+  heading while there is a list: "World today from Wikipedia (5) ↓" (the
+  events of the day shown) scrolls the view to the group, whose heading
+  takes the keyboard.
+- **The credit** `#newspanel-world-foot`, whenever the source is on: "Text
+  from Wikipedia's Current events, by Wikipedia's contributors, under CC
+  BY-SA 4.0. Shown as written, except that very long entries are shortened
+  (…) and the outlets cited are listed apart; volunteers keep it up and it
+  may change during the day." and the buttons "Current events page" and
+  "CC BY-SA 4.0" (the source's `credit_detail` says the same).
+  The Busiest switch button's tooltip names both groups.
+- **States** (`#newspanel-world-empty`, `role="status"`): "Fetching World
+  today from Wikipedia"; "World today is switched off. Switch it on in
+  Settings > Sources"; "Wikipedia could not be reached. Trying again in 60
+  min" (nothing held; the wait is the engine's own, from its `detail`, else
+  "later"); "Showing the copy read at 14:05. Wikipedia could not be reached
+  just now" (over the list kept); "Wikipedia's page was not understood"
+  in place of "could not be reached" when the engine says so; "No events
+  from Wikipedia in the last days"; "The engine did not answer. Trying
+  again" (after 4 s).
+- **Kept up** while the group is on show (the News tab in front, the layer
+  on, Busiest places chosen, no area's or place's news): asked when it
+  comes on show, when the "news" message's `rev` moves (it moves when the
+  copy held changes), when the source is switched, and every 5 minutes
+  (the day turns at 00:00 UTC). One ask at a time, a late answer dropped,
+  the list rebuilt only when what it says changes, the keyboard kept on its
+  row and button. The answer is checked by `cleanWorld`
+  (`window/src/worldlogic.ts`).
+- **The map** (`window/src/worldmarks.ts`, an underlay drawn before the
+  news circles, so under them and under the ships and planes, which win the
+  pointer): one white diamond with a dark outline, 10 pixels, no ring and
+  no colour of seriousness, per place of the day shown with an event's
+  `pin` (the events at one point, to 3 decimals, share one marker: `ids`),
+  at most 80, only while the group is on show and "On the map" is ticked
+  (`world:marks`). The pointer over one: the hover card with its first 140
+  characters ("2 events at Kalimera: ..." for several) and "Wikipedia,
+  today. Gulf of Guinea" (`world:hover`). A click: its first event's row
+  scrolls into view and takes the keyboard, and the rows of every event at
+  that place are outlined for 2 seconds (`world:focus`). Probe:
+  `window.__maats.world()` (each marker with its `ids`).
+- **Settings > Sources**: a group "World today" holding the source
+  (`wikipedia`; `fake-world` with `--source fake`).
+
+### `--source fake`
+
+`fake-world` "Test world today" holds made-up events (never Wikipedia's
+words) for today and yesterday on the store's clock, in the reader's shape;
+it asks nobody and writes nothing:
+
+| Day | Group | Event | Chips | Marker |
+|---|---|---|---|---|
+| today | Armed conflicts and attacks | Truck convoys stopped outside Brodvice (topics "Testland border dispute", with an article, and "Brodsko Uplands protests") | Czech Republic, Brodvice | Brodvice |
+| today | Armed conflicts and attacks | A patrol boat missing in the Gulf of Guinea | Gulf of Guinea (not Guinea) | Gulf of Guinea |
+| today | Disasters and accidents | Floods between Kalimera and the coast, Greece | Greece, Kalimera | Kalimera |
+| today | Disasters and accidents | Ferries between Navutoka (Fiji) and Ulavai (Tonga) | Fiji, Tonga, Navutoka, Ulavai | none (too far apart) |
+| today | Business and economy | Barge freight in the Netherlands | Netherlands | none (a country only) |
+| yesterday | Science and technology | A test satellite's first orbit | none | none |
+| yesterday | Science and technology | A harbour laboratory in Testhaven, Netherlands | Netherlands, Testhaven | Testhaven |
+| yesterday | Sports | A sailing race around Greece postponed | Greece | none |
+
+`POST /api/test/news {"world": "next"}` edits the floods event (a new id)
+and adds a landslide near Kalimera under Disasters and accidents: 9 events,
+3 markers today (the floods and the landslide share Kalimera's).
+
+### Files
+
+`engine/news/worldtoday.py` (reading, the kept file, `WorldPlaces`),
+`engine/news/sources/wikipedia.py` (the source), `engine/news/store.py`
+(`world_today`, `world_address`, `world_brief`, the kept copy read at the
+first switch-on, the failure pause's floor), `engine/news/busiest.py`
+(`named_places`, shared), `engine/news/fake.py`, `engine/app.py` (the
+routes), `engine/protocol.py` (`WORLD_ID`, `WORLD_KEEP_DAYS`);
+`window/src/worldlogic.ts`, `window/src/ui/worldtoday.ts`,
+`window/src/worldmarks.ts`, `window/src/ui/newspanel.ts`,
+`window/src/ui/hovercard.ts`, `window/src/settingslogic.ts`,
+`window/src/api.ts`, `window/src/protocol.ts`, `window/src/bus.ts`.
+
+### Tests
+
+- `tests/engine/test_news_world.py`, with a MADE-UP page in Wikipedia's
+  shape (`tests/engine/fixtures/worldtoday/portal.html`; no Wikipedia
+  text): the days kept and dropped, groups, topics, events, outlets, the
+  ceilings, a page not understood (no day, or days without one event: the
+  copy held and kept stays), the older read view, ids, addresses and
+  titles; the polite
+  request (User-Agent, "only if changed", 304), the failure ladder, 429, the
+  size cap and a redirect; asked only with the layer on and the source on;
+  the kept file (written, read at the start, young and old, odd and too big
+  files, following a new Last-Modified and a 304); the places (countries by
+  link and by name, parts of countries, namesakes, waters from the sentence
+  only, towns inside their country or region, brackets, region names,
+  namesake towns, places far apart, no lists, the cache); the routes with
+  `--source fake` (the table above, switched off, a query, "next", pages
+  opened and noted); `world_brief`; the 0.3.37 What's new entry.
+- `window/src/worldlogic.test.ts`: `cleanWorld` (junk, wrong types,
+  ceilings, ids of another day), the day words, the group headings, chips,
+  markers (one per place), tooltips, states ("not understood", the
+  engine's own wait) and credit words.
+- `tests/window/worldtoday.test.mjs`, against the engine with
+  `--source fake` in a scratch data folder: the group under the busiest
+  places and the way down to it, today's groups in order with counts,
+  Yesterday, "More", a chip flying the map and naming the place, an event's
+  words easing the map to it, markers for located events only (two events
+  at one place: one marker outlining both rows), a marker's hover card and
+  click, the pages asked for, "On the map", a changed copy arriving,
+  switched off in Settings, the keyboard alone (Esc puts the chip's name
+  away),
+  the layer off and on; no page-policy violation, nothing leaving the PC,
+  no error. Screenshots at 1366 by 768 and 1920 by 1080 go to
+  `tests/artifacts/worldtoday/`.
 
 ## Live race standings
 

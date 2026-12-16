@@ -1,4 +1,9 @@
 {"notes": [
+  {"version": "0.3.37", "date": "2026-12-16", "lines": [
+    "The News tab's Busiest places view now also shows World today: the day's short world events from Wikipedia, grouped as Wikipedia groups them.",
+    "Places named in an event show on the map; click a place to fly there.",
+    "Text from Wikipedia's contributors under CC BY-SA 4.0, with a link to each day's page. It can be switched off in Settings, under Sources."
+  ]},
   {"version": "0.3.36", "date": "2026-12-16", "lines": [
     "The News tab has a new Busiest places view: the countries and named seas with the most stories in the last 24 hours.",
     "Each place shows its story count, a dot in the colour of its most serious story, and its newest headline. A story told by several publishers counts once.",

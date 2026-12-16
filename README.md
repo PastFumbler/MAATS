@@ -708,6 +708,7 @@ full path holds your Windows user name.
 | Weather maps | [NOAA GFS](https://registry.opendata.aws/noaa-gfs-bdp-pds/) on AWS Open Data | Temperature, rain and wind forecasts of the whole world, now to 48 hours ahead |
 | Rain radar | [RainViewer](https://www.rainviewer.com/) ("Weather data by RainViewer") | Rain and snow seen by weather radars in the last minutes, where there are radars |
 | News | 41 trade, official, regional and local feeds (among them the UK's three accident investigation branches, HM Coastguard, the European Maritime Safety Agency, EASA's news, and regional news from Latin America, Africa, Asia, the Pacific and Europe; 18 more, the Panama Canal Authority's and other publishers' whose terms allow personal use only, allow websites only, or could not be read or found, off until you switch them on), GDACS, USGS, NOAA (hurricanes and tsunami messages), NASA EONET, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
+| World today | [Wikipedia's Current events](https://en.wikipedia.org/wiki/Portal:Current_events) (English), its page read at most every 30 minutes while News is on (CC BY-SA 4.0) | Short world events of today and the two days before, under the busiest places in the News tab |
 | Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
 | Race results | [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) (CC BY-NC-SA 4.0), asked only after an F1 race or sprint has finished, every 10 minutes until the result is in | F1 race and sprint results; no series has live timing that may be shown (see "Races", "Standings and results") |
 | Hazards | [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php), [NASA EONET](https://eonet.gsfc.nasa.gov/) (wildfires, storms, volcanoes, floods, ice) and the [US National Weather Service](https://www.weather.gov/documentation/services-web-api) (tornado and flood warnings); disease outbreaks from [CDC Travelers' Health travel health notices](https://wwwnc.cdc.gov/travel/notices) (public domain in the US), [TravelHealthPro (UK)](https://travelhealthpro.org.uk/outbreaks) (Open Government Licence v3.0) and, off at start, [WHO Disease Outbreak News](https://www.who.int/emergencies/disease-outbreak-news) (extracts for private study only) | Earthquakes of magnitude 2.5 and up and natural events world-wide; warnings in the United States; CDC's current travel health notices, the UK's latest outbreak reports and WHO's latest outbreak news world-wide |
@@ -1311,6 +1312,33 @@ once; it is a plain count, not a danger level. Click a place to see its
 stories in the list and on the map, and "Back to busiest places" to return.
 Nothing new is fetched for it: it counts the news the app already holds, with
 the same topics and sources.
+
+**World today, from Wikipedia** (0.3.37) stands under the busiest places:
+short world events from Wikipedia's
+[Current events](https://en.wikipedia.org/wiki/Portal:Current_events) page,
+grouped as Wikipedia groups them ("Armed conflicts and attacks", "Disasters
+and accidents" and so on), one day at a time: today, yesterday or the day
+before (Wikipedia's days are UTC days; early in the day it opens on yesterday
+until today's page fills). A line under the busiest places' heading leads
+down to it. Each event shows its topic, Wikipedia's sentence as
+written (three lines, "More" for the rest; a very long entry is shortened),
+the outlets it cites, up to four
+place buttons that fly the map there, and "On Wikipedia", which opens that
+day's page in your browser. An event whose places lie together (a town, a
+port, an airport or a stretch of water) gets a small white diamond on the
+map (events at one place share one); one that names only a country, or
+places far apart, gets none. Clicking an event's words brings its diamond
+into view. "On the
+map" hides the diamonds. The page is read at most every 30 minutes while
+News is on, and only then; the last copy is kept on this PC
+(`news\world-today.json` in the data folder, today and the two days before,
+nothing older) so
+that it shows at once next time. These events are not counted in the busiest
+places, the newest list, the alerts or the country cards. The text is by
+Wikipedia's contributors, under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), credited
+under the group; volunteers keep the page up and it may change during the day.
+Switch it off in **Settings, Sources** (the "World today" group).
 
 There are three kinds of item, and the difference matters:
 
@@ -2369,7 +2397,13 @@ you to agree once, before the first stream plays.
 - Country descriptions and facts: from the articles of the English
   [Wikipedia](https://en.wikipedia.org/) by their contributors, under
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); each card
-  names its article and links to it, and says it was shortened. Country
+  names its article and links to it, and says it was shortened. World today:
+  the events of Wikipedia's
+  [Current events](https://en.wikipedia.org/wiki/Portal:Current_events) page,
+  by Wikipedia's contributors, under CC BY-SA 4.0, shown as written (except
+  that very long entries are shortened and the outlets cited are listed
+  apart, as the credit says) with the credit and a link to each day's page.
+  Country
   flags: [flag-icons](https://github.com/lipis/flag-icons), MIT licence,
   Copyright (c) 2013 Panayiotis Lipiridis (its licence text is in
   THIRD-PARTY-LICENSES.txt).

@@ -401,6 +401,10 @@ BUSIEST_HOURS = 24              # the stories of this many hours are counted
 BUSIEST_PLACES_MOST = 20        # places in one answer of GET /api/news/busiest, at most
 # A place's key: a country's (as the country card's) or "w:" and a named water's name in small letters.
 BUSIEST_KEY = re.compile(r"^(?:[A-Z]{2}|A3:[A-Z0-9]{3}|w:[a-z0-9-]{1,80})$")
+# World today from Wikipedia (docs/ARCHITECTURE.md, "World today from Wikipedia"): engine/news/worldtoday.py.
+# An event's id: "wt:", its day (YYYYMMDD) and 12 hex of a hash of its group, topics and words.
+WORLD_ID = re.compile(r"^wt:[0-9]{8}:[0-9a-f]{12}$")
+WORLD_KEEP_DAYS = 3            # today (UTC) and the two days before it
 
 # Markets (docs/ARCHITECTURE.md, "Markets"). The figures, their order and the
 # classes of `age` are in engine/markets/base.py (SPECS).

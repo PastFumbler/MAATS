@@ -930,7 +930,7 @@
         <div id="newspanel-views" role="group" aria-label="What the News list shows">
           <button type="button" id="newspanel-view-newest" aria-pressed="true">Newest</button>
           <button type="button" id="newspanel-view-busiest" aria-pressed="false"
-                  data-tip="The places with the most stories in the last 24 hours">Busiest places</button>
+                  data-tip="The places with the most stories in the last 24 hours, and World today from Wikipedia">Busiest places</button>
         </div>
         <div class="news-controls">
           <!-- The topics: tick boxes for the list and the map, folded away under this button. -->
@@ -973,11 +973,39 @@
           <div id="newspanel-busiest-group">
             <h3 id="newspanel-busiest-head">Busiest places, last 24 hours</h3>
             <p id="newspanel-busiest-note"></p>
+            <!-- A way down to World today (ui/worldtoday.ts), which stands under the whole busiest list. -->
+            <button type="button" id="newspanel-busiest-jump" hidden
+                    data-tip="Go down to World today from Wikipedia, under the busiest places"></button>
             <p id="newspanel-busiest-empty" role="status">Counting the news</p>
             <ol id="newspanel-busiest-list" aria-label="Busiest places, most stories first"></ol>
             <button type="button" id="newspanel-busiest-more" hidden></button>
             <p id="newspanel-busiest-said" role="status"></p>
             <p id="newspanel-busiest-foot" hidden></p>
+          </div>
+          <!-- World today from Wikipedia (ui/worldtoday.ts): short world events from Wikipedia's Current events
+               page, one day at a time, as plain text and credited. Its markers are drawn on the map (worldmarks.ts). -->
+          <div id="newspanel-world-group">
+            <h3 id="newspanel-world-head" tabindex="-1">World today, from Wikipedia</h3>
+            <p id="newspanel-world-note"></p>
+            <div id="newspanel-world-bar">
+              <div id="newspanel-world-days" role="group" aria-label="Which day" hidden></div>
+              <button type="button" id="newspanel-world-map" aria-pressed="true"
+                      data-tip="Show markers on the map for the events of the day shown">
+                <svg class="icon" aria-hidden="true"><use href="#i-ping"/></svg>
+                <span>On the map</span>
+              </button>
+            </div>
+            <p id="newspanel-world-later" hidden></p>
+            <p id="newspanel-world-empty" role="status">Fetching World today from Wikipedia</p>
+            <div id="newspanel-world-list" hidden></div>
+            <p id="newspanel-world-said" role="status"></p>
+            <div id="newspanel-world-foot" hidden>
+              <p id="newspanel-world-credit"></p>
+              <button type="button" id="newspanel-world-portal"
+                      data-tip="Open Wikipedia's Current events page in your browser">Current events page</button>
+              <button type="button" id="newspanel-world-licence"
+                      data-tip="Open the CC BY-SA 4.0 licence in your browser">CC BY-SA 4.0</button>
+            </div>
           </div>
         </section>
         <p id="newspanel-empty" role="status">Fetching the news</p>

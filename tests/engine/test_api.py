@@ -78,18 +78,19 @@ async def test_state_lists_fake_sources_as_off(start):
     state = await (await client.get("/api/state")).json()
     assert [s["id"] for s in state["sources"]] == [
         "fake-ships", "fake-planes", "fake-cameras", "fake-weather", "fake-gfs", "fake-rainviewer",
-        "fake-press", "fake-alerts", "fake-chokepoints", "fake-oil", "fake-markets", "fake-races",
+        "fake-press", "fake-alerts", "fake-chokepoints", "fake-oil", "fake-world", "fake-markets", "fake-races",
         "fake-hazards", "fake-outbreaks", "fake-thp", "fake-who", "fake-us-advice", "fake-ca-advice", "fake-uk-advice", "fake-notices"]
     for source in state["sources"]:
         assert set(source) >= SOURCE_KEYS
         assert source["state"] == "off" and source["count"] == 0 and source["age"] is None
     assert [s["kind"] for s in state["sources"]] == ["ships", "planes", "cameras", "weather", "weather",
-                                                     "weather", "news", "news", "news", "news", "markets", "races",
+                                                     "weather", "news", "news", "news", "news", "news", "markets", "races",
                                                      "hazards", "hazards", "hazards", "hazards", "advisories", "advisories",
                                                      "advisories", "advisories"]
     assert [s["label"] for s in state["sources"]] == [
         "Test ships", "Test planes", "Test cameras", "Test weather", "Test weather maps",
-        "Test radar", "Test press", "Test alerts", "Test chokepoints", "Test oil price", "Test markets", "Test races",
+        "Test radar", "Test press", "Test alerts", "Test chokepoints", "Test oil price", "Test world today",
+        "Test markets", "Test races",
         "Test hazards", "Test outbreaks", "Test outbreak reports (UK shape)", "Test outbreak news (WHO shape)",
         "Test travel advice (US shape)",
         "Test travel advice (Canada shape)", "Test travel advice (UK shape)",

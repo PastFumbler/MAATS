@@ -478,7 +478,7 @@ def atom(*entries) -> bytes:
 
 def test_the_new_feeds_have_their_own_ids_tight_hosts_and_the_right_switches():
     rows = {feed[0]: feed for feed in FEEDS}
-    assert len(FEEDS) == 59 and len(LIVE_IDS) == 71 and len(set(LIVE_IDS)) == 71
+    assert len(FEEDS) == 59 and len(LIVE_IDS) == 72 and len(set(LIVE_IDS)) == 72
     assert set(NEW_FEEDS) <= set(rows) and set(NEW_FEEDS) <= set(LIVE_IDS)
     # (The ten opt-in feeds of 10 December 2026: tests/engine/test_news_regional.py.)
     assert set(OPT_IN_IDS) == {"ukmto", "press-pancanal", *NEW_OPT_IN, "press-mpa", "press-manifold-times",

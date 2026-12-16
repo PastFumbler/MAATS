@@ -16,6 +16,9 @@ the counter `rev`, the pins and the filters.
     store.mark_read(ids)                  # POST /api/news/read
     store.busiest(busy, off, lists)       # GET /api/news/busiest (engine/news/busiest.py does the counting)
     store.busy_place(busy, key, off, lists)   # GET /api/news/busiest/<key>, or None
+    store.world_today(places, lists)      # GET /api/news/world (engine/news/worldtoday.py works out the places)
+    store.world_address(which)            # what POST /api/open {"world": ...} may open, or None
+    store.world_brief(places)             # World today as plain text, for the World briefing (not used yet)
 
 Every item taken in is marked: "fill" when it came in its source's first
 answer since that source was started, else "new", with the moment (`seen`).
@@ -31,7 +34,10 @@ is held stays in memory across stop() and start(), and so does each source's
 pacing: off and on again inside a feed's period asks nobody. While stopped,
 nothing is given out. NOTHING OF THE NEWS IS EVER WRITTEN TO DISK: only the
 ids of the items the user has read, with their severity and when, through
-ReadMarks ("News on the map: what shows when, topics, read pins").
+ReadMarks ("News on the map: what shows when, topics, read pins"); and ONE
+stated exception, World today's last good copy (the days read from
+Wikipedia's Current events, never the page), kept by its own source in the
+data folder's news\\world-today.json ("World today from Wikipedia").
 """
 
 import asyncio
@@ -50,6 +56,9 @@ from .model import CEILING, PINS_MAX, PRESS_PER_SOURCE_MAX, TAGS, NewsItem
 from .places import is_area
 from .readmarks import ReadMarks
 from .sinking import ship_names
+from .worldtoday import BY as WORLD_BY, LICENCE as WORLD_LICENCE, LICENCE_LINK as WORLD_LICENCE_LINK
+from .worldtoday import PORTAL as WORLD_PORTAL, SOURCE_NAME as WORLD_SOURCE_NAME
+from .worldtoday import article_address as world_article, kept_window as world_window, today_of
 
 log = logging.getLogger(__name__)
 
@@ -157,16 +166,31 @@ def busiest_off(lists: str = "none") -> dict:
             "placed": 0, "places": []}
 
 
+WORLD_STATES = {"live": "live", "stale": "stale", "error": "error", "connecting": "waiting", "off": "off"}
+WORLD_CREDIT = {"by": WORLD_BY, "licence": WORLD_LICENCE}
+# What POST /api/open {"world": ...} may name: a day held, an article an event links or a topic above it.
+_WORLD_OPEN = re.compile(r"^(?:page:([0-9]{4}-[0-9]{2}-[0-9]{2})|(wt:[0-9]{8}:[0-9a-f]{12})/(link|topic):([0-9]{1,2}))$")
+
+
+def world_off(enabled: bool, now: float, lists: str = "none") -> dict:
+    """GET /api/news/world while the layer is off."""
+    return {"on": False, "rev": 0, "enabled": enabled, "state": "off", "detail": "", "read": None,
+            "today": today_of(now).isoformat(), "lists": lists, "days": [], "credit": dict(WORLD_CREDIT)}
+
+
 OFF_MESSAGE = {"t": "news", "rev": 0, "total": 0, "pins": [], "oil": None, "alerts": [], "sinkings": []}
 
 
 def note_failure(source, error, now: float) -> float:
     """A source failed: it waits longer each time (15 minutes doubling up to
     6 hours; a 429 for as long as it says, if longer). Answers the pause.
-    The market figures (engine/markets) keep their pacing with these two
-    functions too, and the Brent page has ONE pacing whoever asks it."""
+    A source with a `retry_floor` (World today: 30 minutes) starts from that
+    instead and never waits less. The market figures (engine/markets) keep
+    their pacing with these two functions too, and the Brent page has ONE
+    pacing whoever asks it."""
     source.failures += 1
-    pause = min(FIRST_RETRY * 2 ** (source.failures - 1), MAX_RETRY)
+    floor = float(getattr(source, "retry_floor", 0.0) or 0.0)
+    pause = min(max(FIRST_RETRY, floor) * 2 ** (source.failures - 1), max(MAX_RETRY, floor))
     if isinstance(error, Busy):
         pause = max(pause, error.retry_after)
     source.next_at = now + pause
@@ -281,6 +305,9 @@ class NewsStore:
             count = counts.get(source.id, 0)
             if source.kind == "oil":
                 count = 1 if shown and getattr(source, "oil", None) else 0
+            elif source.kind == "world":
+                count = sum(len(group["events"]) for day in self._world_days(source)
+                            for group in day["groups"]) if shown else 0
             entries.append({
                 "id": source.id, "label": source.label, "kind": "news",
                 "state": source.state if shown else "off", "detail": source.detail if shown else "",
@@ -451,6 +478,113 @@ class NewsStore:
                 "keywords": [{"name": place["name"], "kind": "country" if place["kind"] == "country" else "sea"}],
                 "lists": lists, "online": False, "place": place, "total": found["total"], "items": items,
                 "pins": pins}
+
+    # ---------------------------------------------------- World today (news/worldtoday.py)
+
+    def world_source(self) -> NewsSource | None:
+        """The one source of kind "world" (World today), or None (--source none)."""
+        return next((source for source in self.sources if source.kind == "world"), None)
+
+    def _world_days(self, source: NewsSource | None = None) -> list[dict]:
+        """The days held that are shown now: the layer on, the source switched on, today (UTC, by the
+        store's clock) and the days kept before it; newest first."""
+        source = source or self.world_source()
+        if not self.running or source is None or not self._enabled(source):
+            return []
+        first, last = world_window(today_of(self._clock()))
+        return [day for day in (getattr(source, "days", None) or ())
+                if first.isoformat() <= day["day"] <= last.isoformat()]
+
+    def world_events(self) -> list[dict]:
+        """Every event of the days shown (taken on the engine's loop; their places are worked out in a thread)."""
+        return [event for day in self._world_days() for group in day["groups"] for event in group["events"]]
+
+    def world_today(self, places, lists: str = "none") -> dict:
+        """GET /api/news/world (docs/ARCHITECTURE.md, "World today from Wikipedia"): the days held, newest first,
+        each event with the places it names and its marker (`places`: a worldtoday.WorldPlaces, its events
+        prepared). No address is in it. Nobody is asked."""
+        now = self._clock()
+        source = self.world_source()
+        enabled = source is not None and self._enabled(source)
+        if not self.running:
+            return world_off(enabled, now, lists)
+        days = []
+        for day in self._world_days(source):
+            groups, count = [], 0
+            for group in day["groups"]:
+                events = []
+                for event in group["events"]:
+                    found = places.of(event) if places is not None else {"places": [], "pin": None}
+                    events.append({
+                        "id": event["id"], "text": event["text"], "cited": list(event["cited"]),
+                        "topics": [[topic[0], topic[1] is not None] for topic in event["topics"]],
+                        "links": [[link[0], index] for index, link in enumerate(event["links"])],
+                        "places": [dict(place) for place in found["places"]], "pin": found["pin"]})
+                count += len(events)
+                groups.append({"name": group["name"], "events": events})
+            days.append({"day": day["day"], "events": count, "groups": groups})
+        state = WORLD_STATES.get(source.state, "waiting") if enabled else "off"
+        return {"on": True, "rev": self.rev, "enabled": enabled, "state": state,
+                "detail": source.detail if enabled else "",
+                "read": source.answered if enabled and source.answered is not None else None,
+                "today": today_of(now).isoformat(), "lists": lists, "days": days, "credit": dict(WORLD_CREDIT)}
+
+    def world_address(self, which) -> str | None:
+        """The page POST /api/open {"world": which} may open, built by the engine: "portal", "licence",
+        "page:<day held>", or "<event id>/link:<n>" or "/topic:<n>" (an article the event held links). None for
+        anything else, while the layer is off, or while the source is switched off."""
+        if not isinstance(which, str) or not self.running:
+            return None
+        source = self.world_source()
+        if source is None or not self._enabled(source):
+            return None
+        if which == "portal":
+            return WORLD_PORTAL
+        if which == "licence":
+            return WORLD_LICENCE_LINK
+        found = _WORLD_OPEN.match(which)
+        if found is None:
+            return None
+        days = self._world_days(source)
+        if found.group(1):
+            return next((day["page"] for day in days if day["day"] == found.group(1)), None)
+        event = next((event for day in days for group in day["groups"] for event in group["events"]
+                      if event["id"] == found.group(2)), None)
+        if event is None:
+            return None
+        listed = event["links"] if found.group(3) == "link" else event["topics"]
+        index = int(found.group(4))
+        if index >= len(listed):
+            return None
+        title = listed[index][1]
+        return world_article(title) if title else None
+
+    def world_brief(self, places=None, days: int = 2):
+        """World today as plain text, ready for the World briefing (a later round; nothing uses it yet): the
+        newest `days` days held, each with its page's address for the credit, each event's words, topics,
+        place names and country keys. Whatever is made from it must say "Text from Wikipedia, CC BY-SA 4.0"
+        with the day's page. The same shape with no day and no "read" while the layer is off or the source
+        switched off."""
+        source = self.world_source()
+        brief = {"source": WORLD_SOURCE_NAME, "by": WORLD_BY, "licence": WORLD_LICENCE,
+                 "licence_link": WORLD_LICENCE_LINK, "read": None, "days": []}
+        if source is None or not self.running or not self._enabled(source):
+            return brief
+        held = self._world_days(source)[:max(0, int(days))]
+        out = []
+        for day in held:
+            groups = []
+            for group in day["groups"]:
+                events = []
+                for event in group["events"]:
+                    found = places.of(event) if places is not None else {"places": []}
+                    events.append({"text": event["text"], "topics": [topic[0] for topic in event["topics"]],
+                                   "places": [place["name"] for place in found["places"]],
+                                   "countries": [place["key"] for place in found["places"]
+                                                 if place["kind"] == "country"]})
+                groups.append({"name": group["name"], "events": events})
+            out.append({"day": day["day"], "page": day["page"], "groups": groups})
+        return {**brief, "read": source.answered, "days": out}
 
     def get(self, item_id: str) -> dict | None:
         item = self._held(item_id)
@@ -724,9 +858,29 @@ class NewsStore:
             except Exception:
                 log.exception("the news store's on_change failed")
 
+    async def _prepare(self) -> None:
+        """A source that keeps a last good copy on disk (World today) reads it once, when it is first run."""
+        for source in self.sources:
+            prepare = getattr(source, "prepare", None)
+            if prepare is None or getattr(source, "_prepared", True) or not self._enabled(source):
+                continue
+            try:
+                took = await prepare(self._clock())
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("news source %s: its kept copy could not be read", source.id)
+                continue
+            if took:
+                self._rest(source, self._clock())
+            if getattr(source, "world_changed", False):
+                source.world_changed = False
+                self._changed()
+
     async def _run(self) -> None:
         try:
             while True:
+                await self._prepare()
                 now = self._clock()
                 adopted = self._adopt(now)
                 if self._expire(now) or adopted:
@@ -795,6 +949,9 @@ class NewsStore:
                 # The oil price was taken off show (a figure that could not be believed).
                 source.oil_changed = False
                 self._changed()
+            if getattr(source, "world_changed", False):
+                source.world_changed = False
+                self._changed()
             return
         finally:
             source.asking = False
@@ -811,6 +968,9 @@ class NewsStore:
         changed = self._signature() != before
         if getattr(source, "oil_changed", False):
             source.oil_changed = False
+            changed = True
+        if getattr(source, "world_changed", False):
+            source.world_changed = False      # World today's days changed (they are no items)
             changed = True
         self._prune_marks()
         if changed:

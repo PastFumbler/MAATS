@@ -5707,6 +5707,61 @@ hours by country and named sea (0.3.36). Details in docs/ARCHITECTURE.md,
   lies in, or two countries it names), so the counts do not add up to the
   number of stories.
 
+## World today (16 December 2026)
+
+Short world events from Wikipedia's Current events page, under the busiest
+places in the News tab (0.3.37). Details in docs/ARCHITECTURE.md, "World
+today from Wikipedia".
+
+- **It is Wikipedia's page, as volunteers keep it.** Events are added,
+  reworded and removed during the day; the app shows the copy it read last
+  (at most every 30 minutes) and an edited event comes back as a new one.
+  Some events may be missing or worded differently from the page as you see
+  it now; "On Wikipedia" opens the day's page itself.
+- **Early in the day (UTC) today is often empty:** the group then opens on
+  yesterday and says "Nothing yet for today". Wikipedia's days are UTC
+  days, so "Today" can differ from your own date in the evening or the
+  morning.
+- **The page's layout can change.** The app reads the page as Wikipedia
+  lays it out today (and the older way it was laid out); if that changes so
+  that no event can be read in any of its seven days, the app says the page
+  was not understood and keeps showing, and keeping, the last copy it read
+  until a new version of the app reads the new layout. A change that loses
+  only some events cannot be told from a quiet day.
+- **The text is shown as written, with two changes the credit names:** an
+  entry over 600 characters is shortened (ending in "…"), and the outlets
+  it cites are listed apart under it ("Cited: ...") instead of in its
+  sentence.
+- **The places are found from names and links,** with the busiest places'
+  rules: a water's name is no country's, and a town counts only inside a
+  country the event names. A town needs a link to its article: "Nyala,
+  Sudan" or "Portland, Maine" is looked for only in that country or region,
+  and a title with anything else in brackets ("Georgia (U.S. state)") or
+  that is the name of a region ("Florida") is not taken for a town of that
+  name elsewhere. Of two towns of one name, the bigger is taken only when it
+  is ten times the other; otherwise neither, so some events get no town.
+  The Gaza Strip, the West Bank, England, Scotland, Wales and Northern
+  Ireland count as their country when linked. The topics above an event
+  add countries only, never a sea. An event that names a place only in
+  passing ("talks in Geneva about Sudan") gets a chip for it. No marker is
+  drawn for an event naming only countries, or places more than 100 km
+  apart; several events at one place share one marker.
+- **Without the place lists** almost no markers are drawn: only events whose
+  own sentence names one of the built-in seas or straits (2 of 56 events in
+  the week checked). Countries are still found.
+- **The diamonds are small and lie under the news circles,** which win the
+  pointer where both stand.
+- **The last copy is kept on this PC** (`news\world-today.json` in the
+  data folder, at most three days, replaced each time): the one thing of
+  the news kept besides the read marks. It is not removed when the source
+  is switched off; it is simply not shown.
+- **maxlag is not used:** it is a parameter of Wikipedia's programming
+  interface only, and the app reads the ordinary (cached) article page.
+- **Checked against the live page on 16 December 2026** (by the engine's own
+  reader, outside the app: all seven days and their events matched), but
+  not yet shown in the window with live data; the tests use a made-up page
+  in the same shape.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

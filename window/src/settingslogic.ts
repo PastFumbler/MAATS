@@ -234,7 +234,7 @@ export function filterStateWords(filter: ShipFilter, shipsOn: boolean, shown: nu
 
 // ---------------------------------------------------------------- the news sources
 
-export type NewsGroupId = "press" | "regional" | "alerts" | "chokepoints" | "oil" | "other";
+export type NewsGroupId = "press" | "regional" | "alerts" | "chokepoints" | "oil" | "world" | "other";
 
 export interface NewsSourceRow {
   id: string; name: string;
@@ -255,7 +255,7 @@ export interface NewsGroup { id: NewsGroupId; heading: string; note: string; row
 
 const GROUP_HEADINGS: Record<NewsGroupId, string> = {
   press: "Trade press", regional: "Regional and local news", alerts: "Official alerts", chokepoints: "Chokepoints",
-  oil: "Oil price", other: "Other",
+  oil: "Oil price", world: "World today", other: "Other",
 };
 const GROUP_NOTES: Partial<Record<NewsGroupId, string>> = {
   press: "Planeteer - MAATS shows only the headline and a link to the article. JOC, MarineLink, Seatrade, "
@@ -267,6 +267,8 @@ const GROUP_NOTES: Partial<Record<NewsGroupId, string>> = {
     + "and Manifold Times because its terms could not be read. "
     + "Notices from HM Coastguard, the MAIB, the AAIB, the RAIB, EMSA and EASA news can also get a TL;DR when you "
     + "open one (see TL;DR above).",
+  world: "Short world events from Wikipedia's Current events page, by Wikipedia's contributors (CC BY-SA 4.0), "
+    + "shown under the busiest places. Read at most every 30 minutes while the News layer is on.",
   regional: "General news from local and regional publishers, so that the Area button finds more. Planeteer - "
     + "MAATS shows only the headline and a link to the article. These headlines never set off the alert banner, "
     + "except for a ship sinking. Feeds whose terms allow personal use only or websites only, and a news agency "
@@ -297,6 +299,7 @@ const OFFICIAL: readonly (readonly [string, string])[] = [
 ];
 const NAMES: Record<string, string> = {
   ...Object.fromEntries(OFFICIAL), portwatch: "IMF PortWatch", oil: "Brent oil price in the News panel",
+  wikipedia: "Wikipedia: Current events (World today)",
 };
 const NOTES: Record<string, string> = {
   gdacs: "Off at first. This site's robots file asks programs to stay away: visits only 04:00 to 06:45 UTC. "
@@ -348,11 +351,12 @@ export function newsGroupOf(id: string): NewsGroupId {
   if (id === "fake-alerts" || OFFICIAL.some(([known]) => known === id)) return "alerts";
   if (id === "fake-chokepoints" || id === "portwatch") return "chokepoints";
   if (id === "fake-oil" || id === "oil") return "oil";
+  if (id === "fake-world" || id === "wikipedia") return "world";
   return "other";
 }
 
 /**
- * The News tab's sources, in five groups (and "Other" for an id the window
+ * The News tab's sources, in six groups (and "Other" for an id the window
  * does not know), from the status entries of kind `news`: every source is
  * listed whether the News layer is on or off.
  */

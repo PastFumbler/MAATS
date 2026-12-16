@@ -56,7 +56,8 @@ from .news.fake import CROWD_MOST as NEWS_CROWD_MOST, TEST_KINDS as NEWS_TEST_KI
 from .news.busiest import Busiest
 from .news.model import ID_PATTERN as NEWS_ID, TAG_IDS as NEWS_TAGS
 from .news.places import load_places as builtin_places
-from .news.store import busiest_off
+from .news.store import busiest_off, world_off
+from .news.worldtoday import WorldPlaces
 from .news.readmarks import ReadMarks
 from .news.tldr import Gone as TldrGone, NotOffered as TldrNotOffered, make_tldr
 from .news.tldr.ollama import loopback_base
@@ -319,6 +320,12 @@ class Engine:
         # outlines and the built-in place list the first time the window asks, then kept (engine/news/busiest.py).
         self._busiest: Busiest | None = None
         self._busiest_lock = asyncio.Lock()
+        # World today from Wikipedia (docs/ARCHITECTURE.md, "World today from Wikipedia"): the places its events
+        # name, worked out with the busiest places' own matching and the place lists (engine/news/worldtoday.py).
+        self._world_places: WorldPlaces | None = None
+        # --source fake opens no page of World today: it only notes the address.
+        self.world_open = source != "fake"
+        self.world_opened: list[str] = []
         # A country's card ("Countries", "The card"): its description and facts from its Wikipedia article, asked
         # only when a card opens for a country with nothing kept (or kept over 30 days), and kept in the data
         # folder's countries\ (engine/countryfacts.py). --source fake makes them up; --source none asks nothing.
@@ -326,9 +333,11 @@ class Engine:
         # --source fake opens no article: it only notes the address.
         self.countries_open = source != "fake"
         self.countries_opened: list[str] = []
-        # News that affects cargo: held in memory only, asked for only while its layer is on.
+        # News that affects cargo: held in memory only, asked for only while its layer is on. (World today keeps
+        # its last good copy in the data folder's news\, the one stated exception: "World today from Wikipedia".)
         self.news = make_news(source, switched_off=self.settings.values["news_off"],
-                              switched_on=self.settings.values["news_on"], places=self.places)
+                              switched_on=self.settings.values["news_on"], places=self.places,
+                              world_folder=home / "news")
         self.news.on_change = self._news_changed
         self.news.world = self.world                 # a sinking ship's news is placed at the ship
         # Which items the user has read: only their ids, kept between starts ("News on the map").
@@ -489,6 +498,7 @@ class Engine:
             # (Before "/api/news/{id}": "busiest" is no news id.)
             web.get("/api/news/busiest", self._get_news_busiest),
             web.get("/api/news/busiest/{key}", self._get_news_busy_place),
+            web.get("/api/news/world", self._get_news_world),
             web.get("/api/news/{id}", self._get_news_item),
             web.post("/api/news/read", self._post_news_read),
             web.post("/api/news/area", self._post_news_area),
@@ -1113,9 +1123,9 @@ class Engine:
         camera_id, photo_of, news_id = body.get("camera"), body.get("photo"), body.get("news")
         folder, link, race_id = body.get("folder"), body.get("link"), body.get("race")
         hazard_id, place, country = body.get("hazard"), body.get("place"), body.get("country")
-        advisory = body.get("advisory")
+        advisory, world = body.get("advisory"), body.get("world")
         named = [value for value in (camera_id, photo_of, news_id, folder, link, race_id, hazard_id, place, country,
-                                     advisory)
+                                     advisory, world)
                  if value is not None]
         if (len(named) != 1 or not isinstance(named[0], str)
                 or (folder is not None and folder != "data")
@@ -1128,7 +1138,11 @@ class Engine:
                           '| "release" | "map:<id>"}, '
                           '{"race": "<id>"}, {"hazard": "<id>"}, '
                           '{"place": "wikipedia:<id>" | "site:<id>"}, '
-                          '{"country": "wikipedia:<key>" | "licence"}, {"advisory": "<gov>:<key>"}'}, status=400)
+                          '{"country": "wikipedia:<key>" | "licence"}, {"advisory": "<gov>:<key>"}, '
+                          '{"world": "page:<day>" | "<event id>/link:<n>" | "<event id>/topic:<n>" | "licence" '
+                          '| "portal"}'}, status=400)
+        if world is not None:
+            return await self._open_world_page(world)
         if advisory is not None:
             return await self._open_advisory_page(advisory)
         if country is not None:
@@ -2314,6 +2328,49 @@ class Engine:
             raise web.HTTPNotFound()
         return self._reply(answer)
 
+    # ---------------------------------------------------- World today (news/worldtoday.py)
+
+    async def _load_world_places(self) -> WorldPlaces:
+        """The matching of World today's places: the busiest places' own (the same outlines and built-in
+        list) and the place lists on this PC, made once and kept."""
+        busy = await self._load_busiest()
+        if self._world_places is None or self._world_places.busy is not busy or self._world_places.places is not self.places:
+            self._world_places = WorldPlaces(busy, self.places)
+        return self._world_places
+
+    async def _get_news_world(self, request: web.Request) -> web.Response:
+        """The News tab's World today (docs/ARCHITECTURE.md, "World today from Wikipedia"): the days held of
+        Wikipedia's Current events, each event with the places it names. Nobody is asked here: the source is
+        run by the news store. As if there were nothing while the layer is off."""
+        if request.query:
+            return web.json_response({"error": "wanted: nothing after the address"}, status=400)
+        source = self.news.world_source()
+        if not self.layers["news"]:
+            return self._reply(world_off(source is not None and self.news.enabled(source), time.time(),
+                                         self._country_lists))
+        places = await self._load_world_places()
+        pending = places.pending(self.news.world_events())
+        if pending:
+            await asyncio.to_thread(places.prepare, pending)
+        return self._reply(self.news.world_today(places, self._country_lists))
+
+    async def _open_world_page(self, which: str) -> web.Response:
+        """World today's links: a day's page, an article an event links (or a topic above it), the portal or
+        the licence. The address is built by the engine (store.world_address), only on en.wikipedia.org or the
+        licence's own page, and only while the layer is on."""
+        address = self.news.world_address(which) if self.layers["news"] else None
+        if address is None:
+            return web.json_response({"error": "there is no World today page to open for this"}, status=404)
+        if not self.world_open:
+            self.world_opened.append(address)         # --source fake: noted, never opened
+            return web.Response(status=204)
+        try:
+            await asyncio.to_thread(self.open_in_browser, address)
+        except Exception:
+            log.exception("could not open the browser for World today")
+            return web.json_response({"error": "the browser could not be opened"}, status=500)
+        return web.Response(status=204)
+
     # ---------------------------------------------------- TL;DR (news/tldr)
 
     def _tldr_reply(self, data, status: int = 200) -> web.Response:
@@ -2442,9 +2499,16 @@ class Engine:
         return self._reply(self.news.area(bbox, keywords, lists))
 
     async def _post_test_news(self, request: web.Request) -> web.Response:
-        """--source fake only: made-up items that arrive now ("Alerts"), or a
-        crowd of made-up pins ("News on the map")."""
+        """--source fake only: made-up items that arrive now ("Alerts"), a
+        crowd of made-up pins ("News on the map"), or the changed copy of the
+        made-up World today ({"world": "next"})."""
         body = await self._json_object(request)
+        if "world" in body:
+            if set(body) != {"world"} or body["world"] != "next":
+                return web.json_response({"error": 'wanted: {"world": "next"}'}, status=400)
+            if not self.layers["news"]:
+                return web.json_response({"error": "the News layer is off"}, status=409)
+            return self._reply({"events": self.news.world_next()})
         crowd = body.get("crowd")
         if set(body) == {"crowd"}:
             if isinstance(crowd, bool) or not isinstance(crowd, int) or not 1 <= crowd <= NEWS_CROWD_MOST:
