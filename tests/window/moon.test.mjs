@@ -347,6 +347,9 @@ test("d: while the globe moves (a drag, Spin) a Moon over the earth fades to a q
   } finally {
     await page.mouse.up();
   }
+  // Since 0.3.39 the Moon under a resting pointer holds Spin (it has a hover card), and the Moon is brought to the
+  // middle below: the pointer goes to a corner of the window first, off the globe.
+  await page.mouse.move(box.x + 8, box.y + 8);
   await until(async () => ["flung", "turning"].includes((await page.evaluate(() => window.__maats.spin())).state), "Spin did not start", 3000);
   await until(async () => (await page.evaluate(() => window.__maats.spin())).state === "turning", "Spin did not slow down", 20000);
   let faded = false, last = null;
