@@ -497,7 +497,31 @@ async function checkOff(selector, size, name) {
   return seen;
 }
 
-test("k: a panel or the search box opened during the tour: the card stands off it, at 1366 x 768 and 1000 x 560", async () => {
+/**
+ * Settings open (the window in the middle, over everything): the tour waits on its step, its card and ring out of
+ * sight, and Esc is Settings' (the tour stays); Settings closed, the card is back on the same step.
+ */
+async function waitsForSettings(step, size, name) {
+  await until(async () => (await page.getAttribute("#settings-panel", "data-open")) === "true", "Settings did not open");
+  await until(async () => (await page.getAttribute("#tour", "data-paused")) === "true"
+    && (await page.getAttribute("#tour-ring", "data-paused")) === "true", "the tour did not wait for Settings");
+  const hidden = await page.evaluate(() => ["tour", "tour-ring"].map((id) => document.getElementById(id))
+    .every((node) => node.hidden || !node.checkVisibility({ visibilityProperty: true })));
+  assert.ok(hidden, `the tour stands over Settings at ${size.width} x ${size.height}`);
+  assert.equal(await stepOf(), step, "the tour left its step");
+  await shot(page, FOLDER, `k-${size.width}x${size.height}-${name}`);
+  // Esc closes Settings, not the tour.
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#settings-panel", { state: "hidden" });
+  await until(async () => (await page.getAttribute("#tour", "data-paused")) === "false", "the tour did not come back");
+  assert.ok(await tourShown(), "Esc in Settings ended the tour");
+  assert.equal(await stepOf(), step, "the tour came back on another step");
+  await settled();
+  assert.ok(await page.evaluate(() => document.getElementById("tour").checkVisibility({ visibilityProperty: true })),
+    "the card is not seen again");
+}
+
+test("k: a panel or the search box opened during the tour: the card stands off it (Settings: the tour waits), at 1366 x 768 and 1000 x 560", async () => {
   assert.equal(await setSeen(false), 200);
   await page.reload();
   await page.evaluate(() => window.__maats.ready);
@@ -540,14 +564,10 @@ test("k: a panel or the search box opened during the tour: the card stands off i
     const keyWords = keys.length === 1 ? `key ${keys[0]}` : `keys ${keys.slice(0, -1).join(", ")} and ${keys.at(-1)}`;
     assert.ok((await text("#tour-words")).includes(`(${keyWords})`), `the Maps step does not say (${keyWords})`);
     assert.equal(await page.getAttribute("#tour-ring", "data-plain"), "false");
+    // The Map library opened: the tour waits out of sight while Settings is open, and comes back on this step.
     await page.click("#maps-open");
-    await until(async () => (await page.getAttribute("#settings-panel", "data-open")) === "true", "the Map library did not open");
-    await checkOff("#settings-panel", size, "5-map-library-open");
-    assert.equal(await page.getAttribute("#tour-ring", "data-plain"), "true", "the shade still darkens the open panel");
-    await page.click("#settings-close");
-    await page.waitForSelector("#settings-panel", { state: "hidden" });
-    await until(async () => (await page.getAttribute("#tour-ring", "data-plain")) === "false",
-      "the shade did not come back when the Map library closed");
+    await waitsForSettings("maps", size, "5-map-library-open");
+    assert.equal(await page.getAttribute("#tour-ring", "data-plain"), "false", "the shade did not come back when the Map library closed");
     // Step 6: the ship filter opened (Ships on first, as the card says).
     await nextStep();
     assert.equal(await stepOf(), "filters");
@@ -560,17 +580,17 @@ test("k: a panel or the search box opened during the tour: the card stands off i
     await page.waitForSelector("#ship-filter", { state: "hidden" });
     await page.click('#toolbar-left [data-layer="ships"]');
     await until(async () => (await engineState()).layers.ships === false, "Ships stayed on");
-    // Steps 7 and 8: the gear opens Settings; the card stands off it on both.
+    // Steps 7 and 8: the gear (or its key) opens Settings; the tour waits on both, and comes back when it closes.
     await nextStep();
     assert.equal(await stepOf(), "settings");
     await page.click("#settings-open");
-    await until(async () => (await page.getAttribute("#settings-panel", "data-open")) === "true", "Settings did not open");
-    await checkOff("#settings-panel", size, "7-settings-open");
+    await waitsForSettings("settings", size, "7-settings-open");
     await nextStep();
     assert.equal(await stepOf(), "keys");
-    await checkOff("#settings-panel", size, "8-settings-open");
-    await page.click("#settings-close");
-    await page.waitForSelector("#settings-panel", { state: "hidden" });
+    await page.focus("#tour-next");
+    await page.keyboard.press(",");
+    await waitsForSettings("keys", size, "8-settings-open");
+    assert.equal(await focusId(), "tour-next", "the keyboard did not go back to the tour's Next");
     // Back to the start for the next size.
     while ((await stepOf()) !== "welcome") {
       await settled();

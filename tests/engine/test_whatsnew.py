@@ -399,3 +399,12 @@ async def test_the_made_up_github_offers_9_9_9_with_notes_and_the_test_hook_chan
     for wrong in ({"installed": False, "notes": "x"}, {"installed": False, "notes": [1]},
                   {"installed": False, "notes": ["a"] * 21}):
         assert (await client.post("/api/test/update", json=wrong)).status == 400
+
+
+def test_the_0_3_39_whats_new_entry_tells_of_settings_and_the_spin():
+    entry = next(one for one in shipped()["notes"] if one["version"] == "0.3.39")
+    words = " ".join(entry["lines"])
+    assert entry["date"] == "2026-12-16" and "Settings" in words and "globe" in words
+    assert 2 <= len(entry["lines"]) <= 5
+    for line in entry["lines"]:
+        assert 10 <= len(line) <= 200 and line.endswith(".") and not set(line) & set("<>`*_[]#|")

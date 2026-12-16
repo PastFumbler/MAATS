@@ -256,6 +256,7 @@ export class MarkerGroups implements Underlay, MarkerGrouping {
       this.map.getCanvas().style.cursor = "pointer";
       if (this.hoveredGroup === group.key) return;
       this.hoveredGroup = group.key;
+      bus.emit("group:hover", { kind: "marker", key: group.key });
       clearTimeout(this.groupTimer);
       this.groupTimer = undefined;
       if (this.openGroup?.key === group.key) return;
@@ -275,6 +276,7 @@ export class MarkerGroups implements Underlay, MarkerGrouping {
     if (this.hoveredGroup === null) return;
     this.hoveredGroup = null;
     this.map.getCanvas().style.cursor = "";
+    bus.emit("group:hover", { kind: "marker", key: null });
   }
 
   click(info: PickingInfo): void {

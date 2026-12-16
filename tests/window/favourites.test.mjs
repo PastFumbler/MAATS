@@ -253,6 +253,14 @@ test("e: Clear in Settings, Data: the positions go, the favourites stay; Esc clo
   await page.click("#favourites-settings");
   const clear = '#settings-caches li[data-part="favourites"] .part-clear';
   await page.waitForSelector(clear, { state: "visible" });
+  // Opened at the favourites' row, in sight inside the window, even the first time the Data tab opens (its list
+  // comes from the engine a moment after the tab).
+  const inSight = () => page.evaluate(() => {
+    const row = document.querySelector('#settings-caches li[data-part="favourites"]').getBoundingClientRect();
+    const panel = document.getElementById("settings-panel").getBoundingClientRect();
+    return row.top >= panel.top && row.bottom <= panel.bottom;
+  });
+  await until(inSight, "the favourites' row was not scrolled into sight", 3000);
   assert.equal(await page.isDisabled(clear), false);
   assert.equal(await attr(clear, "data-tip"), "Delete every position recorded for your favourites. They stay in your Favourites.");
   const keptNow = async () => (await page.evaluate((id) => window.__maats.favourites.list().items.find((one) => one.id === id), JET)).kept;

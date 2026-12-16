@@ -8,8 +8,11 @@
 // so does the page going away while it is open.
 //
 // It is not modal: the map, the toolbars and every shortcut keep working, and
-// a click elsewhere does not close it. The steps, the words and where the card
-// stands are in tourlogic.ts. Every word is put in as plain text.
+// a click elsewhere does not close it. While the Settings panel is open (a
+// window in the middle, over everything) the tour waits: its card and ring
+// are out of sight and Esc is Settings'; when Settings closes the card comes
+// back on the same step. The steps, the words and where the card stands are
+// in tourlogic.ts. Every word is put in as plain text.
 
 import { api, EngineSaid } from "../api";
 import { bus } from "../bus";
@@ -22,7 +25,7 @@ import {
 } from "../tourlogic";
 import { byId, el, icon, watch } from "./kit";
 import { slidePanel } from "./slide";
-import { openMapLibrary, openSettings } from "./settings";
+import { openMapLibrary, openSettings, settingsOpen } from "./settings";
 import { setTip } from "./tooltip";
 
 /** The card rises a little into place as the tour opens, and sinks as it ends (ui/slide.ts). */
@@ -37,12 +40,12 @@ export function openTour(byKeyboard = false, from: HTMLElement | null = null): v
   openImpl(byKeyboard, from);
 }
 
-/** Esc, first of all (ui/shortcuts.ts): skips the tour if it is open. True if it was. */
+/** Esc, first of all (ui/shortcuts.ts): skips the tour if it is open and not waiting for Settings. True if it was. */
 export function tourEscape(): boolean {
   return escapeImpl();
 }
 
-/** Whether the tour is on show. */
+/** Whether the tour is on (also while it waits, out of sight, for Settings to close). */
 export function tourIsOpen(): boolean {
   return isOpenImpl();
 }
@@ -189,9 +192,19 @@ export function initTour(): void {
     place();
   }
 
+  /** Out of sight while Settings is open (the tour waits), back when it closes. */
+  function pause(): boolean {
+    const paused = open && settingsOpen();
+    const value = String(paused);
+    if (card.dataset.paused !== value) card.dataset.paused = value;
+    if (ring.dataset.paused !== value) ring.dataset.paused = value;
+    return paused;
+  }
+
   /** Puts the ring round the step's target and the card beside it, inside the window. */
   function place(): void {
     if (!open) return;
+    if (pause()) return;
     const step = STEPS[index]!;
     const view = { width: window.innerWidth, height: window.innerHeight };
     const seenTargets = seenOf(step.targets);
@@ -250,6 +263,7 @@ export function initTour(): void {
     // Its buttons go once it has slid away.
     slidePanel(card, false, { ...TOUR_SLIDE, closed: () => { if (!open) extra.replaceChildren(); } });
     ring.hidden = true;
+    pause();
     card.dataset.step = "";
     live.textContent = "";
     seen();
@@ -268,7 +282,7 @@ export function initTour(): void {
 
   openImpl = (_byKeyboard, from) => show(0, from);
   escapeImpl = () => {
-    if (!open) return false;
+    if (!open || settingsOpen()) return false;
     close("skip");
     return true;
   };

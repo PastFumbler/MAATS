@@ -143,7 +143,9 @@ export function createRingMenu<G extends RingGroup, E>(options: RingMenuOptions<
   }
 
   function pick(entry: E): void {
-    const hadKeyboard = ring.contains(document.activeElement) || more.contains(document.activeElement);
+    // A mouse's click leaves the focus on the button it clicked, with no ring drawn: that is not the keyboard.
+    const active = document.activeElement;
+    const hadKeyboard = active !== null && (ring.contains(active) || more.contains(active)) && active.matches(":focus-visible");
     const key = open?.key ?? null;
     if (close()) options.closed();
     if (hadKeyboard && key) focusStop(key);
@@ -348,7 +350,10 @@ export function createRingMenu<G extends RingGroup, E>(options: RingMenuOptions<
 
   function shut(fromEscape: boolean): boolean {
     const key = open?.key ?? null;
-    const hadKeyboard = ring.contains(document.activeElement) || more.contains(document.activeElement);
+    // Esc is the keyboard's own; else the focus a mouse's click left in the ring is not the keyboard's.
+    const active = document.activeElement;
+    const hadKeyboard = active !== null && (ring.contains(active) || more.contains(active))
+      && (fromEscape || active.matches(":focus-visible"));
     if (!more.hidden && fromEscape && more.contains(document.activeElement)) {
       // One step back at a time: the list first, back to its button.
       hideList();

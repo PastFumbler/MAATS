@@ -1250,12 +1250,14 @@
     <div id="credits-list" tabindex="0" aria-label="Credits, by layer"></div>
   </section>
 
-  <!-- The Settings panel (ui/settings.ts; docs/ARCHITECTURE.md, "Settings panel"). Over the right of the map,
-       from the top strip to the ribbon; the map, the tracking and the feeds carry on underneath. A click on
-       the map does not close it. Every word put in by the page is plain text. A key typed here goes to the
-       engine and is never shown again: the key boxes are emptied as soon as the engine answers. -->
-  <section id="settings-panel" role="dialog" aria-modal="false" aria-labelledby="settings-title" data-open="false"
-           data-tip-side="down" hidden>
+  <!-- The Settings panel (ui/settings.ts; docs/ARCHITECTURE.md, "Settings panel"). A window in the middle,
+       over everything else, the rest dimmed behind it (#settings-backdrop); the map, the tracking and the feeds
+       carry on underneath, but the map does not move under it. A click outside it closes it. Every word put in
+       by the page is plain text. A key typed here goes to the engine and is never shown again: the key boxes are
+       emptied as soon as the engine answers. -->
+  <div id="settings-backdrop" aria-hidden="true" hidden></div>
+  <section id="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title" data-open="false"
+           data-tip-side="down" tabindex="-1" hidden>
     <header>
       <svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg>
       <h2 id="settings-title" class="section-label">Settings</h2>

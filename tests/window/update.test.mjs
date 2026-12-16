@@ -284,6 +284,9 @@ test("f: playing an installed copy: Update shows, the made-up update runs with i
       async () => `the made-up update never ended: ${await text("#update-words")}`, 15000);
     assert.equal(await text("#settings-update-result"), "Test data: nothing was installed.");
     assert.ok(await visible("#update-close"));
+    // Settings lies over everything, the top strip dimmed under it: closed first, so that the note's cross is in reach.
+    await page.click("#settings-close");
+    await page.waitForSelector("#settings-panel", { state: "hidden" });
     await page.click("#update-close");
     // Later was said to 9.9.9 (test c): with the note closed, the line goes.
     await page.waitForSelector("#update-line", { state: "hidden" });

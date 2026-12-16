@@ -110,7 +110,12 @@ async function until(happened, complaint, ms = 10000) {
 
 async function setLayer(layer, on) {
   const button = `#toolbar-left [data-layer="${layer}"]`;
-  if (((await attr(button, "aria-pressed")) === "true") !== on) await page.click(button);
+  // While Settings is open the toolbar lies under its dim: the layer's key, which works then too.
+  const press = async () => {
+    if (await isOpen()) await page.keyboard.press((await attr(button, "data-keys")).toLowerCase());
+    else await page.click(button);
+  };
+  if (((await attr(button, "aria-pressed")) === "true") !== on) await press();
   await page.waitForFunction(([button, on]) => document.querySelector(button).getAttribute("aria-pressed") === String(on),
     [button, on]);
 }
@@ -211,20 +216,34 @@ test("a: the gear stands at the foot of the right toolbar; it, the comma, Ctrl+c
   assert.equal(await attr("#settings-open", "data-keys"), ",");
   assert.match(await attr("#settings-open", "data-tip"), /your own keys/);
   assert.equal(await attr("#settings-panel", "role"), "dialog");
-  assert.equal(await attr("#settings-panel", "aria-modal"), "false");
+  assert.equal(await attr("#settings-panel", "aria-modal"), "true");
   assert.equal(await text("#settings-title"), "Settings");
   assert.ok(!(await visible("#settings-panel")));
 
-  // The gear, with the mouse: open, Display in front, nothing focused in it; the gear again closes it.
+  // The gear, with the mouse: open, Display in front, the keyboard on the window itself (no box drawn round it,
+  // nothing in it chosen). The gear is under the dim now (it cannot be clicked): the comma closes it, and the
+  // keyboard goes back to the gear.
   await page.click("#settings-open");
   assert.ok(await visible("#settings-panel"));
   assert.equal(await attr("#settings-open", "aria-expanded"), "true");
   assert.equal(await attr("#settings-tab-display", "aria-selected"), "true");
-  assert.ok(!(await page.evaluate(() => document.getElementById("settings-panel").contains(document.activeElement))),
-    "a click put the keyboard into the panel");
-  await page.click("#settings-open");
+  assert.equal(await focused(), "settings-panel", "a click did not put the keyboard on the window");
+  assert.equal(await page.evaluate(() => document.activeElement.matches(":focus-visible")), false, "a box round the window");
+  assert.equal(await page.evaluate(() => {
+    const gear = document.getElementById("settings-open").getBoundingClientRect();
+    return document.elementFromPoint(gear.left + gear.width / 2, gear.top + gear.height / 2)?.id;
+  }), "settings-backdrop", "the gear can be clicked under the window");
+  await page.keyboard.press(",");
   assert.ok(!(await visible("#settings-panel")));
   assert.equal(await attr("#settings-open", "aria-expanded"), "false");
+  assert.equal(await focused(), "settings-open");
+  // Opened and closed with the mouse (the cross): the keyboard back on the gear too.
+  await page.click("#settings-open");
+  assert.ok(await visible("#settings-panel"));
+  await page.click("#settings-close");
+  assert.ok(!(await visible("#settings-panel")));
+  assert.equal(await focused(), "settings-open", "a mouse close lost the keyboard");
+  await page.evaluate(() => document.activeElement?.blur());
 
   // The comma: open with the keyboard on the tab in front, and closed again, the keyboard back on the gear.
   await page.keyboard.press(",");
@@ -280,7 +299,7 @@ test("a: the gear stands at the foot of the right toolbar; it, the comma, Ctrl+c
   assert.deepEqual(external, []);
 });
 
-test("b: the tabs, in their order, with the arrow keys; a click on the map leaves the panel open and the map usable", async () => {
+test("b: the tabs, in their order, with the arrow keys; a click outside closes it; the map does not move under it", async () => {
   await openAt("display");
   assert.deepEqual(await page.$$eval("#settings-tabs [role=tab]", (tabs) => tabs.map((tab) => [tab.textContent.trim(),
     tab.dataset.section, tab.getAttribute("aria-controls")])), [
@@ -302,25 +321,43 @@ test("b: the tabs, in their order, with the arrow keys; a click on the map leave
   assert.equal(await focused(), "settings-tab-display");
   assert.equal(await page.$$eval("#settings-panel [role=tabpanel]:not([hidden])", (bodies) => bodies.length), 1);
 
-  // The map is still the map: a click on its free part leaves the panel open, and the map takes the pointer there.
+  // The map is under the dim: the wheel and a drag there move nothing (its middle and zoom stay).
   const map = await page.evaluate(() => {
     const box = document.getElementById("map").getBoundingClientRect();
     const x = box.left + 30, y = box.top + box.height / 2;
-    return { x, y, inMap: document.getElementById("map").contains(document.elementFromPoint(x, y)) };
+    return { x, y, under: document.elementFromPoint(x, y)?.id };
   });
-  assert.ok(map.inMap, "the panel covers the whole map");
-  await page.mouse.click(map.x, map.y);
-  await sleep(150);
-  assert.ok(await isOpen(), "a click on the map closed the panel");
-  const before = await page.evaluate(() => window.__maats.map.getCenter().toArray());
-  await page.mouse.move(map.x + 200, map.y);
+  assert.equal(map.under, "settings-backdrop", "the map is not under the dim");
+  const camera = () => page.evaluate(() => ({ center: window.__maats.map.getCenter().toArray(), zoom: window.__maats.map.getZoom() }));
+  const before = await camera();
+  await page.mouse.move(map.x, map.y);
+  await page.mouse.wheel(0, -400);
+  await page.mouse.wheel(0, 300);
+  await page.mouse.move(map.x, map.y + 40);
   await page.mouse.down();
-  await page.mouse.move(map.x + 260, map.y + 40, { steps: 6 });
+  await page.mouse.move(map.x + 10, map.y + 120, { steps: 6 });
   await page.mouse.up();
-  await mapSettled(page);
-  const moved = await page.evaluate(() => window.__maats.map.getCenter().toArray());
-  assert.notDeepEqual(moved, before, "the map could not be dragged with the panel open");
-  await closePanel();
+  await sleep(400);
+  assert.ok(!(await isOpen()), "a click on the dim (pressed and let go there) did not close the panel");
+  assert.deepEqual(await camera(), before, "the map moved under the panel");
+  assert.equal(await focused(), "settings-open", "the keyboard did not go back to the gear that opened the panel");
+  // A press inside the window, dragged out onto the dim and let go there, does not close it.
+  await page.click("#settings-open");
+  assert.ok(await visible("#settings-panel"));
+  const title = await page.locator("#settings-title").boundingBox();
+  await page.mouse.move(title.x + 10, title.y + title.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(map.x, map.y, { steps: 6 });
+  await page.mouse.up();
+  await sleep(200);
+  assert.ok(await isOpen(), "a press inside let go outside closed the panel");
+  assert.deepEqual(await camera(), before, "the map moved under the panel");
+  // A plain click on the dim closes it; the keyboard goes back to the gear that opened it.
+  await page.mouse.click(map.x, map.y);
+  assert.ok(!(await visible("#settings-panel")), "a click outside did not close the panel");
+  assert.equal(await focused(), "settings-open");
+  assert.deepEqual(await camera(), before, "the click outside moved the map");
+  await page.evaluate(() => document.activeElement?.blur());
 });
 
 test("c: Display: a map style and the units from the panel, in step with the toolbar; saved at once", async () => {
@@ -436,7 +473,8 @@ test("e: News and Cameras: every source with its switch, taking effect at once i
   assert.equal(await attr(`${press} [role=switch]`, "aria-checked"), "false");
   await page.click(`${press} [role=switch]`);
   await until(async () => !(await state()).settings.news_off.includes("fake-press"), "the source was not switched on again");
-  // A news alert arriving while the sheet is open stands in the free part of the map, its close button in reach.
+  // A news alert arriving while the window is open waits under the dim, out of reach; once Settings closes, its
+  // close button is in reach.
   const made = await page.evaluate(async () => {
     const reply = await fetch("/api/test/news", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ add: ["serious"] }) });
@@ -445,19 +483,22 @@ test("e: News and Cameras: every source with its switch, taking effect at once i
   assert.equal(made, 200, "the engine's test route for news did not answer");
   await page.waitForSelector("#alerts", { state: "visible", timeout: 15000 });
   await sleep(400);
-  const banner = await page.evaluate(() => {
-    const alerts = document.getElementById("alerts").getBoundingClientRect();
-    const sheet = document.getElementById("settings-panel").getBoundingClientRect();
+  const reach = () => page.evaluate(() => {
     const close = document.getElementById("alert-close").getBoundingClientRect();
-    const reach = document.elementFromPoint(close.left + close.width / 2, close.top + close.height / 2);
-    return { clear: alerts.right <= sheet.left + 0.5, reach: document.getElementById("alert-close").contains(reach) };
+    const top = document.elementFromPoint(close.left + close.width / 2, close.top + close.height / 2);
+    if (document.getElementById("alert-close").contains(top)) return "close";
+    const over = top?.id === "settings-backdrop" || document.getElementById("settings-panel").contains(top);
+    return over ? "under Settings" : top?.id ?? null;
   });
-  assert.ok(banner.clear, "the alert banner is under the sheet");
-  assert.ok(banner.reach, "the banner's close button cannot be reached");
-  await shot(page, FOLDER, "alert-beside-the-sheet");
+  assert.equal(await reach(), "under Settings", "the alert banner stands over the window or the dim");
+  assert.ok(await isOpen(), "the alert closed Settings");
+  await shot(page, FOLDER, "alert-under-the-window");
+  await page.keyboard.press("Escape");
+  assert.ok(!(await visible("#settings-panel")));
+  assert.equal(await reach(), "close", "the banner's close button cannot be reached once Settings closed");
   await page.click("#alert-close");
   await page.waitForSelector("#alerts", { state: "hidden" });
-  assert.ok(await isOpen(), "dismissing the alert closed the sheet");
+  await openAt("news");
   // With the layer off the sources are still listed, and the switch still works; the lights rest, and a line says why.
   await setLayer("news", false);
   await page.waitForSelector("#settings-news-layer", { state: "visible" });
@@ -796,30 +837,35 @@ test("h: About: the version, the licence, the credits and the project page", asy
   await page.waitForSelector("#credits-panel", { state: "hidden" });
 });
 
-test("i: the sheet fits at 1920 x 1080, 1366 x 768 and 1000 x 700, with the ribbon on and off; nothing is cut", async () => {
-  const sizes = [[1920, 1080], [1366, 768], [1000, 700]];
+test("i: the window sits in the middle over everything at 1920 x 1080, 1366 x 768, 1000 x 700 and 1000 x 560, with the ribbon on and off; nothing is cut", async () => {
+  const sizes = [[1920, 1080], [1366, 768], [1000, 700], [1000, 560]];
   const found = [];
   for (const [width, height] of sizes) {
     const view = await openPage(browser, port, { width, height }, async (p) => {
       await p.route((url) => url.pathname === "/api/open", answerOpen);
     });
     const p = view.page;
+    // The ribbon's switch is under the dim while Settings is open: its key (M), which works then too.
+    const ribbonTo = async (on) => {
+      const markets = '#toolbar-left [data-layer="markets"]';
+      if (((await p.getAttribute(markets, "aria-pressed")) === "true") === on) return;
+      if (await p.isVisible("#settings-panel")) await p.keyboard.press("m");
+      else await p.click(markets);
+      await p.waitForFunction((on) => !document.getElementById("markets").hidden === on, on);
+    };
     try {
       for (const ribbon of [false, true]) {
-        const markets = '#toolbar-left [data-layer="markets"]';
-        if (((await p.getAttribute(markets, "aria-pressed")) === "true") !== ribbon) await p.click(markets);
-        await p.waitForFunction((on) => !document.getElementById("markets").hidden === on, ribbon);
+        await ribbonTo(ribbon);
         if (!(await p.isVisible("#settings-panel"))) await p.click("#settings-open");
         for (const section of ["display", "ships", "news", "hazards", "cameras", "keys", "data", "about"]) {
           await p.click(`#settings-tab-${section}`);
           await sleep(section === "keys" || section === "data" ? 400 : 120);
+          await slidesSettled(p);
           const seen = await p.evaluate((section) => {
             const box = (node) => node.getBoundingClientRect();
-            const panel = box(document.getElementById("settings-panel"));
-            const top = box(document.getElementById("strip-top"));
-            const below = document.getElementById("markets").hidden ? box(document.getElementById("strip-bottom"))
-              : box(document.getElementById("markets"));
-            const bar = box(document.getElementById("toolbar-right"));
+            const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+            const element = document.getElementById("settings-panel");
+            const panel = box(element);
             const body = document.getElementById(`settings-${section}`);
             const tabs = [...document.querySelectorAll("#settings-tabs [role=tab]")];
             const inside = box(body);
@@ -832,31 +878,59 @@ test("i: the sheet fits at 1920 x 1080, 1366 x 768 and 1000 x 700, with the ribb
               const clipped = node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== "visible";
               return out || clipped;
             }).map((node) => `${node.tagName}.${node.className}`);
+            // What lies under the dim: the gear, the top strip, the strip or ribbon at the foot, the map, the left toolbar.
+            const middleOf = (id) => {
+              const at = box(document.getElementById(id));
+              return [at.left + Math.min(12, at.width / 2), at.top + at.height / 2];
+            };
+            const gear = box(document.getElementById("settings-open"));
+            const map = box(document.getElementById("map"));
+            const foot = document.getElementById("markets").hidden ? "strip-bottom" : "markets";
+            const points = {
+              gear: [gear.left + gear.width / 2, gear.top + gear.height / 2],
+              top: [6, box(document.getElementById("strip-top")).top + 4],
+              foot: middleOf(foot),
+              map: [map.left + 4, map.top + map.height / 2],
+              left: middleOf("toolbar-left"),
+            };
+            const under = Object.fromEntries(Object.entries(points).map(([name, [x, y]]) => [name, document.elementFromPoint(x, y)?.id ?? null]));
             return {
-              inside: panel.left >= 0 && panel.right <= window.innerWidth + 0.5,
-              besideBar: Math.abs(panel.right - bar.left) < 1,
-              underTop: panel.top >= top.bottom - 0.5,
-              aboveBottom: panel.bottom <= below.top + 0.5,
-              height: Math.round(panel.height), width: Math.round(panel.width),
+              rem,
+              left: panel.left, right: window.innerWidth - panel.right, top: panel.top, bottom: window.innerHeight - panel.bottom,
+              width: panel.width, height: panel.height,
+              wantWidth: Math.min(64 * rem, window.innerWidth - 4 * rem), wantHeight: Math.min(52 * rem, window.innerHeight - 4 * rem),
+              under,
+              panelScrolls: element.scrollHeight > element.clientHeight + 1,
+              bodyInside: inside.bottom <= panel.bottom + 0.5 && inside.top >= panel.top - 0.5,
+              bodyScrolls: body.scrollHeight > body.clientHeight + 1,
               tabsFit: tabs.every((tab) => tab.scrollWidth <= tab.clientWidth + 1)
                 && document.getElementById("settings-tabs").scrollWidth <= document.getElementById("settings-tabs").clientWidth + 1,
               tabLines: new Set(tabs.map((tab) => Math.round(box(tab).top))).size,
               sideways: body.scrollWidth <= body.clientWidth + 1,
               cut,
-              mapFree: document.getElementById("map").contains(document.elementFromPoint(box(document.getElementById("map")).left + 20,
-                box(document.getElementById("map")).top + 60)),
               boxesEmpty: [...document.querySelectorAll(".key-input")].every((input) => input.value === ""),
             };
           }, section);
           const where = `${width} x ${height}, ribbon ${ribbon ? "on" : "off"}, ${section}`;
-          assert.ok(seen.inside && seen.besideBar && seen.underTop && seen.aboveBottom, `${where}: the sheet is out of place ${JSON.stringify(seen)}`);
+          const facts = JSON.stringify(seen);
+          // In the middle: the same room left and right, above and below; at least 1.5rem all round.
+          assert.ok(Math.abs(seen.left - seen.right) <= 1 && Math.abs(seen.top - seen.bottom) <= 1, `${where}: not in the middle ${facts}`);
+          assert.ok(Math.min(seen.left, seen.right, seen.top, seen.bottom) >= 1.5 * seen.rem - 0.5, `${where}: too close to the edge ${facts}`);
+          assert.ok(Math.abs(seen.width - seen.wantWidth) <= 1 && Math.abs(seen.height - seen.wantHeight) <= 1, `${where}: the wrong size ${facts}`);
+          // Over everything: what lies around it is under the dim.
+          assert.deepEqual(seen.under, { gear: "settings-backdrop", top: "settings-backdrop", foot: "settings-backdrop",
+            map: "settings-backdrop", left: "settings-backdrop" }, `${where}: not under the dim`);
+          // The window keeps its size; the tab in front scrolls inside it.
+          assert.ok(!seen.panelScrolls && seen.bodyInside, `${where}: the tab runs out of the window ${facts}`);
           assert.ok(seen.tabsFit, `${where}: a tab is cut`);
+          assert.equal(seen.tabLines, 1, `${where}: the tabs take ${seen.tabLines} lines`);
           assert.ok(seen.sideways, `${where}: the tab scrolls sideways`);
           assert.deepEqual(seen.cut, [], `${where}: cut or outside`);
-          assert.ok(seen.mapFree, `${where}: the map is covered whole`);
           assert.ok(seen.boxesEmpty, "a key box holds text before a screenshot");
-          if (section === "display") found.push(`${width}x${height} ribbon ${ribbon ? "on" : "off"}: ${seen.width} x ${seen.height} px, tabs on ${seen.tabLines} line(s)`);
-          assert.ok(seen.tabLines <= 2, `${where}: the tabs take ${seen.tabLines} lines`);
+          if (section === "display") {
+            found.push(`${width}x${height} ribbon ${ribbon ? "on" : "off"}: ${Math.round(seen.width)} x ${Math.round(seen.height)} px, `
+              + `${Math.round(seen.left)} px left and right, ${Math.round(seen.top)} px above and below`);
+          }
           if (["display", "keys", "data", "news"].includes(section)) {
             await shot(p, FOLDER, `${width}x${height}-ribbon-${ribbon ? "on" : "off"}-${section}`);
           }
@@ -865,13 +939,12 @@ test("i: the sheet fits at 1920 x 1080, 1366 x 768 and 1000 x 700, with the ribb
       assert.deepEqual(view.external, []);
     } finally {
       // The ribbon goes off again for the other tests (the engine holds the layer).
-      const markets = '#toolbar-left [data-layer="markets"]';
-      if ((await p.getAttribute(markets, "aria-pressed")) === "true") await p.click(markets);
+      await ribbonTo(false).catch(() => { /* the page may be gone */ });
       await sleep(300);
       await view.context.close();
     }
   }
-  console.log(`  the sheet: ${found.join("; ")}`);
+  console.log(`  the window: ${found.join("; ")}`);
 });
 
 test("j: News: the regional group, the new feeds that start off and why, the tsunami and EONET rows, and their credits", async () => {
@@ -991,4 +1064,121 @@ test("j: News: the regional group, the new feeds that start off and why, the tsu
   await unstage();
   await until(async () => (await page.locator('#settings-news-list li[data-source="eonet"]').count()) === 0, "the staged rows stayed");
   assert.deepEqual(unexpectedErrors(), []);
+});
+
+test("k: the keyboard stays inside; Esc from anywhere; keys that open a panel hand over; layer keys work underneath; over the details panel", async () => {
+  await closePanel();
+  await setLayer("ships", true);
+  const inPanel = () => page.evaluate(() => document.getElementById("settings-panel").contains(document.activeElement));
+  const lastStop = () => page.evaluate(() => {
+    const stops = [...document.querySelectorAll('#settings-panel :is(button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"]))')]
+      .filter((node) => node.tabIndex >= 0 && !node.disabled && node.checkVisibility() && !node.closest("[hidden], [inert]"));
+    return stops.at(-1) === document.activeElement;
+  });
+  // Opened with the keyboard: Tab and Shift+Tab go round inside, never out.
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press(",");
+  assert.ok(await visible("#settings-panel"));
+  await page.click("#settings-tab-about");
+  await page.focus("#settings-close");
+  await page.keyboard.press("Shift+Tab");
+  assert.ok(await inPanel(), "Shift+Tab on the first stop left the window");
+  assert.ok(await lastStop(), "Shift+Tab on the first stop did not go to the last");
+  await page.keyboard.press("Tab");
+  assert.equal(await focused(), "settings-close", "Tab on the last stop did not go round to the first");
+  let round = false;
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press("Tab");
+    assert.ok(await inPanel(), `Tab ${i + 1} left the window`);
+    if ((await focused()) === "settings-close") round = true;
+  }
+  assert.ok(round, "Tab never came round");
+  // Something putting the keyboard outside: it comes back in.
+  await page.focus("#settings-open");
+  await until(inPanel, "the keyboard stayed outside the window", 2000);
+  // Esc with the keyboard nowhere: it closes all the same.
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press("Escape");
+  assert.ok(!(await visible("#settings-panel")), "Esc with the keyboard outside did not close it");
+  assert.equal(await focused(), "settings-open");
+  // Esc on a drop-down list (News, the summaries' model): it closes all the same.
+  await page.keyboard.press(",");
+  await page.click("#settings-tab-news");
+  await page.focus("#settings-tldr-model");
+  assert.equal(await focused(), "settings-tldr-model");
+  await page.keyboard.press("Escape");
+  assert.ok(!(await visible("#settings-panel")), "Esc on the model list did not close it");
+  assert.equal(await focused(), "settings-open");
+
+  // A layer key works underneath (the map changes under the window); the window stays.
+  await page.keyboard.press(",");
+  const ships = '#toolbar-left [data-layer="ships"]';
+  await page.keyboard.press("s");
+  await page.waitForFunction((ships) => document.querySelector(ships).getAttribute("aria-pressed") === "false", ships);
+  assert.ok(await isOpen(), "a layer key closed it");
+  await page.keyboard.press("s");
+  await page.waitForFunction((ships) => document.querySelector(ships).getAttribute("aria-pressed") === "true", ships);
+  // L brings the Map library forward, in the window.
+  await page.keyboard.press("l");
+  assert.equal(await attr("#settings-tab-data", "aria-selected"), "true");
+  assert.equal(await focused(), "maps-head");
+  assert.ok(await isOpen());
+  // J: Settings makes way for the Favourites list; Esc closes that.
+  await page.keyboard.press("j");
+  await page.waitForSelector("#favourites", { state: "visible" });
+  assert.ok(!(await isOpen()), "J left Settings over the Favourites list");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#favourites", { state: "hidden" });
+  // "/": Settings makes way for the search box.
+  await page.keyboard.press(",");
+  assert.ok(await isOpen());
+  await page.keyboard.press("/");
+  await page.waitForSelector("#search-box", { state: "visible" });
+  assert.ok(!(await isOpen()), "/ left Settings over the search box");
+  assert.equal(await focused(), "search-input");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#search-box", { state: "hidden" });
+  // Ctrl+F typed in a key box: nothing happens (the half-typed key stays); elsewhere in the window it hands over.
+  await page.keyboard.press(",");
+  await page.click("#settings-tab-keys");
+  await page.fill("#key-input-windy_webcams", "made-up");
+  await page.focus("#key-input-windy_webcams");
+  await page.keyboard.press("Control+f");
+  await sleep(150);
+  assert.ok(await isOpen(), "Ctrl+F in a key box closed Settings");
+  assert.equal(await page.inputValue("#key-input-windy_webcams"), "made-up");
+  assert.ok(!(await page.isVisible("#search-box")));
+  await page.keyboard.press("Escape");
+  assert.equal(await page.inputValue("#key-input-windy_webcams"), "");
+  await page.focus("#settings-tab-keys");
+  await page.keyboard.press("Control+f");
+  await page.waitForSelector("#search-box", { state: "visible" });
+  assert.ok(!(await isOpen()), "Ctrl+F left Settings over the search box");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#search-box", { state: "hidden" });
+
+  // Over the details panel and a pinned market card (they stay, dimmed, underneath).
+  await page.evaluate((id) => window.__maats.bus.emit("fleet:select", { id }), SILVER);
+  await page.waitForSelector("#details", { state: "visible" });
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press(",");
+  assert.ok(await visible("#settings-panel"));
+  const over = await page.evaluate(() => {
+    const details = document.getElementById("details").getBoundingClientRect();
+    const x = details.left + details.width / 2, y = details.top + details.height / 2;
+    const top = document.elementFromPoint(x, y);
+    const z = (id) => Number(getComputedStyle(document.getElementById(id)).zIndex);
+    return { top: top?.id === "settings-backdrop" || document.getElementById("settings-panel").contains(top),
+      card: z("market-card") < z("settings-backdrop") && z("settings-backdrop") < z("settings-panel"),
+      tooltip: z("tooltip") > z("settings-panel") };
+  });
+  assert.deepEqual(over, { top: true, card: true, tooltip: true });
+  assert.ok(await page.isVisible("#details"), "the details panel went");
+  await shot(page, FOLDER, "k-over-the-details-panel");
+  await page.keyboard.press("Escape");
+  assert.ok(!(await visible("#settings-panel")));
+  assert.equal(await page.evaluate(() => window.__maats.fleet.selectedId), SILVER, "Esc let go of the ship with Settings open");
+  await page.keyboard.press("Escape");
+  await until(async () => (await page.evaluate(() => window.__maats.fleet.selectedId)) === null, "the second Esc kept the ship");
+  assert.deepEqual(external, []);
 });

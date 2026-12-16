@@ -1,11 +1,16 @@
 // The Settings panel (docs/ARCHITECTURE.md, "Settings panel"): the gear at the
-// foot of the right toolbar, and one sheet over the right of the map with seven
-// tabs: Display, Ships, News, Cameras, Your keys, Data, About. It brings
-// together the switches that already exist, the user's own keys and the data
-// on this PC. The rules and the words are in settingslogic.ts.
+// foot of the right toolbar, and a window in the middle of the app's window,
+// over everything else, with eight tabs: Display, Ships, News, Hazards,
+// Cameras, Your keys, Data, About. It brings together the switches that
+// already exist, the user's own keys and the data on this PC. The rules and
+// the words are in settingslogic.ts.
 //
-// - It disturbs nothing: the map, the tracking, the feeds, the details panel
-//   and the ribbon carry on underneath. A click on the map does not close it.
+// - The rest is dimmed behind it (#settings-backdrop): the map, the tracking,
+//   the feeds, the details panel and the ribbon carry on underneath, but take
+//   no pointer; the map does not move under it. A click outside it, Esc, its
+//   cross, the gear's keys (, and Ctrl+,) close it.
+// - The keyboard stays inside while it is open (Tab and Shift+Tab go round
+//   it), and goes back to where it was opened from when it closes.
 // - A switch takes effect at once and says so beside itself ("Saved" for two
 //   seconds, or the engine's own sentence when it refused). There is no Save
 //   button except for keys.
@@ -16,9 +21,9 @@
 // - Opening the panel asks the engine only. A service is asked only when the
 //   user presses Test (or Save of an Open Waters token, which tests first),
 //   Download place lists, or a Download button of the Map library (maplibrary.ts).
-// - Never two sheets on the same side: opening Settings closes the ship filter,
-//   the credits panel and a market chart; opening the filter or the credits
-//   closes Settings.
+// - Never two windows over each other: opening Settings closes the ship
+//   filter, the credits panel, a market chart, What's new and a ring menu;
+//   opening the filter, the credits, What's new or the tour closes Settings.
 //
 // Every word is put in as plain text, including the names that come from the engine.
 
@@ -64,12 +69,19 @@ const FILTER_TIP = "Choose which ships to show: flag, type, registered in, AIS c
 const FILTER_OFF_TIP = "Switch on Ships to filter them";
 /** How often the Data tab asks how a place-list download is getting on. */
 const JOB_ASK_MS = 1000;
+/** The window rises a little into place in the middle, and sinks as it goes (ui/slide.ts); the dim only fades. */
+const PANEL_SLIDE = { side: "bottom", rem: 1.5 } as const;
+const BACKDROP_SLIDE = { side: "bottom", rem: 0 } as const;
+/** What can take the keyboard (tabStops: the reachable ones of them). */
+const TABBABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 let toggleImpl: (byKeyboard: boolean) => void = () => { /* not ready yet */ };
 let openImpl: (section: Section | undefined, byKeyboard: boolean) => void = () => { /* not ready yet */ };
 let closeImpl: () => boolean = () => false;
 let escapeImpl: () => boolean = () => false;
+let isOpenImpl: () => boolean = () => false;
 let libraryImpl: (byKeyboard: boolean) => void = () => { /* not ready yet */ };
+let partImpl: (part: string, byKeyboard: boolean) => void = () => { /* not ready yet */ };
 let countriesImpl: (byKey: boolean) => void = () => { /* not ready yet */ };
 let platesImpl: (byKey: boolean) => void = () => { /* not ready yet */ };
 
@@ -108,17 +120,31 @@ export function openMapLibrary(byKeyboard = false): void {
   libraryImpl(byKeyboard);
 }
 
+/**
+ * Opens the panel (never closes it) on the Data tab, with that part of the data folder's list (its `data-part`,
+ * such as "favourites") scrolled into sight: at once when the list is there, else as soon as the engine has told of
+ * it (the first time a page opens the tab, the list comes a moment later).
+ */
+export function openSettingsAtPart(part: string, byKeyboard = false): void {
+  partImpl(part, byKeyboard);
+}
+
 /** Closes the panel if it is open. True if it was. */
 export function closeSettings(): boolean {
   return closeImpl();
 }
 
 /**
- * Esc while the keyboard is in the panel: a key box with text in it is
+ * Esc while the panel is open (wherever the keyboard is): a key box with text in it that has the keyboard is
  * emptied (and nothing else happens), else the panel closes. True if it acted.
  */
 export function settingsEscape(): boolean {
   return escapeImpl();
+}
+
+/** Whether the panel is open (the window in the middle, over everything else). */
+export function settingsOpen(): boolean {
+  return isOpenImpl();
 }
 
 /** The words of a refusal: the engine's own sentence, or what is known without one. */
@@ -216,6 +242,7 @@ interface KeyUi {
 export function initSettings(): void {
   const gear = byId<HTMLButtonElement>("settings-open");
   const panel = byId("settings-panel");
+  const backdrop = byId("settings-backdrop");
   const closer = byId<HTMLButtonElement>("settings-close");
   const tablist = byId("settings-tabs");
   const tabs = [...tablist.querySelectorAll<HTMLButtonElement>('button[role="tab"]')];
@@ -320,7 +347,10 @@ export function initSettings(): void {
   let section: Section = "display";
   /** Who asked for the panel: the keyboard goes back there when it closes. */
   let opener: HTMLElement | null = null;
-  let byKeyboard = false;
+  /** The part of the data folder's list asked for (openSettingsAtPart), until it is in sight. */
+  let wantedPart: string | null = null;
+  /** The last thing inside the panel that had the keyboard: a focus that strays out comes back to it. */
+  let lastInside: HTMLElement | null = null;
   /** A map style chosen here and not yet confirmed by the engine's answer. */
   let styleWished: Settings["map_style"] | null = null;
   /** News and camera switches whose change is on its way: their wished position, by source id. */
@@ -1154,6 +1184,16 @@ export function initSettings(): void {
         if (clear.dataset.tip !== tip) setTip(clear, tip);
       }
     });
+    showWantedPart();
+  }
+
+  /** The part asked for (openSettingsAtPart) in sight, once its row is there. */
+  function showWantedPart(): void {
+    if (wantedPart === null || !open || section !== "data") return;
+    const row = caches.querySelector<HTMLElement>(`li[data-part="${CSS.escape(wantedPart)}"]`);
+    if (!row) return;
+    wantedPart = null;
+    row.scrollIntoView({ block: "center" });
   }
 
   placesGet.addEventListener("click", () => {
@@ -1303,67 +1343,109 @@ export function initSettings(): void {
       return;
     }
     if (next) {
-      // Never two sheets on the same side; and a market chart would lie over the panel's edge.
+      // Never two windows over each other; a ring menu of a group closes too (it would stay under the dim).
       closeShipFilter();
       closeCredits();
       closeMarketChart();
       closeWhatsNew();
+      if (bus.latest("camera:group")) bus.emit("camera:group", null);
+      if (bus.latest("marker:group")) bus.emit("marker:group", null);
       const active = document.activeElement;
-      opener = active instanceof HTMLElement && active !== document.body ? active : gear;
-      byKeyboard = keyboard;
+      opener = active instanceof HTMLElement && active !== document.body && !panel.contains(active) ? active : gear;
       open = true;
-      // It slides in from the right, out from behind the toolbar's edge, never over the toolbar (ui/slide.ts).
-      slidePanel(panel, true, { side: "right", clip: true });
+      lastInside = null;
+      bus.emit("settings:shown", { open: true });
+      // It rises a little into place in the middle, the dim fading in behind it (ui/slide.ts).
+      slidePanel(backdrop, true, BACKDROP_SLIDE);
+      slidePanel(panel, true, PANEL_SLIDE);
       panel.dataset.open = "true";
       gear.setAttribute("aria-expanded", "true");
-      placeCover();
       if (at) bringToFront(at);
       shown();
-      // The keyboard goes into the panel (to the tab in front) only when it was the keyboard that asked.
-      if (byKeyboard) tabs.find((tab) => tab.dataset.section === section)?.focus();
+      // The keyboard goes into the panel: to the tab in front when it was the keyboard that asked, else to the
+      // window itself (no box drawn round it), so that Tab starts inside and Esc reaches it.
+      if (keyboard) tabs.find((tab) => tab.dataset.section === section)?.focus();
+      else panel.focus({ preventScroll: true });
       return;
     }
     const active = document.activeElement;
     const inPanel = active !== null && panel.contains(active);
-    const keyboardInside = inPanel && (active as HTMLElement).matches(":focus-visible");
     open = false;
+    wantedPart = null;
+    bus.emit("settings:shown", { open: false });
     stopAskingJob();
     emptyKeyBoxes();
-    slidePanel(panel, false, { side: "right", clip: true });
+    slidePanel(backdrop, false, BACKDROP_SLIDE);
+    slidePanel(panel, false, PANEL_SLIDE);
     panel.dataset.open = "false";
     gear.setAttribute("aria-expanded", "false");
-    placeCover();
-    if (byKeyboard || keyboardInside) {
-      // Back to where the panel was asked for, unless the keyboard has already gone elsewhere.
-      if (inPanel || document.activeElement === document.body || document.activeElement === null) {
-        // checkVisibility: also gone when a box around it was hidden (the "No map installed"
-        // note, once a map is in): focus() would do nothing there, and the keyboard would be lost.
-        const back = opener?.isConnected && !opener.hidden && opener.checkVisibility()
-          && !(opener as HTMLButtonElement).disabled && !panel.contains(opener) ? opener : gear;
-        back.focus();
-      }
-    } else if (inPanel && active instanceof HTMLElement) {
-      active.blur();
+    // Back to where the panel was asked for, unless the keyboard has already gone elsewhere (a panel it handed
+    // over to: the ship filter, the credits, What's new, the tour).
+    if (inPanel || document.activeElement === document.body || document.activeElement === null) {
+      // checkVisibility: also gone when a box around it was hidden (the "No map installed"
+      // note, once a map is in): focus() would do nothing there, and the keyboard would be lost.
+      const back = opener?.isConnected && !opener.hidden && opener.checkVisibility()
+        && !(opener as HTMLButtonElement).disabled && !panel.contains(opener) ? opener : gear;
+      back.focus({ preventScroll: true });
     }
     opener = null;
-    byKeyboard = false;
+    lastInside = null;
   }
 
-  /** How much of the map the sheet covers, for the news alert banner (styles.css, --settings-cover). */
-  function placeCover(): void {
-    const root = document.documentElement.style;
-    if (!open) {
-      root.removeProperty("--settings-cover");
+  /** What Tab can reach inside the panel now, in order. */
+  function tabStops(): HTMLElement[] {
+    return [...panel.querySelectorAll<HTMLElement>(TABBABLE)].filter((node) => node.tabIndex >= 0
+      && !(node as HTMLButtonElement).disabled && node.checkVisibility() && node.closest("[hidden], [inert]") === null);
+  }
+
+  // The keyboard stays inside: Tab on the last stop goes round to the first, Shift+Tab on the first to the last.
+  panel.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || event.ctrlKey || event.altKey || event.metaKey || !open) return;
+    const stops = tabStops();
+    const active = document.activeElement;
+    if (stops.length === 0) {
+      event.preventDefault();
       return;
     }
-    const map = byId("map").getBoundingClientRect();
-    // Where the sheet rests (offsetLeft: not where it is while it slides in).
-    const cover = `${Math.max(0, Math.ceil(map.right - panel.offsetLeft))}px`;
-    if (root.getPropertyValue("--settings-cover") !== cover) root.setProperty("--settings-cover", cover);
-  }
-  window.addEventListener("resize", placeCover);
-  new ResizeObserver(placeCover).observe(byId("map"));
-  new ResizeObserver(placeCover).observe(panel);
+    const first = stops[0]!;
+    const last = stops[stops.length - 1]!;
+    if (event.shiftKey && (active === first || active === panel || !panel.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !panel.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+  // A focus that lands outside while it is open comes back in, a moment later: a button that hands over to
+  // another panel (the filter, the credits, What's new, the tour) closes Settings first, and that panel keeps it.
+  document.addEventListener("focusin", (event) => {
+    if (!open) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && panel.contains(target)) {
+      if (target !== panel) lastInside = target;
+      return;
+    }
+    window.setTimeout(() => {
+      if (!open || panel.contains(document.activeElement)) return;
+      const back = lastInside?.isConnected && panel.contains(lastInside) && lastInside.checkVisibility() ? lastInside
+        : tabs.find((tab) => tab.dataset.section === section) ?? panel;
+      back.focus({ preventScroll: true });
+    }, 0);
+  }, { capture: true });
+
+  // The dim behind it: a click there closes Settings (a press that began inside the window and ends out here does
+  // not: the click is not the backdrop's then); the wheel and a drag there move nothing.
+  let pressedOnBackdrop = false;
+  document.addEventListener("pointerdown", (event) => { pressedOnBackdrop = event.target === backdrop; },
+    { capture: true, passive: true });
+  backdrop.addEventListener("click", () => {
+    const pressed = pressedOnBackdrop;
+    pressedOnBackdrop = false;
+    if (pressed && open) setOpen(false);
+  });
+  backdrop.addEventListener("wheel", (event) => event.preventDefault(), { passive: false });
+  backdrop.addEventListener("contextmenu", (event) => event.preventDefault());
 
   toggleImpl = (keyboard) => setOpen(!open, keyboard);
   openImpl = (at, keyboard) => setOpen(true, keyboard, at);
@@ -1375,13 +1457,19 @@ export function initSettings(): void {
     dataBody.scrollTop = 0;
     libraryHead.focus({ preventScroll: true });
   };
+  partImpl = (part, keyboard) => {
+    wantedPart = part;
+    setOpen(true, keyboard, "data");
+    showWantedPart();
+  };
   closeImpl = () => {
     if (!open) return false;
     setOpen(false);
     return true;
   };
+  isOpenImpl = () => open;
   escapeImpl = () => {
-    if (!open || !panel.contains(document.activeElement)) return false;
+    if (!open) return false;
     const box = document.activeElement;
     if (box instanceof HTMLInputElement && box.classList.contains("key-input") && box.value !== "") {
       const ui = [...keyUis.values()].find((one) => one.input === box);
@@ -1417,9 +1505,10 @@ export function initSettings(): void {
     const next = tabs[(to + tabs.length) % tabs.length]!;
     if (isSection(next.dataset.section)) choose(next.dataset.section, true);
   });
-  // Esc in a key box: the shortcut handler ignores keys while typing, so the panel handles it here.
+  // Esc in a key box or on a drop-down list: the shortcut handler ignores keys there, so the panel handles it here.
   panel.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !(event.target instanceof HTMLInputElement)) return;
+    if (event.key !== "Escape") return;
+    if (!(event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)) return;
     event.preventDefault();
     event.stopPropagation();
     escapeImpl();

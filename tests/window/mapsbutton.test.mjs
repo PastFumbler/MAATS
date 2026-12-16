@@ -175,10 +175,11 @@ test("b: a click opens Settings on the Data tab at the Map library, the focus on
   await until(async () => (await panelFacts()).open, "Settings did not open");
   await page.evaluate(() => { document.getElementById("settings-data").scrollTop = 1e6; });
   assert.ok(await page.evaluate(() => document.getElementById("settings-data").scrollTop) > 0, "the Data tab does not scroll");
-  await page.click("#maps-open");
+  // (The button is under Settings' dim now, which takes the click: L, which still works with it open.)
+  await page.keyboard.press("l");
   assert.deepEqual(await panelFacts(),
     { open: true, front: "data", dataShown: true, scrollTop: 0, focus: "maps-head", headSeen: true });
-  // The button never closes the panel: Esc does.
+  // L never closes the panel: Esc does.
   await page.keyboard.press("Escape");
   await page.waitForSelector("#settings-panel", { state: "hidden" });
   await page.keyboard.press("1");

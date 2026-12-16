@@ -1,4 +1,9 @@
 {"notes": [
+  {"version": "0.3.39", "date": "2026-12-16", "lines": [
+    "Settings now opens in a bigger window in the middle of the screen, over everything else. Click outside it or press Esc to close it.",
+    "When the globe is spinning, pointing at a ship, plane, news pin, camera or hazard pauses it, so that you can read its card.",
+    "Move the pointer away and the globe turns on again after a moment."
+  ]},
   {"version": "0.3.38", "date": "2026-12-16", "lines": [
     "Star a ship or plane: press the star in its details to add it to your Favourites.",
     "The Favourites list (the star button under Planes, or the key J) shows each one live, moving or stopped, or when and where it was last seen.",

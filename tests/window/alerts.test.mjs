@@ -137,7 +137,7 @@ test("a: switching News on floods nobody; the sinking ships have a marker of the
   await page.waitForSelector("#hover-card", { state: "visible" });
   assert.equal(await text("#hover-card .card-name"), "Tug capsizes and sinks in the Kiel Canal");
   assert.equal(await text("#hover-card .card-kind"), "Sinking ship. Place named in the headline");
-  assert.equal(await page.locator("#hover-card .card-head use").getAttribute("href"), "#i-sinking");
+  assert.equal(await page.locator("#hover-card .card-head > svg > use").getAttribute("href"), "#i-sinking");
   await save("a-sinking-hover");
   await page.mouse.click(kiel.x, kiel.y);
   await page.waitForSelector(`#newspanel-item[data-news="${D(2)}"]`, { state: "visible" });

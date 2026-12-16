@@ -425,7 +425,7 @@ test("b: the hover card says Live for the stream, and only for it", async () => 
   assert.equal(await text("#hover-card .card-kind"), "Live port camera");
   assert.match(await text("#hover-card .pairs"), /Shows\s*Live stream\s*Source\s*YouTube live streams/);
   assert.ok(await page.locator("#hover-card").evaluate((card) => card.classList.contains("is-live")));
-  assert.equal(await page.locator("#hover-card .card-head .icon").evaluate((icon) => getComputedStyle(icon).color), "rgb(184, 14, 60)");
+  assert.equal(await page.locator("#hover-card .card-head > .icon").evaluate((icon) => getComputedStyle(icon).color), "rgb(184, 14, 60)");
   await save("b-hover-live", page.locator("#hover-card"));
   for (const one of OTHERS) {
     const there = await markerPoint(one.id);

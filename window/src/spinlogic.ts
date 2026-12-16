@@ -157,8 +157,48 @@ export function inputTime(timeStamp: number | undefined, now: number): number {
   return timeStamp > 0 && timeStamp <= now && now - timeStamp < 1000 ? timeStamp : now;
 }
 
+/**
+ * Held under the pointer: once nothing holds the globe any more (the pointer
+ * left the marker, the ring menu closed, the keyboard left the marker), it
+ * goes on after this long. A new hold meanwhile cancels it: moving from one
+ * marker to the next close by never makes it jerk.
+ */
+export const HOLD_GRACE_MS = 400;
+/**
+ * A fling's hand is still moving when it lets go: a marker under the pointer
+ * at the release, or one it comes onto within this long after, does not hold
+ * the globe (until the pointer leaves it or moves onto another marker).
+ */
+export const HOLD_AFTER_FLING_MS = 500;
+
+/** What may hold a turning globe still for a while, as they are now. */
+export interface HoldFacts {
+  /** What the pointer is over that shows a card or opens a ring menu (a key naming it), or null. */
+  hoverKey: string | null;
+  /** The hover the fling's own hand brought (see HOLD_AFTER_FLING_MS): it holds nothing; or null. */
+  ignoredKey: string | null;
+  /** The last pointer over the map was a finger: a touch screen has no hover, so a hover holds nothing. */
+  touch: boolean;
+  /** A ring menu of a group is open. */
+  ring: boolean;
+  /** The keyboard is on a marker (a group's keyboard stop, or its ring menu). */
+  markerFocus: boolean;
+}
+
+/** Whether the globe is held still now (it never starts one that is not going: see spinState). */
+export function spinHoldWanted(facts: HoldFacts): boolean {
+  if (facts.ring || facts.markerFocus) return true;
+  if (facts.touch || facts.hoverKey === null) return false;
+  return facts.hoverKey !== facts.ignoredKey;
+}
+
+/** A hover that begins at `now` came with the fling's own hand (released at `releasedAt`): it holds nothing. */
+export function hoverOfFling(now: number, releasedAt: number): boolean {
+  return now >= releasedAt && now - releasedAt < HOLD_AFTER_FLING_MS;
+}
+
 /** What Spin is doing now, and why it cannot turn when it cannot. */
-export type SpinState = "reduced-motion" | "slow" | "flat" | "still" | "hidden" | "flung" | "turning";
+export type SpinState = "reduced-motion" | "slow" | "flat" | "still" | "hidden" | "held" | "flung" | "turning";
 
 export interface SpinFacts {
   /** Windows asks for less motion (prefers-reduced-motion). */
@@ -171,6 +211,8 @@ export interface SpinFacts {
   going: boolean;
   /** The window is hidden or minimised. */
   hidden: boolean;
+  /** Something the user is looking at holds it still (spinHoldWanted). */
+  held: boolean;
   /** Still faster than the slow speed, slowing down after the fling. */
   fast: boolean;
 }
@@ -178,7 +220,8 @@ export interface SpinFacts {
 /**
  * What Spin does now: the first that holds, in this order. The first three
  * are why a fling cannot start it (and stop it should they come while it
- * turns); "still" is waiting for a fling; "hidden" is paused.
+ * turns); "still" is waiting for a fling; "hidden" and "held" are paused
+ * (a hold never starts a globe that is not going).
  */
 export function spinState(facts: SpinFacts): SpinState {
   if (facts.reducedMotion) return "reduced-motion";
@@ -186,6 +229,7 @@ export function spinState(facts: SpinFacts): SpinState {
   if (!facts.globe || !(facts.zoom < GLOBE_FLAT_FROM_ZOOM)) return "flat";
   if (!facts.going) return "still";
   if (facts.hidden) return "hidden";
+  if (facts.held) return "held";
   return facts.fast ? "flung" : "turning";
 }
 

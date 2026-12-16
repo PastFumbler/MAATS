@@ -48,8 +48,9 @@ export interface Events {
   "daynight:shown": { on: boolean; ms: number; follows: "now" | "weather"; lights: "on" | "none" | "loading" | "failed" };
   /**
    * What Spin does now (spin.ts; docs/ARCHITECTURE.md, "Sky and spin"), whenever it changes: "flung" (slowing
-   * down after a fling), "turning" (at the slow speed), "hidden" (paused), "still", or why a fling cannot start
-   * it ("reduced-motion", "slow", "flat"). net.ts sends the view at its usual pace again when it stops.
+   * down after a fling), "turning" (at the slow speed), "hidden" (paused), "held" (paused under the pointer),
+   * "still", or why a fling cannot start it ("reduced-motion", "slow", "flat"). net.ts sends the view at its usual
+   * pace again when it stops.
    */
   "spin:shown": { state: SpinState };
   /**
@@ -151,6 +152,8 @@ export interface Events {
   "net:link": { up: boolean };
   /** The user changed settings (camera sources on or off); net saves them. */
   "settings:set": Partial<Settings>;
+  /** The Settings panel opened or closed (ui/settings.ts): its dim comes between the pointer and the map (spin.ts). */
+  "settings:shown": { open: boolean };
   /** The camera markers changed: how many are in view, whether the engine held some back, whose they are. */
   "cameras:shown": { count: number; more: boolean; sources: string[] };
   /**
@@ -185,6 +188,12 @@ export interface Events {
   "marker:groups": { groups: MarkerGroupView[] };
   /** Open the ring menu of that group of hazards and news (as "camera:group"), or null to close it now. */
   "marker:group": (MarkerGroupView & { via: "hover" | "click" | "key" }) | null;
+  /**
+   * The pointer came onto the marker of a group of cameras ("camera") or of hazards and news ("marker"), or left it
+   * (key null): no card, but Spin holds the globe still meanwhile (spin.ts; docs/ARCHITECTURE.md, "Sky and spin").
+   * Each kind says only of its own groups, so one kind's "left" never takes back the other's "onto".
+   */
+  "group:hover": { kind: "camera" | "marker"; key: string | null };
   /** The weather of the area in view, or null when the weather layer is off. */
   "weather": Weather | null;
   /** The body of the latest "news" message; total 0 and no pins while the news layer is off. */

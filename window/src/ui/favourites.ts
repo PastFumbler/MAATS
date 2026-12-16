@@ -15,7 +15,7 @@ import {
 } from "../favouritelogic";
 import type { Favourites } from "../protocol";
 import { byId, el, icon, watch } from "./kit";
-import { openSettings } from "./settings";
+import { openSettingsAtPart } from "./settings";
 import { slidePanel } from "./slide";
 import { setTip } from "./tooltip";
 
@@ -219,12 +219,9 @@ export function initFavourites(): void {
   });
 
   // Clearing the recorded positions is in Settings, Data: opened there, at the favourites' row.
+  // (The first time a page opens the Data tab, its list comes from the engine a moment later: Settings waits for it.)
   settings.addEventListener("click", (event) => {
-    openSettings("data", event.detail === 0);
-    window.requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>('#settings-caches li[data-part="favourites"]')
-        ?.scrollIntoView({ block: "center" });
-    });
+    openSettingsAtPart("favourites", event.detail === 0);
   });
   label();
 }

@@ -8,12 +8,12 @@ import { test } from "node:test";
 
 import {
   bearingToNorth, FLING_EASE_SECONDS, FLING_LEAST_PIXELS_A_SECOND, FLING_MOST_PIXELS_A_SECOND, FLING_SETTLED_PIXELS_A_SECOND,
-  FLING_WINDOW_MS, flingDistance, flingOf, flingSettled, flingSpeed, FLUNG_CHOOSE_MS, FRAME_BUDGET_MS, inputTime,
-  longitudeStep, NORTH_CLOSE_DEGREES, NORTH_EASE_SECONDS, snapsNorth,
-  MOST_PIXELS_A_SECOND, pixelsPerDegree, spinDegreesPerSecond, spinPixelsPerSecond, spinState, tooSlow,
+  FLING_WINDOW_MS, flingDistance, flingOf, flingSettled, flingSpeed, FLUNG_CHOOSE_MS, FRAME_BUDGET_MS, HOLD_AFTER_FLING_MS,
+  HOLD_GRACE_MS, hoverOfFling, inputTime, longitudeStep, NORTH_CLOSE_DEGREES, NORTH_EASE_SECONDS, snapsNorth,
+  MOST_PIXELS_A_SECOND, pixelsPerDegree, spinDegreesPerSecond, spinHoldWanted, spinPixelsPerSecond, spinState, tooSlow,
   turnedLongitude, TURN_SECONDS, WATCH_FRAMES,
 } from "./spinlogic";
-import type { DragSample, SpinFacts } from "./spinlogic";
+import type { DragSample, HoldFacts, SpinFacts } from "./spinlogic";
 
 const near = (actual: number, expected: number, within: number, what: string): void => {
   assert.ok(Math.abs(actual - expected) <= within, `${what}: ${actual} is not within ${within} of ${expected}`);
@@ -131,7 +131,7 @@ test("after a fling it slows smoothly down to the slow speed, never below it, an
 });
 
 const GOING: SpinFacts = {
-  reducedMotion: false, slow: false, globe: true, zoom: 1.6, going: true, hidden: false, fast: false,
+  reducedMotion: false, slow: false, globe: true, zoom: 1.6, going: true, hidden: false, held: false, fast: false,
 };
 
 test("what it does: still until a fling, flung while faster than the slow speed, then turning; paused while hidden", () => {
@@ -150,6 +150,46 @@ test("what it does: still until a fling, flung while faster than the slow speed,
   assert.equal(spinState({ ...GOING, zoom: 11.9 }), "turning");
   assert.equal(spinState({ ...GOING, reducedMotion: true, slow: true, globe: false }), "reduced-motion");
   assert.equal(spinState({ ...GOING, slow: true, globe: false, hidden: true }), "slow");
+});
+
+test("held under the pointer: only a globe that is going, paused like hidden, and hidden comes first", () => {
+  assert.equal(spinState({ ...GOING, held: true }), "held");
+  assert.equal(spinState({ ...GOING, held: true, fast: true }), "held");
+  // A hold never starts one: still, or why a fling cannot start it, as without the hold.
+  assert.equal(spinState({ ...GOING, going: false, held: true }), "still");
+  assert.equal(spinState({ ...GOING, held: true, globe: false }), "flat");
+  assert.equal(spinState({ ...GOING, held: true, zoom: 12 }), "flat");
+  assert.equal(spinState({ ...GOING, held: true, reducedMotion: true }), "reduced-motion");
+  assert.equal(spinState({ ...GOING, held: true, slow: true }), "slow");
+  // Hidden (minimised) beats held: both are paused, hidden is said.
+  assert.equal(spinState({ ...GOING, held: true, hidden: true }), "hidden");
+});
+
+const NOTHING: HoldFacts = { hoverKey: null, ignoredKey: null, touch: false, ring: false, markerFocus: false };
+
+test("what holds it: a marker under the mouse, a ring menu open, the keyboard on a marker; not a finger", () => {
+  assert.equal(spinHoldWanted(NOTHING), false);
+  assert.equal(spinHoldWanted({ ...NOTHING, hoverKey: "hazard:1" }), true);
+  // A touch screen has no hover: what a finger left behind holds nothing.
+  assert.equal(spinHoldWanted({ ...NOTHING, hoverKey: "hazard:1", touch: true }), false);
+  // The hover the fling's own hand brought holds nothing; another marker does.
+  assert.equal(spinHoldWanted({ ...NOTHING, hoverKey: "hazard:1", ignoredKey: "hazard:1" }), false);
+  assert.equal(spinHoldWanted({ ...NOTHING, hoverKey: "news:2", ignoredKey: "hazard:1" }), true);
+  // A ring menu and the keyboard hold it whatever the pointer does.
+  assert.equal(spinHoldWanted({ ...NOTHING, ring: true }), true);
+  assert.equal(spinHoldWanted({ ...NOTHING, ring: true, touch: true }), true);
+  assert.equal(spinHoldWanted({ ...NOTHING, markerFocus: true }), true);
+  assert.equal(spinHoldWanted({ ...NOTHING, markerFocus: true, hoverKey: "a", ignoredKey: "a" }), true);
+});
+
+test("a hover that comes with the fling's hand: from the release, for HOLD_AFTER_FLING_MS", () => {
+  assert.equal(hoverOfFling(1000, 1000), true);
+  assert.equal(hoverOfFling(1000 + HOLD_AFTER_FLING_MS - 1, 1000), true);
+  assert.equal(hoverOfFling(1000 + HOLD_AFTER_FLING_MS, 1000), false);
+  assert.equal(hoverOfFling(999, 1000), false);
+  assert.equal(hoverOfFling(5, Number.NEGATIVE_INFINITY), false);
+  assert.equal(HOLD_GRACE_MS, 400);
+  assert.equal(HOLD_AFTER_FLING_MS, 500);
 });
 
 test("the frames watched: too slow only once enough are seen and their median is over the budget", () => {

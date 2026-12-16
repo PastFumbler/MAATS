@@ -5799,6 +5799,40 @@ today from Wikipedia".
   write-ahead file included, so the size can stay a little above what the
   positions alone take until SQLite folds that file back in.
 
+## Settings in the middle; the globe stops under the mouse (16 December 2026)
+
+- **Settings is a window in the middle, over everything.** Measured: 832 x
+  508 px at 1000 x 560, 832 x 648 at 1000 x 700, 833 x 677 at 1366 x 768
+  and 922 x 749 at 1920 x 1080, the same room left and right, above and
+  below. The rest is dimmed and takes no pointer while it is open.
+- **An alert banner that arrives while Settings is open waits under the
+  dim** (its close button out of reach) until Settings closes.
+- **The layer keys still change the map under the window** (S, P, Z and
+  the others, the looks 1, 2, 5 and 6, Y, E, G, D, T and the star key):
+  what they change shows in Settings where it has a switch, and on the map
+  behind the dim. J, K, V, / and Ctrl+F close Settings first and then do
+  as usual; Ctrl+F typed in one of Settings' text boxes does nothing, so a
+  half-typed key is never lost.
+- **The tour waits while Settings is open.** The bigger window leaves no
+  room for the tour's card beside it at 1000 x 560 or 1366 x 768, so the
+  card and its ring are out of sight, Esc closes Settings (not the tour),
+  and the card comes back on the same step when Settings closes.
+- **A drag on the dim closes Settings like a click** (pressed and let go
+  outside the window). A press that starts inside the window and ends
+  outside does not.
+- **After a pause the globe goes on at the slow speed,** even when it was
+  still in a fling's fast start.
+- **Only groups of markers have a keyboard stop,** so the keyboard pauses
+  the globe only on a group (or in its menu); single markers have none.
+- **A touch screen has no pointing,** so a finger never pauses the globe.
+- **The Moon and the Sun pause it too:** they show a card.
+- **A marker that turns in under a resting mouse pauses the globe a moment
+  late.** The map is told of the resting mouse again only every 150 ms
+  while the globe turns, so the pause can come up to that much after the
+  marker arrives. The mouse that let go of a fling is not watched this way
+  until it moves again, so a fling is never cut short by what turns in
+  under the hand that threw it.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

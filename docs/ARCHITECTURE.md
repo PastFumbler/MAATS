@@ -1451,6 +1451,7 @@ be now:
 | `state` | net | answer of `/api/state`, and every later `status` message merged in |
 | `layers:set` | ui | the user toggled a layer: any of `{ships, planes, cameras, weather, news, markets, races, hazards, ports, airports, advisories}` as booleans; net posts it (and saves `hazards_on`, `ports_on`, `airports_on` or `advisories_on` when that layer is switched, see "Natural hazards", "Ports and airports on the map" and "Travel advice") |
 | `settings:set` | ui | a partial settings object to save (the camera source switches); net puts it |
+| `settings:shown` | ui (settings) | `{open}`: the Settings panel opened or closed; Spin lets go of every hover when it opens (its dim comes between the pointer and the map) |
 | `cameras:shown` | cameras | `{count, more, sources[]}`: the cameras in view, whether the engine held some back, and the ids of their sources |
 | `camera:hover` | cameras | `{id, x, y, kind, mode, name, count} | null` (pointer over a camera marker; `count` is how many cameras share its spot) |
 | `camera:select` | cameras or ui | `{id} | null` (clicked: show it in the details panel; the map does not follow) |
@@ -1459,11 +1460,12 @@ be now:
 | `camera:group` | cameras or ui | `GROUP` with `via: "hover" | "click" | "key"`: open the ring menu of that group; `null`: close it now (the map moved, the group is gone, the layer is off) |
 | `marker:groups` | markergroups | `{groups: [MGROUP, ...]}`: the groups of hazards and news in view when the map rests (for their keyboard stops); `[]` the moment the map moves (the small jumps of the camera following a ship, or of Spin, leave them, moved to where they are now with the `view` news). MGROUP is `{key, x, y, count, chosen, items: [{key, id, kind, severity, symbol, title, what, place, count, mates}, ...]}`: the key of the marker drawn for it, its place in page pixels, how many items, whether it holds the hazard or news item open in the panel, and one entry per marker in ring order (`kind`: `hazard`, `sinking` or `news`; `count`: items of that marker; `mates`: the other items of a news circle) (see "Natural hazards", "Hazards and news close together: groups") |
 | `marker:group` | markergroups or ui | `MGROUP` with `via: "hover" | "click" | "key"`: open the ring menu of that group; `null`: close it now |
+| `group:hover` | markergroups, cameras | `{kind: "camera" | "marker", key}`: the pointer came onto the marker of a group of cameras or of hazards and news (no card), or left it (`key` null); each kind tells only of its own groups, so a camera group's "left" never takes back a marker group's "onto"; Spin holds the globe still meanwhile (see "Sky and spin", "Held under the pointer") |
 | `weather` | net | the latest weather reading, or null |
 | `style:set` | ui | the user chose a map style id; map applies it, net saves the setting |
 | `daynight:set` | ui (mapbar, the key D) | `boolean`: Day and night on or off; daynight follows it, net saves the setting `daynight` (see "Day and night") |
 | `daynight:shown` | daynight | `{on, ms, follows: "now" \| "weather", lights: "on" \| "none" \| "loading" \| "failed"}`: what Day and night draws now; the switch's tooltip and the weather card's line follow it |
-| `spin:shown` | spin | `{state}`: what Spin does now: `"flung"` (slowing down after a fling), `"turning"` (at the slow speed), `"hidden"` (paused), `"still"`, or why a fling cannot start it (`"reduced-motion"`, `"slow"`, `"flat"`); net sends the view at its usual pace again when it stops, and once when a fling has slowed down (`"flung"` to `"turning"`) (see "Sky and spin") |
+| `spin:shown` | spin | `{state}`: what Spin does now: `"flung"` (slowing down after a fling), `"turning"` (at the slow speed), `"hidden"` (paused), `"held"` (paused under the pointer), `"still"`, or why a fling cannot start it (`"reduced-motion"`, `"slow"`, `"flat"`); net sends the view at its usual pace again when it stops, and once when a fling has slowed down (`"flung"` to `"turning"`) (see "Sky and spin") |
 | `sky:hover` | sky | `{body, x, y, lat, lon, km, closer?} \| null`: the pointer on the Moon (beside the globe or in front of it) or the Sun beside the globe (or a click on the Sun; `body` is `"moon"` or `"sun"`), with the point on the earth under it and its true distance; `closer` is true for a Moon that a click opens the close-up of ("Click to look closer"); the hover card shows it (see "Sky and spin", "The Moon") |
 | `moon:inspect` | moon | `{on}`: the Moon's close-up opened (`true`) or closed (`false`); Spin stops when it opens (see "Looking at the Moon") |
 | `projection:set` | ui (mapbar, the key G) | `"mercator" | "globe"`: the flat map or the ball; map applies it, net saves the setting `projection`, wxmaps switches to the globe's own weather tiles or back (see "Globe") |
@@ -1791,6 +1793,11 @@ was checked live.
     never on the group's marker nor on what stands over the map.
   - *Closing.* Esc (first in the Esc order, its "+N more" list before the
     ring; the keyboard goes back to the group's stop if it was in the menu);
+    (AMENDED 16 December 2026: after a pick, or a close other than Esc,
+    only the keyboard's own focus goes back to the stop, one drawn with a
+    ring (`:focus-visible`): a mouse's click on a button leaves the focus
+    there unseen, and sending it to the stop would hold the globe still for
+    as long as it stayed there; see "Sky and spin");
     a press anywhere else (not on the group's own marker); a hand move of the
     map, or the marker moving more than 6 px under it (the map following a
     ship); the window changing size; the groups being worked out again
@@ -9010,7 +9017,14 @@ the examples is made up.
   a key; no answer, message, error, log line or status entry ever carries it
   (see "Keys", AMENDED).
 - **The map keeps working underneath.** The sheet does not stop tracking,
-  feeds, the details panel or the ribbon.
+  feeds, the details panel or the ribbon. (AMENDED 16 December 2026: the
+  owner asked "Whenever settings are open, show the window in a bigger size
+  in the middle of the screen, overlaying everything else." Settings is now
+  a window in the middle over everything, the rest dimmed behind it by
+  `#settings-backdrop`; tracking, the feeds, the details panel and the
+  ribbon still carry on underneath, and Spin keeps turning, but nothing
+  under the dim takes the pointer and the map does not move under it. See
+  "The sheet", AMENDED.)
 
 ### What was decided while writing this (3 December 2026)
 
@@ -9083,10 +9097,17 @@ The owner accepted every recommendation of the plan (2 December 2026,
   credits panel, a pinned market card, the list of camera sources, the
   news, a picture shown large, the camera, a destination shown on the map,
   the tracking. The panel handles Esc in its own text boxes itself (the
-  shortcut handler ignores keys while typing). (AMENDED 4 December 2026:
+  shortcut handler ignores keys while typing; AMENDED 16 December 2026: and
+  on its drop-down lists, such as News' model, which the shortcut handler
+  ignores too). (AMENDED 4 December 2026:
   while the first-open tour is open, Esc skips it before anything else,
   except that Esc in the search box closes the search first; see "The
-  first-open tour".)
+  first-open tour".) (AMENDED 16 December 2026: Settings comes right after
+  the tour: while it is open, Esc empties a key box with text in it that
+  has the keyboard, else closes Settings, wherever the keyboard is, before
+  What's new, the ring menus, the alert banner and the rest, which are
+  closed or under its dim. While Settings is open the tour waits and Esc
+  does not skip it.)
 - **Never two sheets on the same side.** Opening Settings closes the ship
   filter panel and the credits panel, and (ADDED after review) the chart of
   a market figure, which otherwise lay over the sheet's left edge; opening
@@ -9094,15 +9115,47 @@ The owner accepted every recommendation of the plan (2 December 2026,
   Filter button, the Credits button, or from inside Settings) closes
   Settings. A click on the map does not close it; the ✕ button
   (`#settings-close`), `,`, `Ctrl+,` (outside a text box), the gear and Esc
-  do.
+  do. (AMENDED 16 December 2026: opening Settings also closes What's new and
+  a ring menu of a group. A click outside the window (on the dim) closes it:
+  a press and its release both on the dim; a press that begins inside the
+  window and ends outside does not. The wheel and a drag on the dim move
+  nothing. While it is open the gear is under the dim; the keys that would
+  open a panel under it hand over as F always did: J (Favourites), K (From
+  satellites), V (Travel advice), `/` and `Ctrl+F` (search) close Settings
+  first and then do as usual; `Ctrl+F` typed in one of its text boxes does
+  nothing. Every other key works as before (the layers, the looks, Y, E, G,
+  D, T, `*`): the map changes under the dim, and Settings shows it where it
+  has a switch. L brings the Map library forward in it.)
 - **Focus.** Opened with the keyboard, the focus goes to the tab in front;
   closed, it goes back to the gear (or where the panel was opened from),
   as the credits panel does. Opened with the mouse, nothing is focused.
+  (AMENDED 16 December 2026: opened with the mouse, the focus goes to the
+  window itself (`tabindex="-1"`, no box drawn round it), so that Tab starts
+  inside it. While it is open the keyboard stays inside: Tab on the last
+  stop goes to the first, Shift+Tab on the first (or on the window) to the
+  last, and a focus that lands outside is brought back a moment later (to
+  the last thing inside that had it, else the tab in front); the moment's
+  wait lets a button that hands over to another panel (the ship filter, the
+  credits, What's new, the tour) close Settings before that panel takes the
+  keyboard. Closed, the keyboard always goes back to where it was opened
+  from (else the gear), however it was opened, unless a panel it handed
+  over to already has it.)
 - **Closing empties every key box** and puts each back to hidden text. The
   tab in front is remembered while the page lives (in memory), and opens
   first next time; at the start of the app it is Display.
 
 ### The sheet
+
+(AMENDED 16 December 2026, see "Settings panel": `aria-modal="true"`,
+`tabindex="-1"`; `position: fixed; inset: 0; margin: auto`, `width:
+min(64rem, calc(100vw - 4rem))`, `height: min(52rem, calc(100vh - 4rem))`,
+z-index 29, over a `#settings-backdrop` (z-index 28, the whole window,
+`rgba(2, 5, 10, 0.62)`): above every panel, toolbar and strip and the tour
+(26 and 27); only the tooltip (30) is above it, so that its tips show. The
+size is fixed: the window does not jump when another tab comes to the
+front, and the tab in front scrolls inside it. It rises 1.5rem into place,
+fading in, and sinks as it goes; the dim only fades (see "Panels slide in
+and out"). The paragraph below is the sheet as it was.)
 
 `#settings-panel`, a `section` with `role="dialog"`, `aria-modal="false"`,
 `aria-labelledby="settings-title"` (`h2#settings-title` "Settings"),
@@ -9139,6 +9192,15 @@ fit on one line down to 1000 px; the row wraps if it ever does not fit.) A
 key row puts its buttons under the box. Nothing is cut or overlaps at 1000 by 700, 1366 by 768 and 1920 by
 1080, with the ribbon on or off. **At 1366 by 768** the sheet is about 690
 px high with the ribbon off, and the Data and News tabs scroll inside it.
+
+(AMENDED 16 December 2026: the window in the middle, measured with the
+ribbon on and off alike: 832 x 508 px at 1000 x 560 (84 px left and right,
+26 above and below), 832 x 648 at 1000 x 700, 833 x 677 at 1366 x 768 (267
+and 46) and 922 x 749 at 1920 x 1080 (499 and 166). The tabs are on one
+line at every size; nothing is cut. A key box is at most 44rem wide. An
+alert banner that arrives while it is open waits under the dim until it
+closes (the rule that kept the banner beside the sheet, with
+`--settings-cover`, is gone).)
 
 #### Display (`#settings-display`)
 
@@ -11727,6 +11789,19 @@ placed again when one of those panels or `#search-box` opens or closes
 (a `MutationObserver` on `hidden` and `data-open`) and when the search box
 changes size.
 
+AMENDED 16 December 2026: **the tour waits while Settings is open.**
+Settings is now a window in the middle over everything (see "Settings
+panel", AMENDED): at 1000 x 560 and 1366 x 768 it leaves no room for the
+card (23rem) beside it. While it is open the card and the ring are out of
+sight (`visibility: hidden` from `:root:has(#settings-panel:not([hidden]))`,
+so they come back the moment Settings closes and the keyboard can go back
+to Next; `tour.ts` marks both `data-paused="true"` meanwhile), the tour
+stays on its step (`tourIsOpen()` stays true), and `tourEscape()` does
+nothing, so Esc closes Settings. When Settings closes the card is placed
+again on the same step. The tour's own buttons that open Settings (Open
+Your keys, Open the Map library) still end it ("left"). The rule above
+for Settings (the card left of it) no longer comes into play.
+
 **Keys.** Esc skips the tour: it is the FIRST step of the Esc chain in
 `ui/shortcuts.ts` (before the camera ring), and the card handles Esc
 itself too (so it works from a focused button of the card). One thing
@@ -13720,7 +13795,8 @@ Display, under "Globe") is gone. A fling sets the globe turning instead.
 - **What it does (`spinState`, the first that holds):** `reduced-motion`
   (Windows asks for less motion: no fling starts it, and it stops), `slow`,
   `flat` (the flat map, or zoom 12 and beyond), `still` (waiting for a
-  fling), `hidden` (paused), `flung` (slowing down), `turning`.
+  fling), `hidden` (paused), `held` (paused under the pointer; ADDED 16
+  December 2026, see below), `flung` (slowing down), `turning`.
 - **What stops it** (still until the next fling): a pointer pressed on the
   map (a click, or the start of a new drag, whose own release may set it
   going again), the wheel, any move of the map that is not its own (a zoom,
@@ -13746,6 +13822,64 @@ Display, under "Globe") is gone. A fling sets the globe turning instead.
   back, so the window getting the focus, the page shown again, or the
   pointer or a key on the map ends it). Back, it goes on at once at the slow
   speed, the same way.
+- **Held under the pointer** (ADDED 16 December 2026: the owner asked "When
+  the globe is spinning and the user hovers over a ping or hazard, stop the
+  rotation, when the mouse moves away, resume rotation."). While it is
+  going, any of these holds it still, a pause like `hidden` (the camera is
+  not moved, the frame loop stops, the way is kept): the mouse or a pen
+  over something that shows a hover card (`fleet:hover`, `camera:hover`,
+  `news:hover`, `race:hover`, `hazard:hover`, `infra:hover`, `space:hover`,
+  `world:hover`, `sky:hover`: the Moon and the Sun too, they have a card)
+  or over a group's marker (`group:hover`, which `markergroups.ts` and
+  `cameras.ts` send when the pointer comes onto a group's marker and when
+  it leaves; a group shows no card but opens its ring menu after a rest);
+  a ring menu of a group open (`marker:group` or `camera:group`, any
+  `via`); the keyboard on a marker (a `.marker-group-key` or
+  `.camera-group-key` stop, or in `#marker-ring`, `#camera-ring`,
+  `#marker-ring-more`, `#camera-ring-more`; only focus with a ring drawn,
+  `:focus-visible`: what a mouse's click leaves there is not the
+  keyboard). Not the weather under the
+  pointer and not a country's outline: they are bare map. Rules
+  (`spinHoldWanted`, `hoverOfFling` in `spinlogic.ts`):
+  - It never starts a globe that is not going: `still`, `flat`,
+    `reduced-motion` and `slow` come first in `spinState`; `hidden` comes
+    before `held`.
+  - Once nothing holds it, it goes on after `HOLD_GRACE_MS` (400 ms); a new
+    hold meanwhile cancels that, so moving between markers close together
+    never makes it jerk. It goes on at the slow speed, the same way, as
+    after `hidden` (a fling's fast start is not taken up again).
+  - A touch screen has no hover: while the last pointer over the map was a
+    finger (`pointerType` `"touch"`), a hover holds nothing (a finger's
+    press stops it as ever).
+  - It never fights the user's drag: a press or the wheel stops it as ever
+    and clears the hold, so nothing goes on after a drag. A fling's hand is
+    still moving when it lets go: the hover under the pointer at the
+    release, and one that begins within `HOLD_AFTER_FLING_MS` (500 ms)
+    after it, hold nothing until the pointer leaves that marker (or comes
+    onto another one later).
+  - The pointer leaving the map's container (`pointerleave`) lets go of
+    every hover, so a card whose layer never says it is gone cannot hold
+    it for ever. Settings opening (`settings:shown`) does the same: its
+    dim comes between the pointer and the map, so a mouse resting on a
+    marker when Settings opens from the keyboard holds nothing under it.
+  - deck.gl tells of a hover only when the pointer moves, so a marker
+    turning in under a resting mouse would hold nothing (AMENDED 16
+    December 2026, after review). While it turns, Spin keeps where a mouse
+    last moved over the map with no button down (its own moves only,
+    `isTrusted`); every `RECHECK_MS` (150 ms), after a step, where the map
+    itself is under that point (`elementFromPoint` is a canvas inside the
+    map's container: not a card, a panel or the dim), it sends a
+    `pointermove` and a `mousemove` to the map's canvas at that very point,
+    so deck.gl, the Moon and the Sun look again at what is under it; a
+    hover that comes of it holds the globe as any other (the card shows
+    too). A press, the wheel, a finger, the pointer leaving the map and
+    Settings opening forget the point: the mouse that let go of a fling is
+    not watched so until it moves again, and the fling's own rule
+    (`HOLD_AFTER_FLING_MS`) still applies. The weather under the pointer
+    takes such a move for a tremble (the same spot): it is not disturbed.
+  - Settings open does not hold it: it turns on, dimmed, underneath.
+  - `spin:shown` says `"held"`; net.ts treats it as any stop (`flung` to
+    `held` to `turning` is not "slowed down").
 - **Too slow a PC:** the first 90 frames while it turns at the slow speed
   are watched, as the wind's are, once a page; a median frame over 34 ms
   stops it, and no fling starts it again for the page's life. The fast
@@ -13784,9 +13918,11 @@ Display, under "Globe") is gone. A fling sets the globe turning instead.
   (military, emergencies) never. Every 15 seconds, each new flower of seven
   circles is asked in about 8 seconds and the world lists keep their turn.
 - `window.__maats.spin()` gives `{state, speed, way, steps, flings,
-  reducedMotion, slow, listening}` (`speed` in pixels a second at the middle,
+  reducedMotion, slow, listening, held, holds}` (`speed` in pixels a second at the middle,
   0 when still; `way` `"east"` or `"west"` while it is going, else null;
-  `listening` is always true now).
+  `listening` is always true now; `held`: held under the pointer; `holds`:
+  `{hover, ring, focus}`, what would hold it now; ADDED 16 December 2026).
+  Tested in the window by `tests/window/spinhold.test.mjs`.
 
 ### Settings and bus
 
@@ -14470,7 +14606,9 @@ because that panel does not take one cleanly:
    their own would be heavier than what they hold.
 
 The Settings sheet is not modal and stands over the right of the map only:
-the map stays in sight and follows every tick at once.
+the map stays in sight and follows every tick at once. (AMENDED 16 December
+2026: Settings is now a window in the middle over a dim, see "Settings
+panel"; the map still follows every tick underneath, dimmed.)
 
 ### What a filter does
 
@@ -18189,7 +18327,8 @@ the constants (tested in `src/slidelogic.test.ts`).
 
 | Panel | From | Distance | Cut at its edge |
 |---|---|---|---|
-| Settings (`#settings-panel`) | right | 2.5rem | yes (the right toolbar) |
+| Settings (`#settings-panel`; AMENDED 16 December 2026, it was: right, 2.5rem, cut at the right toolbar) | bottom | 1.5rem | no |
+| Its dim (`#settings-backdrop`, 16 December 2026) | (fades only) | 0 | no |
 | The credits panel (`#credits-panel`) | bottom | 2.5rem | yes (the bottom strip) |
 | The ship filter (`#ship-filter`) | left | 2.5rem | yes (the left toolbar) |
 | The Favourites list (`#favourites`, 16 December 2026) | left | 2.5rem | yes (the left toolbar) |
@@ -18624,7 +18763,10 @@ changes (the window's bus: `favourites`; the list's `favourites:panel`
   stands (opening one closes the other): `#favourites-count`,
   `#favourites-problem`, `#favourites-empty`, `#favourites-list` (rows with
   `.fav-go` and `.fav-unstar`), `#favourites-note` and
-  `#favourites-settings` (Settings, Data, at the favourites' row),
+  `#favourites-settings` (Settings, Data, at the favourites' row:
+  `openSettingsAtPart("favourites")`, which scrolls the row into sight once
+  the engine has told of the data folder's parts, also the first time a
+  page opens the Data tab, when the list comes a moment after it),
   `#favourites-close`. It asks the engine every 5 s while open and when the
   websocket's `rev` changes (Clear changes it too); nothing while closed.
   A row's cross is a plain button ("Remove X from Favourites; its recorded

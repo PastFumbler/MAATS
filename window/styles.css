@@ -2899,19 +2899,28 @@ li[data-state="hidden"] .fav-go > .icon { color: var(--faint); }
 }
 #settings-open[aria-expanded="true"] > .icon { color: var(--accent); }
 
-/* The sheet: over the right of the map (and the details panel, which carries on
-   underneath), from under the top strip to the ribbon or the bottom strip. The
-   look of the credits panel. Its header and tabs stay put; the tab in front scrolls. */
+/* The window: in the middle of the app's window, over everything else (every panel, toolbar and strip, the
+   tour too; only a tooltip is above it), the rest dimmed behind it by the backdrop, which takes every click,
+   wheel and drag: the map does not move under it, and a click on it closes Settings (settings.ts). Its size is
+   fixed, so it does not jump when another tab comes to the front; its header and tabs stay put and the tab in
+   front scrolls. Centred by its margins: ui/slide.ts moves it with `translate`. The look of the credits panel. */
+#settings-backdrop {
+  position: fixed; inset: 0; z-index: 28;
+  background: rgba(2, 5, 10, 0.62);
+  touch-action: none; overscroll-behavior: contain;
+}
 #settings-panel {
-  position: fixed; right: var(--bar); top: var(--strip-top); bottom: calc(var(--strip-bottom) + var(--ribbon)); z-index: 17;
+  position: fixed; inset: 0; margin: auto; z-index: 29;
   display: flex; flex-direction: column;
-  width: min(34rem, calc(100vw - 2 * var(--bar) - 1rem));
-  /* Solid: the docked panel's words would show through a glassy sheet. */
+  width: min(64rem, calc(100vw - 4rem)); height: min(52rem, calc(100vh - 4rem));
+  /* Solid: what is under it would show through a glassy window. */
   background: var(--panel);
-  border: 1px solid var(--line-lit); border-top-color: var(--accent); border-right: 0; border-bottom: 0;
-  box-shadow: -0.4rem 0.2rem 1.6rem rgba(0, 0, 0, 0.6);
+  border: 1px solid var(--line-lit); border-top: 2px solid var(--accent); border-radius: 2px;
+  box-shadow: 0 0.8rem 3rem rgba(0, 0, 0, 0.7);
   font-size: 0.92rem;
 }
+/* The window itself takes the keyboard only when the mouse opened it: no box is drawn round it then. */
+#settings-panel:focus-visible { outline: none; }
 #settings-panel > header {
   flex: none; display: flex; align-items: center; gap: 0.55rem;
   padding: 0.4rem 0.5rem 0.4rem 0.9rem; border-bottom: 1px solid var(--line);
@@ -3060,7 +3069,8 @@ li[data-state="hidden"] .fav-go > .icon { color: var(--faint); }
 /* The countdown of the 30-second wait between two tests. */
 .key-wait { font-size: 0.85rem; line-height: 1.35; color: var(--dim); }
 .key-wait:empty { display: none; }
-.key-entry { display: flex; gap: 0.35rem; }
+/* A key box no wider than a long key needs: the window in the middle is wide. */
+.key-entry { display: flex; gap: 0.35rem; max-width: 44rem; }
 .key-input {
   flex: 1; min-width: 0; padding: 0.3rem 0.5rem;
   border: 1px solid var(--line-lit); border-radius: 2px; background: var(--ink); color: var(--text);
@@ -3143,14 +3153,6 @@ li[data-state="hidden"] .fav-go > .icon { color: var(--faint); }
 #settings-copy:empty, #settings-update-result:empty { display: none; }
 #settings-update-result { color: var(--text); }
 
-/* While the sheet is open, a news alert banner stands in the part of the map the sheet leaves free
-   (settings.ts sets --settings-cover, how much of the map the sheet covers), so that its words and
-   its close button are never under the sheet. */
-:root:has(#settings-panel:not([hidden])) #alerts {
-  justify-self: start; margin-left: 1rem;
-  width: min(36rem, calc(100% - 2rem - var(--settings-cover, 0px)));
-}
-
 /* With less motion asked for nothing flashes: for those three seconds the banner stands with a thicker, steady edge. */
 @media (prefers-reduced-motion: reduce) {
   #alerts[data-flash="true"] {
@@ -3202,6 +3204,9 @@ li[data-state="hidden"] .fav-go > .icon { color: var(--faint); }
 #tour-buttons .settings-button { min-width: 4.6rem; justify-content: center; }
 #tour-buttons .settings-button.is-main { border-color: var(--accent); }
 #tour-skip { margin-left: auto; }
+/* Settings open: the tour waits, out of sight, on the same step, and comes back the moment Settings closes (so
+   that the keyboard can go back to its buttons then); tour.ts marks it data-paused meanwhile. */
+:root:has(#settings-panel:not([hidden])) :is(#tour, #tour-ring) { visibility: hidden; }
 /* Said to screen readers only: the new step's count and title. */
 .only-heard {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;

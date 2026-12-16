@@ -334,6 +334,7 @@ export class Cameras implements Underlay {
       this.map.getCanvas().style.cursor = "pointer";
       if (this.hoveredGroup === group.key) return;
       this.hoveredGroup = group.key;
+      bus.emit("group:hover", { kind: "camera", key: group.key });
       clearTimeout(this.groupTimer);
       this.groupTimer = undefined;
       if (this.openGroup?.key === group.key) return;
@@ -350,6 +351,7 @@ export class Cameras implements Underlay {
     // (Leaving a group leaves its ring menu to itself: the pointer may be on its way to it.)
     const wasOnGroup = this.hoveredGroup !== null;
     this.hoveredGroup = null;
+    if (wasOnGroup) bus.emit("group:hover", { kind: "camera", key: null });
     clearTimeout(this.groupTimer);
     this.groupTimer = undefined;
     if (!marker) {

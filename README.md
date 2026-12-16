@@ -136,8 +136,10 @@ What works today:
   seen beside the ball when you look at the night side; point at either for
   where it is overhead. All worked out on this PC. **Spin:** fling the
   globe (drag it and let go while still moving) and it keeps turning that
-  way, slowing down to about once in four minutes, until you click or zoom
-  (see "Sky and spin").
+  way, slowing down to about once in four minutes, until you click or zoom;
+  pointing at a ship, a plane, a marker or a hazard (or one turning in
+  under the resting mouse) pauses it while you read its card, and it goes
+  on when you move away (see "Sky and spin").
 - **Day and night** (right toolbar, under Globe, or **D**) shades the side
   of the world where it is night now, like Google Earth: a deep blue-black
   night, a soft dusk along the line between day and night, and city
@@ -248,7 +250,8 @@ What works today:
   something to tell you (a hint, or why it failed) says so over the top
   left corner of the map.
 - **Settings** (the gear at the foot of the right toolbar, or the **,**
-  key) brings the switches together in one place: the map style and units,
+  key) opens a window in the middle of the screen, over everything else,
+  and brings the switches together in one place: the map style and units,
   one switch per news source and per camera source, your own Windy webcams
   key and Open Waters token, what is stored on this PC with its size, and a
   button that downloads the place lists (see "Settings").
@@ -393,8 +396,9 @@ cd ..
 around: the layer switches, search, tracking, the map looks and the Maps
 button, the filters, Settings, and the two free keys (where to get them and
 where to paste them). Each card stands beside the control it is about, and
-moves off a panel you open while it is showing (Settings, the Map library,
-a filter, the search box).
+moves off a panel you open while it is showing (a filter, the search box).
+While Settings (or the Map library in it) is open the tour waits out of
+sight, and comes back on the same card when Settings closes.
 **Back**, **Next** and **Skip tour** are on every card, and **Esc** skips
 it (in the search box, Esc first closes the search). It shows only once (finished, skipped or closed half-way); **Settings →
 About → Show the tour again** brings it back. It never opens by itself with
@@ -424,12 +428,15 @@ looked up again). **Esc** lets go of what you are tracking or closes the
 camera on show; while the "Center on" button shows, the first Esc (or
 **T**) takes the map back to what you track instead, and the next Esc lets
 go. While the ring of a camera group, or of a group of hazards and news,
-is open, Esc closes it first. A ship's
+is open, Esc closes it first; while Settings is open, Esc closes Settings
+before anything else. A ship's
 destination, when it can be read, is a link in
 its details: a click flies the map to that place (see "Ship destinations").
 **F** (while Ships or Planes is on) opens and closes the filter panel, on
 the side you used last (Ships or Planes). **,** (or
-**Ctrl+,**) opens and closes Settings. **L** opens the Map library, as the
+**Ctrl+,**) opens and closes Settings (while it is open, **J**, **K**,
+**V**, **/** and **Ctrl+F** close it first and then do as usual; the
+layer keys still work under it). **L** opens the Map library, as the
 **Maps** button under the map styles does. **\*** stars the ship or plane
 whose details are open (or takes its star away), and **J** opens and closes
 the Favourites list (see "Favourites").
@@ -596,10 +603,14 @@ same catalogue):
 ## Settings
 
 The **Settings** button (a gear, at the foot of the right toolbar), the
-**,** key or **Ctrl+,** opens one sheet over the right of the map. The map
-keeps working underneath: ships move, the tracking and the details panel
-carry on, and you can still drag the map. The gear, **,**, **Ctrl+,**, the
-cross or **Esc** close it. Opening it contacts nothing: a service is asked
+**,** key or **Ctrl+,** opens a window in the middle of the screen, over
+everything else; the rest is dimmed behind it. Ships move, the tracking and
+the details panel carry on underneath, but the map does not move under the
+window. **,**, **Ctrl+,**, the cross, **Esc** or a click outside the window
+close it. While it is open the keyboard stays inside it (**Tab** goes round
+it), and goes back to where you opened it from when it closes. Its size
+stays the same whichever tab is in front; a long tab scrolls inside it.
+Opening it contacts nothing: a service is asked
 only when you press **Test**, **Test and save**, **Download place
 lists** or a map's **Download**. It has eight tabs:
 
@@ -1323,7 +1334,14 @@ round the ball:
   zoomed out (slower closer in), and keeps that speed and that way. Only
   the sideways part of the fling counts: the globe does not tip up or
   down. A drag you let go of slowly leaves the globe still, with the
-  map's usual short glide. It stops, and stays still until the next fling,
+  map's usual short glide. Pointing the mouse at something that shows a
+  card (a ship, a plane, a camera, a news pin, a race, a hazard, a port or
+  an airport, the Moon or the Sun) or at a group of markers pauses it, so
+  that you can read the card; so does a group's menu while it is open, or
+  the keyboard on a group. Move away and it goes on after a moment, at the
+  slow speed, the same way; moving from one marker to the next close by
+  keeps it paused. Pausing never starts a globe that is still, and a touch
+  screen has no pointing, so a finger never pauses it. It stops, and stays still until the next fling,
   when you click or press on the map, scroll or zoom, use a key that moves
   the map, when anything else moves the map (a flight to a news item, a
   search), when a ship or plane is selected, when you open the Moon's
