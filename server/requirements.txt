@@ -1,0 +1,15 @@
+# The MAATS server program (docs/SERVER.md): Python 3.12 on Linux.
+# Versions are pinned, the same as the app's (requirements.txt), so the tests
+# on the PC run what the server runs. The install kit adds each Linux wheel's
+# SHA-256 (pip --require-hashes) when it is built: the wheels are fetched and
+# checked on the PC then, not here.
+aiohttp==3.14.5
+aiohappyeyeballs==2.7.1
+aiosignal==1.4.0
+attrs==26.1.0
+frozenlist==1.8.0
+idna==3.20
+multidict==7.2.1
+propcache==0.5.4
+yarl==1.25.1
+typing_extensions==4.16.0

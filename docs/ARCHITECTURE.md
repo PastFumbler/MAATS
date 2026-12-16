@@ -18660,6 +18660,34 @@ hiding rule in the window, the left
 toolbar at 1366 x 768 and 1000 x 560; its own data folder; screenshots to
 `tests/artifacts/favourites/`).
 
+## Maps from your server (server side; the app side comes later)
+
+The owner can serve the street map (zoom 0 to 13) and Satellite (zoom 0 to
+10) from the MAATS server, tile by tile, to people they let in. This round
+is the server program only; the app does not use it yet, and nothing in
+`engine/` or `window/` changed. The full contract is `docs/SERVER.md`.
+
+- `server/` is its own small Python 3.12 + aiohttp program for Linux: one
+  process on `127.0.0.1:4300` behind the server's web front, which adds
+  HTTPS. It shares no code with the engine and is never in the release zip
+  (`tools/make_release.py` takes only `run.py`, `LICENSE`, `engine/` and the
+  listed tools; `tests/server/test_release_zip.py` checks it).
+- Routes: `GET /health`; `GET /maps/v1/index.json` and
+  `GET /maps/v1/{street|satellite}/{z}/{x}/{y}.{mvt|webp}`, both needing a
+  device key in `Authorization: Bearer`. Tiles go out exactly as stored.
+- Keys are made by the owner's command on the server
+  (`python -m server.admin`); the database keeps only their SHA-256.
+- Limits per device, per person a day and for the whole server a month;
+  no access log and no tile address, coordinate, key or caller's address in
+  any log.
+- Satellite is served only once the owner records the licence check in the
+  server's settings.
+- Tests: `tests/server/` (made-up map files built in the tests, the program
+  on `127.0.0.1`, no internet); they run with the engine's tests
+  (`pytest.ini`) and on GitHub, on Windows and on Linux.
+- The "nothing streams from the internet" rule of "Map library" is
+  unchanged until the app side is built.
+
 ## Rendering rules
 
 - Ships and planes are deck.gl layers over MapLibre (`MapLibreOverlay`), fed
