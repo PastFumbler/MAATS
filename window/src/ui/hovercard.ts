@@ -85,10 +85,14 @@ export function initHoverCard(): void {
   // owner's request (the engine's list of starred ids leaves those out).
   const starMark = el("p", "card-star");
   starMark.append(icon("star"), "In your Favourites");
-  starMark.hidden = true;
+  // Kept out of the card unless it shows, so the card head holds only the one kind icon otherwise.
+  function showStar(on: boolean): void {
+    if (on) text.append(starMark);
+    else starMark.remove();
+  }
   let starred = new Set<string>();
   bus.on("favourites", (message) => { starred = new Set(message.starred); });
-  text.append(name, kind, starMark);
+  text.append(name, kind);
   const head = el("div", "card-head");
   const table = el("dl", "pairs");
   let shownIcon = "";
@@ -105,7 +109,7 @@ export function initHoverCard(): void {
    */
   function setIcon(iconName: string, live = false): void {
     more.hidden = true;
-    starMark.hidden = true;
+    showStar(false);
     // A headline needs its lines; everything else on the card is one line each.
     // (A World today marker's first words are a sentence too: they have the news card's look.)
     const news = iconName.startsWith("sign:") || iconName === "sinking" || iconName === "globe";
@@ -135,7 +139,7 @@ export function initHoverCard(): void {
 
   function fill(item: Item): void {
     setIcon(kindIcon(item[I.kind]));
-    starMark.hidden = !starred.has(item[I.id]);
+    showStar(starred.has(item[I.id]));
     foot.textContent = "Click to track";
     name.textContent = item[I.name] ?? item[I.id];
     kind.textContent = `${kindName(item[I.kind])}, ${className(item[I.kind], item[I.cls]).toLowerCase()}`;
