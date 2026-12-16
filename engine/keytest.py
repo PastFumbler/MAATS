@@ -8,6 +8,11 @@ of the service's answer is passed on: the sentences are the engine's own
 aiohttp's repr of a refused request carries the request's headers, and with
 them the key.
 
+The Server maps key (the map pass of the user's own MAATS server) is tested
+the same way, with ask_maats_server: ONE GET of the server's index.json, and
+the engine's own sentence for what came back (the maps it offers, a refused
+key, not reachable, a licence check not yet recorded, an allowance used up).
+
 Only --source live asks a real service. With --source fake a made-up tester
 answers (a key containing "accept" is accepted, one containing "silent" gets
 no answer, any other is refused); with --source none nothing is asked.
@@ -21,7 +26,7 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
-from . import user_agent
+from . import serverlink, user_agent
 
 log = logging.getLogger(__name__)
 
@@ -81,6 +86,84 @@ def openwaters_reason(words: object) -> str | None:
         return OPENWATERS_BUSY
     return None
 NONE_SAID = "No service is asked with --source none."
+
+# The Server maps key (docs/ARCHITECTURE.md, "Maps from your server").
+SERVER_REFUSED = ("Your server refused this key. Paste the whole map pass again; a key unused for 90 days "
+                  "expires, and the owner may have revoked it.")
+SERVER_UNREACHABLE = ("Your server could not be reached. Check the address in the map pass and the internet "
+                      "connection, then try again.")
+SERVER_NOT_READY = "Your server answered but is not ready (maintenance, or a map is missing). Try again later."
+SERVER_WAIT = "Your server asked to wait a moment. Try again in a minute."
+SERVER_TOO_NEW = "Your server is newer than this app: update Planeteer - MAATS to use its maps."
+SERVER_ODD = "Your server's answer could not be read. Check the address in the map pass."
+SERVER_ALLOWANCE = {
+    "daily": ("Your server accepted this key, but today's map allowance is used up: the maps on this PC are used "
+              "until tomorrow."),
+    "monthly": ("Your server accepted this key, but this month's map allowance is used up: the maps on this PC "
+                "are used until the 1st."),
+}
+WHY_WORDS = {"licence-check": "its licence check is not recorded on the server yet",
+             "missing": "it is not on the server yet", "damaged": "its file on the server needs mending",
+             "maintenance": "the server is being looked after"}
+
+
+def server_said(index: "serverlink.Index") -> str:
+    """The sentence for an accepted key: the maps the server offers, and the ones it does not yet."""
+    ready = [f"{info.name} (sharp to zoom {info.maxzoom})" for info in index.maps.values() if info.ready]
+    waiting = [f"{info.name} is not offered yet: {WHY_WORDS.get(info.why or '', 'it is not ready')}."
+               for info in index.maps.values() if not info.ready]
+    said = "Your server accepted this key. "
+    said += ("Maps it offers: " + ", ".join(ready) + "." if ready else "It offers no map yet.")
+    return " ".join([said, *waiting])
+
+
+async def ask_maats_server(address: str, key: str, fetch=None, base: str | None = None,
+                           seconds: float = TEST_SECONDS) -> tuple[str, str]:
+    """ONE GET of <https://address>/maps/v1/index.json with the key as a Bearer header, no redirect, no cookie,
+    at most 64 kB: (result, the engine's sentence). `fetch` is --source fake's made-up server; `base` a test's
+    stand-in on 127.0.0.1 (only the tests set it)."""
+    headers = {"Authorization": f"Bearer {key}", "Accept": "application/json", "User-Agent": user_agent()}
+    try:
+        async with asyncio.timeout(seconds):
+            if fetch is not None:
+                status, answer_headers, body = await fetch(serverlink.INDEX_PATH, headers)
+            else:
+                address_url = (base.rstrip("/") if base else f"https://{address}") + serverlink.INDEX_PATH
+                if not serverlink.url_allowed(address_url):
+                    return NO_ANSWER, SERVER_UNREACHABLE
+                async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar()) as session:
+                    # Read as the link reads it: to its end (an answer may come in pieces), as sent (not
+                    # unpacked), at most INDEX_MOST.
+                    async with session.get(address_url, headers=headers, allow_redirects=False,
+                                           auto_decompress=False) as answer:
+                        status, answer_headers = answer.status, {"Retry-After": answer.headers.get("Retry-After")}
+                        body = await serverlink._body(answer, serverlink.INDEX_MOST)
+    except (aiohttp.ClientError, OSError, asyncio.TimeoutError) as error:
+        log.info("key test: your server could not be asked: %s", _words(error))
+        return NO_ANSWER, SERVER_UNREACHABLE
+    if status == 401:
+        return REFUSED, SERVER_REFUSED
+    if body is None:                            # more than INDEX_MOST: not the index this app knows
+        log.info("key test: your server's answer was too long")
+        return NO_ANSWER, SERVER_ODD
+    if status == 429:
+        why = serverlink._why_of(body)
+        if why in SERVER_ALLOWANCE:
+            return ACCEPTED, SERVER_ALLOWANCE[why]
+        return NO_ANSWER, SERVER_WAIT
+    if status >= 500:
+        log.info("key test: your server answered HTTP %d", status)
+        return NO_ANSWER, SERVER_NOT_READY
+    if status != 200 or len(body) > serverlink.INDEX_MOST:
+        log.info("key test: your server answered HTTP %d", status)
+        return NO_ANSWER, SERVER_ODD
+    try:
+        index = serverlink.read_index(body)
+    except serverlink.TooNew:
+        return NO_ANSWER, SERVER_TOO_NEW
+    except serverlink.IndexProblem:
+        return NO_ANSWER, SERVER_ODD
+    return ACCEPTED, server_said(index)
 
 
 def _address_allowed(address: str) -> bool:

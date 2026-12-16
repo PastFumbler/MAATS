@@ -5,8 +5,10 @@ Sizes are counted fresh at every answer, in a thread (never on the engine's
 loop). Links and junctions are read for their sizes only (a packs folder may
 be a junction to another disk) and never cleared through. Only the camera
 lists can be cleared (only the regular files `cameras/*.json` and
-`cameras/*.json.tmp` directly in that folder), and the positions recorded for
-the favourites (engine/favourites clears them: the favourites stay).
+`cameras/*.json.tmp` directly in that folder), the positions recorded for
+the favourites (engine/favourites clears them: the favourites stay), and the
+map cache of "Maps from your server" (engine/tilecache.py empties its one
+file).
 
 The full path of the data folder is never in an answer: it holds the Windows
 user name and would end up in screenshots.
@@ -42,8 +44,11 @@ PARTS = (
      "Where your favourites were seen while the app ran, kept for up to a year (the oldest go first past "
      "1,000,000 positions or 80 MB). Clearing keeps your favourites."),
     ("tools", "Map tool (pmtiles.exe)", "bin", ""),
+    ("map-cache", "Map cache", "mapcache",
+     "Map pictures from your own MAATS server, the oldest removed first. Emptying it only makes places load "
+     "a little slower once."),
 )
-CLEARABLE = ("camera-lists", "favourites")
+CLEARABLE = ("camera-lists", "favourites", "map-cache")
 MEMORY_ONLY = ["news", "windy squares", "photos", "market figures"]
 NEW_PLACES = "places-new.sqlite"
 MOST_FILES = 200_000           # a folder that holds more is counted no further
@@ -145,6 +150,8 @@ def storage(home: Path) -> dict:
     parts = []
     for part_id, words, relative, note in PARTS:
         folder = home / relative
+        if part_id == "map-cache" and not folder.is_dir():
+            continue                     # server maps never used here: nothing to show
         if part_id == "camera-lists":
             lists = [] if is_link(folder) else _camera_list_files(folder)
             size = 0

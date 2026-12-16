@@ -26,7 +26,7 @@ import {
   pausedWords, progressWords, publisherWords, RECOMMENDED_WORDS, removeQuestion, resumeLabel, rowSize, ruleWords,
   SATELLITE_GROUP_WORDS, SEA_GROUP_WORDS, sharpWords, STREET_GROUP_WORDS, topWords, useWords,
 } from "../maplibrarylogic";
-import type { MapJob, MapRow, MapsAnswer, Pack } from "../protocol";
+import type { AnyPack, MapJob, MapRow, MapsAnswer } from "../protocol";
 import { SAID_FOR_MS } from "../settingslogic";
 import { byId, el, icon } from "./kit";
 
@@ -94,7 +94,7 @@ function button(className: string, words: string): HTMLButtonElement {
 }
 
 /** The packs' names and sizes: when they change, the rows are asked for again. */
-function packsKey(packs: readonly Pack[] | undefined): string {
+function packsKey(packs: readonly AnyPack[] | undefined): string {
   return (packs ?? []).map((pack) => `${pack.file}:${pack.bytes}`).join("|");
 }
 

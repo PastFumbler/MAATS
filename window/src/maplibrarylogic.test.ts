@@ -14,7 +14,7 @@ import {
   removeQuestion, resumeLabel, rowSize, ruleWords, SATELLITE_FALLBACK_WORDS, SATELLITE_GROUP_WORDS, sharpWords,
   speedWords, STREET_GROUP_WORDS, STYLE_KEYS, topWords, useWords,
 } from "./maplibrarylogic";
-import type { MapJob, MapRow, Pack } from "./protocol";
+import type { MapJob, MapRow, Pack, ServerPack } from "./protocol";
 
 const pack = (id: string, maxzoom: number, tiles?: string, kind = "basemap"): Pack =>
   ({ id, file: `${id}.pmtiles`, kind, minzoom: 0, maxzoom, bytes: 1000, ...(tiles ? { tiles } : {}) });
@@ -42,6 +42,17 @@ test("the street map is the deepest VECTOR pack: a deeper picture map is never d
   assert.equal(chooseStreetPack([pack("satellite-z9", 9, "webp", "other")]), undefined);
   assert.equal(chooseStreetPack([]), undefined);
   assert.equal(chooseStreetPack(undefined), undefined);
+});
+
+test("a map of the user's own server is never taken for a pack on this PC (the window draws it from M4 on)", () => {
+  const server = (id: string, kind: string, tiles: string, maxzoom: number): ServerPack => ({
+    id, file: null, kind, tiles, minzoom: 0, maxzoom, bytes: null, catalog: null, build: "20261215", via: "server",
+    tile_url: `/maptiles/${id}/{z}/{x}/{y}`, tile_size: 512, credit: "made up", link: "", licence: "made up" });
+  const packs = [pack("world-z5", 5, "vector"), server("server-street", "basemap", "vector", 13),
+    server("server-satellite", "satellite", "webp", 10)];
+  assert.equal(chooseStreetPack(packs)?.id, "world-z5");
+  assert.equal(chooseSatellitePack(packs), undefined);
+  assert.deepEqual(availableStyles(packs.slice(1)), []);
 });
 
 test("packs from the engine are checked: a file name that could reach elsewhere is dropped", () => {

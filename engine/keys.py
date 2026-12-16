@@ -30,8 +30,12 @@ A key is a secret. The rules, kept here so they are kept in one place:
   * printing or formatting a Keys object shows the names, never the values.
 
 Names MAATS knows (`KNOWN`): "windy_webcams" (the Windy camera source),
-"openwaters_token" (the Open Waters ship feed; moved here from settings.json)
-and "windy_map_forecast" (not used; it can only be removed from the page).
+"openwaters_token" (the Open Waters ship feed; moved here from settings.json),
+"maats_server" (Server maps: the map pass of the user's own MAATS server,
+"maats-pass:<host>[:<port>]:<key>", which holds both its address and the
+access key; engine/serverlink.py) and "windy_map_forecast" (not used; it can
+only be removed from the page). A map pass's two parts, the address and the
+key, are blanked on their own too, wherever a pass is.
 The file may hold other names; they are read, kept out of sight the same
 way, kept exactly as they are when the engine writes the file, and not used.
 """
@@ -55,6 +59,10 @@ _KEY_SHAPE = re.compile(r"[\x21-\x7e]{8,1024}")
 _NAME_SHAPE = re.compile(r"[a-z0-9_]{1,40}")
 # The last four characters of a key are shown only for a key at least this long.
 ENDS_FROM = 20
+# A map pass (engine/serverlink.py): its address and its key are blanked on their own as well
+# (the address whatever its length; the key only from this length on).
+PASS_PREFIX = "maats-pass:"
+PART_LEAST = 6
 # How many values that only passed through (tested, refused by the service),
 # and how many removed or replaced keys, the redaction remembers: each one is
 # looked for in every message, so the list must not grow without end.
@@ -73,6 +81,7 @@ class KeyName:
 KNOWN = (
     KeyName("windy_webcams", "Windy webcams key", used=True, testable=True),
     KeyName("openwaters_token", "Open Waters token", used=True, testable=True),
+    KeyName("maats_server", "Server maps", used=True, testable=True),
     KeyName("windy_map_forecast", "Windy map forecast key (not used yet)", used=False, testable=False),
 )
 BY_NAME = {known.name: known for known in KNOWN}
@@ -170,11 +179,12 @@ class Keys:
     def _rebuild(self) -> None:
         raw, both = set(), set()
         for value in [*self._values.values(), *self._retired, *self._watched]:
-            raw.add(value)
-            both.add(value)
-            # The same key as JSON writes it: a quote or a backslash in a key
-            # gets a backslash before it there, and must be found all the same.
-            both.add(json.dumps(value)[1:-1])
+            for needle in (value, *_pass_parts(value)):
+                raw.add(needle)
+                both.add(needle)
+                # The same key as JSON writes it: a quote or a backslash in a key
+                # gets a backslash before it there, and must be found all the same.
+                both.add(json.dumps(needle)[1:-1])
         # Longest first, in case one key happens to be part of another.
         self._needles = (tuple(sorted(raw, key=len, reverse=True)),
                          tuple(sorted(both, key=len, reverse=True)))
@@ -218,6 +228,27 @@ class Keys:
         return f"Keys({', '.join(self.names()) or 'none'})"
 
     __str__ = __repr__
+
+
+def _pass_parts(value: str) -> tuple[str, ...]:
+    """A map pass's address and key, blanked on their own as well; () for any other value.
+
+    The address is taken as written and as the link uses it (lower case, without https:// or a last /),
+    with and without its port, whatever its length: a server's name is never short enough to be harmless.
+    Only the key part must be PART_LEAST long (a key cut short is not a key)."""
+    if not value.lower().startswith(PASS_PREFIX):
+        return ()
+    address, _, key = value[len(PASS_PREFIX):].strip().rpartition(":")
+    bare = address.strip()
+    if bare.lower().startswith("https://"):
+        bare = bare[len("https://"):]
+    bare = bare.rstrip("/")
+    used = bare.lower()
+    parts = {address, bare, bare.partition(":")[0], used, used.partition(":")[0]}
+    found = [part for part in parts if len(part) >= 3 and "." in part]
+    if len(key) >= PART_LEAST:
+        found.append(key)
+    return tuple(found)
 
 
 # ------------------------------------------------------------------ the file

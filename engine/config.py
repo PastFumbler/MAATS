@@ -7,7 +7,7 @@ import os
 import re
 from pathlib import Path
 
-from .protocol import (DEFAULT_SETTINGS, MAP_STYLES, advisory_tint_off_problem, advisory_view_problem,
+from .protocol import (DEFAULT_SETTINGS, MAP_CACHE_CHOICES, MAP_STYLES, advisory_tint_off_problem, advisory_view_problem,
                        hazard_filter_problem, news_topics_problem, outbreak_sort_problem, plane_filter_problem,
                        projection_problem, ship_filter_problem)
 
@@ -72,13 +72,17 @@ def _problem(key: str, value) -> str | None:
     if key in ("news_alerts", "terrain_contours", "terrain_tints", "terrain_seabed", "seabed_contours", "plates",
                "check_updates", "tour_seen", "daynight", "globe_spin", "countries", "hazards_on", "ports_on", "airports_on", "youtube_note_ok",
                "advisories_on", "advisories_tint_on", "tldr_on", "tldr_ai", "clouds_on", "fires_on", "ash_on",
-               "aurora_on", "aurora_radio"):
+               "aurora_on", "aurora_radio", "map_server_on"):
         return None if isinstance(value, bool) else f"{key} must be true or false"
     if key == "tldr_model":
         # "" = Automatic (docs/ARCHITECTURE.md, "TL;DR in a news item").
         ok = isinstance(value, str) and (value == "" or _MODEL.fullmatch(value))
         return None if ok else ("tldr_model must be empty (Automatic) or a model name of up to 100 letters, "
                                 "digits and . _ : / + -")
+    if key == "map_cache_mb":
+        # The map cache of "Maps from your server": 2 GB or 1 GB.
+        ok = isinstance(value, int) and not isinstance(value, bool) and value in MAP_CACHE_CHOICES
+        return None if ok else "map_cache_mb must be 1024 or 2048"
     if key == "wxmap_opacity":
         ok = isinstance(value, int) and not isinstance(value, bool) and 20 <= value <= 100
         return None if ok else "wxmap_opacity must be a whole number from 20 to 100"

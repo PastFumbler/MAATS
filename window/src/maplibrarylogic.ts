@@ -3,7 +3,7 @@
 // engine answers (untrusted: anything else is dropped), and the words of the
 // rows: sizes, speed, time left, the buttons and the in-row questions.
 
-import type { MapJob, MapRow, MapsAnswer, Pack, Settings } from "./protocol";
+import type { AnyPack, MapJob, MapRow, MapsAnswer, Pack, Settings } from "./protocol";
 import { windowsSize } from "./settingslogic";
 
 /** How often the Data tab asks how a map download is getting on. */
@@ -80,14 +80,22 @@ function plain(value: unknown, most: number): string | null {
 }
 
 /**
+ * The packs on this PC: a map of the user's own server (`via: "server"`, no file) is left out until the
+ * window draws it (round M4); before, it would be read as a pack file that is not there.
+ */
+export function localPacks(packs: readonly AnyPack[] | undefined): Pack[] {
+  return (packs ?? []).filter((pack): pack is Pack => pack.via !== "server" && typeof pack.file === "string");
+}
+
+/**
  * The pack the map draws as its street map: the deepest VECTOR pack. A picture
  * map (terrain, seabed, satellite) is never one, however deep: drawing one as the
  * street map is what broke the map before. Ties: the first in the list (the
  * engine sends them by file name).
  */
-export function chooseStreetPack(packs: readonly Pack[] | undefined): Pack | undefined {
+export function chooseStreetPack(packs: readonly AnyPack[] | undefined): Pack | undefined {
   let best: Pack | undefined;
-  for (const pack of packs ?? []) {
+  for (const pack of localPacks(packs)) {
     if (pack.kind !== "basemap" || (pack.tiles !== undefined && pack.tiles !== "vector")) continue;
     if (best === undefined || pack.maxzoom > best.maxzoom) best = pack;
   }
@@ -102,9 +110,9 @@ const TERRAIN_TILES = ["webp", "png"];
  * which: a terrain entry of the catalogue, of a tile type it allows). Ties:
  * the first in the list.
  */
-export function chooseTerrainPack(packs: readonly Pack[] | undefined): Pack | undefined {
+export function chooseTerrainPack(packs: readonly AnyPack[] | undefined): Pack | undefined {
   let best: Pack | undefined;
-  for (const pack of packs ?? []) {
+  for (const pack of localPacks(packs)) {
     if (pack.kind !== "terrain" || (pack.tiles !== undefined && !TERRAIN_TILES.includes(pack.tiles))) continue;
     if (best === undefined || pack.maxzoom > best.maxzoom) best = pack;
   }
@@ -115,9 +123,9 @@ export function chooseTerrainPack(packs: readonly Pack[] | undefined): Pack | un
  * The pack the Seabed look draws (and the Terrain look beneath its land): the
  * deepest SEABED pack (terrarium depths, of WebP or PNG tiles). Ties: the first in the list.
  */
-export function chooseSeabedPack(packs: readonly Pack[] | undefined): Pack | undefined {
+export function chooseSeabedPack(packs: readonly AnyPack[] | undefined): Pack | undefined {
   let best: Pack | undefined;
-  for (const pack of packs ?? []) {
+  for (const pack of localPacks(packs)) {
     if (pack.kind !== "seabed" || (pack.tiles !== undefined && !TERRAIN_TILES.includes(pack.tiles))) continue;
     if (best === undefined || pack.maxzoom > best.maxzoom) best = pack;
   }
@@ -128,9 +136,9 @@ export function chooseSeabedPack(packs: readonly Pack[] | undefined): Pack | und
  * The pack the Satellite look draws: the deepest SATELLITE pack (photos, of
  * WebP tiles; PNG in the tests' tiny pack). Ties: the first in the list.
  */
-export function chooseSatellitePack(packs: readonly Pack[] | undefined): Pack | undefined {
+export function chooseSatellitePack(packs: readonly AnyPack[] | undefined): Pack | undefined {
   let best: Pack | undefined;
-  for (const pack of packs ?? []) {
+  for (const pack of localPacks(packs)) {
     if (pack.kind !== "satellite" || (pack.tiles !== undefined && !TERRAIN_TILES.includes(pack.tiles))) continue;
     if (best === undefined || pack.maxzoom > best.maxzoom) best = pack;
   }
@@ -138,8 +146,8 @@ export function chooseSatellitePack(packs: readonly Pack[] | undefined): Pack | 
 }
 
 /** The tectonic plates' file the overlay draws (one GeoJSON file of the catalogue), or undefined. */
-export function choosePlatesPack(packs: readonly Pack[] | undefined): Pack | undefined {
-  return (packs ?? []).find((pack) => pack.kind === "plates" && pack.tiles === "geojson" && /\.geojson$/.test(pack.file));
+export function choosePlatesPack(packs: readonly AnyPack[] | undefined): Pack | undefined {
+  return localPacks(packs).find((pack) => pack.kind === "plates" && pack.tiles === "geojson" && /\.geojson$/.test(pack.file));
 }
 
 type StyleId = Settings["map_style"];
@@ -157,7 +165,7 @@ export const STYLE_KEYS: Readonly<Record<StyleId, string>> = { ops: "1", satelli
  * The looks that can be drawn now: Operations with a street map, and
  * Satellite, Terrain and Seabed with their own maps too.
  */
-export function availableStyles(packs: readonly Pack[] | undefined): StyleId[] {
+export function availableStyles(packs: readonly AnyPack[] | undefined): StyleId[] {
   if (!chooseStreetPack(packs)) return [];
   const looks: StyleId[] = ["ops"];
   if (chooseSatellitePack(packs)) looks.push("satellite");

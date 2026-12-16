@@ -116,9 +116,15 @@ export interface Layers {
 
 export interface SourceStatus {
   id: string; label: string;
-  kind: "ships" | "planes" | "cameras" | "weather" | "news" | "markets" | "races" | "hazards" | "advisories" | "fromspace";
-  /** "stale" (camera lists only): an older list is shown because the last fetch failed. */
+  kind: "ships" | "planes" | "cameras" | "weather" | "news" | "markets" | "races" | "hazards" | "advisories" | "fromspace"
+    | "maps";
+  /**
+   * "stale": camera lists, an older list is shown because the last fetch failed; and Your server (`kind:
+   * "maps"`), while it is not reachable or its map allowance is used up (the maps on this PC are drawn).
+   */
   state: "off" | "connecting" | "live" | "stale" | "error";
+  /** Your server (`kind: "maps"`) only: the link's own state, as ServerInfo's `state`. */
+  server_state?: ServerInfo["state"];
   detail: string; count: number; age: number | null;
   /** The credit the feed's terms ask for: a few words, where they link to, the full wording. */
   credit: string; link: string; credit_detail: string;
@@ -248,6 +254,43 @@ export interface WeatherHere {
 export interface Pack {
   id: string; file: string; kind: string; minzoom: number; maxzoom: number; bytes: number;
   tiles?: string; catalog?: string | null; build?: string | null;
+  /** A pack on this PC: absent (or "pack"). A map of the user's own server is a ServerPack. */
+  via?: "pack";
+}
+
+/**
+ * Maps from your server: a map of the user's own MAATS server in the same `packs` list ("server-street",
+ * "server-satellite"). It has no file and no size: its tiles come from `tile_url` on the engine's own
+ * address, `tile_size` pixels, with the server's credit words. The map choosers leave it out until the
+ * window draws it (round M4).
+ */
+export interface ServerPack {
+  id: string; file: null; kind: string; tiles: string; minzoom: number; maxzoom: number; bytes: null;
+  catalog: null; build: string; via: "server";
+  tile_url: string; tile_size: number; credit: string; link: string; licence: string;
+}
+
+/** An entry of the `packs` list: a pack on this PC, or a map of the user's own server. */
+export type AnyPack = Pack | ServerPack;
+
+/** One map of the user's own MAATS server, as GET /api/server tells it. */
+export interface ServerMap {
+  id: "street" | "satellite"; name: string; kind: string; tiles: string;
+  minzoom: number | null; maxzoom: number | null; ready: boolean;
+  /** Why it is not ready: "licence-check", "missing", "damaged" or "maintenance". */
+  why: string | null; build: string | null; credit: string; link: string; licence: string;
+  /** Drawn now: offered, and sharper than this PC's own map of that kind. */
+  used: boolean;
+}
+
+/** Answer of GET /api/server and POST /api/server/cache/clear (docs/ARCHITECTURE.md, "Maps from your server"). Never the address. */
+export interface ServerInfo {
+  set: boolean; ends: string | null; on: boolean;
+  state: "off" | "checking" | "online" | "refused" | "unreachable" | "limited" | "old";
+  said: string; maps: ServerMap[]; assets_ready: boolean; assets_said: string;
+  /** The map cache. `bytes`, `most` and `choices` are in bytes (the setting `map_cache_mb` is in MB). */
+  cache: { on: boolean; bytes: number; tiles: number; most: number; choices: number[]; writable: boolean };
+  fetched: number; checked_at: number | null;
 }
 
 /** One map of the Map library's catalogue, and how it stands on this PC (GET /api/maps). */
@@ -378,6 +421,12 @@ export interface Settings {
    */
   clouds_on?: boolean; fires_on?: boolean; ash_on?: boolean; aurora_on?: boolean; aurora_radio?: boolean;
   /**
+   * Maps from your server (docs/ARCHITECTURE.md, "Maps from your server"): the switch "Use maps from the
+   * server" (default true) and the map cache's size in MB (1024 or 2048, default 2048). The server's map pass
+   * is a key (Your keys, Server maps), never a setting. Optional: an older engine.
+   */
+  map_server_on?: boolean; map_cache_mb?: number;
+  /**
    * The first-open tour was finished or skipped (docs/ARCHITECTURE.md, "The first-open tour").
    * Default false. An older engine that does not send it: the tour never opens by itself.
    */
@@ -434,7 +483,7 @@ export interface Places {
 }
 
 export interface State {
-  version: string; layers: Layers; sources: SourceStatus[]; packs: Pack[]; settings: Settings;
+  version: string; layers: Layers; sources: SourceStatus[]; packs: AnyPack[]; settings: Settings;
   /** Optional: an engine older than the place lists does not send it (read as "none"). */
   places?: Places;
   /** The ship type groups of the filter. Optional: an engine older than the filters does not send it. */
@@ -1448,7 +1497,7 @@ export type FromEngine =
   // From satellites (docs/ARCHITECTURE.md, "From satellites"): the four layers' parts. Untrusted: cleanSpace.
   | ({ t: "space" } & Record<string, unknown>)
   // After a map was installed or removed: what is in the packs folder now (docs/ARCHITECTURE.md, "Map library").
-  | { t: "packs"; packs: Pack[] }
+  | { t: "packs"; packs: AnyPack[] }
   // Whether a newer version is published: at connection, and whenever it changes. Untrusted: cleanUpdate.
   | ({ t: "update" } & Record<string, unknown>)
   // The native window was minimised: a live stream playing in the page stops (docs/ARCHITECTURE.md,

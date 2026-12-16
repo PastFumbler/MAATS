@@ -142,7 +142,8 @@ def test_settings_survive_a_damaged_file(home):
                                "advisories_tint_on": False, "advisories_tint_off": [],
                                "tldr_on": True, "tldr_ai": True, "tldr_model": "",
                                "clouds_on": False, "fires_on": False, "ash_on": False,
-                               "aurora_on": False, "aurora_radio": False}
+                               "aurora_on": False, "aurora_radio": False, "map_server_on": True,
+                               "map_cache_mb": 2048}
     with pytest.raises(ValueError):
         settings.merge({"map_style": "satellite", "extra": 1})
     assert settings.values["map_style"] == "terrain"

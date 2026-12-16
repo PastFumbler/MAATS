@@ -6,6 +6,7 @@ import json
 import pytest
 
 import engine.news.tldr.ollama
+import engine.serverlink
 import engine.updates
 from engine.app import Engine
 from engine.mapjob import MapJobs
@@ -48,6 +49,13 @@ def no_map_server(monkeypatch):
         made(self, *args, **kwargs)
         self.base_url = "http://127.0.0.1:9/"
     monkeypatch.setattr(MapJobs, "__init__", guarded)
+
+
+@pytest.fixture(autouse=True)
+def no_real_maats_server(monkeypatch):
+    """No test ever asks a real MAATS server ("Maps from your server"), even by mistake: the link and the key
+    test may reach only 127.0.0.1 (the tests' stand-ins); any other address is refused before it is asked."""
+    monkeypatch.setattr(engine.serverlink, "ONLY_HOSTS", frozenset({"127.0.0.1"}))
 
 
 @pytest.fixture
@@ -95,7 +103,7 @@ ALL_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                 "advisories_tint_on": False, "advisories_tint_off": [],
                 "tldr_on": True, "tldr_ai": True, "tldr_model": "",
                 "clouds_on": False, "fires_on": False, "ash_on": False, "aurora_on": False,
-                "aurora_radio": False}
+                "aurora_radio": False, "map_server_on": True, "map_cache_mb": 2048}
 
 
 async def open_ws(client):

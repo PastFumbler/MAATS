@@ -1,7 +1,7 @@
 """The owner's command (docs/SERVER.md, "The owner's command").
 
     python -m server.admin [--config FILE] add-person <name> [--owner]
-    python -m server.admin [--config FILE] new-key <name> --label "Laptop"
+    python -m server.admin [--config FILE] new-key <name> --label "Laptop" [--address maps.example.org]
     python -m server.admin [--config FILE] keys [<name>]
     python -m server.admin [--config FILE] revoke <key id>
     python -m server.admin [--config FILE] switch-off <name>
@@ -10,12 +10,16 @@
 
 Run on the server as the maats user. new-key prints the key once; it is not
 stored (only its fingerprint and last 4 characters are) and never logged.
+With --address (the server's web address) it prints the key inside a map
+pass, "maats-pass:<address>:<key>": the one line the person pastes into the
+app (Your keys, Server maps). The address is not stored either.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -28,6 +32,32 @@ from . import config  # noqa: E402
 from .accounts import Accounts  # noqa: E402
 from .limits import day_of, month_of  # noqa: E402
 from .store import Store, StoreError  # noqa: E402
+
+
+PASS_PREFIX = "maats-pass:"          # the app reads it: engine/serverlink.py parse_pass
+_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_NUMBER_LABEL = re.compile(r"0x[0-9a-f]*|[0-9]+")     # "203", "0x7f": a label of an IP address written as numbers
+
+
+def pass_address(text: str) -> str:
+    """The web address as a map pass holds it: "host" or "host:port", lower case, no 443.
+    Raises ValueError for anything else (http, a path, a bare IP address)."""
+    address = text.strip()
+    if address.lower().startswith("https://"):
+        address = address[len("https://"):].rstrip("/")
+    host, colon, port = address.lower().partition(":")
+    labels = host.split(".")
+    if (any(mark in address for mark in "@/?#\\ []") or "://" in address or len(host) > 200 or len(labels) < 2
+            or not all(_LABEL.fullmatch(label) for label in labels) or labels[-1].isdigit()
+            or all(_NUMBER_LABEL.fullmatch(label) for label in labels)):
+        raise ValueError("give the server's web address (a name such as maps.example.org, not an IP address)")
+    if colon and (not port.isdigit() or len(port) > 5 or not 1 <= int(port) <= 65535):
+        raise ValueError("the port must be a number from 1 to 65535")
+    return host if not colon or int(port) == 443 else f"{host}:{int(port)}"
+
+
+def map_pass(address: str, key: str) -> str:
+    return f"{PASS_PREFIX}{pass_address(address)}:{key}"
 
 
 def _when(seconds: int | None) -> str:
@@ -49,6 +79,8 @@ def _parser() -> argparse.ArgumentParser:
     new = commands.add_parser("new-key", help="make a key for a person's PC and print it once")
     new.add_argument("name")
     new.add_argument("--label", required=True, help='which PC it is for, e.g. "Laptop"')
+    new.add_argument("--address", help="the server's web address: print the key inside a map pass, the one "
+                                       "line to paste into the app")
     keys = commands.add_parser("keys", help="list keys (never the keys themselves)")
     keys.add_argument("name", nargs="?")
     revoke = commands.add_parser("revoke", help="revoke a key at once")
@@ -90,11 +122,26 @@ def _command(arguments, settings: config.Config, store: Store, accounts: Account
         accounts.add_person(arguments.name, arguments.owner)
         print(f"Added {arguments.name.strip()}{' (the owner)' if arguments.owner else ''}.", file=out)
     elif command == "new-key":
+        address = None
+        if arguments.address is not None:
+            try:
+                address = pass_address(arguments.address)
+            except ValueError as problem:
+                print(f"Not done: {problem}.", file=out)
+                return 2
         key, key_id = accounts.new_key(arguments.name, arguments.label)
         print(f"Key {key_id} for {arguments.name.strip()} ({' '.join(arguments.label.split())}):", file=out)
-        print(key, file=out)
-        print("It is shown only this once and is not stored here. Keep it safe: it goes into the app's "
-              "server setting once the app can use this server. It expires after 90 days unused.", file=out)
+        if address is not None:
+            print(map_pass(address, key), file=out)
+            print("This map pass is shown only this once and is not stored here. Hand it over safely: the person "
+                  "pastes the whole line into the app (Settings, Your keys, Server maps). The key in it expires "
+                  "after 90 days unused.", file=out)
+        else:
+            print(key, file=out)
+            print("It is shown only this once and is not stored here. Keep it safe. In the app (Settings, Your "
+                  "keys, Server maps) it goes in with the server's web address, or as one line to paste: "
+                  "maats-pass:<the server's web address>:<this key> (new-key --address <the web address> prints "
+                  "that line). It expires after 90 days unused.", file=out)
     elif command == "keys":
         rows = store.devices(arguments.name)
         if not rows:

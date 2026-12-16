@@ -56,6 +56,7 @@ def stand_in_repo(tmp_path):
         "tools/make_plates.py": "# make_plates\n",
         "tools/make_release.py": "# the build itself stays out\n",
         "tools/licences/tiny.txt": "Tiny licence text, from its project\n",
+        "server/admin.py": "# the maps server program: never in the app's zip\n",
         "tests/engine/test_a.py": "def test(): pass\n",
         "docs/ARCHITECTURE.md": "# docs\n",
         "window/src/main.ts": "export {};\n",
@@ -229,7 +230,8 @@ def test_only_the_apps_files_known_to_git_go_in(stand_in_repo):
         make_release.app_files(stand_in_repo, allow_dirty=False)
     files, commit = make_release.app_files(stand_in_repo, allow_dirty=True)
     assert "engine/new.py" in files and commit.endswith("-dirty")
-    assert not any(name in "".join(files) for name in ("keys.json", "NOTES.md", "private", "pmtiles", "tests"))
+    assert not any(name in "".join(files) for name in ("keys.json", "NOTES.md", "private", "pmtiles", "tests",
+                                                       "server/"))
 
 
 # ---------------------------------------------------------------- the whole folder and the zip

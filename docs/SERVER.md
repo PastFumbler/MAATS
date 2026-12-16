@@ -1,10 +1,11 @@
 # The MAATS server: maps (server side)
 
 This is the contract of the small MAATS server program in `server/`. It
-serves two map packs, tile by tile, to people the owner has let in. The app
-side (the app asking this server for tiles) comes later; this page is the
-server side only. If code and this page disagree, fix one of them in the
-same change.
+serves two map packs, tile by tile, to people the owner has let in. The
+app's side (`engine/serverlink.py`, `engine/tilecache.py`,
+`engine/mapserver.py`) is described in `docs/ARCHITECTURE.md`, "Maps from
+your server"; this page is the server side only. If code and this page
+disagree, fix one of them in the same change.
 
 No real address, host name or key appears in this repository. Examples use
 `maps.example.org` and made-up keys.
@@ -251,6 +252,7 @@ Run on the server as the `maats` user:
 |---|---|
 | `python -m server.admin add-person <name> [--owner]` | Adds a person. `--owner` marks the owner (still served when the month is 90% used) |
 | `python -m server.admin new-key <name> --label "Laptop"` | Makes a key for that person and prints it once. It is not stored or logged anywhere |
+| `python -m server.admin new-key <name> --label "Laptop" --address <web address>` | The same, printed inside a map pass, `maats-pass:<web address>:<key>`: the one line the person pastes into the app (Settings, Your keys, Server maps). A web address that is not `https`, or is a bare IP address, is refused and no key is made |
 | `python -m server.admin keys [<name>]` | Lists keys: id, person, label, last 4 characters, scopes, made, last used, state |
 | `python -m server.admin revoke <key id>` | Revokes a key at once |
 | `python -m server.admin switch-off <name>` / `switch-on <name>` | Stops or restarts all of a person's keys |

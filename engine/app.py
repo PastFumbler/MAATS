@@ -67,6 +67,8 @@ from .news.tldr import Gone as TldrGone, NotOffered as TldrNotOffered, make_tldr
 from .news.tldr.ollama import loopback_base
 from . import mapcatalog
 from . import mapjob
+from . import serverlink
+from .mapserver import MapServer
 from .mapjob import MapJobs
 from .packs import (file_response, is_reparse, list_packs, plates_pack, resolve_inside, satellite_pack, seabed_pack,
                     street_pack, terrain_pack)
@@ -146,6 +148,7 @@ CREDIT_ROW = "Data credit"
 # it only after a CORS preflight, which the engine never answers).
 PAGE_HEADER = "X-MAATS-Page"
 OPENWATERS_TOKEN, WINDY_WEBCAMS = "openwaters_token", windy.KEY_NAME
+MAATS_SERVER = serverlink.KEY_NAME      # Server maps: the map pass of the user's own MAATS server
 TEST_GAP_SECONDS = 30.0         # one test per key name per 30 s, whoever asked
 # The fixed addresses POST /api/open {"link": ...} may open; nothing else. (And
 # "release": the page of the newest release the update check holds, only
@@ -157,6 +160,8 @@ LINKS = {"windy-keys": "https://api.windy.com/keys", "openwaters-token": "https:
 RELEASE_LINK = "release"
 SAID_SHAPE = "A key is 8 to 1,024 letters, digits or signs, with no spaces."
 SAID_UNREADABLE = "keys.json could not be read, so nothing was changed. Fix or delete it by hand."
+SAID_PASS_UNREADABLE = ("The saved map pass cannot be read: paste the whole map pass again under Your keys, "
+                        "Server maps.")
 SAID_UNWRITABLE = "keys.json could not be written, so nothing was changed."
 SAID_RELOADS = " Ships from Open Waters reload for a moment."
 SAID_SETTINGS_UNWRITABLE = ("settings.json could not be written, so nothing was changed. "
@@ -177,6 +182,8 @@ SAID_CANNOT_PAUSE = "This download cannot pause: only Cancel"
 # The weather maps' tile addresses: a run (YYYYMMDDHH) and small whole numbers.
 WX_RUN = re.compile(r"[0-9]{10}")
 WX_NUMBER = re.compile(r"[0-9]{1,3}")
+# A zoom, x or y of a server map's tile (/maptiles): a plain whole number, no leading zero.
+TILE_NUMBER = re.compile(r"0|[1-9][0-9]{0,7}")
 
 
 def _free_space(path: Path) -> int:
@@ -270,6 +277,14 @@ class Engine:
         # with --source fake a made-up one (the tests put their own function here).
         self.map_jobs = MapJobs(home, source, self.place_jobs.scrub, on_finished=self._map_job_ended)
         self.free_space = _fake_free_space if source == "fake" else _free_space
+        # Maps from your server (docs/ARCHITECTURE.md, "Maps from your server"): the server's two maps as
+        # packs of the PACK list while it is reachable, their tiles through /maptiles and the map cache. Its
+        # map pass is a key (keys.json "maats_server"); nothing is asked without one, nor with --source none.
+        self.mapserver = MapServer(home, self.packs_dir, source, self.keys.get(MAATS_SERVER),
+                                   self.settings.values["map_server_on"], self.settings.values["map_cache_mb"],
+                                   free_space=lambda folder: self.free_space(folder))
+        self.mapserver.on_change = self._server_maps_changed
+        self._server_packs_sent: list | None = None
         self.remove_wait = REMOVE_WAIT_SECONDS
         self._removing: set[str] = set()         # out of every list: being removed, or at the next start
         self._removing_now: set[str] = set()     # being removed by a request that has not answered yet
@@ -534,6 +549,9 @@ class Engine:
             web.get("/api/countries", self._get_countries),
             web.get("/api/country/{key}", self._get_country),
             web.get("/packs/{path:.*}", self._pack_file),
+            web.get("/maptiles/{map}/{z}/{x}/{name}", self._get_map_tile),
+            web.get("/api/server", self._get_server),
+            web.post("/api/server/cache/clear", self._clear_server_cache),
             web.get("/ws", self._websocket),
         ])
         if self.source_choice == "fake":
@@ -547,7 +565,8 @@ class Engine:
                             web.post("/api/test/space", self._post_test_space),
                             web.post("/api/test/update", self._post_test_update),
                             web.post("/api/test/tldr", self._post_test_tldr),
-                            web.post("/api/test/favourites", self._post_test_favourites)])
+                            web.post("/api/test/favourites", self._post_test_favourites),
+                            web.post("/api/test/server", self._post_test_server)])
         app.cleanup_ctx.append(self._lifetime)
         app.on_shutdown.append(self._close_down)
         return app
@@ -555,6 +574,7 @@ class Engine:
     async def _lifetime(self, app: web.Application):
         self._loop = asyncio.get_running_loop()
         await self.favourites.start()
+        await self.mapserver.start()
         broadcaster = asyncio.create_task(self._broadcast_forever())
         favourites = asyncio.create_task(self._favourites_forever())
         self.updates.start()
@@ -594,6 +614,7 @@ class Engine:
         await self.search.close()
         await self.place_jobs.stop()
         await self.map_jobs.stop()
+        await self.mapserver.stop()
         await self.updates.stop()
         if self.places is not None:
             self.places.close()
@@ -728,6 +749,8 @@ class Engine:
         slow += [self.wxradar.status()] if self.wxradar.listed else []
         slow += self.news.status() + self.markets.status() + self.races.status() + self.hazards.status()
         slow += self.advisories.status() + self.space.status()
+        server = self.mapserver.status()            # only while a server's map pass is set
+        slow += [server] if server is not None else []
         for entry in slow:
             # Camera lists are hours old, the weather, the news and the markets minutes: say the
             # age in whole minutes, or the status would be sent again every second.
@@ -738,7 +761,7 @@ class Engine:
     async def _get_state(self, request: web.Request) -> web.Response:
         return self._reply({
             "version": __version__, **self._status(),
-            "packs": self._packs(), "settings": dict(self.settings.values),
+            "packs": self._all_packs(), "settings": dict(self.settings.values),
             "places": self.places.state() if self.places is not None else no_places(),
             # The ship filter's type groups and detailed types (docs/ARCHITECTURE.md, "Ship filters").
             "ship_types": SHIP_TYPES,
@@ -918,6 +941,10 @@ class Engine:
             self._status_changed()
         if "check_updates" in patch:
             self.updates.set_on(values["check_updates"])
+        if "map_server_on" in patch:
+            self.mapserver.configure(self.keys.get(MAATS_SERVER), values["map_server_on"])
+        if "map_cache_mb" in patch:
+            await self.mapserver.set_cache_mb(values["map_cache_mb"])
         if "aurora_radio" in patch:
             # The Aurora layer's option "Where long-range radio fades": D-RAP is asked only while both are on.
             # Under the layers' lock, as the layer switches are: two quick PUTs never overlap.
@@ -1571,6 +1598,19 @@ class Engine:
         return {"name": name, "label": known.label, "set": self.keys.has(name), "ends": self.keys.ends(name),
                 "used": known.used, "testable": known.testable, "test": self._tests.get(name)}
 
+    def _map_pass_of(self, body: dict) -> tuple[str | None, web.Response | None]:
+        """Server maps: the canonical map pass from {"value": pass} or {"value": key, "address": address}, or the
+        answer that refuses it (plain words). A pass that can be used is blanked from every answer from now on."""
+        value, address = body.get("value"), body.get("address")
+        if address is not None and not isinstance(address, str):
+            return None, self._reply({"error": "The address must be text."}, 400)
+        try:
+            made = serverlink.pass_from(value, address)
+        except serverlink.PassProblem as problem:
+            return None, self._reply({"error": str(problem)}, 400)   # never the words sent, and nothing kept
+        self.keys.watch(made)                   # the pass, and with it its address and its key on their own
+        return made, None
+
     def _known_key(self, name: str) -> web.Response | None:
         return None if name in KEY_NAMES else self._reply({"error": "unknown key name"}, 400)
 
@@ -1589,7 +1629,21 @@ class Engine:
     async def _ask_service(self, name: str, key: str) -> dict:
         """One test of one key: TEST of the contract (kept as the last test of that name)."""
         said = None
-        if self.source_choice == "fake":
+        if name == MAATS_SERVER:
+            # The map pass (already in its canonical shape): one ask of the server's index.json.
+            try:
+                address, bare = serverlink.parse_pass(key)
+            except serverlink.PassProblem:      # a saved pass spoilt by hand in keys.json
+                address = bare = None
+            if address is None or bare is None:
+                result, said = keytest.NO_ANSWER, SAID_PASS_UNREADABLE
+            elif self.source_choice == "fake":
+                result, said = await keytest.ask_maats_server(address, bare, fetch=self.mapserver.made_up.fetch)
+            elif self.source_choice != "live":
+                result, said = keytest.NO_ANSWER, keytest.NONE_SAID
+            else:
+                result, said = await keytest.ask_maats_server(address, bare, base=self.mapserver.link.base_override)
+        elif self.source_choice == "fake":
             result = await keytest.ask_fake(key)
         elif self.source_choice != "live":
             result, said = keytest.NO_ANSWER, keytest.NONE_SAID
@@ -1701,6 +1755,10 @@ class Engine:
             return refused
         if not KEY_NAMES[name].testable:
             return self._reply({"error": "This key is not used by Planeteer - MAATS yet"}, 400)
+        if name == MAATS_SERVER:
+            value, refused = self._map_pass_of(body)
+            if refused:
+                return refused
         if not isinstance(value, str) or not key_shape_ok(value.strip()):
             return self._reply({"error": SAID_SHAPE}, 400)
         value = value.strip()
@@ -1731,7 +1789,10 @@ class Engine:
             self.keys.watch(value)              # before it is sent anywhere
             test = await self._ask_service(name, value)
         if test["result"] != keytest.ACCEPTED:
-            if self.source_choice not in ("live", "fake"):
+            if name == MAATS_SERVER:
+                said = "Not saved: " + test["said"] + (" The maps on this PC are used as before."
+                                                       if self.source_choice in ("live", "fake") else "")
+            elif self.source_choice not in ("live", "fake"):
                 said = "Not saved: no service is asked with --source none, so the token could not be checked."
             elif test["result"] == keytest.REFUSED:
                 said = "Not saved: " + test["said"] + " Ships carry on as before."
@@ -1743,6 +1804,13 @@ class Engine:
         if refused:
             return refused
         self.keys.set(name, value)
+        if name == MAATS_SERVER:
+            # The new pass replaces the old one whole: the old key never goes to the new address, nor the other
+            # way round. The link starts over with it.
+            self.mapserver.configure(value, self.settings.values["map_server_on"])
+            self._server_let_in(test)           # the same pass again: a refused link checks again at once
+            return self._reply({"saved": True, "key": self._key_row(name), "test": test, "reload": False,
+                                "said": test["said"] + " Saved."})
         restarted = await self._set_openwaters(value)
         said = "Open Waters accepted the token. Saved." + (SAID_RELOADS if restarted else "")
         return self._reply({"saved": True, "key": self._key_row(name), "test": test,
@@ -1762,6 +1830,10 @@ class Engine:
             return refused
         if not KEY_NAMES[name].testable:
             return self._reply({"error": "This key cannot be tested"}, 400)
+        if name == MAATS_SERVER and value is not None:
+            value, refused = self._map_pass_of(body)
+            if refused:
+                return refused
         if value is not None:
             if not isinstance(value, str) or not key_shape_ok(value.strip()):
                 return self._reply({"error": SAID_SHAPE}, 400)
@@ -1775,7 +1847,15 @@ class Engine:
             return refused
         self.keys.watch(key)                    # before it is sent anywhere
         test = await self._ask_service(name, key)
+        if name == MAATS_SERVER and key == self.keys.get(name):
+            self._server_let_in(test)           # the saved pass let in again: the link checks again at once
         return self._reply({"key": self._key_row(name), "test": test, "said": test["said"]})
+
+    def _server_let_in(self, test: dict) -> None:
+        """The server just accepted the saved map pass (not only "allowance used up"): a link that was
+        refused, too new, not reachable or limited checks again now, without a restart."""
+        if test["result"] == keytest.ACCEPTED and test["said"] not in keytest.SERVER_ALLOWANCE.values():
+            self.mapserver.link.start_over()
 
     async def _delete_key(self, request: web.Request) -> web.Response:
         refused = self._page_only(request)
@@ -1800,6 +1880,9 @@ class Engine:
         if name == WINDY_WEBCAMS:
             self._set_windy(None)
             said += " Windy's cameras are gone."
+        elif name == MAATS_SERVER:
+            self.mapserver.configure(None, self.settings.values["map_server_on"])
+            said += " The maps on this PC are used; the map cache stays until you empty it."
         elif name == OPENWATERS_TOKEN:
             if await self._set_openwaters(None):
                 said += SAID_RELOADS
@@ -1819,7 +1902,12 @@ class Engine:
         if refused:
             return refused
         if body.get("what") not in CLEARABLE or len(body) != 1:
-            return self._reply({"error": "only the camera lists and the favourites' positions can be cleared"}, 400)
+            return self._reply({"error": "only the camera lists, the favourites' positions and the map cache can "
+                                         "be cleared"}, 400)
+        if body["what"] == "map-cache":
+            await self.mapserver.clear_cache()
+            log.info("the map cache was emptied")
+            return self._reply(await asyncio.to_thread(storage_of, self.home))
         if body["what"] == "favourites":
             # Every position recorded for the favourites goes; the favourites stay. Nothing to do without a file.
             if not await self.favourites.clear():
@@ -1864,6 +1952,61 @@ class Engine:
     @places_base_url.setter
     def places_base_url(self, address: str | None) -> None:
         self.place_jobs.base_url = address
+
+    # ------------------------------------------------------- maps from your server
+    # docs/ARCHITECTURE.md, "Maps from your server". The tiles behind the guard like every map route; the
+    # panel's routes behind the panel's rules. The server's address is in no answer, message or log line.
+
+    async def _get_map_tile(self, request: web.Request) -> web.StreamResponse:
+        """One tile of a server map, through the map cache (engine/mapserver.py). Never logged."""
+        info = request.match_info
+        map_id, name = info["map"], info["name"]
+        stem, _, ending = name.partition(".")
+        known = serverlink.MAPS.get(map_id)
+        numbers = (info["z"], info["x"], stem)
+        if (known is None or ending != known["ext"] or not all(TILE_NUMBER.fullmatch(number) for number in numbers)
+                or len(request.query) != 1 or "b" not in request.query):
+            return web.Response(status=404, headers={"Cache-Control": "no-store"})
+        z, x, y = (int(number) for number in numbers)
+        made = await self.mapserver.tile(map_id, z, x, y, request.query["b"])
+        return web.Response(status=made.status, body=made.body or None, headers=made.headers)
+
+    async def _get_server(self, request: web.Request) -> web.Response:
+        """SERVERINFO: the server maps as they stand (never the address)."""
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        await self.mapserver.refresh_assets()
+        return self._reply(self._server_answer())
+
+    def _server_answer(self) -> dict:
+        return self.mapserver.answer(self.keys.has(MAATS_SERVER), self.keys.ends(MAATS_SERVER), self._packs())
+
+    async def _clear_server_cache(self, request: web.Request) -> web.Response:
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        _body, refused = await self._page_body(request)
+        if refused:
+            return refused
+        await self.mapserver.clear_cache()
+        log.info("the map cache was emptied")
+        return self._reply(self._server_answer())
+
+    async def _post_test_server(self, request: web.Request) -> web.Response:
+        """--source fake only: switches the made-up server ({"reachable": bool, "refuse": bool, "limit": null |
+        "rate" | "daily" | "monthly", "build": str, "satellite_ready": bool}); the link looks again at once.
+        Answers the made-up server's switches and SERVERINFO."""
+        body = await self._json_object(request)
+        kinds = {"reachable": bool, "refuse": bool, "build": str, "satellite_ready": bool}
+        for name, value in body.items():
+            fits = (value in (None, "rate", "daily", "monthly") if name == "limit"
+                    else name in kinds and isinstance(value, kinds[name]))
+            if not fits or (name == "build" and not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", value)):
+                return web.json_response({"error": f"bad switch: {str(name)[:40]}"}, status=400)
+        switches = self.mapserver.made_up.switch(body)
+        self.mapserver.link.check_soon()
+        return self._reply({"server": switches, **self._server_answer()})
 
     # ------------------------------------------------------- the Map library
     # docs/ARCHITECTURE.md, "Map library". Behind the panel's rules, like the
@@ -1949,10 +2092,20 @@ class Engine:
 
     def _map_job_ended(self, job) -> None:
         """Every map download ends here: the page is told what is in the folder now."""
-        self._soon(self._send_packs())
+        self._soon(self._send_packs(look_at_assets=True))
 
-    async def _send_packs(self) -> None:
-        await self._send({"t": "packs", "packs": self._packs()})
+    async def _send_packs(self, look_at_assets: bool = False) -> None:
+        if look_at_assets:
+            await self.mapserver.refresh_assets()   # a download may have brought the fonts and symbols
+        packs = self._all_packs()
+        self._server_packs_sent = [pack for pack in packs if pack.get("via") == "server"]
+        await self._send({"t": "packs", "packs": packs})
+
+    def _all_packs(self) -> list[dict]:
+        """The PACK list the page draws from: the packs in the folder and, while the user's own server is
+        reachable, its maps where they are sharper than this PC's ("Maps from your server")."""
+        local = self._packs()
+        return local + self.mapserver.virtual_packs(local)
 
     def _free_bytes(self) -> int | None:
         """Free space of the disk the packs folder is on: its nearest folder that exists."""
@@ -3132,6 +3285,16 @@ class Engine:
     def _status_changed(self) -> None:
         """The camera store's on_change: tell the windows now rather than at the next round."""
         self._soon(self._send_status_if_new())
+
+    def _server_maps_changed(self) -> None:
+        """The server maps changed (reachable or not, a new build, the switch): the page gets "packs" again
+        when what it draws changed, and the status."""
+        if self._loop is None:
+            return
+        local = self._packs()
+        if self.mapserver.virtual_packs(local) != self._server_packs_sent:
+            self._soon(self._send_packs())
+        self._status_changed()
 
     async def _send_status_if_new(self) -> None:
         if self._status() != self._status_sent:

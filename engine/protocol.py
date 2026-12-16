@@ -156,7 +156,14 @@ DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "advisories_tint_on": False, "advisories_tint_off": [],
                     "tldr_on": True, "tldr_ai": True, "tldr_model": "",
                     "clouds_on": False, "fires_on": False, "ash_on": False, "aurora_on": False,
-                    "aurora_radio": False}
+                    "aurora_radio": False,
+                    # Maps from your server (docs/ARCHITECTURE.md, "Maps from your server"): the switch and the
+                    # map cache's size in MB. The server's map pass itself is a key (keys.json), never a setting.
+                    "map_server_on": True, "map_cache_mb": 2048}
+# The map cache's sizes to choose from, in MB (2 GB by default, or 1 GB).
+MAP_CACHE_CHOICES = (1024, 2048)
+# The states of the link to the user's server (engine/serverlink.py; GET /api/server "state").
+SERVER_STATES = ("off", "checking", "online", "refused", "unreachable", "limited", "old")
 # "satellite", "terrain" and "seabed" are accepted whatever is installed: the
 # page falls back to "ops" while their map is not there. "dark", "light" and
 # "neon" were taken out in 0.3.26: a settings.json still naming one loads as

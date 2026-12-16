@@ -9975,7 +9975,9 @@ are added; `POST /api/open` has one more form).
 - **Nothing downloads unless the user presses Download**, one map at a
   time, never in the background, never refreshed by itself. Every map is
   downloaded once into the data folder and drawn from there; nothing
-  streams from the internet while the map is used.
+  streams from the internet while the map is used. (The one exception came
+  later: tiles from the owner's own MAATS server, only once its map pass is
+  pasted; see "Maps from your server".)
 - **No map data ever goes into the repository**: the catalogue holds only
   names, addresses, sizes and credits.
 
@@ -18802,12 +18804,14 @@ hiding rule in the window, the left
 toolbar at 1366 x 768 and 1000 x 560; its own data folder; screenshots to
 `tests/artifacts/favourites/`).
 
-## Maps from your server (server side; the app side comes later)
+## Maps from your server
 
 The owner can serve the street map (zoom 0 to 13) and Satellite (zoom 0 to
-10) from the MAATS server, tile by tile, to people they let in. This round
-is the server program only; the app does not use it yet, and nothing in
-`engine/` or `window/` changed. The full contract is `docs/SERVER.md`.
+10) from the MAATS server, tile by tile, to people they let in. The server
+program came first; the engine side of the app followed. The window's
+controls for it come next. The full contract is `docs/SERVER.md`.
+
+### The server
 
 - `server/` is its own small Python 3.12 + aiohttp program for Linux: one
   process on `127.0.0.1:4300` behind the server's web front, which adds
@@ -18827,8 +18831,102 @@ is the server program only; the app does not use it yet, and nothing in
 - Tests: `tests/server/` (made-up map files built in the tests, the program
   on `127.0.0.1`, no internet); they run with the engine's tests
   (`pytest.ini`) and on GitHub, on Windows and on Linux.
-- The "nothing streams from the internet" rule of "Map library" is
-  unchanged until the app side is built.
+
+### The app's engine side
+
+- **One paste, the map pass.** `maats-pass:<web address>:<key>`, as
+  `python -m server.admin new-key <name> --label "Laptop" --address <web
+  address>` prints it. It is kept in the keys file (`engine/keys.py`, the
+  row "Server maps", name `maats_server`) like any other key, and never in
+  `settings.json`. The address and the key may also be given apart
+  (`PUT /api/keys/maats_server` with `{"value": key, "address": address}`).
+  The address must be `https` (or a bare host name, which means `https`);
+  a plain address with no dots, a bare IP address, a user name, a path or a
+  query are refused in plain words. The pass, its address, its host name and
+  its key are all hidden from every log, as every key is.
+- **Saved only when the server lets it in.** Saving tests the pass first
+  with one request (`engine/keytest.py`, `ask_maats_server`): the server's
+  map list, read strictly. A pass the server refuses, a server not
+  reachable, or a server newer than the app answers "Not saved: ..." and
+  changes nothing. The answer lists the maps offered and how sharp each is
+  ("Street map (sharp to zoom 13)"). `POST /api/keys/maats_server/test`
+  tests the saved pass the same way. Removing the pass stops every request
+  at once; the map cache stays until the user empties it.
+- **The link** (`engine/serverlink.py`) asks the map list at start and every
+  5 minutes, and never asks anything without a pass. The key goes only in
+  the `Authorization: Bearer` header; no redirect is followed, no cookie
+  kept, answers bigger than the contract's are dropped. Its states are off,
+  checking, online, refused (401: nothing more is asked until a new pass,
+  or until the same pass is saved or tested again and the server lets it in),
+  unreachable (tried again after 30 s, 1, 2 and then 5 minutes; a quiet
+  state, never a pop-up), limited (429 with the daily or monthly allowance
+  used: quiet until the `Retry-After` time, at most a day) and old (the
+  server's contract is newer than the app). Two good checks in a row are
+  needed to go back online. A short 429 slows the tiles down for its
+  `Retry-After` time; the app never asks more than 40 tiles a second, 6 at
+  once (fewer when the server's map list says so). A tile that says the
+  build changed, or a 403, reads the map list again at once, but at most
+  once in 30 seconds.
+- **Tiles go through the engine**, never from the window to the server:
+  `GET /maptiles/{street|satellite}/{z}/{x}/{y}.{mvt|webp}?b=<build>`, the
+  page's own address. The engine checks the map, the zoom range, the tile
+  numbers and the build, then answers from memory (32 MB), then from the
+  disk cache, then from the server, with one request for many equal asks.
+  A tile must look right (its type; gzip for a street tile, a WebP picture
+  for Satellite; at most 1 MB) or it is dropped. A map the server knows
+  but cannot serve now answers 503 with `Retry-After`, so the window keeps
+  the tiles it has and draws the map from this PC. Tiles are answered with
+  `Cache-Control: no-store`: the disk cache is the one copy on this PC, so
+  its size limit and the Empty button cover every tile.
+- **The disk cache** (`engine/tilecache.py`): one SQLite file in
+  `<data folder>/mapcache/`, least recently used tiles dropped first, 2 GB
+  at most (`map_cache_mb`: 2048 or 1024). It is never filled when the disk
+  has less than the 5 GB the map library keeps free. A map's tiles are
+  dropped when the server's build of that map changes, including a change
+  while the app was closed or the server away (looked at on the first map
+  list of a run and when the server is back). The cache holds the tiles of
+  one pass: a mark made from the pass (never its address or its key) is
+  kept beside them, and a pass for another server, or another key, empties
+  the cache first, so one server's tiles are never shown as another's.
+  Removing the pass keeps the cache. A damaged file is
+  made again; a file another program holds switches the cache off for that
+  run, and tiles then come from the server each time.
+- **Which map is drawn**: a map on this PC as sharp as the server's or
+  sharper is used first, so the server is asked only for maps this PC does
+  not have as sharp; then the server; then Basic. The server's maps appear
+  in the `packs` list as `server-street` and `server-satellite`
+  (`"via": "server"`, with `tile_url`, `credit`, `link` and `licence` from
+  the server; `ServerPack` in `window/src/protocol.ts`, which the window's
+  map choosers leave out until the window draws them). The street map from
+  the server is offered only when the
+  map's fonts and symbols (`packs/assets`) are complete on this PC.
+- **Settings**: `map_server_on` (on by default; off uses only the maps on
+  this PC without forgetting the pass) and `map_cache_mb`.
+- **Routes for the window**: `GET /api/server` (whether a pass is set and
+  its last 4 characters, the state and its words, the maps offered, the
+  cache's size and most, how many tiles were fetched; never the address),
+  `POST /api/server/cache/clear`, and the Storage part "Map cache" (shown
+  once the cache folder exists; it can be emptied there too). The `sources`
+  list gains the entry `maats-server` (kind `maps`) while a pass is set.
+  With `--source fake` a made-up server inside the engine answers (any key
+  with "accept" in it is let in) and `POST /api/test/server` switches it
+  unreachable, refusing, limited, to a new build or Satellite ready; with
+  `--source none` no server is ever asked.
+- **Tests**: `tests/engine/test_mappass.py` (the pass, the address rules,
+  hiding the pass and its parts, the owner's command),
+  `test_serverlink.py` (states, retries, 429, redirects, odd answers),
+  `test_tilecache.py` (size, least used first, damaged and locked files,
+  free space), `test_mapserver.py` (saving and removing the pass, the
+  routes, which map is drawn, the build change, the switch, the
+  allowance, the cache, `--source fake` and `none`, and a run against the
+  real `server/` program with made-up maps). They use a stand-in server on
+  `127.0.0.1` (`tests/helpers/standin_server.py`); a guard in
+  `tests/engine/conftest.py` refuses any other host.
+- **Left for the window**: the Server maps row in Your keys and its words,
+  the map choosers' words when this PC's map is used instead, the credits
+  ("Delivered by your MAATS server"), the bottom strip's state, the cache
+  size choice and its Empty button, the tip about Basic, and a button that
+  fetches only the fonts and symbols.
 
 ## Rendering rules
 

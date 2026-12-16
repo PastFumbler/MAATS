@@ -235,8 +235,11 @@ async def test_the_key_list_says_set_or_not_and_at_most_the_last_four(start, hom
     client = await start(source="fake")
     status, body, text = await answer(await client.get("/api/keys", headers=page(client, write=False)))
     assert status == 200
-    assert [row["name"] for row in body["keys"]] == ["windy_webcams", "openwaters_token", "windy_map_forecast"]
-    windy, token, forecast = body["keys"]
+    assert [row["name"] for row in body["keys"]] == ["windy_webcams", "openwaters_token", "maats_server",
+                                                     "windy_map_forecast"]
+    windy, token, server, forecast = body["keys"]
+    assert server == {"name": "maats_server", "label": "Server maps", "set": False, "ends": None,
+                      "used": True, "testable": True, "test": None}
     assert windy == {"name": "windy_webcams", "label": "Windy webcams key", "set": True, "ends": "cdef",
                      "used": True, "testable": True, "test": None}
     assert token["set"] is True and token["ends"] is None            # shorter than 20: no end shown
@@ -797,8 +800,8 @@ async def test_clearing_removes_only_the_camera_lists(start, home, tmp_path):
         for wrong in ({"what": "packs"}, {"what": "places"}, {}, {"what": "camera-lists", "also": 1}):
             status, body, _ = await answer(await client.post("/api/storage/clear", json=wrong,
                                                              headers=page(client)))
-            assert (status, body) == (400, {"error": "only the camera lists and the favourites' positions can be "
-                                                     "cleared"}), wrong
+            assert (status, body) == (400, {"error": "only the camera lists, the favourites' positions and the map "
+                                                     "cache can be cleared"}), wrong
         status, body, _ = await answer(await client.post("/api/storage/clear", json={"what": "camera-lists"},
                                                          headers=page(client)))
         assert status == 200 and body["parts"][2]["bytes"] == 0
