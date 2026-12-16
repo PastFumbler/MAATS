@@ -1,0 +1,19 @@
+# MAATS: what the deploy user maats-deploy may run as root (docs/SERVER.md, "The install kit").
+# Installed by install.sh as /etc/sudoers.d/maats (root, 440) after visudo -cf passes.
+# Exact commands only, never a wildcard (in sudoers "*" also matches spaces, so it could name other units).
+# No "systemctl status": it works without sudo (and under sudo its pager could open a root shell).
+# The map job's own lines (journalctl, never a pager, only that unit): the deploy user is not in the
+# journal's groups, so this is how deploy.ps1 status shows what the job said.
+Defaults:maats-deploy env_reset, !setenv
+maats-deploy ALL=(root) NOPASSWD: /usr/local/sbin/maats-release ^[0-9a-f]{12}$
+maats-deploy ALL=(root) NOPASSWD: /usr/local/sbin/maats-team-busy ""
+maats-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart maats-server.service
+maats-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl --no-block start maats-packs@satellite.service
+maats-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl --no-block start maats-packs@street.service
+maats-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl --no-block start maats-packs@all.service
+maats-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl stop maats-packs@satellite.service
+maats-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl stop maats-packs@street.service
+maats-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl stop maats-packs@all.service
+maats-deploy ALL=(root) NOPASSWD: /usr/bin/journalctl --no-pager -n 40 -o short-iso -u maats-packs@satellite.service
+maats-deploy ALL=(root) NOPASSWD: /usr/bin/journalctl --no-pager -n 40 -o short-iso -u maats-packs@street.service
+maats-deploy ALL=(root) NOPASSWD: /usr/bin/journalctl --no-pager -n 40 -o short-iso -u maats-packs@all.service

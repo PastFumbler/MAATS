@@ -1,8 +1,9 @@
 # The MAATS server program (docs/SERVER.md): Python 3.12 on Linux.
 # Versions are pinned, the same as the app's (requirements.txt), so the tests
-# on the PC run what the server runs. The install kit adds each Linux wheel's
-# SHA-256 (pip --require-hashes) when it is built: the wheels are fetched and
-# checked on the PC then, not here.
+# on the PC run what the server runs. server/deploy/requirements.lock holds
+# the same lines with each Linux wheel's SHA-256 (pip --require-hashes); the
+# server installs only from that lock, with wheels fetched and checked on the
+# PC (docs/SERVER.md, "Shipping a new version").
 aiohttp==3.14.5
 aiohappyeyeballs==2.7.1
 aiosignal==1.4.0
@@ -13,3 +14,8 @@ multidict==7.2.1
 propcache==0.5.4
 yarl==1.25.1
 typing_extensions==4.16.0
+# The map fetch (server/fetch_maps.py): tools/make_satellite.py writes PMTiles
+# with pmtiles, and tools/versatiles.py unpacks the satellite file's indexes
+# with Brotli.
+pmtiles==3.8.1
+brotli==1.2.1

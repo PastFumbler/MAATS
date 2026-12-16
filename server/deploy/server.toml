@@ -1,0 +1,24 @@
+# MAATS maps server settings (docs/SERVER.md, "Settings"). install.sh writes this once as
+# /opt/maats/server.toml (root, readable by maats) and never overwrites it. Restart the program after a change.
+
+[server]
+host = "127.0.0.1"
+port = 4300
+database = "/opt/maats/data/maats.db"
+state = "/opt/maats/state"
+maintenance = false
+
+[maps]
+folder = "/opt/maats/maps"
+
+[maps.street]
+offered = true
+file = "world-z13.pmtiles"
+
+[maps.satellite]
+offered = true
+file = "satellite-z10.pmtiles"
+licence_checked = ""
+# Empty: only the file the app's catalogue pins. The owner writes here the ETag the map job printed, once the
+# rebuilt satellite file has been looked at, then runs the job again.
+accept_etag = ""

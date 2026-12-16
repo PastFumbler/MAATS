@@ -1,0 +1,6 @@
+# MAATS: the maps server's web address (docs/SERVER.md, "The web address").
+# Written by maats-caddy-change from its template: change it only that way.
+@@MAATS_HOST@@ {
+	reverse_proxy 127.0.0.1:4300
+	header Strict-Transport-Security "max-age=31536000"
+}

@@ -36,6 +36,7 @@ class MapSetting:
     offered: bool
     file: str
     licence_checked: str = ""
+    accept_etag: str = ""          # satellite only: a rebuilt VersaTiles file the owner has looked at and takes
 
 
 @dataclass(frozen=True)
@@ -81,7 +82,7 @@ _SECTIONS = {
     "limits": {"per_second", "burst", "at_once", "daily_bytes", "monthly_bytes", "failed_keys_per_hour",
                "slow_hashes"},
 }
-_MAP_KEYS = {"offered", "file", "licence_checked"}
+_MAP_KEYS = {"offered", "file", "licence_checked", "accept_etag"}
 _FILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.pmtiles$")
 
 
@@ -127,15 +128,19 @@ def from_dict(raw: dict) -> Config:
         if not isinstance(given, dict):
             raise ConfigError(f"[maps.{map_id}] must be a section")
         _unknown(f"maps.{map_id}", given, _MAP_KEYS)
-        if "licence_checked" in given and map_id != "satellite":
-            raise ConfigError("licence_checked belongs to [maps.satellite] only")
+        for only_satellite in ("licence_checked", "accept_etag"):
+            if only_satellite in given and map_id != "satellite":
+                raise ConfigError(f"{only_satellite} belongs to [maps.satellite] only")
+        accept_etag = _of(given.get("accept_etag", ""), str, f"maps.{map_id}.accept_etag").strip()
+        if len(accept_etag) > 200 or any(ord(one) < 32 or ord(one) == 127 for one in accept_etag):
+            raise ConfigError(f"maps.{map_id}.accept_etag must be an ETag as the map job printed it")
         default = defaults.maps[map_id]
         file = _of(given.get("file", default.file), str, f"maps.{map_id}.file")
         if not _FILE_NAME.match(file):
             raise ConfigError(f"maps.{map_id}.file must be a plain file name ending in .pmtiles")
         map_settings[map_id] = MapSetting(
             map_id, _of(given.get("offered", default.offered), bool, f"maps.{map_id}.offered"), file,
-            _of(given.get("licence_checked", ""), str, f"maps.{map_id}.licence_checked").strip())
+            _of(given.get("licence_checked", ""), str, f"maps.{map_id}.licence_checked").strip(), accept_etag)
     if map_settings["street"].file == map_settings["satellite"].file:
         raise ConfigError("the two maps must be different files")
     limit_values = {}

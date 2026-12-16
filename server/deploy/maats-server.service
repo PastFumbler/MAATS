@@ -1,0 +1,60 @@
+# MAATS: the maps server program (docs/SERVER.md). Installed by install.sh; listens on 127.0.0.1 only
+# (server.toml: port 4300 to 4399) behind the web front, and talks to nothing else.
+[Unit]
+Description=MAATS maps server
+After=network.target
+StartLimitIntervalSec=0
+# Until the first release is shipped there is nothing to run: skipped quietly (no restart loop after a reboot).
+ConditionPathExists=/opt/maats/current/venv/bin/python
+
+[Service]
+Type=simple
+Slice=maats.slice
+User=maats
+Group=maats
+UMask=0077
+WorkingDirectory=/opt/maats/current
+EnvironmentFile=-/opt/maats/secrets.env
+ExecStart=/opt/maats/current/venv/bin/python -B -E -s -u -m server.app --config /opt/maats/server.toml
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=5
+# Race days first: the same limits as the slice, so this one service can never take more on its own.
+CPUWeight=20
+CPUQuota=200%
+MemoryHigh=1536M
+MemoryMax=2G
+TasksMax=256
+Nice=5
+IOWeight=20
+IOReadBandwidthMax=/opt/maats 60M
+# Hardening: it reads its program and maps, writes only its database and state, and reaches only this machine.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/maats/data /opt/maats/state
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

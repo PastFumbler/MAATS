@@ -1,0 +1,46 @@
+#!/bin/bash
+# MAATS: is a team job running on the shared server? (docs/SERVER.md, "Never in the team's way")
+#
+# Installed by install.sh as /usr/local/sbin/maats-team-busy (root, 755). Run as root: by maats-release, by
+# maats-caddy-change, before every map job (the unit's ExecStartPre), and by maats-deploy through one exact
+# sudo line with no arguments.
+#
+# The team's jobs run one at a time under flock(1) on their lock file. That file stays there between jobs, so
+# "the file is there" says nothing. This looks the file up read-only: its device and inode number (stat never
+# opens it) against the kernel's list of held locks (/proc/locks). It never opens, creates, takes or tests the
+# team's lock, so a team job that starts at the same moment is never told "busy" because of MAATS.
+#
+# Exit 0: no team job holds the lock. Exit 10: a team job is running. Exit 2: it cannot be told (treat as busy).
+# Takes no arguments.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+
+TEAM_LOCK=/opt/team-site/state/op.lock
+
+if [[ $# -ne 0 ]]; then
+  echo "maats-team-busy takes no arguments" >&2
+  exit 2
+fi
+if [[ ! -e $TEAM_LOCK ]]; then
+  echo "free: no team job has ever run here"
+  exit 0
+fi
+if ! found=$(stat -L -c '%d %i' -- "$TEAM_LOCK" 2>/dev/null); then
+  echo "cannot tell: the team's lock file cannot be looked up" >&2
+  exit 2
+fi
+read -r device inode <<<"$found"
+# st_dev as the kernel writes it in /proc/locks: major:minor in hex (two digits at least), then the inode.
+major=$(( ((device >> 8) & 0xfff) | ((device >> 32) & ~0xfff) ))
+minor=$(( (device & 0xff) | ((device >> 12) & ~0xff) ))
+want=$(printf '%02x:%02x:%s' "$major" "$minor" "$inode")
+if [[ ! -r /proc/locks ]]; then
+  echo "cannot tell: the list of held locks cannot be read" >&2
+  exit 2
+fi
+if awk -v want="$want" '{ for (i = 1; i <= NF; i++) if ($i == want) found = 1 } END { exit found ? 0 : 1 }' /proc/locks; then
+  echo "busy: a team job is running"
+  exit 10
+fi
+echo "free: no team job is running"
+exit 0

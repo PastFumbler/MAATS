@@ -1,0 +1,14 @@
+# MAATS: every MAATS service together (docs/SERVER.md, "Race days first").
+# The totals for all of MAATS at once, whatever runs: at most 2 of the server's processors and 2 GB of
+# memory, and a low share of the disk and the processors when the team's services want them.
+[Unit]
+Description=MAATS services (all together)
+Before=slices.target
+
+[Slice]
+CPUWeight=20
+CPUQuota=200%
+MemoryHigh=1536M
+MemoryMax=2G
+IOWeight=20
+TasksMax=256

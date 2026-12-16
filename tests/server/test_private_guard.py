@@ -9,8 +9,11 @@ appears in this repository").
    GitHub, for one) the test is skipped. The test only compares: it never
    prints or copies the strings, and a failure names the file and the line's
    number in the guard file, never the string.
-2. Always: no address-shaped text other than 127.x.x.x, 0.0.0.0 and the
-   documentation ranges (192.0.2.x, 198.51.100.x, 203.0.113.x, 2001:db8::) in
+2. Always: no address-shaped text other than 127.x.x.x, 0.0.0.0, the
+   documentation ranges (192.0.2.x, 198.51.100.x, 203.0.113.x, 2001:db8::) and
+   the private networks written whole as blocks (exactly 10.0.0.0/8,
+   172.16.0.0/12, 192.168.0.0/16 or 100.64.0.0/10: a range a unit keeps a
+   service away from, never one machine's address) in
    server/, docs/, .github/, tools/ or the tests outside tests/engine (whose
    older made-up numbers are not this round's), and no wildcard-DNS host name in server/,
    docs/SERVER.md or tests/server/.
@@ -35,6 +38,10 @@ NOT_THIS_ROUNDS = ("tests/engine/",)
 NO_WILDCARD_NAMES = ("server", "docs/SERVER.md", "tests/server")
 DOCUMENTATION = [ipaddress.ip_network(net) for net in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24",
                                                         "2001:db8::/32")]
+# The private networks, allowed only written whole as these exact blocks (a unit's IPAddressDeny=).
+PRIVATE_BLOCKS = {ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+                                                         "100.64.0.0/10")}
+_PREFIX = re.compile(rb"/(\d{1,2})(?!\d)")
 # Four numbers joined by dots, or by dashes (as in a wildcard-DNS host name), not part of a longer run.
 DOTTED = re.compile(rb"(?<!\d)(?<!\d\.)(?<!\d-)(\d{1,3})([.-])(\d{1,3})\2(\d{1,3})\2(\d{1,3})(?!\d)(?!\.\d)(?!-\d)")
 COLONS = re.compile(rb"(?<![\w:])[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?![\w:])")
@@ -89,7 +96,13 @@ def address_problems(content: bytes) -> list[str]:
         parts = [int(match.group(at)) for at in (1, 3, 4, 5)]
         if max(parts) > 255:
             continue
-        if not _allowed(ipaddress.ip_address(".".join(map(str, parts)))):
+        address = ipaddress.ip_address(".".join(map(str, parts)))
+        prefix = _PREFIX.match(content, match.end())
+        if match.group(2) == b"." and prefix and int(prefix.group(1)) <= 32 \
+                and ipaddress.ip_network(f"{address}/{int(prefix.group(1))}", strict=False) in PRIVATE_BLOCKS \
+                and ipaddress.ip_network(f"{address}/{int(prefix.group(1))}", strict=False).network_address == address:
+            continue
+        if not _allowed(address):
             problems.append("an IPv4 address" + (" written with dashes" if match.group(2) == b"-" else ""))
     for match in COLONS.finditer(content):
         text = match.group(0).decode()
@@ -115,6 +128,14 @@ def test_the_address_check_itself():
     assert address_problems(b"maats." + made_up.replace(b".", b"-") + b".example") == [
         "an IPv4 address written with dashes"]
     assert address_problems(("2606" + ":4700::1111").encode()) == ["an IPv6 address"]
+    # A private network written whole as its block is a range, not a machine: allowed. One address in it is not.
+    assert address_problems(b"IPAddressDeny=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10") == []
+    one = ".".join(["172", "17", "0", "2"]).encode()
+    assert address_problems(one) == ["an IPv4 address"]
+    assert address_problems(one + b"/12") == ["an IPv4 address"]
+    ten = ".".join(["10", "0", "0", "0"]).encode()          # never written bare in this file
+    assert address_problems(ten + b"/9") == ["an IPv4 address"]
+    assert address_problems(ten) == ["an IPv4 address"]
 
 
 def test_no_address_in_server_docs_or_tests():

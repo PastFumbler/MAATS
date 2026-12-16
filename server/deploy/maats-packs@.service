@@ -1,0 +1,60 @@
+# MAATS: one heavy map job, by hand only (docs/SERVER.md, "Fetching the maps"); never on a timer.
+#     sudo -n /usr/bin/systemctl --no-block start maats-packs@satellite.service   (or @street, or @all)
+# Before it starts, root checks read-only that no team job is running (maats-team-busy); the fetch itself
+# refuses at quiet hours (02:00-05:30 UTC), on a race day, and when the disk would get too full.
+[Unit]
+Description=MAATS map job (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Slice=maats.slice
+User=maats
+Group=maats
+UMask=0077
+WorkingDirectory=/opt/maats/current
+Environment=MAATS_TEAM_CHECKED=1
+ExecStartPre=+/usr/local/sbin/maats-team-busy
+ExecStart=/opt/maats/current/venv/bin/python -B -E -s -u -m server.fetch_maps %i --config /opt/maats/server.toml
+# At most 6 hours: a job never runs on for ever into the team's busy times (the satellite download carries on
+# where it stopped next time). The job itself also stops at 02:00 UTC and when a race day is flagged.
+TimeoutStartSec=6h
+# Gentler than the server: the lowest share of everything, and at most 1 processor and 1 GB.
+Nice=19
+CPUWeight=10
+CPUQuota=100%
+MemoryHigh=768M
+MemoryMax=1G
+TasksMax=64
+IOSchedulingClass=idle
+IOWeight=10
+IOReadBandwidthMax=/opt/maats 40M
+IOWriteBandwidthMax=/opt/maats 40M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/maats/maps /opt/maats/state
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ProtectProc=invisible
+RemoveIPC=yes
+# It needs only the map publishers on the internet: never this machine's own services (the team's included),
+# the private and Docker networks or the cloud's link-local addresses. Only the local name lookup is allowed.
+IPAddressDeny=localhost link-local multicast 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7
+IPAddressAllow=127.0.0.53/32 127.0.0.54/32

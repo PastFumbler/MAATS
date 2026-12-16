@@ -53,6 +53,9 @@ def test_any_address_but_127_0_0_1_is_refused(host):
     ({"limits": {"per_secnd": 1}}, "unknown setting"),
     ({"maps": {"terrain": {}}}, "unknown setting"),
     ({"maps": {"street": {"licence_checked": "x"}}}, "belongs to"),
+    ({"maps": {"street": {"accept_etag": '"x"'}}}, "belongs to"),
+    ({"maps": {"satellite": {"accept_etag": '"x"\n[server]'}}}, "must be an ETag"),
+    ({"maps": {"satellite": {"accept_etag": 7}}}, "text in quotes"),
     ({"maps": {"street": {"file": "../world.pmtiles"}}}, "plain file name"),
     ({"maps": {"street": {"file": "world.mbtiles"}}}, "plain file name"),
     ({"maps": {"street": {"file": "a.pmtiles"}, "satellite": {"file": "a.pmtiles"}}}, "different files"),
@@ -72,10 +75,12 @@ def test_refusals(raw, words):
 def test_load(tmp_path, monkeypatch):
     path = tmp_path / "server.toml"
     path.write_text('[server]\nport = 4301\n[maps.satellite]\nlicence_checked = "  2026-12-20, owner OK "\n'
+                    'accept_etag = \'"made-up-rebuilt-1"\'\n'
                     '[limits]\ndaily_bytes = 2_000_000_000\n', encoding="utf-8")
     settings = config.load(path)
     assert settings.port == 4301
     assert settings.maps["satellite"].licence_checked == "2026-12-20, owner OK"
+    assert settings.maps["satellite"].accept_etag == '"made-up-rebuilt-1"' and settings.maps["street"].accept_etag == ""
     assert settings.limits.daily_bytes == 2_000_000_000
     monkeypatch.setenv("MAATS_SERVER_CONFIG", str(path))
     assert config.load().port == 4301

@@ -1,0 +1,159 @@
+#!/bin/bash
+# MAATS: switch the maps server to a new release (docs/SERVER.md, "Shipping a new version").
+#
+#     sudo -n /usr/local/sbin/maats-release <the commit's first 12 hex digits>
+#
+# Installed by install.sh as /usr/local/sbin/maats-release (root, 755): it never comes from a release. The
+# deploy user may run it through one exact sudo line whose only argument must be 12 lower-case hex digits.
+#
+# Root never runs, imports or unpacks anything from the uploaded bundle. Every step that reads or runs what was
+# uploaded (unpacking it, checking it with root's own copy of the check, making the Python environment from its
+# hash-pinned wheels) runs as the user maats, in a fresh folder of its own, with a clean environment, as a
+# short-lived unit of its own in maats.slice: read-only system, no network, writing only that folder, and every
+# process it started ends with the step. Root only checks names, makes folders, takes the finished folder away
+# from maats before it looks at it, hands it over read-only (root:maats, 750/640), switches the "current" link,
+# restarts the service and checks /health, and switches back if the new release does not answer.
+#
+# It waits (up to 30 minutes) while a team job runs, and refuses while another MAATS release runs.
+set -euo pipefail
+umask 027
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
+
+ROOT=/opt/maats
+INCOMING=$ROOT/incoming
+RELEASES=$ROOT/releases
+CURRENT=$ROOT/current
+SETTINGS=$ROOT/server.toml
+LOCK=/run/maats-release.lock
+TEAM_BUSY=/usr/local/sbin/maats-team-busy
+CHECK_BUNDLE=/usr/local/share/maats/check_bundle.py
+PYTHON=/usr/bin/python3.12
+KEEP=3
+WAIT_TEAM_TRIES=120          # 120 x 15 s = 30 minutes
+HEALTH_TRIES=30
+
+say() { printf '%s\n' "$*"; }
+fail() { say "FAILED: $*"; exit 1; }
+
+[[ $(id -u) -eq 0 ]] || fail "run this as root (sudo -n /usr/local/sbin/maats-release <id>)"
+[[ $# -eq 1 && $1 =~ ^[0-9a-f]{12}$ ]] || fail "give the release's id: the commit's first 12 hex digits"
+id=$1
+bundle=$INCOMING/maats-$id.tar
+build=$RELEASES/.$id.building
+target=$RELEASES/$id
+
+exec 9>"$LOCK"
+flock -n 9 || fail "another MAATS release is running; try again when it is done"
+
+waited=0
+while true; do
+  set +e
+  "$TEAM_BUSY" >/dev/null 2>&1
+  busy=$?
+  set -e
+  [[ $busy -eq 0 ]] && break
+  waited=$((waited + 1))
+  [[ $waited -le $WAIT_TEAM_TRIES ]] || fail "a team job kept running for 30 minutes; nothing was changed"
+  [[ $waited -eq 1 ]] && say "A team job is running on the server: waiting for it to end (up to 30 minutes) ..."
+  sleep 15
+done
+
+# One step as the user maats: a unit of its own (systemd-run), so nothing it starts outlives it, inside
+# maats.slice's totals, with the system read-only, no network, and only the release's new folder writable.
+as_maats() {
+  systemd-run --quiet --wait --pipe --collect --service-type=exec --uid=maats --gid=maats --slice=maats.slice \
+    -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes -p PrivateDevices=yes \
+    -p "ReadWritePaths=$build" -p IPAddressDeny=any -p RestrictAddressFamilies=AF_UNIX -p RuntimeMaxSec=1800 \
+    -p UMask=0027 -- \
+    /usr/bin/env -i PATH=/usr/bin:/bin HOME="$build" LC_ALL=C.UTF-8 PIP_CONFIG_FILE=/dev/null \
+    PIP_NO_INPUT=1 PYTHONDONTWRITEBYTECODE=1 "$@"
+}
+
+previous=""
+if [[ -L $CURRENT ]]; then
+  previous=$(readlink -- "$CURRENT")
+fi
+
+if [[ -d $target ]]; then
+  say "Release $id is already on the server: switching to it."
+else
+  [[ -f $bundle && ! -L $bundle ]] || fail "the bundle $bundle is not there; ship it first"
+  rm -rf -- "$build"
+  install -d -o maats -g maats -m 0700 -- "$build"
+  say "Unpacking the release as the user maats ..."
+  as_maats tar -x --no-same-owner --no-same-permissions --no-overwrite-dir -f "$bundle" -C "$build" \
+    || fail "the bundle could not be unpacked"
+  say "Checking the bundle and making the Python environment from its pinned wheels (as maats, no internet) ..."
+  as_maats "$PYTHON" -I "$CHECK_BUNDLE" "$build" || fail "the bundle did not pass its checks"
+  as_maats "$PYTHON" -I -m venv -- "$build/venv" || fail "the Python environment could not be made"
+  as_maats "$build/venv/bin/python" -I -m pip install --no-index --find-links "$build/wheels" --require-hashes \
+    --only-binary=:all: --no-deps --no-cache-dir --disable-pip-version-check --quiet \
+    -r "$build/server/deploy/requirements.lock" || fail "the pinned packages could not be installed"
+  as_maats "$build/venv/bin/python" -I -c "import aiohttp, pmtiles, brotli" || fail "the packages do not load"
+  # The finished folder goes to root. First maats is shut out of it (nothing of maats can add to it any more);
+  # then a file with more than one name, which could be a name of a file outside the folder, is refused rather
+  # than handed over; then it becomes root's, readable by the group maats (folders 750, files 640 or 750).
+  chown --no-dereference root:root -- "$build"
+  chmod 0700 -- "$build"
+  rm -rf -- "$build/wheels"
+  if [[ -n $(find "$build" -xdev -type f -links +1 -print -quit) ]]; then
+    rm -rf -- "$build"
+    fail "the release folder holds a file with two names; refused and removed"
+  fi
+  chown -R --no-dereference root:maats -- "$build"
+  chmod -R u=rwX,g=rX,o=,ug-s,-t -- "$build"
+  mv -T -- "$build" "$target"
+fi
+
+ln -sfn -- "releases/$id" "$ROOT/.current.new"
+mv -T -- "$ROOT/.current.new" "$CURRENT"
+say "Restarting the maps server ..."
+systemctl restart maats-server.service || true
+
+port=$("$PYTHON" -I -c '
+import sys, tomllib
+try:
+    with open(sys.argv[1], "rb") as f:
+        port = tomllib.load(f).get("server", {}).get("port", 4300)
+except FileNotFoundError:
+    port = 4300
+print(port if isinstance(port, int) and 4300 <= port <= 4399 else 4300)
+' "$SETTINGS")
+
+healthy() {
+  "$PYTHON" -I -c '
+import json, sys, urllib.error, urllib.request
+try:
+    with urllib.request.urlopen(f"http://127.0.0.1:{sys.argv[1]}/health", timeout=5) as answer:
+        body = json.loads(answer.read(4096))
+except urllib.error.HTTPError as answer:
+    body = json.loads(answer.read(4096)) if answer.code == 503 else {}
+except Exception:
+    sys.exit(1)
+sys.exit(0 if body.get("api") == 1 else 1)
+' "$port"
+}
+
+for ((try = 1; try <= HEALTH_TRIES; try++)); do
+  if healthy; then
+    say "The maps server answers on its port: release $id is live."
+    # The newest $KEEP releases stay for switching back; older ones go.
+    mapfile -t old < <(find "$RELEASES" -mindepth 1 -maxdepth 1 -type d -regextype posix-extended \
+      -regex '.*/[0-9a-f]{12}' -printf '%T@ %f\n' | sort -rn | awk -v keep="$KEEP" 'NR > keep { print $2 }')
+    for name in "${old[@]}"; do
+      [[ "releases/$name" == "$(readlink -- "$CURRENT")" ]] && continue
+      rm -rf -- "${RELEASES:?}/$name"
+    done
+    rm -f -- "$bundle"
+    exit 0
+  fi
+  sleep 2
+done
+
+if [[ -n $previous && $previous != "releases/$id" ]]; then
+  ln -sfn -- "$previous" "$ROOT/.current.new"
+  mv -T -- "$ROOT/.current.new" "$CURRENT"
+  systemctl restart maats-server.service || true
+  fail "release $id did not answer on its port; switched back to the one before ($previous)"
+fi
+fail "release $id did not answer on its port, and there is none before it to switch back to"
