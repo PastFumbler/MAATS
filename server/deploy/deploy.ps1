@@ -44,6 +44,15 @@ function Stop-WithWords([string]$Words) {
     exit 1
 }
 
+# A file's SHA-256 by .NET itself. Not Get-FileHash: that comes from a module, and a Windows PowerShell started
+# from PowerShell 7 inherits PowerShell 7's module path and may not find it (the online test machine does that).
+function Get-Sha256([string]$Path) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $stream = [System.IO.File]::OpenRead($Path)
+    try { return [System.BitConverter]::ToString($sha.ComputeHash($stream)) }
+    finally { $stream.Dispose(); $sha.Dispose() }
+}
+
 function Read-Settings {
     if (-not (Test-Path -LiteralPath $SettingsFile -PathType Leaf)) {
         Stop-WithWords 'the private settings file is not there (%USERPROFILE%\.maats-server\server.json); the owner makes it'
@@ -73,7 +82,7 @@ function Read-Settings {
         if (-not (Test-Path -LiteralPath $rootKey -PathType Leaf)) { Stop-WithWords 'the MAATS root key file named in the private settings is not there' }
         $same = ((Resolve-Path -LiteralPath $rootKey).Path -eq (Resolve-Path -LiteralPath $raw.key).Path)
         if (-not $same) {
-            $same = ((Get-FileHash -LiteralPath $rootKey -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $raw.key -Algorithm SHA256).Hash)
+            $same = ((Get-Sha256 (Resolve-Path -LiteralPath $rootKey).Path) -eq (Get-Sha256 (Resolve-Path -LiteralPath $raw.key).Path))
         }
         if ($same) { Stop-WithWords 'the root key and the deploy key in the private settings are the same key; they must be two different keys' }
     }

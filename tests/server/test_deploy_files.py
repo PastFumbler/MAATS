@@ -371,10 +371,10 @@ def made_up_settings(tmp_path, **extra) -> Path:
     return settings
 
 
-def deploy(settings: Path, *arguments: str) -> subprocess.CompletedProcess:
+def deploy(settings: Path, *arguments: str, env: dict | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(KIT / "deploy.ps1"),
                            *arguments, "-DryRun", "-SettingsFile", str(settings)],
-                          capture_output=True, text=True, timeout=120, cwd=REPO)
+                          capture_output=True, text=True, timeout=120, cwd=REPO, env=env)
 
 
 windows_powershell = pytest.mark.skipif(sys.platform != "win32" or shutil.which("powershell") is None,
@@ -407,6 +407,36 @@ def test_the_same_key_twice_is_refused(tmp_path):
     for root_key in (tmp_path / "maats-key", copy):
         done = deploy(made_up_settings(tmp_path, root_key=str(root_key)), "install")
         assert done.returncode == 1 and "must be two different keys" in done.stdout and "WOULD RUN" not in done.stdout
+
+
+def test_the_deploy_script_uses_no_command_a_module_path_can_hide():
+    # Windows PowerShell started from PowerShell 7 inherits 7's module path, where Get-FileHash and the other
+    # commands of Microsoft.PowerShell.Utility's script part may not load (the online test machine does that).
+    lines = (KIT / "deploy.ps1").read_text(encoding="ascii").splitlines()
+    text = "\n".join(line for line in lines if not line.lstrip().startswith("#"))
+    for name in ("Get-FileHash", "New-TemporaryFile", "New-Guid", "Format-Hex", "Import-PowerShellDataFile"):
+        assert name not in text, name
+
+
+@windows_powershell
+def test_the_key_check_works_when_the_module_path_is_powershell_7s(tmp_path):
+    # A Microsoft.PowerShell.Utility first on the path that cannot load in Windows PowerShell, as PowerShell 7's.
+    broken = tmp_path / "modules" / "Microsoft.PowerShell.Utility" / "7.4.6"
+    broken.mkdir(parents=True)
+    (broken / "Microsoft.PowerShell.Utility.psd1").write_text(
+        "@{ ModuleVersion = '7.4.6'; GUID = '1da87e53-152b-403e-98dc-74d7b4d63d59'; PowerShellVersion = '3.0'\n"
+        "   CompatiblePSEditions = @('Core'); NestedModules = 'Microsoft.PowerShell.Commands.Utility.dll'\n"
+        "   FunctionsToExport = @(); CmdletsToExport = @('Get-FileHash') }\n", encoding="ascii")
+    system = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "Modules"
+    env = {**os.environ, "PSModulePath": f"{tmp_path / 'modules'};{system}"}
+    root_key = tmp_path / "maats-root-key"
+    root_key.write_text("another made-up key\n", encoding="ascii")
+    done = deploy(made_up_settings(tmp_path, root_key=str(root_key)), "status", env=env)
+    assert done.returncode == 0 and "WOULD RUN: ssh" in done.stdout, done.stdout + done.stderr
+    copy = tmp_path / "copy-of-the-key"
+    copy.write_text("made up, not a key\n", encoding="ascii")
+    done = deploy(made_up_settings(tmp_path, root_key=str(copy)), "status", env=env)
+    assert done.returncode == 1 and "must be two different keys" in done.stdout, done.stdout + done.stderr
 
 
 @windows_powershell
