@@ -13,7 +13,7 @@ import run
 def test_run_serves_the_window_its_address_and_stops_when_it_closes(monkeypatch):
     seen = {}
 
-    def stand_in_window(url, debug_port, on_minimised=None):
+    def stand_in_window(url, debug_port, on_minimised=None, on_window=None):
         # What the real window does first: load the address it was given.
         seen["url"], seen["debug_port"] = url, debug_port
         try:

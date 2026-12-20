@@ -57,7 +57,7 @@ def test_the_pinned_pywebview_has_the_minimised_event():
 def test_run_gives_the_window_the_engines_handler(monkeypatch):
     seen = {}
 
-    def stand_in_window(url, debug_port, on_minimised=None):
+    def stand_in_window(url, debug_port, on_minimised=None, on_window=None):
         seen["handler"] = on_minimised
 
     monkeypatch.setattr(engine.shell, "open_window", stand_in_window)
