@@ -97,8 +97,10 @@ export function launchBrowser() {
   return chromium.launch({
     channel: "msedge",
     headless: true,
+    // On a PC with two graphics chips, the faster one: Edge 159.0.4402.72 (December 2026) began to pick the
+    // power-saving chip when headless, and the timing tests (fromspace l) measured that chip instead.
     args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--enable-gpu",
-      "--ignore-gpu-blocklist", "--use-angle=d3d11"],
+      "--ignore-gpu-blocklist", "--use-angle=d3d11", "--force_high_performance_gpu"],
   });
 }
 
