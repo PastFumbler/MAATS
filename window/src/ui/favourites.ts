@@ -6,6 +6,9 @@
 // While it is open the engine is asked every 5 seconds, and at once when the websocket says the stars changed;
 // while it is closed nothing is asked. A row's button flies to a live one and tracks it, or shows where one was
 // last seen; a hidden one has nothing to show. Every word is plain text.
+//
+// Part 2 ("Favourites (part 2)"): a row's trips button opens that favourite's trips and track in the list's own
+// place (ui/favouritetrips.ts); "All favourites" brings the list back, and closing the list closes them too.
 
 import { api, EngineSaid } from "../api";
 import { bus } from "../bus";
@@ -13,7 +16,10 @@ import {
   AWAY_TIP, BUTTON_TIP, PROBLEM_WORDS, buttonLabel, cleanFavourites, countWords, favName, keptWords, rowAction,
   sortFavourites, stateWords, unstarWords,
 } from "../favouritelogic";
+import { TRIPS_BUTTON_TIP, tripsButtonWords } from "../favouritetriplogic";
 import type { Favourites } from "../protocol";
+import { initFavouriteTrips } from "./favouritetrips";
+import type { FavouriteTripsView } from "./favouritetrips";
 import { byId, el, icon, watch } from "./kit";
 import { openSettingsAtPart } from "./settings";
 import { slidePanel } from "./slide";
@@ -25,6 +31,7 @@ let toggleImpl: (via: "key" | "click") => void = () => { /* not ready yet */ };
 let closeImpl: () => boolean = () => false;
 let latest: Favourites | null = null;
 let isOpen = false;
+let tripsView: FavouriteTripsView | null = null;
 
 /** J: opens or closes the list. */
 export function toggleFavourites(): void {
@@ -41,6 +48,8 @@ export const favouritesProbe = {
   list: (): Favourites | null => latest,
   starred: (): string[] => bus.latest("favourites")?.starred ?? [],
   open: (): boolean => isOpen,
+  /** The favourite whose trips are open in the list, or null. */
+  trips: (): string | null => tripsView?.openId() ?? null,
 };
 
 export function initFavourites(): void {
@@ -87,7 +96,8 @@ export function initFavourites(): void {
     // The keyboard stays on the same button of the same row when the rows are drawn again.
     const focused = document.activeElement instanceof HTMLElement && list.contains(document.activeElement)
       ? { id: document.activeElement.closest<HTMLElement>("li")?.dataset.fav,
-        part: document.activeElement.classList.contains("fav-unstar") ? ".fav-unstar" : ".fav-go" }
+        part: document.activeElement.classList.contains("fav-unstar") ? ".fav-unstar"
+          : document.activeElement.classList.contains("fav-trips") ? ".fav-trips" : ".fav-go" }
       : null;
     const now = Date.now() / 1000;
     list.replaceChildren(...items.map((fav) => {
@@ -110,7 +120,16 @@ export function initFavourites(): void {
       unstar.dataset.tip = words;
       unstar.dataset.tipSide = "left";
       unstar.append(icon("star"));
-      li.append(go, unstar);
+      // Its trips and track (part 2): nothing for a plane hidden at its owner's request.
+      const trips = el("button", "fav-trips");
+      trips.type = "button";
+      trips.disabled = fav.state === "hidden";
+      const tripsWords = tripsButtonWords(favName(fav));
+      trips.setAttribute("aria-label", tripsWords);
+      trips.dataset.tip = fav.state === "hidden" ? tripsWords : `${tripsWords}. ${TRIPS_BUTTON_TIP}`;
+      trips.dataset.tipSide = "left";
+      trips.append(icon("open"));
+      li.append(go, trips, unstar);
       return li;
     }));
     if (focused?.id) {
@@ -128,6 +147,8 @@ export function initFavourites(): void {
       if (answer) {
         latest = answer;
         askedRev = answer.rev;
+        const open = tripsView?.openId();
+        if (open) tripsView?.update(answer.items.find((one) => one.id === open));
       }
     } catch {
       // The engine did not answer: the rows stay as they were, and it is asked again in a moment.
@@ -155,6 +176,7 @@ export function initFavourites(): void {
     } else {
       window.clearInterval(timer);
       const inside = panel.contains(document.activeElement);
+      tripsView?.close();
       slidePanel(panel, false, { side: "left", clip: true });
       bus.emit("favourites:panel", { open: false });
       if (inside && (byKeyboard || (document.activeElement as HTMLElement | null)?.matches(":focus-visible"))) {
@@ -174,6 +196,15 @@ export function initFavourites(): void {
     return true;
   };
 
+  // One favourite's trips and track, in the list's own place (part 2). Back from them, the keyboard goes to that
+  // row's trips button (or, the row gone, to the list's close button).
+  tripsView = initFavouriteTrips(panel, list, (id, keyboard) => {
+    render();
+    if (!keyboard) return;
+    const again = list.querySelector<HTMLElement>(`li[data-fav="${CSS.escape(id)}"] .fav-trips`);
+    (again ?? close).focus({ preventScroll: true });
+  });
+
   setTip(opener, BUTTON_TIP);
   opener.addEventListener("click", (event) => setOpen(!isOpen, event.detail === 0));
   close.addEventListener("click", () => setOpen(false));
@@ -190,6 +221,10 @@ export function initFavourites(): void {
     const li = target?.closest<HTMLElement>("li[data-fav]");
     const fav = latest?.items.find((one) => one.id === li?.dataset.fav);
     if (!li || !fav) return;
+    if (target?.closest(".fav-trips")) {
+      tripsView?.open(fav, event.detail === 0);
+      return;
+    }
     if (target?.closest(".fav-unstar")) {
       // Pressed from the keyboard, the focus goes on to the next row's cross (the one before, at the end), or
       // to the list's close button when none is left: never lost to the page.

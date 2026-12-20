@@ -19005,6 +19005,198 @@ without the window; Export and Import with the test route's boxes, the
 counts, a hidden plane, Cancel, a bad and a newer file, the keyboard's
 focus; screenshots to `tests/artifacts/favouritesdata/`).
 
+## Favourites (part 2)
+
+(20 December 2026, 0.3.42.) One favourite's voyages, port stays and flights,
+worked out from its recorded positions; its track on the map with dates;
+and its positions or trips in a CSV or GPX file. Still no server code, and
+still only what the app recorded while it ran. Where this section and an
+older part of this file disagree, this section is right. The hiding rule of
+part 1 comes first: a plane hidden at its owner's request has no trips, no
+track and no file, and every route of it answers only that it is hidden.
+
+### Trips: how they are worked out
+
+`engine/favourites/trips.py`, pure functions (no file, no clock, no
+network; tested on made-up tracks). A point is `(t, lat, lon, speed_kn,
+course, alt_ft)`, `t` whole UTC seconds. First the points are put in time
+order and a **stray** is left out: a point that would mean more than
+`SHIP_MOST_KN` (60 kn) or `PLANE_MOST_KN` (1,200 kn) to and from its
+neighbours while they agree with each other. Then the record is **split**
+where nothing can be said across a gap: longer than `SHIP_SPLIT_S` (3 days)
+or `PLANE_SPLIT_S` (18 h), or, for a plane, longer than `PLANE_GAP_S`
+(30 min) and slower than `JOIN_KN` (120 kn) across it (it must have landed
+between). Nothing is guessed across a split: a voyage or flight ends "not
+seen" before it and begins "not seen" after it. A shorter gap inside a trip
+longer than `SHIP_GAP_S` (6 h) or `PLANE_GAP_S` marks it `gap` ("part not
+seen"). The year kept (`KEEP_DAYS`) cuts the oldest trip the same way.
+
+- **Ships.** A **stay** is a stretch of at least `STAY_MIN_S` (2 h) whose
+  points all lie within `STAY_KM` (2 km) of where it began (one point that
+  jumps away and straight back is noise); at the very beginning or end of a
+  stretch a stay of `STAY_EDGE_MIN_S` (15 min) counts (it was already
+  there, or still is), but only when most of its points that report a
+  speed are under `STILL_KN` (1 kn): a ship sailing slowly past is not in
+  port, and without speeds an end stay needs the full `STAY_MIN_S`. The
+  search skips a point at once when the point `STAY_MIN_S` later lies
+  beyond `STAY_KM` (no stay can begin there). Two stays with less than `VOYAGE_MIN_KM` (3 km) of
+  sailing between them are one (another berth of the same port), and a bit
+  of less than that at either end of a stretch belongs to the stay beside
+  it. A **voyage** is what lies between: from the last point of one stay
+  to the first of the next, its length the sum of the legs between its
+  points (km). A stay's place is the middle (median) of its points.
+- **Planes.** A point is **on the ground** when its altitude is
+  `GROUND_FT` (200 ft) or less at under `GROUND_MOST_KN` (200 kn) (the
+  feed's "ground" is 0), or it moves slower than `TAXI_KN` (40 kn) with no
+  altitude. A **flight** is a run of points in the air of at least
+  `FLIGHT_MIN_S` (2 min): one reading of 0 ft at cruising speed is noise.
+  Its take-off was seen when a point on the ground comes at most `SEEN_S`
+  (15 min) before it (the landing likewise after it): that point is its
+  `from` (`to`). Otherwise its first (last) point in the air names the
+  place only when it was low (`LOW_FT`, 2,000 ft or less); higher, that end
+  is null, "not seen". Its highest altitude is `max_alt_ft`.
+- **`ongoing`**: the record ends in it (still there, still under way or in
+  the air, when last seen); an ongoing voyage has no `to`.
+- **Places.** Each end is named by `Favourites._name_ends` from the place
+  lists on this PC (`PlaceDB.names_near`, in a thread): a ship's nearest
+  port within 10 km, else town within 30 km; a plane's nearest airport
+  within 8 km, else town within 30 km (`TRIP_PLACES`). With no lists, or
+  none near, `name` is null and the window shows the point. No new data is
+  downloaded for this: the names are approximate (docs/KNOWN-ISSUES.md).
+
+### Reading the points
+
+`Store.points_of(kind, ident, from, to, now)` on the store's ONE worker
+thread (store.py is still the only code that touches the file): the points
+between two times, oldest first; `(True, [])` for a favourite marked hidden
+(nothing of it is ever read); None when it is not there.
+`Favourites._points_of` adds the points still waiting in memory (of its
+current generation), and asks the hiding rule before and after the read: a
+plane the feed hides now is hidden at once (`_hide`, as part 1), and a read
+whose favourite was hidden, shown again or cleared meanwhile is not used.
+Putting the two together (sorting, leaving out strays), working out trips
+and thinning run in a thread (`asyncio.to_thread`), never on the engine's
+loop, and the hiding rule is asked once more before anything is answered.
+The trips worked out are kept with the favourite (`Fav.trips_memo`) until
+its generation, its number of points or its newest point's time changes.
+
+### Routes
+
+| Route | Answer |
+|---|---|
+| `GET /api/favourites/<id>/path?from=&to=` | `{"id", "kind", "hidden", "from", "to", "total", "gap_s", "points": [[t, lat, lon, alt_ft], ...]}`: the points between two times (whole UTC seconds, 0 or more; either may be left out), at most `PATH_MOST` (5,000): thinned evenly by count, keeping the first, the last and both points either side of every gap longer than `gap_s` (6 h for a ship, 30 min for a plane). `total` counts them before thinning. 400 a time that is not one, or from after to; 404 not starred; 500 not read. |
+| `GET /api/favourites/<id>/trips?limit=` | `{"id", "kind", "hidden", "total", "named", "trips": [TRIP]}`, newest first, at most `limit` (1 to `TRIPS_MOST` 500; 100 when not given). `named`: the place lists are on this PC. 400 a limit out of range; 404; 500. |
+| `POST /api/favourites/<id>/export` | body exactly `{"format": "csv" \| "gpx", "what": "path" \| "trips", "from"?, "to"?}` (from/to whole UTC seconds, 0 or more, or null: as the path route). Refused before any box opens: 409 "Export is only available in the app's own window." (`--no-window`), a box already open, the newer file's words, "Hidden at its owner's request: nothing about it is recorded." or "Nothing is recorded for it in that time, so there is nothing to export."; 404 not starred. Then the Save box (`FileBoxes.save`, the name offered `Planeteer-MAATS <name> positions\|trips <UTC day>.csv\|gpx`, filters "CSV (*.csv)" or "GPX (*.gpx)" and "All files"): 200 `{"cancelled": true, "said"}`, or 200 `{"points", "trips", "said": "Exported 1,234 positions."` / `"Exported 12 trips."}`; then the favourite is asked again three times, after the box closed, after the file's text was made (in a thread) and after it was written beside its place, before it is put there: hidden at its owner's request meanwhile, 409 the hidden words; removed, 404; removed and starred again, hidden and shown again, or its positions cleared (its generation changed), 409 "Its recorded positions changed while the Save box was open (cleared, removed, or hidden at its owner's request), so nothing was exported. Try again."; in each case nothing is written and the part written is deleted. 500 "not written" (the plain words, also for an encoding error). The page never names or receives a path. |
+| `POST /api/test/favourites` (`--source fake` only) | AMENDED: also exactly `{"seed": {"id", "points": [[t, lat, lon, speed_kn, course, alt_ft], ...]}}` (at most 50,000): made-up positions written for a starred favourite as the recorder would (`Store.write`; a hidden one takes none). 400 not starred or a point not of that shape. The list. |
+
+All three need the page's header (and the writing one its cookie and
+Origin), as every other. `TRIP` is `{"kind": "stay" | "voyage" | "flight",
+"start", "end", "from", "to", "at", "km", "max_alt_ft", "gap", "ongoing"}`;
+`from`, `to` (a voyage's, a flight's) and `at` (a stay's) are `{"lat",
+"lon", "name"}` or null. A hidden plane's answers: `hidden: true`, `total`
+0, no trip and no point.
+
+### The files
+
+Made in a thread, then written by `exchange.write_part` (`<name>.part`
+beside it) and put in place by `exchange.put_in_place` (`os.replace`), the
+favourite asked again between (above); `exchange.drop_part` deletes a part
+not used. UTF-8 (a character it cannot hold, such as a lone surrogate in a
+name from a feed, is written as `?`); a CSV starts with the byte-order mark so that a
+spreadsheet reads it as UTF-8. Every file has a **credit line**:
+`Engine._favourite_credit` names the feeds of that kind this app takes
+positions from (each source's `credit_text()`, e.g. Fintraffic /
+digitraffic.fi with its licence, Open Waters AIS, adsb.fi) and, when the
+place lists are here, their credits (GeoNames' CC BY 4.0 among them).
+
+- **CSV**, lines ending CRLF: `# <name> (<kind> <ident>): positions|trips
+  recorded by Planeteer - MAATS on this PC, times in UTC, written <UTC>`,
+  then `# Credit: ...` (each of the two lines one cell, quoted when it
+  holds a comma or a quote; a line break in it becomes a space), then the
+  columns: positions `time_utc, unix_time,
+  lat, lon, speed_kn, course, alt_ft`; trips `kind, start_utc, end_utc,
+  hours, from, from_lat, from_lon, to, to_lat, to_lon, km, max_alt_ft,
+  part_not_seen, ongoing` (a stay's place in `from`), oldest first. A text
+  a spreadsheet would run as a formula starts with `'`: one that begins
+  with `=`, `+`, `-` or `@` (also after spaces) or with a tab or CR; a
+  plain number stays as it is.
+- **GPX 1.1**: `metadata` with the title in `name` and the credit in
+  `desc`. Positions: one `trk`, a new `trkseg` after every gap (nothing is
+  drawn across what was not seen), each `trkpt` with its UTC `time` and,
+  for a plane, `ele` in metres. Trips: each stay a `wpt`, each voyage or
+  flight a `trk` of its own, named "Stay near X, 3 d" or "Voyage X to Y,
+  2 d 12 h".
+
+### The window
+
+Inside the EXISTING Favourites list (no tab, toolbar button or map panel;
+every id of part 1 kept): each row gains `.fav-trips` (between `.fav-go`
+and `.fav-unstar`; "Trips and track of X"; disabled for a hidden plane).
+Pressing it opens `#favourite-trips` (built whole by
+`src/ui/favouritetrips.ts`, its words and checks in
+`src/favouritetriplogic.ts`) in the list's own place: `#favourites` gets
+`data-view="trips"` and the list, its empty line and its footer step aside.
+In it: `#favourite-trips-back` ("All favourites"; from the keyboard the
+focus goes back to that row's trips button), `#favourite-trips-name`,
+`#favourite-track` ("Show track" / "Hide track", `aria-pressed`) with
+`#favourite-track-said`, `#favourite-trips-said` (`role="status"`), the
+trips `#favourite-trips-list` (newest first; `li[data-kind][data-start]
+[data-end] > .trip-go[aria-pressed]` with `.trip-title` "Voyage: Port of
+Testhaven → Harjuvik Harbour" and `.trip-detail` "12 Dec 03:14 – 14 Dec
+15:14 · 2 d 12 h · 1,587 km"; "Start not seen", "still under way", "up to
+36,000 ft", "part not seen"), and `#favourite-export` (`#favourite-export-
+what` Positions or Trips, `#favourite-export-csv`, `#favourite-export-gpx`,
+`#favourite-export-said`; while the engine waits for the box the buttons are
+only `aria-disabled`). Pressing a trip shows only that part on the map (and
+an export then covers only it); pressed again, the whole track. Times are
+shown in the PC's own time.
+
+The track is drawn by `src/favouritetrack.ts`, an underlay of the fleet's
+overlay (above the news circles and cameras, under the place on show;
+nothing in it can be pointed at), from the bus's `favourites:track`
+(`{show, fit}` or null): the seen pieces in the favourites' gold on a dark
+edge, a faint thin line across each gap, a dot at each end, and date labels
+(`dateLabels`: at the first point after each boundary of the smallest step
+of 1 h, 3 h, 6 h, 12 h, 1, 2, 7, 14, 28 or 91 days that keeps them to 10,
+local midnights for a day or more; each with its own point's time; none
+closer to another than the track's size / 40, so a port stay's days share
+one). With `fit` the camera lets go of what it follows and flies to show it
+whole (room left for the list). "Hide track", "All favourites", closing the
+list (its button, **J**, Esc), the favourite becoming hidden (the list
+asks every 5 s) or its positions cleared or removed (Settings > Data >
+Clear: the row's count drops or its oldest time moves; the trips are then
+asked again) take it away. An answer is matched to the open favourite by
+its id: the list hands the view a new row of it every 5 s. `window.__maats.favouriteTrack.shown()` and
+`window.__maats.favourites.trips()` are for the tests.
+
+### Tests
+
+`tests/engine/test_favourites_trips.py` (made-up tracks: a voyage between
+two port stays, one still under way and one never seen in port, a stray
+point and a berth shift, gaps that mark and split, the year's cut, a flight
+with its take-off and landing, a gap over the sea, one still in the air,
+one first seen high, a 0 ft reading at cruise and a split across a slow
+gap; thinning; the CSV and GPX content and their credit line; the name in
+the Save box; points read on the worker and those still waiting; named and
+unnamed places; a hidden plane (no trips, path or file; hidden while the box
+is open); the export off the loop; the routes and their checks, the seed,
+the export route refused under `--no-window` then with stand-in boxes:
+Cancel, nothing in that time, no path in any answer; a plane hidden, shown
+again, cleared, or removed and starred again while the box is open, or
+hidden while the file is made or before it is put in place: nothing
+written; a ship sailing slowly at either end is no stay; the stay search's
+work; formulas after spaces, tabs and CRs; the title and credit cells; text
+UTF-8 cannot hold; the trips kept until the points change; from=0 on both
+routes),
+`src/favouritetriplogic.test.ts`, and `tests/window/favouritetrips.test.mjs`
+(the fake fleet with seeded positions: the trips named from the fake place
+list, Show track with date labels and the map flown there, one trip's part,
+CSV and GPX through the test route's boxes and refused first without the
+window, a slow track answer after the list was asked again, back from the
+keyboard, closing takes the track, a hidden plane, Clear takes the track
+and trips away;
+screenshots to `tests/artifacts/favouritetrips/`).
+
 ## Maps from your server
 
 The owner can serve the street map (zoom 0 to 13) and Satellite (zoom 0 to

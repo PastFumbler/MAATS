@@ -328,6 +328,18 @@ export const api = {
   exportFavourites: () => ask<unknown>("POST", "/api/favourites/export", {}),
   /** Merges a file the user chooses. Answers `{added, updated, points}` or `{cancelled}`. */
   importFavourites: () => ask<unknown>("POST", "/api/favourites/import", {}),
+  // docs/ARCHITECTURE.md, "Favourites (part 2)". Untrusted answers: favouritetriplogic.ts checks them.
+  /** One favourite's trips, newest first (at most `limit`). */
+  getFavouriteTrips: (id: string, limit: number) =>
+    ask<unknown>("GET", `/api/favourites/${encodeURIComponent(id)}/trips?limit=${limit}`),
+  /** One favourite's positions between two times (UTC seconds; either may be left out), at most 5,000. */
+  getFavouritePath: (id: string, from: number | null, to: number | null) => {
+    const query = [from === null ? "" : `from=${from}`, to === null ? "" : `to=${to}`].filter(Boolean).join("&");
+    return ask<unknown>("GET", `/api/favourites/${encodeURIComponent(id)}/path${query ? `?${query}` : ""}`);
+  },
+  /** One favourite's positions or trips into a CSV or GPX file the user chooses in Windows' Save box. */
+  exportFavourite: (id: string, body: { format: "csv" | "gpx"; what: "path" | "trips"; from: number | null; to: number | null }) =>
+    ask<unknown>("POST", `/api/favourites/${encodeURIComponent(id)}/export`, body),
 };
 
 /** A TL;DR route: never from the browser's cache; a refusal carries its status and the engine's reason code. */

@@ -20,9 +20,14 @@ Part 1b (docs/ARCHITECTURE.md, "Favourites (part 1b): export and import"): every
 go into one file where the user chooses (exchange.py is the file's format), and such a file is merged back in
 on the worker, in one transaction (store.merge). The engine asks Windows' own Save or Open box for the path;
 nothing here opens one.
+
+Part 2 (docs/ARCHITECTURE.md, "Favourites (part 2)"): one favourite's trips (trips.py works them out from its
+points), its path for the map (thinned) and its own CSV or GPX file. Its points are read on the same one worker,
+and the hiding rule comes first: a hidden plane has no trips, no path and no file.
 """
 
 import asyncio
+import copy
 import logging
 import math
 import re
@@ -35,7 +40,7 @@ from typing import Callable
 
 from .. import __version__
 from ..protocol import I_ALT, I_COURSE, I_ID, I_KIND, I_LAT, I_LON, I_NAME, I_SPEED, I_TS, KIND_PLANE, KIND_SHIP
-from . import exchange
+from . import exchange, trips as trips_module
 from .store import FAVOURITES_MOST, KEEP_DAYS, LAST_COLUMNS, Merged, Store, TooMany, Unavailable
 
 log = logging.getLogger(__name__)
@@ -80,6 +85,19 @@ NOT_WRITTEN_WORDS = "The file could not be saved there. Choose another place or 
 NOT_IMPORTED_WORDS = ("Nothing was imported: your favourites could not be saved on this PC just now. "
                       "Try again in a minute.")
 
+# One favourite's trips, path and file (part 2).
+HIDDEN_ONE_WORDS = "Hidden at its owner's request: nothing about it is recorded."
+NOTHING_RECORDED_WORDS = "Nothing is recorded for it in that time, so there is nothing to export."
+NOT_WRITTEN_ONE_WORDS = NOT_WRITTEN_WORDS
+CHANGED_WORDS = ("Its recorded positions changed while the Save box was open (cleared, removed, or hidden at its "
+                 "owner's request), so nothing was exported. Try again.")
+TRIPS_LIMIT = 100                        # GET /api/favourites/<id>/trips without ?limit=
+# The places a trip's ends are named after: the nearest of the first kinds within the first distance, else of the
+# next (from the place lists on this PC; none: no name, the window shows the point).
+TRIP_PLACES = {"ship": ((("port",), 10.0), (("town",), 30.0)),
+               "plane": ((("airport",), 8.0), (("town",), 30.0))}
+EXPORT_TYPES = {"csv": ("CSV (*.csv)", "All files (*.*)"), "gpx": ("GPX (*.gpx)", "All files (*.*)")}
+
 # The engine's Save and Open boxes (engine/app.py): "save" is Export's, "open" Import's.
 FILE_BOX_WORDS = {
     "save": {"none": "Export is only available in the app's own window.",
@@ -107,9 +125,31 @@ def imported_words(added: int, updated: int, points: int) -> str:
             f"{plural(points, 'position', 'positions')} added.")
 
 
+def exported_one_words(what: str, count: int) -> str:
+    return (f"Exported {plural(count, 'trip', 'trips')}." if what == "trips"
+            else f"Exported {plural(count, 'position', 'positions')}.")
+
+
+def export_name(fav_name: str | None, ident: str, fmt: str, what: str, now: float) -> str:
+    """The name offered in the Save box: the app's, the favourite's (letters, digits, spaces and - only), what it
+    holds and the day (UTC)."""
+    plain = " ".join(re.sub(r"[^0-9A-Za-z -]+", " ", fav_name or "").split())[:40].strip(" -") or ident
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    return f"Planeteer-MAATS {plain} {'trips' if what == 'trips' else 'positions'} {day}.{fmt}"
+
+
 def too_many_words(would: int) -> str:
     return (f"Nothing was imported: that would make {would:,} favourites, and {FAVOURITES_MOST} is the most. "
             "Remove some first.")
+
+
+def _put_together(stored: list, waiting: list, kind: str) -> list:
+    """The points in the file and those still waiting in memory (the file's win on the same second), in time
+    order and cleaned (trips.clean). Run in a thread: a year of positions takes a moment."""
+    held = {point[0]: tuple(point) for point in stored}
+    for point in waiting:
+        held.setdefault(point[0], point)
+    return trips_module.clean([held[t] for t in sorted(held)], kind)
 
 
 def parse_id(object_id) -> tuple[str, str] | None:
@@ -149,6 +189,8 @@ class Fav:
     stored: tuple[int, int | None] = (0, None)       # points in the file, and the oldest one's time
     gen: int = 0                                     # bumped whenever its positions are dropped
     purge_due: bool = False                          # its positions must still go from the file
+    # Its trips worked out last ((generation, points, newest t), trips): not worked out again while that stays.
+    trips_memo: tuple | None = None
 
 
 class Favourites:
@@ -723,6 +765,227 @@ class Favourites:
                     fav.ref = (row["last_utc"], row["last_lat"], row["last_lon"])
         self._apply_counts(merged.counts)
         self._changed()
+
+    # ------------------------------------------------------------ one favourite: trips, path, file (part 2)
+
+    def _hidden_one(self, fav: Fav) -> bool:
+        """The hiding rule first, as the feed says now (it hides the favourite at once if so)."""
+        if fav.kind == "plane" and not fav.hidden and self.hidden_now(fav.id):
+            self._hide(fav)
+        return fav.hidden
+
+    async def _points_of(self, object_id: str, t_from: int | None, t_to: int | None) -> tuple[str, list, int]:
+        """One favourite's points between two times (either may be None), oldest first and cleaned (trips.clean):
+        those in the file (read on the worker) and those still waiting in memory, put together in a thread.
+        ("ok", points, gen), ("missing", [], 0) not starred, ("hidden", [], 0) hidden at its owner's request, or
+        ("failed", [], 0) the file could not be read. `gen` is the favourite's generation the points belong to."""
+        fav = self._favs.get(object_id)
+        if fav is None:
+            return "missing", [], 0
+        if self._hidden_one(fav):
+            return "hidden", [], 0
+        gen = fav.gen
+        try:
+            got = await self._run(self.store.points_of, fav.kind, fav.ident, t_from, t_to, self.clock())
+        except (sqlite3.Error, OSError, Unavailable) as error:
+            log.warning("favourites: positions could not be read: %s", type(error).__name__)
+            return "failed", [], 0
+        if self._unread:
+            await self._read_back()
+        if self._favs.get(object_id) is not fav:
+            return "missing", [], 0
+        if fav.hidden or (got is not None and got[0]) or self._hidden_one(fav):
+            return "hidden", [], 0
+        if fav.gen != gen:
+            # Hidden and shown again, or Clear, while it was read: what was read is no longer its own.
+            return "ok", [], fav.gen
+        low = -(2 ** 62) if t_from is None else t_from
+        high = 2 ** 62 if t_to is None else t_to
+        waiting = [tuple(point[2:]) for entry_id, entry_gen, point in self._pending
+                   if entry_id == object_id and entry_gen == gen and low <= point[2] <= high]
+        stored = got[1] if got is not None else []
+        points = await asyncio.to_thread(_put_together, stored, waiting, fav.kind)
+        if self._favs.get(object_id) is not fav:
+            return "missing", [], 0
+        if fav.hidden or self._hidden_one(fav):
+            return "hidden", [], 0
+        return "ok", (points if fav.gen == gen else []), fav.gen
+
+    async def path(self, object_id: str, t_from: int | None, t_to: int | None) -> tuple[int, dict]:
+        """GET /api/favourites/<id>/path: its points between two times, at most trips.PATH_MOST (thinned, the
+        first, the last and both sides of every gap kept), each [t, lat, lon, alt_ft]. A hidden plane: only that
+        it is hidden."""
+        status, points, _gen = await self._points_of(object_id, t_from, t_to)
+        if status == "missing":
+            return 404, {"error": NOT_STARRED_WORDS}
+        if status == "failed":
+            return 500, {"error": NOT_READ_WORDS}
+        fav = self._favs[object_id]
+        answer = {"id": object_id, "kind": fav.kind, "hidden": status == "hidden", "from": t_from, "to": t_to,
+                  "total": 0, "gap_s": trips_module.gap_s(fav.kind), "points": []}
+        if status == "hidden":
+            return 200, answer
+        shown = await asyncio.to_thread(
+            lambda: [[t, lat, lon, alt] for t, lat, lon, _speed, _course, alt in trips_module.thin(points, fav.kind)])
+        if self._hidden_one(fav):
+            return 200, {**answer, "hidden": True}
+        answer.update(total=len(points), points=shown)
+        return 200, answer
+
+    async def _trips_found(self, fav: Fav, points: list, gen: int) -> list[dict]:
+        """trips.trips_of in a thread, kept per favourite while its generation, number of points and newest point
+        stay the same (opening the same favourite again does not work them out again). Copies: the caller may
+        name their ends."""
+        key = (gen, len(points), points[-1][0] if points else None)
+        if fav.trips_memo is None or fav.trips_memo[0] != key:
+            found = await asyncio.to_thread(trips_module.trips_of, points, fav.kind, True)
+            fav.trips_memo = (key, found)
+        return copy.deepcopy(fav.trips_memo[1])
+
+    async def trips(self, object_id: str, limit: int = TRIPS_LIMIT) -> tuple[int, dict]:
+        """GET /api/favourites/<id>/trips: its voyages and port stays (a ship) or flights (a plane), newest first,
+        at most `limit`, their ends named from the place lists on this PC. A hidden plane: only that it is hidden."""
+        status, points, gen = await self._points_of(object_id, None, None)
+        if status == "missing":
+            return 404, {"error": NOT_STARRED_WORDS}
+        if status == "failed":
+            return 500, {"error": NOT_READ_WORDS}
+        fav = self._favs[object_id]
+        answer = {"id": object_id, "kind": fav.kind, "hidden": status == "hidden", "total": 0,
+                  "named": self.places is not None, "trips": []}
+        if status == "hidden":
+            return 200, answer
+        found = await self._trips_found(fav, points, gen)
+        shown = trips_module.newest_first(found, limit)
+        await self._name_ends(shown, fav.kind)
+        if self._hidden_one(fav):
+            return 200, {**answer, "hidden": True}
+        answer.update(total=len(found), trips=shown)
+        return 200, answer
+
+    async def _name_ends(self, trips: list[dict], kind: str) -> None:
+        """Each end of these trips named after the nearest port (a ship) or airport (a plane), else town, from the
+        place lists on this PC (read in a thread). No lists, or none near: no name."""
+        ends = trips_module.ends(trips)
+        if self.places is None or not ends:
+            return
+        tiers = TRIP_PLACES[kind]
+
+        def names() -> list[str | None]:
+            spots = [(end["lat"], end["lon"]) for end in ends]
+            found: list[str | None] = [None] * len(spots)
+            for kinds, km in tiers:
+                missing = [index for index, name in enumerate(found) if name is None]
+                if not missing:
+                    break
+                for index, name in zip(missing, self.places.names_near([spots[i] for i in missing], km, kinds)):
+                    found[index] = name
+            return found
+
+        try:
+            found = await asyncio.to_thread(names)
+        except Exception:
+            log.exception("favourites: the place lists could not be read")
+            return
+        for end, name in zip(ends, found):
+            end["name"] = name
+
+    async def prepare_export(self, object_id: str, t_from: int | None, t_to: int | None) -> tuple[int, object]:
+        """Before the Save box opens: (200, (object_id, fav, gen, points)) to export, or (status, words) refused (not
+        starred, hidden at its owner's request, the file not read, nothing recorded in that time)."""
+        if self.problem == "newer":
+            return 409, NEWER_WORDS
+        status, points, gen = await self._points_of(object_id, t_from, t_to)
+        if status == "missing":
+            return 404, NOT_STARRED_WORDS
+        if status == "hidden":
+            return 409, HIDDEN_ONE_WORDS
+        if status == "failed":
+            return 500, NOT_READ_WORDS
+        if not points:
+            return 409, NOTHING_RECORDED_WORDS
+        return 200, (object_id, self._favs[object_id], gen, points)
+
+    def export_name(self, object_id: str, fmt: str, what: str) -> str:
+        fav = self._favs.get(object_id)
+        return export_name(fav.name if fav else None, fav.ident if fav else "favourite", fmt, what, self.clock())
+
+    def _export_refusal(self, object_id: str, fav: Fav, gen: int) -> tuple[int, dict] | None:
+        """Why the points read before the Save box opened may no longer be written: the plane is hidden at its
+        owner's request now, or the favourite was removed, starred again, hidden and shown again, or cleared
+        (its generation changed) meanwhile. None when they may."""
+        held = self._favs.get(object_id)
+        if held is None:
+            return 404, {"error": NOT_STARRED_WORDS}
+        if self._hidden_one(held):
+            return 409, {"error": HIDDEN_ONE_WORDS}
+        if held is not fav or fav.gen != gen:
+            return 409, {"error": CHANGED_WORDS}
+        return None
+
+    async def export_one(self, prepared: tuple, path, fmt: str, what: str, credit: str) -> tuple[int, dict]:
+        """Writes one favourite's positions or trips (prepare_export's) as CSV or GPX to the file chosen in the Save
+        box, with a credit line for the data sources. The hiding rule and the favourite's generation are asked
+        again after the box closed, after the file's text was made (in a thread), and once more after it was
+        written beside its place and before it is put there: a plane hidden, or positions cleared or removed,
+        meanwhile are never written (the part written is deleted)."""
+        object_id, fav, gen, points = prepared
+        refused = self._export_refusal(object_id, fav, gen)
+        if refused is not None:
+            return refused
+        kind, now = fav.kind, int(self.clock())
+        what_words = "trips" if what == "trips" else "positions"
+        title = (f"{fav.name or ('MMSI ' if kind == 'ship' else 'Address ') + fav.ident} ({kind} {fav.ident}): "
+                 f"{what_words} recorded by Planeteer - MAATS on this PC, times in UTC, written {trips_module.iso(now)}")
+        found: list[dict] = []
+        if what == "trips":
+            found = await self._trips_found(fav, points, gen)
+            await self._name_ends(found, kind)
+
+        def make() -> bytes:
+            if what == "trips":
+                names = [trips_module.trip_name(trip) for trip in found]
+                text = (trips_module.trips_csv(title, credit, found) if fmt == "csv"
+                        else trips_module.trips_gpx(title, credit, found, points, kind, now, names))
+            else:
+                text = (trips_module.path_csv(title, credit, points) if fmt == "csv"
+                        else trips_module.path_gpx(title, credit, points, kind, now))
+            # A name from a feed may hold what UTF-8 cannot (a lone surrogate): written as "?".
+            return ("\ufeff" if fmt == "csv" else "").encode("utf-8") + text.encode("utf-8", errors="replace")
+
+        part = None
+        try:
+            data = await asyncio.to_thread(make)
+            refused = self._export_refusal(object_id, fav, gen)
+            if refused is not None:
+                return refused
+            part = await asyncio.to_thread(exchange.write_part, path, data)
+            refused = self._export_refusal(object_id, fav, gen)
+            if refused is not None:
+                await asyncio.to_thread(exchange.drop_part, part)
+                return refused
+            await asyncio.to_thread(exchange.put_in_place, part, path)
+        except (OSError, UnicodeError, ValueError) as error:
+            log.warning("a favourite could not be exported: %s", type(error).__name__)
+            if part is not None:
+                await asyncio.to_thread(exchange.drop_part, part)
+            return 500, {"error": NOT_WRITTEN_ONE_WORDS}
+        count = len(found) if what == "trips" else len(points)
+        log.info("favourites: one exported, %d %s", count, what_words)
+        return 200, {"points": len(points), "trips": len(found) if what == "trips" else None,
+                     "said": exported_one_words(what, count)}
+
+    async def seed_for_tests(self, object_id: str, points: list[tuple]) -> bool:
+        """--source fake only (POST /api/test/favourites {"seed"}): made-up positions written for a starred
+        favourite, as the recorder would have (a hidden one takes none). False when it is not starred."""
+        fav = self._favs.get(object_id)
+        if fav is None:
+            return False
+        rows = [(fav.kind, fav.ident, *point) for point in points]
+        counts = await self._run(self.store.write, rows, {}, self.clock())
+        self._apply_counts(counts)
+        self._changed()
+        return True
 
     # ------------------------------------------------------------ the list
 

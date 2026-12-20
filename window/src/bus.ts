@@ -5,6 +5,7 @@
 import type { CameraGroupView } from "./camgrouplogic";
 import type { CountriesState } from "./countrylogic";
 import type { CountryCredit, CreditGroupName, PhotoShown } from "./creditlogic";
+import type { TrackShow } from "./favouritetriplogic";
 import type { HazardFilter } from "./hazardfilterlogic";
 import type { MarkerGroupView } from "./markergrouplogic";
 import type { NewsArea } from "./newslogic";
@@ -423,6 +424,11 @@ export interface Events {
   "favourites": { rev: number; starred: string[] };
   /** The Favourites list opened or closed (ui/favourites.ts): the ship filter, which shares its spot, closes. */
   "favourites:panel": { open: boolean; via?: "key" | "click" };
+  /**
+   * One favourite's track to draw on the map (ui/favouritetrips.ts; favouritetrack.ts draws it), or null: none
+   * ("Favourites (part 2)"). `fit`: the map flies to show it whole.
+   */
+  "favourites:track": { show: TrackShow; fit: boolean } | null;
 }
 
 type Handler<K extends keyof Events> = (payload: Events[K]) => void;

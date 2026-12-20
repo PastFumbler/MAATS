@@ -5796,6 +5796,8 @@ today from Wikipedia".
 - **No tracks on the map, no voyages and no export yet.** The positions are
   kept for the next rounds; part 1 shows only the list and the star.
   (AMENDED 0.3.41: export and import are there now; see part 1b below.)
+  (AMENDED 0.3.42: trips, the track on the map and CSV/GPX files of one
+  favourite are there now; see part 2 below.)
 - **Settings, Data counts the whole favourites folder,** the database's
   write-ahead file included, so the size can stay a little above what the
   positions alone take until SQLite folds that file back in.
@@ -5835,6 +5837,46 @@ today from Wikipedia".
 - **Import, a star, a removal and Clear wait for each other.** One
   of them asked while another runs (a large import takes a few seconds)
   starts when the other is done.
+
+## Favourites, part 2: trips, tracks and files (20 December 2026)
+
+- **Trips are worked out, not known.** They come only from the positions
+  the app recorded while it ran. A voyage or flight whose start or end
+  was not seen says so; one with a gap of more than 6 hours (a ship) or
+  30 minutes (a plane) says "part not seen". Across a gap of more than 3
+  days (a ship) or 18 hours (a plane), or one a plane could not have
+  flown across without landing, nothing is guessed: the trip ends there
+  and the next begins "not seen". So a ship that called at a port while
+  the app was closed shows one long voyage with a part not seen, not two.
+- **Port stays are by place and time only.** A ship that keeps within
+  2 km for 2 hours is "staying", whether in a port, at anchor or drifting
+  at sea; one that creeps along (under about half a knot) can look like
+  a stay too. A move of under 3 km (another berth) does not end a stay.
+  At the very start or end of the record a shorter stay (15 minutes)
+  counts only when most of its positions report under 1 knot; with no
+  speeds reported it needs the full 2 hours, so a ship seen there only
+  briefly and without a speed shows no stay.
+- **Place names are approximate.** No list of port or airport positions
+  was downloaded for this: a place is named after the nearest port (10 km)
+  or airport (8 km), else town (30 km), in the place lists already on
+  this PC (Settings, Data). Without those lists, or far from any, it is
+  shown as a point. The name is the nearest, not necessarily the one the
+  ship or plane used.
+- **A plane on the ground is known only from the feed.** A plane is on the
+  ground when the feed says so (or reports under 40 knots with no
+  height). Where the feed does not cover an airport, take-off and landing
+  are "not seen", or named after the first or last low point seen (2,000
+  ft or less).
+- **The track shows at most 5,000 positions.** A longer one is thinned
+  evenly (the ends and both sides of every gap kept); the files always
+  hold every position.
+- **Dates on the map are in this PC's time, the files in UTC.**
+- **Not tried with the real Save box in the tests,** as in part 1b: every
+  test uses stand-ins, and the browser test the fake-only test boxes.
+- **A change while the Save box is open refuses the export.** Clear, a
+  removal (even when starred again) or the plane hidden at its owner's
+  request while the box is open: nothing is written and the window says
+  so; press the button again.
 
 ## Settings in the middle; the globe stops under the mouse (16 December 2026)
 

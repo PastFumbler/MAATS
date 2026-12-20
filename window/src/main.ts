@@ -38,6 +38,8 @@ import type { SkyProbe } from "./sky";
 import { Spin } from "./spin";
 import type { SpinProbe } from "./spin";
 import { RaceTracks } from "./tracks";
+import { FavouriteTrack } from "./favouritetrack";
+import type { FavouriteTrackProbe } from "./favouritetrack";
 import type { TracksProbe } from "./tracks";
 import { WindLayer } from "./wind";
 import type { WindProbe } from "./wind";
@@ -78,6 +80,8 @@ declare global {
       races: Pick<RacesProbe, "races" | "spots" | "moving" | "stillGreen"> & { note: () => string | null };
       /** The outline of the chosen race's track ("Races", "Track outlines"): what was asked and found, or null. */
       tracks: TracksProbe;
+      /** One favourite's track on the map ("Favourites (part 2)"). */
+      favouriteTrack: FavouriteTrackProbe;
       /**
        * The natural hazards ("Natural hazards"): those held, the symbols drawn (with where they are), which
        * show at this zoom, the warnings' outlines and where they lie among the map's layers, the storm
@@ -204,6 +208,9 @@ fleet.addUnderlay(news);
 fleet.addUnderlay(markerGroups);
 const cameras = new Cameras(map);
 fleet.addUnderlay(cameras);
+// One favourite's track ("Favourites (part 2)"): above the news circles and the cameras, under the place on show.
+const favouriteTrack = new FavouriteTrack(map, fleet);
+fleet.addUnderlay(favouriteTrack);
 // The place on show ("place:show") lies above everything; nothing in it can be pointed at.
 const places = new Places(map, fleet);
 fleet.addUnderlay(places);
@@ -215,6 +222,7 @@ window.__maats = {
     groups: () => markerGroups.groups(), groupingMs: () => markerGroups.groupingMs(), groupingCount: () => markerGroups.groupingCount(),
   },
   tracks: { shown: () => tracks.shown() },
+  favouriteTrack: { shown: () => favouriteTrack.shown() },
   hazards: hazards.probe(),
   infra: infra.probe(),
   contours: contourStats,

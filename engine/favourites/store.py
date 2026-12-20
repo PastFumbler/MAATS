@@ -535,6 +535,30 @@ class Store:
             db.execute("COMMIT")
         return (found[0] if found else None), out
 
+    # ------------------------------------------------------------ reading one favourite's positions (part 2)
+
+    def points_of(self, kind: str, ident: str, t_from: int | None, t_to: int | None,
+                  now: float) -> tuple[bool, list[tuple]] | None:
+        """One favourite's stored points (t, lat, lon, speed_kn, course, alt_ft), oldest first, between two times
+        (either may be None), for its trips, its path and its files. (True, []) for one marked hidden: nothing of
+        it is ever read. None when it is not here (or there is no file)."""
+        if self._db is None and not self._newer and self.path.exists():
+            self.open(now)                       # not read at the start (it was locked): read now
+        db = self._ready(now, create=False)
+        if db is None:
+            return None
+        row = db.execute("SELECT fav, hidden FROM favourite WHERE kind = ? AND ident = ?", (kind, ident)).fetchone()
+        if row is None:
+            return None
+        fav, hidden = row
+        if hidden:
+            return True, []
+        low = -(2 ** 62) if t_from is None else int(t_from)
+        high = 2 ** 62 if t_to is None else int(t_to)
+        points = db.execute("SELECT t, lat, lon, speed_kn, course, alt_ft FROM point WHERE fav = ? AND t BETWEEN ? AND ? "
+                            "ORDER BY t", (fav, low, high)).fetchall()
+        return False, points
+
     def merge(self, incoming: list, hidden_planes: set[str], now: float) -> "Merged":
         """Imports checked favourites (exchange.Incoming) into the file: ONE transaction; anything failing
         changes nothing (the file and what is held of it here). By (kind, ident): a new one is added; for one

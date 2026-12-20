@@ -154,6 +154,38 @@ def write_file(path: str | os.PathLike, doc: dict) -> None:
         raise
 
 
+def write_part(path: str | os.PathLike, data: bytes) -> Path:
+    """One favourite's own file (part 2: CSV or GPX), written first beside its place under another name
+    (<name>.part) and flushed to disk. The caller then puts it in place (put_in_place) or deletes it (drop_part),
+    so that a file already there is never left half written, and nothing is put there the hiding rule refuses."""
+    target = Path(path)
+    temporary = target.with_name(f"{target.name}.part")
+    try:
+        with open(temporary, "wb") as raw:
+            raw.write(data)
+            raw.flush()
+            os.fsync(raw.fileno())
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    return temporary
+
+
+def put_in_place(part: Path, path: str | os.PathLike) -> None:
+    try:
+        os.replace(part, Path(path))
+    except BaseException:
+        Path(part).unlink(missing_ok=True)
+        raise
+
+
+def drop_part(part: Path) -> None:
+    try:
+        Path(part).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def _unpack(raw: bytes) -> bytes:
     """The JSON text: gzip unpacked (never past JSON_MOST_BYTES), or the bytes as they are."""
     if raw[:2] != b"\x1f\x8b":

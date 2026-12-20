@@ -50,6 +50,9 @@ from .config import WINDOW_DIST, Settings, data_home
 from .destination import DestinationReader
 from .favourites import Favourites
 from .favourites import exchange as favourites_exchange
+from .favourites import EXPORT_TYPES as FAVOURITE_EXPORT_TYPES
+from .favourites import TRIPS_LIMIT as FAVOURITE_TRIPS_LIMIT
+from .favourites.trips import TRIPS_MOST as FAVOURITE_TRIPS_MOST
 from .favourites import FILE_BOX_WORDS
 from .favourites import SWEEP_S as FAVOURITES_SWEEP_S
 from .keys import (BY_NAME as KEY_NAMES, KNOWN as KNOWN_KEYS, Keys, KeysFileUnreadable, key_shape_ok,
@@ -216,6 +219,15 @@ def _compact(message: dict) -> str:
 
 def _is_number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _seed_point(one) -> bool:
+    """A made-up position of the fake-only seed (POST /api/test/favourites): [t, lat, lon, speed_kn, course, alt_ft]."""
+    if not isinstance(one, list) or len(one) != 6 or type(one[0]) is not int or one[0] <= 0:
+        return False
+    if not all(_is_number(value) for value in one[1:3]) or not (-90 <= one[1] <= 90 and -180 <= one[2] <= 180):
+        return False
+    return all(value is None or _is_number(value) for value in one[3:5]) and (one[5] is None or type(one[5]) is int)
 
 
 def _too_soon_words(seconds: float) -> str:
@@ -518,6 +530,9 @@ class Engine:
             web.delete("/api/favourites/{id}", self._delete_favourite),
             web.post("/api/favourites/export", self._export_favourites),
             web.post("/api/favourites/import", self._import_favourites),
+            web.get("/api/favourites/{id}/path", self._get_favourite_path),
+            web.get("/api/favourites/{id}/trips", self._get_favourite_trips),
+            web.post("/api/favourites/{id}/export", self._export_favourite),
             web.get("/api/cameras", self._get_cameras),
             web.get("/api/camera/{id}", self._get_camera),
             web.post("/api/open", self._post_open),
@@ -1122,14 +1137,134 @@ class Engine:
         no box here, a box already open, too many favourites or a newer file; 500 not saved (nothing changed)."""
         return await self._favourites_file(request, "open")
 
+    # One favourite's trips, path and file (docs/ARCHITECTURE.md, "Favourites (part 2)").
+
+    @staticmethod
+    def _utc_query(request: web.Request, name: str) -> tuple[int | None, bool]:
+        """A time of the query (whole UTC seconds since 1970), or None when it is not given; False when it is not
+        one."""
+        raw = request.query.get(name)
+        if raw is None or raw == "":
+            return None, True
+        if not re.fullmatch(r"[0-9]{1,11}", raw):
+            return None, False
+        return int(raw), True
+
+    async def _get_favourite_path(self, request: web.Request) -> web.Response:
+        """GET /api/favourites/<id>/path?from=&to=: one favourite's positions between two times (UTC seconds,
+        either may be left out), at most 5,000 (thinned), each [t, lat, lon, alt_ft]. A plane hidden at its owner's
+        request answers only that it is hidden."""
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        t_from, good_from = self._utc_query(request, "from")
+        t_to, good_to = self._utc_query(request, "to")
+        if not (good_from and good_to) or (t_from is not None and t_to is not None and t_from > t_to):
+            return self._reply({"error": "from and to: whole UTC seconds since 1970, from not after to"}, 400)
+        status, answer = await self.favourites.path(request.match_info["id"], t_from, t_to)
+        return self._reply(answer, status)
+
+    async def _get_favourite_trips(self, request: web.Request) -> web.Response:
+        """GET /api/favourites/<id>/trips?limit=: one favourite's voyages and port stays (a ship) or flights (a
+        plane), newest first (at most limit, 1 to 500; 100 when not given). A hidden plane: only that it is hidden."""
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        raw = request.query.get("limit")
+        if raw is None or raw == "":
+            limit = FAVOURITE_TRIPS_LIMIT
+        elif re.fullmatch(r"[0-9]{1,3}", raw) and 1 <= int(raw) <= FAVOURITE_TRIPS_MOST:
+            limit = int(raw)
+        else:
+            return self._reply({"error": f"limit: a whole number from 1 to {FAVOURITE_TRIPS_MOST}"}, 400)
+        status, answer = await self.favourites.trips(request.match_info["id"], limit)
+        return self._reply(answer, status)
+
+    def _favourite_credit(self, object_id: str) -> str:
+        """The credit line of one favourite's file: the feeds of its kind this app takes positions from, and the
+        place lists its places are named from."""
+        layer = "ships" if object_id.startswith("s:") else "planes"
+        feeds = []
+        for source in self.sources:
+            if source.kind != layer:
+                continue
+            try:
+                words = source.credit_text() or source.label
+            except Exception:
+                words = source.label
+            if words and words not in feeds:
+                feeds.append(words)
+        credit = "Credit: positions as received from " + ("; ".join(feeds) if feeds else "the app's live feeds") + "."
+        places = self.places
+        if places is not None:
+            lists = [one["credit_detail"] for one in places.credits() if one.get("credit_detail")]
+            if lists:
+                credit += " Place names: " + "; ".join(lists) + "."
+        return " ".join(credit.split())
+
+    async def _export_favourite(self, request: web.Request) -> web.Response:
+        """POST /api/favourites/<id>/export {"format": "csv" | "gpx", "what": "path" | "trips", "from"?, "to"?}: one
+        favourite's positions or trips into the file the user chooses in Windows' Save box (the engine opens it; the
+        page never names or receives a path). 200 {points, trips, said} or {cancelled: true, said}; 409 with no box
+        here (--no-window), a box already open, a plane hidden at its owner's request, or nothing recorded; 404 not
+        starred; 500 not read or not written."""
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        body, refused = await self._page_body(request)
+        if refused:
+            return refused
+        times = [body.get(name) for name in ("from", "to")]
+        if (not set(body) <= {"format", "what", "from", "to"} or body.get("format") not in FAVOURITE_EXPORT_TYPES
+                or body.get("what") not in ("path", "trips")
+                or any(value is not None and (type(value) is not int or not 0 <= value < 2 ** 40) for value in times)
+                or (None not in times and times[0] > times[1])):
+            return self._reply({"error": 'wanted: {"format": "csv" or "gpx", "what": "path" or "trips", '
+                                         '"from": UTC seconds or null, "to": UTC seconds or null}'}, 400)
+        words = FILE_BOX_WORDS["save"]
+        if self.file_boxes is None:
+            return self._reply({"error": words["none"]}, 409)
+        if self._file_box_open:
+            return self._reply({"error": FILE_BOX_WORDS["busy"]}, 409)
+        object_id, fmt, what = request.match_info["id"], body["format"], body["what"]
+        self._file_box_open = True
+        try:
+            status, prepared = await self.favourites.prepare_export(object_id, *times)
+            if status != 200:
+                return self._reply({"error": prepared}, status)
+            try:
+                path = await self._file_box("save", self.favourites.export_name(object_id, fmt, what),
+                                            FAVOURITE_EXPORT_TYPES[fmt])
+            except Exception as error:
+                log.warning("the save box could not be opened: %s", type(error).__name__)
+                return self._reply({"error": words["failed"]}, 500)
+            if path is None:
+                return self._reply({"cancelled": True, "said": words["cancelled"]})
+            status, answer = await self.favourites.export_one(prepared, path, fmt, what,
+                                                              self._favourite_credit(object_id))
+        finally:
+            self._file_box_open = False
+        return self._reply(answer, status)
+
     async def _post_test_favourites(self, request: web.Request) -> web.Response:
         """--source fake only: {"hide": "<plane id>"} or {"show": ...} marks a made-up plane hidden at its
         owner's request (or not) from now on; {"drop": "<id>"} puts a made-up ship or plane out of range (gone
         from the picture until {"back": ...}); {"flush": true} writes the waiting positions now; {"boxes": {"save":
         name or null, "open": name or null}} puts made-up Save and Open boxes in (each answers that file of the data
         folder's test-boxes\\ at once, or Cancel for null; no real box is ever opened), {"boxes": null} takes them
-        out (as --no-window has none). The list."""
+        out (as --no-window has none); {"seed": {"id": "<a starred id>", "points": [[t, lat, lon, speed_kn, course,
+        alt_ft], ...]}} writes made-up positions for it, as the recorder would have ("Favourites (part 2)": its
+        trips and track). The list."""
         body = await self._json_object(request)
+        if set(body) == {"seed"}:
+            seed = body["seed"]
+            points = seed.get("points") if isinstance(seed, dict) and set(seed) == {"id", "points"} else None
+            if not isinstance(points, list) or len(points) > 50_000 or not all(_seed_point(one) for one in points):
+                return web.json_response({"error": 'wanted: {"seed": {"id": id, "points": [[t, lat, lon, speed_kn, '
+                                                   'course, alt_ft], ...]}}'}, status=400)
+            if not await self.favourites.seed_for_tests(seed["id"], [tuple(one) for one in points]):
+                return web.json_response({"error": "not one of the favourites"}, status=400)
+            return self._reply(await self.favourites.answer())
         if set(body) == {"boxes"}:
             boxes = body["boxes"]
             if boxes is None:

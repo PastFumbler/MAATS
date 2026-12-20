@@ -1112,6 +1112,30 @@ list.
   favourites imports nothing. The file is not locked or encrypted: anyone
   who has it can see where your favourites have been. Export and Import
   work only in the app's own window (not in a browser).
+- **Trips and tracks.** In the Favourites list, the button beside a
+  favourite's star opens its trips in the list's place: for a ship its
+  voyages and port stays ("Voyage: Port of Rotterdam → Helsinki", "Stay
+  near Helsinki, 3 d"), for a plane its flights (from take-off to landing,
+  with how high it flew), newest first, each with when, how long and how
+  far. They are worked out from the positions the app recorded, so a part
+  it did not see (the app was closed, or the ship or plane was out of range)
+  says "part not seen", and an end it did not see says "Start not seen" or
+  "landing not seen". A ship counts as staying somewhere when it keeps
+  within 2 km for at least 2 hours; a plane is on the ground when the feed
+  says so (or it is slower than 40 knots with no height). Places are named
+  after the nearest port (or airport) or town in the place lists on this PC
+  (**Settings → Data**); without them a place is shown as a point.
+  **Show track** draws where it went on the map, with dates along the way
+  and a faint line across the parts not seen; press a trip to see only that
+  part, press it again for the whole track. **All favourites** goes back to
+  the list; closing the list takes the track away.
+- **Saving one favourite as a file.** Under its trips, choose Positions or
+  Trips and press **CSV…** (for a spreadsheet) or **GPX…** (for map and GPS
+  programs): Windows' own Save box opens and the file goes where you choose,
+  with a line crediting where the positions (and place names) came from.
+  Times are in UTC. With a trip chosen, only that part is saved. A plane
+  hidden at its owner's request has no trips, no track and no file. This
+  too works only in the app's own window.
 
 ## Cameras
 
