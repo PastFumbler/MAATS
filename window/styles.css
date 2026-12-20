@@ -3136,6 +3136,36 @@ li[data-state="hidden"] .fav-go > .icon { color: var(--faint); }
 .map-controls { grid-column: 2; grid-row: 2 / span 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.35rem; }
 .map-controls > [hidden] { display: none; }
 .map-row[data-state="paused"] .map-bar { accent-color: var(--dim); }
+/* Maps from your server (ui/servermaps.ts): one block at the top of the Map library, moved whole if it moves. */
+#server-maps > * + * { margin-top: 0.4rem; }
+.server-maps { padding-bottom: 0.6rem; border-bottom: 1px solid var(--line); }
+.server-maps-state { color: var(--text); }
+#server-maps[data-state="unreachable"] .server-maps-state, #server-maps[data-state="limited"] .server-maps-state { color: var(--dim); }
+#server-maps[data-state="refused"] .server-maps-state, #server-maps[data-state="old"] .server-maps-state { color: var(--alarm); }
+.server-maps-keys { font-size: 0.9rem; }
+.server-maps-list { list-style: none; font-size: 0.88rem; color: var(--dim); }
+.server-maps-list li + li { margin-top: 0.15rem; }
+.server-maps-list li[data-used="true"] { color: var(--up); }
+.server-maps-tip {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; padding: 0.45rem 0.6rem;
+  border-left: 2px solid var(--accent); background: var(--panel-raised); color: var(--text); font-size: 0.88rem;
+}
+.server-maps-tip > p { flex: 1 1 18rem; }
+.server-maps-switch-row { max-width: 44rem; }
+.server-maps-cache-line { color: var(--text); font-size: 0.9rem; }
+.server-maps-cache-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; }
+.server-maps-choices { display: flex; gap: 0.35rem; }
+.server-maps-choice {
+  padding: 0.2rem 0.65rem; border: 1px solid var(--line); border-radius: 2px; background: none; color: var(--dim);
+  cursor: pointer; white-space: nowrap;
+}
+.server-maps-choice:hover:not(:disabled) { background: var(--panel-hover); color: var(--text); }
+.server-maps-choice[aria-checked="true"] { border-color: var(--accent); background: var(--panel-raised); color: var(--text); }
+/* Your keys, Server maps: the server's own state under the key's, and the note under the address box. */
+.key-server { font-size: 0.88rem; color: var(--dim); }
+.key-server[data-state="live"] { color: var(--up); }
+.key-server[data-state="error"] { color: var(--alarm); }
+.key-note { font-size: 0.85rem; line-height: 1.4; color: var(--dim); max-width: 44rem; }
 .map-confirm {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; padding: 0.45rem 0.6rem;
   border-left: 2px solid var(--alarm); background: var(--panel-raised); color: var(--text);

@@ -20,7 +20,7 @@
 import { api, EngineSaid } from "../api";
 import { bus } from "../bus";
 import {
-  barLabel, barValueWords, buttonWords, cancelLabel, cancelQuestion, cleanMapJobAnswer, cleanMaps, creditWords,
+  barLabel, barValueWords, buttonWords, cancelLabel, chooseSatellitePack, chooseStreetPack, isServerPack, cancelQuestion, cleanMapJobAnswer, cleanMaps, creditWords,
   endWords, GEOLOGY_GROUP_WORDS, GROUP_ORDER, isOnlyStreetMap, isOnlyTerrainMap, LANDSCAPE_GROUP_WORDS,
   LATER_REMOVE_WORDS, LATER_WORDS, linkLabel, MAP_JOB_ASK_MS, NOT_FOR_NAVIGATION_WORDS, otherWords, pauseLabel, pausedJob,
   pausedWords, progressWords, publisherWords, RECOMMENDED_WORDS, removeQuestion, resumeLabel, rowSize, ruleWords,
@@ -40,6 +40,11 @@ export interface MapLibrary {
   left(): void;
   /** The state changed (every status message): the rows follow a change of the packs. */
   stateChanged(): void;
+  /**
+   * Download of one map, as its row's button (the #server-maps block's "Download Basic": ui/servermaps.ts), on the
+   * engine's rows as they are now: null when it started, else why it cannot, in plain words.
+   */
+  download(id: string): Promise<string | null>;
 }
 
 interface RowUi {
@@ -93,9 +98,9 @@ function button(className: string, words: string): HTMLButtonElement {
   return made;
 }
 
-/** The packs' names and sizes: when they change, the rows are asked for again. */
+/** The packs' names and sizes (and the server's maps drawn): when they change, the rows are asked for again. */
 function packsKey(packs: readonly AnyPack[] | undefined): string {
-  return (packs ?? []).map((pack) => `${pack.file}:${pack.bytes}`).join("|");
+  return (packs ?? []).map((pack) => (pack.via === "server" ? pack.id : `${pack.file}:${pack.bytes}`)).join("|");
 }
 
 export function initMapLibrary(isFront: () => boolean): MapLibrary {
@@ -255,9 +260,14 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
     focusWas = { id: focusWas.id, node: next };
   }
 
+  /** Which of the street and satellite maps are drawn from the user's own server now. */
+  let fromServer = { street: false, satellite: false };
+
   function render(): void {
     if (!answer) return;
     noteFocus();
+    const packs = bus.latest("state")?.packs;
+    fromServer = { street: isServerPack(chooseStreetPack(packs)), satellite: isServerPack(chooseSatellitePack(packs)) };
     setText(top, topWords(answer));
     setText(rule, ruleWords(answer.spare));
     const running = job?.state === "running" ? job : null;
@@ -311,7 +321,9 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
     ui.get.dataset.remove = String(words.remove);
     ui.get.disabled = words.disabled || busy.has(row.id);
     ui.get.hidden = running !== null || paused;
-    const use = useWords(row);
+    // A map of the user's own server drawn in this row's place (it is sharper): the row says when it is used.
+    const served = row.group === "street" ? fromServer.street : row.group === "satellite" ? fromServer.satellite : false;
+    const use = useWords(row, served);
     setText(ui.use, use);
     ui.use.hidden = !use;
     ui.use.classList.toggle("is-lit", row.in_use);
@@ -556,6 +568,17 @@ export function initMapLibrary(isFront: () => boolean): MapLibrary {
     left(): void {
       stopAsking();
       confirming = null;
+    },
+    async download(id: string): Promise<string | null> {
+      await loadMaps();                    // a download that has just ended no longer stands in the way
+      const row = answer?.maps.find((one) => one.id === id);
+      if (!row) return "The Map library is still being read: try again in a moment.";
+      if (row.state === "installed") return `${row.name} is already on this PC.`;
+      if (row.state !== "available") return buttonWords(row).words;
+      if (row.blocked) return row.blocked;
+      pressed(id);
+      rows.get(id)?.li.scrollIntoView({ block: "nearest" });
+      return null;
     },
     stateChanged(): void {
       const key = packsKey(bus.latest("state")?.packs);

@@ -408,3 +408,12 @@ def test_the_0_3_39_whats_new_entry_tells_of_settings_and_the_spin():
     assert 2 <= len(entry["lines"]) <= 5
     for line in entry["lines"]:
         assert 10 <= len(line) <= 200 and line.endswith(".") and not set(line) & set("<>`*_[]#|")
+
+
+def test_the_0_3_40_whats_new_entry_tells_of_maps_from_your_server_for_people_given_a_key():
+    entry = next(one for one in shipped()["notes"] if one["version"] == "0.3.40")
+    words = " ".join(entry["lines"])
+    assert entry["date"] == "2026-12-20" and "server" in words and "key" in words and "Server maps" in words
+    assert 2 <= len(entry["lines"]) <= 5
+    for line in entry["lines"]:
+        assert 10 <= len(line) <= 200 and line.endswith(".") and not set(line) & set("<>`*_[]#|")

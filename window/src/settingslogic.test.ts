@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import type { SourceStatus } from "./protocol";
 import {
-  cleanJob, cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanKeyRow, cleanStorage, cleanTest, clearWords, fileCount,
+  asksFirst, cleanJob, cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanKeyRow, cleanStorage, cleanTest, clearWords, fileCount,
   filterStateWords, isSection, jobWords, KEY_PLACES, keyStateWords, localDate, newsGroupOf, newsGroups, packLine,
   HAZARD_OPT_IN_NOTE, placesWords, readViewNote, REGIONAL_NEWS, saveWaits, switchHazards, switchNews, switchNewsSource,
   viewNote, waitFromSentence, waitWords, windowsSize,
@@ -89,10 +89,36 @@ test("a key's state in words", () => {
   assert.equal(waitFromSentence("Tested a moment ago. Try again in 25 s."), 25_000);
   assert.equal(waitFromSentence("Windy refused this key."), null);
   assert.equal(waitFromSentence(null), null);
-  // The rows of Your keys, in their order; only the first two take a key from the page.
+  // The rows of Your keys, in their order; only the first three take a key from the page.
   assert.deepEqual(KEY_PLACES.map((place) => [place.name, place.entry]),
-    [["windy_webcams", true], ["openwaters_token", true], ["windy_map_forecast", false]]);
+    [["windy_webcams", true], ["openwaters_token", true], ["maats_server", true], ["windy_map_forecast", false]]);
   assert.equal(KEY_PLACES[1]!.saveWords, "Test and save");
+});
+
+test("Server maps: a row of Your keys with a second box for the address; nothing of the pass is shown once saved", () => {
+  const place = KEY_PLACES.find((one) => one.name === "maats_server")!;
+  assert.equal(place.shownAs, "Server maps");
+  assert.equal(place.saveWords, "Test and save");
+  assert.equal(place.get, null);
+  assert.match(place.placeholder, /map pass/);
+  assert.ok(place.address && /address/i.test(place.address.placeholder));
+  assert.match(place.address!.note, /saved only when the server accepts it, and never shown again/);
+  // Only the other rows have no address box.
+  assert.deepEqual(KEY_PLACES.filter((one) => one.address).map((one) => one.name), ["maats_server"]);
+  // The engine's last four characters are dropped for the map pass (they are its key's).
+  const row = cleanKeyRow({ name: "maats_server", label: "Server maps", set: true, ends: "abcd", used: true, testable: true });
+  assert.equal(row?.ends, null);
+  assert.equal(keyStateWords(row), "Set");
+  assert.equal(cleanKeyRow({ name: "openwaters_token", set: true, ends: "abcd" })?.ends, "abcd");
+  // It is saved only once the server accepted it: it waits with Test, as the Open Waters token does.
+  assert.ok(asksFirst("maats_server") && asksFirst("openwaters_token") && !asksFirst("windy_webcams"));
+  assert.equal(saveWaits("maats_server", 12_000, false), true);
+  assert.equal(saveWaits("maats_server", 12_000, true), false);
+  assert.equal(waitWords("maats_server", 24_100, false),
+    "Your server is asked once every 30 seconds: you can test or save again in 25 s.");
+  assert.equal(waitWords("maats_server", 24_000, true),
+    "To save this map pass, paste it again (and the server's address, if you typed one) and press Test and save. "
+      + "Another test in 24 s.");
 });
 
 test("the ship filter's state in words", () => {

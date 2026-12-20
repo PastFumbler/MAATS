@@ -7,11 +7,11 @@ import { test } from "node:test";
 import {
   articleAddress, countryRows, CREDIT_GROUPS, creditGroups, creditsKey, FLAGS_LINK, FLAGS_WORDS, FOLD_ABOVE, isCreditGroup,
   MOON_LICENCE_LINK, MOON_LINK, MOON_WORDS, placeRows, PLATES_CREDIT_WORDS, PLATES_LINK, SATELLITE_LINK,
-  SATELLITE_STRIP_WORDS, SATELLITE_WORDS, SEABED_WORDS, siteWords,
+  SATELLITE_STRIP_WORDS, SATELLITE_WORDS, SEABED_WORDS, SERVER_DELIVERED_WORDS, serverCreditLines, siteWords,
   STARS_LICENCE_LINK, STARS_LINK, STARS_WORDS, TEST_DATA_WORDS, WIKIPEDIA_LICENCE_LINK, wordsAndLinks,
 } from "./creditlogic";
 import type { CountryCredit, CreditGroup, CreditLine, PhotoShown } from "./creditlogic";
-import type { Layers, Places, SourceStatus } from "./protocol";
+import type { Layers, Places, ServerPack, SourceStatus } from "./protocol";
 
 const OFF: Layers = {
   ships: false, planes: false, cameras: false, weather: false, news: false, markets: false, races: false,
@@ -435,4 +435,36 @@ test("Travel advice credits the News sources whose notices it counts, while they
     ["us-state", "faa-restrictions", "easa", "nga"]);
   assert.equal(find(groups, "news"), undefined);
   assert.equal(find(groupsOf({}, sources), "advisories"), undefined);
+});
+
+test("maps from the user's own server: each in the server's own credit words, then who delivered them (no address)", () => {
+  const made = (id: "server-street" | "server-satellite", credit: string, link: string, licence: string): ServerPack => ({
+    id, file: null, kind: id === "server-street" ? "basemap" : "satellite", tiles: id === "server-street" ? "vector" : "webp",
+    minzoom: 0, maxzoom: 10, bytes: null, catalog: null, build: "1", via: "server",
+    tile_url: `/maptiles/${id.slice(7)}/{z}/{x}/{y}.${id === "server-street" ? "mvt" : "webp"}?b=1`, tile_size: 512,
+    credit, link, licence,
+  });
+  const street = made("server-street", "Made-up street credit", "https://street.example.org/copyright", "Made-up licence");
+  const satellite = made("server-satellite", "Made-up photo credit", "http://plain.example.org/", "");
+  const map = (served: ServerPack[], look: "ops" | "satellite" = "ops") => lines(find(creditGroups({
+    state: { layers: OFF, sources: [] }, camerasInView: [], photo: null, look, served }), "map"));
+  // Nothing from a server: the Map group as before.
+  assert.deepEqual(map([]).map((line) => line.source), ["openstreetmap", "protomaps"]);
+  const both = map([street, satellite], "satellite");
+  assert.deepEqual(both.map((line) => line.source),
+    ["openstreetmap", "protomaps", "versatiles", "server-street", "server-satellite", "maats-server"]);
+  const streetLine = both.find((line) => line.source === "server-street")!;
+  assert.equal(streetLine.words, "Street map: Made-up street credit");
+  assert.equal(streetLine.licence, "Made-up licence");
+  assert.equal(streetLine.link, "https://street.example.org/copyright");
+  // Only an https address becomes a link.
+  const photoLine = both.find((line) => line.source === "server-satellite")!;
+  assert.equal(photoLine.words, "Satellite: Made-up photo credit");
+  assert.equal(photoLine.link, null);
+  assert.equal(photoLine.licence, undefined);
+  assert.deepEqual(both.at(-1), { source: "maats-server", words: SERVER_DELIVERED_WORDS, link: null, linkWords: "" });
+  assert.equal(SERVER_DELIVERED_WORDS, "Delivered by your MAATS server");
+  // A server map with no words of its own adds no empty line.
+  assert.deepEqual(serverCreditLines([{ ...street, credit: "" }]).map((line) => line.source), ["maats-server"]);
+  assert.deepEqual(serverCreditLines(undefined), []);
 });

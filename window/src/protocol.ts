@@ -261,8 +261,8 @@ export interface Pack {
 /**
  * Maps from your server: a map of the user's own MAATS server in the same `packs` list ("server-street",
  * "server-satellite"). It has no file and no size: its tiles come from `tile_url` on the engine's own
- * address, `tile_size` pixels, with the server's credit words. The map choosers leave it out until the
- * window draws it (round M4).
+ * address, `tile_size` pixels, with the server's credit words. The map choosers take it where it is sharper
+ * than this PC's own map (maplibrarylogic.ts); the styles draw it as a "tiles" source (styles/street.ts packSource).
  */
 export interface ServerPack {
   id: string; file: null; kind: string; tiles: string; minzoom: number; maxzoom: number; bytes: null;
@@ -1209,8 +1209,11 @@ export interface RaceTrack {
 // See docs/ARCHITECTURE.md, "Settings panel". Untrusted: check with settingslogic.ts.
 // No answer ever carries a key: at most its last four characters (`ends`).
 
-/** The three key names the engine knows, in the panel's order. */
-export const KEY_NAMES = ["windy_webcams", "openwaters_token", "windy_map_forecast"] as const;
+/**
+ * The key names the engine knows, in the panel's order. "maats_server": Server maps, the map pass of the user's own
+ * MAATS server (docs/ARCHITECTURE.md, "Maps from your server"); its address is never sent back either.
+ */
+export const KEY_NAMES = ["windy_webcams", "openwaters_token", "maats_server", "windy_map_forecast"] as const;
 export type KeyName = typeof KEY_NAMES[number];
 
 /** The last test of a key in this engine's life (memory only). `at`: Unix seconds. */

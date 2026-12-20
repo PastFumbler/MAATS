@@ -9,9 +9,9 @@
 
 import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
 
-import type { Pack } from "../protocol";
+import type { AnyPack, Pack } from "../protocol";
 import { depthLabels, depthLayers, depthSources } from "./depths";
-import { packUrl, sharedParts, SOURCE } from "./street";
+import { packSource, packUrl, sharedParts, SOURCE } from "./street";
 import { lightStreetLayers, TERRAIN_DEM, terrainLandLayers } from "./terrain";
 
 /** The Seabed look's switches: its depth contours (`seabed_contours`), and the land's height colours (`terrain_tints`). */
@@ -38,10 +38,10 @@ export function seabedStyleLayers(options: SeabedOptions, land: boolean): LayerS
   ];
 }
 
-export function seabedStyle(street: Pack, seabed: Pack, terrain: Pack | undefined, options: SeabedOptions,
+export function seabedStyle(street: AnyPack, seabed: Pack, terrain: Pack | undefined, options: SeabedOptions,
   origin: string): StyleSpecification {
   const sources: StyleSpecification["sources"] = {
-    [SOURCE]: { type: "vector", url: packUrl(origin, street) },
+    [SOURCE]: { type: "vector", ...packSource(origin, street) },
     ...depthSources(origin, seabed, options.contours),
   };
   if (terrain) {

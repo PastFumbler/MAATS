@@ -136,6 +136,7 @@ export function initCreditsPanel(): void {
       country: bus.latest("country:credit") ?? null,
       look: bus.latest("map:look")?.style,
       heights: bus.latest("map:look")?.heights,
+      served: bus.latest("map:look")?.served,
       plates: Boolean(bus.latest("plates:shown")?.on && bus.latest("plates:shown")?.installed),
       // The globe's stars are credited while the ball is drawn ("Sky and spin").
       globe: map.dataset.projection === "globe",

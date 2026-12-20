@@ -452,7 +452,8 @@ still runs, on a plain dark background.
 ## Maps
 
 The map is drawn from files on your own disk, downloaded once: nothing
-streams from the internet while you use it. Press **Maps** in the right
+streams from the internet while you use it (unless you were given a map
+pass for a MAATS server: see "Maps from your MAATS server" below). Press **Maps** in the right
 toolbar, under the map styles (or the key **L**, or "No map installed"):
 it opens **Settings → Data → Map library**. While a map downloads, a small
 amber dot shows on the Maps button and its tooltip says how far it has
@@ -599,6 +600,38 @@ same catalogue):
 
 `--maxzoom N` still works and means the map `world-zN`. More in
 [tools/README.md](tools/README.md) and [docs/PACKS.md](docs/PACKS.md).
+
+### Maps from your MAATS server
+
+The owner of a MAATS server can give a **map pass** (it starts with
+`maats-pass:`) to the people they choose. Only people with a pass see the
+server's maps; without one the maps work as before and nothing is asked
+of any server. Paste it in **Settings → Your keys → Server maps** and press
+**Test and save**: it is saved only when the server accepts it, and its
+address and key are never shown again. You may also paste the key alone,
+with the server's address in the second box.
+
+- The street map (sharp to zoom 13) and Satellite (zoom 10) then come from
+  the server, a little at a time as you look around, without the big
+  download. A map on this PC that is just as sharp is always used first: it
+  works offline and uses no traffic.
+- The block **From your MAATS server**, at the top of the Map library, says
+  how the server stands and which of its maps are in use, has the switch
+  **Use maps from the server**, and keeps up to **1 GB** or **2 GB** of its
+  map pictures on this PC (**Empty map cache** clears them).
+- If the server cannot be reached, the maps on this PC are drawn at once,
+  without a reload, and one quiet line over the map says so. With no street
+  map on this PC the map is then blank: the block offers **Download Basic**
+  (534 MB). The street map from the server needs the map's fonts and
+  symbols on this PC: **Fetch fonts and symbols** gets only those.
+- The credits list each map's own credit and licence, and "Delivered by
+  your MAATS server". The light **Your server** in the bottom strip says
+  online, connecting, not reachable, limit reached or key refused.
+- The server is asked for the map pictures of the places you look at, so
+  its owner could tell where you look (a MAATS server keeps no access log).
+  The map cache keeps those pictures on this PC until you press **Empty map
+  cache**, also after you remove the pass.
+- Remove the pass in Your keys to stop every request to the server.
 
 ## Settings
 
@@ -2341,6 +2374,8 @@ and a stand-in for Source Cooperative's server on this PC; the Satellite
 tests a small made-up VersaTiles file of noise pictures
 (`tests/helpers/madeversatiles.py`) and a stand-in for VersaTiles' server
 on this PC; the plates tests made-up boundaries and a stand-in for GitHub's.
+The server maps tests use a made-up MAATS server inside the engine (any key
+with "accept" in it is let in) and stand-in servers on this PC.
 No real forecast is in the repository: the weather map tests play NOAA's
 server on this PC with made-up forecast files written by
 `tests/helpers/gribmaker.py`, and the window uses the engine's made-up fields.

@@ -5833,6 +5833,29 @@ today from Wikipedia".
   until it moves again, so a fling is never cut short by what turns in
   under the hand that threw it.
 
+## Maps from your server (16 December 2026, 0.3.40)
+
+- **Tried only against made-up servers.** The window's tests use the
+  engine's made-up server (`--source fake`) and the engine's tests a
+  stand-in server on this PC and the real server program with made-up maps.
+  No real map pass and no real server address is in the repository.
+- **The pass cannot be read back.** Once saved, neither its address nor its
+  key is shown anywhere in the app. To use it on another PC, keep the pass
+  the owner gave you, or ask them for another.
+- **One server at a time.** A new pass for another server, or another key,
+  empties the map cache first.
+- **The line over the map shares its corner** with the hint that names
+  the layers when none is on: the two can overlap until a layer is
+  switched on, as every source's line does.
+- **The cache's size line is read when the Map library is shown** and when
+  the server's state or the maps drawn change, not after every picture.
+- **When the server goes away the map is drawn again from this PC,** so a
+  place seen sharp from the server turns as coarse as the map on this PC
+  until the server is back.
+- **The second box is for a key alone.** A whole map pass with an address
+  in the second box as well is refused in plain words; empty the second box
+  and save again.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

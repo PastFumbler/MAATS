@@ -7,7 +7,9 @@ import { test } from "node:test";
 
 import {
   addedLook, ALL_STYLES, availableStyles, barLabel, barValueWords, buttonWords, cancelLabel, CANCELLED_KEPT_WORDS,
-  cancelQuestion, choosePlatesPack, chooseSatellitePack, chooseSeabedPack, chooseStreetPack, chooseTerrainPack, cleanMapJob, cleanMapJobAnswer,
+  cancelQuestion, choosePlatesPack, chooseSatellitePack, chooseSeabedPack, chooseStreetPack, chooseTerrainPack, cleanAnyPacks,
+  cleanMapJob, cleanMapJobAnswer, isServerPack, SERVER_IN_USE_WORDS, SERVER_SATELLITE_FALLBACK_WORDS, serverPacks,
+  serverFallbackIn,
   cleanMaps, cleanPacks, creditWords, endWords, failedWords, FALLBACK_WORDS, fallbackWords, GROUP_ORDER, isOnlyStreetMap,
   isOnlyTerrainMap, LATER_WORDS, leftWords, linkLabel, lookToDraw, NOT_FOR_NAVIGATION_WORDS,
   MAPS_TIP_WORDS, mapsTipWords, otherWords, pauseLabel, pausedJob, pausedWords, progressWords, publisherWords,
@@ -44,15 +46,77 @@ test("the street map is the deepest VECTOR pack: a deeper picture map is never d
   assert.equal(chooseStreetPack(undefined), undefined);
 });
 
-test("a map of the user's own server is never taken for a pack on this PC (the window draws it from M4 on)", () => {
-  const server = (id: string, kind: string, tiles: string, maxzoom: number): ServerPack => ({
-    id, file: null, kind, tiles, minzoom: 0, maxzoom, bytes: null, catalog: null, build: "20261215", via: "server",
-    tile_url: `/maptiles/${id}/{z}/{x}/{y}`, tile_size: 512, credit: "made up", link: "", licence: "made up" });
-  const packs = [pack("world-z5", 5, "vector"), server("server-street", "basemap", "vector", 13),
-    server("server-satellite", "satellite", "webp", 10)];
-  assert.equal(chooseStreetPack(packs)?.id, "world-z5");
-  assert.equal(chooseSatellitePack(packs), undefined);
-  assert.deepEqual(availableStyles(packs.slice(1)), []);
+const server = (id: "server-street" | "server-satellite", maxzoom: number, more: Partial<ServerPack> = {}): ServerPack => {
+  const street = id === "server-street";
+  return {
+    id, file: null, kind: street ? "basemap" : "satellite", tiles: street ? "vector" : "webp", minzoom: 0, maxzoom,
+    bytes: null, catalog: null, build: "20261215", via: "server",
+    tile_url: `/maptiles/${street ? "street" : "satellite"}/{z}/{x}/{y}.${street ? "mvt" : "webp"}?b=20261215`,
+    tile_size: 512, credit: "made up", link: "", licence: "made up", ...more,
+  };
+};
+
+test("a map of the user's own server is drawn where it is sharper; a pack on this PC as sharp wins (decision D7)", () => {
+  const packs = [pack("world-z5", 5, "vector"), server("server-street", 13), server("server-satellite", 10)];
+  assert.equal(chooseStreetPack(packs)?.id, "server-street");
+  assert.equal(chooseSatellitePack(packs)?.id, "server-satellite");
+  assert.deepEqual(availableStyles(packs), ["ops", "satellite"]);
+  // The server alone is enough for Operations and Satellite (nothing installed on this PC).
+  assert.deepEqual(availableStyles(packs.slice(1)), ["ops", "satellite"]);
+  // A tie: this PC's own map, wherever it is in the list (it works offline and costs no traffic).
+  assert.equal(chooseStreetPack([server("server-street", 13), pack("world-z13", 13, "vector")])?.id, "world-z13");
+  assert.equal(chooseSatellitePack([server("server-satellite", 10), pack("satellite-z10", 10, "webp", "satellite")])?.id,
+    "satellite-z10");
+  // Sharper on this PC: this PC's.
+  assert.equal(chooseStreetPack([pack("world-z14", 14, "vector"), server("server-street", 13)])?.id, "world-z14");
+  // Never Terrain, Seabed or the plates from a server.
+  assert.equal(chooseTerrainPack(packs), undefined);
+  assert.equal(chooseSeabedPack(packs), undefined);
+  assert.equal(choosePlatesPack(packs), undefined);
+});
+
+test("a map of the user's own server is drawn only from the engine's own tile route (checked: untrusted)", () => {
+  assert.ok(isServerPack(server("server-street", 13)));
+  for (const tile_url of [
+    "https://maps.example.org/maps/v1/street/{z}/{x}/{y}.mvt", "//maps.example.org/maptiles/street/{z}/{x}/{y}.mvt?b=1",
+    "/maptiles/street/{z}/{x}/{y}.webp?b=1", "/maptiles/satellite/{z}/{x}/{y}.mvt?b=1", "/maptiles/street/{z}/{x}/{y}.mvt",
+    "/maptiles/street/{z}/{x}/{y}.mvt?b=1&x=2", "/packs/world-z8.pmtiles", "/maptiles/street/{z}/{x}/{y}.mvt?b=a b",
+  ]) {
+    assert.equal(isServerPack(server("server-street", 13, { tile_url })), false, tile_url);
+  }
+  assert.equal(isServerPack(server("server-street", 13, { kind: "satellite" })), false);
+  assert.equal(isServerPack(server("server-street", 13, { tiles: "webp" })), false);
+  assert.equal(isServerPack(server("server-street", 13, { tile_size: 256 })), false, "drawn only at 512 pixels");
+  assert.equal(isServerPack(server("server-street", 16)), false, "deeper than any server map");
+  assert.equal(isServerPack({ ...server("server-street", 13), id: "server-terrain" }), false);
+  assert.equal(chooseStreetPack([server("server-street", 13, { tile_url: "https://elsewhere.example/{z}/{x}/{y}" })]),
+    undefined);
+  // The websocket's packs: this PC's checked as before, the server's kept only when they can be drawn.
+  const cleaned = cleanAnyPacks([
+    { id: "world-z5", file: "world-z5.pmtiles", kind: "basemap", tiles: "vector", minzoom: 0, maxzoom: 5, bytes: 9 },
+    { ...server("server-street", 13), extra: "dropped" },
+    { ...server("server-satellite", 10), tile_url: "https://elsewhere.example/{z}/{x}/{y}.webp" },
+    { id: "x", file: "../x.pmtiles", kind: "basemap", minzoom: 0, maxzoom: 5, bytes: 1 },
+  ]);
+  assert.deepEqual(cleaned?.map((one) => one.id), ["world-z5", "server-street"]);
+  assert.deepEqual(serverPacks(cleaned ?? []).map((one) => one.id), ["server-street"]);
+  assert.equal(cleanAnyPacks("junk"), null);
+});
+
+test("Satellite falls back with words that say why when a map pass is set; a local row says when it is used", () => {
+  assert.equal(fallbackWords("satellite", true), SERVER_SATELLITE_FALLBACK_WORDS);
+  assert.equal(fallbackWords("satellite", false), SATELLITE_FALLBACK_WORDS);
+  assert.equal(fallbackWords("terrain", true), FALLBACK_WORDS);
+  assert.equal(serverFallbackIn([{ kind: "ships" }, { kind: "maps", server_state: "unreachable" }]), "away");
+  assert.equal(serverFallbackIn([{ kind: "maps", server_state: "limited" }]), "away");
+  assert.equal(serverFallbackIn([{ kind: "maps", server_state: "checking" }]), "waiting", "still being asked at start");
+  assert.equal(serverFallbackIn([{ kind: "maps", server_state: "off" }]), "none", "switched off: simply not on this PC");
+  assert.equal(serverFallbackIn([{ kind: "ships" }]), "none");
+  assert.equal(serverFallbackIn(undefined), "none");
+  assert.equal(useWords(row({ state: "installed", in_use: true }), true), SERVER_IN_USE_WORDS);
+  assert.equal(useWords(row({ state: "installed", in_use: true }), false), "In use");
+  assert.equal(lookToDraw("satellite", server("server-street", 13), undefined, undefined, server("server-satellite", 10)),
+    "satellite");
 });
 
 test("packs from the engine are checked: a file name that could reach elsewhere is dropped", () => {

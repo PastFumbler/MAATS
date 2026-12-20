@@ -16,6 +16,11 @@
 // (creditspanel.ts), opened with the "Credits" button: with every layer on
 // they did not all fit here. #credits holds only the "Test data" badge.
 //
+// The user's own MAATS server ("Your server", kind "maps": docs/ARCHITECTURE.md,
+// "Maps from your server") has a light of its own while a map pass is set: its
+// words say online, not reachable or limit reached, and only a server that
+// cannot be used now says so over the map (the maps on this PC are drawn then).
+//
 // The kept credits take much of the line, so the lights are fitted to what is
 // left (fitLights below), at every width: a light gives up its figures first,
 // then the words "live" and "off" (its shape and colour say those), then every
@@ -28,7 +33,8 @@ import { bus } from "../bus";
 import { summariseCameras, switchCameraSource } from "../camlogic";
 import {
   COPERNICUS_WORDS, GEBCO_LINK, MAPTERHORN_LINK, PLATES_CREDIT_WORDS, PLATES_LINK, PLATES_STRIP_WORDS,
-  SATELLITE_LINK, SATELLITE_STRIP_WORDS, SATELLITE_WORDS, SEABED_STRIP_WORDS, SEABED_WORDS, TERRAIN_SOURCES_WORDS,
+  SATELLITE_LINK, SATELLITE_STRIP_WORDS, SATELLITE_WORDS, SEABED_STRIP_WORDS, SEABED_WORDS, SERVER_DELIVERED_WORDS,
+  TERRAIN_SOURCES_WORDS,
   TERRAIN_STRIP_WORDS,
 } from "../creditlogic";
 import { ADVISORIES_TIP } from "../advisorylogic";
@@ -50,7 +56,13 @@ const STATE_WORDS: Record<SourceStatus["state"], string> = {
 /** A live source whose newest report is older than this says so in the strip. */
 const QUIET_SECONDS = 30;
 /** What a light says when its source's own name does not fit: what the source is for. */
-const KIND_WORDS: Partial<Record<SourceStatus["kind"], string>> = { ships: "Ships", planes: "Planes", weather: "Weather" };
+const KIND_WORDS: Partial<Record<SourceStatus["kind"], string>> = { ships: "Ships", planes: "Planes", weather: "Weather",
+  maps: "Maps" };
+/** Your server's light: the link's own state, in a word or two. */
+const SERVER_WORDS: Record<string, string> = {
+  off: "off", checking: "connecting", online: "online", unreachable: "not reachable", limited: "limit reached",
+  refused: "key refused", old: "update the app",
+};
 /** A source that is of a kind but not what the kind's word means: the weather maps beside the weather readout. */
 const OWN_WORDS: Record<string, string> = {
   "gfs": "Weather maps", "fake-gfs": "Weather maps", "rainviewer": "Radar", "fake-rainviewer": "Radar",
@@ -71,7 +83,7 @@ function sourceLight(source: SourceStatus, short: string): HTMLLIElement {
     el("span", "source-label", source.label),
     // Shown in place of the name only when the name does not fit (styles.css, data-fit="4").
     el("span", "source-short", short),
-    el("span", "source-state", STATE_WORDS[source.state]),
+    el("span", "source-state", stateWords(source)),
   );
 
   // The strip is one line high and shared with the credits: it shows the
@@ -79,14 +91,20 @@ function sourceLight(source: SourceStatus, short: string): HTMLLIElement {
   // the source says in words is over the map (see notes) and in the tooltip.
   const facts: string[] = [];
   // The weather is one reading, not a number of things on the map.
-  const counted = source.state === "live" && source.kind !== "weather";
+  const counted = source.state === "live" && source.kind !== "weather" && source.kind !== "maps";
   if (counted) facts.push(count(source.count));
   const newest = source.age !== null && source.state !== "off" ? `newest ${ago(source.age)}` : "";
   if (newest && source.age! >= QUIET_SECONDS && source.kind !== "weather") facts.push(newest);
   if (facts.length) item.append(el("span", "source-detail", facts.join(", ")));
-  const told = [source.label, STATE_WORDS[source.state], counted ? count(source.count) : "", source.detail, newest];
+  const told = [source.label, stateWords(source), counted ? count(source.count) : "", source.detail, newest];
   setTip(item, told.filter(Boolean).join(", "));
   return item;
+}
+
+/** A light's state word: Your server's own words for its link; for the others, live, off, old list and so on. */
+function stateWords(source: SourceStatus): string {
+  if (source.kind === "maps") return SERVER_WORDS[source.server_state ?? ""] ?? STATE_WORDS[source.state];
+  return STATE_WORDS[source.state];
 }
 
 const sourcesWord = (n: number): string => (n === 1 ? "1 source" : `${n} sources`);
@@ -311,13 +329,17 @@ function notes(state: State): HTMLElement[] {
   const line = (id: string, label: string, words: string, error = false): HTMLElement => {
     const made = el("p", error ? "is-error" : "");
     made.dataset.source = id;
-    made.append(el("b", "", label), words);
+    if (label) made.append(el("b", "", label));
+    made.append(words);
     return made;
   };
   const lines = state.sources
     // The camera sources would fill the map with lines, and so would the news and the markets sources: they share the ones below.
     .filter((source) => source.detail && source.state !== "off" && !SHARED_KINDS.includes(source.kind))
-    .map((source) => line(source.id, source.label, source.detail, source.state === "error"));
+    // Your server says something over the map only when it cannot be used now (its light says the rest).
+    .filter((source) => source.kind !== "maps" || source.state === "stale" || source.state === "error")
+    // Its words already start with "Your server": no name before them.
+    .map((source) => line(source.id, source.kind === "maps" ? "" : source.label, source.detail, source.state === "error"));
   if (state.layers.cameras) {
     const zoom = bus.latest("view")?.zoom;
     const shown = bus.latest("cameras:shown");
@@ -396,6 +418,11 @@ function keptCredits(state: State): HTMLElement[] {
   // The Terrain pack's heights: Mapterhorn and Copernicus, while they are drawn (docs/ARCHITECTURE.md, "Terrain"):
   // the Terrain look, or the Seabed look's land.
   const look = bus.latest("map:look");
+  // Maps from the user's own server: the same publishers' data; who delivered it is in the tooltip and the panel.
+  if (look?.served?.length) {
+    map.dataset.served = "true";
+    setTip(map, `© OpenStreetMap contributors, Protomaps. ${SERVER_DELIVERED_WORDS}.`);
+  }
   // The Satellite look's photos: VersaTiles, Copernicus Sentinel, NASA, while they are drawn (docs/ARCHITECTURE.md,
   // "Satellite (Map library)"); the full line is in its tip and the credits panel.
   if (look?.style === "satellite") {

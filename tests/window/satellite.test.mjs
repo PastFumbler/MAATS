@@ -207,7 +207,7 @@ test("a: without a satellite map there is no Satellite button; Display lists it,
   await until(async () => (await page.$$eval("#maps-satellite-list li", (rows) => rows.length)) === 2,
     "the satellite rows never came");
   // The group comes right after the street maps.
-  assert.deepEqual(await page.$$eval("#settings-maps .maps-group", (groups) => groups.map((one) => one.dataset.group)),
+  assert.deepEqual(await page.$$eval("#settings-maps .maps-group[data-group]", (groups) => groups.map((one) => one.dataset.group)),
     ["street", "satellite", "landscape", "sea", "geology"]);
   assert.equal(await text("#maps-satellite-head"), "Satellite");
   assert.match(await text("#maps-satellite-note"), /^Adds the Satellite look to the map toolbar: photos of the earth from space\./);

@@ -10,9 +10,9 @@ import type { Flavor } from "@protomaps/basemaps";
 import type { ExpressionSpecification, LayerSpecification, StyleSpecification } from "maplibre-gl";
 
 import { contourUrl } from "../contourlogic";
-import type { Pack } from "../protocol";
+import type { AnyPack, Pack } from "../protocol";
 import { depthLayers, depthSources } from "./depths";
-import { bridgesUnderBorders, packUrl, sharedParts, SOURCE } from "./street";
+import { bridgesUnderBorders, packSource, packUrl, sharedParts, SOURCE } from "./street";
 
 export const TERRAIN_DEM = "terrain-dem";
 export const TERRAIN_CONTOURS = "terrain-contours";
@@ -195,11 +195,11 @@ export function terrainStyleLayers(options: TerrainOptions, seabed = false): Lay
 }
 
 /** The Terrain look; with a seabed pack and the switch on, the sea floor under its land. */
-export function terrainStyle(street: Pack, terrain: Pack, options: TerrainOptions, origin: string,
+export function terrainStyle(street: AnyPack, terrain: Pack, options: TerrainOptions, origin: string,
   seabed?: Pack): StyleSpecification {
   const withSeabed = seabed !== undefined && options.seabed !== false;
   const sources: StyleSpecification["sources"] = {
-    [SOURCE]: { type: "vector", url: packUrl(origin, street) },
+    [SOURCE]: { type: "vector", ...packSource(origin, street) },
     [TERRAIN_DEM]: { type: "raster-dem", url: packUrl(origin, terrain), encoding: "terrarium", tileSize: 512 },
     ...(withSeabed ? depthSources(origin, seabed, false) : {}),
   };

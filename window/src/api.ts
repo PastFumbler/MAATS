@@ -238,10 +238,14 @@ export const api = {
    * once Open Waters accepted it). The key goes out in this one request's body
    * and is never kept, logged or put anywhere by the page.
    */
-  saveKey: (name: KeyName, value: string) => ask<unknown>("PUT", `/api/keys/${encodeURIComponent(name)}`, { value }),
-  /** Asks the key's service once: the text given, or (none given) the key saved. Saves nothing. */
-  testKey: (name: KeyName, value?: string) => ask<unknown>("POST", `/api/keys/${encodeURIComponent(name)}/test`,
-    value === undefined ? {} : { value }),
+  saveKey: (name: KeyName, value: string, address?: string) => ask<unknown>("PUT",
+    `/api/keys/${encodeURIComponent(name)}`, address ? { value, address } : { value }),
+  /**
+   * Asks the key's service once: the text given, or (none given) the key saved. Saves nothing. `address`: Server
+   * maps only, the server's address typed beside a key pasted alone (a map pass holds both).
+   */
+  testKey: (name: KeyName, value?: string, address?: string) => ask<unknown>("POST",
+    `/api/keys/${encodeURIComponent(name)}/test`, value === undefined ? {} : address ? { value, address } : { value }),
   removeKey: (name: KeyName) => ask<unknown>("DELETE", `/api/keys/${encodeURIComponent(name)}`),
   /** The sizes of the parts of the data folder. */
   getStorage: () => ask<unknown>("GET", "/api/storage"),
@@ -276,6 +280,17 @@ export const api = {
   resumeMap: (id: string) => ask<unknown>("POST", "/api/maps/download/resume", { id }),
   /** Removes one installed map of the catalogue. Answers `{maps, later, said}`. */
   removeMap: (id: string) => ask<unknown>("DELETE", `/api/maps/${encodeURIComponent(id)}`),
+
+  // ------------------------------------------------------------ maps from your server
+  // docs/ARCHITECTURE.md, "Maps from your server". Untrusted answers: serverlogic.ts checks them. No answer
+  // ever holds the server's address or its key.
+
+  /** SERVERINFO: whether a map pass is set, the link's state in words, the server's maps, the map cache. */
+  getServer: () => ask<unknown>("GET", "/api/server"),
+  /** Empties the map cache. Answers SERVERINFO. */
+  clearServerCache: () => ask<unknown>("POST", "/api/server/cache/clear", {}),
+  /** Fetches the fonts and symbols alone (a job of the Map library's kind). Answers `{job}` (202). */
+  fetchMapAssets: () => ask<unknown>("POST", "/api/server/assets", {}),
 
   // ------------------------------------------------------------ knowing about updates
   // docs/ARCHITECTURE.md, "Installing", "Knowing about updates". Untrusted answers: updatelogic.ts checks them.

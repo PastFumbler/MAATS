@@ -1,7 +1,9 @@
 # Map packs
 
 Planeteer - MAATS draws its map from files on your own disk, so the map works with no
-internet connection and no map server is contacted while you use the app.
+internet connection and no map server is contacted while you use the app
+(unless you were given a map pass for a MAATS server: see "Maps from your
+MAATS server" below).
 Those files are called packs. They are large, so they are not part of this
 repository: you download them once, yourself, with the Download buttons of
 Settings → Data → Map library (or by hand with a small tool).
@@ -122,6 +124,21 @@ The tectonic plates are one small file, `plates-pb2002.geojson`.)
   (2003), data by Hugo Ahlenius, Nordpil and Peter Bird, ODC-By 1.0". Shown
   on the map while the plates are drawn. If you pass the file on, the
   credit must go with it.
+
+## Maps from your MAATS server
+
+The owner of a MAATS server can give a map pass to the people they choose
+(Settings → Your keys → Server maps). With one, the street map and
+Satellite can come from that server a little at a time, without a pack, and
+up to 1 GB or 2 GB of them is kept on this PC (the Map library's block
+"From your MAATS server"). These are not packs: nothing is added to the
+`packs` folder, apart from the map's fonts and symbols (`packs/assets`),
+which the street map from the server needs ("Fetch fonts and symbols"). A
+pack on this PC that is as sharp as the server's map is always used first,
+and the packs are drawn at once whenever the server cannot be reached.
+Without a street pack the map is then blank, so the block offers to
+download Basic. Each map keeps its own credit and licence, as the server
+gives them. More in the README.
 
 ## Honest notes
 

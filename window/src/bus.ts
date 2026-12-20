@@ -11,7 +11,7 @@ import type { NewsArea } from "./newslogic";
 import type { PlaceShow } from "./placelogic";
 import type {
   AdvisoriesBrief, AltitudeBand, CameraKind, CameraMode, HazardsBrief, InfraView, Item, Layers, MapJob, MarketsBrief, NewsBrief, NewsKind, NewsSymbol, NewsTag,
-  PlaneFilter, PlaneKind, Projection, RacesBrief, RaceTrack, Settings, ShipFilter, StandingsBrief, State, StormName,
+  PlaneFilter, PlaneKind, Projection, RacesBrief, RaceTrack, ServerPack, Settings, ShipFilter, StandingsBrief, State, StormName,
   UpdateState, Weather,
 } from "./protocol";
 import type { SpinState } from "./spinlogic";
@@ -70,9 +70,14 @@ export interface Events {
    * installed (Terrain without a terrain pack) and Operations is drawn instead.
    */
   /** `heights`: what the look draws from the Map library (the Terrain pack's land, the sea floor). */
+  /**
+   * `served`: the maps of the user's own MAATS server drawn now (docs/ARCHITECTURE.md, "Maps from your server"), for
+   * their credits; empty (or left out) when everything comes from this PC.
+   */
   "map:look": {
     style: Settings["map_style"]; wanted: Settings["map_style"]; fellBack: boolean;
     heights?: { terrain: boolean; seabed: boolean };
+    served?: ServerPack[];
   };
   /**
    * A short line about the map for the toolbar (#style-said), said once by whoever

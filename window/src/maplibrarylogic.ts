@@ -3,7 +3,7 @@
 // engine answers (untrusted: anything else is dropped), and the words of the
 // rows: sizes, speed, time left, the buttons and the in-row questions.
 
-import type { AnyPack, MapJob, MapRow, MapsAnswer, Pack, Settings } from "./protocol";
+import type { AnyPack, MapJob, MapRow, MapsAnswer, Pack, ServerPack, Settings, SourceStatus } from "./protocol";
 import { windowsSize } from "./settingslogic";
 
 /** How often the Data tab asks how a map download is getting on. */
@@ -46,6 +46,9 @@ export const ONLY_PLATES_WORDS = "The Tectonic plates switch goes with it.";
 export const FALLBACK_WORDS = "The Terrain map is not installed: showing Operations.";
 export const SEABED_FALLBACK_WORDS = "The Seabed map is not installed: showing Operations.";
 export const SATELLITE_FALLBACK_WORDS = "The Satellite map is not installed: showing Operations.";
+/** The same, while a map pass is set (docs/ARCHITECTURE.md, "Maps from your server"). */
+export const SERVER_SATELLITE_FALLBACK_WORDS = "Satellite is not on this PC, and your server cannot give it now: "
+  + "showing Operations.";
 export const GET_TERRAIN_WORDS = "Download Terrain in Data → Map library";
 export const GET_SEABED_WORDS = "Download Seabed in Data → Map library";
 export const GET_SATELLITE_WORDS = "Download Satellite in Data → Map library";
@@ -79,27 +82,58 @@ function plain(value: unknown, most: number): string | null {
   return [...text].slice(0, most).join("");
 }
 
-/**
- * The packs on this PC: a map of the user's own server (`via: "server"`, no file) is left out until the
- * window draws it (round M4); before, it would be read as a pack file that is not there.
- */
+/** The packs on this PC: a map of the user's own server (`via: "server"`, no file) is not one of them. */
 export function localPacks(packs: readonly AnyPack[] | undefined): Pack[] {
   return (packs ?? []).filter((pack): pack is Pack => pack.via !== "server" && typeof pack.file === "string");
 }
 
 /**
- * The pack the map draws as its street map: the deepest VECTOR pack. A picture
- * map (terrain, seabed, satellite) is never one, however deep: drawing one as the
- * street map is what broke the map before. Ties: the first in the list (the
- * engine sends them by file name).
+ * The address a map of the user's own server is drawn from: only ever the engine's own tile route
+ * (docs/ARCHITECTURE.md, "Maps from your server"), "/maptiles/street/{z}/{x}/{y}.mvt?b=<build>" or the
+ * satellite's ".webp". Anything else is never drawn.
  */
-export function chooseStreetPack(packs: readonly AnyPack[] | undefined): Pack | undefined {
-  let best: Pack | undefined;
-  for (const pack of localPacks(packs)) {
-    if (pack.kind !== "basemap" || (pack.tiles !== undefined && pack.tiles !== "vector")) continue;
-    if (best === undefined || pack.maxzoom > best.maxzoom) best = pack;
+const SERVER_TILE_URL = /^\/maptiles\/(street|satellite)\/\{z\}\/\{x\}\/\{y\}\.(mvt|webp)\?b=[A-Za-z0-9._-]{1,40}$/;
+const SERVER_MAPS: Readonly<Record<string, { kind: string; tiles: string; ext: string; most: number }>> = {
+  "server-street": { kind: "basemap", tiles: "vector", ext: "mvt", most: 15 },
+  "server-satellite": { kind: "satellite", tiles: "webp", ext: "webp", most: 14 },
+};
+
+/** Whether an entry of `packs` is a map of the user's own server the map may draw (checked: untrusted). */
+export function isServerPack(pack: AnyPack | undefined): pack is ServerPack {
+  if (pack?.via !== "server") return false;
+  const known = SERVER_MAPS[pack.id];
+  const url = typeof pack.tile_url === "string" ? SERVER_TILE_URL.exec(pack.tile_url) : null;
+  return known !== undefined && url !== null && url[1] === pack.id.slice("server-".length) && url[2] === known.ext
+    && pack.kind === known.kind && pack.tiles === known.tiles
+    && Number.isInteger(pack.minzoom) && Number.isInteger(pack.maxzoom)
+    && pack.minzoom >= 0 && pack.minzoom <= pack.maxzoom && pack.maxzoom <= known.most
+    && pack.tile_size === 512;          // the styles draw a server's tiles at 512 pixels: another size is not drawn
+}
+
+/**
+ * The deepest of `kind` that `fits`, of this PC's packs and the user's server's maps. Ties: a pack on this PC
+ * wins (decision D7: it works offline and costs no traffic; the engine leaves such a server map out anyway),
+ * else the first in the list (the engine sends the packs by file name).
+ */
+function deepest(packs: readonly AnyPack[] | undefined, fits: (pack: AnyPack) => boolean): AnyPack | undefined {
+  let best: AnyPack | undefined;
+  for (const pack of packs ?? []) {
+    const local = pack.via !== "server" && typeof pack.file === "string";
+    if ((!local && !isServerPack(pack)) || !fits(pack)) continue;
+    if (best === undefined || pack.maxzoom > best.maxzoom || (pack.maxzoom === best.maxzoom && local && isServerPack(best))) {
+      best = pack;
+    }
   }
   return best;
+}
+
+/**
+ * The pack the map draws as its street map: the deepest VECTOR pack, on this PC or from the user's own server
+ * (a tie: this PC's). A picture map (terrain, seabed, satellite) is never one, however deep: drawing one as the
+ * street map is what broke the map before. Ties between packs: the first in the list.
+ */
+export function chooseStreetPack(packs: readonly AnyPack[] | undefined): AnyPack | undefined {
+  return deepest(packs, (pack) => pack.kind === "basemap" && (pack.tiles === undefined || pack.tiles === "vector"));
 }
 
 /** The tile types a terrain pack may hold: terrarium WebP (Mapterhorn) or PNG. A seabed or satellite pack: the same two. */
@@ -134,15 +168,12 @@ export function chooseSeabedPack(packs: readonly AnyPack[] | undefined): Pack | 
 
 /**
  * The pack the Satellite look draws: the deepest SATELLITE pack (photos, of
- * WebP tiles; PNG in the tests' tiny pack). Ties: the first in the list.
+ * WebP tiles; PNG in the tests' tiny pack), on this PC or from the user's own
+ * server (a tie: this PC's). Ties between packs: the first in the list.
  */
-export function chooseSatellitePack(packs: readonly AnyPack[] | undefined): Pack | undefined {
-  let best: Pack | undefined;
-  for (const pack of localPacks(packs)) {
-    if (pack.kind !== "satellite" || (pack.tiles !== undefined && !TERRAIN_TILES.includes(pack.tiles))) continue;
-    if (best === undefined || pack.maxzoom > best.maxzoom) best = pack;
-  }
-  return best;
+export function chooseSatellitePack(packs: readonly AnyPack[] | undefined): AnyPack | undefined {
+  return deepest(packs, (pack) => pack.kind === "satellite"
+    && (pack.tiles === undefined || TERRAIN_TILES.includes(pack.tiles)));
 }
 
 /** The tectonic plates' file the overlay draws (one GeoJSON file of the catalogue), or undefined. */
@@ -175,17 +206,20 @@ export function availableStyles(packs: readonly AnyPack[] | undefined): StyleId[
 }
 
 /** The look the map draws for the one chosen: Satellite, Terrain and Seabed fall back to Operations without their maps. */
-export function lookToDraw(wanted: StyleId, street: Pack | undefined, terrain: Pack | undefined,
-  seabed?: Pack | undefined, satellite?: Pack | undefined): StyleId {
+export function lookToDraw(wanted: StyleId, street: AnyPack | undefined, terrain: Pack | undefined,
+  seabed?: Pack | undefined, satellite?: AnyPack | undefined): StyleId {
   if (wanted === "terrain" && (!street || !terrain)) return "ops";
   if (wanted === "seabed" && (!street || !seabed)) return "ops";
   if (wanted === "satellite" && (!street || !satellite)) return "ops";
   return ALL_STYLES.includes(wanted) ? wanted : "ops";
 }
 
-/** What is said, once, when the chosen look's own map is missing and Operations is drawn instead. */
-export function fallbackWords(wanted: StyleId | undefined): string {
-  if (wanted === "satellite") return SATELLITE_FALLBACK_WORDS;
+/**
+ * What is said, once, when the chosen look's own map is missing and Operations is drawn instead. `serverSet`: a
+ * map pass is set (Satellite could have come from the user's own server, which cannot give it now).
+ */
+export function fallbackWords(wanted: StyleId | undefined, serverSet = false): string {
+  if (wanted === "satellite") return serverSet ? SERVER_SATELLITE_FALLBACK_WORDS : SATELLITE_FALLBACK_WORDS;
   return wanted === "seabed" ? SEABED_FALLBACK_WORDS : FALLBACK_WORDS;
 }
 
@@ -210,6 +244,47 @@ export function cleanPacks(raw: unknown): Pack[] | null {
     packs.push(pack);
   }
   return packs;
+}
+
+/**
+ * The `packs` of a websocket message, checked: the packs on this PC (cleanPacks) and the maps of the user's own
+ * server (isServerPack: drawn only from the engine's own tile route), in the engine's order; null when not a list.
+ */
+export function cleanAnyPacks(raw: unknown): AnyPack[] | null {
+  if (!Array.isArray(raw)) return null;
+  const packs: AnyPack[] = [];
+  for (const one of raw) {
+    if (isObject(one) && one.via === "server") {
+      const made: ServerPack = {
+        id: plain(one.id, 40) ?? "", file: null, kind: plain(one.kind, 20) ?? "", tiles: plain(one.tiles, 20) ?? "",
+        minzoom: finite(one.minzoom) ? one.minzoom : -1, maxzoom: finite(one.maxzoom) ? one.maxzoom : -1, bytes: null,
+        catalog: null, build: plain(one.build, 40) ?? "", via: "server",
+        tile_url: typeof one.tile_url === "string" ? one.tile_url.slice(0, 120) : "",
+        tile_size: one.tile_size === 256 ? 256 : 512,
+        credit: plain(one.credit, 200) ?? "", link: plain(one.link, 200) ?? "", licence: plain(one.licence, 200) ?? "",
+      };
+      if (isServerPack(made)) packs.push(made);
+      continue;
+    }
+    packs.push(...(cleanPacks([one]) ?? []));
+  }
+  return packs;
+}
+
+/** What the fallback to Operations is owed to: "none" (no pass, or the server switched off: the map is simply not
+ * on this PC), "waiting" (the server is still being asked, at start or after a new pass: say nothing yet), or
+ * "away" (the server cannot give the map now). */
+export function serverFallbackIn(
+  sources: readonly Pick<SourceStatus, "kind" | "server_state">[] | undefined,
+): "none" | "waiting" | "away" {
+  const server = (sources ?? []).find((source) => source.kind === "maps");
+  if (server === undefined || server.server_state === "off") return "none";
+  return server.server_state === "checking" ? "waiting" : "away";
+}
+
+/** The maps of the user's own server among `packs` that the map may draw. */
+export function serverPacks(packs: readonly AnyPack[] | undefined): ServerPack[] {
+  return (packs ?? []).filter(isServerPack);
 }
 
 const ROW_STATES = ["available", "installed", "downloading", "removing", "paused"] as const;
@@ -425,10 +500,17 @@ export function addedLook(row: { group?: string; adds?: readonly string[] }):
   return null;
 }
 
-/** "In use" or "Not used: a sharper street (or satellite, terrain, seabed) map is installed"; empty for a row not installed. */
-export function useWords(row: Pick<MapRow, "state" | "in_use"> & { group?: string; adds?: readonly string[] }): string {
+/** A row's map would be drawn, but the sharper one of the user's own server is drawn while it can be reached. */
+export const SERVER_IN_USE_WORDS = "Used while your server cannot be reached";
+
+/**
+ * "In use" or "Not used: a sharper street (or satellite, terrain, seabed) map is installed"; empty for a row not
+ * installed. `fromServer`: the map of the row's kind is drawn from the user's own server now (it is sharper).
+ */
+export function useWords(row: Pick<MapRow, "state" | "in_use"> & { group?: string; adds?: readonly string[] },
+  fromServer = false): string {
   if (row.state !== "installed") return "";
-  if (row.in_use) return IN_USE_WORDS;
+  if (row.in_use) return fromServer ? SERVER_IN_USE_WORDS : IN_USE_WORDS;
   const look = addedLook(row);
   if (look === "satellite") return NOT_USED_SATELLITE_WORDS;
   return look === "seabed" ? NOT_USED_SEABED_WORDS : look === "terrain" ? NOT_USED_TERRAIN_WORDS : NOT_USED_WORDS;

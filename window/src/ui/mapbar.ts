@@ -9,7 +9,7 @@
 
 import { bus } from "../bus";
 import { otherProjection, projectionOf } from "../globelogic";
-import { ALL_STYLES, availableStyles, chooseStreetPack, fallbackWords, PICTURE_STYLES } from "../maplibrarylogic";
+import { ALL_STYLES, availableStyles, chooseStreetPack, fallbackWords, PICTURE_STYLES, serverFallbackIn } from "../maplibrarylogic";
 import type { Projection, Settings } from "../protocol";
 import { dayNightTip } from "../sunlogic";
 import { byId, watch } from "./kit";
@@ -118,8 +118,11 @@ export function initMapBar(): void {
     show();
     // Once per page life: the chosen look's map is not installed, Operations is shown.
     if (!look.fellBack || fallbackSaid) return;
+    // While the server is still being asked its maps may yet come: nothing is said, and the once is kept.
+    const server = serverFallbackIn(bus.latest("state")?.sources);
+    if (server === "waiting") return;
     fallbackSaid = true;
-    say(fallbackWords(look.wanted));
+    say(fallbackWords(look.wanted, server === "away"));
   });
   // A picture map looks damaged, or contour lines cannot be drawn: the sender says each once.
   bus.on("map:note", (note) => say(note.words));

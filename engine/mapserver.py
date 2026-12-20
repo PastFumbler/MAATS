@@ -7,7 +7,7 @@ On top of serverlink.py (the link) and tilecache.py (the map cache):
     "server", "file": null, a "tile_url" on the engine's own address), only
     while the link is online, the switch map_server_on is on and the map is
     ready on the server. The page draws them like any pack.
-  * The tie rule (decision D7): a local pack of the same kind at least as
+  * The tie rule: a local pack of the same kind at least as
     sharp as the server's map wins; the server's map is then not offered.
     So per look: a local pack as sharp or sharper, else the server's map,
     else a shallower local pack (Basic), else the empty map.

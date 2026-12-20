@@ -23,6 +23,11 @@ with --resume, which carries on where the download stopped. So does closing
 the app: the download is kept, and the next start offers Resume. The tool
 pauses by itself (exit code 3, "PAUSED: ...") when the connection dropped
 too often. Cancel throws the download away.
+
+The fonts and symbols alone (ASSETS_ENTRY, "Fetch fonts and symbols" of the
+server maps in the Map library: docs/ARCHITECTURE.md, "Maps from your
+server") are one more job of the same kind: tools/get_pack.py fetch
+--assets-only --progress: one small download, no map file.
 """
 
 import asyncio
@@ -73,6 +78,9 @@ PAUSED_CODE = 3
 CONVERT_PARTS = ("{id}.pmtiles.part", "{id}.tiles.part")
 NOTE_MOST = 64 * 1024
 _PROGRESS = re.compile(r"^@progress (\d+) (\d+) ?(.*)$")
+# The fonts and symbols alone, as a job (no catalogue entry, no map file; the tool says the size as it goes).
+ASSETS_ID = "map-assets"
+ASSETS_ENTRY = {"id": ASSETS_ID, "name": "Fonts and symbols", "bytes": 0, "method": "assets"}
 
 
 class MapJob:
@@ -257,6 +265,9 @@ class MapJobs:
         job.finish("done", FAKE_LINE)
 
     def command(self, job: MapJob) -> list[str]:
+        if job.id == ASSETS_ID:
+            command = [sys.executable, "-u", str(TOOL), "fetch", "--assets-only", "--progress"]
+            return command + (["--base-url", self.base_url] if self.base_url else [])
         command = [sys.executable, "-u", str(TOOL), "fetch", "--pack", job.id, "--progress"]
         if job.resume:
             command.append("--resume")

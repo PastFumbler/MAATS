@@ -116,7 +116,7 @@ async def test_a_pass_is_saved_only_when_the_server_accepts_it(start, standin, h
     asked = len(standin.asked)
     reply = await client.put("/api/keys/maats_server", json={"value": KEY, "address": ADDRESS}, headers=page(client))
     saved = await reply.json()
-    assert saved["saved"] is True and saved["said"].endswith(" Saved.") and saved["key"]["ends"] == KEY[-4:]
+    assert saved["saved"] is True and saved["said"].endswith(" Saved.") and saved["key"]["ends"] is None
     # The key accepted a moment ago is not asked about again; what follows is the link's own check.
     assert all(path == "/maps/v1/index.json" for path, _ in standin.asked[asked:])
     assert len(standin.asked) <= asked + 1
@@ -126,7 +126,7 @@ async def test_a_pass_is_saved_only_when_the_server_accepts_it(start, standin, h
     await until(lambda: link.state == "online", "online")
     keys = await (await client.get("/api/keys", headers=page(client, write=False))).json()
     row = next(row for row in keys["keys"] if row["name"] == "maats_server")
-    assert (row["set"], row["ends"], row["label"]) == (True, KEY[-4:], "Server maps")
+    assert (row["set"], row["ends"], row["label"]) == (True, None, "Server maps")
     # Wrong shapes: refused in plain words, nothing sent.
     for wrong in ({"value": KEY}, {"value": "maats-pass:203.0.113.7:" + KEY}, {"value": KEY, "address": 5},
                   {"value": KEY, "address": f"http://{ADDRESS}"}):
@@ -150,7 +150,7 @@ async def test_the_server_maps_join_the_packs_while_it_is_online(serving):
     entry = next(source for source in state["sources"] if source["id"] == "maats-server")
     assert (entry["kind"], entry["state"], entry["label"]) == ("maps", "live", "Your server")
     info = await (await serving.get("/api/server", headers=page(serving, write=False))).json()
-    assert (info["set"], info["ends"], info["on"], info["state"]) == (True, KEY[-4:], True, "online")
+    assert (info["set"], info["ends"], info["on"], info["state"]) == (True, None, True, "online")
     assert info["said"] == "Your server: maps online" and info["assets_ready"] is True
     assert [(m["id"], m["maxzoom"], m["ready"], m["used"]) for m in info["maps"]] == [
         ("street", 13, True, True), ("satellite", 10, True, True)]
@@ -539,6 +539,45 @@ async def test_the_made_up_server_of_source_fake(start, home):
     info = await (await client.get("/api/server", headers=page(client, write=False))).json()
     assert [(m["id"], m["ready"], m["why"]) for m in info["maps"]] == [
         ("street", True, None), ("satellite", False, "licence-check")]
+
+
+# ------------------------------------------------------------- "Fetch fonts and symbols"
+
+
+async def test_fetch_fonts_and_symbols_is_one_job_of_the_map_library_s_kind(start, home):
+    client = await start(source="fake")
+    assert (await client.post("/api/server/assets", json={})).status == 403       # the panel's rules
+    reply = await client.post("/api/server/assets", json={}, headers=page(client))
+    body = await reply.json()
+    assert reply.status == 202, body
+    assert body["job"]["id"] == "map-assets" and body["job"]["name"] == "Fonts and symbols"
+    assert body["job"]["state"] == "running" and body["job"]["can_pause"] is False
+    again = await client.post("/api/server/assets", json={}, headers=page(client))
+    assert again.status == 409 and (await again.json())["error"] == "Another map is downloading"
+    await client.post("/api/maps/download/cancel", json={}, headers=page(client))
+    # The tool is asked for the fonts and symbols alone, never a map.
+    command = client.engine.map_jobs.command(client.engine.map_jobs.job)
+    assert "--assets-only" in command and "--pack" not in command
+    with_assets(home)
+    already = await client.post("/api/server/assets", json={}, headers=page(client))
+    assert already.status == 409 and "already on this PC" in (await already.json())["error"]
+
+
+async def test_two_presses_at_once_start_one_fetch_and_get_one_plain_refusal(start):
+    client = await start(source="fake")
+    first, second = await asyncio.gather(*(client.post("/api/server/assets", json={}, headers=page(client))
+                                           for _ in range(2)))
+    assert sorted((first.status, second.status)) == [202, 409]
+    refused = first if first.status == 409 else second
+    assert (await refused.json())["error"] == "Another map is downloading"
+    await client.post("/api/maps/download/cancel", json={}, headers=page(client))
+
+
+async def test_fetch_fonts_and_symbols_asks_nothing_with_source_none(start):
+    client = await start(source="none")
+    reply = await client.post("/api/server/assets", json={}, headers=page(client))
+    assert reply.status == 409 and (await reply.json())["error"] == "Nothing is downloaded with --source none"
+    assert client.engine.map_jobs.job is None
 
 
 # ------------------------------------------------------------- the real server program

@@ -1,14 +1,16 @@
 // The Operations look, and the Light street layers the Satellite look fades
 // into (the Dark, Light and Neon looks were taken out in 0.3.26), all drawn
-// from one installed vector pack (docs/ARCHITECTURE.md, "Terrain" and
-// "Satellite (Map library)"): pure functions of the pack and the page's
-// address, so that they can be tested without a browser.
+// from one vector pack (docs/ARCHITECTURE.md, "Terrain" and "Satellite (Map
+// library)"): an installed one, or the street map of the user's own MAATS
+// server ("Maps from your server"), whose tiles the engine hands over on its
+// own address. Pure functions of the pack and the page's address, so that
+// they can be tested without a browser.
 
 import { layers as basemapLayers, namedFlavor } from "@protomaps/basemaps";
 import type { Flavor } from "@protomaps/basemaps";
 import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
 
-import type { Pack, Settings } from "../protocol";
+import type { AnyPack, Pack, Settings } from "../protocol";
 
 export type StyleId = Settings["map_style"];
 /**
@@ -96,6 +98,22 @@ export function packUrl(origin: string, pack: Pack): string {
   return `pmtiles://${origin}/packs/${encodeURIComponent(pack.file)}?v=${pack.bytes}`;
 }
 
+/**
+ * Where a source reads a pack: a pack on this PC through its PMTiles address (packUrl); a map of the user's own
+ * server (`via: "server"`) as plain tiles from the engine's own tile route (`tile_url`, on this page's address),
+ * within the server map's zooms. Never an address outside this machine (map.ts assertLocal checks every style).
+ */
+export function packSource(origin: string, pack: AnyPack): { url: string } | { tiles: string[]; minzoom: number;
+  maxzoom: number } {
+  if (pack.via === "server") return { tiles: [`${origin}${pack.tile_url}`], minzoom: pack.minzoom, maxzoom: pack.maxzoom };
+  return { url: packUrl(origin, pack) };
+}
+
+/** What tells one pack from another, for "is this still the same map": a file and its size, or a server's tile address. */
+export function packKey(pack: AnyPack): string {
+  return pack.via === "server" ? `${pack.id} ${pack.tile_url}` : `${pack.file} ${pack.bytes}`;
+}
+
 /** The fonts and symbols every look shares: from /packs/assets, never from the internet. */
 export function sharedParts(origin: string, symbols: "light" | "dark"): Pick<StyleSpecification, "glyphs" | "sprite"> {
   return {
@@ -104,13 +122,13 @@ export function sharedParts(origin: string, symbols: "light" | "dark"): Pick<Sty
   };
 }
 
-export function streetStyle(style: StreetStyleId, pack: Pack, origin: string): StyleSpecification {
+export function streetStyle(style: StreetStyleId, pack: AnyPack, origin: string): StyleSpecification {
   return {
     version: 8,
     // The ops style is a dark one, so it uses the dark symbols; the Light street layers the light ones.
     ...sharedParts(origin, style === "light" ? "light" : "dark"),
     sources: {
-      [SOURCE]: { type: "vector", url: packUrl(origin, pack) },
+      [SOURCE]: { type: "vector", ...packSource(origin, pack) },
     },
     layers: streetLayers(style),
   };

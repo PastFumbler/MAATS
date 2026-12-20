@@ -8,7 +8,7 @@
 
 import { NOT_FOR_NAVIGATION_WORDS } from "./maplibrarylogic";
 import { creditedNews, isHttps } from "./newslogic";
-import type { PlaceCredit, Places, SourceStatus, State } from "./protocol";
+import type { PlaceCredit, Places, ServerPack, SourceStatus, State } from "./protocol";
 
 /** The News layer's sources whose notices the Travel advice panel counts too ("For ships and planes"). */
 export const NOTICE_NEWS_IDS = ["easa", "nga", "ukmto"] as const;
@@ -253,6 +253,28 @@ export function moonCreditLine(): CreditLine {
   };
 }
 
+/**
+ * The maps of the user's own MAATS server drawn now (docs/ARCHITECTURE.md, "Maps from your server"): each in the
+ * server's own credit words (its index.json's, as the engine passed them on), with its licence and link, and
+ * one line that says who delivered them. Never the server's address.
+ */
+export const SERVER_DELIVERED_WORDS = "Delivered by your MAATS server";
+const SERVER_MAP_NAMES: Record<string, string> = { "server-street": "Street map", "server-satellite": "Satellite" };
+
+export function serverCreditLines(served: readonly ServerPack[] | undefined): CreditLine[] {
+  const rows: CreditLine[] = [];
+  for (const pack of served ?? []) {
+    if (!pack.credit) continue;
+    const link = isHttps(pack.link) ? pack.link : null;
+    const line: CreditLine = { source: pack.id, words: `${SERVER_MAP_NAMES[pack.id] ?? "Map"}: ${pack.credit}`, link,
+      linkWords: link ? siteWords(link) : "" };
+    if (pack.licence) line.licence = pack.licence;
+    rows.push(line);
+  }
+  if ((served ?? []).length) rows.push({ source: "maats-server", words: SERVER_DELIVERED_WORDS, link: null, linkWords: "" });
+  return rows;
+}
+
 export interface CreditsInput {
   /** `places` (the place lists that read the ships' destinations) is optional: an older engine does not send it. */
   state: Pick<State, "layers" | "sources"> & { places?: Places | null };
@@ -268,6 +290,8 @@ export interface CreditsInput {
   heights?: { terrain: boolean; seabed: boolean };
   /** The tectonic plates are drawn over the map ("plates:shown"). */
   plates?: boolean;
+  /** The maps of the user's own server drawn now ("map:look" `served`). */
+  served?: readonly ServerPack[];
   /** The map is drawn as the ball: its stars and the Moon add their credits. */
   globe?: boolean;
   /** The ids of the camera sources whose cameras are on the map now. */
@@ -279,7 +303,7 @@ export interface CreditsInput {
 
 /** The groups that have something to say, in the fixed order. */
 export function creditGroups(
-  { state, camerasInView, photo, look, heights, plates, globe, country }: CreditsInput,
+  { state, camerasInView, photo, look, heights, plates, globe, country, served }: CreditsInput,
 ): CreditGroup[] {
   const { layers, sources } = state;
   const groups: CreditGroup[] = [];
@@ -295,6 +319,7 @@ export function creditGroups(
       link: "https://www.openstreetmap.org/copyright", linkWords: "openstreetmap.org/copyright" },
     { source: "protomaps", words: "Protomaps", link: "https://protomaps.com/", linkWords: "protomaps.com" },
     ...(look === "satellite" ? satelliteCreditLines() : []),
+    ...serverCreditLines(served),
     ...((heights ? heights.terrain : look === "terrain") ? terrainCreditLines() : []),
     ...((heights ? heights.seabed : look === "seabed") ? seabedCreditLines() : []),
     ...(plates ? platesCreditLines() : []),

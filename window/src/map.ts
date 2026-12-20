@@ -4,7 +4,10 @@
 // Terrain also draws beneath its land); the styles are built in src/styles/. Everything it loads comes from the engine
 // on this machine. A pack installed or removed while the window is open (the
 // Map library) is taken at once: the state's packs change, and the style is
-// built again.
+// built again. So is a map of the user's own MAATS server that comes or goes
+// (docs/ARCHITECTURE.md, "Maps from your server"): the engine hands its tiles
+// over on its own address, and the map falls back to this PC's maps without
+// a reload.
 
 import { addProtocol, Map as MapLibreMap, setWorkerUrl } from "maplibre-gl";
 import type { StyleSpecification } from "maplibre-gl";
@@ -17,16 +20,16 @@ import { horizonOf, ICE_BAND, isNearSide, projectionOf, withProjection } from ".
 import type { Horizon, Look } from "./globelogic";
 import {
   chooseSatellitePack, chooseSeabedPack, chooseStreetPack, chooseTerrainPack, DAMAGED_SATELLITE_WORDS,
-  DAMAGED_SEABED_WORDS, DAMAGED_WORDS, lookToDraw,
+  DAMAGED_SEABED_WORDS, DAMAGED_WORDS, isServerPack, lookToDraw,
 } from "./maplibrarylogic";
 import { wrapLon } from "./motion";
-import type { Pack, Projection, State } from "./protocol";
+import type { AnyPack, Pack, Projection, ServerPack, State } from "./protocol";
 import { readViewNote, RELOAD_VIEW } from "./settingslogic";
 import type { KeptView } from "./settingslogic";
 import { seabedTileFailed } from "./styles/depths";
 import { fadeOf, satelliteStyle, satelliteTileFailed, toneAt } from "./styles/satellite";
 import { seabedStyle } from "./styles/seabed";
-import { streetStyle } from "./styles/street";
+import { packKey, streetStyle } from "./styles/street";
 import type { StyleId } from "./styles/street";
 import { DAMAGED_AFTER, terrainStyle, terrainTileFailed } from "./styles/terrain";
 import type { TerrainOptions } from "./styles/terrain";
@@ -187,10 +190,10 @@ export function startMap(): MapSide {
   });
   const ready = new Promise<void>((resolve) => { void map.once("load", () => resolve()); });
   let style: StyleId | undefined;
-  let street: Pack | undefined;
+  let street: AnyPack | undefined;
   let terrain: Pack | undefined;
   let seabed: Pack | undefined;
-  let satellite: Pack | undefined;
+  let satellite: AnyPack | undefined;
   // A terrain map with a good header but tiles that cannot be read draws no
   // relief at all: after a few failed tiles of the same map, the toolbar says once that it looks damaged.
   let failedTiles = 0;
@@ -200,10 +203,12 @@ export function startMap(): MapSide {
     console.warn("map:", event.error?.message ?? event);
     const failed = event as Parameters<typeof terrainTileFailed>[0];
     // The terrain map's tiles, or the seabed map's, or the satellite map's (the same rule, their own words).
+    // (A map of the user's own server is never "damaged" here: its tiles fail when the server cannot be reached,
+    // and the engine falls back to this PC's maps by itself.)
     const pack = terrain && terrainTileFailed(failed) ? terrain : seabed && seabedTileFailed(failed) ? seabed
-      : satellite && satelliteTileFailed(failed) ? satellite : undefined;
+      : satellite && !isServerPack(satellite) && satelliteTileFailed(failed) ? satellite : undefined;
     if (!pack) return;
-    const of = `${pack.file} ${pack.bytes}`;
+    const of = packKey(pack);
     if (of !== failedOf) [failedOf, failedTiles] = [of, 0];
     if (++failedTiles < DAMAGED_AFTER || damagedSaid.has(of)) return;
     damagedSaid.add(of);
@@ -216,7 +221,7 @@ export function startMap(): MapSide {
   let projection: Projection | undefined;
   let shown: string | undefined;
   // The Satellite look's tone follows the zoom: dark on the photos, light once they have half faded.
-  let satelliteDrawn: Pack | undefined;
+  let satelliteDrawn: AnyPack | undefined;
   const toneNow = (drawn: string): "dark" | "light" => {
     if (!street) return "dark";
     if (drawn === "satellite" && satellite) return toneAt(map.getZoom(), fadeOf(satellite));
@@ -228,14 +233,14 @@ export function startMap(): MapSide {
     // each with a street map for their names): else Operations, said once (ui/mapbar.ts). Terrain draws the sea
     // floor too, with a seabed pack and its switch on; Seabed draws the terrain's land when there is a terrain pack.
     const drawn = lookToDraw(wanted, street, terrain, seabed, satellite);
-    const seabedKey = seabed ? `${seabed.file} ${seabed.bytes}` : "-";
+    const seabedKey = seabed ? packKey(seabed) : "-";
     const terrainKey = drawn === "terrain"
-      ? `${terrain?.file} ${terrain?.bytes} ${options.contours} ${options.tints} ${options.seabed !== false ? seabedKey : "-"}`
+      ? `${terrain ? packKey(terrain) : ""} ${options.contours} ${options.tints} ${options.seabed !== false ? seabedKey : "-"}`
       : drawn === "seabed"
-        ? `${seabedKey} ${terrain ? `${terrain.file} ${terrain.bytes}` : "-"} ${options.depthContours} ${options.tints}`
-        : drawn === "satellite" && satellite ? `${satellite.file} ${satellite.bytes}` : "";
+        ? `${seabedKey} ${terrain ? packKey(terrain) : "-"} ${options.depthContours} ${options.tints}`
+        : drawn === "satellite" && satellite ? packKey(satellite) : "";
     const drawnAs = projection ?? "mercator";
-    const key = `${drawn} ${street?.file ?? ""} ${street?.bytes ?? ""} ${terrainKey} ${drawnAs}`;
+    const key = `${drawn} ${street ? packKey(street) : ""} ${terrainKey} ${drawnAs}`;
     if (key === shown) return;
     const sameLook = shown?.replace(/ \S+$/, "") === key.replace(/ \S+$/, "");
     shown = key;
@@ -280,7 +285,11 @@ export function startMap(): MapSide {
       terrain: Boolean(street && terrain && (drawn === "terrain" || drawn === "seabed")),
       seabed: Boolean(street && seabed && (drawn === "seabed" || (drawn === "terrain" && terrain && options.seabed !== false))),
     };
-    bus.emit("map:look", { style: drawn, wanted, fellBack: street !== undefined && drawn !== wanted, heights });
+    // The maps of the user's own server drawn now (only when there are some): their credits (creditlogic.ts) and
+    // the strip.
+    const served: ServerPack[] = [street, drawn === "satellite" ? satellite : undefined].filter(isServerPack);
+    bus.emit("map:look", { style: drawn, wanted, fellBack: street !== undefined && drawn !== wanted, heights,
+      ...(served.length ? { served } : {}) });
   };
   bus.on("state", (state: State) => {
     // Only ever a vector pack: a picture map (terrain, seabed, satellite) is never drawn as the street map.

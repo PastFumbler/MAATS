@@ -9398,9 +9398,11 @@ state, never kept in the page):
 |---|---|---|---|
 | `windy_webcams` | "Windy webcams key" | "Tens of thousands more cameras, from zoom 9." | "Get a free key at api.windy.com" (`{"link": "windy-keys"}`) |
 | `openwaters_token` | "Open Waters token" | "Higher limits for ships world-wide: a larger area at a time. Ships work without it." | "Make one at openwaters.io: in your browser, no account" (`{"link": "openwaters-token"}`) |
+| `maats_server` | "Server maps" | "Sharp street and satellite maps from a MAATS server, for the people its owner gives a map pass to. Without one, the maps on this PC are used." | none: the server's owner gives the map pass (see "Maps from your server") |
 | `windy_map_forecast` | "Windy map forecast key (not used yet)" | "Planeteer - MAATS does not use this key. Its free version is for development only." | none |
 
-Each of the first two rows has:
+Each of the first three rows has (the Server maps row also a box for the
+server's address and no "ends": see "Maps from your server"):
 
 - `.key-state`: **"Set · ends a1b2"** (a key of 20 characters or more),
   **"Set"** (a shorter one), or **"Not set"**; after a test this session,
@@ -18808,8 +18810,8 @@ toolbar at 1366 x 768 and 1000 x 560; its own data folder; screenshots to
 
 The owner can serve the street map (zoom 0 to 13) and Satellite (zoom 0 to
 10) from the MAATS server, tile by tile, to people they let in. The server
-program came first; the engine side of the app followed. The window's
-controls for it come next. The full contract is `docs/SERVER.md`.
+program came first, then the engine side of the app, then the window side
+(0.3.40). The full contract is `docs/SERVER.md`.
 
 ### The server
 
@@ -18897,7 +18899,7 @@ controls for it come next. The full contract is `docs/SERVER.md`.
   in the `packs` list as `server-street` and `server-satellite`
   (`"via": "server"`, with `tile_url`, `credit`, `link` and `licence` from
   the server; `ServerPack` in `window/src/protocol.ts`, which the window's
-  map choosers leave out until the window draws them). The street map from
+  street and Satellite choosers take beside the maps on this PC). The street map from
   the server is offered only when the
   map's fonts and symbols (`packs/assets`) are complete on this PC.
 - **Settings**: `map_server_on` (on by default; off uses only the maps on
@@ -18922,11 +18924,79 @@ controls for it come next. The full contract is `docs/SERVER.md`.
   real `server/` program with made-up maps). They use a stand-in server on
   `127.0.0.1` (`tests/helpers/standin_server.py`); a guard in
   `tests/engine/conftest.py` refuses any other host.
-- **Left for the window**: the Server maps row in Your keys and its words,
-  the map choosers' words when this PC's map is used instead, the credits
-  ("Delivered by your MAATS server"), the bottom strip's state, the cache
-  size choice and its Empty button, the tip about Basic, and a button that
-  fetches only the fonts and symbols.
+- **Fonts and symbols alone**: `POST /api/server/assets` (page only, `{}`)
+  starts one job of the Map library's kind, `map-assets` ("Fonts and
+  symbols", `tools/get_pack.py fetch --assets-only`), so that the street map
+  from the server can be drawn without downloading a street map. 409 with
+  `--source none`, while another map downloads, or when they are already on
+  this PC; 202 and the job otherwise.
+
+### The app's window side
+
+Only people the owner gives a key to see the server's maps: they are drawn
+only once a map pass is saved, and nothing is asked of the server without
+one; until then the block only says where to paste one. No new Settings tab, toolbar button or panel over the map.
+
+- **Your keys, Server maps** (`li[data-key="maats_server"]` in
+  `#settings-key-list`, `KEY_PLACES` in `window/src/settingslogic.ts`). One
+  box takes the whole map pass; a second, smaller box
+  (`#key-address-maats_server`, class `key-address`) takes the server's
+  address when only the key is pasted in the first. "Test and save" asks the
+  server first and saves only what it lets in, as Open Waters does
+  (`asksFirst`); its answer is said in plain words, and both boxes are
+  emptied whatever happens. Once saved the row says "Set" and when it was
+  accepted, never the end of the key or the address (`cleanKeyRow` drops
+  `ends` for this row). A line under it (`.key-server`) says how the server
+  stands now (the `maats-server` source's words). Test and Remove work as for
+  every key; the server is asked at most once every 30 seconds.
+- **The block in the Map library** (`#server-maps`, one `<section>` in
+  `#settings-maps` straight after `#maps-problem`; built whole by
+  `window/src/ui/servermaps.ts`, its words and rules in
+  `window/src/serverlogic.ts`). Hidden until the engine answers
+  `GET /api/server`. Without a pass it says where to paste one ("Go to Your
+  keys"). With one: how the server stands in plain words, one line per map
+  the server offers ("Street map: sharp to zoom 13 · In use", or why it is
+  not used: switched off, the fonts and symbols missing, or this PC's map as
+  sharp: "It works offline and uses no traffic", the tie rule), the switch
+  "Use maps from the server" (`map_server_on`), the cache's size ("Map
+  cache: 120 MB of 2 GB · 1,234 pictures"), the choice of 1 GB or 2 GB
+  (`map_cache_mb`) and "Empty map cache" (`POST /api/server/cache/clear`).
+  Two tips, each only while it applies: "Download Basic" when no street map
+  is on this PC (the map is blank while the server cannot be reached;
+  nothing downloads by itself; it starts Basic's own row in the
+  Map library) and "Fetch fonts and symbols" when they are missing
+  (`POST /api/server/assets`).
+- **The map** (`window/src/map.ts`, `window/src/styles/*.ts`): the choosers
+  (`chooseStreetPack`, `chooseSatellitePack` in `maplibrarylogic.ts`) take
+  the deepest of this PC's maps and the server's; on a tie this PC's map
+  wins. A server map is taken only when its `tile_url` is the engine's own
+  `/maptiles/...` path (`isServerPack`), so the page never asks anything
+  from outside. `packSource` gives a map on this PC as a `pmtiles://` source
+  and a server map as `tiles` on the page's own address, 512-pixel tiles,
+  its zoom range; Terrain, Seabed and Plates stay maps on this PC only. When
+  the server goes away its maps leave the `packs` list and the map is drawn
+  again from this PC at once, without a reload; the Satellite look falls
+  back with "Satellite is not on this PC, and your server cannot give it
+  now: showing Operations." In the Map library, a street map on this PC
+  that is not drawn because the server's is sharper says "Used while your
+  server cannot be reached".
+- **Credits** (`creditlogic.ts`, `serverCreditLines`): the server's own
+  credit, licence and link for each map drawn from it ("Street map: ...",
+  "Satellite: ..."), then "Delivered by your MAATS server". The strip's map
+  credit carries the same words in its tooltip while the map comes from the
+  server.
+- **The bottom strip** (`ui/bottomstrip.ts`): the `maats-server` source has a
+  light like the feeds' ("Your server": off, connecting, online, not
+  reachable, limit reached, key refused, update the app), without a count.
+  A line over the map only while the server cannot be used (not reachable,
+  limit, refused, too new), in the engine's words; nothing when online.
+- **`--source fake`** shows all of it with the engine's made-up server.
+- **Tests**: `window/src/serverlogic.test.ts`, `styles/street.test.ts`,
+  `maplibrarylogic.test.ts`, `creditlogic.test.ts`, `settingslogic.test.ts`
+  and the browser test `tests/window/servermaps.test.mjs` (a pass refused
+  and accepted, nothing of it shown, the block, the fonts and Basic by the
+  user's press, the server's maps drawn and the fall back when it goes away,
+  the switch, the cache, the credits and no request leaving this PC).
 
 ## Rendering rules
 

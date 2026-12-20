@@ -63,9 +63,14 @@ export interface KeyPlace {
   saveWords: string;
   /** The question asked in the row before a removal. */
   removeAsk: string;
+  /**
+   * A second box for the service's address, for a key pasted alone (Server maps: a map pass holds both). Like the
+   * key, what is typed in it is sent once and never shown again.
+   */
+  address?: { placeholder: string; note: string };
 }
 
-/** The three rows of Your keys, in their order. */
+/** The rows of Your keys, in their order. */
 export const KEY_PLACES: readonly KeyPlace[] = [
   {
     name: "windy_webcams", shownAs: "Windy webcams key", adds: "Tens of thousands more cameras, from zoom 9.",
@@ -77,6 +82,19 @@ export const KEY_PLACES: readonly KeyPlace[] = [
     adds: "Higher limits for ships world-wide: a larger area at a time. Ships work without it.",
     get: { words: "Make one at openwaters.io: in your browser, no account", link: "openwaters-token" }, entry: true,
     placeholder: "Paste a new token", saveWords: "Test and save", removeAsk: "Remove the Open Waters token from this PC?",
+  },
+  {
+    // docs/ARCHITECTURE.md, "Maps from your server": only people the server's owner gives a map pass to see its maps.
+    name: "maats_server", shownAs: "Server maps",
+    adds: "Sharp street and satellite maps from a MAATS server, for the people its owner gives a map pass to. "
+      + "Without one, the maps on this PC are used.",
+    get: null, entry: true, placeholder: "Paste the map pass (maats-pass:...)", saveWords: "Test and save",
+    removeAsk: "Remove the map pass from this PC? The maps on this PC are used again.",
+    address: {
+      placeholder: "Server address, only with a key alone",
+      note: "Paste the whole map pass the owner gave you, or its key alone with the server's address in the second box. "
+        + "It is saved only when the server accepts it, and never shown again here.",
+    },
   },
   {
     name: "windy_map_forecast", shownAs: "Windy map forecast key (not used yet)",
@@ -111,7 +129,8 @@ export function cleanKeyRow(raw: unknown): KeyRow | null {
     name: raw.name,
     label: plain(raw.label, 80) || place.shownAs,
     set: raw.set,
-    ends: raw.set ? cleanEnds(raw.ends) : null,
+    // Server maps: nothing of the map pass is shown once saved, not even its last characters (its key's).
+    ends: raw.set && raw.name !== "maats_server" ? cleanEnds(raw.ends) : null,
     used: typeof raw.used === "boolean" ? raw.used : place.entry,
     testable: typeof raw.testable === "boolean" ? raw.testable : place.entry,
     test: cleanTest(raw.test),
@@ -174,18 +193,27 @@ export function waitFromSentence(sentence: string | null): number | null {
  * the button stays ready. A Windy key is saved without a test: never held.
  */
 export function saveWaits(name: KeyName, waitMs: number, acceptedJustNow: boolean): boolean {
-  return name === "openwaters_token" && waitMs > 0 && !acceptedJustNow;
+  return asksFirst(name) && waitMs > 0 && !acceptedJustNow;
+}
+
+/** The keys saved only once their service accepted them: the Open Waters token, and Server maps' map pass. */
+export function asksFirst(name: KeyName): boolean {
+  return name === "openwaters_token" || name === "maats_server";
 }
 
 /** The line under a key's buttons while the 30-second wait runs; "" when there is none. */
 export function waitWords(name: KeyName, waitMs: number, acceptedJustNow: boolean): string {
   if (waitMs <= 0) return "";
   const seconds = Math.max(1, Math.ceil(waitMs / 1000));
-  if (name !== "openwaters_token") return `One test every 30 seconds: you can test again in ${seconds} s.`;
+  if (!asksFirst(name)) return `One test every 30 seconds: you can test again in ${seconds} s.`;
+  const server = name === "maats_server";
   if (acceptedJustNow) {
-    return `To save this token, paste it again and press Test and save. Another test in ${seconds} s.`;
+    return `To save this ${server ? "map pass" : "token"}, paste it again${server ? " (and the server's address, if you typed one)" : ""} `
+      + "and press Test and save. "
+      + `Another test in ${seconds} s.`;
   }
-  return `Open Waters is asked once every 30 seconds: you can test or save again in ${seconds} s.`;
+  return `${server ? "Your server" : "Open Waters"} is asked once every 30 seconds: you can test or save again in `
+    + `${seconds} s.`;
 }
 
 /** The map's view kept in sessionStorage over the reload of a first Windy key. */

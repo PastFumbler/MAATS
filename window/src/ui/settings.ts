@@ -32,12 +32,13 @@ import { bus } from "../bus";
 import { switchCameraSource } from "../camlogic";
 import {
   choosePlatesPack, chooseStreetPack, fallbackWords, GET_SATELLITE_WORDS, GET_SEABED_WORDS, GET_TERRAIN_WORDS, NOT_FOR_NAVIGATION_WORDS,
+  serverFallbackIn,
 } from "../maplibrarylogic";
 import { platesKeyWords, platesStateWords, PLATES_WORDS } from "../plateslogic";
 import { saveSettingsNow } from "../net";
 import type { KeyName, KeyRow, PlacesJob, Settings, SourceStatus, Storage } from "../protocol";
 import {
-  cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanStorage, clearWords, CONFIRM_BUTTON, CONFIRM_MS, fileCount, filterStateWords, HAZARD_OPT_IN_NOTE, isSection,
+  asksFirst, cleanJobAnswer, cleanKeyAnswer, cleanKeyList, cleanStorage, clearWords, CONFIRM_BUTTON, CONFIRM_MS, fileCount, filterStateWords, HAZARD_OPT_IN_NOTE, isSection,
   jobWords, KEY_PLACES,
   keyStateWords, newsGroups, PLACES_ABOUT_WORDS, PLACES_WAITING_WORDS, placesWords, RELOAD_AFTER_MS,
   RELOAD_MARK, RELOAD_VIEW, SAID_FOR_MS, saveWaits, SECTIONS, switchHazards, switchNews, TEST_EVERY_MS, viewNote, waitFromSentence,
@@ -50,6 +51,7 @@ import { closeShipFilter, openShipFilter } from "./filters";
 import { ago, count } from "./format";
 import { byId, el, icon, watch } from "./kit";
 import { initMapLibrary } from "./maplibrary";
+import { initServerMaps } from "./servermaps";
 import { chooseStyle, STYLE_IDS, styleAvailable, styleShown } from "./mapbar";
 import { closeMarketChart } from "./marketchart";
 import { showTopicBoxes } from "./newstopics";
@@ -218,6 +220,10 @@ interface KeyUi {
   li: HTMLLIElement;
   state: HTMLElement;
   input: HTMLInputElement | null;
+  /** The second box: the service's address, for a key pasted alone (Server maps only). */
+  address: HTMLInputElement | null;
+  /** Server maps only: how the user's server stands now, in the engine's words (never its address). */
+  server: HTMLElement | null;
   show: HTMLButtonElement | null;
   test: HTMLButtonElement | null;
   save: HTMLButtonElement | null;
@@ -364,6 +370,13 @@ export function initSettings(): void {
   let keysAsked = 0;
   /** The Map library: the rows, the downloads, Remove (maplibrary.ts). */
   const library = initMapLibrary(() => open && section === "data");
+  /** Maps from your server: one block in the Map library (servermaps.ts), moved whole when the layout changes. */
+  const serverMaps = initServerMaps({
+    isFront: () => open && section === "data",
+    openKeys: (byKeyboard) => openImpl("keys", byKeyboard),
+    download: (id) => library.download(id),
+    jobStarted: () => library.shown(),
+  });
 
   // ---------------------------------------------------------------- said lines
 
@@ -531,8 +544,10 @@ export function initSettings(): void {
   bus.on("map:look", (look) => {
     if (open && section === "display") renderDisplay();
     if (!look.fellBack || fallbackSaid) return;
+    const server = serverFallbackIn(bus.latest("state")?.sources);
+    if (server === "waiting") return;          // its maps may yet come (ui/mapbar.ts says the same)
     fallbackSaid = true;
-    say(styleSaid, fallbackWords(look.wanted), false, SAID_FOR_MS * 4);
+    say(styleSaid, fallbackWords(look.wanted, server === "away"), false, SAID_FOR_MS * 4);
   });
   radioKeys(styleGroup, styleButtons, pickStyle);
   radioKeys(unitsGroup, unitButtons, pickUnits);
@@ -855,7 +870,14 @@ export function initSettings(): void {
     }
     const state = el("p", "key-state", "Asking the engine");
     li.append(state);
+    // Server maps: the server's own state under the key's (online, not reachable, limit reached ...).
+    const server = place.name === "maats_server" ? el("p", "key-server") : null;
+    if (server) {
+      server.hidden = true;
+      li.append(server);
+    }
     let input: HTMLInputElement | null = null, show: HTMLButtonElement | null = null;
+    let address: HTMLInputElement | null = null;
     let test: HTMLButtonElement | null = null, save: HTMLButtonElement | null = null;
     const buttons = el("div", "key-buttons");
     if (place.entry) {
@@ -875,6 +897,21 @@ export function initSettings(): void {
       show.setAttribute("aria-controls", input.id);
       entry.append(input, show);
       li.append(entry);
+      if (place.address) {
+        address = el("input", "key-input key-address");
+        address.type = "text";
+        address.id = `key-address-${place.name}`;
+        address.autocomplete = "off";
+        address.spellcheck = false;
+        address.setAttribute("autocapitalize", "off");
+        address.setAttribute("autocorrect", "off");
+        address.maxLength = 220;
+        address.placeholder = place.address.placeholder;
+        address.setAttribute("aria-label", `${place.address.placeholder}: ${place.shownAs}`);
+        const addressEntry = el("div", "key-entry key-address-entry");
+        addressEntry.append(address);
+        li.append(addressEntry, el("p", "key-note", place.address.note));
+      }
       test = keyButton("key-test", "Test");
       save = keyButton("key-save", place.saveWords);
       buttons.append(test, save);
@@ -899,7 +936,7 @@ export function initSettings(): void {
     li.append(said);
     keyList.append(li);
     const ui: KeyUi = {
-      place, li, state, input, show, test, save, remove, confirm, confirmYes, confirmNo, said,
+      place, li, state, input, address, server, show, test, save, remove, confirm, confirmYes, confirmNo, said,
       row: null, busy: false, testAfter: 0, acceptedUntil: 0, wait, timer: 0,
     };
     keyUis.set(place.name, ui);
@@ -907,7 +944,9 @@ export function initSettings(): void {
   }
 
   /** Empties a key box and hides its text again. The page keeps nothing of what was in it. */
-  function emptyBox(ui: KeyUi): void {
+  /** Empties the key box (hidden again); the address box too, unless only the key box was emptied by hand. */
+  function emptyBox(ui: KeyUi, keepAddress = false): void {
+    if (ui.address && !keepAddress) ui.address.value = "";
     if (!ui.input || !ui.show) return;
     ui.input.value = "";
     ui.input.type = "password";
@@ -921,6 +960,15 @@ export function initSettings(): void {
     const typed = (ui.input?.value ?? "") !== "";
     const set = ui.row?.set === true;
     if (ui.input) ui.input.readOnly = ui.busy;
+    if (ui.address) ui.address.readOnly = ui.busy;
+    if (ui.server) {
+      // How the server stands, while a map pass is set (the engine lists "Your server" only then).
+      const server = bus.latest("state")?.sources.find((source) => source.kind === "maps");
+      const words = set && server?.detail ? server.detail : "";
+      setText(ui.server, words);
+      ui.server.hidden = !words;
+      ui.server.dataset.state = server?.state ?? "off";
+    }
     if (ui.show) ui.show.disabled = !typed;
     const now = performance.now();
     const waiting = ui.testAfter - now;
@@ -971,6 +1019,8 @@ export function initSettings(): void {
     if (ui.busy) return;
     const name = ui.place.name;
     const typed = ui.input?.value ?? "";
+    // Server maps: the address typed beside a key pasted alone (a whole map pass needs none).
+    const address = ui.address?.value.trim() || undefined;
     if ((kind === "save" && typed === "") || (kind === "test" && typed === "" && ui.row?.set !== true)) return;
     const waiting = ui.testAfter - performance.now();
     const acceptedJustNow = ui.acceptedUntil > performance.now();
@@ -984,12 +1034,13 @@ export function initSettings(): void {
     keysAsked++;   // an answer of GET /api/keys asked before this one is out of date
     refreshKey(ui);
     const asking = name === "openwaters_token" && kind === "save" ? "Asking Open Waters first"
+      : name === "maats_server" && kind === "save" ? "Asking your server first"
       : kind === "test" ? "Testing" : kind === "save" ? "Saving" : "Removing";
     say(ui.said, asking);
     let reload = false;
     try {
-      const answer = cleanKeyAnswer(kind === "save" ? await api.saveKey(name, typed)
-        : kind === "test" ? await api.testKey(name, typed === "" ? undefined : typed)
+      const answer = cleanKeyAnswer(kind === "save" ? await api.saveKey(name, typed, address)
+        : kind === "test" ? await api.testKey(name, typed === "" ? undefined : typed, address)
           : await api.removeKey(name));
       emptyBox(ui);
       if (!answer) {
@@ -1000,7 +1051,7 @@ export function initSettings(): void {
       // A save of the token the Test button just had accepted asks nobody: the wait runs on as it was.
       const reused = kind === "save" && acceptedJustNow;
       if (answer.test && !reused) ui.testAfter = performance.now() + TEST_EVERY_MS;
-      ui.acceptedUntil = kind === "test" && answer.test?.result === "accepted" && name === "openwaters_token"
+      ui.acceptedUntil = kind === "test" && answer.test?.result === "accepted" && asksFirst(name)
         ? ui.testAfter : 0;
       const refused = answer.saved === false || answer.test?.result === "refused" || answer.test?.result === "no answer";
       say(ui.said, answer.said, refused);
@@ -1040,7 +1091,7 @@ export function initSettings(): void {
     if (input && show) {
       input.addEventListener("input", () => {
         // Emptied, the box hides its text again.
-        if (input.value === "") emptyBox(ui);
+        if (input.value === "") emptyBox(ui, true);      // the address typed beside it stays
         refreshKey(ui);
       });
       input.addEventListener("keydown", (event) => {
@@ -1056,6 +1107,22 @@ export function initSettings(): void {
         show.setAttribute("aria-pressed", String(showing));
       });
     }
+    // A whole map pass pasted into the address box by mistake goes to the hidden box at once (before the next
+    // paint), so its key never shows in clear.
+    ui.address?.addEventListener("input", () => {
+      const address = ui.address!;
+      if (!input || !/^\s*maats-pass:/i.test(address.value)) return;
+      input.value = address.value.trim();
+      address.value = "";
+      input.focus();
+      refreshKey(ui);
+    });
+    ui.address?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.isComposing) {
+        event.preventDefault();
+        void keyAction(ui, "save");
+      }
+    });
     ui.test?.addEventListener("click", () => void keyAction(ui, "test"));
     ui.save?.addEventListener("click", () => void keyAction(ui, "save"));
     ui.remove.addEventListener("click", (event) => {
@@ -1082,6 +1149,12 @@ export function initSettings(): void {
       );
     });
   }
+
+  // Server maps: the line of how the server stands follows the engine's status (sent every few seconds).
+  watch("state", () => {
+    const ui = keyUis.get("maats_server");
+    if (ui && open && section === "keys") refreshKey(ui);
+  });
 
   /** Every key box emptied and hidden: when the panel closes, and when the tab is left. */
   function emptyKeyBoxes(): void {
@@ -1133,6 +1206,7 @@ export function initSettings(): void {
     const state = bus.latest("state");
     // The Map library asks the engine again when the packs change (an install or a removal).
     library.stateChanged();
+    serverMaps.stateChanged();
     // Place lists.
     const placesPart = storage?.parts.find((part) => part.id === "places");
     const words = placesWords(state?.places, placesPart);
@@ -1309,6 +1383,7 @@ export function initSettings(): void {
       void loadStorage();
       void loadJob();
       library.shown();
+      serverMaps.shown();
     }
     render();
   }
@@ -1318,6 +1393,8 @@ export function initSettings(): void {
     if (next === section) return false;
     // Leaving Your keys: what was typed there is not kept.
     if (section === "keys") emptyKeyBoxes();
+    // Leaving Data: what the server block last said is not kept.
+    if (section === "data") serverMaps.left();
     section = next;
     for (const tab of tabs) {
       const front = tab.dataset.section === section;

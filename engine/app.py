@@ -552,6 +552,7 @@ class Engine:
             web.get("/maptiles/{map}/{z}/{x}/{name}", self._get_map_tile),
             web.get("/api/server", self._get_server),
             web.post("/api/server/cache/clear", self._clear_server_cache),
+            web.post("/api/server/assets", self._fetch_map_assets),
             web.get("/ws", self._websocket),
         ])
         if self.source_choice == "fake":
@@ -1595,7 +1596,8 @@ class Engine:
         """KEYROW of the contract: whether set, and the last four characters of
         a long key. Nothing else of a key, ever."""
         known = KEY_NAMES[name]
-        return {"name": name, "label": known.label, "set": self.keys.has(name), "ends": self.keys.ends(name),
+        return {"name": name, "label": known.label, "set": self.keys.has(name),
+                "ends": None if name == MAATS_SERVER else self.keys.ends(name),
                 "used": known.used, "testable": known.testable, "test": self._tests.get(name)}
 
     def _map_pass_of(self, body: dict) -> tuple[str | None, web.Response | None]:
@@ -1980,7 +1982,7 @@ class Engine:
         return self._reply(self._server_answer())
 
     def _server_answer(self) -> dict:
-        return self.mapserver.answer(self.keys.has(MAATS_SERVER), self.keys.ends(MAATS_SERVER), self._packs())
+        return self.mapserver.answer(self.keys.has(MAATS_SERVER), None, self._packs())     # no ending: the pass stays unseen
 
     async def _clear_server_cache(self, request: web.Request) -> web.Response:
         refused = self._page_only(request)
@@ -1992,6 +1994,29 @@ class Engine:
         await self.mapserver.clear_cache()
         log.info("the map cache was emptied")
         return self._reply(self._server_answer())
+
+    async def _fetch_map_assets(self, request: web.Request) -> web.Response:
+        """"Fetch fonts and symbols": the street map from the user's server needs them on this PC. One job of the
+        Map library's kind (only the fonts and symbols, tools/get_pack.py --assets-only); 202 + MAPJOB."""
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        _body, refused = await self._page_body(request)
+        if refused:
+            return refused
+        if self.source_choice not in ("live", "fake"):
+            return self._reply({"error": SAID_NO_DOWNLOADS}, 409)
+        if self.map_jobs.running:
+            return self._reply({"error": SAID_ANOTHER_MAP}, 409)
+        if await self.mapserver.refresh_assets():
+            return self._reply({"error": "The fonts and symbols are already on this PC."}, 409)
+        # Asked again after the wait, with no await from here to start(): a second press or a map Download in that
+        # gap gets the plain sentence, not a 500.
+        if self.map_jobs.running:
+            return self._reply({"error": SAID_ANOTHER_MAP}, 409)
+        job = self.map_jobs.start(mapjob.ASSETS_ENTRY)
+        log.info("the fonts and symbols are being fetched")
+        return self._reply({"job": job.answer()}, 202)
 
     async def _post_test_server(self, request: web.Request) -> web.Response:
         """--source fake only: switches the made-up server ({"reachable": bool, "refuse": bool, "limit": null |
@@ -2005,6 +2030,8 @@ class Engine:
             if not fits or (name == "build" and not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", value)):
                 return web.json_response({"error": f"bad switch: {str(name)[:40]}"}, status=400)
         switches = self.mapserver.made_up.switch(body)
+        if "limit" in body and body["limit"] is None:
+            self.mapserver.link.start_over()      # a lifted limit: not the hour a real one waits
         self.mapserver.link.check_soon()
         return self._reply({"server": switches, **self._server_answer()})
 

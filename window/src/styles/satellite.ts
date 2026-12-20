@@ -1,6 +1,7 @@
 // The Satellite look (docs/ARCHITECTURE.md, "Satellite (Map library)"):
 // photos of the whole earth from space, from a satellite pack downloaded once
-// (VersaTiles' world file, zoom 0 to 9 or 10), with the street map's borders
+// (VersaTiles' world file, zoom 0 to 9 or 10), or from the same map on the
+// user's own MAATS server ("Maps from your server"), with the street map's borders
 // and names on top. Zoomed in past the pack's last zoom, the photos fade into
 // the Light street layers (street.ts), the only place they are drawn now. The
 // file's open sea has tiles only to zoom 8: a second source on the same file,
@@ -10,8 +11,8 @@
 
 import type { ExpressionSpecification, LayerSpecification, StyleSpecification } from "maplibre-gl";
 
-import type { Pack } from "../protocol";
-import { packUrl, sharedParts, SOURCE, streetLayers } from "./street";
+import type { AnyPack, Pack } from "../protocol";
+import { packSource, sharedParts, SOURCE, streetLayers } from "./street";
 
 export const SATELLITE = "satellite";
 export const SATELLITE_SEA = "satellite-sea";
@@ -123,17 +124,20 @@ export function satelliteStyleLayers(fade: Fade, street: LayerSpecification[] = 
   return [...ground, ...pictures, ...borders, ...labels];
 }
 
-/** The Satellite look: the street map for the names, borders and the ground it fades into, the photos on one file. */
-export function satelliteStyle(street: Pack, satellite: Pack, origin: string): StyleSpecification {
-  const url = packUrl(origin, satellite);
+/**
+ * The Satellite look: the street map for the names, borders and the ground it fades into, the photos on one file
+ * (or on one map of the user's own server).
+ */
+export function satelliteStyle(street: AnyPack, satellite: AnyPack, origin: string): StyleSpecification {
+  const from = packSource(origin, satellite);
   return {
     version: 8,
     ...sharedParts(origin, "light"),
     sources: {
-      [SOURCE]: { type: "vector", url: packUrl(origin, street) },
+      [SOURCE]: { type: "vector", ...packSource(origin, street) },
       // Both on the one file: a source's own maxzoom wins over the file's.
-      [SATELLITE]: { type: "raster", url, tileSize: 512, maxzoom: satellite.maxzoom },
-      [SATELLITE_SEA]: { type: "raster", url, tileSize: 512, maxzoom: Math.min(SEA_MAXZOOM, satellite.maxzoom) },
+      [SATELLITE]: { type: "raster", ...from, tileSize: 512, maxzoom: satellite.maxzoom },
+      [SATELLITE_SEA]: { type: "raster", ...from, tileSize: 512, maxzoom: Math.min(SEA_MAXZOOM, satellite.maxzoom) },
     },
     layers: satelliteStyleLayers(fadeOf(satellite)),
   };

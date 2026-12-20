@@ -592,7 +592,7 @@ test("f: Your keys: made-up keys saved, tested, refused, replaced and removed; t
   await openAt("keys");
   await until(async () => (await text(`${row("windy_webcams")} .key-state`)) === "Not set", "the keys were never asked for");
   assert.deepEqual(await page.$$eval("#settings-key-list > li", (rows) => rows.map((li) => li.dataset.key)),
-    ["windy_webcams", "openwaters_token", "windy_map_forecast"]);
+    ["windy_webcams", "openwaters_token", "maats_server", "windy_map_forecast"]);
   assert.equal(await text(`${row("windy_webcams")} h4`), "Windy webcams key");
   assert.equal(await text(`${row("windy_webcams")} .key-adds`), "Tens of thousands more cameras, from zoom 9.");
   assert.equal(await text(`${row("openwaters_token")} .key-save`), "Test and save");

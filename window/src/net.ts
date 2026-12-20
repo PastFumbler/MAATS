@@ -4,7 +4,7 @@
 import { api } from "./api";
 import { bus } from "./bus";
 import { syncClock } from "./clock";
-import { cleanPacks } from "./maplibrarylogic";
+import { cleanAnyPacks } from "./maplibrarylogic";
 import { cleanAdvisories, NO_ADVISORIES } from "./advisorylogic";
 import { cleanStarred } from "./favouritelogic";
 import { cleanHazardAlerts, cleanHazards } from "./hazardlogic";
@@ -628,8 +628,9 @@ function receive(message: FromEngine, fleet: FleetSink): void {
       if (message.state === "minimised") bus.emit("window:minimised", { at: performance.now() });
       break;
     case "packs": {
-      // A map was installed or removed: the map, the toolbar and Settings follow the state, no restart.
-      const packs = cleanPacks(message.packs);
+      // A map was installed or removed, or a map of the user's own server came or went: the map, the toolbar and
+      // Settings follow the state, no restart.
+      const packs = cleanAnyPacks(message.packs);
       if (state && packs) publish({ ...state, packs });
       break;
     }

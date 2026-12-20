@@ -1,4 +1,10 @@
 {"notes": [
+  {"version": "0.3.40", "date": "2026-12-20", "lines": [
+    "Maps from your own MAATS server: paste the map pass you were given in Settings, Your keys, Server maps, and get sharp street and satellite maps without the big download.",
+    "Only people the server's owner gives a key to can see its maps. The pass is checked with your server before it is saved, and it is never shown again.",
+    "If your server cannot be reached, the maps on this PC are used at once. A map on this PC that is just as sharp is always used first.",
+    "The Map library shows how your server stands, can switch its maps off, and keeps up to 1 GB or 2 GB of its map pictures on this PC."
+  ]},
   {"version": "0.3.39", "date": "2026-12-20", "lines": [
     "Settings now opens in a bigger window in the middle of the screen, over everything else. Click outside it or press Esc to close it.",
     "When the globe is spinning, pointing at a ship, plane, news pin, camera or hazard pauses it, so that you can read its card.",
