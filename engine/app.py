@@ -32,6 +32,7 @@ import re
 import shutil
 import socket
 import sqlite3
+import threading
 import time
 import webbrowser
 from pathlib import Path
@@ -48,6 +49,8 @@ from .cameras.sources import windy
 from .config import WINDOW_DIST, Settings, data_home
 from .destination import DestinationReader
 from .favourites import Favourites
+from .favourites import exchange as favourites_exchange
+from .favourites import FILE_BOX_WORDS
 from .favourites import SWEEP_S as FAVOURITES_SWEEP_S
 from .keys import (BY_NAME as KEY_NAMES, KNOWN as KNOWN_KEYS, Keys, KeysFileUnreadable, key_shape_ok,
                    load_keys, read_keys_file, save_keys)
@@ -417,6 +420,11 @@ class Engine:
         self.favourites = Favourites(home / "favourites", self.world, self._owner_of, self.layers,
                                      places=self.places)
         self.favourites.on_change = self._favourites_changed
+        # Their export and import ("Favourites (part 1b)"): Windows' own Save and Open boxes, opened over the app's
+        # window BY THE ENGINE, never by the page (which never names or receives a path). run.py hands them over
+        # once the window is made (use_file_boxes); with --no-window there are none, and both are refused.
+        self.file_boxes = None
+        self._file_box_open = False
         # The search of the top strip: what the world holds, and one plane looked up remotely.
         # Places too, from the place lists on this PC; its index of notable places is
         # made in a thread at start ("Place search").
@@ -508,6 +516,8 @@ class Engine:
             web.get("/api/favourites", self._get_favourites),
             web.post("/api/favourites", self._post_favourites),
             web.delete("/api/favourites/{id}", self._delete_favourite),
+            web.post("/api/favourites/export", self._export_favourites),
+            web.post("/api/favourites/import", self._import_favourites),
             web.get("/api/cameras", self._get_cameras),
             web.get("/api/camera/{id}", self._get_camera),
             web.post("/api/open", self._post_open),
@@ -1022,11 +1032,115 @@ class Engine:
             return self._reply({"error": words}, status)
         return self._reply(await self.favourites.answer())
 
+    def use_file_boxes(self, boxes) -> None:
+        """run.py hands over Windows' Save and Open boxes of the app's own window (engine/shell.py, FileBoxes):
+        an object with save(name, file_types) and open(file_types), each answering the path chosen or None."""
+        self.file_boxes = boxes
+
+    async def _file_box(self, which: str, *args) -> str | None:
+        """Opens one box and waits for the user, on a thread of its own: the box holds it until closed, and an
+        app closing meanwhile must not wait for it. The path chosen, or None (Cancel)."""
+        loop = asyncio.get_running_loop()
+        done = loop.create_future()
+        boxes = self.file_boxes
+
+        def settle(result, error) -> None:
+            if done.done():
+                return
+            if error is not None:
+                done.set_exception(error)
+            else:
+                done.set_result(result)
+
+        def ask() -> None:
+            try:
+                result, error = getattr(boxes, which)(*args), None
+            except Exception as failed:
+                result, error = None, failed
+            try:
+                loop.call_soon_threadsafe(settle, result, error)
+            except RuntimeError:                         # the loop has closed: the app is ending
+                pass
+
+        threading.Thread(target=ask, name="file-box", daemon=True).start()
+        chosen = await done
+        if isinstance(chosen, (list, tuple)):
+            chosen = chosen[0] if chosen else None
+        return chosen if isinstance(chosen, str) and chosen else None
+
+    async def _favourites_file(self, request: web.Request, which: str) -> web.Response:
+        """Export ("save") or Import ("open") of the favourites (docs/ARCHITECTURE.md, "Favourites (part 1b)"):
+        the engine opens Windows' own box, the user chooses, and only the counts and plain words come back.
+        The page sends {} and never names or receives a path; the path is never logged either."""
+        refused = self._page_only(request)
+        if refused:
+            return refused
+        body, refused = await self._page_body(request)
+        if refused:
+            return refused
+        if body:
+            return self._reply({"error": "wanted: {}"}, 400)
+        words = FILE_BOX_WORDS[which]
+        if self.file_boxes is None:
+            return self._reply({"error": words["none"]}, 409)
+        if self._file_box_open:
+            return self._reply({"error": FILE_BOX_WORDS["busy"]}, 409)
+        favourites = self.favourites
+        refusal = favourites.export_refusal() if which == "save" else favourites.import_refusal()
+        if refusal is not None:
+            return self._reply({"error": refusal[1]}, refusal[0])
+        self._file_box_open = True
+        try:
+            try:
+                if which == "save":
+                    path = await self._file_box("save", favourites_exchange.suggested_name(time.time()),
+                                                favourites_exchange.FILE_TYPES)
+                else:
+                    path = await self._file_box("open", favourites_exchange.FILE_TYPES)
+            except Exception as error:
+                log.warning("the %s box could not be opened: %s", which, type(error).__name__)
+                return self._reply({"error": words["failed"]}, 500)
+            if path is None:
+                return self._reply({"cancelled": True, "said": words["cancelled"]})
+            if which == "save":
+                status, answer = await favourites.export_to(path)
+            else:
+                status, answer = await favourites.import_from(path)
+        finally:
+            self._file_box_open = False
+        return self._reply(answer, status)
+
+    async def _export_favourites(self, request: web.Request) -> web.Response:
+        """POST /api/favourites/export {}: every favourite and its positions, into the file the user chooses in
+        Windows' Save box. 200 {favourites, points, said} or {cancelled: true, said}; 409 with no box here
+        (--no-window), a box already open, no favourite or a newer file; 500 not read or not written."""
+        return await self._favourites_file(request, "save")
+
+    async def _import_favourites(self, request: web.Request) -> web.Response:
+        """POST /api/favourites/import {}: merges the file the user chooses in Windows' Open box. 200 {added,
+        updated, points, said} or {cancelled: true, said}; 400 not a favourites file (or a newer format); 409 with
+        no box here, a box already open, too many favourites or a newer file; 500 not saved (nothing changed)."""
+        return await self._favourites_file(request, "open")
+
     async def _post_test_favourites(self, request: web.Request) -> web.Response:
         """--source fake only: {"hide": "<plane id>"} or {"show": ...} marks a made-up plane hidden at its
         owner's request (or not) from now on; {"drop": "<id>"} puts a made-up ship or plane out of range (gone
-        from the picture until {"back": ...}); {"flush": true} writes the waiting positions now. The list."""
+        from the picture until {"back": ...}); {"flush": true} writes the waiting positions now; {"boxes": {"save":
+        name or null, "open": name or null}} puts made-up Save and Open boxes in (each answers that file of the data
+        folder's test-boxes\\ at once, or Cancel for null; no real box is ever opened), {"boxes": null} takes them
+        out (as --no-window has none). The list."""
         body = await self._json_object(request)
+        if set(body) == {"boxes"}:
+            boxes = body["boxes"]
+            if boxes is None:
+                self.file_boxes = None
+            elif favourites_exchange.FolderBoxes.wanted(boxes):
+                self.file_boxes = favourites_exchange.FolderBoxes(self.home / "test-boxes", boxes.get("save"),
+                                                                  boxes.get("open"))
+            else:
+                return web.json_response({"error": 'wanted: {"boxes": {"save": name or null, "open": name or null}}'},
+                                         status=400)
+            return self._reply(await self.favourites.answer())
         wanted = ("hide", "show", "drop", "back")
         if len(body) != 1 or not (any(isinstance(body.get(name), str) for name in wanted) or body.get("flush") is True):
             return web.json_response(

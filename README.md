@@ -1097,6 +1097,21 @@ list.
   is deleted as soon as the app next receives it (it learns of the owner's
   request only from what it receives); its row then says only that it is
   hidden, and you can remove it.
+- **Moving them to another PC, or keeping a copy.** **Settings → Data →
+  Move your favourites → Export favourites…** opens Windows' own Save box:
+  your favourites and every position recorded for them go into one file
+  (`.json.gz`), where you choose. **Import favourites…** opens Windows' Open
+  box and adds such a file to what you have: favourites not here are added,
+  a name changed more recently wins, positions are added to those you have
+  (nothing of yours is lost), and the line under the buttons says how many
+  ("Added 3 favourites, updated 1, 12,400 positions added."). A plane
+  hidden at its owner's request goes into the file only as hidden, with no
+  position, and never gets positions from a file. Positions older than a
+  year and the caps above apply as usual; a file from a newer version of
+  the app is refused, and an import that would make more than 200
+  favourites imports nothing. The file is not locked or encrypted: anyone
+  who has it can see where your favourites have been. Export and Import
+  work only in the app's own window (not in a browser).
 
 ## Cameras
 

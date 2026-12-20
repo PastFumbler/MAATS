@@ -18615,8 +18615,8 @@ ever asked.
 list shows each one's status; while the app runs, their positions are
 recorded on this PC. Where this section and an older part of this file
 disagree, this section is right. It is written so that the next parts
-(export, import and merge of the file; voyages, tracks and CSV/GPX) need no
-rework: every favourite has a stable key, every time is UTC, and the file
+(export, import and merge: part 1b, below; voyages, tracks and CSV/GPX) need
+no rework: every favourite has a stable key, every time is UTC, and the file
 says which version of its tables it holds. There is no server code.
 
 ### The hiding rule (first, because it overrides everything below)
@@ -18805,6 +18805,205 @@ click, the list (also right after Clear), Clear pressed twice, Esc, the
 hiding rule in the window, the left
 toolbar at 1366 x 768 and 1000 x 560; its own data folder; screenshots to
 `tests/artifacts/favourites/`).
+
+## Favourites (part 1b): export and import
+
+(20 December 2026, 0.3.41.) Still no server code. Every favourite and its
+recorded positions can be written to one file where the user chooses, and
+such a file can be merged back in, on this PC or another, so that the
+favourites can move to the history server later without rework: one storage
+layer (`engine/favourites/store.py`, still the only code that touches
+`favourites.sqlite`), stable keys `(kind, ident)`, whole UTC seconds, and a
+versioned document. The hiding rule of part 1 comes first here too.
+
+### The file
+
+`engine/favourites/exchange.py` (its format, writing it, and reading it back
+strictly; it never touches the database and never chooses a path). JSON,
+packed with gzip (UTF-8; a plain JSON file is read too), offered as
+`Planeteer-MAATS favourites <UTC day>.json.gz`:
+
+```
+{"what": "Planeteer - MAATS favourites", "format": 1,
+ "store_id": "<32 hex: the store_id of the file it came from, or null>",
+ "written_by": "0.3.41", "exported_utc": 1800000000,
+ "favourites": [
+   {"kind": "ship" | "plane", "ident": "<MMSI> | <ICAO address>",
+    "name", "imo", "callsign", "registration", "type": text or null,
+    "added_utc": int, "changed_utc": int, "hidden": false,
+    "last": {"utc", "lat", "lon", "speed_kn", "course", "alt_ft"} | null,
+    "points": [[t, lat, lon, speed_kn, course, alt_ft], ...]},     oldest first
+   {"kind": "plane", "ident": "000f02", every fact null, "added_utc", "changed_utc",
+    "hidden": true, "last": null, "points": []}                     a hidden plane
+ ]}
+```
+
+- **Format.** `FORMAT` is 1. A later format adds to it and raises the
+  number; a file of a newer format is refused in plain words ("This file
+  was written by a newer version of Planeteer - MAATS. Update the app to
+  import it."). Unknown keys are refused at every level of format 1.
+- **A hidden plane** (marked hidden in the file, or hidden by its feed now)
+  is written with its key, its two times and `hidden: true` only: no name
+  or fact, no last position, no point. Chosen over leaving it out because
+  it carries the owner's request to the copy it is imported into, which
+  then deletes whatever positions it held of that plane; the address alone
+  says nothing of where the plane was.
+- **Writing** goes first to `<name>.part` beside the chosen file, then
+  replaces it at once (`os.replace`), so a file already there is never left
+  half written. Texts are cut to the limits below and stripped of control
+  characters, a point with no place is left out, so is a last position
+  timed more than a day ahead (a feed's wrong clock), and `added_utc` and
+  `changed_utc` ahead of the export's time (this PC's clock set back since)
+  are written as that time, so that every file written can be imported
+  again. The document is made and written in a thread
+  (`exchange.write_document`), never on the engine's loop: a year of
+  positions takes about a second.
+
+### Reading a file: the checks
+
+Any failed check refuses the whole file, in plain words, and changes
+nothing. In order: the file at most `FILE_MOST_BYTES` (64 MB) on disk and
+`JSON_MOST_BYTES` (96 MB) once unpacked (read in pieces, so a small file
+that unpacks to a great deal stops there); then, counted in the text
+before it is read into memory, at most `BRACKETS_MOST` lists and objects
+(`[` and `{`: one per point, four per favourite, and 100,000 for these
+characters inside names) and `COMMAS_MOST` values (`,`: six per point,
+thirty per favourite, the same slack), so that many tiny values
+(`[],[],...`) cannot take far more memory than their bytes; memory running
+out while it is read is "too big" too; gzip or JSON that cannot be read
+(a damaged packed stream, `zlib.error`, included; NaN and Infinity are
+refused): `what`; `format` (a whole number; newer:
+refused as above); exactly the keys of the format; `store_id` 32 lower-case
+hex or null; `written_by` text up to 40 characters; every time a whole
+number (never true or false, never a float), above 0 and at most a day
+ahead of this PC's clock; at most `FAVOURITES_MOST` favourites and
+`POINTS_MOST` points in all, `POINTS_EACH_MOST` each; `kind` ship or plane;
+`ident` as the app's own ids: a ship's MMSI as up to nine digits (the feeds
+give some ships fewer), a plane's fixed address as six lower-case hex
+digits, never a plane with no fixed address (`~`); one favourite per key;
+`name` up to 120 characters and each fact up to 80, no control character;
+`hidden` true or false; a point exactly six values, a place within -90..90
+and -180..180, a speed of at least 0 and under 10,000 kn or null, a course
+-360..720 or null, an altitude a whole number of feet -2,000..200,000 or
+null; `last` the same with `utc`; `hidden` true only for a plane (only a
+plane is hidden at its owner's request: a ship marked hidden refuses the
+file). A plane marked hidden is read with no point, no last position, and
+no name or fact, whatever the file says.
+
+### Import: the merge rules
+
+`Store.merge`, on the store's one worker thread, in ONE transaction
+(`BEGIN IMMEDIATE` ... `COMMIT`): anything failing rolls it back, and what
+is held in memory of the file (`_ids`, the counts) is put back as it was,
+so a failure changes nothing. Before it, the waiting positions are written
+(so a point already recorded wins), and the hiding rule is asked for every
+plane of the file. One lock (`Favourites._lock`) is held by an import from
+that write until what it changed is taken into memory, and by a star, a
+removal and Clear, so none of them runs while another is half done (a
+favourite removed during a merge would otherwise come back in memory, and
+Clear queued behind a merge would leave the merge's last position in the
+list).
+
+- **By `(kind, ident)`.** A favourite not here is added (with its own
+  `added_utc` and `changed_utc`). For one already here, the newer
+  `changed_utc` wins for its own fields (`name`, `imo`, `callsign`,
+  `registration`, `type`, and `changed_utc` itself); on a tie ours stays.
+  A plane the file marks hidden brings no field. The earlier `added_utc`
+  stays.
+- **Points** are a union by `(fav, t)`: `INSERT OR IGNORE`, so the point
+  already here wins on the same `t`. Points older than `KEEP_DAYS` (the
+  year) or more than `AHEAD_MOST_S` (10 minutes) ahead of this PC's clock
+  are left out: the recorder keeps only points newer than the last one.
+- **`last_*`** becomes the newest of the last position held, the file's
+  `last` and the newest point (none outside the same window).
+- **The hiding rule.** A plane hidden here, or that its feed says is hidden
+  now, gets no point and no last position. A favourite the file marks
+  hidden comes in hidden with none; if it was here and not hidden, it is
+  hidden now and its positions and last position go, as a purge's do (then
+  `incremental_vacuum` and the WAL checkpoint after the commit; a
+  checkpoint the file's readers block is left to the sweep's purge, as in
+  part 1, and so is deleting the copies set aside). A plane hidden here
+  while the merge runs (its generation, taken as the merge begins, has
+  changed) takes no last position from it; its purge, queued behind the
+  merge on the worker, deletes what the merge wrote. As in part 1, when the
+  feed here later says such a plane is not hidden, recording starts again
+  from nothing: AMENDED, `_unhide` now also forgets the last position and
+  the spacing kept in memory, so nothing from before the hiding is written
+  back.
+- **The caps.** An import that would make more than `FAVOURITES_MOST`
+  favourites is refused whole ("Nothing was imported: that would make 203
+  favourites, and 200 is the most. Remove some first."). The per-favourite,
+  total and file caps run inside the transaction, so the oldest positions
+  may go at once ("positions added" counts those inserted).
+- **The answer** counts in plain words: "Added 3 favourites, updated 1,
+  12,400 positions added." ("updated": a favourite already here whose
+  fields, hidden state, positions or last position changed), or "Nothing
+  new: everything in the file was already in your Favourites." The list
+  and the websocket follow (`rev`). The other favourites of the file are
+  read in too when the file could not be read at the start.
+
+### The Save and Open boxes: handed from the window to the engine
+
+Export and Import open Windows' own Save and Open boxes, and only the
+engine opens them: the page never names a path and never receives one, and
+the path is not logged. `run.py` starts the engine on its own thread and
+`engine/shell.py` makes the window; `open_window(..., on_window=)` hands the
+window over as soon as it is made, and `run.py` gives the engine
+`engine.shell.FileBoxes(window)` (`Engine.use_file_boxes`): `save(name,
+file_types)` and `open(file_types)`, pywebview's `create_file_dialog`
+(`FileDialog.SAVE` and `.OPEN`, filters "Favourites (*.json.gz;*.json)" and
+"All files (*.*)"), each answering the path chosen or None (Cancel). The
+engine calls them on a daemon thread of their own (a box holds its thread
+until it is closed; an app closing meanwhile does not wait for it), one box
+at a time. With `--no-window` (the tests, a browser) there are none and both
+routes say so in plain words.
+
+### Routes
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/favourites/export` | `{}` | refused before any box opens: 409 "Export is only available in the app's own window." (no box here), "A Save or Open box is already open. Finish with it first.", "You have no favourites to export yet." or the newer file's words; then the Save box: 200 `{"cancelled": true, "said"}` ("Not exported: the Save box was closed."), 200 `{"favourites", "points", "said": "Exported 3 favourites and 12,400 positions."}`, 500 not read ("Your favourites could not be read just now...") or not written ("The file could not be saved there. Choose another place or name, then try again."), 500 the box could not be opened |
+| `POST /api/favourites/import` | `{}` | 409 "Import is only available in the app's own window.", a box already open, or the newer file's words; then the Open box: 200 cancelled ("Not imported: the Open box was closed."), 200 `{"added", "updated", "points", "said"}`, 400 the checks' words (not a favourites file, too big, unreadable, newer format), 409 too many favourites, 500 "Nothing was imported: your favourites could not be saved on this PC just now..." |
+| `POST /api/test/favourites` (`--source fake` only) | AMENDED: also exactly `{"boxes": {"save": name \| null, "open": name \| null}}` or `{"boxes": null}` | made-up boxes (`exchange.FolderBoxes`) that answer at once with that file of the data folder's `test-boxes\` (a bare name: letters, digits, `.`, `_`, `-`, at most 64) or Cancel for null; `null` takes them out again. The list. No test ever opens a real box. |
+
+Both need the page's cookie, header and Origin; any other body is 400.
+
+### The window
+
+ONE block, `#favourites-data` ("Move your favourites"), in Settings, Data,
+right under "On this PC" (`#settings-caches`), where the favourites' row and
+its Clear are; built whole by `src/ui/favouritesdata.ts` (its words and the
+checking of the answers in `src/favouritesdatalogic.ts`), so that the layout
+can move it as one piece. No tab, toolbar button or map panel. A heading,
+a note, `#favourites-export` ("Export favourites…") and `#favourites-import`
+("Import favourites…"), and `#favourites-data-said` (`role="status"`). While
+the engine waits for the box, the line says "Choose where to save the file
+in the Save box." (or "Choose the file in the Open box."), the block's
+`data-busy` names which, and both buttons are only `aria-disabled` (the
+keyboard's focus stays on the button pressed). The answer is checked (whole
+counts only) and the words made here, the same as the engine's; a refusal
+shows the engine's sentence, `is-refused`. An import that changed anything
+asks the Data tab's sizes again. Leaving the Data tab empties the line.
+
+### Tests
+
+`tests/engine/test_favourites_exchange.py` (the export's content and the
+hiding rule in it, also for a plane its feed hides now; every check of a
+file, its size, gzip, NaN and a newer format; a round trip and a second
+import; the merge rules; the hiding rule on import; the year and the caps;
+too many favourites; a failure rolled back with nothing changed; a newer
+favourites file; the routes refused under `--no-window`, then with
+stand-in boxes: Cancel, a failing box, one box at a time, no path in any
+answer; the fake-only test boxes; `FileBoxes`, `open_window`'s hand-over and
+`run.py` giving the engine the window's boxes; and, found in review: a
+plane hidden, a favourite removed and Clear, each while a merge runs; a
+damaged packed stream; many tiny values; a ship marked hidden; a hidden
+plane bringing no name; the export made off the loop; an export after
+wrong clocks imported again) and
+`tests/window/favouritesdata.test.mjs` (the block and its place; refused
+without the window; Export and Import with the test route's boxes, the
+counts, a hidden plane, Cancel, a bad and a newer file, the keyboard's
+focus; screenshots to `tests/artifacts/favouritesdata/`).
 
 ## Maps from your server
 

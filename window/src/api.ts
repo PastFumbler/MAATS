@@ -322,6 +322,12 @@ export const api = {
   addFavourite: (id: string) => ask<unknown>("POST", "/api/favourites", { id }),
   /** Removes one, and every position kept of it. Answers the list. */
   removeFavourite: (id: string) => ask<unknown>("DELETE", `/api/favourites/${encodeURIComponent(id)}`),
+  // docs/ARCHITECTURE.md, "Favourites (part 1b): export and import". The engine opens Windows' own Save or Open
+  // box; the page never names a path and never receives one. Untrusted answers: favouritesdatalogic.ts checks them.
+  /** Every favourite and its positions, into a file the user chooses. Answers `{favourites, points}` or `{cancelled}`. */
+  exportFavourites: () => ask<unknown>("POST", "/api/favourites/export", {}),
+  /** Merges a file the user chooses. Answers `{added, updated, points}` or `{cancelled}`. */
+  importFavourites: () => ask<unknown>("POST", "/api/favourites/import", {}),
 };
 
 /** A TL;DR route: never from the browser's cache; a refusal carries its status and the engine's reason code. */

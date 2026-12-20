@@ -36,6 +36,8 @@ POINTS_EACH_MOST = 200_000
 POINTS_MOST = 1_000_000
 FILE_MOST_BYTES = 80 * 1024 * 1024
 TRIM_SHARE = 0.10                      # over a total cap: the oldest tenth of all points go
+# An import leaves out a position more than this far ahead of this PC's clock (the recorder keeps only newer ones).
+AHEAD_MOST_S = 600
 
 KINDS = ("ship", "plane")
 LAST_COLUMNS = ("last_utc", "last_lat", "last_lon", "last_speed_kn", "last_course", "last_alt_ft")
@@ -67,6 +69,28 @@ Point = tuple[str, str, int, float, float, float | None, float | None, int | Non
 
 class Unavailable(Exception):
     """The file cannot be written now: a newer version's file, or set aside and not yet made again."""
+
+
+class TooMany(Exception):
+    """An import would bring the favourites past FAVOURITES_MOST: nothing was imported."""
+
+    def __init__(self, would: int):
+        super().__init__(would)
+        self.would = would
+
+
+@dataclass
+class Merged:
+    """What an import did: favourites added and updated, positions added, the favourites it touched (each as a
+    dict of its row now), those it hid (their positions went), whether the log still has to be emptied (the
+    sweep's purge does it), and every favourite's stored points as (count, oldest t)."""
+    added: int = 0
+    updated: int = 0
+    points: int = 0
+    rows: list[dict] = field(default_factory=list)
+    hidden: list[Key] = field(default_factory=list)
+    purge_due: bool = False
+    counts: dict[Key, tuple[int, int | None]] = field(default_factory=dict)
 
 
 @dataclass
@@ -345,9 +369,10 @@ class Store:
         self._caps(set(added))
         return self.counts()
 
-    def _caps(self, touched: set[int]) -> None:
+    def _caps(self, touched: set[int], vacuum: bool = True) -> bool:
         """Past a cap the oldest points go: a favourite's own beyond POINTS_EACH_MOST, then, past POINTS_MOST
-        in all or FILE_MOST_BYTES of file, the oldest tenth of all points."""
+        in all or FILE_MOST_BYTES of file, the oldest tenth of all points. With `vacuum` False (inside a
+        transaction: an import) the file is not made smaller here; True when anything went."""
         db = self._db
         trimmed = False
         for fav in touched:
@@ -372,7 +397,9 @@ class Store:
             self._recount()
         if trimmed:
             log.info("favourites: the oldest positions went (a cap was reached)")
-            db.execute("PRAGMA incremental_vacuum")
+            if vacuum:
+                db.execute("PRAGMA incremental_vacuum")
+        return trimmed
 
     def _trim_age(self, now: float) -> bool:
         """Points (and last positions) older than KEEP_DAYS go. True when anything went."""
@@ -473,6 +500,157 @@ class Store:
         db.execute("VACUUM")
         self._checkpoint()
         return self.counts()
+
+    # ------------------------------------------------------------ export and import (part 1b)
+
+    def export(self, hidden: set[Key], now: float) -> tuple[str | None, list[dict]] | None:
+        """Everything the file holds, read in one transaction: its store_id, and each favourite as a dict of its
+        row with its points (t, lat, lon, speed_kn, course, alt_ft), oldest first. A favourite marked hidden, or
+        in `hidden` (the hiding rule says so now), is given with no fact, no point and no last position: only
+        enough to stay hidden. None when there is no file."""
+        if self._db is None and not self._newer and self.path.exists():
+            self.open(now)                       # not read at the start (it was locked): read now
+        db = self._ready(now, create=False)
+        if db is None:
+            return None
+        db.execute("BEGIN")
+        try:
+            found = db.execute("SELECT value FROM meta WHERE key = 'store_id'").fetchone()
+            db.row_factory = sqlite3.Row
+            try:
+                rows = [dict(row) for row in db.execute("SELECT * FROM favourite ORDER BY fav")]
+            finally:
+                db.row_factory = None
+            out = []
+            for row in rows:
+                if row["hidden"] or (row["kind"], row["ident"]) in hidden:
+                    out.append({"kind": row["kind"], "ident": row["ident"], "added_utc": row["added_utc"],
+                                "changed_utc": row["changed_utc"], "hidden": True, "points": []})
+                    continue
+                row["hidden"] = False
+                row["points"] = db.execute("SELECT t, lat, lon, speed_kn, course, alt_ft FROM point WHERE fav = ? "
+                                           "ORDER BY t", (row["fav"],)).fetchall()
+                out.append(row)
+        finally:
+            db.execute("COMMIT")
+        return (found[0] if found else None), out
+
+    def merge(self, incoming: list, hidden_planes: set[str], now: float) -> "Merged":
+        """Imports checked favourites (exchange.Incoming) into the file: ONE transaction; anything failing
+        changes nothing (the file and what is held of it here). By (kind, ident): a new one is added; for one
+        already here the newer changed_utc wins for its own fields (name and facts; ours on a tie) and the
+        earlier added_utc stays; points are a union by (fav, t), the point already here winning on the same t;
+        last_* becomes the newest of the last position held, the file's and the newest point. A favourite the file
+        marks hidden brings no name or fact (only what keeps it hidden). The hiding rule
+        first: a plane hidden here (or in `hidden_planes`, the feed's word now) gets no point and no last
+        position; one the file marks hidden comes in hidden, and if it was here and not hidden, it is hidden now
+        and its positions go as a purge's do. Points older than KEEP_DAYS or more than AHEAD_MOST_S ahead (another
+        PC's clock) are left out; then the caps."""
+        db = self._ready(now, create=True)
+        new_keys = {(one.kind, one.ident) for one in incoming} - set(self._ids)
+        if len(self._ids) + len(new_keys) > FAVOURITES_MOST:
+            raise TooMany(len(self._ids) + len(new_keys))
+        ids_before = dict(self._ids)
+        counts_before = {fav: list(held) for fav, held in self._counts.items()}
+        oldest, newest = int(now) - KEEP_DAYS * 86400, int(now) + AHEAD_MOST_S
+        merged = Merged()
+        touched: set[int] = set()
+        point_sql = "INSERT OR IGNORE INTO point (fav, t, lat, lon, speed_kn, course, alt_ft) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            for one in incoming:
+                key = (one.kind, one.ident)
+                hide = one.hidden or (one.kind == "plane" and one.ident in hidden_planes)
+                facts = [one.facts.get(name) for name in FACT_COLUMNS]
+                row = db.execute("SELECT fav, added_utc, changed_utc, hidden FROM favourite WHERE kind = ? AND ident = ?",
+                                 key).fetchone()
+                changed = False
+                if row is None:
+                    fav = db.execute(
+                        f"INSERT INTO favourite (kind, ident, {', '.join(FACT_COLUMNS)}, added_utc, changed_utc, hidden) "
+                        f"VALUES (?, ?, {', '.join('?' * len(FACT_COLUMNS))}, ?, ?, ?)",
+                        (*key, *facts, one.added_utc, one.changed_utc, int(hide))).lastrowid
+                    self._ids[key] = fav
+                    merged.added += 1
+                else:
+                    fav, our_added, our_changed, our_hidden = row
+                    if one.changed_utc > our_changed and not one.hidden:
+                        db.execute(f"UPDATE favourite SET {', '.join(f'{c} = ?' for c in FACT_COLUMNS)}, changed_utc = ? "
+                                   "WHERE fav = ?", (*facts, one.changed_utc, fav))
+                        changed = True
+                    if one.added_utc < our_added:
+                        db.execute("UPDATE favourite SET added_utc = ? WHERE fav = ?", (one.added_utc, fav))
+                        changed = True
+                    if hide and not our_hidden:
+                        db.execute("UPDATE favourite SET hidden = 1, changed_utc = max(changed_utc, ?) WHERE fav = ?",
+                                   (int(now), fav))
+                        db.execute("DELETE FROM point WHERE fav = ?", (fav,))
+                        db.execute(f"UPDATE favourite SET {', '.join(f'{c} = NULL' for c in LAST_COLUMNS)} "
+                                   "WHERE fav = ?", (fav,))
+                        merged.hidden.append(key)
+                        changed = True
+                    hide = hide or bool(our_hidden)
+                touched.add(fav)
+                if not hide:
+                    added = 0
+                    for t, lat, lon, speed, course, alt in one.points:
+                        if oldest <= t <= newest:
+                            added += db.execute(point_sql, (fav, t, lat, lon, speed, course, alt)).rowcount
+                    merged.points += added
+                    changed = changed or added > 0
+                    if self._newest_last(fav, one.last, oldest, newest):
+                        changed = True
+                if row is not None and changed:
+                    merged.updated += 1
+            self._recount()
+            trimmed = self._caps(touched, vacuum=False)
+            self._written_by()
+            db.execute("COMMIT")
+        except BaseException:
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+            self._ids, self._counts = ids_before, counts_before
+            raise
+        if trimmed or merged.hidden:
+            try:
+                db.execute("PRAGMA incremental_vacuum")
+                if merged.hidden:
+                    self._checkpoint()
+            except sqlite3.OperationalError as error:
+                # Written and committed; only the log could not be emptied yet: the sweep's purge tries again.
+                log.warning("favourites: after an import, the log could not be emptied yet: %s", type(error).__name__)
+                merged.purge_due = bool(merged.hidden)
+        if merged.hidden:
+            self._drop_set_aside()
+        db.row_factory = sqlite3.Row
+        try:
+            marks = ", ".join("?" * len(touched))
+            merged.rows = [dict(row) for row in db.execute(f"SELECT * FROM favourite WHERE fav IN ({marks}) ORDER BY fav",
+                                                         tuple(touched))] if touched else []
+        finally:
+            db.row_factory = None
+        merged.counts = self.counts()
+        return merged
+
+    def _newest_last(self, fav: int, theirs: tuple | None, oldest: int, newest: int) -> bool:
+        """last_* of one favourite after an import: the newest of the one held, the file's and the newest point
+        (none older than KEEP_DAYS or more than AHEAD_MOST_S ahead). True when it changed."""
+        db = self._db
+        held = db.execute(f"SELECT {', '.join(LAST_COLUMNS)} FROM favourite WHERE fav = ?", (fav,)).fetchone()
+        candidates = [held] if held[0] is not None else []
+        point = db.execute("SELECT t, lat, lon, speed_kn, course, alt_ft FROM point WHERE fav = ? ORDER BY t DESC "
+                           "LIMIT 1", (fav,)).fetchone()
+        if point is not None:
+            candidates.append(point)
+        if theirs is not None and oldest <= theirs[0] <= newest:
+            candidates.append(tuple(theirs))
+        if not candidates:
+            return False
+        best = max(candidates, key=lambda one: one[0])
+        if held[0] is not None and best[0] <= held[0]:
+            return False
+        db.execute(f"UPDATE favourite SET {', '.join(f'{c} = ?' for c in LAST_COLUMNS)} WHERE fav = ?", (*best, fav))
+        return True
 
     def close(self) -> None:
         if self._db is not None:

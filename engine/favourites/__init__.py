@@ -15,6 +15,11 @@ The hiding rule: a plane its feed marks as hidden at its owner's request
 starred plane that becomes hidden loses at once every position kept of it,
 in memory and in the file. Its entry stays (so the user sees why it went
 quiet and can remove it), with no time and no place.
+
+Part 1b (docs/ARCHITECTURE.md, "Favourites (part 1b): export and import"): every favourite and its positions
+go into one file where the user chooses (exchange.py is the file's format), and such a file is merged back in
+on the worker, in one transaction (store.merge). The engine asks Windows' own Save or Open box for the path;
+nothing here opens one.
 """
 
 import asyncio
@@ -30,7 +35,8 @@ from typing import Callable
 
 from .. import __version__
 from ..protocol import I_ALT, I_COURSE, I_ID, I_KIND, I_LAT, I_LON, I_NAME, I_SPEED, I_TS, KIND_PLANE, KIND_SHIP
-from .store import FAVOURITES_MOST, KEEP_DAYS, LAST_COLUMNS, Store, Unavailable
+from . import exchange
+from .store import FAVOURITES_MOST, KEEP_DAYS, LAST_COLUMNS, Merged, Store, TooMany, Unavailable
 
 log = logging.getLogger(__name__)
 
@@ -67,6 +73,43 @@ NOT_HELD_WORDS = "Not in the picture now: a ship or plane can be starred while t
 BAD_ID_WORDS = "That is not the id of a ship or a plane."
 NOT_SAVED_WORDS = "Your favourites could not be saved on this PC just now. Try again in a minute."
 NOT_STARRED_WORDS = "That is not one of your favourites."
+# Export and import (part 1b).
+NOTHING_TO_EXPORT_WORDS = "You have no favourites to export yet."
+NOT_READ_WORDS = "Your favourites could not be read just now. Try again in a minute."
+NOT_WRITTEN_WORDS = "The file could not be saved there. Choose another place or name, then try again."
+NOT_IMPORTED_WORDS = ("Nothing was imported: your favourites could not be saved on this PC just now. "
+                      "Try again in a minute.")
+
+# The engine's Save and Open boxes (engine/app.py): "save" is Export's, "open" Import's.
+FILE_BOX_WORDS = {
+    "save": {"none": "Export is only available in the app's own window.",
+             "failed": "Windows' Save box could not be opened.",
+             "cancelled": "Not exported: the Save box was closed."},
+    "open": {"none": "Import is only available in the app's own window.",
+             "failed": "Windows' Open box could not be opened.",
+             "cancelled": "Not imported: the Open box was closed."},
+    "busy": "A Save or Open box is already open. Finish with it first.",
+}
+
+
+def plural(count: int, one: str, many: str) -> str:
+    return f"{count:,} {one if count == 1 else many}"
+
+
+def exported_words(favourites: int, points: int) -> str:
+    return f"Exported {plural(favourites, 'favourite', 'favourites')} and {plural(points, 'position', 'positions')}."
+
+
+def imported_words(added: int, updated: int, points: int) -> str:
+    if not (added or updated or points):
+        return "Nothing new: everything in the file was already in your Favourites."
+    return (f"Added {plural(added, 'favourite', 'favourites')}, updated {updated:,}, "
+            f"{plural(points, 'position', 'positions')} added.")
+
+
+def too_many_words(would: int) -> str:
+    return (f"Nothing was imported: that would make {would:,} favourites, and {FAVOURITES_MOST} is the most. "
+            "Remove some first.")
 
 
 def parse_id(object_id) -> tuple[str, str] | None:
@@ -135,6 +178,10 @@ class Favourites:
         self._unread = False                     # the file could not be read at the start: tried again
         self._closing = False                    # close() has begun: nothing new is started
         self._closed = False
+        # Held by an import (from its first write to what it changed in memory), a star, a removal and Clear,
+        # so that none of them runs while another is half done: a favourite removed or cleared while a merge
+        # runs would otherwise come back in memory (or keep a last position) from the merge's rows.
+        self._lock = asyncio.Lock()
 
     # ------------------------------------------------------------ plumbing
 
@@ -329,7 +376,11 @@ class Favourites:
         self._apply_counts(counts)
 
     def _unhide(self, fav: Fav) -> None:
+        # Recording starts again from nothing: no last position or spacing kept from before the hiding (an
+        # import that ran meanwhile cannot have left one either: see _take_merged).
         fav.hidden = False
+        fav.last = None
+        fav.ref = None
         fav.gen += 1
         self._spawn(self._run_quietly(self.store.unhide, fav.kind, fav.ident, self.clock()))
         self._changed()
@@ -450,6 +501,10 @@ class Favourites:
 
     async def star(self, object_id) -> tuple[int, str | None]:
         """Stars a ship or plane the app holds now: (201, None), or (status, the words of the refusal)."""
+        async with self._lock:
+            return await self._star(object_id)
+
+    async def _star(self, object_id) -> tuple[int, str | None]:
         parsed = parse_id(object_id)
         if parsed is None:
             return 400, BAD_ID_WORDS
@@ -500,6 +555,10 @@ class Favourites:
 
     async def unstar(self, object_id: str) -> tuple[int, str | None]:
         """Removes one, and every position kept of it, at once."""
+        async with self._lock:
+            return await self._unstar(object_id)
+
+    async def _unstar(self, object_id: str) -> tuple[int, str | None]:
         fav = self._favs.pop(object_id, None)
         if fav is None:
             return 404, NOT_STARRED_WORDS
@@ -519,6 +578,10 @@ class Favourites:
     async def clear(self) -> bool:
         """Settings, Data, Clear: every recorded position goes; the favourites stay. False when the file
         could not be written."""
+        async with self._lock:
+            return await self._clear()
+
+    async def _clear(self) -> bool:
         self._pending = []
         self._dirty = set()
         for fav in self._favs.values():
@@ -535,6 +598,131 @@ class Favourites:
         log.info("favourites: every recorded position cleared")
         self._changed()                         # an open list asks again at once
         return True
+
+    # ------------------------------------------------------------ export and import (part 1b)
+
+    def export_refusal(self) -> tuple[int, str] | None:
+        """Why Export cannot be done now (asked before the Save box opens), or None."""
+        if self.problem == "newer":
+            return 409, NEWER_WORDS
+        if not self._favs and not self._unread:
+            return 409, NOTHING_TO_EXPORT_WORDS
+        return None
+
+    async def export_to(self, path) -> tuple[int, dict]:
+        """Writes every favourite and its positions to the file the user chose in the Save box (the hiding rule
+        first: a hidden plane goes with nothing but what keeps it hidden). (200, the counts and the words) or
+        (status, {"error": words})."""
+        self.check_hidden()
+        await self.flush()
+        hidden = {(fav.kind, fav.ident) for fav in self._favs.values() if fav.hidden}
+        now = self.clock()
+        try:
+            exported = await self._run(self.store.export, hidden, now)
+        except Unavailable:
+            return 409, {"error": NEWER_WORDS}
+        except (sqlite3.Error, OSError) as error:
+            log.warning("favourites could not be read for an export: %s", type(error).__name__)
+            return 500, {"error": NOT_READ_WORDS}
+        if self._unread:
+            await self._read_back()             # the file could be read now: the others it holds join the list
+        if exported is None:
+            return 409, {"error": NOTHING_TO_EXPORT_WORDS}
+        store_id, rows = exported
+        try:
+            # The document is made and written in a thread: a year of positions takes a second or more.
+            favourites, points = await asyncio.to_thread(exchange.write_document, path, store_id,
+                                                         self.store.version, now, rows)
+        except OSError as error:
+            log.warning("favourites could not be exported: %s", type(error).__name__)
+            return 500, {"error": NOT_WRITTEN_WORDS}
+        log.info("favourites: %d exported, with %d positions", favourites, points)
+        return 200, {"favourites": favourites, "points": points, "said": exported_words(favourites, points)}
+
+    def import_refusal(self) -> tuple[int, str] | None:
+        """Why Import cannot be done now (asked before the Open box opens), or None."""
+        if self.problem == "newer":
+            return 409, NEWER_WORDS
+        return None
+
+    async def import_from(self, path) -> tuple[int, dict]:
+        """Reads and checks the file the user chose in the Open box, then merges it on the worker in ONE
+        transaction (store.merge: its rules). (200, the counts and the words) or (status, {"error": words});
+        a refusal or a failure changes nothing."""
+        now = self.clock()
+        try:
+            incoming = await asyncio.to_thread(exchange.read_file, path, now)
+        except exchange.Refused as refused:
+            return 400, {"error": refused.words}
+        async with self._lock:
+            return await self._merge_in(incoming, now)
+
+    async def _merge_in(self, incoming, now: float) -> tuple[int, dict]:
+        """import_from's merge, under the lock."""
+        if self._closing:
+            return 500, {"error": NOT_IMPORTED_WORDS}
+        # The hiding rule first: a plane hidden now (the feed's word, or marked here) gets no position.
+        self.check_hidden()
+        await self.flush()
+        hidden_planes = {one.ident for one in incoming.favourites
+                         if one.kind == "plane" and self.hidden_now(window_id("plane", one.ident))}
+        hidden_planes |= {fav.ident for fav in self._favs.values() if fav.kind == "plane" and fav.hidden}
+        # Each favourite's generation as the merge begins: one hidden (or shown again) while it runs takes no
+        # last position from it (_take_merged).
+        gens = {object_id: fav.gen for object_id, fav in self._favs.items()}
+        try:
+            merged = await self._run(self.store.merge, incoming.favourites, hidden_planes, now)
+        except TooMany as too_many:
+            return 409, {"error": too_many_words(too_many.would)}
+        except Unavailable:
+            self.problem = "newer"
+            return 409, {"error": NEWER_WORDS}
+        except (sqlite3.Error, OSError) as error:
+            log.warning("favourites could not be imported: %s", type(error).__name__)
+            return 500, {"error": NOT_IMPORTED_WORDS}
+        self._take_merged(merged, gens)
+        if self._unread:
+            await self._read_back()             # the others the file holds, now that it could be opened
+        log.info("favourites: imported, %d added, %d updated, %d positions added",
+                 merged.added, merged.updated, merged.points)
+        return 200, {"added": merged.added, "updated": merged.updated, "points": merged.points,
+                     "said": imported_words(merged.added, merged.updated, merged.points)}
+
+    def _take_merged(self, merged: Merged, gens: dict[str, int]) -> None:
+        """What an import changed, into what is held here: new favourites, names, the hiding rule (a plane it
+        hid loses every position held of it in memory too), last positions and counts. A favourite hidden here
+        meanwhile, or whose generation changed while the merge ran (hidden, shown again), takes no last
+        position: its purge, queued behind the merge on the worker, deletes what the merge wrote."""
+        hidden_now = set(merged.hidden)
+        for row in merged.rows:
+            key = (row["kind"], row["ident"])
+            object_id = window_id(*key)
+            fav = self._favs.get(object_id)
+            if fav is None:
+                fav = Fav(id=object_id, kind=row["kind"], ident=row["ident"], name=row["name"],
+                          added=row["added_utc"], hidden=bool(row["hidden"]))
+                self._favs[object_id] = fav
+            else:
+                fav.name = row["name"] or fav.name
+                fav.added = row["added_utc"]
+            if row["hidden"]:
+                if not fav.hidden or key in hidden_now:
+                    self._pending = [entry for entry in self._pending if entry[0] != object_id]
+                    self._dirty.discard(object_id)
+                    fav.hidden = True
+                    fav.gen += 1
+                fav.last = None
+                fav.ref = None
+                fav.purge_due = fav.purge_due or (merged.purge_due and key in hidden_now)
+                continue
+            if fav.hidden or (object_id in gens and fav.gen != gens[object_id]):
+                continue
+            if row["last_utc"] is not None and (fav.last is None or row["last_utc"] > fav.last["last_utc"]):
+                fav.last = {column: row[column] for column in LAST_COLUMNS}
+                if fav.ref is None:
+                    fav.ref = (row["last_utc"], row["last_lat"], row["last_lon"])
+        self._apply_counts(merged.counts)
+        self._changed()
 
     # ------------------------------------------------------------ the list
 

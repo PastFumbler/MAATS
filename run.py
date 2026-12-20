@@ -239,7 +239,11 @@ def main() -> int:
         tell(NO_ENGINE, console, log_file)
         return 1
     try:
-        engine.shell.open_window(url, args.debug_port, on_minimised=maats.window_minimised)
+        # The window is handed to the engine as its Save and Open boxes: Export and Import of the favourites
+        # open them over the window, the engine itself choosing nothing (docs/ARCHITECTURE.md, "Favourites
+        # (part 1b)"). With --no-window there are none.
+        engine.shell.open_window(url, args.debug_port, on_minimised=maats.window_minimised,
+                                 on_window=lambda window: maats.use_file_boxes(engine.shell.FileBoxes(window)))
     except Exception:
         logging.exception("The window could not open")
         tell(NO_WINDOW_WEBVIEW2 if webview2_missing else NO_WINDOW_PARTS, console, log_file)

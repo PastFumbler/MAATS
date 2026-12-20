@@ -5795,9 +5795,46 @@ today from Wikipedia".
   one's under the same favourite.
 - **No tracks on the map, no voyages and no export yet.** The positions are
   kept for the next rounds; part 1 shows only the list and the star.
+  (AMENDED 0.3.41: export and import are there now; see part 1b below.)
 - **Settings, Data counts the whole favourites folder,** the database's
   write-ahead file included, so the size can stay a little above what the
   positions alone take until SQLite folds that file back in.
+
+## Favourites, part 1b: export and import (20 December 2026)
+
+- **Not tried with the real Save and Open boxes in the tests.** Every test
+  uses stand-ins (the engine tests' own, and the fake-only test route's
+  made-up boxes in the browser test); the real boxes of pywebview over the
+  app's window were not opened by this round's checks.
+- **The file is plain.** It is packed JSON, neither locked nor encrypted:
+  anyone who has it can read the names and every position of your
+  favourites. It holds a hidden plane's address (only as hidden, with no
+  name, time or place), so that the PC it goes to deletes what it holds of
+  that plane.
+- **A hidden mark from a file lasts only until the feed says otherwise.**
+  As in part 1, when the feed on this PC later receives the plane and does
+  not say it is hidden, recording starts again from nothing.
+- **Positions are left out at the edges.** Positions older than a year, and
+  any more than 10 minutes ahead of this PC's clock (another PC's clock set
+  wrong), are not imported. The caps run during the import, so the oldest
+  positions may go at once; the answer counts those inserted.
+- **More than 200 favourites imports nothing.** An import that would pass
+  the most there can be is refused whole, rather than taking some of the
+  file; remove some favourites first.
+- **Ships are keyed by MMSI as the app names them,** up to nine digits (the
+  feeds give a few ships fewer), not only nine. The MMSI reuse noted in
+  part 1 applies to imported favourites too.
+- **Only one Save or Open box at a time,** and only in the app's own
+  window: `--no-window` and a browser are refused in plain words.
+- **The biggest file takes memory while it is read.** A file of the most
+  positions there can be (1,000,000) takes a few hundred MB of memory for
+  a moment while it is checked; a file that would take more (many tiny
+  values) is refused as too big before it is read.
+- **A ship marked hidden refuses the whole file.** Only planes are hidden
+  at their owner's request, so such a file is not one this app wrote.
+- **Import, a star, a removal and Clear wait for each other.** One
+  of them asked while another runs (a large import takes a few seconds)
+  starts when the other is done.
 
 ## Settings in the middle; the globe stops under the mouse (16 December 2026)
 

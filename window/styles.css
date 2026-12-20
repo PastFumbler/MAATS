@@ -3161,6 +3161,14 @@ li[data-state="hidden"] .fav-go > .icon { color: var(--faint); }
 }
 .server-maps-choice:hover:not(:disabled) { background: var(--panel-hover); color: var(--text); }
 .server-maps-choice[aria-checked="true"] { border-color: var(--accent); background: var(--panel-raised); color: var(--text); }
+
+/* Export and import of the favourites (ui/favouritesdata.ts): one block under the favourites' row of "On this PC". */
+.favourites-data { padding: 0.5rem 0 0.6rem; border-bottom: 1px solid var(--line); }
+.favourites-data h4 { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim); font-weight: 400; }
+.favourites-data > p { margin-top: 0.3rem; max-width: 44rem; }
+.favourites-data-buttons { display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem; margin-top: 0.45rem; }
+.favourites-data[data-busy="export"] #favourites-export, .favourites-data[data-busy="import"] #favourites-import { border-color: var(--accent); }
+.favourites-data .settings-button[aria-disabled="true"] { cursor: progress; }
 /* Your keys, Server maps: the server's own state under the key's, and the note under the address box. */
 .key-server { font-size: 0.88rem; color: var(--dim); }
 .key-server[data-state="live"] { color: var(--up); }

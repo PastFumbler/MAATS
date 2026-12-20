@@ -52,6 +52,7 @@ import { ago, count } from "./format";
 import { byId, el, icon, watch } from "./kit";
 import { initMapLibrary } from "./maplibrary";
 import { initServerMaps } from "./servermaps";
+import { initFavouritesData } from "./favouritesdata";
 import { chooseStyle, STYLE_IDS, styleAvailable, styleShown } from "./mapbar";
 import { closeMarketChart } from "./marketchart";
 import { showTopicBoxes } from "./newstopics";
@@ -376,6 +377,12 @@ export function initSettings(): void {
     openKeys: (byKeyboard) => openImpl("keys", byKeyboard),
     download: (id) => library.download(id),
     jobStarted: () => library.shown(),
+  });
+  /** Export and import of the favourites: one block under "On this PC" (favouritesdata.ts), moved whole. */
+  const favouritesData = initFavouritesData({
+    changed: () => {
+      if (open && section === "data") void loadStorage();
+    },
   });
 
   // ---------------------------------------------------------------- said lines
@@ -1394,7 +1401,10 @@ export function initSettings(): void {
     // Leaving Your keys: what was typed there is not kept.
     if (section === "keys") emptyKeyBoxes();
     // Leaving Data: what the server block last said is not kept.
-    if (section === "data") serverMaps.left();
+    if (section === "data") {
+      serverMaps.left();
+      favouritesData.left();
+    }
     section = next;
     for (const tab of tabs) {
       const front = tab.dataset.section === section;

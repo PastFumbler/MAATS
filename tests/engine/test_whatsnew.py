@@ -417,3 +417,13 @@ def test_the_0_3_40_whats_new_entry_tells_of_maps_from_your_server_for_people_gi
     assert 2 <= len(entry["lines"]) <= 5
     for line in entry["lines"]:
         assert 10 <= len(line) <= 200 and line.endswith(".") and not set(line) & set("<>`*_[]#|")
+
+
+def test_the_0_3_41_whats_new_entry_tells_of_export_and_import_of_favourites():
+    entry = next(one for one in shipped()["notes"] if one["version"] == "0.3.41")
+    words = " ".join(entry["lines"])
+    assert entry["date"] == "2026-12-20" and "Export favourites" in words and "Import favourites" in words
+    assert "hidden" in words and "Settings, Data" in words
+    assert 2 <= len(entry["lines"]) <= 5
+    for line in entry["lines"]:
+        assert 10 <= len(line) <= 200 and line.endswith(".") and not set(line) & set("<>`*_[]#|")

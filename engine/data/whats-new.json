@@ -1,4 +1,9 @@
 {"notes": [
+  {"version": "0.3.41", "date": "2026-12-20", "lines": [
+    "Export your favourites: Settings, Data, Export favourites saves them and their recorded positions in one file, where you choose.",
+    "Import favourites adds such a file to yours, from another PC or an older copy. Nothing you have is lost, and the newest names win.",
+    "A plane hidden at its owner's request goes into the file only as hidden, with no position, and gets none when a file comes in."
+  ]},
   {"version": "0.3.40", "date": "2026-12-20", "lines": [
     "Maps from your own MAATS server: paste the map pass you were given in Settings, Your keys, Server maps, and get sharp street and satellite maps without the big download.",
     "Only people the server's owner gives a key to can see its maps. The pass is checked with your server before it is saved, and it is never shown again.",
