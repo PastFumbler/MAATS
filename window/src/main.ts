@@ -40,6 +40,8 @@ import type { SpinProbe } from "./spin";
 import { RaceTracks } from "./tracks";
 import { FavouriteTrack } from "./favouritetrack";
 import type { FavouriteTrackProbe } from "./favouritetrack";
+import { WatchedMap } from "./watchedmap";
+import type { WatchedMapProbe } from "./watchedmap";
 import type { TracksProbe } from "./tracks";
 import { WindLayer } from "./wind";
 import type { WindProbe } from "./wind";
@@ -82,6 +84,12 @@ declare global {
       tracks: TracksProbe;
       /** One favourite's track on the map ("Favourites (part 2)"). */
       favouriteTrack: FavouriteTrackProbe;
+      /**
+       * Watched areas on the map ("Watched areas (part 1)"): the outlines drawn (points, label, how wide), the line
+       * being drawn, the outlines in the map's own style, and the drawing tool (what it draws, whether the map's
+       * own drag is off).
+       */
+      watchedAreas: () => WatchedMapProbe;
       /**
        * The natural hazards ("Natural hazards"): those held, the symbols drawn (with where they are), which
        * show at this zoom, the warnings' outlines and where they lie among the map's layers, the storm
@@ -211,6 +219,10 @@ fleet.addUnderlay(cameras);
 // One favourite's track ("Favourites (part 2)"): above the news circles and the cameras, under the place on show.
 const favouriteTrack = new FavouriteTrack(map, fleet);
 fleet.addUnderlay(favouriteTrack);
+// The watched areas ("Watched areas (part 1)"): their names above the track (their outlines are in the map's style),
+// under the place on show; and the tool that draws them.
+const watchedMap = new WatchedMap(map, fleet);
+fleet.addUnderlay(watchedMap);
 // The place on show ("place:show") lies above everything; nothing in it can be pointed at.
 const places = new Places(map, fleet);
 fleet.addUnderlay(places);
@@ -223,6 +235,7 @@ window.__maats = {
   },
   tracks: { shown: () => tracks.shown() },
   favouriteTrack: { shown: () => favouriteTrack.shown() },
+  watchedAreas: () => watchedMap.probe(),
   hazards: hazards.probe(),
   infra: infra.probe(),
   contours: contourStats,

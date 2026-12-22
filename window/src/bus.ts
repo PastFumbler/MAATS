@@ -17,6 +17,7 @@ import type {
 } from "./protocol";
 import type { SpinState } from "./spinlogic";
 import type { TrackLineState } from "./tracklogic";
+import type { Box, DrawKind, DrawResult, MapArea } from "./watchedareaslogic";
 import type { WhatsNewMode } from "./whatsnewlogic";
 import type { WorldMark } from "./worldlogic";
 import type { WxMaps } from "./wxlogic";
@@ -429,6 +430,20 @@ export interface Events {
    * ("Favourites (part 2)"). `fit`: the map flies to show it whole.
    */
   "favourites:track": { show: TrackShow; fit: boolean } | null;
+  /**
+   * Watched areas ("Watched areas (part 1)"): ui/watchedareas.ts asks watchedmap.ts to start drawing an area, as a
+   * box or freehand; null stops a drawing (Cancel, or the block put away).
+   */
+  "areas:draw": { kind: DrawKind } | null;
+  /** How a drawing ended (watchedmap.ts to ui/watchedareas.ts): the shape drawn, or why there is none. */
+  "areas:drawn": DrawResult;
+  /**
+   * The watched areas to draw on the map (ui/watchedareas.ts to watchedmap.ts): their outlines and names; null
+   * while the News layer or "Show my areas on the map" is off.
+   */
+  "areas:map": { areas: MapArea[] } | null;
+  /** "Show on map" of a watched area (ui/watchedareas.ts): the map fits that box (watchedmap.ts). */
+  "areas:fit": { id: string; bbox: Box };
 }
 
 type Handler<K extends keyof Events> = (payload: Events[K]) => void;

@@ -8,6 +8,7 @@ import type {
   RacesList, Settings, StandingsList, State, Weather, WeatherHere,
 } from "./protocol";
 import { zoomDown } from "./camlogic";
+import type { WireShape } from "./watchedareaslogic";
 
 /** A refusal of the engine's: its status, and the plain sentence it gave (null when it gave none). */
 export class EngineSaid extends Error {
@@ -359,6 +360,23 @@ export const api = {
    * day in the PC's browser. Only the day and the number are sent, never an address.
    */
   openBriefingLink: (day: string, which: string) => call<void>("POST", "/api/open", { briefing: `${day}/${which}` }),
+  // ------------------------------------------------------------ Watched areas
+  // docs/ARCHITECTURE.md, "Watched areas (part 1)". Untrusted answers: watchedareaslogic.ts checks them. Each change
+  // answers the list of areas; a refusal throws the engine's sentence.
+
+  /** The watched areas, each with how many of the news held lie in it and how many are new. */
+  getAreas: () => ask<unknown>("GET", "/api/areas"),
+  /** Watches a new area. Answers the list and `made`, the new area's id (201). */
+  addArea: (name: string, shape: WireShape) => ask<unknown>("POST", "/api/areas", { name, shape }),
+  renameArea: (id: string, name: string) => ask<unknown>("PUT", `/api/areas/${encodeURIComponent(id)}/name`, { name }),
+  /** A new shape: what was found in the old one goes. */
+  reshapeArea: (id: string, shape: WireShape) =>
+    ask<unknown>("PUT", `/api/areas/${encodeURIComponent(id)}/shape`, { shape }),
+  removeArea: (id: string) => ask<unknown>("DELETE", `/api/areas/${encodeURIComponent(id)}`),
+  /** One area's items held now: those new since it was last looked at, and the others (newest first). */
+  getAreaItems: (id: string) => ask<unknown>("GET", `/api/areas/${encodeURIComponent(id)}`),
+  /** "Mark as seen": the area was looked at at `at` (the engine's clock, from its last answer). */
+  areaSeen: (id: string, at: number) => ask<unknown>("POST", `/api/areas/${encodeURIComponent(id)}/seen`, { at }),
 };
 
 /** A TL;DR route: never from the browser's cache; a refusal carries its status and the engine's reason code. */

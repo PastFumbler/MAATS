@@ -12,7 +12,10 @@ docs/ARCHITECTURE.md ("News") is the contract.
     await news.stop()           # the layer was switched off: every request stops
 
 Nothing of the news is ever written to disk, but for the ids of the items
-read and World today's last good copy (store.py says so).
+read, World today's last good copy, and the watched areas' areas.json: the
+areas themselves and, per item found in one, only its id, its source's id,
+when it was published and its https link, never a headline (watched.py and
+store.py say so).
 """
 
 from .fake import FakeNews

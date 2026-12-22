@@ -340,14 +340,18 @@ def city_people(bbox) -> int:
     return next((people for wider, people in CITY_PEOPLE if span > wider), CITY_PEOPLE[-1][1])
 
 
-def area_keywords(bbox, places=None, builtin: list[dict] | None = None) -> list[Keyword]:
+def area_keywords(bbox, places=None, builtin: list[dict] | None = None, *, contains=None) -> list[Keyword]:
     """The names of what lies in the view, most important first, at most
     KEYWORDS_MAX: from the place lists (`places`, a PlaceDB, or None without
-    them) and the built-in list. Runs in a thread (it reads the place file)."""
+    them) and the built-in list. Runs in a thread (it reads the place file).
+    `contains(lat, lon)`: a watched area drawn by hand (engine/news/watched.py) keeps only the places whose
+    point lies inside its shape, BEFORE the ranking and the caps (so a thin shape keeps its own names)."""
     candidates: list[Keyword] = []
     if places is not None:
         candidates += _from_lists(bbox, places)
     candidates += _from_builtin(bbox, load_places() if builtin is None else builtin)
+    if contains is not None:
+        candidates = [keyword for keyword in candidates if contains(keyword.lat, keyword.lon)]
     caps = {"country": COUNTRIES_MAX, "region": REGIONS_MAX, "city": CITIES_MAX, "port": PORTS_MAX,
             "airport": PORTS_MAX, "sea": SEAS_MAX}
     taken: dict[str, int] = {}
@@ -578,14 +582,20 @@ def _texts(item: NewsItem) -> str:
     return "\n".join(parts)
 
 
-def find_in_area(items: list[NewsItem], keywords: list[Keyword], bbox) -> list[Found]:
+def find_in_area(items: list[NewsItem], keywords: list[Keyword], bbox, *, contains=None,
+                 most: int | None = RESULTS_MAX) -> list[Found]:
     """The items that name a keyword or whose own position lies in the view,
-    newest first, at most RESULTS_MAX; each with the keywords it names and where its ping goes."""
+    newest first, at most RESULTS_MAX; each with the keywords it names and where its ping goes.
+    A watched area (engine/news/watched.py) gives its own `contains(lat, lon)` (a shape drawn by hand)
+    and no cap (`most=None`); left out, the view's box and RESULTS_MAX, as "Look for news in this area"."""
     matcher = AreaMatcher(keywords)
     found: list[Found] = []
+    if contains is None:
+        def contains(lat, lon):
+            return inside(lat, lon, bbox)
     for item in sorted(items, key=lambda one: (-one.published, one.id)):
         named = [keywords[index] for index in matcher.find(_texts(item))]
-        in_view = item.lat is not None and item.lon is not None and inside(item.lat, item.lon, bbox)
+        in_view = item.lat is not None and item.lon is not None and contains(item.lat, item.lon)
         if not named and not in_view:
             continue
         if in_view:
@@ -594,6 +604,10 @@ def find_in_area(items: list[NewsItem], keywords: list[Keyword], bbox) -> list[F
             best = min(named, key=lambda keyword: (PRECISION[keyword.kind], -keyword.weight))
             lat, lon, at = best.lat, best.lon, best.name
         found.append(Found(item, [keyword.name for keyword in named][:WHY_MAX], in_view, lat, lon, at))
-        if len(found) == RESULTS_MAX:
+        if most is not None and len(found) == most:
             break
     return found
+
+
+# What of an item is matched, by its public name (engine/news/watched.py matches with it too).
+item_texts = _texts

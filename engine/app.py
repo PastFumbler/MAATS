@@ -70,6 +70,8 @@ from .news.places import load_places as builtin_places
 from .news.store import busiest_off, world_off
 from .news.worldtoday import WorldPlaces
 from .news.readmarks import ReadMarks
+from .news import watched as watched_areas
+from .news.watched import AREA_ID, Watcher, WatchedAreas
 from .news.tldr import Gone as TldrGone, NotOffered as TldrNotOffered, make_tldr
 from .news.tldr.ollama import loopback_base
 from . import mapcatalog
@@ -397,6 +399,11 @@ class Engine:
         self.news.world = self.world                 # a sinking ship's news is placed at the ship
         # Which items the user has read: only their ids, kept between starts ("News on the map").
         self.news.marks = ReadMarks(home / "news-read.json")
+        # Watched areas ("Watched areas (part 1)"): the user's own areas and, per area, only the ids, source ids,
+        # publish times and addresses of the items found there (areas.json), never a headline. The matching runs
+        # in a thread a few seconds after the news changes, on the news already held: nobody else is asked.
+        self.areas = WatchedAreas(home / watched_areas.FILE_NAME)
+        self.watch = Watcher(self.news, self.areas, lambda: self.places)
         self.source_choice = source
         # A TL;DR in a news item's view: made when the item is opened, kept in memory only (news/tldr).
         self.tldr = make_tldr(self.news, self.settings, source)
@@ -597,6 +604,13 @@ class Engine:
             web.get("/api/news/{id}/tldr", self._get_news_tldr),
             web.post("/api/news/{id}/tldr/cancel", self._cancel_news_tldr),
             web.get("/api/tldr/models", self._get_tldr_models),
+            web.get("/api/areas", self._get_areas),
+            web.post("/api/areas", self._post_areas),
+            web.get("/api/areas/{id}", self._get_area),
+            web.put("/api/areas/{id}/name", self._put_area_name),
+            web.put("/api/areas/{id}/shape", self._put_area_shape),
+            web.post("/api/areas/{id}/seen", self._post_area_seen),
+            web.delete("/api/areas/{id}", self._delete_area),
             web.post("/api/briefing/make", self._post_briefing_make),
             web.get("/api/briefing/make", self._get_briefing_make),
             web.get("/api/briefing", self._get_briefing),
@@ -677,6 +691,8 @@ class Engine:
         await self.wxmaps.stop()
         await self.wxradar.stop()
         await self.space.close()
+        # The watched areas first, while the news is still held: no pass after this; what waits is written.
+        await self.watch.stop()
         await self.news.stop()
         await self.tldr.close()
         await self.markets.stop()
@@ -925,6 +941,9 @@ class Engine:
             if not on:
                 self.tldr.cancel_all()  # its cache stays, in memory only, until the app closes
             await (self.news.start() if on else self.news.stop())
+            # start() moves `rev` on without telling on_change: the watched areas look again now.
+            if on:
+                self.watch.poke()
             # The Brent page changes hands: the markets ask it while the news does not.
             self.markets.poke()
             # So do EASA, NGA and UKMTO: Travel advice asks them while the news does not.
@@ -3314,6 +3333,143 @@ class Engine:
             lists = "none"
         return self._reply(self.news.area(bbox, keywords, lists))
 
+    # ---------------------------------------------------- Watched areas (engine/news/watched.py)
+
+    def _areas_reply(self, data, status: int = 200) -> web.Response:
+        """Every answer of the watched areas' routes: never kept in a browser's cache."""
+        reply = self._reply(data, status)
+        reply.headers["Cache-Control"] = "no-store"
+        return reply
+
+    def _areas_refused(self, request: web.Request) -> web.Response | None:
+        """The page's own routes only; and nothing may follow the address."""
+        refused = self._page_only(request)
+        if refused is None and request.query:
+            refused = self._reply({"error": watched_areas.NOTHING_AFTER}, 400)
+        if refused is not None:
+            refused.headers["Cache-Control"] = "no-store"
+        return refused
+
+    async def _areas_body(self, request: web.Request, keys: set[str], wanted: str):
+        """The JSON object of a write with exactly these keys, or the refusal."""
+        body, refused = await self._page_body(request)
+        if refused is not None:
+            refused.headers["Cache-Control"] = "no-store"
+            return None, refused
+        if set(body) != keys:
+            return None, self._areas_reply({"error": wanted}, 400)
+        return body, None
+
+    def _area_id(self, request: web.Request) -> str | None:
+        area_id = request.match_info["id"]
+        return area_id if AREA_ID.match(area_id) and self.areas.get(area_id) is not None else None
+
+    async def _areas_list(self, status: int = 200, **more) -> web.Response:
+        return self._areas_reply({**self.watch.listing(), **more}, status)
+
+    async def _get_areas(self, request: web.Request) -> web.Response:
+        """The watched areas, each with how many items of the news held lie in it and how many are new."""
+        refused = self._areas_refused(request)
+        if refused is not None:
+            return refused
+        await self.areas.again()                # areas.json could not be read at start: tried again now
+        await self.watch.fresh()
+        return await self._areas_list()
+
+    async def _post_areas(self, request: web.Request) -> web.Response:
+        refused = self._areas_refused(request)
+        if refused is not None:
+            return refused
+        body, refused = await self._areas_body(request, {"name", "shape"}, watched_areas.WANT_NEW)
+        if refused is not None:
+            return refused
+        status, words, area = await self.areas.create(body["name"], body["shape"])
+        if area is None:
+            return self._areas_reply({"error": words}, status)
+        # What already lies in it counts as seen: the first pass looks now.
+        self.watch.poke()
+        await self.watch.fresh()
+        return await self._areas_list(201, made=area.id)
+
+    async def _get_area(self, request: web.Request) -> web.Response:
+        """One area's items held now: those new since the user last looked at it, and the others."""
+        refused = self._areas_refused(request)
+        if refused is not None:
+            return refused
+        area_id = self._area_id(request)
+        if area_id is None:
+            return self._areas_reply({"error": watched_areas.GONE}, 404)
+        await self.watch.fresh()
+        answer = self.watch.items_of(area_id)
+        if answer is None:
+            return self._areas_reply({"error": watched_areas.GONE}, 404)
+        return self._areas_reply(answer)
+
+    async def _put_area_name(self, request: web.Request) -> web.Response:
+        refused = self._areas_refused(request)
+        if refused is not None:
+            return refused
+        area_id = self._area_id(request)
+        if area_id is None:
+            return self._areas_reply({"error": watched_areas.GONE}, 404)
+        body, refused = await self._areas_body(request, {"name"}, watched_areas.WANT_NAME)
+        if refused is not None:
+            return refused
+        status, words = await self.areas.rename(area_id, body["name"])
+        if words is not None:
+            return self._areas_reply({"error": words}, status)
+        return await self._areas_list()
+
+    async def _put_area_shape(self, request: web.Request) -> web.Response:
+        refused = self._areas_refused(request)
+        if refused is not None:
+            return refused
+        area_id = self._area_id(request)
+        if area_id is None:
+            return self._areas_reply({"error": watched_areas.GONE}, 404)
+        body, refused = await self._areas_body(request, {"shape"}, watched_areas.WANT_SHAPE)
+        if refused is not None:
+            return refused
+        status, words = await self.areas.reshape(area_id, body["shape"])
+        if words is not None:
+            return self._areas_reply({"error": words}, status)
+        self.watch.forget(area_id)
+        self.watch.poke()
+        await self.watch.fresh()
+        return await self._areas_list()
+
+    async def _post_area_seen(self, request: web.Request) -> web.Response:
+        """"Mark as seen": the user looked at the area's list at `at` (the engine's clock, from its answer)."""
+        refused = self._areas_refused(request)
+        if refused is not None:
+            return refused
+        area_id = self._area_id(request)
+        if area_id is None:
+            return self._areas_reply({"error": watched_areas.GONE}, 404)
+        body, refused = await self._areas_body(request, {"at"}, watched_areas.WANT_SEEN)
+        if refused is not None:
+            return refused
+        at = body["at"]
+        if isinstance(at, bool) or not isinstance(at, (int, float)) or abs(at) > 1e12 or not math.isfinite(at):
+            return self._areas_reply({"error": watched_areas.WANT_SEEN}, 400)
+        status, words = await self.areas.seen(area_id, at, self.watch.still_fresh)
+        if words is not None:
+            return self._areas_reply({"error": words}, status)
+        return await self._areas_list()
+
+    async def _delete_area(self, request: web.Request) -> web.Response:
+        refused = self._areas_refused(request)
+        if refused is not None:
+            return refused
+        area_id = self._area_id(request)
+        if area_id is None:
+            return self._areas_reply({"error": watched_areas.GONE}, 404)
+        status, words = await self.areas.remove(area_id)
+        if words is not None:
+            return self._areas_reply({"error": words}, status)
+        self.watch.forget(area_id)
+        return await self._areas_list()
+
     async def _post_test_news(self, request: web.Request) -> web.Response:
         """--source fake only: made-up items that arrive now ("Alerts"), a
         crowd of made-up pins ("News on the map"), or the changed copy of the
@@ -3342,7 +3498,9 @@ class Engine:
         return self._reply({"ids": self.news.add_test(kinds)})
 
     def _news_changed(self) -> None:
-        """The news store's on_change: tell the windows, but at most every 5 seconds."""
+        """The news store's on_change: tell the windows, but at most every 5 seconds. The watched areas
+        look again a few seconds later too, in a thread."""
+        self.watch.poke()
         if self._news_waiting:
             return
         self._news_waiting = True

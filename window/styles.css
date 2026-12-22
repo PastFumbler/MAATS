@@ -2355,6 +2355,65 @@ button.news-briefing-cite:hover { border-color: var(--accent); color: var(--text
   border: 1px solid var(--line-lit); border-radius: 2px; background: var(--ink); color: var(--text); font: inherit;
 }
 
+/* Watched areas (ui/watchedareas.ts): one block in the News tab, above the list; and the map's pointer while an area
+   is drawn (watchedmap.ts). The block scrolls on its own, so that the list under it keeps its room. */
+.news-watch {
+  flex: 0 0 auto; max-height: 40vh; overflow-y: auto; padding: 0.45rem 1rem 0.55rem;
+  border-bottom: 1px solid var(--line-lit); scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin;
+}
+.news-watch[hidden], .news-watch [hidden] { display: none; }
+.news-watch-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.news-watch h3 {
+  flex: 1 1 auto; min-width: 0; font-size: 0.74rem; font-weight: normal;
+  text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim);
+}
+.news-watch-note, .news-watch-small, .news-watch-kept, .news-watch-more { font-size: 0.8rem; color: var(--dim); }
+.news-watch-note { margin: 0.2rem 0 0.1rem; }
+.news-watch-away:not(:empty) { margin: 0.2rem 0 0.35rem; font-size: 0.86rem; color: var(--text); border-left: 2px solid var(--accent); padding-left: 0.5rem; }
+.news-watch-said:not(:empty) { margin: 0.25rem 0 0.4rem; font-size: 0.85rem; color: var(--dim); }
+.news-watch-tools, .news-watch-choose, .news-watch-drawing, .news-watch-name-form {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin: 0.3rem 0;
+}
+.news-watch-choose .news-watch-small, .news-watch-drawing .news-watch-hint, .news-watch-name-form label { flex: 1 0 100%; }
+.news-watch-hint { font-size: 0.84rem; color: var(--text); }
+.news-watch-button, .news-watch-switch, .news-watch-act {
+  padding: 0.25rem 0.65rem; border: 1px solid var(--line-lit); border-radius: 2px;
+  background: var(--panel-raised); color: var(--text); cursor: pointer; font-size: 0.84rem;
+}
+.news-watch-act { padding: 0.15rem 0.5rem; color: var(--dim); font-size: 0.76rem; }
+.news-watch-switch[aria-pressed="true"] { border-color: var(--accent); }
+.news-watch-switch[aria-pressed="true"]::before { content: "\2713  "; color: var(--accent); }
+.news-watch-button:hover, .news-watch-switch:hover, .news-watch-act:hover {
+  background: var(--panel-hover); border-color: var(--accent); color: var(--text);
+}
+.news-watch-button[aria-disabled="true"] { cursor: progress; border-color: var(--accent); }
+#newspanel-watch-draw[aria-disabled="true"] { cursor: not-allowed; color: var(--dim); }
+.news-watch button:focus-visible, .news-watch-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.news-watch-input {
+  flex: 1 1 10rem; min-width: 0; padding: 0.2rem 0.35rem; border: 1px solid var(--line-lit); border-radius: 2px;
+  background: var(--ink); color: var(--text); font: inherit;
+}
+.news-watch-list { list-style: none; margin: 0.3rem 0 0; padding: 0; }
+.news-watch-area { padding: 0.35rem 0; border-top: 1px solid var(--line); }
+.news-watch-open {
+  display: flex; justify-content: space-between; gap: 0.5rem; width: 100%; padding: 0.15rem 0;
+  border: 0; background: none; color: var(--text); cursor: pointer; text-align: left;
+}
+.news-watch-open:hover .news-watch-name { color: var(--accent); }
+.news-watch-name { font-weight: 600; overflow-wrap: anywhere; }
+.news-watch-count { flex: none; font-size: 0.8rem; color: var(--dim); }
+.news-watch-count[data-new="true"] { color: var(--accent); }
+.news-watch-acts { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.25rem; }
+.news-watch-confirm-box, .news-watch-rename-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.35rem; }
+.news-watch-confirm { flex: 1 0 100%; font-size: 0.84rem; }
+.news-watch-items { margin-top: 0.35rem; padding-left: 0.5rem; border-left: 1px solid var(--line-lit); }
+.news-watch-items h4 { margin-top: 0.4rem; font-size: 0.76rem; font-weight: 600; color: var(--dim); }
+.news-watch-new, .news-watch-earlier { list-style: none; margin: 0; padding: 0; }
+.news-watch-none-new, .news-watch-looking { font-size: 0.82rem; color: var(--dim); }
+.news-watch-seen { margin: 0.35rem 0; }
+.news-watch-kept { margin-top: 0.35rem; }
+#map[data-drawing] .maplibregl-canvas { cursor: crosshair !important; }
+#map[data-drawing] .maplibregl-canvas-container { touch-action: none; }
 #newspanel-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin; }
 .news-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 0.5rem;

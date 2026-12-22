@@ -432,6 +432,8 @@ export interface Settings {
    * is a key (Your keys, Server maps), never a setting. Optional: an older engine.
    */
   map_server_on?: boolean; map_cache_mb?: number;
+  /** "Show my areas on the map" (Watched areas, News tab): on when absent. Optional: an older engine. */
+  areas_on_map?: boolean;
   /**
    * The first-open tour was finished or skipped (docs/ARCHITECTURE.md, "The first-open tour").
    * Default false. An older engine that does not send it: the tour never opens by itself.

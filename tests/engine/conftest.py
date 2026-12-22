@@ -104,7 +104,8 @@ ALL_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                 "tldr_on": True, "tldr_ai": True, "tldr_model": "",
                 "briefing_mode": "written", "briefing_daily": "",
                 "clouds_on": False, "fires_on": False, "ash_on": False, "aurora_on": False,
-                "aurora_radio": False, "map_server_on": True, "map_cache_mb": 2048}
+                "aurora_radio": False, "map_server_on": True, "map_cache_mb": 2048,
+                "areas_on_map": True}
 
 
 async def open_ws(client):

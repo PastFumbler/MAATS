@@ -1208,6 +1208,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/news/busiest` | the places with the most stories held of the last 24 hours (see "Busiest places in the news"); as if there were nothing while the layer is off; 400 with anything after the address |
 | `GET /api/news/busiest/<key>` | one of those places' stories, in the shape of `POST /api/news/area` (see "Busiest places in the news"); 404 for a key that is no place, 409 while the News layer is off |
 | `GET /api/news/world` | World today: the days held of Wikipedia's Current events, each event with the places it names (see "World today from Wikipedia"); `{"on": false, ...}` while the layer is off; 400 with anything after the address. Also `POST /api/open {"world": "page:<day>" \| "<event id>/link:<n>" \| "<event id>/topic:<n>" \| "portal" \| "licence"}` (the engine builds the address and opens it) and, with `--source fake` only, `POST /api/test/news {"world": "next"}` |
+| `GET /api/areas`, `POST /api/areas`, `GET /api/areas/<id>`, `PUT /api/areas/<id>/name`, `PUT /api/areas/<id>/shape`, `POST /api/areas/<id>/seen`, `DELETE /api/areas/<id>` | the watched areas: list, add, one area's items, rename, redraw, mark as seen, remove (see "Watched areas (part 1)"); page-only, never cached |
 | `GET /api/markets` | `{"on": bool, "rev": n, "figures": [FIGURE, ...]}`: the market figures in their fixed order (see "Markets"); `{"on": false, "rev": 0, "figures": []}` while the layer is off |
 | `GET /api/markets/history/<id>?range=1m\|3m\|1y\|5y` | the past of one market figure, for its chart (see "Markets", "History and the chart"); 400 for another range, 404 for an id that is not one of the ten figures, 409 while the Markets layer is off, 502 or 503 as said there |
 | `GET /api/races` | `{"on": bool, "rev": n, "races": [RACE, ...], "next": {...} \| null}`: the motor races of the next 30 days (see "Races"); `{"on": false, "rev": 0, "races": [], "next": null}` while the layer is off |
@@ -1483,6 +1484,7 @@ be now:
 | `news:hover` | news | `{id, x, y, title, severity, kind, count} | null` (pointer over a news circle; `count` is how many items share the spot) |
 | `news:select` | news or ui | `{id, from: "map" | "list", mates?: [id, ...]} | null` (show that item in the News tab; null closes the item view; `mates` are the other items of the circle that was clicked). It never touches `fleet:select` or `camera:select` |
 | `news:area` | ui (areanews, newspanel) | `NewsArea \| null`: the answer of 'Look for news in this area', or null to end it (see "News for an area") |
+| `areas:draw`, `areas:drawn`, `areas:map`, `areas:fit` | ui (watchedareas), watchedmap | draw an area and its result, the areas to draw on the map, fit the map to one (see "Watched areas (part 1)") |
 | `markets` | net | `{rev, figures}`: the body of the latest `markets` message, already checked; `rev` 0 and no figures while the markets layer is off (see "Markets", "The window") |
 | `market:select` | ui | `{id} | null`: the figure whose card is pinned open on the ribbon, or null. It touches nothing else |
 | `market:chart` | ui (ribbon, chart) | `{id} | null`: open the chart of that figure's past, or close it (see "Markets", "History and the chart"). It touches nothing else |
@@ -2978,7 +2980,9 @@ element ids), this section is right.
   what shows when, topics, read pins". AMENDED again, 16 December 2026: and
   the last copy of World today read from Wikipedia, `news\world-today.json`,
   today and the two days before only, replaced each time; see "World today
-  from Wikipedia".)
+  from Wikipedia". AMENDED again, 22 December 2026: and the watched areas'
+  `areas.json`, the areas and per item found only its id, source id, publish
+  time and link, never a headline; see "Watched areas (part 1)".)
 
 ### The item
 
@@ -3087,6 +3091,7 @@ source's file and may be tuned, but the meaning of 0 to
 | `POST /api/news/area` | ADDED 7 December 2026: the items held that name a place of a box, or lie in it (see "News for an area") |
 | `GET /api/news/busiest`, `GET /api/news/busiest/<key>` | ADDED 16 December 2026 (0.3.36): the busiest places of the last 24 hours, and one place's stories (see "Busiest places in the news"). Registered before `GET /api/news/<id>`, which would otherwise take "busiest" for an id |
 | `GET /api/news/world` | ADDED 16 December 2026 (0.3.37): World today (see "World today from Wikipedia"). Registered before `GET /api/news/<id>` too |
+| `/api/areas...` | ADDED 22 December 2026 (0.3.45): the watched areas, routes of their own beside the news (see "Watched areas (part 1)") |
 | `POST /api/news/<id>/tldr` | ADDED, TL;DR (0.3.28): starts the item's TL;DR, or gives the one kept; answers ANSWER (see "TL;DR in a news item"). 400 for a malformed id, 404 when the item is not held or the layer is off, 409 `{"reason": "off"}` or `{"reason": "not-allowed"}` when the item may have none now |
 | `GET /api/news/<id>/tldr` | ADDED, TL;DR (0.3.28): how the item's TL;DR stands (ANSWER, state `none` when nothing was started); never starts one. Same refusals |
 | `POST /api/news/<id>/tldr/cancel` | ADDED, TL;DR (0.3.28): the TL;DR being made for the item is dropped; 204 (also when there was none) |
@@ -15202,9 +15207,9 @@ The window:
   `#country-outbreaks-named` ("Also named in: Global Example Disease (CDC,
   level 1)") and `#country-outbreaks-note`. It follows the bus's
   "hazards" and "state" as they change.
-- **Watched areas** do not exist yet: `outbreaksFor(key, notices, hazards)`
-  (`src/outbreaklogic.ts`), the pure reckoning the country's card uses, is
-  ready for them.
+- **Watched areas** (see "Watched areas (part 1)") do not show outbreaks
+  yet: `outbreaksFor(key, notices, hazards)` (`src/outbreaklogic.ts`), the
+  pure reckoning the country's card uses, is ready for them.
 
 `--source fake` has two more sources: `fake-thp` ("Test outbreak reports
 (UK shape)", on) with 6 made-up reports (one of them too old, one at a
@@ -15433,6 +15438,10 @@ KNOWN-ISSUES. GDELT, Google News, Bing News and GDACS have no part in it.
 
 No address is in the answer (a ROW holds only `link_site`), and nothing of
 it is written to disk.
+
+Watched areas (see "Watched areas (part 1)") use the same matching, through
+`area_keywords(..., contains=)` and `find_in_area(..., contains=)`; a box
+gives exactly what this route gives for the same box.
 
 ### Bus event (added to `bus.ts`)
 
@@ -15863,7 +15872,9 @@ Worked out once per event (kept by its id) from the place lists on this PC:
 ### The last copy, kept on this PC
 
 `<data folder>\news\world-today.json` (the one thing of the news kept on
-disk besides the read marks of "News on the map"): `{"format": 1, "read",
+disk besides the read marks of "News on the map" and, since 0.3.45, the
+item ids, source ids, publish times and links of "Watched areas (part 1)",
+never a headline): `{"format": 1, "read",
 "revision", "modified", "etag", "days"}`, the days as read (no page, no
 outlet address), at most 256 kB (a bigger copy is not written), written as
 `.tmp` and then renamed: when the days change, when the `Last-Modified`
@@ -19475,6 +19486,201 @@ places, part 1 files, days, Stop, the daily run, power, the routes),
 `window/src/briefinglogic.test.ts`, and `tests/window/briefing2.test.mjs`
 (the real page; screenshots to `tests/artifacts/briefing2/`).
 `tests/window/briefing.test.mjs` sets "Facts only, put in order".
+
+## Watched areas (part 1)
+
+(22 December 2026, 0.3.45.) The user draws areas of the map, names them,
+and the app keeps finding the news it already holds that lies in each. One
+block in the News tab, one map module, one engine module. Nothing new is
+fetched: no source is added, no search is sent, and GDELT, Google News, Bing
+News, Yahoo Finance, ReliefWeb and GDACS have no part in it.
+
+### What an area is
+
+A shape and a name. The shape is exactly one of:
+
+- `{"box": [west, south, east, north]}`: west greater than east spans the
+  180 degree line; rounded to 3 decimals; 180 as west is -180.
+- `{"ring": [[lon, lat], ...]}`: a loop drawn by hand, 4 to 200 points (a
+  closing point equal to the first is dropped, as are points equal to the
+  one before), each `[lon, lat]` in that order, rounded to 4 decimals.
+
+Both are refused, in plain words the window shows as they come, when they
+are not numbers, lie off the map, are under 0.01 degrees across or high
+(a loop also under 0.0001 square degrees), or are over 150 by 85 degrees
+(the limits of "News for an area"). A loop is also refused when it crosses
+itself (checked before its size, so a bow tie is "crosses itself", not "too
+small") or goes round a pole (its longitudes turn half a turn or more). A
+loop's longitudes are unwrapped (each step taken the short way, so a loop
+across the 180 degree line is one piece); `contains(lat, lon)` tries the
+point's longitude moved by whole turns toward the loop's middle, then an
+even-odd test. A box's `contains` is "News for an area"'s own `inside`. The
+window checks the same rules first (`checkShape` in
+`src/watchedareaslogic.ts`), so a refusal from the engine is rare.
+
+A name: control and direction characters removed, spaces run together, at
+most 60 letters, unique among the areas (case ignored). At most 20 areas.
+
+### The file (`<data>\areas.json`)
+
+`{"version": 1, "areas": [AREA, ...]}`, AREA =
+`{"id": "a:<12 hex>", "name", "shape", "created", "last_looked", "found":
+[[item id, source id, published, link or null], ...], "fresh": [item id,
+...]}`. Times are Unix seconds. `link` is the item's own `https` address
+(at most 300 characters; anything else is kept as null). `fresh` holds only
+ids also in `found`. Nothing else: never a headline, a summary, a place or
+a publisher's name. A record goes when its item is not held and its source
+has answered since the engine started (so it has left the feed), and in any
+case 14 days after it was published once it is not held; past 500 records
+an area keeps the held and newest ones. So the file stays under 8 MB.
+
+Written whole to a draft beside it, flushed and swapped in (`os.replace`,
+tried 5 times when Windows holds the file a moment). A user's change is
+written before it is answered (and refused, "could not be saved", when it
+cannot be); the watcher's own records at most once a minute, and when the
+engine closes. A file whose content is wrong (not JSON, not UTF-8, the
+wrong version or shape, over 8 MB) is set aside as
+`areas-unreadable-<time>.json` and the app starts with none; a bad area
+inside a good file is dropped alone. A file that cannot be read at all
+(another program holds it: a `PermissionError` or any other `OSError` but
+"not found") is tried 5 times, 50 ms apart; still unreadable, it stays where
+it is, untouched, `loaded` is false, and every change and every save is
+refused ("could not be saved") until it can be read: it is read again
+before the next change and on `GET /api/areas`. So a file never read is
+never written over. Read at start by `WatchedAreas`
+(`engine/news/watched.py`).
+
+### Matching
+
+The rules of "News for an area" (`engine/news/area.py`): an item lies in an
+area when it names one of the area's places (from the place lists on this
+PC, or the built-in list) or when its own position is inside the shape.
+`area_keywords` and `find_in_area` take `contains=`: for a loop, the
+candidate places whose point is outside it are dropped BEFORE the ranking
+and the caps (so a thin loop keeps its own names), and a positioned item
+must be inside it. A country stands at its largest town in the box, so a
+loop counts a country when that town is inside. A box gives exactly what
+"Look for news in this area" gives for the same box.
+
+`Watcher` runs a pass 5 seconds after the news changed (the store's
+`on_change`, and News switched on), off the loop: one thread call per area,
+each item looked at again only when it changed. Results are applied under
+the areas' lock to the area as it is then (same id and same shape), so a
+rename, a redraw or a removal during a pass is never undone. A route that
+answers waits at most 1 second for a pass under way; a pass still due or
+under way after that is said in the answer (`"looking": true`), and the
+block then asks again 1.5 seconds later (at most 40 times in a row) and
+holds "Mark as seen" back meanwhile, saying "Still looking for news in this
+area.". No news message may come to say that a pass has ended.
+
+**New.** An item is new for an area when it was published after the user
+last looked (`last_looked`), or when it was first found after that: not yet
+recorded for the area, and taken in by the news store (its `seen`) after
+`last_looked` and after the area was made, however it came (live, or in a
+source's first answer, as a feed that answers late at start): those ids are
+kept in `fresh`. "Mark as seen" sends the engine's own `now` from its last
+answer; `last_looked` moves to it, and `fresh` keeps only what was taken in
+later. What already lies in an area when it is made counts as seen, and so
+does an item already recorded for it at an earlier start. On the first start
+after a while away, the listing's `new` counts are what the block's top line
+("While you were away: N new items in M areas.") says.
+
+### Routes
+
+All page-only (`X-MAATS-Page: 1`, and the page's Origin on writes), all
+`Cache-Control: no-store`, nothing may follow the address (400). LIST =
+`{"on": bool, "waiting": bool, "looking": bool, "most": 20, "now": t,
+"areas": [{"id", "name", "shape", "bbox", "created", "last_looked", "new":
+n, "held": n}, ...]}`; `waiting`: some switched-on source has not answered
+yet; `looking`: a pass is still due or under way (see Matching). `new` and
+`held` count only items the news holds now from sources switched on.
+
+| Route | Meaning |
+|---|---|
+| `GET /api/areas` | LIST |
+| `POST /api/areas` | body exactly `{"name", "shape"}`: a new area; 201 LIST + `"made": id`. 400 for a bad name or shape or a name in use, 409 for the 21st area, 500 when it could not be saved |
+| `GET /api/areas/<id>` | `{"on", "waiting", "looking", "now", "area": (as in LIST), "new": [ROW, ...], "earlier": [ROW, ...], "new_total", "earlier_total"}`: the items held now, newest first, at most 100 each; ROW as in `GET /api/news` (only switched-on sources are held). 404 for an unknown id |
+| `PUT /api/areas/<id>/name` | body exactly `{"name"}`; LIST. 400 for a bad name or one in use |
+| `PUT /api/areas/<id>/shape` | body exactly `{"shape"}`; its records go and are found again; LIST |
+| `POST /api/areas/<id>/seen` | body exactly `{"at": t}` (a finite number); LIST |
+| `DELETE /api/areas/<id>` | LIST |
+
+A refusal is `{"error": "<plain words>"}`; the window shows them as they
+come. The wrong Origin is refused by the engine's guard before the route.
+
+### The window
+
+One block, `<section id="newspanel-watch" class="news-watch" hidden>`,
+between `#newspanel-area` and `#newspanel-busiest`, built whole by
+`src/ui/watchedareas.ts`; `ui/newspanel.ts` only calls `setShown(bool)`
+(shown with the News layer on and the News tab in front, in both views,
+Newest and Busiest places, with no area search and no item open). Every id
+inside starts `newspanel-watch-`: `-head` and
+`-draw` (on one line, so the block stays small above the list), `-note`,
+`-away` (`role=status`, always in the page and emptied rather than hidden,
+so that a change of the counts is announced), `-wait`, `-said` (the line
+that says what happened, `role=status`),
+`-tools` (with `-onmap`; hidden while there is no area), `-choose` (with `-choose-words`,
+`-box`, `-free`, `-choose-cancel`), `-drawing` (with `-hint`, `-stop`;
+`-stop` has `aria-describedby` the hint, as the keyboard is on it while
+drawing),
+`-name-form` (with `-name-label`, `-name`, `-save`, `-name-cancel`) and
+`-list`. Each area is a row (`data-area`) with Show on map, Rename, Redraw
+and Remove (asked first, in the row: a `role=group` named by its question,
+`newspanel-watch-confirm-<12 hex>`, which both buttons have as
+`aria-describedby`; the keyboard lands on "Keep it", and "Remove" is said
+"Yes, remove <name>"). After Save the keyboard is on the new row; after the
+name box's Cancel or Escape, and after a removal, on "Draw an area"; opening a row lists "While you were
+away" and "Earlier" with the News tab's own rows (`data-news`), and Mark as
+seen. Opening an item uses the usual item view; going back puts the focus on
+the row again. Area names and headlines are put in with `textContent` only.
+Pure parts (words, checks, shapes, the 180 degree maths) are in
+`src/watchedareaslogic.ts`, with `watchedareaslogic.test.ts`. Its styles are
+one block in `styles.css`.
+
+The setting `areas_on_map` (default true; "Show my areas on the map") is
+saved with the other settings.
+
+### The map and the drawing tool (`src/watchedmap.ts`)
+
+One map module. The areas are a GeoJSON source `watched-areas` with layers
+`watched-areas-fill` (`#38bdf8`, 8%) and `watched-areas-line`, added to
+every style at the hazard areas' place in the layer order, so they show on the flat map and the
+globe and survive a change of look; a loop across the 180 degree line is
+drawn with its longitudes unwrapped. Names are a deck.gl `TextLayer`
+(`watched-areas-labels`) at each area's middle. Nothing in it can be
+pointed at.
+
+Drawing: the block's Box or Freehand sends `areas:draw`. The map's own drag,
+zoom and keys are switched off (as the Moon's close-up does) and restored
+after; pointer events are caught on the map's container before MapLibre and
+deck.gl see them, and the click that ends a stroke is swallowed, so nothing
+is selected. `#map` carries `data-drawing` while it lasts (a crosshair).
+A box is two corners; a freehand loop is sampled every few pixels, closed,
+simplified to 200 points at most. A jump of over 90 degrees between two
+samples on the globe means the pointer went over a pole: refused. Escape,
+Cancel, News switched off, the globe switched or the Moon opened end it.
+The result goes back as `areas:drawn`. Spinning stops while drawing.
+
+### Bus events (added to `bus.ts`)
+
+| Event | Payload | Sent by | Heard by |
+|---|---|---|---|
+| `areas:draw` | `{kind: "box" \| "freehand"} \| null` (null: stop) | `ui/watchedareas.ts` | `watchedmap.ts`, `spin.ts` |
+| `areas:drawn` | `DrawResult`: `{ok: true, shape}` or `{ok: false, why}` | `watchedmap.ts` | `ui/watchedareas.ts` |
+| `areas:map` | `{areas: MapArea[]} \| null` (null: none shown) | `ui/watchedareas.ts` | `watchedmap.ts` |
+| `areas:fit` | `{id, bbox}`: Show on map | `ui/watchedareas.ts` | `watchedmap.ts` |
+
+`window.__maats.watchedAreas()` tells the tests what is drawn and how the
+drawing stands.
+
+### Tests
+
+`tests/engine/test_watched_areas.py` (names, shapes, the 180 degree maths,
+the file, matching, new and seen, pruning, the routes, the loop never
+blocked), `window/src/watchedareaslogic.test.ts`, and
+`tests/window/watchedareas.test.mjs` (the real page; screenshots to
+`tests/artifacts/watchedareas/`).
 
 ## Maps from your server
 

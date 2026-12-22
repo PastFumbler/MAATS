@@ -193,6 +193,8 @@ export class Spin {
     // The Moon's close-up opened (moon.ts): it stops, and stays still after it closes until the next fling (no fling
     // can start meanwhile: dragging the map is off while it is open).
     bus.on("moon:inspect", ({ on }) => { if (on) this.halt(); });
+    // Drawing a watched area (watchedmap.ts): the globe holds still under the pointer.
+    bus.on("areas:draw", (ask) => { if (ask) this.halt(); });
     bus.on("window:minimised", () => {
       this.minimised = true;
       this.check();

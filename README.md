@@ -1730,8 +1730,8 @@ The honest limits:
   program to, so only what the feeds already brought in is searched.
 - **Nothing is kept.** The news lives in memory only, at most 300 items and a
   week of press. Close Planeteer - MAATS and it is gone; the next start fills it again
-  in about a minute. (The World briefing is a deliberate exception: see
-  World briefing below.)
+  in about a minute. (The World briefing and Watched areas are deliberate
+  exceptions: see World briefing and Watched areas below.)
 - **Feeds come and go.** Each publisher and service has its own line in the
   status list; one that stops answering is tried again later and the rest
   carry on. To leave a publisher out for good, switch it off in
@@ -1859,6 +1859,54 @@ old it is.
   open shows the notice's opening lines and says the local AI is busy with
   the World briefing (see
   `docs/KNOWN-ISSUES.md`, "World briefing" and "World briefing, part 2").
+
+### Watched areas
+
+In the **News** tab, above the list (under **Newest** and under **Busiest
+places** alike), the **Watched areas** block keeps a list of
+places you care about. Press **Draw an area**, choose **Box** or
+**Freehand**, and draw on the map: for a box, drag from one corner to the
+other; for a freehand shape, hold the mouse button down, draw round the
+area and let go. **Escape** or **Cancel** stops. Then give the area a name
+and press **Save**. From then on the app keeps looking for news there.
+
+- **Only the news it already has.** An area is matched against the news the
+  app already holds, the same way as **Look for news in this area**: an item
+  counts if it names a country, region, larger town, port or sea in the
+  area, or if it stands inside the area on the map. A freehand shape keeps
+  only the places whose point is inside it; a country counts when its
+  largest town in view is inside the shape. No publisher's website is ever
+  searched and nothing new is fetched.
+- **The list.** Each area shows how many items are new since you last
+  looked: published since then, or found by the app since then (a feed that
+  answered late, for example). When the app opens, the top of the block says
+  how many new items your areas have. Press an area's name to see **While
+  you were away** (the new items) and **Earlier**; **Mark as seen** clears
+  the new count. While the app is still looking in an area, it says so and
+  **Mark as seen** waits a moment. **Show on map** moves
+  the map to it, **Rename** and **Redraw** change it, and **Remove** stops
+  watching it (it asks first). An item opens like any other news item.
+- **Show my areas on the map.** A switch in the block (once you have an
+  area) draws your areas as thin blue outlines with their names, on the
+  flat map and on the globe, across the 180 degree line too. It is
+  remembered between starts.
+- **News must be on.** The block, and what came in while you were away,
+  show only while the News layer is on. Headlines are shown only from
+  publishers that are switched on.
+- **What is kept.** The areas are saved in `areas.json` in the data folder
+  (`%LOCALAPPDATA%\MAATS\areas.json`): each area's name, shape and times,
+  and for each item found there only its id, its publisher's id, when it was
+  published and its `https` link. A record goes once the news no longer
+  holds the item, and in any case 14 days after it was published once the
+  item is gone; while the news still holds it (its publisher switched off,
+  for example) it stays. No headline or article text is ever written there;
+  the news itself still lives in memory only. A file whose contents cannot
+  be read is set aside with a new name and the app starts with no areas. A
+  file that another program holds for a moment is read again, and is never
+  written over before it has been read.
+- **Limits.** At most 20 areas, each with its own name (up to 60 letters).
+  An area must not be too small or too large, must not cross itself and
+  cannot go round the North or South Pole.
 
 ## Market figures
 

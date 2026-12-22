@@ -20,6 +20,11 @@ the counter `rev`, the pins and the filters.
     store.world_address(which)            # what POST /api/open {"world": ...} may open, or None
     store.world_brief(places)             # World today as plain text, for the World briefing (engine/briefing)
     store.brief_items()                   # the items held from the sources switched on, for the World briefing
+    store.watch_items()                   # the same, for the watched areas (engine/news/watched.py)
+    store.answered_ids()                  # the sources switched on that have answered since the engine started
+    store.held_ids()                      # the ids of every item held, of sources switched off too
+    store.rows_of(ids)                    # the ROWs of those of these items that are on show now
+    store.waiting()                       # some source switched on has not answered yet
 
 Every item taken in is marked: "fill" when it came in its source's first
 answer since that source was started, else "new", with the moment (`seen`).
@@ -38,7 +43,11 @@ ids of the items the user has read, with their severity and when, through
 ReadMarks ("News on the map: what shows when, topics, read pins"); and ONE
 stated exception, World today's last good copy (the days read from
 Wikipedia's Current events, never the page), kept by its own source in the
-data folder's news\\world-today.json ("World today from Wikipedia").
+data folder's news\\world-today.json ("World today from Wikipedia"); and a
+second one, the watched areas' file areas.json in the data folder
+(engine/news/watched.py): the areas themselves and, per area, only the ids of
+the items found there, their source ids, publish times and addresses, never a
+headline, a place or a text ("Watched areas (part 1)").
 """
 
 import asyncio
@@ -599,6 +608,32 @@ class NewsStore:
         never reach the model. Nothing while the layer is off."""
         return self._sorted() if self.running else []
 
+    def watch_items(self) -> list[NewsItem]:
+        """The items held from the sources switched on, newest first, for the watched areas
+        (engine/news/watched.py). Nothing while the layer is off."""
+        return self._sorted() if self.running else []
+
+    def answered_ids(self) -> set[str]:
+        """The ids of the sources switched on that have answered since the engine started: an item of one
+        of them that is not held any more has left the news (the rule of the read marks)."""
+        return {source.id for source in self.sources if source.answered is not None and self._enabled(source)}
+
+    def held_ids(self) -> frozenset[str]:
+        """The ids of every item held, those of sources switched off too (they come back when switched on)."""
+        return frozenset(self._items)
+
+    def holds(self, item_id: str) -> bool:
+        return item_id in self._items
+
+    def rows_of(self, ids) -> list[dict]:
+        """The ROWs of the items of `ids` that are on show now (by the rule of get()), in that order."""
+        return [item.row(self._read(item)) for item_id in ids if (item := self._held(item_id)) is not None]
+
+    def waiting(self) -> bool:
+        """The layer is on and a source switched on has not answered yet: more may come."""
+        return self.running and any(self._enabled(source) and source.state == "connecting"
+                                    for source in self.sources)
+
     def press_link(self, source_id: str, link: str) -> str | None:
         """A press story's address kept by a World briefing, checked again before it is opened or its
         headline shown: its source is still a press source of this store and switched on, and the address
@@ -705,8 +740,7 @@ class NewsStore:
         """The items gone from a source that has answered since the engine
         started, and is switched on, are forgotten by the read marks. A mark
         of a source that has not answered yet stays: its item may come back."""
-        answered = {source.id for source in self.sources
-                    if source.answered is not None and self._enabled(source)}
+        answered = self.answered_ids()
         if not answered or not len(self.marks):
             return
         gone = [item_id for item_id in self.marks.ids()
