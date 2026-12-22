@@ -363,10 +363,13 @@ async def test_a_starred_plane_that_becomes_hidden_loses_everything(home):
     path = home / "favourites" / "favourites.sqlite"
     raw = path.read_bytes() + (path.parent / "favourites.sqlite-wal").read_bytes()
     assert any(double in raw for double in _doubles(lats[:4]))      # (the check can see them)
-    # Hidden at its owner's request from now on.
+    # Hidden at its owner's request from now on (and the World briefing told at once, once).
+    forgotten = []
+    favs.on_hidden = forgotten.append
     favs.source_.hidden_ids.add(PLANE)
     favs.see([plane(lat=50.9, ts=NOW + 1000)])
     assert [p for p in favs.pending_for_tests() if p[0] == "plane"] == []
+    assert forgotten == [PLANE]
     await until(lambda: not favs._favs[PLANE].purge_due)
     assert rows(home, "SELECT count(*) FROM point WHERE fav = (SELECT fav FROM favourite WHERE kind = 'plane')") \
         == [(0,)]
@@ -385,6 +388,7 @@ async def test_a_starred_plane_that_becomes_hidden_loses_everything(home):
     # While hidden, nothing is kept: not by see(), not by a flush.
     favs.see([plane(lat=51.5, ts=NOW + 2000)])
     await favs.flush()
+    assert forgotten == [PLANE]
     assert rows(home, "SELECT count(*) FROM point")[0][0] == 1      # the ship's only
     # Shown again: recording starts afresh; nothing old comes back.
     favs.source_.hidden_ids.discard(PLANE)

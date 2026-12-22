@@ -31,7 +31,7 @@ from urllib.parse import urlsplit
 from . import ollama as ollama_module
 from .allow import Allowance, allowance as allowance_of, publishers
 from .extract import opening_lines
-from .ollama import AiFailed, AiSlow, OllamaClient, choose
+from .ollama import AiBusy, AiFailed, AiSlow, OllamaClient, choose
 from .page import PageReader, PageRefused
 
 log = logging.getLogger(__name__)
@@ -40,6 +40,7 @@ MIN_HELD = 200                  # characters of held text for a TL;DR made from 
 EXTRACT_HELD_MIN = 700          # ... for an EXTRACT of it (a shorter one is shown just below the block)
 CACHE_MAX = 200                 # items in the memory cache
 RETRY_AFTER = 600.0             # a page that could not be reached is tried again after this; an "ai-slow" result is reused this long
+                                # (an "ai-busy" one, made while the World briefing had the AI, only AI_RETRY)
 AI_RETRY = 60.0                 # a result made without the AI for another reason is reused this long
 JOB_SECONDS = 70.0              # one deadline per job, every wait included
 PAGE_PHASE_SECONDS = 30.0       # the page must be read by then
@@ -402,6 +403,8 @@ class TldrService:
                         result = Result("ai", summary, name, None, self._clock(), True)
                     except AiSlow:
                         reason = "ai-slow"
+                    except AiBusy:
+                        reason = "ai-busy"         # the World briefing has the AI: kept AI_RETRY only
                     except AiFailed:
                         reason = "ai-failed"
             if result is None:

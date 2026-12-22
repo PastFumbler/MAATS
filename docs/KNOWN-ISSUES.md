@@ -5878,6 +5878,30 @@ today from Wikipedia".
   request while the box is open: nothing is written and the window says
   so; press the button again.
 
+## World briefing, part 1 (22 December 2026, 0.3.43)
+
+- **A TL;DR opened while a briefing is being written gets no AI.** Both use
+  the one Ollama client and one request at a time; rather than wait, the
+  TL;DR shows the notice's opening lines and tries the AI again after a
+  minute.
+- **A model chosen for the TL;DR that runs online now reads as not
+  installed** in Settings, News: such models are never listed or used.
+- **The checker is simple.** It knows names only by their capital letter,
+  so a lead or title in an unusual style can be replaced by the app's plain
+  one even when it was right; and a first word that happens to be an
+  unknown name is caught only when it is not an everyday word.
+- **No press headlines, no map links, no past days and no timed run yet.**
+  Those come in part 2; part 1 is made only when you press the button.
+- **"Since yesterday" needs a briefing made yesterday** (or within the
+  last 7 days); a layer that was off, or still loading, on either day is not
+  compared.
+- **Your favourites are not in a briefing after a restart.** Where they are
+  is never written to the briefing's file, so after the app restarts the
+  day's briefing shows without them until you make it again.
+- **A briefing begun just before midnight** belongs to the day it was begun
+  on. It shows for ten minutes after it is made, with a line saying the day
+  has changed; after that, press the button again for the new day's.
+
 ## Settings in the middle; the globe stops under the mouse (16 December 2026)
 
 - **Settings is a window in the middle, over everything.** Measured: 832 x

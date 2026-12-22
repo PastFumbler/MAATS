@@ -18,7 +18,8 @@ the counter `rev`, the pins and the filters.
     store.busy_place(busy, key, off, lists)   # GET /api/news/busiest/<key>, or None
     store.world_today(places, lists)      # GET /api/news/world (engine/news/worldtoday.py works out the places)
     store.world_address(which)            # what POST /api/open {"world": ...} may open, or None
-    store.world_brief(places)             # World today as plain text, for the World briefing (not used yet)
+    store.world_brief(places)             # World today as plain text, for the World briefing (engine/briefing)
+    store.brief_items()                   # the items held from the sources switched on, for the World briefing
 
 Every item taken in is marked: "fill" when it came in its source's first
 answer since that source was started, else "new", with the moment (`seen`).
@@ -560,7 +561,7 @@ class NewsStore:
         return world_article(title) if title else None
 
     def world_brief(self, places=None, days: int = 2):
-        """World today as plain text, ready for the World briefing (a later round; nothing uses it yet): the
+        """World today as plain text, for the World briefing (engine/briefing): the
         newest `days` days held, each with its page's address for the credit, each event's words, topics,
         place names and country keys. Whatever is made from it must say "Text from Wikipedia, CC BY-SA 4.0"
         with the day's page. The same shape with no day and no "read" while the layer is off or the source
@@ -585,6 +586,11 @@ class NewsStore:
                 groups.append({"name": group["name"], "events": events})
             out.append({"day": day["day"], "page": day["page"], "groups": groups})
         return {**brief, "read": source.answered, "days": out}
+
+    def brief_items(self) -> list[NewsItem]:
+        """The items held from the sources switched on, newest first, for the World briefing (engine/briefing
+        keeps only those its own allow-list names; never a press item). Nothing while the layer is off."""
+        return self._sorted() if self.running else []
 
     def get(self, item_id: str) -> dict | None:
         item = self._held(item_id)

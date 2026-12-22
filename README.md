@@ -1730,7 +1730,8 @@ The honest limits:
   program to, so only what the feeds already brought in is searched.
 - **Nothing is kept.** The news lives in memory only, at most 300 items and a
   week of press. Close Planeteer - MAATS and it is gone; the next start fills it again
-  in about a minute.
+  in about a minute. (The World briefing is a deliberate exception: see
+  World briefing below.)
 - **Feeds come and go.** Each publisher and service has its own line in the
   status list; one that stops answering is tried again later and the rest
   carry on. To leave a publisher out for good, switch it off in
@@ -1769,6 +1770,53 @@ stories never get one: they still show only the headline.
 - **On a PC without a graphics card the AI can be slow** (often 20 to 45
   seconds). After 45 seconds the opening lines are shown instead. See
   `docs/KNOWN-ISSUES.md`, "TL;DR".
+
+### World briefing
+
+In **News**, choose **Busiest places**: at the top is the **World
+briefing**. Press **Make today's briefing** and the app gathers up to 60
+numbered facts from what it already holds: official alerts and natural
+hazards, disease outbreak notices, travel advice that changed lately,
+market figures, the shipping lanes (chokepoints), World today from
+Wikipedia, and where your favourites are or were last seen. Each fact is a
+short sentence the app writes itself, with its source, its own date and how
+old it is.
+
+- **Only what is on.** It uses only the layers that are on (News, Markets,
+  Hazards, Travel advice) and switches nothing on; the briefing says which
+  were off. A publisher's headline or article text is never in it. A plane
+  hidden at its owner's request is never named.
+- **Put in order on your PC.** If Ollama is running on this PC, its model
+  chooses the facts that matter most and groups them under a few themes,
+  with a short opening line. It writes no figures: every fact you see is the
+  app's own sentence, and the app checks the opening line and the titles (a
+  number, or a name that is not in the facts it rests on, is not shown). The
+  line at the top names the model and says "A machine summary; can be
+  wrong. Not for decisions."
+- **The same switch and model as the TL;DR**, in **Settings, News**: "Use a
+  local AI (Ollama) when it is running" and "Model" (the Model can be
+  changed only while "TL;DR in news items" is on). Automatic picks the
+  smallest suitable model you have, for example `qwen2.5:3b`; a larger one
+  such as `llama3.1:8b` is slower. Models that run online, not on this PC,
+  are never used. The app never starts Ollama and never adds, removes or
+  changes a model.
+- **Without Ollama** you get the plain list, **Today's figures**, with one
+  line saying why (for example that Ollama is not running: start it, then
+  press the button again).
+- **Kept on this PC for 30 days.** Unlike the news, each briefing is saved
+  on purpose: one file a day in the `briefings` folder of the data folder
+  (`%LOCALAPPDATA%\MAATS\briefings`), with its facts, the model's name, how
+  long it took and what the checker left out, plus a small file of that
+  day's figures and levels so the next day's briefing can say what changed.
+  Files older than 30 days are removed when you next make a briefing. No
+  publisher's headline or article text is ever written there. This is a
+  deliberate exception to "nothing is kept". Where your favourites are is
+  shown in the day's briefing but never written to these files: it is gone
+  when the app closes, and a favourite you remove, or a plane hidden later,
+  leaves the briefing at once. A day is your PC's own day.
+- **It can take a minute or more** on a PC without a graphics card. While
+  it is being written, a TL;DR you open shows the notice's opening lines
+  (see `docs/KNOWN-ISSUES.md`, "World briefing").
 
 ## Market figures
 

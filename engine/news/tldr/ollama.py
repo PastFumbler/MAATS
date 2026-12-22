@@ -5,6 +5,8 @@
     state, models = await client.models()       # "running" | "absent" | "elsewhere", [{"name", "bytes"}]
     name, problem = choose(models, chosen)      # "Automatic" (chosen "") or the user's own choice
     summary = await client.summarise(name, text, publisher, title, seconds)
+    up = await client.running()                 # GET /api/version, 2 seconds at most (the World briefing)
+    raw = await client.write_json(name, system, prompt, schema, options=..., keep_alive="30s", seconds=...)
 
 The address is OLLAMA_HOST when set, else DEFAULT_ADDRESS, both read when
 asked. loopback_base() accepts only 127.0.0.0/8, ::1 and the word
@@ -15,6 +17,15 @@ checked parts: any other address means no request at all.
 (KNOWN); a model with any other name (the PC's own custom models, a
 namespaced copy) is never picked by itself, only when the user chooses it in
 Settings. keep_alive "0" unloads the model as soon as it has answered.
+Models that run online (cloud models: an entry of /api/tags with
+"remote_host" or "remote_model", or a tag "cloud" or ending "-cloud") are
+never listed and never used: only models on this PC's disk (`cloud` keeps
+their names, so that a choice of one can be refused in plain words).
+
+write_json() is the World briefing's request (engine/briefing): the same
+loopback address, the same one-at-a-time lock, an answer forced into a JSON
+shape. While it runs `busy_with` is set, and a TL;DR asked meanwhile fails at
+once (AiBusy) rather than waiting its whole time for the lock.
 
 The text goes inside the prompt between clear markers, as text to summarise
 and never as instructions; the answer is cleaned to one plain paragraph
@@ -40,6 +51,7 @@ log = logging.getLogger(__name__)
 DEFAULT_ADDRESS = "http://127.0.0.1:11434"
 DEFAULT_PORT = 11434
 TAGS_SECONDS = 3.0
+VERSION_SECONDS = 2.0               # GET /api/version: is Ollama running at all
 AI_SECONDS = 45.0
 TAGS_KEEP = 30.0                    # the model list is kept this long for jobs (never for Settings)
 KEEP_ALIVE = "0"
@@ -71,6 +83,10 @@ class AiSlow(Exception):
 
 class AiFailed(Exception):
     pass
+
+
+class AiBusy(Exception):
+    """The local AI is busy with the World briefing: a TL;DR does not wait for it."""
 
 
 def loopback_base(text) -> str | None:
@@ -138,8 +154,20 @@ def choose(models: list[dict], chosen: str) -> tuple[str | None, str | None]:
     return (fitting[0]["name"], None) if fitting else (None, "no-model")
 
 
-def _models_of(data) -> list[dict]:
-    found, seen = [], set()
+def cloud_name(name: str) -> bool:
+    """A name that says the model runs online: its tag is "cloud" or ends "-cloud" (or its base does)."""
+    base, _, tag = name.lower().partition(":")
+    return tag == "cloud" or tag.endswith("-cloud") or base.endswith("-cloud")
+
+
+def is_cloud(entry: dict) -> bool:
+    """An entry of /api/tags for a model that runs online, not on this PC."""
+    name = entry.get("name") or entry.get("model")
+    return bool(entry.get("remote_host") or entry.get("remote_model")) or (isinstance(name, str) and cloud_name(name))
+
+
+def _entries(data):
+    """(name, entry) of each usable entry of /api/tags, the name cut and checked."""
     entries = data.get("models") if isinstance(data, dict) else None
     for entry in entries if isinstance(entries, list) else []:
         if not isinstance(entry, dict):
@@ -148,7 +176,24 @@ def _models_of(data) -> list[dict]:
         if not isinstance(name, str):
             continue
         name = name[:NAME_MOST]
-        if not MODEL_NAME.match(name) or name in seen:
+        if MODEL_NAME.match(name):
+            yield name, entry
+
+
+def _cloud_of(data) -> list[str]:
+    """The names of the models listed that run online."""
+    found = []
+    for name, entry in _entries(data):
+        if is_cloud(entry) and name not in found:
+            found.append(name)
+    return found
+
+
+def _models_of(data) -> list[dict]:
+    """The models on this PC's disk (never one that runs online)."""
+    found, seen = [], set()
+    for name, entry in _entries(data):
+        if name in seen or is_cloud(entry):
             continue
         size = entry.get("size")
         size = int(size) if isinstance(size, (int, float)) and not isinstance(size, bool) and size >= 0 else 0
@@ -174,6 +219,8 @@ class OllamaClient:
         self._no_think: set[str] = set()
         self._one_at_a_time = asyncio.Lock()
         self.requests = 0
+        self.cloud: frozenset[str] = frozenset()     # the names of the listed models that run online
+        self.busy_with: str | None = None             # "briefing" while the World briefing's request runs
 
     # ------------------------------------------------------------ where
 
@@ -190,6 +237,7 @@ class OllamaClient:
 
     def forget(self) -> None:
         self._kept = None
+        self.cloud = frozenset()
         self._no_think.clear()
 
     async def close(self) -> None:
@@ -229,14 +277,33 @@ class OllamaClient:
             async with self._client().get(f"{base}/api/tags", allow_redirects=False,
                                           timeout=aiohttp.ClientTimeout(total=TAGS_SECONDS)) as answer:
                 if answer.status != 200:
-                    self._kept = None
+                    self._kept, self.cloud = None, frozenset()
                     return "absent", []
-                found = _models_of(await self._json(answer))
+                data = await self._json(answer)
+                found = _models_of(data)
         except (asyncio.TimeoutError, aiohttp.ClientError, OSError, AiFailed):
-            self._kept = None
+            self._kept, self.cloud = None, frozenset()
             return "absent", []
         self._kept = (self._clock(), base, found)
+        self.cloud = frozenset(_cloud_of(data))
         return "running", list(found)
+
+    async def running(self) -> bool:
+        """Does Ollama answer at all: GET /api/version, VERSION_SECONDS at most. False with no request when
+        there is no address on this PC."""
+        base, _problem = self.address()
+        if base is None:
+            return False
+        self.requests += 1
+        try:
+            async with self._client().get(f"{base}/api/version", allow_redirects=False,
+                                          timeout=aiohttp.ClientTimeout(total=VERSION_SECONDS)) as answer:
+                if answer.status != 200:
+                    return False
+                data = await self._json(answer)
+        except (asyncio.TimeoutError, aiohttp.ClientError, OSError, AiFailed):
+            return False
+        return isinstance(data, dict) and isinstance(data.get("version"), str)
 
     # ------------------------------------------------------------ summary
 
@@ -253,8 +320,40 @@ class OllamaClient:
         body = {"model": model, "stream": False, "think": False, "keep_alive": KEEP_ALIVE,
                 "options": {"temperature": TEMPERATURE, "num_predict": NUM_PREDICT, "num_ctx": NUM_CTX},
                 "system": SYSTEM, "prompt": prompt}
+        if self.busy_with is not None:
+            raise AiBusy()
+        status, data = await self._ask(base, model, body, seconds)
+        if status != 200 or not isinstance(data, dict) or not isinstance(data.get("response"), str):
+            raise AiFailed("no usable answer")
+        answer = clean_answer(data["response"])
+        if len(answer) < ANSWER_MIN:
+            raise AiFailed("too short")
+        return answer
+
+    async def write_json(self, model: str, system: str, prompt: str, schema: dict, *, options: dict,
+                         keep_alive: str, seconds: float) -> str:
+        """The World briefing's request: the model's answer forced into `schema` (Ollama's "format"), as the
+        raw text it gave (engine/briefing checks it). Raises AiSlow (no answer in `seconds`, the wait for the
+        one-at-a-time lock included) or AiFailed (anything else). While it runs, a TL;DR fails at once."""
+        base, _problem = self.address()
+        if base is None:
+            raise AiFailed("no address")
+        body = {"model": model, "stream": False, "think": False, "keep_alive": keep_alive, "format": schema,
+                "options": dict(options), "system": system, "prompt": prompt}
+        self.busy_with = "briefing"
+        try:
+            status, data = await self._ask(base, model, body, seconds)
+        finally:
+            self.busy_with = None
+        if status != 200 or not isinstance(data, dict) or not isinstance(data.get("response"), str):
+            raise AiFailed("no usable answer")
+        return data["response"]
+
+    async def _ask(self, base: str, model: str, body: dict, seconds: float) -> tuple[int, object]:
+        """POST /api/generate under the one-at-a-time lock, within `seconds` (the wait for the lock
+        included): AiSlow when they run out."""
         if model in self._no_think:
-            body.pop("think")
+            body.pop("think", None)
         if seconds <= 0:
             raise AiSlow()
         try:
@@ -268,12 +367,7 @@ class OllamaClient:
                         status, data = await self._generate(base, body)
         except TimeoutError:
             raise AiSlow() from None
-        if status != 200 or not isinstance(data, dict) or not isinstance(data.get("response"), str):
-            raise AiFailed("no usable answer")
-        answer = clean_answer(data["response"])
-        if len(answer) < ANSWER_MIN:
-            raise AiFailed("too short")
-        return answer
+        return status, data
 
     async def _generate(self, base: str, body: dict) -> tuple[int, object]:
         self.requests += 1

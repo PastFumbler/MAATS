@@ -429,6 +429,16 @@ def test_the_0_3_42_whats_new_entry_tells_of_trips_tracks_and_files_of_a_favouri
         assert 10 <= len(line) <= 200 and line.endswith(".") and not set(line) & set("<>`*_[]#|")
 
 
+def test_the_0_3_43_whats_new_entry_tells_of_the_world_briefing():
+    entry = next(one for one in shipped()["notes"] if one["version"] == "0.3.43")
+    words = " ".join(entry["lines"])
+    assert entry["date"] == "2026-12-22" and "Make today's briefing" in words and "Ollama" in words
+    assert "30 days" in words and "Today's figures" in words and "online" in words
+    assert 2 <= len(entry["lines"]) <= 5
+    for line in entry["lines"]:
+        assert 10 <= len(line) <= 200 and line.endswith(".") and not set(line) & set("<>`*_[]#|")
+
+
 def test_the_0_3_41_whats_new_entry_tells_of_export_and_import_of_favourites():
     entry = next(one for one in shipped()["notes"] if one["version"] == "0.3.41")
     words = " ".join(entry["lines"])

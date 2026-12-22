@@ -63,7 +63,8 @@ test("the labels say who wrote it", () => {
 });
 
 test("every reason has its words; why the AI was not used only while it is switched on", () => {
-  for (const reason of ["ollama-absent", "ollama-elsewhere", "no-model", "model-missing", "ai-slow", "ai-failed"] as const) {
+  for (const reason of ["ollama-absent", "ollama-elsewhere", "no-model", "model-missing", "ai-slow", "ai-failed",
+    "ai-busy"] as const) {
     assert.ok(tldrWhy(reason, true).endsWith("."), reason);
     assert.equal(tldrWhy(reason, false), "", reason);
   }

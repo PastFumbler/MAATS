@@ -970,7 +970,7 @@
         <div id="newspanel-views" role="group" aria-label="What the News list shows">
           <button type="button" id="newspanel-view-newest" aria-pressed="true">Newest</button>
           <button type="button" id="newspanel-view-busiest" aria-pressed="false"
-                  data-tip="The places with the most stories in the last 24 hours, and World today from Wikipedia">Busiest places</button>
+                  data-tip="The World briefing, the places with the most stories in the last 24 hours, and World today from Wikipedia">Busiest places</button>
         </div>
         <div class="news-controls">
           <!-- The topics: tick boxes for the list and the map, folded away under this button. -->
@@ -1010,6 +1010,9 @@
         <!-- "Busiest places" (ui/busiest.ts): counted by the engine from the news it holds, plain counts only.
              Each place is a button; its news then stands in the list above, the way an area's does. -->
         <section id="newspanel-busiest" aria-labelledby="newspanel-busiest-head" hidden>
+          <!-- World briefing (ui/briefing.ts): facts the app holds, put in order by Ollama on this PC when it runs.
+               One block, built whole by ui/briefing.ts. -->
+          <section id="newspanel-briefing" class="news-briefing" hidden></section>
           <div id="newspanel-busiest-group">
             <h3 id="newspanel-busiest-head">Busiest places, last 24 hours</h3>
             <p id="newspanel-busiest-note"></p>

@@ -19197,6 +19197,147 @@ keyboard, closing takes the track, a hidden plane, Clear takes the track
 and trips away;
 screenshots to `tests/artifacts/favouritetrips/`).
 
+## World briefing (part 1)
+
+(22 December 2026, 0.3.43.) A briefing of the day made on demand from what
+the app already holds: numbered facts written by the app itself, put in
+order by the local model when Ollama runs on this PC. Part 1 has no timed
+daily run, no Briefing panel of past days, no map links and no press
+headlines; those are for a later part. Where this section and an older part
+of this file disagree, this section is right.
+
+### The window
+
+One block, `#newspanel-briefing` (`window/src/ui/briefing.ts`, words and
+checks in `window/src/briefinglogic.ts`), the first child of
+`#newspanel-busiest`, the News tab's "Busiest places" view. No tab, toolbar
+button, map panel or Settings tab was added and no id moved. It asks only
+while the view is on show: once when it comes on show (`GET
+/api/briefing/make` and `GET /api/briefing`), and every second while a
+briefing is being made (stopping after 6 minutes). Everything is put on the
+page as text (`textContent`); the only links are the engine's own (a day's
+Wikipedia page through `POST /api/open {"world": "page:<day>"}`, the
+licence through `{"world": "licence"}`).
+
+### Routes
+
+All three follow the panel's rules (`X-MAATS-Page: 1`, and on POST an
+Origin that is ours) and answer with `Cache-Control: no-store`.
+
+| Route | Answer |
+| --- | --- |
+| `POST /api/briefing/make` with `{}` | 202 `{"job": JOB}`; 409 "A briefing is being made already. Please wait for it to finish." while one runs; 409 "Nothing is gathered with --source none."; 400 `{"error": "wanted: {}"}` for any other body |
+| `GET /api/briefing/make` | `{"job": JOB \| null}` (the one running, or the last one made) |
+| `GET /api/briefing` | `{"briefing": BRIEFING \| null}`: today's, by the PC's own date (or, for 10 minutes after its job ended, the one a job begun before midnight made for the day before) |
+
+JOB: `{"state": "running" | "done" | "failed", "step": "gathering" |
+"asking" | "writing" | "checking" | "saving" | null, "started", "ended"
+(Unix seconds or null), "seconds" (whole, 0 to 3600), "model"}`.
+
+BRIEFING: `{"format": 1, "day", "made", "gathered", "seconds", "model",
+"why", "chosen", "models", "lead": {"text", "facts"} | null, "themes":
+[{"title" | null, "kind", "facts"}], "facts": [FACT], "off": [layer],
+"since": day | null, "wikipedia": [{"day", "date"}], "dropped", "saved"}`
+(`saved` false when its file or snapshot could not be written). FACT:
+`{"id" ("F01".."F60"), "kind", "level", "source", "day", "date", "age",
+"age_days", "text", "credit", "world_day"}`. `why` is null, or one of
+`ai-off`, `no-facts`, `ollama-elsewhere`, `ollama-absent`, `no-model`,
+`model-missing`, `model-cloud`, `ai-slow`, `ai-failed`, `discarded`,
+`lead-replaced`. `models` (the names on this PC) is filled only for
+`no-model` and `model-missing`, `chosen` only when the choice was refused.
+
+### The facts (`engine/briefing/facts.py`)
+
+At most 60, numbered in this order with these quotas: since the snapshot
+6, market 10, chokepoint 6, official alert 10, hazard 6, outbreak 5, travel
+advice 7, World today 6, favourite 4. Each is one finished sentence made by
+the app, with its own date (the day the fact is FOR) and its age in words.
+Every date and "today" are on the PC's own clock, the same as the
+briefing's day, so no fact is dated after it.
+Only the layers that are on count; nothing is switched on, and `off` names
+the others. What may become a fact:
+
+- news alerts of `usgs`, `nhc`, `tsunami`, `faa`, `nga`, `ukmto`, `easa`,
+  `eia` (titles only, never the official text); PortWatch chokepoints (the
+  app's own sentence);
+- hazards of `usgs-quakes` (left out while the news's `usgs` is on, so a
+  quake is not told twice) and `nws-alerts`; outbreak notices of
+  `cdc-notices` and `thp-outbreaks` (title and level, never the summary);
+- each government's travel advice on its own scale and in its own words:
+  how many whole countries it puts at its top level (only once its list is
+  read whole, never while the UK's is read page by page), and columns
+  changed in the last 7 days;
+- the market figures, each with its own date and change;
+- the newest day of World today (credited "Text from Wikipedia, CC BY-SA
+  4.0" with the day's page);
+- favourites that are live, away or off (never hidden ones). Their facts
+  are held in memory only, for the day's view, and never written to a
+  file; their object ids are never sent. A plane hidden later leaves at
+  once (`Favourites.on_hidden` calls `BriefingService.forget`), and a theme
+  that cited a favourite no longer shown loses its model-written title.
+
+Never: an item of kind `press` or a source id starting `press-`, `gdacs`,
+`eonet`, `nasa-eonet`, `who-don`, `fake-who`, the busiest places' counts.
+Text from a feed is untrusted: control and format characters and the
+prompt's markers are taken out, each piece is cut to 200 characters and each
+sentence to 300.
+
+### The snapshot and "since yesterday"
+
+`YYYY-MM-DD.snapshot.json`: `{"format": 1, "day", "taken", "markets": {id:
+[value, date]}, "advice": {gov: {"name", "levels": {key: [level, name]}}},
+"chokepoints": {key: [severity, name, compared]}, "outbreaks": {source:
+{"name", "ids"}}}`; figures and levels only, no text. A section is null when
+its layer was off or its data had not arrived (a government not yet read,
+the UK's list half read); only keys present on both days are compared. The
+newest snapshot of the 7 days before today is used. A second make the same
+day merges into the day's snapshot: a section null now keeps the earlier
+one, so a later make never wipes out good figures.
+
+### The model (`engine/briefing/prompt.py`, `check.py`)
+
+The TL;DR's Ollama client (`self.tldr.ollama`: the same loopback-only
+address, the same test route, the same one-at-a-time lock), its switch
+(`tldr_ai`) and its model (`tldr_model`; Automatic is the TL;DR's rule, the
+smallest model of the usual families). Models that run online (an entry of
+`/api/tags` with `remote_host` or `remote_model`, or a tag "cloud") are
+never listed or used. First `GET /api/version` (2 seconds), then `GET
+/api/tags`, then one `POST /api/generate` with `stream` false, `think` false,
+`keep_alive` "30s", `options` `{"temperature": 0, "seed": 7, "num_ctx": 8192,
+"num_predict": 700}` and `format` the JSON schema `{"lead": {"text",
+"facts"}, "themes": [{"title", "facts"}]}`. 240 seconds at most; 300 for
+the whole job. While it runs a TL;DR does not wait for the lock: it shows
+the opening lines at once (reason `ai-busy`, kept one minute).
+
+The checker: every cited fact must exist (unknown, malformed and repeated
+citations are dropped and recorded in `dropped.citations`); a theme with
+none left goes; titles and the lead may hold no digit, no number word that
+is not in their facts, and no capitalised word that is not in their facts
+(a first word may also be an everyday word); the lead may not say "today"
+about a fact not from today. A failed title becomes the plain heading of its
+first fact's kind; a failed lead is dropped (`lead-replaced`). With no theme
+left, or more than a third of the citations wrong, the answer is discarded
+(`discarded`) and the plain sheet is shown.
+
+### Files
+
+`<data>\briefings\YYYY-MM-DD.json` (the BRIEFING without its favourites'
+facts, with each day page's address) and the day's snapshot; days are the
+PC's own. Written whole (a draft beside it, flushed, then put in place);
+after each make, files of days before the last 30 and any draft are removed.
+Settings, Data lists them as "World briefings" once the folder exists (not
+clearable there). No publisher's headline or text is ever in them.
+
+### Tests
+
+`tests/engine/test_briefing_facts.py` (the sentences, the allow-lists, the
+quotas, the snapshot, since yesterday, the checker, the model's choice),
+`tests/engine/test_briefing.py` (a stand-in Ollama: the request, Ollama
+down, slow or without the model, models that run online, hostile facts, one
+at a time, 30-day pruning, the routes), `window/src/briefinglogic.test.ts`,
+and `tests/window/briefing.test.mjs` (the real page; screenshots to
+`tests/artifacts/briefing/`).
+
 ## Maps from your server
 
 The owner can serve the street map (zoom 0 to 13) and Satellite (zoom 0 to

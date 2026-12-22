@@ -1,4 +1,10 @@
 {"notes": [
+  {"version": "0.3.43", "date": "2026-12-22", "lines": [
+    "World briefing: in News, Busiest places, press Make today's briefing for numbered facts from the news, markets, alerts and your favourites the app holds.",
+    "If Ollama runs on this PC, its model puts the facts in order under a few themes with a short opening line; every fact shown is the app's own sentence.",
+    "Each day's briefing is kept on this PC for 30 days so the next one can say what changed since yesterday.",
+    "Without Ollama you still get the plain list, Today's figures. Models that run online are never used."
+  ]},
   {"version": "0.3.42", "date": "2026-12-22", "lines": [
     "Trips of your favourites: in the Favourites list, open one to see its voyages and port stays, or its flights, worked out from what the app recorded.",
     "Show track draws where it went on the map, with dates along the way; press a trip to see only that part.",

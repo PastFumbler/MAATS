@@ -175,7 +175,8 @@ test("the states and the credit say what is going on, in plain words", () => {
   assert.match(WORLD_CREDIT, /^Text from Wikipedia's Current events, by Wikipedia's contributors, under CC BY-SA 4\.0\./);
   // The changes made to the text are said (CC BY-SA 4.0 asks that they be indicated).
   assert.match(WORLD_CREDIT, /Shown as written, except that very long entries are shortened \(…\) and the outlets cited are listed apart;/);
-  assert.equal(BUSIEST_TIP, "The places with the most stories in the last 24 hours, and World today from Wikipedia");
+  assert.equal(BUSIEST_TIP,
+    "The World briefing, the places with the most stories in the last 24 hours, and World today from Wikipedia");
   const world: WorldToday = cleanWorld(answer())!;
   assert.equal(JSON.stringify(world).includes("http"), false);
 });

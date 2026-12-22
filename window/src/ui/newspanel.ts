@@ -35,6 +35,7 @@ import type { NewsArea } from "../newslogic";
 import { glyphSvg, LEGEND_NOTES, NEWS_SYMBOLS, pinSignSvg, SYMBOL_NAMES, symbolPrefix, symbolWords } from "../newsglyphs";
 import { NEWS_TAGS } from "../protocol";
 import type { NewsItem, NewsList, NewsRow, NewsSymbol, NewsTag, Oil, StormName } from "../protocol";
+import { initBriefing } from "./briefing";
 import { initBusiest } from "./busiest";
 import { initWorldToday } from "./worldtoday";
 import { latitude, longitude } from "./format";
@@ -181,6 +182,8 @@ export function initNewsPanel(): void {
   const busy = initBusiest();
   // World today from Wikipedia: the view's second group, under the busiest places (ui/worldtoday.ts).
   const world = initWorldToday();
+  // The World briefing: one block at the top of the same view, above the busiest places (ui/briefing.ts).
+  const brief = initBriefing();
   /** What the list view shows: the newest news, or the busiest places. Not kept: Newest each time the layer comes on. */
   let view: "newest" | "busiest" = "newest";
   /** The note under a press story's Open button, as index.html has it. */
@@ -425,6 +428,7 @@ export function initNewsPanel(): void {
     const inFront = busiest && now.layerOn && now.item === null && newsInFront();
     busy.setShown(inFront);
     world.setShown(inFront);
+    brief.setShown(inFront);
   }
 
   function chooseView(next: "newest" | "busiest"): void {

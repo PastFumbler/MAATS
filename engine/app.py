@@ -83,6 +83,8 @@ from .hazards import ID_PATTERN as HAZARD_ID, make_hazards
 from .fromspace import LAYERS as SPACE_LAYERS, SpaceBusy, make_fromspace
 from .fromspace.fake import MODES as SPACE_TEST_MODES
 from .advisories import ID_PATTERN as ADVISORY_ID, make_advisories
+from .briefing import BriefingBusy, BriefingService, Held as BriefingHeld
+from .briefing.facts import LAYERS as BRIEFING_LAYERS
 from . import infra
 from .countries import countries_answer
 from .countrycard import CountryShapes, country_card
@@ -432,6 +434,15 @@ class Engine:
         self.favourites = Favourites(home / "favourites", self.world, self._owner_of, self.layers,
                                      places=self.places)
         self.favourites.on_change = self._favourites_changed
+        # The World briefing (docs/ARCHITECTURE.md, "World briefing (part 1)"): made only when the user presses its
+        # button, from what the layers that are on hold (nothing is switched on), put in order by the TL;DR's
+        # Ollama client when it runs on this PC. One file a day in the data folder's briefings\, kept 30 days:
+        # the one deliberate exception to "nothing of the news is kept". Nothing at all with --source none.
+        self.briefing = BriefingService(home / "briefings", enabled=source != "none",
+                                        ollama=lambda: self.tldr.ollama, settings=self.settings,
+                                        gather=self._briefing_held, still_shown=self._briefing_favourite_shown)
+        # A favourite's facts are never written to its files; a plane hidden now leaves the day's one at once.
+        self.favourites.on_hidden = self.briefing.forget
         # Their export and import ("Favourites (part 1b)"): Windows' own Save and Open boxes, opened over the app's
         # window BY THE ENGINE, never by the page (which never names or receives a path). run.py hands them over
         # once the window is made (use_file_boxes); with --no-window there are none, and both are refused.
@@ -560,6 +571,9 @@ class Engine:
             web.get("/api/news/{id}/tldr", self._get_news_tldr),
             web.post("/api/news/{id}/tldr/cancel", self._cancel_news_tldr),
             web.get("/api/tldr/models", self._get_tldr_models),
+            web.post("/api/briefing/make", self._post_briefing_make),
+            web.get("/api/briefing/make", self._get_briefing_make),
+            web.get("/api/briefing", self._get_briefing),
             web.get("/api/markets", self._get_markets),
             web.get("/api/markets/history/{id}", self._get_market_history),
             web.get("/api/races", self._get_races),
@@ -615,6 +629,9 @@ class Engine:
         waits for open connections to finish, and a websocket never finishes
         by itself: left for later, it would hold the shutdown up for as long
         as a page stays open."""
+        # First, while the stores it reads are still open: a briefing being made stops (its file is written
+        # whole or not at all; a draft left behind goes at the next make).
+        await self.briefing.stop()
         for source in self.sources:
             await source.stop()
         # What waits of the favourites' positions is written, and their file closed: early, while the window's
@@ -2993,6 +3010,100 @@ class Engine:
         if body.get("forget"):
             self.tldr.forget()
         return self._tldr_reply({"ollama": self.tldr.ollama.test_address if self.tldr.ollama else None})
+
+    # ---------------------------------------------------- World briefing (engine/briefing)
+
+    def _briefing_reply(self, data, status: int = 200) -> web.Response:
+        """Every answer of the World briefing's routes: never kept in a browser's cache."""
+        reply = self._reply(data, status)
+        reply.headers["Cache-Control"] = "no-store"
+        return reply
+
+    def _briefing_refused(self, request: web.Request) -> web.Response | None:
+        refused = self._page_only(request)
+        if refused is not None:
+            refused.headers["Cache-Control"] = "no-store"
+        return refused
+
+    async def _briefing_held(self, now: float) -> BriefingHeld:
+        """What the layers that are on hold now, for the briefing's facts. Nothing is switched on and nobody
+        is asked: each store gives what it holds (World today's places are worked out in a thread, as for
+        GET /api/news/world). A favourite hidden at its owner's request is left out here already."""
+        on = {layer: bool(self.layers.get(layer)) for layer in BRIEFING_LAYERS}
+        news, world, usgs_in_news = [], None, False
+        if on["news"]:
+            news = self.news.brief_items()
+            places = await self._load_world_places()
+            pending = places.pending(self.news.world_events())
+            if pending:
+                await asyncio.to_thread(places.prepare, pending)
+            world = self.news.world_brief(places, days=1)
+            usgs = self.news.source_of("usgs")
+            usgs_in_news = usgs is not None and self.news.enabled(usgs)
+        hazards, outbreaks, outbreak_sources = [], [], {}
+        if on["hazards"]:
+            listing = self.hazards.listing()
+            hazards, outbreaks = listing.get("hazards") or [], listing.get("outbreaks") or []
+            outbreak_sources = {source.id: source.label for source in self.hazards.sources
+                                if getattr(source, "notices", None) is not None and self.hazards.enabled(source)
+                                and source.answered is not None}
+        favourites = [row for row in (await self.favourites.answer())["items"]
+                      if row["state"] != "hidden" and not self.favourites.hidden_now(row["id"])]
+        return BriefingHeld(
+            now=now, off=tuple(layer for layer in BRIEFING_LAYERS if not on[layer]), news=news,
+            figures=self.markets.figures() if on["markets"] else [], hazards=hazards, outbreaks=outbreaks,
+            outbreak_sources=outbreak_sources, advisories=self.advisories.listing() if on["advisories"] else None,
+            world=world, favourites=favourites, usgs_in_news=usgs_in_news, made_up=self.source_choice == "fake")
+
+    def _briefing_favourite_shown(self, object_id: str) -> bool:
+        """A favourite of a stored briefing may still be named: still a favourite, and not hidden now."""
+        return object_id in self.favourites.starred() and not self.favourites.hidden_now(object_id)
+
+    async def _post_briefing_make(self, request: web.Request) -> web.Response:
+        """Make today's World briefing: 202 with its job; it runs by itself (GET the same address for it)."""
+        refused = self._briefing_refused(request)
+        if refused:
+            return refused
+        body, refused = await self._page_body(request)
+        if refused:
+            refused.headers["Cache-Control"] = "no-store"
+            return refused
+        if body != {}:
+            return self._briefing_reply({"error": "wanted: {}"}, 400)
+        if not self.briefing.enabled:
+            return self._briefing_reply({"error": "Nothing is gathered with --source none."}, 409)
+        try:
+            job = self.briefing.start()
+        except BriefingBusy:
+            return self._briefing_reply({"error": "A briefing is being made already. Please wait for it to finish."},
+                                        409)
+        except Exception as error:
+            log.warning("World briefing route failed: %s", type(error).__name__)
+            return self._briefing_reply({"error": "The briefing could not be made."}, 500)
+        log.info("World briefing started")
+        return self._briefing_reply({"job": job.answer(time.monotonic())}, 202)
+
+    async def _get_briefing_make(self, request: web.Request) -> web.Response:
+        """Where the briefing being made (or the last one made) stands: {"job": JOB | null}."""
+        refused = self._briefing_refused(request)
+        if refused:
+            return refused
+        if request.query:
+            return self._briefing_reply({"error": "wanted: nothing after the address"}, 400)
+        return self._briefing_reply({"job": self.briefing.job_answer()})
+
+    async def _get_briefing(self, request: web.Request) -> web.Response:
+        """Today's World briefing (the PC's own day): {"briefing": BRIEFING | null}."""
+        refused = self._briefing_refused(request)
+        if refused:
+            return refused
+        if request.query:
+            return self._briefing_reply({"error": "wanted: nothing after the address"}, 400)
+        try:
+            return self._briefing_reply({"briefing": await self.briefing.today()})
+        except Exception as error:
+            log.warning("World briefing route failed: %s", type(error).__name__)
+            return self._briefing_reply({"error": "The briefing could not be read."}, 500)
 
     async def _open_news_page(self, news_id: str) -> web.Response:
         """The page of a news item (a press article, an alert's own page):

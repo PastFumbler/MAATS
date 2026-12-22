@@ -8,7 +8,7 @@ lists can be cleared (only the regular files `cameras/*.json` and
 `cameras/*.json.tmp` directly in that folder), the positions recorded for
 the favourites (engine/favourites clears them: the favourites stay), and the
 map cache of "Maps from your server" (engine/tilecache.py empties its one
-file).
+file). The World briefings (engine/briefing) remove their own old files.
 
 The full path of the data folder is never in an answer: it holds the Windows
 user name and would end up in screenshots.
@@ -47,6 +47,9 @@ PARTS = (
     ("map-cache", "Map cache", "mapcache",
      "Map pictures from your own MAATS server, the oldest removed first. Emptying it only makes places load "
      "a little slower once."),
+    ("briefings", "World briefings", "briefings",
+     "One file a day with its facts (never your favourites' positions), made when you press Make today's briefing. "
+     "Files older than 30 days are removed when you next make one."),
 )
 CLEARABLE = ("camera-lists", "favourites", "map-cache")
 MEMORY_ONLY = ["news", "windy squares", "photos", "market figures"]
@@ -150,8 +153,8 @@ def storage(home: Path) -> dict:
     parts = []
     for part_id, words, relative, note in PARTS:
         folder = home / relative
-        if part_id == "map-cache" and not folder.is_dir():
-            continue                     # server maps never used here: nothing to show
+        if part_id in ("map-cache", "briefings") and not folder.is_dir():
+            continue                     # server maps or the World briefing never used here: nothing to show
         if part_id == "camera-lists":
             lists = [] if is_link(folder) else _camera_list_files(folder)
             size = 0

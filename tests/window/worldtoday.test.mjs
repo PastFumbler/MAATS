@@ -142,7 +142,7 @@ test("a: nothing is asked and nothing is drawn before Busiest places is chosen",
   await newsLayer(true);
   await until(async () => (await attr("#tab-news", "aria-selected")) === "true", "the News tab is not in front");
   assert.equal(await attr("#newspanel-view-busiest", "data-tip"),
-    "The places with the most stories in the last 24 hours, and World today from Wikipedia");
+    "The World briefing, the places with the most stories in the last 24 hours, and World today from Wikipedia");
   assert.equal(await hidden("#newspanel-world-group"), true);
   await sleep(500);
   assert.equal(asked.length, 0, "the page asked for World today unasked");

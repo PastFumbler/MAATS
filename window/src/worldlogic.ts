@@ -27,7 +27,8 @@ export const WORLD_CREDIT = "Text from Wikipedia's Current events, by Wikipedia'
   + "volunteers keep it up and it may change during the day.";
 export const WORLD_LATER = "Nothing yet for today: Wikipedia's page fills during the day";
 /** The Busiest view's switch button: its tooltip names both groups. */
-export const BUSIEST_TIP = "The places with the most stories in the last 24 hours, and World today from Wikipedia";
+export const BUSIEST_TIP = "The World briefing, the places with the most stories in the last 24 hours, and World "
+  + "today from Wikipedia";
 
 export type WorldState = "live" | "stale" | "error" | "waiting" | "off";
 export type WorldPlaceKind = "country" | "waters" | "town" | "port" | "airport";

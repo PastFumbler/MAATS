@@ -2271,6 +2271,45 @@ kbd {
 #newspanel-world-foot { padding: 0.6rem 1rem 0.9rem; font-size: 0.78rem; color: var(--dim); }
 #newspanel-world-credit { margin-bottom: 0.4rem; }
 #newspanel-world-foot button { margin-right: 0.3rem; }
+/* The World briefing (ui/briefing.ts): one block at the top of the Busiest places view. The model's opening line
+   with an accent bar; each fact the app's own sentence, with a small line of its number, source, date and age. */
+.news-briefing { padding: 0.6rem 1rem 0.8rem; border-bottom: 1px solid var(--line-lit); }
+.news-briefing h3 {
+  padding: 0 0 0.15rem; font-size: 0.74rem; font-weight: normal;
+  text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim);
+}
+.news-briefing-note { margin-bottom: 0.5rem; font-size: 0.82rem; color: var(--dim); }
+.news-briefing-make, .news-briefing-all, .news-briefing-wiki button {
+  padding: 0.25rem 0.65rem; border: 1px solid var(--line-lit); border-radius: 2px;
+  background: var(--panel-raised); color: var(--text); cursor: pointer; font-size: 0.84rem;
+}
+.news-briefing-all, .news-briefing-wiki button { margin-top: 0.5rem; color: var(--dim); font-size: 0.8rem; }
+.news-briefing-make:hover, .news-briefing-all:hover, .news-briefing-wiki button:hover {
+  background: var(--panel-hover); border-color: var(--accent); color: var(--text);
+}
+.news-briefing-make[aria-disabled="true"] { cursor: progress; border-color: var(--accent); }
+.news-briefing-wait:not([hidden]), .news-briefing-said:not(:empty) { margin-top: 0.45rem; font-size: 0.85rem; color: var(--dim); }
+.news-briefing-out[hidden], .news-briefing-themes[hidden], .news-briefing-sheet[hidden] { display: none; }
+.news-briefing-out { margin-top: 0.6rem; }
+.news-briefing-byline { font-size: 0.8rem; color: var(--dim); }
+.news-briefing-why { margin-top: 0.35rem; font-size: 0.85rem; color: var(--dim); }
+.news-briefing-lead {
+  margin-top: 0.5rem; padding: 0.5rem 0.7rem; border-left: 2px solid var(--accent); background: var(--panel-raised);
+  line-height: 1.45; overflow-wrap: anywhere;
+}
+.news-briefing-theme h4, .news-briefing-sheet-head { margin-top: 0.75rem; font-size: 0.78rem; font-weight: 600; color: var(--text); }
+.news-briefing-group h5 { margin-top: 0.55rem; font-size: 0.76rem; font-weight: 600; color: var(--dim); }
+.news-briefing-facts { list-style: none; margin: 0; padding: 0; }
+.news-briefing-fact { padding: 0.35rem 0; border-bottom: 1px solid var(--line); }
+.news-briefing-sentence { font-size: 0.88rem; font-weight: 400; line-height: 1.35; overflow-wrap: anywhere; }
+.news-briefing-chip {
+  display: inline-block; margin-top: 0.2rem; padding: 0 0.3rem; border: 1px solid var(--line); border-radius: 3px;
+  font-size: 0.74rem; color: var(--faint); overflow-wrap: anywhere;
+}
+.news-briefing-credit, .news-briefing-small { margin-top: 0.15rem; font-size: 0.74rem; color: var(--dim); overflow-wrap: anywhere; }
+.news-briefing-small { margin-top: 0.5rem; }
+.news-briefing-wiki { margin-top: 0.5rem; font-size: 0.78rem; color: var(--dim); }
+.news-briefing-wiki button { margin-right: 0.3rem; }
 
 #newspanel-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin; }
 .news-row {

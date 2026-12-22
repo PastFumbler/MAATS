@@ -25,7 +25,7 @@ const AI_AT_MOST = 400;
 const EXTRACT_AT_MOST = 350;
 
 const REASONS: readonly TldrReason[] = [
-  "ollama-absent", "ollama-elsewhere", "no-model", "model-missing", "ai-slow", "ai-failed", "robots",
+  "ollama-absent", "ollama-elsewhere", "no-model", "model-missing", "ai-slow", "ai-failed", "ai-busy", "robots",
   "robots-unreadable", "moved", "not-allowed", "too-big", "unreachable", "not-a-page", "too-little", "failed",
 ];
 const STATES: readonly TldrAnswer["state"][] = ["none", "working", "done", "failed"];
@@ -38,6 +38,7 @@ const WHY: Partial<Record<TldrReason, string>> = {
   "model-missing": "The model chosen in Settings is not installed in Ollama now.",
   "ai-slow": "The local AI took too long.",
   "ai-failed": "The local AI gave no usable answer.",
+  "ai-busy": "The local AI is busy with the World briefing. Try again in a minute.",
 };
 
 /** Why there is no TL;DR (state "failed"); the Open button stays. */

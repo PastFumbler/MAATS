@@ -752,6 +752,7 @@ export interface NewsItem extends NewsRow {
 export type TldrFrom = "held" | "page";
 /** Why the local AI was not used (under an extract), or why there is no TL;DR (state "failed"). */
 export type TldrReason = "ollama-absent" | "ollama-elsewhere" | "no-model" | "model-missing" | "ai-slow" | "ai-failed"
+  | "ai-busy"
   | "robots" | "robots-unreadable" | "moved" | "not-allowed" | "too-big" | "unreachable" | "not-a-page" | "too-little"
   | "failed";
 

@@ -340,6 +340,14 @@ export const api = {
   /** One favourite's positions or trips into a CSV or GPX file the user chooses in Windows' Save box. */
   exportFavourite: (id: string, body: { format: "csv" | "gpx"; what: "path" | "trips"; from: number | null; to: number | null }) =>
     ask<unknown>("POST", `/api/favourites/${encodeURIComponent(id)}/export`, body),
+  // ------------------------------------------------------------ World briefing
+  // docs/ARCHITECTURE.md, "World briefing (part 1)". Untrusted answers: briefinglogic.ts checks them.
+  /** Starts making today's briefing: {"job"} (202), or a refusal with the engine's sentence (409 while one runs). */
+  makeBriefing: () => ask<unknown>("POST", "/api/briefing/make", {}),
+  /** Where the briefing being made stands: {"job": JOB | null}. */
+  getBriefingJob: () => ask<unknown>("GET", "/api/briefing/make"),
+  /** Today's briefing: {"briefing": BRIEFING | null}. */
+  getBriefing: () => ask<unknown>("GET", "/api/briefing"),
 };
 
 /** A TL;DR route: never from the browser's cache; a refusal carries its status and the engine's reason code. */

@@ -212,6 +212,8 @@ class Favourites:
         self.unsaved = False
         self.rev = 0
         self.on_change: Callable[[], None] = lambda: None
+        # Told the object id of a starred plane the moment it becomes hidden (the World briefing forgets it).
+        self.on_hidden: Callable[[str], None] = lambda _object_id: None
         self._flushed_at = clock()
         self._trimmed_at = clock()
         self._near: dict[tuple[float, float], str | None] = {}
@@ -402,6 +404,10 @@ class Favourites:
             fav.purge_due = True
             self._spawn(self._purge(fav))
             log.info("favourites: a starred plane is now hidden at its owner's request; its positions went")
+            try:
+                self.on_hidden(fav.id)
+            except Exception as error:
+                log.warning("favourites: forgetting a hidden plane elsewhere failed: %s", type(error).__name__)
             self._changed()
 
     async def _purge(self, fav: Fav) -> None:
