@@ -278,6 +278,10 @@ test("b: Z brings the made-up hazards, every kind with its own symbol; switched 
   await hazardsOn();
   assert.equal(await attr(BUTTON, "aria-pressed"), "true");
   await until(async () => (await engineState()).settings.hazards_on === true, "on was not saved");
+  // The sources answer one at a time: the page's own ask may come between the natural hazards and the outbreaks,
+  // and the next "hazards" message then waits out its 5 seconds (HAZARDS_PUSH_SECONDS). Wait for all of them.
+  await until(async () => (await probe("hazards")).length === HELD,
+    async () => `${(await probe("hazards")).length} hazards came, not ${HELD}`);
   const held = await probe("hazards");
   assert.equal(held.length, HELD);
   assert.deepEqual([...new Set(held.map((hazard) => hazard.kind))].sort(), [...KINDS].sort());
