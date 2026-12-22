@@ -422,7 +422,7 @@ def test_the_0_3_40_whats_new_entry_tells_of_maps_from_your_server_for_people_gi
 def test_the_0_3_42_whats_new_entry_tells_of_trips_tracks_and_files_of_a_favourite():
     entry = next(one for one in shipped()["notes"] if one["version"] == "0.3.42")
     words = " ".join(entry["lines"])
-    assert entry["date"] == "2026-12-20" and "Favourites list" in words and "Show track" in words
+    assert entry["date"] == "2026-12-22" and "Favourites list" in words and "Show track" in words
     assert "voyages" in words and "flights" in words and "CSV or GPX" in words and "hidden" in words
     assert 2 <= len(entry["lines"]) <= 5
     for line in entry["lines"]:
