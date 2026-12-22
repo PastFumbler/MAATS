@@ -60,6 +60,7 @@ class FakeOllama:
         self.version_delay = 0.0
         self.asked = []              # (path, body or None), every request
         self.base = ""
+        self.closed = 0              # requests whose connection closed before the answer (Stop)
 
     async def version(self, request):
         self.asked.append(("/api/version", None))
@@ -73,7 +74,19 @@ class FakeOllama:
     async def generate(self, request):
         body = await request.json()
         self.asked.append(("/api/generate", body))
-        await asyncio.sleep(self.delay)
+        # In small steps, so that a request whose connection was closed (Stop) is seen at once (whether or not the
+        # test server ends a handler when its client hangs up).
+        waited = 0.0
+        try:
+            while waited < self.delay:
+                if request.transport is None or request.transport.is_closing():
+                    self.closed += 1
+                    return web.Response(status=499)
+                await asyncio.sleep(0.05)
+                waited += 0.05
+        except asyncio.CancelledError:
+            self.closed += 1
+            raise
         return web.json_response({"model": body["model"], "response": self.answer, "done": True})
 
     async def anything(self, request):
@@ -134,7 +147,8 @@ def service(tmp_path, fake, *, settings=None, gather=None, clock=None, still_sho
         client = OllamaClient()
         client.test_address = fake.base if fake is not None else None
     made = BriefingService(tmp_path / "briefings", enabled=True, ollama=lambda: client,
-                           settings=settings if settings is not None else {"tldr_ai": True, "tldr_model": ""},
+                           settings=settings if settings is not None else {"tldr_ai": True, "tldr_model": "",
+                                                                           "briefing_mode": "facts"},
                            gather=gather or Gather(news=[alert("Storm warning for Testport"),
                                                         alert("Navigation warning near Testhaven", severity=3)],
                                                   figures=[figure(74.12, "2026-12-18")]),
@@ -549,6 +563,7 @@ async def test_one_at_a_time_and_what_is_kept(start, fake_ollama, home, caplog):
     fake_ollama.delay = 1.5
     fake_ollama.answer = good_answer(lead="Calm.", lead_facts=["F01"],
                                      themes=[{"title": "Oil", "facts": ["F01", "F02"]}])
+    assert (await client.put("/api/settings", json={"briefing_mode": "facts"})).status == 200
     status, answer = await call(client, "post", "/api/briefing/make", {})
     assert status == 202 and answer["job"]["state"] == "running"
     assert await call(client, "post", "/api/briefing/make", {}) == (409, {"error": BUSY_WORDS})
@@ -556,7 +571,8 @@ async def test_one_at_a_time_and_what_is_kept(start, fake_ollama, home, caplog):
     status, answer = await call(client, "get", "/api/briefing/make")
     job = answer["job"]
     assert job["state"] == "running" and job["step"] == "writing" and job["model"] == "qwen2.5:3b"
-    assert isinstance(job["seconds"], int) and set(job) == {"state", "step", "started", "ended", "seconds", "model"}
+    assert isinstance(job["seconds"], int) and job["by"] == "button"
+    assert set(job) == {"state", "step", "started", "ended", "seconds", "model", "by"}
     job = await finished(client)
     assert job["state"] == "done" and job["step"] is None
     assert engine.layers == before                       # nothing was switched
@@ -567,14 +583,15 @@ async def test_one_at_a_time_and_what_is_kept(start, fake_ollama, home, caplog):
     assert {"alert", "chokepoint", "world"} <= {fact["kind"] for fact in shown["facts"]}
     assert shown["wikipedia"] and set(shown["wikipedia"][0]) == {"day", "date"}
     assert all("ref" not in fact for fact in shown["facts"])
-    # The files: whole, no draft, no publisher's words.
+    # The files: whole, no draft, no publisher's words (a press story put under a theme keeps only its
+    # publisher's name and link: part 2).
     folder = home / "briefings"
     assert not list(folder.glob("*.tmp"))
     stored = json.loads(next(folder.glob("????-??-??.json")).read_text(encoding="utf-8"))
     assert stored["model"] == "qwen2.5:3b" and isinstance(stored["seconds"], float) and "dropped" in stored
     everything = b"".join(path.read_bytes() for path in folder.rglob("*") if path.is_file()).decode("utf-8")
-    for _ending, title, publisher, site, *_rest in PRESS:
-        assert title not in everything and publisher not in everything and site not in everything
+    for _ending, title, *_rest in PRESS:
+        assert title not in everything
     # Nothing of the answer, the prompt or a fact is logged.
     logged = "\n".join(record.getMessage() for record in caplog.records)
     assert "Calm." not in logged and "Brent" not in logged and "<<<FACTS" not in logged

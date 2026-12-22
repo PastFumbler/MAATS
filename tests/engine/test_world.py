@@ -141,6 +141,7 @@ def test_settings_survive_a_damaged_file(home):
                                "advisories_on": False, "advisory_view": {},
                                "advisories_tint_on": False, "advisories_tint_off": [],
                                "tldr_on": True, "tldr_ai": True, "tldr_model": "",
+                               "briefing_mode": "written", "briefing_daily": "",
                                "clouds_on": False, "fires_on": False, "ash_on": False,
                                "aurora_on": False, "aurora_radio": False, "map_server_on": True,
                                "map_cache_mb": 2048}

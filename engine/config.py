@@ -18,6 +18,7 @@ UNITS = ("metric", "nautical", "imperial")
 _CHART_ID = re.compile(r"[a-z0-9-]{1,40}")
 _VERSION = re.compile(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}")    # plain digits only
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/+-]{0,99}")      # an Ollama model name (tldr_model)
+_BRIEFING_TIME = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")     # briefing_daily: "HH:MM"
 # Keys a user may add to settings.json by hand. They are kept when the file is
 # saved, but are never sent to the window and cannot be set through the API.
 # Since the Settings panel the Open Waters token lives in keys.json and is
@@ -79,6 +80,12 @@ def _problem(key: str, value) -> str | None:
         ok = isinstance(value, str) and (value == "" or _MODEL.fullmatch(value))
         return None if ok else ("tldr_model must be empty (Automatic) or a model name of up to 100 letters, "
                                 "digits and . _ : / + -")
+    if key == "briefing_mode":
+        # docs/ARCHITECTURE.md, "World briefing (part 2)".
+        return None if value in ("written", "facts") else "briefing_mode must be written or facts"
+    if key == "briefing_daily":
+        ok = isinstance(value, str) and (value == "" or _BRIEFING_TIME.fullmatch(value))
+        return None if ok else "briefing_daily must be empty (off) or a time as HH:MM, 00:00 to 23:59"
     if key == "map_cache_mb":
         # The map cache of "Maps from your server": 2 GB or 1 GB.
         ok = isinstance(value, int) and not isinstance(value, bool) and value in MAP_CACHE_CHOICES

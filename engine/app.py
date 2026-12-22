@@ -35,6 +35,7 @@ import sqlite3
 import threading
 import time
 import webbrowser
+from datetime import date as datetime_date, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -83,8 +84,12 @@ from .hazards import ID_PATTERN as HAZARD_ID, make_hazards
 from .fromspace import LAYERS as SPACE_LAYERS, SpaceBusy, make_fromspace
 from .fromspace.fake import MODES as SPACE_TEST_MODES
 from .advisories import ID_PATTERN as ADVISORY_ID, make_advisories
-from .briefing import BriefingBusy, BriefingService, Held as BriefingHeld
-from .briefing.facts import LAYERS as BRIEFING_LAYERS
+from .briefing import BriefingBusy, BriefingService, DailyRun, Held as BriefingHeld, on_mains
+from .briefing.facts import LAYERS as BRIEFING_LAYERS, local_day as briefing_day, piece as briefing_piece
+from .briefing.folder import KEEP_DAYS as BRIEFING_KEEP_DAYS
+from .briefing.places import BusyWhere
+from .briefing.press import CANDIDATES_MOST as BRIEFING_PRESS_MOST
+from .news.busiest import counted as busy_counted, snapshot as busy_snapshot
 from . import infra
 from .countries import countries_answer
 from .countrycard import CountryShapes, country_card
@@ -192,6 +197,17 @@ WX_RUN = re.compile(r"[0-9]{10}")
 WX_NUMBER = re.compile(r"[0-9]{1,3}")
 # A zoom, x or y of a server map's tile (/maptiles): a plain whole number, no leading zero.
 TILE_NUMBER = re.compile(r"0|[1-9][0-9]{0,7}")
+
+
+def _wikipedia_page(address) -> bool:
+    """A Wikipedia page address a World briefing kept for its credit: https on en.wikipedia.org only."""
+    if not isinstance(address, str) or len(address) > 600 or any(ord(char) < 33 for char in address):
+        return False
+    try:
+        parts = urlsplit(address)
+    except ValueError:
+        return False
+    return parts.scheme == "https" and parts.netloc == "en.wikipedia.org" and parts.path.startswith("/wiki/")
 
 
 def _free_space(path: Path) -> int:
@@ -362,6 +378,9 @@ class Engine:
         # --source fake opens no page of World today: it only notes the address.
         self.world_open = source != "fake"
         self.world_opened: list[str] = []
+        # Nor a press story or Wikipedia page of a World briefing: noted only.
+        self.briefing_open = source != "fake"
+        self.briefing_opened: list[str] = []
         # A country's card ("Countries", "The card"): its description and facts from its Wikipedia article, asked
         # only when a card opens for a country with nothing kept (or kept over 30 days), and kept in the data
         # folder's countries\ (engine/countryfacts.py). --source fake makes them up; --source none asks nothing.
@@ -434,13 +453,20 @@ class Engine:
         self.favourites = Favourites(home / "favourites", self.world, self._owner_of, self.layers,
                                      places=self.places)
         self.favourites.on_change = self._favourites_changed
-        # The World briefing (docs/ARCHITECTURE.md, "World briefing (part 1)"): made only when the user presses its
-        # button, from what the layers that are on hold (nothing is switched on), put in order by the TL;DR's
-        # Ollama client when it runs on this PC. One file a day in the data folder's briefings\, kept 30 days:
+        # The World briefing (docs/ARCHITECTURE.md, "World briefing (part 1)" and "(part 2)"): made when the user
+        # presses its button, or once a day at a time the user chose (daily, below), from what the layers that are
+        # on hold (nothing is switched on), written up (every sentence checked) or put in order by the TL;DR's
+        # Ollama client when it runs on this PC. Press headlines are put under its themes by the engine, never
+        # given to the model and never written. One file a day in the data folder's briefings\, kept 30 days:
         # the one deliberate exception to "nothing of the news is kept". Nothing at all with --source none.
         self.briefing = BriefingService(home / "briefings", enabled=source != "none",
                                         ollama=lambda: self.tldr.ollama, settings=self.settings,
-                                        gather=self._briefing_held, still_shown=self._briefing_favourite_shown)
+                                        gather=self._briefing_held, still_shown=self._briefing_favourite_shown,
+                                        press_ok=self._briefing_press_ok)
+        # "Make one each day at" (the setting briefing_daily, off at first): only while the app is open, on mains
+        # power and with News on; at most once a day (engine/briefing/daily.py).
+        self.daily = DailyRun(self.briefing, setting=lambda: self.settings.values.get("briefing_daily", ""),
+                              news_on=lambda: bool(self.layers.get("news")), power=on_mains)
         # A favourite's facts are never written to its files; a plane hidden now leaves the day's one at once.
         self.favourites.on_hidden = self.briefing.forget
         # Their export and import ("Favourites (part 1b)"): Windows' own Save and Open boxes, opened over the app's
@@ -574,6 +600,9 @@ class Engine:
             web.post("/api/briefing/make", self._post_briefing_make),
             web.get("/api/briefing/make", self._get_briefing_make),
             web.get("/api/briefing", self._get_briefing),
+            web.post("/api/briefing/stop", self._post_briefing_stop),
+            web.get("/api/briefing/days", self._get_briefing_days),
+            web.get("/api/briefing/day/{day}", self._get_briefing_day),
             web.get("/api/markets", self._get_markets),
             web.get("/api/markets/history/{id}", self._get_market_history),
             web.get("/api/races", self._get_races),
@@ -618,6 +647,8 @@ class Engine:
         broadcaster = asyncio.create_task(self._broadcast_forever())
         favourites = asyncio.create_task(self._favourites_forever())
         self.updates.start()
+        if self.briefing.enabled:
+            self.daily.start()
         yield
         self._loop = None
         broadcaster.cancel()
@@ -629,8 +660,9 @@ class Engine:
         waits for open connections to finish, and a websocket never finishes
         by itself: left for later, it would hold the shutdown up for as long
         as a page stays open."""
-        # First, while the stores it reads are still open: a briefing being made stops (its file is written
-        # whole or not at all; a draft left behind goes at the next make).
+        # First, while the stores it reads are still open: the daily run's timer, then a briefing being made stops
+        # (its file is written whole or not at all; a draft left behind goes at the next make).
+        await self.daily.stop()
         await self.briefing.stop()
         for source in self.sources:
             await source.stop()
@@ -984,6 +1016,8 @@ class Engine:
             self._status_changed()
         if "check_updates" in patch:
             self.updates.set_on(values["check_updates"])
+        if "briefing_daily" in patch:
+            await self.daily.changed()
         if "map_server_on" in patch:
             self.mapserver.configure(self.keys.get(MAATS_SERVER), values["map_server_on"])
         if "map_cache_mb" in patch:
@@ -1525,9 +1559,9 @@ class Engine:
         camera_id, photo_of, news_id = body.get("camera"), body.get("photo"), body.get("news")
         folder, link, race_id = body.get("folder"), body.get("link"), body.get("race")
         hazard_id, place, country = body.get("hazard"), body.get("place"), body.get("country")
-        advisory, world = body.get("advisory"), body.get("world")
+        advisory, world, briefing = body.get("advisory"), body.get("world"), body.get("briefing")
         named = [value for value in (camera_id, photo_of, news_id, folder, link, race_id, hazard_id, place, country,
-                                     advisory, world)
+                                     advisory, world, briefing)
                  if value is not None]
         if (len(named) != 1 or not isinstance(named[0], str)
                 or (folder is not None and folder != "data")
@@ -1542,7 +1576,9 @@ class Engine:
                           '{"place": "wikipedia:<id>" | "site:<id>"}, '
                           '{"country": "wikipedia:<key>" | "licence"}, {"advisory": "<gov>:<key>"}, '
                           '{"world": "page:<day>" | "<event id>/link:<n>" | "<event id>/topic:<n>" | "licence" '
-                          '| "portal"}'}, status=400)
+                          '| "portal"}, {"briefing": "<day>/press:<n>" | "<day>/wiki:<n>"}'}, status=400)
+        if briefing is not None:
+            return await self._open_briefing_link(briefing)
         if world is not None:
             return await self._open_world_page(world)
         if advisory is not None:
@@ -3028,11 +3064,37 @@ class Engine:
     async def _briefing_held(self, now: float) -> BriefingHeld:
         """What the layers that are on hold now, for the briefing's facts. Nothing is switched on and nobody
         is asked: each store gives what it holds (World today's places are worked out in a thread, as for
-        GET /api/news/world). A favourite hidden at its owner's request is left out here already."""
+        GET /api/news/world). A favourite hidden at its owner's request is left out here already.
+
+        The press stories that may go under its themes (part 2): only while News is on, only of the sources
+        switched on, of the last 24 hours and with a topic that is ticked (the busiest places' own rule), with
+        an address the engine may open. Each with the places it is about (the busiest places' own matching).
+        Memory only: their headlines are never given to the model and never written."""
         on = {layer: bool(self.layers.get(layer)) for layer in BRIEFING_LAYERS}
-        news, world, usgs_in_news = [], None, False
+        news, world, usgs_in_news, press, where = [], None, False, [], None
+        busy = None
+        try:
+            busy = await self._busy_ready() if on["news"] else await self._load_busiest()
+            where = BusyWhere(busy)
+        except Exception as error:
+            log.warning("World briefing: the places could not be worked out: %s", type(error).__name__)
+            busy = None
         if on["news"]:
             news = self.news.brief_items()
+            off = self._topics_off()
+            stories = [item for item in news if item.kind == "press" and item.title
+                       and busy_counted(item, now, off)][:BRIEFING_PRESS_MOST]
+            for item in stories:
+                if self.news.link_of(item.id) is None:
+                    continue
+                try:
+                    keys = tuple(key for key, _how in busy.where(busy_snapshot(item))) if busy is not None else ()
+                except Exception:
+                    keys = ()
+                press.append({"news_id": item.id, "source_id": item.source_id,
+                              "publisher": briefing_piece(item.source, 80), "title": item.title,
+                              "published": item.published, "tags": tuple(item.tags or ()), "keys": keys,
+                              "link": item.link})
             places = await self._load_world_places()
             pending = places.pending(self.news.world_events())
             if pending:
@@ -3053,7 +3115,13 @@ class Engine:
             now=now, off=tuple(layer for layer in BRIEFING_LAYERS if not on[layer]), news=news,
             figures=self.markets.figures() if on["markets"] else [], hazards=hazards, outbreaks=outbreaks,
             outbreak_sources=outbreak_sources, advisories=self.advisories.listing() if on["advisories"] else None,
-            world=world, favourites=favourites, usgs_in_news=usgs_in_news, made_up=self.source_choice == "fake")
+            world=world, favourites=favourites, usgs_in_news=usgs_in_news, made_up=self.source_choice == "fake",
+            press=press, where=where)
+
+    def _briefing_press_ok(self, source_id, link) -> bool:
+        """A press story's headline may still be shown: News is on, and its publisher is still a source switched
+        on, with the address still allowed."""
+        return bool(self.layers.get("news")) and self.news.press_link(source_id, link) is not None
 
     def _briefing_favourite_shown(self, object_id: str) -> bool:
         """A favourite of a stored briefing may still be named: still a favourite, and not hidden now."""
@@ -3104,6 +3172,100 @@ class Engine:
         except Exception as error:
             log.warning("World briefing route failed: %s", type(error).__name__)
             return self._briefing_reply({"error": "The briefing could not be read."}, 500)
+
+    async def _post_briefing_stop(self, request: web.Request) -> web.Response:
+        """Stop the briefing being made: its request to the local AI ends and nothing of it is kept."""
+        refused = self._briefing_refused(request)
+        if refused:
+            return refused
+        body, refused = await self._page_body(request)
+        if refused:
+            refused.headers["Cache-Control"] = "no-store"
+            return refused
+        if body != {}:
+            return self._briefing_reply({"error": "wanted: {}"}, 400)
+        outcome = await self.briefing.cancel()
+        if outcome == "none":
+            return self._briefing_reply({"error": "No briefing is being made."}, 409)
+        if outcome == "saving":
+            return self._briefing_reply(
+                {"error": "The briefing is being saved now, so it can no longer be stopped."}, 409)
+        log.info("World briefing stopped")
+        return self._briefing_reply({"job": self.briefing.job_answer()})
+
+    async def _get_briefing_days(self, request: web.Request) -> web.Response:
+        """The briefings kept on this PC, newest first, in short: {"days": [...]}."""
+        refused = self._briefing_refused(request)
+        if refused:
+            return refused
+        if request.query:
+            return self._briefing_reply({"error": "wanted: nothing after the address"}, 400)
+        try:
+            return self._briefing_reply({"days": await self.briefing.days()})
+        except Exception as error:
+            log.warning("World briefing route failed: %s", type(error).__name__)
+            return self._briefing_reply({"error": "The past briefings could not be read."}, 500)
+
+    def _briefing_kept_day(self, text) -> tuple[str | None, int]:
+        """(an ISO day of the KEEP_DAYS kept, else None; 400 for no day at all, 404 for a day not kept)."""
+        if not isinstance(text, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            return None, 400
+        try:
+            day = datetime_date.fromisoformat(text)
+        except ValueError:
+            return None, 400
+        today = datetime_date.fromisoformat(briefing_day(time.time()))
+        if not today - timedelta(days=BRIEFING_KEEP_DAYS - 1) <= day <= today:
+            return None, 404
+        return day.isoformat(), 200
+
+    async def _get_briefing_day(self, request: web.Request) -> web.Response:
+        """One kept day's briefing, read only, as its file holds it (never a headline): {"briefing": BRIEFING}.
+        The day is checked strictly; it never makes a path of anything else."""
+        refused = self._briefing_refused(request)
+        if refused:
+            return refused
+        if request.query:
+            return self._briefing_reply({"error": "wanted: nothing after the address"}, 400)
+        day, status = self._briefing_kept_day(request.match_info.get("day"))
+        if status == 400:
+            return self._briefing_reply({"error": "wanted: a day as YYYY-MM-DD"}, 400)
+        gone = {"error": "There is no briefing for that day."}
+        if day is None:
+            return self._briefing_reply(gone, 404)
+        try:
+            found = await self.briefing.day(day)
+        except Exception as error:
+            log.warning("World briefing route failed: %s", type(error).__name__)
+            return self._briefing_reply({"error": "The briefing could not be read."}, 500)
+        return self._briefing_reply({"briefing": found} if found is not None else gone, 200 if found else 404)
+
+    async def _open_briefing_link(self, which: str) -> web.Response:
+        """A World briefing's press story ("<day>/press:<n>") or credited Wikipedia page ("<day>/wiki:<n>"): the
+        address its day holds, checked again here (a story: its publisher still switched on and the address on
+        one of its hosts; a page: https on en.wikipedia.org only). --source fake only notes it."""
+        found = re.fullmatch(r"(\d{4}-\d{2}-\d{2})/(press|wiki):(\d{1,2})", which)
+        day, _status = self._briefing_kept_day(found.group(1)) if found else (None, 400)
+        address = None
+        if day is not None and found.group(2) == "press":
+            story = await self.briefing.press_link(day, int(found.group(3)))
+            address = self.news.press_link(*story) if story else None
+        elif day is not None:
+            page = await self.briefing.wiki_page(day, int(found.group(3)))
+            address = page if isinstance(page, str) and _wikipedia_page(page) else None
+        if address is None:
+            words = "this story has no page to open" if found and found.group(2) == "press" \
+                else "there is no page to open for this"
+            return web.json_response({"error": words}, status=404)
+        if not self.briefing_open:
+            self.briefing_opened.append(address)      # --source fake: noted, never opened
+            return web.Response(status=204)
+        try:
+            await asyncio.to_thread(self.open_in_browser, address)
+        except Exception:
+            log.exception("could not open the browser for a World briefing")
+            return web.json_response({"error": "the browser could not be opened"}, status=500)
+        return web.Response(status=204)
 
     async def _open_news_page(self, news_id: str) -> web.Response:
         """The page of a news item (a press article, an alert's own page):

@@ -416,6 +416,12 @@ export interface Settings {
    */
   tldr_on?: boolean; tldr_ai?: boolean; tldr_model?: string;
   /**
+   * The World briefing (docs/ARCHITECTURE.md, "World briefing (part 2)"): how it is written ("written": the local
+   * AI's own checked sentences; "facts": the app's fact sentences put in order), and the time ("HH:MM", "" = off)
+   * at which the daily run makes one. Absent: "written", "".
+   */
+  briefing_mode?: "written" | "facts"; briefing_daily?: string;
+  /**
    * From satellites (docs/ARCHITECTURE.md, "From satellites"): each layer was on when last switched (switched on
    * again at start), and the Aurora layer's option "Where long-range radio fades". Optional: an older engine.
    */

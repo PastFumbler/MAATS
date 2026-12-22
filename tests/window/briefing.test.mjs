@@ -1,14 +1,15 @@
 // The World briefing (docs/ARCHITECTURE.md, "World briefing (part 1)"): the real page in headless Edge against the
 // real engine with --source fake, whose made-up news, alerts, chokepoints and World today give the facts, and a small
 // fake Ollama on a free port (tests/window/fakeollama.mjs) in place of the local AI. No test here asks a real Ollama
-// or any site.
+// or any site. Here the briefing is set to "Facts only, put in order" (the order view); the written briefing, its
+// press stories, the map, Past briefings and Stop are tested in briefing2.test.mjs.
 //
 //   a  the block at the top of Busiest places, nothing asked before it shows
 //   b  no Ollama: the wait line, Today's figures, the plain line why, the chips, the layers that were off
 //   c  the local AI's themes: the byline, the lead, the app's own sentences, an unknown fact left out, Show all
 //   d  an opening line with a number: the app's plain one, and the line why
 //   e  a title with markup shows as text, and no element is made of it
-//   f  a second press while one is made: the busy words, gone when it ends; the seconds count up
+//   f  while one is made the button says Stop and stays usable; the seconds count up; the end is said
 //   g  World today's credit under each of its facts, every fact's credit, and its day's page asked of the engine
 //   h  Newest and back, idle and while one is made: nothing asked while hidden, followed again on return
 //   i  no page-policy violation, nothing left this PC, no error, never kept by the browser
@@ -45,7 +46,7 @@ const REPLACED = "The AI's opening line could not be checked against its facts, 
 const READY = "The briefing is ready.";
 const READY_PLAIN = "The briefing is ready, as a plain list of facts.";
 const WIKI_FACT_CREDIT = "Text from Wikipedia, CC BY-SA 4.0";
-const BUSY = "A briefing is being made already. Please wait for it to finish.";
+const STOP = "Stop";
 const WIKI_CREDIT = "Text from Wikipedia, CC BY-SA 4.0.";
 const CHIP = /^F\d{2} · .+ · \d{1,2} [A-Z][a-z]{2} \d{4}, (from today|.+ old)$/;
 const BYLINE = (model, n) => new RegExp(`^Written by ${model.replace(/\./g, "\\.")} on this PC from ${n} facts `
@@ -167,6 +168,10 @@ before(async () => {
   engine = await startTestEngine(port, home);
   browser = await launchBrowser();
   ({ page, external, errors } = await openPage(browser, port, VIEWPORT, prepare));
+  const saved = await page.evaluate(async () => (await fetch("/api/settings", {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ briefing_mode: "facts" }),
+  })).status);
+  assert.equal(saved, 200, "the order view could not be set");
 });
 
 after(async () => {
@@ -290,23 +295,25 @@ test("e: a title with markup shows as text, and no element is made of it", async
   assert.equal(await page.locator("#newspanel-briefing b, #newspanel-briefing img").count(), 0);
 });
 
-test("f: a second press while one is made: the busy words, gone when it ends; the seconds count up", async () => {
+test("f: while one is made the button says Stop and stays usable; the seconds count up; the end is said", async () => {
   ollama.set({ delayMs: 4000 });
   await page.evaluate(() => { window.__waits = []; });
   await page.click("#newspanel-briefing-make");
   await until(async () => (await attr("#newspanel-briefing", "data-state")) === "working", "it did not start");
-  assert.equal(await attr("#newspanel-briefing-make", "aria-disabled"), "true");
+  // Part 2: the same button stops it (briefing2.test.mjs presses it); it is never disabled. A press counts from a
+  // moment after the start (so a double-click never stops it at once): aria-disabled says so till then.
+  assert.equal(await text("#newspanel-briefing-make"), STOP);
   assert.equal(await page.evaluate(() => document.getElementById("newspanel-briefing-make").disabled), false);
-  // (Forced: the browser driver waits for an element marked aria-disabled; a person's click is not held back.)
-  await page.click("#newspanel-briefing-make", { force: true });
-  assert.equal(await text("#newspanel-briefing-said"), BUSY);
+  await until(async () => (await attr("#newspanel-briefing-make", "aria-disabled")) === "false",
+    "Stop never became pressable", 3000);
   await until(async () => /^The local AI is writing: [2-9] seconds so far\.$/.test(await text("#newspanel-briefing-wait")),
     async () => `the seconds did not count up: ${await text("#newspanel-briefing-wait")}`);
   assert.equal(await attr("#newspanel-briefing-step", "role"), "status");
   assert.equal(await attr("#newspanel-briefing-time", "role"), null);
   await until(async () => (await attr("#newspanel-briefing", "data-state")) === "shown", "it never finished", 20000);
   assert.equal(await attr("#newspanel-briefing-make", "aria-disabled"), "false");
-  // The busy words are gone: the line says how it ended instead.
+  assert.equal(await text("#newspanel-briefing-make"), AGAIN);
+  // The line says how it ended.
   await until(async () => (await text("#newspanel-briefing-said")) === READY,
     async () => `the line under the button still says: "${await text("#newspanel-briefing-said")}"`);
   ollama.set({ delayMs: 0 });

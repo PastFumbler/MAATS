@@ -136,6 +136,10 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # (loopback only); off, or when Ollama is not there, it is the notice's opening lines. On at first.
 # tldr_model: the Ollama model of the TL;DR: "" = Automatic (the smallest installed model of a few
 # general families; never a model with another name), else a model name the user chose.
+# briefing_mode: the World briefing's text (Settings, News): "written" = written by the local AI, every
+# sentence checked against its facts; "facts" = the facts only, put in order (docs/ARCHITECTURE.md,
+# "World briefing (part 2)"). The model is tldr_model's.
+# briefing_daily: "Make one each day at": "" = off, else "HH:MM" on the PC's clock (00:00 to 23:59).
 # clouds_on, fires_on, ash_on, aurora_on: the From satellites layers were on when last switched: the page
 # switches them on again at start, as Hazards (docs/ARCHITECTURE.md, "From satellites"). aurora_radio: the
 # Aurora layer's option "Where long-range radio fades" (D-RAP). All off at first; true or false only.
@@ -155,6 +159,7 @@ DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     "advisories_on": False, "advisory_view": {},
                     "advisories_tint_on": False, "advisories_tint_off": [],
                     "tldr_on": True, "tldr_ai": True, "tldr_model": "",
+                    "briefing_mode": "written", "briefing_daily": "",
                     "clouds_on": False, "fires_on": False, "ash_on": False, "aurora_on": False,
                     "aurora_radio": False,
                     # Maps from your server (docs/ARCHITECTURE.md, "Maps from your server"): the switch and the

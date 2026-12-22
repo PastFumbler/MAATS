@@ -869,8 +869,13 @@ async def test_the_brief_is_plain_text_with_its_credit_and_each_days_page():
         "https://creativecommons.org/licenses/by-sa/4.0/")
     assert [day["page"] for day in brief["days"]] == [day_page(date.fromisoformat(day["day"])) for day in brief["days"]]
     event = brief["days"][0]["groups"][0]["events"][0]
+    event = dict(event)
+    spot = event.pop("spot")
     assert event == {"text": WORLD[0][3], "topics": ["Testland border dispute", "Brodsko Uplands protests"],
-                     "places": ["Czech Republic", "Brodvice"], "countries": ["CZ"]}
+                     "places": ["Czech Republic", "Brodvice"], "countries": ["CZ"], "keys": ["CZ", event["keys"][1]]}
+    # The World briefing's place for "Show on the map" (part 2): the first place, described.
+    assert event["keys"][1].startswith("p:") and spot["name"] == "Czech Republic" and len(spot["bbox"]) == 4
+    assert set(spot) == {"name", "lat", "lon", "bbox"}
     assert '"id"' not in json.dumps(brief["days"]) and "Example Wire" not in json.dumps(brief)
     assert len(one_day["days"]) == 1 and one_day["days"][0] == brief["days"][0] and len(brief["days"]) == 2
     assert set(switched_off) == set(brief) and (switched_off["read"], switched_off["days"]) == (None, [])

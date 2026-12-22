@@ -5878,6 +5878,36 @@ today from Wikipedia".
   request while the box is open: nothing is written and the window says
   so; press the button again.
 
+## World briefing, part 2 (22 December 2026, 0.3.44)
+
+- **Words for order are not checked.** "First", "second" or "third" in a
+  sentence are not compared with the facts, so a sentence may put things in
+  an order the facts do not give.
+- **A sentence can mislead with true numbers.** The checker makes sure every
+  number, name and date is in the facts the sentence cites, not that the
+  sentence joins them the right way: "Oil rose 2 percent at Suez" can pass
+  when one fact gives the 2 percent and another names Suez.
+- **Facts can be mixed.** A sentence may cite up to 4 facts and put them
+  together in a way none of them says. Hold the pointer on a fact's number
+  to see its source, date and age, and open **Show all** to read each
+  fact's own sentence. Pressing a number only shows its place on the map,
+  and a fact without a place has no button.
+- **A story matched by country may be about something else in that
+  country**, and one matched by topic (oil, shipping lanes) may be off the
+  point. The app matches by place and topic only; it never reads the story.
+- **A daily run skipped on battery is not tried again that day.** If the PC
+  was on battery, or Windows could not say, at the set time, there is no
+  briefing from the daily run that day; press the button.
+- **A TL;DR opened while a briefing is being written gets no AI for up to
+  4 minutes** (a written briefing may take that long). It shows the notice's
+  opening lines and says the AI is busy.
+- **Small models and PCs without a graphics card** may take too long
+  ("ai-slow") or have many sentences replaced, or the whole text set aside.
+  A larger model such as `llama3.1:8b` writes better sentences.
+- **Some words of cause are not checked.** "After", "as", "so" and
+  "following" are too common to refuse, so a sentence may join two facts
+  with one of them as if one caused the other.
+
 ## World briefing, part 1 (22 December 2026, 0.3.43)
 
 - **A TL;DR opened while a briefing is being written gets no AI.** Both use

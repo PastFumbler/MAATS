@@ -1,4 +1,4 @@
-"""The World briefing's fact sheet (docs/ARCHITECTURE.md, "World briefing (part 1)").
+"""The World briefing's fact sheet (docs/ARCHITECTURE.md, "World briefing (part 1)" and "(part 2)").
 
     held = Held(now=..., off=("markets",), news=[...], ...)    # what the engine holds now (app.py gathers it)
     facts = build(held, before, before_day, today)              # at most MOST_FACTS numbered Facts, F01..
@@ -16,11 +16,17 @@ NASA EONET and WHO's Disease Outbreak News are refused by name. Nothing is
 switched on here: a layer that is off gives nothing, and is named in `off`.
 A favourite hidden at its owner's request is never named or counted.
 
+A fact may carry a place (part 2): its name, point and box, for the window's
+"Show on the map", and the country and water keys and news topics it is about,
+used only to put press headlines under the right theme (press.py). The keys
+and topics are never sent and never written.
+
 Text from the feeds is untrusted: every piece goes through clean() (control
 and format characters out, the prompt's markers out, at most UNTRUSTED_MOST
 characters) before it is put in a sentence, and the sentence is cleaned again.
 """
 
+import math
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -33,6 +39,7 @@ MOST_FACTS = 60
 QUOTAS = (("change", 6), ("market", 10), ("chokepoint", 6), ("alert", 10), ("hazard", 6),
           ("outbreak", 5), ("advisory", 7), ("world", 6), ("favourite", 4))
 KINDS = tuple(kind for kind, _most in QUOTAS)
+MOST = dict(QUOTAS)
 UNTRUSTED_MOST = 200                # characters of one piece of text from a feed
 SENTENCE_MOST = 300                 # characters of one finished fact
 LAYERS = ("news", "markets", "hazards", "advisories")
@@ -90,6 +97,8 @@ class Held:
     favourites: list = field(default_factory=list)      # favourites' rows, the hidden ones already left out
     usgs_in_news: bool = False                          # USGS earthquakes come with the news too: not twice
     made_up: bool = False
+    press: list = field(default_factory=list)           # press entries for press.attach: MEMORY ONLY, never a fact
+    where: object | None = None                         # a places.Where, or None: no keys, no described places
 
 
 @dataclass(frozen=True)
@@ -106,11 +115,14 @@ class Fact:
     credit: str
     world_day: str | None = None    # a World today fact: the day of its Wikipedia page
     ref: str | None = None          # a favourite's: its object id (kept by the engine, never sent)
+    place: dict | None = None       # {"name", "lat", "lon", "bbox": [w, s, e, n] | None}: "Show on the map"
+    keys: tuple = ()                # country and water keys it is about: press matching only, never sent
+    tags: tuple = ()                # news topics it is about: press matching only, never sent
 
     def answer(self, stored: bool = False) -> dict:
         found = {"id": self.id, "kind": self.kind, "level": self.level, "source": self.source, "day": self.day,
                  "date": self.date, "age": self.age, "age_days": self.age_days, "text": self.text,
-                 "credit": self.credit, "world_day": self.world_day}
+                 "credit": self.credit, "world_day": self.world_day, "place": self.place}
         if stored:
             found["ref"] = self.ref
         return found
@@ -224,11 +236,78 @@ def official(item) -> bool:
 
 # ------------------------------------------------------------ the parts (each a list of fact parts, best first)
 
-def _part(kind, text, source, day, now, *, seconds=None, level=None, credit="", world_day=None, ref=None) -> dict:
+def _part(kind, text, source, day, now, *, seconds=None, level=None, credit="", world_day=None, ref=None,
+          place=None, keys=(), tags=()) -> dict:
     age, age_days = age_words(now, seconds=seconds, day=day)
     return {"kind": kind, "level": level, "source": piece(source, 60), "day": day, "date": date_words(day),
             "age": age, "age_days": age_days, "text": clean(text, SENTENCE_MOST),
-            "credit": clean(credit, SENTENCE_MOST, end=False) if credit else "", "world_day": world_day, "ref": ref}
+            "credit": clean(credit, SENTENCE_MOST, end=False) if credit else "", "world_day": world_day, "ref": ref,
+            "place": place, "keys": tuple(keys), "tags": tuple(tags)}
+
+
+# ------------------------------------------------------------ places (part 2)
+
+KEYS_MOST = 8
+OIL_UNITS = ("USD/bbl", "USD/gal", "USD/MMBtu")
+
+
+def _point(lat, lon) -> bool:
+    return (isinstance(lat, (int, float)) and isinstance(lon, (int, float)) and not isinstance(lat, bool)
+            and not isinstance(lon, bool) and math.isfinite(lat) and math.isfinite(lon)
+            and -90 <= lat <= 90 and -180 <= lon <= 180)
+
+
+def _box(bbox) -> list | None:
+    if not isinstance(bbox, (list, tuple)) or len(bbox) != 4:
+        return None
+    if not all(isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+               for value in bbox):
+        return None
+    west, south, east, north = bbox
+    if not (-180 <= west <= 180 and -180 <= east <= 180 and -90 <= south <= north <= 90):
+        return None
+    return [round(float(value), 4) for value in bbox]
+
+
+def place_of(name, lat, lon, bbox=None) -> dict | None:
+    """A fact's place for "Show on the map", or None: a name and a real point."""
+    name = piece(name, 80)
+    if not name or not _point(lat, lon):
+        return None
+    return {"name": name, "lat": round(float(lat), 4), "lon": round(float(lon), 4), "bbox": _box(bbox)}
+
+
+def _located(held: Held, *, lat=None, lon=None, name="", words="", keys=()) -> tuple[dict | None, tuple]:
+    """(place, keys) of a fact: the keys given, then the countries at its point, then the places its words name
+    (at most KEYS_MOST, no repeats); the place from its point, else from its first key described. A place lookup
+    never fails a briefing (places.py catches everything)."""
+    found: list[str] = []
+
+    def add(more) -> None:
+        for key in more or ():
+            if isinstance(key, str) and key and key not in found and len(found) < KEYS_MOST:
+                found.append(key)
+
+    add(keys)
+    where = held.where
+    if where is not None:
+        if _point(lat, lon):
+            add(where.at(lat, lon))
+        if words:
+            add(where.named(words))
+    place = None
+    if _point(lat, lon):
+        label = name
+        if not piece(label, 80) and where is not None and found:
+            described = where.describe(found[0])
+            label = described.get("name") if isinstance(described, dict) else ""
+        place = place_of(label, lat, lon)
+    elif where is not None and found:
+        described = where.describe(found[0])
+        if isinstance(described, dict):
+            place = place_of(described.get("name"), described.get("lat"), described.get("lon"),
+                             described.get("bbox"))
+    return place, tuple(found)
 
 
 def _markets(held: Held) -> list[dict]:
@@ -255,8 +334,9 @@ def _markets(held: Held) -> list[dict]:
         note = clean(figure.get("note")) if figure.get("note") else ""
         if note:
             text += " " + note
+        tags = ("oil",) if figure.get("unit") in OIL_UNITS else ("trade",)
         found.append(_part("market", text, figure.get("source") or "", day, held.now,
-                           credit=figure.get("credit") or ""))
+                           credit=figure.get("credit") or "", tags=tags))
     return found
 
 
@@ -268,10 +348,15 @@ def _chokepoints(held: Held) -> list[dict]:
     items = _news_of(held, _ids(held, CHOKEPOINT_IDS, MADE_UP_CHOKEPOINT_IDS))
     items = [item for item in items if item.kind == "chokepoint"]
     items.sort(key=lambda item: (-item.severity, item.title))
+    # Cut to the quota BEFORE the place lookups: those cost time on the engine's loop.
+    items = [item for item in items if clean(item.title)][:MOST["chokepoint"]]
     found = []
     for item in items:
         day = _iso(item.data_date) or day_of(item.published)
-        found.append(_part("chokepoint", clean(item.title), item.source, day, held.now, credit=item.credit))
+        place, keys = _located(held, lat=item.lat, lon=item.lon, name=_chokepoint_name(item.title), words=item.title)
+        found.append(_part("chokepoint", clean(item.title), item.source, day, held.now, credit=item.credit,
+                           place=place, keys=keys,
+                           tags=("chokepoint", "closure", "port", "trade") + tuple(item.tags or ())))
     return found
 
 
@@ -279,9 +364,18 @@ def _alerts(held: Held) -> list[dict]:
     items = _news_of(held, _ids(held, ALERT_IDS, MADE_UP_ALERT_IDS))
     items = [item for item in items if item.kind == "alert"]
     items.sort(key=lambda item: (-item.severity, -item.published, item.id))
-    return [_part("alert", clean(item.title), item.source, day_of(item.published), held.now,
-                  seconds=item.published, level=LEVEL_WORDS.get(item.severity), credit=item.credit)
-            for item in items]
+    items = [item for item in items if clean(item.title)][:MOST["alert"]]
+    found = []
+    for item in items:
+        name = item.place or ""
+        place, keys = _located(held, lat=item.lat, lon=item.lon, name=name,
+                               words=f"{item.title} {item.place or ''}")
+        if place is None and _point(item.lat, item.lon):
+            place = place_of(piece(item.title, 60), item.lat, item.lon)
+        found.append(_part("alert", clean(item.title), item.source, day_of(item.published), held.now,
+                           seconds=item.published, level=LEVEL_WORDS.get(item.severity), credit=item.credit,
+                           place=place, keys=keys, tags=tuple(item.tags or ())))
+    return found
 
 
 def _hazards(held: Held) -> list[dict]:
@@ -292,14 +386,18 @@ def _hazards(held: Held) -> list[dict]:
                and not (held.usgs_in_news and record.get("source_id") == "usgs-quakes")
                and isinstance(record.get("time"), (int, float))]
     records.sort(key=lambda record: (-(record.get("severity") or 0), -record["time"], record.get("id") or ""))
+    # A winter-storm day can hold thousands of alerts: only the few kept are looked up.
+    records = records[:MOST["hazard"]]
     found = []
     for record in records:
         title = piece(record.get("title"), 80)
         place = piece(record.get("place"), 80) if record.get("place") else ""
         text = f"{title} ({place})." if place and place not in title else f"{title}."
+        spot, keys = _located(held, lat=record.get("lat"), lon=record.get("lon"), name=place or title,
+                              words=f"{title} {place}")
         found.append(_part("hazard", text, sources[record["source_id"]], day_of(record["time"]), held.now,
                            seconds=record["time"], level=LEVEL_WORDS.get(record.get("severity")),
-                           credit=record.get("credit") or ""))
+                           credit=record.get("credit") or "", place=spot, keys=keys, tags=("weather",)))
     return found
 
 
@@ -309,6 +407,7 @@ def _outbreaks(held: Held) -> list[dict]:
                if notice.get("source_id") in allowed and notice.get("source_id") not in NEVER_IDS
                and isinstance(notice.get("time"), (int, float))]
     notices.sort(key=lambda notice: (-notice["time"], notice.get("id") or ""))
+    notices = notices[:MOST["outbreak"]]
     found = []
     for notice in notices:
         agency = piece(notice.get("agency_name"), 60) or piece(notice.get("source_id"), 40)
@@ -316,7 +415,12 @@ def _outbreaks(held: Held) -> list[dict]:
         if notice.get("level") is not None:
             text += f" Level {int(notice['level'])}: {piece(notice.get('level_words'), 80)}."
         day = day_of(notice["time"])
-        found.append(_part("outbreak", text, agency, day, held.now, credit=notice.get("credit") or ""))
+        countries = tuple(key for key in notice.get("countries") or () if isinstance(key, str))[:KEYS_MOST]
+        place, keys = None, countries
+        if held.where is not None and len(countries) == 1:
+            place, keys = _located(held, keys=countries)
+        found.append(_part("outbreak", text, agency, day, held.now, credit=notice.get("credit") or "",
+                           place=place, keys=keys))
     return found
 
 
@@ -348,13 +452,19 @@ def _advice(held: Held) -> list[dict]:
                 continue
             if held.now - column["changed"] > CHANGED_DAYS * 86400:
                 continue
-            day = day_of(column["changed"])
-            text = (f"{government(gov)} travel advice for {piece(row.get('name'), 80)} changed on {date_words(day)}: "
-                    f"{piece(column.get('words'), 120)} (its level {int(column.get('level') or 0)}).")
-            changed.append((column["changed"], _part("advisory", text, gov.get("source") or gov.get("name") or "",
-                                                     day, held.now, credit=gov.get("source") or "")))
-    changed.sort(key=lambda pair: -pair[0])
-    return highest + [part for _when, part in changed]
+            changed.append((column["changed"], gov, row, column))
+    changed.sort(key=lambda found: -found[0])
+    # Only the changes that can still be kept are looked up (the place lookups cost time on the engine's loop).
+    parts = []
+    for when, gov, row, column in changed[:max(0, MOST["advisory"] - len(highest))]:
+        day = day_of(when)
+        text = (f"{government(gov)} travel advice for {piece(row.get('name'), 80)} changed on {date_words(day)}: "
+                f"{piece(column.get('words'), 120)} (its level {int(column.get('level') or 0)}).")
+        key = row.get("key")
+        place, keys = _located(held, keys=(key,) if isinstance(key, str) else ())
+        parts.append(_part("advisory", text, gov.get("source") or gov.get("name") or "", day, held.now,
+                           credit=gov.get("source") or "", place=place, keys=keys, tags=("security",)))
+    return highest + parts
 
 
 def _world(held: Held) -> list[dict]:
@@ -367,8 +477,16 @@ def _world(held: Held) -> list[dict]:
         return []
     events = [event for group in newest.get("groups") or () for event in group.get("events") or ()]
     events = [event for event in events if event.get("places")] + [event for event in events if not event.get("places")]
-    return [_part("world", clean(event.get("text")), WORLD_SOURCE, day, held.now, credit=WORLD_CREDIT,
-                  world_day=day) for event in events if clean(event.get("text"))]
+    found = []
+    for event in events:
+        if not clean(event.get("text")):
+            continue
+        spot = event.get("spot") if isinstance(event.get("spot"), dict) else {}
+        place = place_of(spot.get("name"), spot.get("lat"), spot.get("lon"), spot.get("bbox")) if spot else None
+        keys = tuple(key for key in event.get("keys") or () if isinstance(key, str))[:KEYS_MOST]
+        found.append(_part("world", clean(event.get("text")), WORLD_SOURCE, day, held.now, credit=WORLD_CREDIT,
+                           world_day=day, place=place, keys=keys))
+    return found
 
 
 def _favourites(held: Held) -> list[dict]:
@@ -394,8 +512,10 @@ def _favourites(held: Held) -> list[dict]:
             text = f"Your favourite {kind} {name} is live now{where}{speed}."
         else:
             text = f"Your favourite {kind} {name} was last seen{where} on {date_words(day)}."
+        # Its place lives in memory only, as the fact itself (never written; never used to match press).
+        place = place_of(name, row.get("lat"), row.get("lon"))
         found.append(_part("favourite", text, FAVOURITES_SOURCE, day, held.now, seconds=row["seen"],
-                           credit=FAVOURITES_CREDIT, ref=row.get("id")))
+                           credit=FAVOURITES_CREDIT, ref=row.get("id"), place=place))
     return found
 
 
@@ -504,7 +624,7 @@ def changes(before: dict | None, before_day: str | None, now_snap: dict, today: 
     credit = f"Worked out by Planeteer - MAATS from its own snapshot of {date_words(before_day)}."
     return [{"kind": "change", "level": None, "source": OWN_SOURCE, "day": today, "date": date_words(today),
              "age": "from today", "age_days": 0, "text": clean(text, SENTENCE_MOST), "credit": credit,
-             "world_day": None, "ref": None} for text in found]
+             "world_day": None, "ref": None, "place": None, "keys": (), "tags": ()} for text in found]
 
 
 # ------------------------------------------------------------ the sheet

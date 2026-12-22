@@ -341,13 +341,24 @@ export const api = {
   exportFavourite: (id: string, body: { format: "csv" | "gpx"; what: "path" | "trips"; from: number | null; to: number | null }) =>
     ask<unknown>("POST", `/api/favourites/${encodeURIComponent(id)}/export`, body),
   // ------------------------------------------------------------ World briefing
-  // docs/ARCHITECTURE.md, "World briefing (part 1)". Untrusted answers: briefinglogic.ts checks them.
+  // docs/ARCHITECTURE.md, "World briefing (part 1)" and "(part 2)". Untrusted answers: briefinglogic.ts checks them.
   /** Starts making today's briefing: {"job"} (202), or a refusal with the engine's sentence (409 while one runs). */
   makeBriefing: () => ask<unknown>("POST", "/api/briefing/make", {}),
   /** Where the briefing being made stands: {"job": JOB | null}. */
   getBriefingJob: () => ask<unknown>("GET", "/api/briefing/make"),
   /** Today's briefing: {"briefing": BRIEFING | null}. */
   getBriefing: () => ask<unknown>("GET", "/api/briefing"),
+  /** Stops the briefing being made: {"job"}, or a refusal (409: none is being made, or it is being saved). */
+  stopBriefing: () => ask<unknown>("POST", "/api/briefing/stop", {}),
+  /** The briefings kept on this PC, in short: {"days": [...]}. */
+  getBriefingDays: () => ask<unknown>("GET", "/api/briefing/days"),
+  /** One kept day's briefing, read only: {"briefing"}. The caller checks `day` (YYYY-MM-DD) first. */
+  getBriefingDay: (day: string) => ask<unknown>("GET", `/api/briefing/day/${encodeURIComponent(day)}`),
+  /**
+   * Asks the engine to open a briefing's press story ("press:<n>") or credited Wikipedia page ("wiki:<n>") of that
+   * day in the PC's browser. Only the day and the number are sent, never an address.
+   */
+  openBriefingLink: (day: string, which: string) => call<void>("POST", "/api/open", { briefing: `${day}/${which}` }),
 };
 
 /** A TL;DR route: never from the browser's cache; a refusal carries its status and the engine's reason code. */

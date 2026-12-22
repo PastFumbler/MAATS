@@ -563,8 +563,10 @@ class NewsStore:
     def world_brief(self, places=None, days: int = 2):
         """World today as plain text, for the World briefing (engine/briefing): the
         newest `days` days held, each with its page's address for the credit, each event's words, topics,
-        place names and country keys. Whatever is made from it must say "Text from Wikipedia, CC BY-SA 4.0"
-        with the day's page. The same shape with no day and no "read" while the layer is off or the source
+        place names and country keys; also "keys" (every place's key: countries, towns "p:..." and waters
+        "w:...", for putting press headlines under a theme) and "spot" (its first place, {"name", "lat", "lon",
+        "bbox"}, or None, for "Show on the map"). Whatever is made from it must say "Text from Wikipedia, CC BY-SA
+        4.0" with the day's page. The same shape with no day and no "read" while the layer is off or the source
         switched off."""
         source = self.world_source()
         brief = {"source": WORLD_SOURCE_NAME, "by": WORLD_BY, "licence": WORLD_LICENCE,
@@ -579,18 +581,34 @@ class NewsStore:
                 events = []
                 for event in group["events"]:
                     found = places.of(event) if places is not None else {"places": []}
+                    first = found["places"][0] if found["places"] else None
+                    spot = ({"name": first["name"], "lat": first["lat"], "lon": first["lon"], "bbox": first.get("bbox")}
+                            if first else None)
                     events.append({"text": event["text"], "topics": [topic[0] for topic in event["topics"]],
                                    "places": [place["name"] for place in found["places"]],
                                    "countries": [place["key"] for place in found["places"]
-                                                 if place["kind"] == "country"]})
+                                                 if place["kind"] == "country"],
+                                   "keys": [place["key"] for place in found["places"]], "spot": spot})
                 groups.append({"name": group["name"], "events": events})
             out.append({"day": day["day"], "page": day["page"], "groups": groups})
         return {**brief, "read": source.answered, "days": out}
 
     def brief_items(self) -> list[NewsItem]:
-        """The items held from the sources switched on, newest first, for the World briefing (engine/briefing
-        keeps only those its own allow-list names; never a press item). Nothing while the layer is off."""
+        """The items held from the sources switched on, newest first, for the World briefing: it turns only
+        official items into facts (its own allow-list); press items are matched to its themes by app.py and
+        never reach the model. Nothing while the layer is off."""
         return self._sorted() if self.running else []
+
+    def press_link(self, source_id: str, link: str) -> str | None:
+        """A press story's address kept by a World briefing, checked again before it is opened or its
+        headline shown: its source is still a press source of this store and switched on, and the address
+        passes link_allowed for that source's hosts. None otherwise. (The layer need not be on.)"""
+        if not isinstance(source_id, str) or not isinstance(link, str):
+            return None
+        source = self.source_of(source_id)
+        if source is None or getattr(source, "kind", "") != "press" or not self._enabled(source):
+            return None
+        return link if link_allowed(link, self._link_hosts(source_id)) else None
 
     def get(self, item_id: str) -> dict | None:
         item = self._held(item_id)

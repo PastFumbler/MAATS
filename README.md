@@ -1784,15 +1784,53 @@ old it is.
 
 - **Only what is on.** It uses only the layers that are on (News, Markets,
   Hazards, Travel advice) and switches nothing on; the briefing says which
-  were off. A publisher's headline or article text is never in it. A plane
-  hidden at its owner's request is never named.
-- **Put in order on your PC.** If Ollama is running on this PC, its model
-  chooses the facts that matter most and groups them under a few themes,
-  with a short opening line. It writes no figures: every fact you see is the
-  app's own sentence, and the app checks the opening line and the titles (a
-  number, or a name that is not in the facts it rests on, is not shown). The
-  line at the top names the model and says "A machine summary; can be
-  wrong. Not for decisions."
+  were off. A publisher's headline or article text is never given to the
+  AI. A plane hidden at its owner's request is never named.
+- **Written on your PC, then checked.** If Ollama is running on this PC,
+  its model groups the facts under a few themes and writes 1 to 3 short
+  sentences under each, with a short opening line. Each sentence, the
+  opening line too, ends with the numbers of the facts it rests on: hold the
+  pointer on a number to see that fact's source, date and age, and press a
+  number whose fact has a place to show that place on the map. Each fact's
+  own sentence is in **Show all** below the themes. The app checks every
+  sentence against those facts: each number
+  (also numbers written as words, percentages and dates), each name and
+  place, words such as "today" and "now", words of direction such as "rose"
+  or "fell", and words of cause, forecast or advice must all be in the facts
+  it cites. A sentence that fails is not shown: its facts are shown in its
+  place, marked, and the line at the top says how many were replaced (the
+  opening line counted) and how many were left out because they named no
+  fact the app holds. A sentence that speaks of your favourites must cite
+  a favourite's fact. If more than a third fail, the text is set aside and
+  the facts are shown in the AI's order. The line at the top names the
+  model and says "A machine summary; can be wrong. Not for decisions."
+- **How the briefing is written**, in **Settings, News**: "Written by the AI,
+  checked" (the default) or "Facts only, put in order", where the model only
+  chooses and orders the facts and every sentence you see is the app's own.
+- **In the press.** Under a theme, the app (never the AI) may put up to 3
+  stories from the publishers the app already shows, matched by place or
+  topic, with their headlines word for word, the publisher, how old they
+  are and **Read at** (it opens the story in your browser). Headlines are
+  never given to the AI and never saved: a kept day keeps only the story's
+  link and publisher, so a past day shows "A story from" the publisher.
+- **Show on the map.** A fact with a place (a country, a sea, a strait, a
+  port) has **Show on the map**, and its number under a sentence does the
+  same.
+- **Past briefings** lists the days kept (up to 30), each saying what was
+  shown: the AI's sentences, the facts in its order, its text set aside, or
+  a plain list of facts. One opens read only in the same block, and
+  **Back to today** returns.
+- **Stop.** While a briefing is being made the button reads **Stop**: it ends
+  the request to the local AI and keeps nothing of that briefing. A press
+  counts from half a second after the briefing started, so a double-click
+  on the button does not stop it at once.
+- **Make one each day at**, in **Settings, News**: off unless you choose a
+  time. It runs only while the app is open, News is on and the PC is plugged
+  in (never on battery, nor when the app cannot tell); not if a briefing was
+  made already that day; and if the app opens later that day, it makes one
+  then. A time that has already passed when you choose it starts the next
+  day. It uses the same local AI, so while it writes (up to 4 minutes) a
+  TL;DR you open shows the notice's opening lines and says the AI is busy.
 - **The same switch and model as the TL;DR**, in **Settings, News**: "Use a
   local AI (Ollama) when it is running" and "Model" (the Model can be
   changed only while "TL;DR in news items" is on). Automatic picks the
@@ -1806,17 +1844,21 @@ old it is.
 - **Kept on this PC for 30 days.** Unlike the news, each briefing is saved
   on purpose: one file a day in the `briefings` folder of the data folder
   (`%LOCALAPPDATA%\MAATS\briefings`), with its facts, the model's name, how
-  long it took and what the checker left out, plus a small file of that
-  day's figures and levels so the next day's briefing can say what changed.
+  long it took, its checked sentences and what the checker left out, plus a
+  small file of that day's figures and levels so the next day's briefing can
+  say what changed, and a tiny file with the last day the daily run ran
+  (and a time you chose after it had passed that day, so that day waits).
   Files older than 30 days are removed when you next make a briefing. No
   publisher's headline or article text is ever written there. This is a
   deliberate exception to "nothing is kept". Where your favourites are is
   shown in the day's briefing but never written to these files: it is gone
   when the app closes, and a favourite you remove, or a plane hidden later,
   leaves the briefing at once. A day is your PC's own day.
-- **It can take a minute or more** on a PC without a graphics card. While
-  it is being written, a TL;DR you open shows the notice's opening lines
-  (see `docs/KNOWN-ISSUES.md`, "World briefing").
+- **It can take a minute or more** on a PC without a graphics card, and up
+  to 4 minutes for a written one. While it is being written, a TL;DR you
+  open shows the notice's opening lines and says the local AI is busy with
+  the World briefing (see
+  `docs/KNOWN-ISSUES.md`, "World briefing" and "World briefing, part 2").
 
 ## Market figures
 

@@ -60,6 +60,7 @@ import { slidePanel } from "./slide";
 import { setTip } from "./tooltip";
 import { closeWhatsNew } from "./whatsnew";
 import { cleanTldrModels, modelOption, modelStateWords, sourcesWords } from "../tldrlogic";
+import { briefingModelWords, DAILY_NOTE, dailyChoices, MODE_CHOICES } from "../briefinglogic";
 import type { TldrModels } from "../protocol";
 import { NOTE_HEAD, noteAgreed, noteWords } from "./youtubenote";
 
@@ -309,6 +310,19 @@ export function initSettings(): void {
   const tldrModelSaid = byId("settings-tldr-model-row").querySelector<HTMLElement>(".setting-said")!;
   const tldrState = byId("settings-tldr-state");
   const tldrSources = byId("settings-tldr-sources");
+  // The World briefing's rows, under the TL;DR's (docs/ARCHITECTURE.md, "World briefing (part 2)").
+  const briefingMode = byId<HTMLSelectElement>("settings-briefing-mode");
+  const briefingModeSaid = byId("settings-briefing-mode-row").querySelector<HTMLElement>(".setting-said")!;
+  const briefingDaily = byId<HTMLSelectElement>("settings-briefing-daily");
+  const briefingDailySaid = byId("settings-briefing-daily-row").querySelector<HTMLElement>(".setting-said")!;
+  const briefingModel = byId("settings-briefing-model");
+  let briefingDailyKey = "";
+  setText(byId("settings-briefing-daily-note"), DAILY_NOTE);
+  briefingMode.replaceChildren(...MODE_CHOICES.map(([value, words]) => {
+    const option = el("option", "", words);
+    option.value = value;
+    return option;
+  }));
   let tldrModels: TldrModels | null = null;
   let tldrAsking = false;
   let tldrOptionsKey = "";
@@ -644,10 +658,34 @@ export function initSettings(): void {
     renderTldr();
   }
 
+  /** How the briefing is written, the daily run's time (Off and every half hour), and the model it uses. */
+  function renderBriefing(): void {
+    const settings = bus.latest("state")?.settings;
+    const mode = settings?.briefing_mode === "facts" ? "facts" : "written";
+    if (briefingMode.value !== mode) briefingMode.value = mode;
+    const daily = typeof settings?.briefing_daily === "string" ? settings.briefing_daily : "";
+    const choices = dailyChoices(daily);
+    const key = JSON.stringify(choices);
+    if (briefingDailyKey !== key) {
+      briefingDailyKey = key;
+      briefingDaily.replaceChildren(...choices.map(([value, words]) => {
+        const option = el("option", "", words);
+        option.value = value;
+        return option;
+      }));
+    }
+    if (briefingDaily.value !== daily) briefingDaily.value = daily;
+    setText(briefingModel, briefingModelWords({
+      tldrOn: settings?.tldr_on !== false, aiOn: settings?.tldr_ai !== false,
+      chosen: typeof settings?.tldr_model === "string" ? settings.tldr_model : "",
+    }));
+  }
+
   function renderNews(): void {
     const state = bus.latest("state");
     setSwitch(alertsSwitch, state?.settings.news_alerts !== false);
     renderTldr();
+    renderBriefing();
     // The same topics as the News tab's tick boxes: one setting, kept apart from the sources below.
     showTopicBoxes(newsTopics, null);
     const groups = newsGroups(state?.sources ?? [], state?.settings.news_off, state?.settings.news_on);
@@ -687,6 +725,13 @@ export function initSettings(): void {
   });
   tldrModel.addEventListener("change", () => {
     void saveNow({ tldr_model: tldrModel.value }, tldrModelSaid).then(renderNews);
+  });
+  briefingMode.addEventListener("change", () => {
+    const mode = briefingMode.value === "facts" ? "facts" : "written";
+    void saveNow({ briefing_mode: mode }, briefingModeSaid).then(renderNews);
+  });
+  briefingDaily.addEventListener("change", () => {
+    void saveNow({ briefing_daily: briefingDaily.value }, briefingDailySaid).then(renderNews);
   });
 
   newsList.addEventListener("click", (event) => {

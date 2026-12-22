@@ -2310,6 +2310,50 @@ kbd {
 .news-briefing-small { margin-top: 0.5rem; }
 .news-briefing-wiki { margin-top: 0.5rem; font-size: 0.78rem; color: var(--dim); }
 .news-briefing-wiki button { margin-right: 0.3rem; }
+/* Part 2: the AI's checked sentences, each ending with its facts' numbers (a button when the fact has a place); a
+   sentence that did not match its facts, marked; "In the press" under a theme; Show on the map; Past briefings. */
+.news-briefing-lines { list-style: none; margin: 0; padding: 0; }
+.news-briefing-line { padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
+.news-briefing-text { font-size: 0.9rem; font-weight: 400; line-height: 1.45; overflow-wrap: anywhere; }
+.news-briefing-cites { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.25rem; }
+.news-briefing-cite {
+  display: inline-flex; align-items: center; min-height: 28px; padding: 0 0.4rem; border: 1px solid var(--line);
+  border-radius: 3px; background: none; color: var(--faint); font-size: 0.74rem;
+}
+button.news-briefing-cite { cursor: pointer; color: var(--dim); }
+button.news-briefing-cite:hover { border-color: var(--accent); color: var(--text); }
+.news-briefing-cite:focus-visible, .news-briefing-map:focus-visible, .news-briefing-read:focus-visible,
+.news-briefing-day:focus-visible, .news-briefing-back:focus-visible, .news-briefing-past:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+.news-briefing-replaced { border-left: 2px solid var(--line-lit); padding-left: 0.5rem; }
+.news-briefing-replaced-note { font-size: 0.76rem; font-style: italic; color: var(--dim); }
+.news-briefing-map, .news-briefing-read, .news-briefing-past, .news-briefing-back, .news-briefing-day {
+  padding: 0.15rem 0.5rem; border: 1px solid var(--line-lit); border-radius: 2px; background: var(--panel-raised);
+  color: var(--dim); cursor: pointer; font-size: 0.76rem; text-align: left;
+}
+.news-briefing-map, .news-briefing-read { display: inline-block; margin-top: 0.25rem; }
+.news-briefing-map:hover, .news-briefing-read:hover, .news-briefing-past:hover, .news-briefing-back:hover,
+.news-briefing-day:hover { background: var(--panel-hover); border-color: var(--accent); color: var(--text); }
+.news-briefing-press { margin-top: 0.45rem; padding-left: 0.5rem; border-left: 1px solid var(--line-lit); }
+.news-briefing-press h5 { font-size: 0.74rem; font-weight: 600; color: var(--dim); }
+.news-briefing-stories { list-style: none; margin: 0; padding: 0; }
+.news-briefing-story { padding: 0.3rem 0; }
+.news-briefing-headline { font-size: 0.84rem; font-weight: 400; line-height: 1.35; overflow-wrap: anywhere; }
+.news-briefing-story-by { font-size: 0.74rem; color: var(--faint); overflow-wrap: anywhere; }
+.news-briefing-viewing:not([hidden]) { margin-top: 0.5rem; font-size: 0.82rem; color: var(--dim); }
+.news-briefing-back { margin-top: 0.35rem; }
+.news-briefing-past { margin-top: 0.6rem; }
+.news-briefing-days-box[hidden] { display: none; }
+.news-briefing-days { list-style: none; margin: 0.35rem 0 0; padding: 0; }
+.news-briefing-days li + li { margin-top: 0.25rem; }
+.news-briefing-day { width: 100%; }
+#newspanel-briefing[data-view="past"] .news-briefing-out { border-left: 2px solid var(--line-lit); padding-left: 0.5rem; }
+/* Its two choices in Settings, News, beside their names as the TL;DR's model choice is. */
+#settings-briefing-mode, #settings-briefing-daily {
+  grid-column: 2 / -1; max-width: 16rem; padding: 0.15rem 0.25rem;
+  border: 1px solid var(--line-lit); border-radius: 2px; background: var(--ink); color: var(--text); font: inherit;
+}
 
 #newspanel-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin; }
 .news-row {

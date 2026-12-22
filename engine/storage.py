@@ -48,8 +48,8 @@ PARTS = (
      "Map pictures from your own MAATS server, the oldest removed first. Emptying it only makes places load "
      "a little slower once."),
     ("briefings", "World briefings", "briefings",
-     "One file a day with its facts (never your favourites' positions), made when you press Make today's briefing. "
-     "Files older than 30 days are removed when you next make one."),
+     "One file a day with its facts (never your favourites' positions, never a headline), made when you press "
+     "Make today's briefing or by the daily run. Files older than 30 days are removed when the next one is made."),
 )
 CLEARABLE = ("camera-lists", "favourites", "map-cache")
 MEMORY_ONLY = ["news", "windy squares", "photos", "market figures"]

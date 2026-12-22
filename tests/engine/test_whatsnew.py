@@ -429,6 +429,16 @@ def test_the_0_3_42_whats_new_entry_tells_of_trips_tracks_and_files_of_a_favouri
         assert 10 <= len(line) <= 200 and line.endswith(".") and not set(line) & set("<>`*_[]#|")
 
 
+def test_the_0_3_44_whats_new_entry_tells_of_the_written_briefing():
+    entry = next(one for one in shipped()["notes"] if one["version"] == "0.3.44")
+    words = " ".join(entry["lines"])
+    assert entry["date"] == "2026-12-22" and "checks" in words and "Past briefings" in words and "Stop" in words
+    assert "Make one each day at" in words and "never given to the AI" in words and "plugged in" in words
+    assert 2 <= len(entry["lines"]) <= 5
+    for line in entry["lines"]:
+        assert 10 <= len(line) <= 200 and line.endswith(".") and not set(line) & set("<>`*_[]#|")
+
+
 def test_the_0_3_43_whats_new_entry_tells_of_the_world_briefing():
     entry = next(one for one in shipped()["notes"] if one["version"] == "0.3.43")
     words = " ".join(entry["lines"])

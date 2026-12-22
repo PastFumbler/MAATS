@@ -1496,6 +1496,30 @@
         notice's opening lines.</p>
       <p class="settings-note">Automatic uses the smallest installed model of these kinds: Qwen, Llama, Gemma, Mistral and
         Phi. Other models are used only if you choose them here.</p>
+      <h3 class="settings-head">World briefing</h3>
+      <ul class="settings-rows">
+        <li class="setting-row" id="settings-briefing-mode-row">
+          <label class="setting-name" for="settings-briefing-mode">How the briefing is written</label>
+          <select id="settings-briefing-mode" class="setting-select">
+            <option value="written">Written by the AI, checked</option>
+            <option value="facts">Facts only, put in order</option>
+          </select>
+          <p class="setting-said" role="status"></p>
+        </li>
+        <li class="setting-row" id="settings-briefing-daily-row">
+          <label class="setting-name" for="settings-briefing-daily">Make one each day at</label>
+          <select id="settings-briefing-daily" class="setting-select">
+            <option value="">Off</option>
+          </select>
+          <p id="settings-briefing-daily-note" class="setting-note">Only while the app is open, the PC is plugged in and
+            News is on. Not if one was made already that day. If the app opens later that day, it makes one then.</p>
+          <p class="setting-said" role="status"></p>
+        </li>
+        <li class="setting-row" id="settings-briefing-model-row">
+          <span class="setting-name">Model</span>
+          <p id="settings-briefing-model" class="setting-note" role="status"></p>
+        </li>
+      </ul>
       <h3 class="settings-head">Topics shown in the list and on the map</h3>
       <p class="settings-note">Which kinds of news you see. Sources (below) decide what is fetched at all.</p>
       <div id="settings-news-topics" role="group" aria-label="Topics shown in the list and on the map"></div>

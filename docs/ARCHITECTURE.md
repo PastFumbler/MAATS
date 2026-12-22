@@ -19338,6 +19338,144 @@ at a time, 30-day pruning, the routes), `window/src/briefinglogic.test.ts`,
 and `tests/window/briefing.test.mjs` (the real page; screenshots to
 `tests/artifacts/briefing/`).
 
+## World briefing (part 2)
+
+(22 December 2026, 0.3.44.) The local model now writes the briefing's
+sentences itself, each checked against the facts it cites; the app puts
+press stories under the themes; facts carry a place for the map; past days
+can be read; a briefing being made can be stopped; and a daily run can make
+one at a set time. Where this section and part 1 disagree, this section is
+right.
+
+### The window
+
+Still the one block `#newspanel-briefing`, movable whole with `setShown`
+only. New modules beside `ui/briefing.ts`: `ui/briefingthemes.ts` (a theme:
+its sentences, their facts' numbers, a replaced sentence's facts, "In the
+press") and `ui/briefingpast.ts` ("Past briefings" and its list). New ids,
+all inside the block: `newspanel-briefing-viewing` and `-back` (the line
+above a past day, and "Back to today"), `-by` (beside `-byline`: "Made at
+07:00 by the daily run."), `-press-note`, `-past` and `-days` (the list,
+asked for only when it is opened). The block carries `data-view` "today" or
+"past". While a briefing is being made, "Make today's briefing" reads
+**Stop** (never disabled; a press counts only once the make request has
+answered and `STOP_GUARD_MS`, 500 ms, has passed, `aria-disabled` "true"
+till then, so a double-click never starts and stops one). On a 409 from
+Stop the window asks for the job: still running (being saved) it says the
+engine's words and follows it; ended, it says how it ended ("The briefing
+is ready.") instead. "Show on the map" and a fact's number under a
+sentence (a button only when the fact has a place; else plain words with
+the fact's source, date and age as its tip) send the shared `place:show`
+(a box when the place has one, else its point at zoom 6). In written mode
+the opening line (`#newspanel-briefing-lead`, now a `div`) carries its
+facts' numbers too, or, when it was replaced, its facts, marked. When a
+"favourites" message comes (a plane hidden at its owner's request, a star
+changed) and today's briefing has a favourite's fact, it is asked for
+again, and until it is here no favourite's fact moves the map. Opening a
+past day moves focus to `-viewing` (tabindex -1); "Back to today" moves it
+to the button. Settings, News gains three rows under the TL;DR's:
+`settings-briefing-mode-row` ("How the briefing is written"),
+`settings-briefing-daily-row` ("Make one each day at": Off and every half
+hour) and `settings-briefing-model-row` (the TL;DR's model, in words).
+
+### Routes
+
+| Route | Answer |
+| --- | --- |
+| `POST /api/briefing/stop` with `{}` | 200 `{"job"}` (state "stopped"); 409 "No briefing is being made."; 409 "The briefing is being saved now, so it can no longer be stopped." |
+| `GET /api/briefing/days` | `{"days": [{"day", "date", "made", "model", "mode", "by", "replaced", "kind"}]}`, newest first, within 30 days (today included; the window leaves it out). `kind` (`folder.kind_of`): "written", "ordered", "set-aside" (`written-discarded`) or "plain" (no model, or no theme): a model is named on every path after one was chosen, so the model alone does not say whether its text was used |
+| `GET /api/briefing/day/<YYYY-MM-DD>` | `{"briefing"}` as read from its FILE (so never a headline); 400 "wanted: a day as YYYY-MM-DD"; 404 "There is no briefing for that day." (also outside the last 30 days or in the future) |
+| `POST /api/open` with `{"briefing": "<day>/press:<n>"}` or `"<day>/wiki:<n>"` | 204: the engine opens the story's link (checked again: its source still a press source that is on, the link allowed) or the day's Wikipedia page (https, `en.wikipedia.org/wiki/` only); 404 when there is none |
+
+JOB gains `"by": "button" | "daily"` and the state `"stopped"`. BRIEFING
+gains `"mode"` ("written" or "facts"), `"by"`, `"replaced"` (sentences
+replaced by their facts, the lead included), `"left_out"` (sentences
+dropped whole: no known fact cited), `"press": [{"n", "publisher", "title" | null,
+"age" | null}]`; a theme gains `"sentences": [{"text" | null, "facts",
+"replaced"}]` and `"press": [n]`; a fact gains `"place": {"name", "lat",
+"lon", "bbox" | null} | null`. A file of part 1 is read in this shape
+(`service.upgraded`); files are never rewritten. Settings gain
+`briefing_mode` ("written" by default) and `briefing_daily` ("" = off, or
+"HH:MM").
+
+### Written mode (`prompt.py`, `check.py`)
+
+`SCHEMA_WRITTEN`: the lead as before, and 1 to 5 themes, each a title and 1
+to 3 sentences of at most 220 characters citing 1 to 4 facts;
+`num_predict` 1400. `check.check_written` checks each sentence against the
+facts it cites: every number token (digits, numbers written as words,
+percentages, ranges, durations, dates, times) must be in them; every
+capitalised word must be in them or be an everyday word; "today", "now",
+"so far" and the like may not be said of an older fact, nor "yesterday"
+without one; a word of cause, forecast or advice ("because", "will",
+"should", "may"...) needs a cited fact that has one; a word of direction,
+negation, currency or unit needs a fact with a word of the same group. A
+sentence that fails is kept as `{"text": null, "replaced": true}` and the
+window shows its facts, marked. A sentence citing no known fact is dropped
+and counted in `left_out`. The lead is checked the same way and has the
+same shape, `{"text", "facts", "replaced", "why"}`: a failed lead is kept
+as its facts, marked, and counted in `replaced`. "your" or "favourite"
+(`favourite-word`) needs a cited fact of a favourite, in a sentence, the
+lead and a theme title, in both modes: the model sees the favourites'
+facts, and a sentence citing only other facts would be written to the
+day's file. As a backstop `service.no_favourite_words` takes any such
+words out of what is written (a title goes, a sentence or the lead is
+shown as its facts). If no theme is left, or more than a third of the
+sentences (the lead counted) fail, the written text is set aside (`dropped.written`
+"too-many-replaced") and the facts are shown in the model's order
+(`written-discarded`). "Facts only, put in order" is part 1's mode,
+unchanged.
+
+### Press (`press.py`)
+
+After the model has answered (never before, never in the prompt), the
+engine puts at most 3 press stories under each theme, 15 in all, from the
+last 24 hours, of the press sources the app shows: matched by the places
+the theme's facts are in (a country, a sea or a strait, from the busiest
+places' table), or for a theme of market or chokepoint facts without a
+place, by topic (at most 2). Favourite facts are never matched. Headlines
+are kept in memory only (`latest`) and sent only while their source is
+still on; the day's file keeps a story's number, source id, publisher and
+link, never its headline.
+
+### The daily run (`daily.py`, `power.py`)
+
+Off by default. One task, started with the engine whenever the briefing is
+enabled (not with `--source none`), whatever the setting; while the setting
+is off it sleeps until the setting changes, and with a time it sleeps until
+the time is due (at most 10 minutes at a time, woken at once when the
+setting changes). It makes a briefing (`by` "daily") only once a
+day, not before 2 minutes after the engine started, and not if one was made
+already that day; never while News is off, never on battery, never when
+Windows cannot say (`GetSystemPowerStatus`: on mains only; battery saver on
+counts as battery). While a briefing is being made by the button it tries
+again a minute later. The day it last ran is kept in
+`<data>\briefings\daily.json` (`"day"`) so a restart does not make a second
+one. A time chosen after it has passed today does not run today: that day
+and time are noted apart (`"passed": {"day", "time"}`, in memory too), so a
+restart today does not run it either; choosing a time still to come today
+clears the note, so a passing choice of an earlier time (a slip, or the
+arrow keys through the list) never cancels today's run. It logs codes only.
+
+Building the facts runs on the engine's loop, so each kind is cut to its
+quota (sorted, its text checked) before any place is looked up: a winter
+storm day's 1,500 weather alerts cost 6 lookups, not 1,500.
+
+### Stop
+
+`BriefingService.cancel` cancels the job's task: the request to Ollama is
+closed, nothing is saved and the job ends "stopped". A job already saving
+is not stopped (409).
+
+### Tests
+
+`tests/engine/test_briefing_written.py` (the checker's rules),
+`tests/engine/test_briefing2.py` (the written request and answer, press,
+places, part 1 files, days, Stop, the daily run, power, the routes),
+`window/src/briefinglogic.test.ts`, and `tests/window/briefing2.test.mjs`
+(the real page; screenshots to `tests/artifacts/briefing2/`).
+`tests/window/briefing.test.mjs` sets "Facts only, put in order".
+
 ## Maps from your server
 
 The owner can serve the street map (zoom 0 to 13) and Satellite (zoom 0 to
