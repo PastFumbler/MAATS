@@ -1,4 +1,11 @@
 {"notes": [
+  {"version": "0.3.47", "date": "2026-12-23", "lines": [
+    "The new layout starts here. The map has its own buttons: zoom in, zoom out and north up, with a scale beside them.",
+    "Right-click a ship, a plane, a camera or the map itself for a short menu of what you can do there.",
+    "With Country outlines off, a click on the map names the place, with its country card and the weather there.",
+    "What you track sits at the top of the side panel, with Center and Stop. Stopped by mistake? Undo.",
+    "One Feeds button at the bottom shows whether the data is arriving. The find box is always open, and notes and alerts no longer pile up over the map."
+  ]},
   {"version": "0.3.46", "date": "2026-12-23", "lines": [
     "Watched areas: open an area and press Write a summary for a few short sentences on what is new there, written by the local AI on this PC.",
     "The AI writes only from official notices, the app's own counts and where your favourites in the area are, and every number and name is checked. Headlines are never given to the AI.",
