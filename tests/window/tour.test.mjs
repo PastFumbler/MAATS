@@ -541,7 +541,7 @@ test("k: a panel or the search box opened during the tour: the card stands off i
     // By the keyboard, from the card, as a keyboard user would.
     await page.focus("#tour-next");
     await page.keyboard.press("/");
-    await page.waitForSelector("#search-box", { state: "visible" });
+    await page.waitForSelector('#search[data-open="true"]', { state: "attached" });
     await page.fill("#search-input", "tallinn");
     await sleep(600);    // the search answers (then checkOff waits for the box, ring and card to stand still)
     const withSearch = await checkOff("#search-box", size, "3-search-open");
@@ -552,7 +552,7 @@ test("k: a panel or the search box opened during the tour: the card stands off i
     // Esc in the search box is the box's own: it closes the search; the tour stays, the keyboard back on Next.
     assert.equal(await focusId(), "search-input");
     await page.keyboard.press("Escape");
-    await page.waitForSelector("#search-box", { state: "hidden" });
+    await page.waitForSelector('#search[data-open="false"]', { state: "attached" });
     assert.ok(await tourShown(), "Esc in the search box ended the tour");
     assert.equal(await focusId(), "tour-next");
     // Step 5: the Maps button opens the Map library; the card stands off it and the shade goes.

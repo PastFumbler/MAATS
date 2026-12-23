@@ -1,5 +1,6 @@
 // Left toolbar, "what to show": the Ships, Planes, Cameras, Weather, News,
-// Markets, Races, Hazards, Travel advice, Ports and Airports switches, and the hint over the empty map.
+// Markets, Races, Hazards, Travel advice, Ports and Airports switches, and the start card over the empty map
+// (in the Alert slot: ui/slots.ts shows it when nothing of higher rank is up).
 //
 // A switch that is off says nothing under its name (its look and aria-pressed say off); one that is on
 // says what it holds (a count, "loading", "zoom in"), or nothing when there is nothing more to say.
@@ -18,6 +19,8 @@ import { spaceAny } from "../fromspacelogic";
 import { wxAny } from "../wxlogic";
 import { count } from "./format";
 import { byId, watch } from "./kit";
+import { openMapLibrary } from "./settings";
+import { openTour } from "./tour";
 
 /**
  * The left toolbar's switches (the weather maps are in the right toolbar, ui/wxcard.ts; the From satellites layers
@@ -34,9 +37,24 @@ export function toggleLayer(name: keyof Layers): void {
   if (state) bus.emit("layers:set", { [name]: !state.layers[name] });
 }
 
+/** Closes the start card as its cross does; set up by initLayers. */
+let closeStart: () => boolean = () => false;
+
+/**
+ * Esc while the keyboard is in the start card (ui/shortcuts.ts): it closes as its cross does, and the keyboard
+ * goes to the map. True if it showed and closed.
+ */
+export function closeStartCard(): boolean {
+  return closeStart();
+}
+
 export function initLayers(): void {
   const toolbar = byId("toolbar-left");
   const hint = byId("start-hint");
+  const noMap = byId("no-map");
+  const startNoMap = byId("start-nomap");
+  /** The start card's cross was pressed: it stays away until the app is started again. */
+  let closed = false;
 
   const buttons = LAYER_NAMES.map((name) => {
     const button = toolbar.querySelector<HTMLButtonElement>(`button[data-layer="${name}"]`);
@@ -108,8 +126,39 @@ export function initLayers(): void {
     if (hazardsButton.dataset.filtered !== filtered) hazardsButton.dataset.filtered = filtered;
     // A weather map, the wind or the radar (right toolbar) is something shown too.
     // So is a From satellites layer (its card opens from the bottom strip).
-    hint.hidden = !layers || LAYER_NAMES.some((name) => layers[name]) || wxAny(layers) || spaceAny(layers);
+    const away = closed || !layers || LAYER_NAMES.some((name) => layers[name]) || wxAny(layers) || spaceAny(layers);
+    if (away && hint.contains(document.activeElement)) toMap();
+    if (hint.hidden !== away) hint.hidden = away;
   }
+
+  /** The keyboard to the map: the card and the button just pressed are about to go. */
+  function toMap(): void {
+    document.querySelector<HTMLElement>("#map canvas.maplibregl-canvas")?.focus({ preventScroll: true });
+  }
+
+  // The start card: three layers, the tour, and (while no map is installed) the Map library.
+  for (const [id, name] of [["start-ships", "ships"], ["start-planes", "planes"], ["start-news", "news"]] as const) {
+    byId<HTMLButtonElement>(id).addEventListener("click", () => toggleLayer(name));
+  }
+  const tour = byId<HTMLButtonElement>("start-tour");
+  tour.addEventListener("click", (event) => openTour(event.detail === 0, tour));
+  byId<HTMLButtonElement>("start-map").addEventListener("click", (event) => openMapLibrary(event.detail === 0));
+  const startClose = byId<HTMLButtonElement>("start-close");
+  startClose.addEventListener("click", () => {
+    closed = true;
+    render();
+  });
+  closeStart = () => {
+    if (hint.hidden || hint.classList.contains("is-waiting")) return false;
+    startClose.click();
+    return true;
+  };
+  // "No map is installed yet": while the right toolbar's own note says so (ui/mapbar.ts shows and hides it).
+  const tellNoMap = (): void => {
+    if (startNoMap.hidden !== noMap.hidden) startNoMap.hidden = noMap.hidden;
+  };
+  new MutationObserver(tellNoMap).observe(noMap, { attributes: true, attributeFilter: ["hidden"] });
+  tellNoMap();
 
   watch("state", render);
   watch("fleet:counts", render);

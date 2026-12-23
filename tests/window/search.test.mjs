@@ -28,8 +28,6 @@ import { slidesSettled } from "./harness.mjs";
 const FOLDER = "search";
 const VIEWPORT = { width: 1366, height: 768 };
 const START = { center: [10, 25], zoom: 1.6 };
-/** Where the counters stood before there was a search (the same figures as edge.test.mjs). */
-const SHIPS_LEFT = { 1366: 109, 1000: 83 };
 
 let port, engine, browser, page, external, errors;
 /** Every GET /api/search the page made: [query, remote]. */
@@ -65,7 +63,7 @@ function nothingLeftThisPc() {
 
 /** Opens the box with "/", types a text as a person would, and waits for the answer to it. */
 async function search(words, { open = true } = {}) {
-  if (open && !(await visible("#search-input"))) await page.keyboard.press("/");
+  if (open && (await attr("#search", "data-open")) !== "true") await page.keyboard.press("/");
   await page.fill("#search-input", "");
   // The answer to exactly this text (the plain one, not a remote lookup), and a moment to show it.
   const answered = page.waitForResponse((response) => {
@@ -77,12 +75,15 @@ async function search(words, { open = true } = {}) {
   await sleep(150);
 }
 
+/** The list closed (the box itself is always open). */
+const listClosed = () => page.waitForSelector('#search[data-open="false"]', { state: "attached" });
+
 async function closeBox() {
-  if (await visible("#search-input")) {
+  if ((await attr("#search", "data-open")) === "true") {
     await page.focus("#search-input");
     await page.keyboard.press("Escape");
   }
-  await page.waitForSelector("#search-box", { state: "hidden" });
+  await listClosed();
 }
 
 async function layersOn(...layers) {
@@ -123,17 +124,21 @@ after(async () => {
   if (engine) await stopEngine(engine);
 });
 
-test("a: one quiet button in the top strip; open, the box stands over the strip and nothing in it moves", async () => {
+test("a: the box is always open, right after the app's name; its list hangs under it, and nothing in the bar moves", async () => {
   await mapSettled(page);
-  // Where it stands: after the Planes readout, before the latest-arrival line.
+  // Where it stands: right after the app's name, before the Ships readout.
   assert.deepEqual(await page.evaluate(() => {
     const search = document.getElementById("search");
-    return [search.previousElementSibling.dataset.layer, search.nextElementSibling.id, search.parentElement.id];
-  }), ["planes", "news", "strip-top"], "the search is not after the Planes readout");
+    return [search.previousElementSibling.className, search.nextElementSibling.dataset.layer, search.parentElement.id];
+  }), ["wordmark", "ships", "strip-top"], "the find box is not right after the app's name");
   assert.equal(await attr("#search-open", "data-keys"), "/");
   assert.equal(await attr("#search-open", "aria-keyshortcuts"), "/ Control+F");
   assert.match(await attr("#search-open", "data-tip"), /name, call sign, IMO, MMSI, registration or ICAO address/);
-  assert.ok(!(await visible("#search-box")));
+  // Always open; the list and its status line only while the list is open.
+  assert.ok(await visible("#search-box") && await visible("#search-input"));
+  assert.equal(await attr("#search", "data-open"), "false");
+  assert.ok(!(await visible("#search-status")) && !(await visible("#search-results")));
+  assert.equal(await attr("#search-input", "placeholder"), "Ship, plane, place or position");
 
   await layersOn("ships", "planes", "weather");
   await page.waitForFunction(() => window.__maats.fleet.size().ships > 2900 && window.__maats.fleet.size().planes > 1000);
@@ -146,6 +151,7 @@ test("a: one quiet button in the top strip; open, the box stands over the strip 
       const parts = [...strip.children].filter((part) => !part.hidden && part.getBoundingClientRect().width > 0);
       return {
         ships: box(document.querySelector('#strip-top .readout[data-layer="ships"]')),
+        search: box(document.getElementById("search")),
         parts: parts.map((part) => [part.id || part.className, Math.round(box(part).left), Math.round(box(part).right)]),
         fits: strip.scrollWidth <= strip.clientWidth,
         clock: box(document.querySelector("#strip-top .clock")),
@@ -153,19 +159,21 @@ test("a: one quiet button in the top strip; open, the box stands over the strip 
       };
     });
     const closed = await measure();
-    assert.equal(Math.round(closed.ships.left), SHIPS_LEFT[width], `the counters moved at ${width} px`);
+    assert.ok(closed.ships.left >= closed.search.right, `the counters stand on the find box at ${width} px`);
     assert.ok(closed.fits && closed.clock.right <= width, `the top strip overflows at ${width} px`);
     assert.ok(closed.parts.every((part, index, all) => index === 0 || part[1] >= all[index - 1][2] - 0.5),
       `parts of the top strip overlap at ${width} px: ${JSON.stringify(closed.parts)}`);
-    assert.ok(closed.button.width >= 12 && closed.button.height >= 12, "the button is too small to see");
+    // The magnifier: at least 28 px (at the 13 px unit).
+    assert.ok(closed.button.width >= 28 && closed.button.height >= 28, "the magnifier is too small to press");
     await save(`a-strip-${width}`, page.locator("#strip-top"));
-    // Open: an overlay. Every part of the strip stays exactly where it was.
+    // The list open: it hangs over the map. Every part of the bar stays exactly where it was.
     await page.click("#search-open");
-    await page.waitForSelector("#search-input", { state: "visible" });
+    await page.waitForSelector('#search[data-open="true"]', { state: "attached" });
     const opened = await measure();
-    assert.deepEqual(opened.parts, closed.parts, `opening the search moved the strip at ${width} px`);
+    assert.deepEqual(opened.parts, closed.parts, `opening the list moved the bar at ${width} px`);
     const field = await page.locator("#search-box").evaluate((node) => node.getBoundingClientRect().toJSON());
     assert.ok(field.right <= width && field.left >= 0, `the box runs out of the window at ${width} px`);
+    // DESIGN.md 9.5 gives the box 300 to 420 px (310 at 1000): measured 314 at 1000 x 560, 336 at 1366 x 768.
     assert.ok(field.width >= 300, `the box is only ${field.width} px wide at ${width} px`);
     assert.equal(await page.evaluate(() => document.activeElement?.id), "search-input");
     await save(`a-open-empty-${width}`);
@@ -193,7 +201,8 @@ test("b: \"/\" and Ctrl+F open it with the keyboard in it; typing never triggers
   assert.equal(await page.inputValue("#search-input"), "spnw");
   // Esc closes it and the keyboard goes back where it was; nothing else of Esc's order happens.
   await page.keyboard.press("Escape");
-  await page.waitForSelector("#search-box", { state: "hidden" });
+  await listClosed();
+  assert.equal(await page.inputValue("#search-input"), "spnw", "Esc emptied the box");
   assert.equal(await page.evaluate(() => document.activeElement?.dataset.layer), "markets");
   // Ctrl+F opens it too, and the browser's own find is kept from opening; the text is kept, selected.
   const prevented = page.evaluate(() => new Promise((resolve) => {
@@ -211,7 +220,7 @@ test("b: \"/\" and Ctrl+F open it with the keyboard in it; typing never triggers
   assert.deepEqual(await page.evaluate(() => [document.activeElement.selectionStart, document.activeElement.selectionEnd]), [0, 4]);
   // A click outside closes it.
   await page.click("#toolbar-left .later");
-  await page.waitForSelector("#search-box", { state: "hidden" });
+  await listClosed();
   nothingLeftThisPc();
 });
 
@@ -294,7 +303,7 @@ test("d: the keyboard walks the rows; Enter flies there and tracks it, exactly a
   assert.equal(chosen.name, "SILVER TESTWAVE");
   await save("d-chosen-row");
   await page.keyboard.press("Enter");
-  await page.waitForSelector("#search-box", { state: "hidden" });
+  await listClosed();
   // The keyboard is not put back on the Search button (its tooltip stayed open over the alert banner).
   assert.notEqual(await page.evaluate(() => document.activeElement?.id), "search-open");
   await sleep(200);
@@ -461,7 +470,8 @@ test("g: what the engine says is never trusted blindly: late answers are dropped
   await page.keyboard.press("Enter");
   await until(async () => (await text("#search-status")) === "That ship or plane is no longer transmitting",
     "the box never said the ship was gone", 9000);
-  assert.ok(await visible("#search-box"), "the box was not opened again to say so");
+  assert.equal(await attr("#search", "data-open"), "true", "the list was not opened again to say so");
+  assert.ok(await visible("#search-status"));
   assert.equal((await tracked()).id, null);
   await save("g-gone");
   instead.delete("hostile");

@@ -235,7 +235,8 @@ test("a: Hazards is an eighth switch under Races, key Z, off at the start; nothi
   assert.equal(await attr(BUTTON, "aria-keyshortcuts"), "Z");
   assert.match(await attr(BUTTON, "data-tip"), /earthquakes/i);
   assert.equal(await page.locator("#i-hazards").count(), 1);
-  assert.match(await text("#start-hint"), /Hazards/);
+  // (The start card names no layer and no key any more: it says the map is empty and offers four buttons.)
+  assert.equal(await text("#start-words"), "Nothing is on the map yet.");
   assert.equal((await engineState()).layers.hazards, false);
   assert.equal((await engineState()).settings.hazards_on, false);
   // Eight switches that look alike, Hazards right under Races.

@@ -3,7 +3,8 @@
 // Planes switch, the one panel with its two sides (Ships: Flag, Type,
 // Registered in, AIS class; Planes: Airline, Type, Country, Kind, Altitude),
 // and the lines over the map while a filter is set ("Filtered: 1,204 of
-// 18,900 ships", with Clear; the same for planes). The rules are in
+// 18,900 ships", with Clear; the same for planes): chips in the Notes slot,
+// which ui/slots.ts places and folds while a note passes. The rules are in
 // filterlogic.ts and planefilterlogic.ts; the map side (fleet.ts) does the
 // judging and the counting.
 //
@@ -159,8 +160,6 @@ export function initFilters(): void {
   const summary = byId("ship-filter-summary");
   const clear = byId<HTMLButtonElement>("ship-filter-clear");
   const sideList = byId("filter-sides");
-  const alerts = byId("alerts");
-  const mapArea = byId("map");
 
   // ---------------------------------------------------------------- the two sides
 
@@ -535,7 +534,7 @@ export function initFilters(): void {
     setText(heading, side.words.title);
     setText(intro, side.words.intro);
     closer.setAttribute("aria-label", side.words.close);
-    closer.title = `${side.words.close} (Esc)`;
+    closer.title = side.words.close;
     list.setAttribute("aria-label", side.words.list);
     for (const one of sides) {
       one.tablist.hidden = one !== side;
@@ -593,41 +592,8 @@ export function initFilters(): void {
 
   function render(): void {
     for (const side of sides) renderSide(side);
-    placeNote();
     if (open) renderPanel();
   }
-
-  /**
-   * A news alert banner, centred at the top of the map, would lie over the
-   * lines on a narrow map (and over their Clear): while it does, the lines
-   * (and the sources' notes under them) stand below the banner instead.
-   */
-  function placeNote(): void {
-    let shift = 0;
-    const top = sides.find((side) => !side.noteBox.hidden)?.noteBox;
-    if (top && !alerts.hidden) {
-      const banner = alerts.getBoundingClientRect();
-      let left = Infinity, right = -Infinity;
-      for (const side of sides) {
-        if (side.noteBox.hidden) continue;
-        const line = side.noteBox.getBoundingClientRect();
-        left = Math.min(left, line.left);
-        right = Math.max(right, line.right);
-      }
-      if (banner.height > 0 && banner.left < right && left < banner.right) {
-        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-        // The first line's own place is 0.9rem below the map's top; it goes 0.4rem below the banner.
-        shift = Math.max(0, Math.ceil(banner.bottom + 0.4 * rem - (mapArea.getBoundingClientRect().top + 0.9 * rem)));
-      }
-    }
-    const value = `${shift}px`;
-    const root = document.documentElement.style;
-    if (root.getPropertyValue("--filter-note-shift") !== value) root.setProperty("--filter-note-shift", value);
-  }
-  // The banner comes, goes, opens its list; the map narrows beside the details; the lines' words change.
-  new ResizeObserver(() => placeNote()).observe(alerts);
-  new ResizeObserver(() => placeNote()).observe(mapArea);
-  for (const side of sides) new ResizeObserver(() => placeNote()).observe(side.noteBox);
 
   /** Opens the panel on a side (or brings that side to the front), or closes it. */
   function setOpen(next: boolean, keyboard = false, side: Side = front): void {

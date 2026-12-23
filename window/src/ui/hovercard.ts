@@ -97,7 +97,7 @@ export function initHoverCard(): void {
   const table = el("dl", "pairs");
   let shownIcon = "";
 
-  const foot = el("p", "card-foot", "Click to track");
+  const foot = el("p", "card-foot", "Click to track. Right-click for more.");
   // A second last line, for the Moon only: "Click to look closer" where a click opens its close-up.
   const more = el("p", "card-foot card-more");
   more.hidden = true;
@@ -140,7 +140,7 @@ export function initHoverCard(): void {
   function fill(item: Item): void {
     setIcon(kindIcon(item[I.kind]));
     showStar(starred.has(item[I.id]));
-    foot.textContent = "Click to track";
+    foot.textContent = "Click to track. Right-click for more.";
     name.textContent = item[I.name] ?? item[I.id];
     kind.textContent = `${kindName(item[I.kind])}, ${className(item[I.kind], item[I.cls]).toLowerCase()}`;
     fillPairs(table, rows(item));

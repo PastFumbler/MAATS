@@ -1,4 +1,4 @@
-// Top strip: the live counters, the latest arrival or departure, and the clock.
+// Top bar: the live counters and the clock; and the latest arrival or departure ("Latest", in the bottom bar).
 
 import tzlookup from "@photostructure/tz-lookup";
 
@@ -143,9 +143,6 @@ function zoneAt(lon: number, lat: number): string | null {
   }
 }
 
-/** What gives way in the strip, step by step, before the clock's third time does (styles.css; fit below). */
-const GIVE_WAY = ["is-centre-tight", "is-centre-tighter"] as const;
-
 function initClock(): void {
   const utc = byId("clock-utc");
   const local = byId("clock-local");
@@ -155,9 +152,6 @@ function initClock(): void {
   const centre = byId("clock-centre");
   const centreName = byId("clock-centre-name");
   const centreTime = byId("clock-centre-time");
-  const strip = byId("strip-top");
-  const news = byId("news");
-  const clock = centre.parentElement!;
   let zone: string | null = null;
   let zoneTime: Intl.DateTimeFormat | null = null;
   let label = "";
@@ -165,56 +159,6 @@ function initClock(): void {
   let wide = false;
   /** The minute the tooltip's offset was last told for (it changes with daylight saving time). */
   let toldMinute = -1;
-
-  /**
-   * The third time is the first thing in the strip to give way: shown only where it fits, that is where the
-   * strip does not overflow and nothing in it but the line of news is narrower for it (the name, the counters,
-   * the search, the weather and the update line keep their room). Where it does not fit so, the weather's
-   * name and its "average in view" give way for it first (strip class is-centre-tight), as they do in any
-   * window of 1500 pixels or less, then its words ("Overcast": is-centre-tighter), as in one of 1250 or less
-   * (all of them are in the weather's tooltip); only where it does not fit even then does it go. Measured, as
-   * the update line is (ui/update.ts), because that room depends on what the readouts say.
-   */
-  function fit(): void {
-    strip.classList.remove(...GIVE_WAY);
-    if (zoneTime === null) {
-      centre.hidden = true;
-      centre.dataset.room = "false";
-      return;
-    }
-    const kept = [...strip.children].filter((part) => part !== news && part !== clock);
-    /** With the third time hidden: the kept parts' widths, and how far the strip overflows. */
-    const without = (): { widths: number[]; over: number } => {
-      centre.hidden = true;
-      const widths = kept.map((part) => part.getBoundingClientRect().width);
-      const over = strip.scrollWidth - strip.clientWidth;
-      centre.hidden = false;
-      return { widths, over };
-    };
-    /** With it shown: no more overflow than `over`, and no kept part narrower than `widths` says. */
-    const fitsBeside = (widths: readonly number[], over: number): boolean =>
-      strip.scrollWidth - strip.clientWidth <= Math.max(0, over) + 1
-      && kept.every((part, at) => part.getBoundingClientRect().width >= widths[at]! - 0.5);
-    const plain = without();
-    let fits = fitsBeside(plain.widths, plain.over);
-    for (const step of GIVE_WAY) {
-      if (fits) break;
-      strip.classList.add(step);
-      const tight = without();
-      fits = fitsBeside(tight.widths, plain.over);
-    }
-    if (!fits) strip.classList.remove(...GIVE_WAY);
-    centre.hidden = !fits;
-    centre.dataset.room = String(fits);
-  }
-  let fitting = 0;
-  const fitSoon = (): void => {
-    if (fitting === 0) fitting = requestAnimationFrame(() => { fitting = 0; fit(); });
-  };
-  // The room changes with the window and with what the readouts say (counts, the weather, the update line).
-  const watcher = new ResizeObserver(fitSoon);
-  watcher.observe(strip);
-  for (const part of strip.children) if (part !== clock) watcher.observe(part);
 
   /**
    * The tooltip, with the zone's offset now: it changes with daylight saving time, so it is told again whenever
@@ -245,14 +189,13 @@ function initClock(): void {
     const now = new Date();
     if (zoneTime) centreTime.textContent = zoneTime.format(now);
     tell(now);
-    // Its room is measured again only when its word changes (or it comes or goes): a "view" comes a few times a
-    // second while the map follows a ship, and the time's own digits are all as wide. The strip's other changes
-    // (the window, the readouts) the watcher above sees.
+    // Shown wherever there is a zone (the top bar's compact form, under 1280 px, leaves it out: styles.css).
+    // Its words are written only when they change: a "view" comes a few times a second while the map follows a ship.
+    centre.hidden = zoneTime === null;
     const word = zone && zoneTime ? centreLabel(zone, lat) : "";
     if (word !== label) {
       label = word;
       centreName.textContent = word;
-      fit();
     }
   }
 

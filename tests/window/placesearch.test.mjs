@@ -69,7 +69,7 @@ function nothingLeftThisPc() {
 
 /** Opens the box with "/", types a text as a person would, and waits for the answer to it. */
 async function search(words) {
-  if (!(await visible("#search-input"))) await page.keyboard.press("/");
+  if ((await attr("#search", "data-open")) !== "true") await page.keyboard.press("/");
   await page.fill("#search-input", "");
   const answered = page.waitForResponse((response) => {
     const url = new URL(response.url());
@@ -81,11 +81,11 @@ async function search(words) {
 }
 
 async function closeBox() {
-  if (await visible("#search-input")) {
+  if ((await attr("#search", "data-open")) === "true") {
     await page.focus("#search-input");
     await page.keyboard.press("Escape");
   }
-  await page.waitForSelector("#search-box", { state: "hidden" });
+  await page.waitForSelector('#search[data-open="false"]', { state: "attached" });
 }
 
 /** Waits until the map has flown to the place on show and it pings. */
@@ -169,7 +169,7 @@ test("b: Down, Up and Enter choose a town: the box closes, the map flies to town
   assert.equal(await attr("#search-input", "aria-activedescendant"), "search-r-1", "the heading is not a row the keys stop on");
   assert.equal(await attr("#search-r-1", "aria-selected"), "true");
   await page.keyboard.press("Enter");
-  await page.waitForSelector("#search-box", { state: "hidden" });
+  await page.waitForSelector('#search[data-open="false"]', { state: "attached" });
   assert.notEqual(await page.evaluate(() => document.activeElement?.id), "search-input");
   await landed("Testhaven, Netherlands");
   const on = await shown();
@@ -280,8 +280,9 @@ test("f: choosing a place lets go of the tracked ship, which stays selected; Cen
   await page.keyboard.press("Enter");
   await landed("Gulf of Testland");
   assert.deepEqual(await tracked(), { id: PILOT, following: false }, "the ship must stay selected and be let go");
-  assert.ok(await visible("#map-center"), "the Center on button is not offered");
-  assert.equal(await text("#map-center"), "Center on TESTWAVE PILOT T");
+  assert.ok(await visible("#map-center"), "the Center button is not offered");
+  assert.equal(await text("#map-center"), "Center");
+  assert.equal(await page.getAttribute("#map-center", "data-tip"), "Center on TESTWAVE PILOT");
   assert.ok(await visible("#details"), "the ship's details went away");
   await mapSettled(page);
   await save("f-let-go");
@@ -349,7 +350,7 @@ test("h: without the place lists the status line says so plainly; place words ar
     + "Get them in Settings > Data, Download place lists. Typed positions such as 51.5, -0.1 work without them.");
   await save("h-no-lists");
   await page.keyboard.press("Enter");                         // nothing to choose
-  assert.ok(await visible("#search-box"));
+  assert.equal(await attr("#search", "data-open"), "true", "Enter with nothing to choose closed the list");
   instead.delete("Testhaven");
   // With the lists, nothing found names places too (REVIEWED: it said only ships and planes can be found).
   await search("zzqqx");
@@ -456,37 +457,44 @@ async function showPlace(label, lat = 51.92, lon = 4.3, zoom = 11) {
 const drawnLayers = () => page.evaluate(() =>
   window.__maats.fleet.overlay._deck.layerManager.getLayers().map((layer) => layer.id));
 
-test("j: a place from the search pings, stays 20 s, fades out and goes by itself (REVIEWED: it never went)", async () => {
-  // The owner (4 December 2026): "after searching for djibouti, the ping on the map wont go away".
+test("j: a place from the search pings and then stays (no fading); its place bar's Remove takes it away", async () => {
+  // The owner (4 December 2026): "after searching for djibouti, the ping on the map wont go away". Since stage R1
+  // the place stays until its place bar is put away (DESIGN.md 5.1: "A found place no longer vanishes by itself"):
+  // Remove, the bar's cross, Esc or a click on bare map.
   await search("Testhaven");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await landed("Testhaven, Netherlands");
-  const landedAt = Date.now();
   let on = await shown();
   assert.ok(on.pinging);
   assert.equal(on.opacity, 1);
+  // Its bar: the name, the position, Remove; no Country card.
+  await page.waitForFunction(() => window.__maats.placeBar.now().shown);
+  const bar = await page.evaluate(() => window.__maats.placeBar.now());
+  assert.deepEqual({ kind: bar.kind, name: bar.name, remove: bar.remove, country: bar.country },
+    { kind: "found", name: "Testhaven, Netherlands", remove: true, country: false });
   await sleep(15000);
   on = await shown();
   assert.ok(on && !on.pinging && on.opacity === 1, "the dot and name must stay fully there after the ping");
   assert.ok((await drawnLayers()).includes("place-dot"));
   await mapSettled(page);
   await save("j-place-stays");
-  // About 26 s after landing it fades (1.5 s), then it is gone.
-  await until(async () => ((await shown())?.opacity ?? 0) < 1, "the place never began to fade", 14000);
-  const fading = await shown();
-  assert.ok(fading && fading.opacity > 0, "it must fade out, not vanish");
-  const fadeBegan = (Date.now() - landedAt) / 1000;
-  assert.ok(fadeBegan > 25 && fadeBegan < 28, `it began to fade ${fadeBegan.toFixed(1)} s after landing, not about 26`);
-  await until(async () => (await shown()) === null, "the place stayed after its fade", 4000);
+  // Where it once faded (about 26 s after landing) and went, it stays.
+  await sleep(15000);
+  on = await shown();
+  assert.ok(on && on.opacity === 1, "the place faded or went by itself");
+  assert.ok(await page.isVisible("#place-bar"), "the place bar went by itself");
+  await page.click("#place-bar-remove");
+  await until(async () => (await shown()) === null, "Remove left the place on show", 2000);
   assert.equal(await page.evaluate(() => window.__maats.bus.latest("place:show")), null, "put away for everyone, as Esc would");
+  assert.ok(!(await page.isVisible("#place-bar")), "the place bar stayed after Remove");
   // The map draws what is left on its next frame (fleet.ts, step): it may lag the put-away by a frame or two.
   await until(async () => !(await drawnLayers()).some((id) => id.startsWith("place-")), "something of the place is still drawn", 1000);
   nothingLeftThisPc();
 });
 
-test("k: a click on the map or a new search puts a found place away at once", async () => {
+test("k: a click on the map puts a found place away at once; going to the find box leaves it, and Esc after it puts it away", async () => {
   await showPlace("Testhaven, Netherlands");
   // A click on the map (an empty corner of the sea, away from every ship).
   const box = await page.locator("#map").boundingBox();
@@ -494,11 +502,17 @@ test("k: a click on the map or a new search puts a found place away at once", as
   await page.mouse.click(box.x + 40, box.y + box.height - 60);
   await until(async () => (await shown()) === null, "a click on the map left the place on show", 2000);
   if ((await tracked()).id !== null) await page.keyboard.press("Escape");
-  // A new search: opening the box puts the found place away.
+  // The find box is always open: going to it with "/" changes nothing on the map.
   await showPlace("Testhaven, Netherlands");
   await page.keyboard.press("/");
-  await until(async () => (await shown()) === null, "a new search left the place on show", 2000);
+  await page.waitForSelector('#search[data-open="true"]', { state: "attached" });
+  await sleep(300);
+  assert.notEqual(await shown(), null, "going to the find box put the place away");
+  // One Esc closes the list and gives the keyboard back; the next one puts the place away.
   await closeBox();
+  assert.notEqual(await page.evaluate(() => document.activeElement?.id), "search-input");
+  await page.keyboard.press("Escape");
+  await until(async () => (await shown()) === null, "Esc after the find box left the place on show", 2000);
   nothingLeftThisPc();
 });
 

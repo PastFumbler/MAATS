@@ -344,30 +344,6 @@ export function updateLine(update: UpdateState | null | undefined, closed: Reado
     install: update.can_update ? "Update" : null, later: "Later", key: `offer:${version}`, tip };
 }
 
-/**
- * The line's forms, widest first: "Version 0.2.1 is available · What's new · Update · Later"; then
- * "0.2.1 is out · Update · Later"; then only the arrow (What's new), Update and a cross (Later), the
- * words kept for screen readers and in the tooltips. A note or the update running keeps its short
- * words in that form too ("0.2.1 did not start ×", "Downloading 0.2.1" and its bar): a message is
- * shown as words. Only "bare" drops them (the arrow and the cross alone), when nothing else fits.
- */
-export const LINE_FORMS = ["full", "short", "icon", "bare"] as const;
-export type LineForm = (typeof LINE_FORMS)[number];
-
-/**
- * The widest form that fits in the room the top strip has left. The line takes its room from
- * the line of news: never from the app's name, the counters, the weather or the clock (`fits`
- * measures that). Only when not even the arrow and the cross fit so, may the weather's words
- * ("Overcast", in its tooltip too) shorten for them (`wordsMayGo`), as they already do first in
- * a narrow window; a note's short words are worth that ("icon" before "bare"). Null when not
- * even that is enough: the line then waits for room, and Settings > About still says it.
- */
-export function lineForm(fits: (form: LineForm, wordsMayGo: boolean) => boolean): LineForm | null {
-  return (["full", "short", "icon"] as const).find((form) => fits(form, false))
-    ?? (["icon", "bare"] as const).find((form) => fits(form, true))
-    ?? null;
-}
-
 const pad = (n: number): string => String(n).padStart(2, "0");
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 

@@ -528,21 +528,8 @@ test("h: at the edges the ring flips or moves to stay inside the map, clear of t
   assert.ok(inside(await ringBox(), map), "the ring sticks out of the map in the corner");
   await save("h-top-left-corner");
   await closeRing();
-  // Just above the button "Center on <name>" at the foot of the map.
-  await page.mouse.move(700, 450);
-  await page.evaluate(() => window.__maats.bus.emit("fleet:camera", { id: "s:made-up", name: "Made-up ship" }));
-  await page.waitForSelector("#map-center:not([hidden])");
-  const button = await rectOf("#map-center");
-  await page.evaluate(([x, y]) => window.__maats.map.panBy([x, y], { animate: false }),
-    [group.x - (button.left + button.right) / 2, group.y - (button.top - 14)]);
-  await mapSettled(page);
-  group = await openRing("c:fi:1");
-  const box = await ringBox();
-  assert.ok(apart(box, button), "the ring lies on the Center button");
-  assert.ok(inside(box, map));
-  await save("h-above-the-center-button");
-  await closeRing();
-  await page.evaluate(() => window.__maats.bus.emit("fleet:camera", null));
+  // (The button "Center" no longer stands at the foot of the map: since stage R1 it is on the tracking strip, over
+  // the side panel, so there is nothing of it on the map for the ring to keep off.)
   // Under the alert banner at the top: the banner is shown as it is when an alert arrives.
   await page.mouse.move(700, 450);
   await page.evaluate(() => { document.getElementById("alerts").hidden = false; });
@@ -832,7 +819,7 @@ async function checkPlaced(id, x, y, name) {
   const where = `${name} (${shape}, ring ${Math.round(box.left)},${Math.round(box.top)} to ${Math.round(box.right)},${Math.round(box.bottom)}, map to ${Math.round(map.right)},${Math.round(map.bottom)})`;
   assert.ok(inside(box, map), `${where}: the ring sticks out of the map`);
   assert.ok(box.bottom - box.top <= 440 && box.right - box.left <= 600, `${where}: the ring is not small`);
-  for (const selector of ["#alerts", "#map-center", "#details", "#dock-handle"]) {
+  for (const selector of ["#alerts", "#tracking", "#details", "#dock-handle", "#map-controls"]) {
     const thing = await visibleRect(selector);
     if (thing) assert.ok(apart(box, thing) || (await page.evaluate(([selector]) => {
       // Only the buttons and their words count, not the empty room between them.
@@ -868,9 +855,11 @@ async function edgesAndPanels() {
     await mapSettled(page);
     let map = await rectOf("#map");
     const m = 14;
+    // The bottom right corner holds the map's own buttons (stage R1): the corner there is just left of them.
+    const controls = await rectOf("#map-controls");
     const spots = {
       TL: [map.left + m, map.top + m], T: [(map.left + map.right) / 2, map.top + m], TR: [map.right - m, map.top + m],
-      R: [map.right - m, (map.top + map.bottom) / 2], BR: [map.right - m, map.bottom - m], B: [(map.left + map.right) / 2, map.bottom - m],
+      R: [map.right - m, (map.top + map.bottom) / 2], BR: [controls.left - m, map.bottom - m], B: [(map.left + map.right) / 2, map.bottom - m],
       BL: [map.left + m, map.bottom - m], L: [map.left + m, (map.top + map.bottom) / 2],
     };
     for (const [where, [x, y]] of Object.entries(spots)) {
@@ -893,7 +882,8 @@ async function edgesAndPanels() {
       if (where === "TL") await save(`m-${size.width}-thirty-${where}-list`);
       await closeRing();
     }
-    // The details panel open, the Center button and the alert banner shown: the ring beside each of them.
+    // The details panel open with the Center button on its tracking strip, and the alert banner shown: the ring
+    // beside each of them that stands on the map.
     await page.evaluate(() => window.__maats.bus.emit("camera:select", { id: "c:fi:160" }));
     await page.waitForSelector("#details:not([hidden])");
     await page.evaluate(() => window.__maats.bus.emit("fleet:camera", { id: "s:made-up", name: "Made-up ship with a rather long name" }));
@@ -903,10 +893,10 @@ async function edgesAndPanels() {
     map = await rectOf("#map");
     const banner = await rectOf("#alerts");
     const centre = await rectOf("#map-center");
+    assert.ok(centre.left >= map.right - 0.5, "the Center button stands over the map");
     const handle = await visibleRect("#dock-handle");
     const places = {
       besideBanner: [banner.right + 20, banner.top + 10], underBanner: [(banner.left + banner.right) / 2, banner.bottom + 14],
-      besideCenter: [centre.right + 18, (centre.top + centre.bottom) / 2], aboveCenter: [(centre.left + centre.right) / 2, centre.top - 14],
       byThePanel: [map.right - 12, (map.top + map.bottom) / 2],
       underHandle: handle ? [handle.left - 14, handle.bottom + 10] : [map.right - 40, map.top + 40],
     };

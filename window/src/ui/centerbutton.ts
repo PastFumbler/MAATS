@@ -1,14 +1,16 @@
-// The button "Center on <name>" over the map (docs/ARCHITECTURE.md, "Tracking
-// and looking around"). It shows while the camera has let go of what is
-// tracked (the map side says so with "fleet:camera"); a click, T or Esc takes
-// the map back to it and follows it again ("fleet:center"). When the ship's
-// destination is on show, it puts the place away instead ("place:show" null)
-// and the map side flies back from there: one way back for both.
+// The button "Center" on the tracking strip (docs/ARCHITECTURE.md, "Tracking
+// and looking around"; the strip is ui/tracking.ts). It shows while the camera
+// has let go of what is tracked (the map side says so with "fleet:camera"); a
+// click, T or Esc takes the map back to it and follows it again
+// ("fleet:center"). Its tip says "Center on <name>", its label the whole name.
+// When the ship's destination is on show, it puts the place away instead
+// ("place:show" null) and the map side flies back from there: one way back for both.
 
 import { bus } from "../bus";
 import type { Events } from "../bus";
 import { centerLabel, centerWords } from "../followlogic";
 import { byId, watch } from "./kit";
+import { setTip } from "./tooltip";
 
 let press: (fromButton: boolean) => boolean = () => false;
 
@@ -21,12 +23,13 @@ export function initCenterButton(): void {
   const button = byId<HTMLButtonElement>("map-center");
   const words = byId("map-center-words");
   let offer: Events["fleet:camera"] = null;
+  words.textContent = "Center";
 
   watch("fleet:camera", (next) => {
     offer = next;
     if (next) {
-      words.textContent = centerWords(next.id, next.name);
       button.setAttribute("aria-label", centerLabel(next.id, next.name));
+      setTip(button, centerWords(next.id, next.name));
     }
     button.hidden = next === null;
   });

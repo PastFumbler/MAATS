@@ -6,11 +6,14 @@
 // reckoning (normalising, checking answers, the order of the rows, words) is in
 // searchlogic.ts.
 //
-// Closed, it is one button in the strip. Open, the box stands OVER the strip
-// from that button on, and the list hangs under it over the map: nothing in
-// the strip moves. The keyboard stays in the box all the time (the rows are
-// pointed at with aria-activedescendant), and every fact of a result is put
-// on the page as plain text.
+// The box is always open in the top bar, right after the app's name (stage R1).
+// The LIST opens under it, over the map, while the keyboard is in the box
+// (#search[data-open="true"]); one Esc closes the list, keeps the text and gives
+// the keyboard back; the cross empties the box. The keyboard stays in the box
+// while the list is open (the rows are pointed at with aria-activedescendant),
+// and every fact of a result is put on the page as plain text. A ship's or a
+// plane's row has a star: it adds it to Favourites or takes it out, without
+// choosing the row.
 //
 // adsb.fi is asked about a plane only through the engine, only when the
 // engine offers it, only after the text has stood still for 700 ms, and only
@@ -29,7 +32,9 @@ import {
   wantsBusyRetry, wantsRemote, whereWords,
 } from "../searchlogic";
 import type { ChoiceRow, ListRow } from "../searchlogic";
+import { toggleFavourite } from "./commands";
 import { byId, el, icon } from "./kit";
+import { setTip } from "./tooltip";
 
 /** The ages in the list are written again this often while it is open. */
 const AGES_EVERY_MS = 5000;
@@ -37,12 +42,15 @@ const AGES_EVERY_MS = 5000;
 let openBox: () => void = () => { /* not ready yet */ };
 let closeBox: (giveBack?: boolean) => boolean = () => false;
 
-/** Opens the search box with the keyboard in it ("/", Ctrl+F, or a click). */
+/** Puts the keyboard in the find box, its text chosen, and opens its list ("/", Ctrl+F, or the magnifier). */
 export function openSearch(): void {
   openBox();
 }
 
-/** Closes the search box if it is open; true when it was. */
+/**
+ * Closes the find list and gives the keyboard back to where it came from; the text stays. True when the list
+ * was open or the keyboard was in the box.
+ */
 export function closeSearch(): boolean {
   return closeBox();
 }
@@ -50,9 +58,8 @@ export function closeSearch(): boolean {
 export function initSearch(): void {
   const root = byId("search");
   const opener = byId<HTMLButtonElement>("search-open");
-  const box = byId("search-box");
   const input = byId<HTMLInputElement>("search-input");
-  const close = byId<HTMLButtonElement>("search-close");
+  const clear = byId<HTMLButtonElement>("search-close");
   const status = byId("search-status");
   const list = byId<HTMLUListElement>("search-results");
 
@@ -128,7 +135,30 @@ export function initSearch(): void {
     }
     row.append(where, age);
     if (result.from === "remote") row.append(el("span", "search-remote", "found at adsb.fi"));
+    row.append(starOf(result));
     return row;
+  }
+
+  /** The row's star: adds the ship or plane to Favourites, or takes it out, without choosing the row. */
+  function starOf(result: SearchResult): HTMLButtonElement {
+    const star = el("button", "search-star");
+    star.type = "button";
+    // The list is walked with the arrow keys (aria-activedescendant): the star is for the mouse; the keyboard
+    // stars from the details panel (*).
+    star.tabIndex = -1;
+    star.dataset.star = result.id;
+    star.dataset.name = titleOf(result);
+    star.append(icon("star"));
+    markStar(star, bus.latest("favourites")?.starred.includes(result.id) ?? false);
+    return star;
+  }
+
+  function markStar(star: HTMLElement, on: boolean): void {
+    const name = star.dataset.name ?? "";
+    const words = on ? `Remove ${name} from Favourites` : `Add ${name} to Favourites`;
+    star.setAttribute("aria-pressed", String(on));
+    star.setAttribute("aria-label", words);
+    if (star.dataset.tip !== words) setTip(star, words);
   }
 
   /** A row that can be chosen and is no ship or plane: a place or a typed position. */
@@ -302,6 +332,7 @@ export function initSearch(): void {
   }
 
   function changed(): void {
+    clear.hidden = input.value === "";
     turn++;
     lastKeyAt = performance.now();
     missed = false;
@@ -342,32 +373,33 @@ export function initSearch(): void {
     }
   }
 
+  /** Opens the list under the box (the keyboard is in the box): the text kept is asked about again. */
+  function openList(from: EventTarget | null): void {
+    if (isOpen()) return;
+    // The keyboard goes back here when the list closes with Esc.
+    cameFrom = from instanceof HTMLElement && from !== document.body && !root.contains(from) ? from : null;
+    root.dataset.open = "true";
+    opener.setAttribute("aria-expanded", "true");
+    clearInterval(agesTimer);
+    agesTimer = window.setInterval(refreshAges, AGES_EVERY_MS);
+    // The last answer may be old: what transmits changes. Ask again for the text kept.
+    if (longEnough(input.value)) changed();
+    else showList();
+  }
+
   openBox = () => {
-    if (!isOpen()) {
-      // A new search: a place found before (no ship of its own) leaves the map at once
-      // (docs/ARCHITECTURE.md, "Place search"). A ship's destination stays.
-      const found = bus.latest("place:show");
-      if (found && !found.from) bus.emit("place:show", null);
-      const active = document.activeElement;
-      cameFrom = active instanceof HTMLElement && active !== document.body ? active : null;
-      root.dataset.open = "true";
-      opener.setAttribute("aria-expanded", "true");
-      box.hidden = false;
-      clearInterval(agesTimer);
-      agesTimer = window.setInterval(refreshAges, AGES_EVERY_MS);
-      // The last answer may be old: what transmits changes. Ask again for the text kept.
-      if (longEnough(input.value)) changed();
-      else showList();
-    }
+    const active = document.activeElement;
+    // (Focusing the box opens the list, below; from where the keyboard was.)
     input.focus({ preventScroll: true });
+    openList(active);
     input.select();
   };
 
   closeBox = (giveBack = true) => {
-    if (!isOpen()) return false;
+    const hadKeyboard = root.contains(document.activeElement);
+    if (!isOpen() && !hadKeyboard) return false;
     root.dataset.open = "false";
     opener.setAttribute("aria-expanded", "false");
-    box.hidden = true;
     list.hidden = true;
     input.setAttribute("aria-expanded", "false");
     clearTimeout(askTimer);
@@ -378,7 +410,7 @@ export function initSearch(): void {
     willLook = false;
     const back = cameFrom;
     cameFrom = null;
-    if (giveBack && root.contains(document.activeElement)) {
+    if (giveBack && hadKeyboard) {
       if (back?.isConnected) back.focus({ preventScroll: true });
       else (document.activeElement as HTMLElement | null)?.blur();
     }
@@ -411,9 +443,23 @@ export function initSearch(): void {
   // The box keeps the keyboard while a row is clicked.
   list.addEventListener("mousedown", (event) => event.preventDefault());
   list.addEventListener("click", (event) => {
+    // The star stars (or unstars), and the row is not chosen.
+    const star = event.target instanceof Element ? event.target.closest<HTMLElement>(".search-star") : null;
+    if (star) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (star.dataset.star) void toggleFavourite(star.dataset.star);
+      return;
+    }
     const row = event.target instanceof Element ? event.target.closest<HTMLElement>('[role="option"]') : null;
     if (!row) return;
     choose(Number(row.id.replace("search-r-", "")));
+  });
+  // The stars follow the engine's word on what is starred.
+  bus.on("favourites", ({ starred }) => {
+    for (const star of list.querySelectorAll<HTMLElement>(".search-star")) {
+      markStar(star, starred.includes(star.dataset.star ?? ""));
+    }
   });
   list.addEventListener("mousemove", (event) => {
     const row = event.target instanceof Element ? event.target.closest<HTMLElement>('[role="option"]') : null;
@@ -424,15 +470,30 @@ export function initSearch(): void {
     }
   });
   opener.addEventListener("click", () => openBox());
-  close.addEventListener("click", () => closeBox());
-  box.addEventListener("keydown", (event) => {
+  // The keyboard in the box (a click, Tab) opens the list; typing does too, should it have been closed.
+  input.addEventListener("focus", (event) => openList(event.relatedTarget));
+  input.addEventListener("input", () => openList(null));
+  // The keyboard gone elsewhere (Tab, a click on a button) closes the list; the text stays. (While the window
+  // itself is away the box keeps the keyboard: nothing closes then.)
+  root.addEventListener("focusout", () => {
+    queueMicrotask(() => {
+      if (isOpen() && !root.contains(document.activeElement)) closeBox(false);
+    });
+  });
+  // The cross empties the box and leaves the keyboard in it.
+  clear.addEventListener("click", () => {
+    input.value = "";
+    input.focus({ preventScroll: true });
+    changed();
+  });
+  root.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && event.target !== input) {
       event.preventDefault();
       event.stopPropagation();
       closeBox();
     }
   });
-  // A click anywhere outside the box closes it (the keyboard stays where the click put it).
+  // A click anywhere outside the box closes the list (the keyboard stays where the click put it).
   document.addEventListener("pointerdown", (event) => {
     if (isOpen() && event.target instanceof Node && !root.contains(event.target)) closeBox(false);
   }, true);

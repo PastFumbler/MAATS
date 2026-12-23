@@ -340,6 +340,11 @@ export class Hazards implements Underlay {
     bus.emit("hazard:hover", { id: hazard.id, x: pageX, y: pageY });
   }
 
+  /** Its title (the right-click menu's title). */
+  titleOf(info: PickingInfo): string | null {
+    return (info.object as Hazard | undefined)?.title ?? null;
+  }
+
   click(info: PickingInfo): void {
     const hazard = info.object as Hazard | undefined;
     if (hazard) bus.emit("hazard:select", { id: hazard.id, from: "map" });

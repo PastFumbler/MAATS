@@ -980,8 +980,10 @@ Decided (each can be changed):
 
 Limits that are not faults:
 
-- **With every layer on, the lights in the bottom strip are short of
-  room at every width** (the three credits that must stay in sight take
+- **With every layer on, the lights in the bottom strip were short of
+  room at every width** (gone since stage R1, 22 December 2026: one Feeds
+  button and its pop-up took the lights' place; see "The new look, stage
+  R1" below) (the three credits that must stay in sight take
   640 to 710 px and never give way). Since the reviews they give up their
   figures first, then the state words, and at the narrowest a long name
   is replaced by what the source is for ("Ships", "Planes", "Weather");
@@ -5977,9 +5979,9 @@ today from Wikipedia".
   the owner gave you, or ask them for another.
 - **One server at a time.** A new pass for another server, or another key,
   empties the map cache first.
-- **The line over the map shares its corner** with the hint that names
-  the layers when none is on: the two can overlap until a layer is
-  switched on, as every source's line does.
+- **The line over the map shared its corner** with the hint that names
+  the layers when none is on (gone since stage R1: the line is in the
+  Notes slot and the start card in the Alert slot, which never overlap).
 - **The cache's size line is read when the Map library is shown** and when
   the server's state or the maps drawn change, not after every picture.
 - **When the server goes away the map is drawn again from this PC,** so a
@@ -5988,6 +5990,61 @@ today from Wikipedia".
 - **The second box is for a key alone.** A whole map pass with an address
   in the second box as well is refused in plain words; empty the second box
   and save again.
+
+## The new look, stage R1 (22 December 2026)
+
+Stage R1 of the new design ("Hands on the map"; `docs/research/ui-overhaul/DESIGN.md`) gave the map its own
+buttons and scale, the place bar, the right-click menu, the tracking strip with Stop and Undo, the slots for
+notes and alerts, one Feeds button and an always-open find box. What it leaves out, on purpose or for later:
+
+- **No "Try now" in the Feeds pop-up.** The engine has no call that asks one feed again, and switching a layer
+  off and on would drop its objects and let go of a tracked ship. A failing feed says why; the engine asks
+  again by itself.
+- **The right-click menu has no "Show only" and no "All layers"**: they come with the rail and the drawers
+  (stage R2).
+- **The menus of things other than ships and planes are short.** Each has its title ("Camera: NAME", "Port:
+  NAME", "News story: HEADLINE..."), one entry of its own (Open its card, or Open the story for a news circle),
+  Weather here and Copy the position. Missing, for later stages (DESIGN.md 7.3): a camera's Show it large, Open in
+  the browser and Switch this source off; a news circle's Open at SITE, News here and Stop showing this source; a
+  hazard's Open the agency's page; a race's Show the track and Watch; a port's or airport's Official site and On
+  Wikipedia; a fire hot spot's or ash warning's Full warning text. Their cards have these links meanwhile. A
+  camera whose name has not been fetched yet (the pointer did not rest on it) is titled "Camera" alone.
+- **No menu on a group marker** (cameras, hazards, news close together): a right-click there opens nothing;
+  a left click still opens the group's ring menu. "Open the group" comes later.
+- **No menu on the Moon**, neither on the Moon drawn in front of the ball nor in its close-up, nor in the sky
+  or beside the ball: a right-click there opens nothing.
+- **No cross on the tracked thing's own card.** Stop on the strip just above stops the tracking; the card's
+  cross shows for the other cards. Its head row stays (empty), so no card's title moves. With one card stack
+  (stage R3b) it can come.
+- **No "Keep the pin" on the place bar.** A place named by a click goes when the bar goes; a found place stays
+  with its bar until Remove, its cross, a click on bare map or Esc.
+- **News here only while News is on**, on the place bar and in the menu. While the map is too far out it goes
+  behind the bar's More, whose entry says "News here: zoom in first". Switching News on for it comes with the
+  News drawer (stage R3a).
+- **With Country outlines on, a click on the map chooses the country** (its card opens) and names no place, as
+  before stage R1; it still puts away a place bar on show and a found place's pin. The place bar of a point
+  comes from the right-click menu's Weather here then.
+- **Temporary rules until things move** (see ARCHITECTURE.md, "Until it moves"): `#space` and `#races-note`
+  stand left of the map's buttons and above the scale, and the place bar beside or above the weather card
+  (R3a); "Look for news in this area" (`#area-news`) has its own line under the Alert slot (R3a); the Notes
+  slot starts beside an open ship filter or Favourites (R2) and ends left of the Travel advice panel (R3a); the
+  Travel advice panel ends above the map's buttons, so it is shorter than before; on a window up to 640 px tall it
+  stands left of them instead, a little narrower (R3a).
+- **The toolbars are still there**, and Globe, Day and night, Maps and Settings may be under 28 px high
+  (`SMALL_UNTIL_LATER`: 20 to 31.6 px measured at 1366 x 768 and 1000 x 560 with Weather on), and the left
+  toolbar's switches too in the smallest window with the markets' ribbon on (23.6 px); the rail replaces them in
+  stage R2. The Travel advice panel's own controls are small until its drawer comes (R3a). With a plane filter set, the Planes row's "Filter on" is cut to "Filter o" beside
+  the Favourites star (older than stage R1; the filter chip says it in full; R2 moves it into the Filter tab). The other controls under 28 px are listed in `STILL_SMALL` in
+  `tests/window/layout.test.mjs`, and the ship filter's rows are still small (its drawer comes in R2), so the
+  layout test checks only what stands over the map while it is open.
+- **"Position copied" can hold back the next note of the app's own.** Own notes queue: "Stopped tracking NAME.
+  Undo" waits behind a "Position copied" from the menu for up to 8 seconds (less if the pointer is not on it), so its Undo
+  shows late in that case. It is never dropped.
+- **The menu's Copy the position copies the point under the pointer**, which stands on a whole pixel: at
+  close zoom two right-clicks a hair apart give the same figures, far out they can differ in the third
+  decimal.
+- **The menu key and Shift+F10 open the menu only while the keyboard is on the map** (Tab to the map first),
+  at the tracked thing or the map's middle; a right-drag turns the map and opens no menu, as before.
 
 ## Behaviour
 
@@ -6088,8 +6145,6 @@ today from Wikipedia".
   for a plane) by zoom 11.5. In the very
   busiest ports (Rotterdam, Antwerp) shapes still overlap at zoom 9 to 11;
   they are true to size from about zoom 13.
-- A source's hint ("A sample of the ships: zoom in to see all") sits over the
-  top left corner of the map for as long as it applies.
 - The fake fleet packs each port's ships into a few kilometres, and some sit
   on land. It is test data.
 - In the Operations style the coastline is faint; over open water at close

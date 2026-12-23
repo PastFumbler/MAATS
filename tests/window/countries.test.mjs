@@ -4,7 +4,8 @@
 // Earth's own form) stand in for the place lists' Natural Earth file.
 //
 //   - off at the start: the switch in Settings, Display says Off, nothing is
-//     asked, nothing is in the map's style;
+//     in the map's style; a plain click asks for the shapes once, for the
+//     place bar (stage R1), and still draws nothing;
 //   - on (the switch, then the key Y): the outlines in the map's own style,
 //     above the night side and under the borders and names, on two looks and
 //     on the globe, in each look's own colours;
@@ -214,12 +215,22 @@ test("a: off at the start: the switch in Settings, Display says Off; nothing is 
   assert.deepEqual([seen.order.fill, seen.order.line, seen.order.chosen], [-1, -1, -1]);
   assert.deepEqual(seen.sources, { outlines: -1, marks: -1 });
   assert.equal(asked.countries, 0, "the shapes were asked for while the switch was off");
-  // Pointing and clicking at a country does nothing at all while off.
+  // Pointing at a country does nothing while off; a plain click names the place in the place bar (stage R1): the
+  // shapes are asked for once for it, tested at that one point, and nothing is chosen or drawn.
   await page.mouse.move(683, 400);
-  await page.mouse.click(683, 400);
-  await sleep(500);
+  await sleep(300);
   assert.equal((await probe()).tests, 0, "the pointer was tested while the switch was off");
+  await page.mouse.click(683, 400);
+  await page.waitForFunction(() => window.__maats.placeBar.now().shown, null, { timeout: 6000 });
+  const after = await probe();
+  assert.equal(after.tests, 1, "the click's point was not tested once");
+  assert.equal(after.state, "off", "Settings no longer says off");
+  assert.deepEqual(after.sources, { outlines: -1, marks: -1 }, "something was drawn while off");
+  assert.equal(asked.countries, 1, "the shapes were not asked for once for the click");
   assert.equal(await chosenOnBus(), null);
+  assert.equal(await text("#settings-countries-state"), "");
+  await page.click("#place-bar-close");
+  await page.waitForFunction(() => !window.__maats.placeBar.now().shown);
   nothingLeftThisPc();
 });
 
@@ -302,6 +313,9 @@ test("c: pointing lights a country up; a click chooses it, with its name; Esc le
 });
 
 test("d: a double-click, quick or slow, zooms and chooses nothing; a click on another country chooses that one", async () => {
+  // The start card stands in the Alert slot at the top middle of the map, over Finland: put away by its cross.
+  if (await page.isVisible("#start-close")) await page.click("#start-close");
+  await page.waitForSelector("#start-hint", { state: "hidden" });
   await goTo(page, 20, 55, 3.5);
   const at = await onPage(26, 64);
   const zoom = await page.evaluate(() => window.__maats.map.getZoom());

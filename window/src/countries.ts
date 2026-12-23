@@ -26,7 +26,13 @@
 //   anything else and by Esc; a click on the sea, or on the chosen country,
 //   changes nothing. Choosing a ship, a plane, a camera, a race, a hazard, a
 //   port or an airport lets the chosen country go (one thing at a time).
-// - Off: nothing is drawn, asked or worked out; the choice is let go.
+// - Off: nothing is drawn or worked out; the choice is let go. Two things still
+//   happen while it is off (stage R1, the place bar): a plain click on bare map
+//   names the country there (placepick.ts asks `ensureShapes()`, which fetches
+//   the shapes once without drawing anything, then `factsAt()`), and a country
+//   chosen from the place bar ("Country card") is drawn alone, its fill and its
+//   edge, with no other outline. With the switch on, a click on a country
+//   chooses it as before (`takesClicks()`).
 // - The map colours of the travel advice (docs/ARCHITECTURE.md, "On the map
 //   and the country card"; the reckoning in tintlogic.ts): with "Map colours"
 //   on, Travel advice on and the outlines drawn, one fill layer over a polygon
@@ -42,7 +48,8 @@ import type { GeoJSONSource, LayerSpecification, Map as MapLibreMap, StyleSpecif
 import { bus } from "./bus";
 import type { Events } from "./bus";
 import {
-  areaCollection, CLICK_WAIT_MS, cleanCountries, clickChooses, COUNTRY_FILL, COUNTRY_LAYERS, countriesBefore, countriesWords,
+  areaCollection, CLICK_WAIT_MS, cleanCountries, clickChooses, COUNTRY_CHOSEN, COUNTRY_FILL, COUNTRY_LAYERS, COUNTRY_LINE,
+  countriesBefore, countriesWords,
   countryAt, countryInk, countryLayers, doubleTakesBack, indexCountries, MARK_SOURCE, needsLists, OUTLINE_SOURCE,
   outlineCollection, paintOf, polygonOf,
 } from "./countrylogic";
@@ -155,7 +162,8 @@ export class Countries {
   private clicks = 0;
   private clickChoice: ClickChoice<NonNullable<Events["country:select"]>> | null = null;
   private retryTimer: number | undefined;
-  private asking = false;
+  /** The fetch of the shapes under way (one at a time; ensureShapes() hands out the same one). */
+  private fetching: Promise<void> | null = null;
   private waiting = false;
   private said = "";
   /** "Not on this PC" was said on the map since the switch last went on. */
@@ -272,8 +280,38 @@ export class Countries {
 
   /** The country at a point of the map (map pixels), as a hover or a click finds it: its key, or null. */
   keyAt(x: number, y: number): string | null {
+    return this.factsAt(x, y)?.key ?? null;
+  }
+
+  /**
+   * The country at a point of the map (map pixels): its key, code and name; null on the sea, off the ball, or while
+   * the shapes are not in (the switch need not be on: placepick.ts asks after ensureShapes()).
+   */
+  factsAt(x: number, y: number): { key: string; cc: string | null; name: string } | null {
     const found = this.countryAtPixel(x, y);
-    return found < 0 ? null : this.index!.countries[found]!.key;
+    if (found < 0) return null;
+    const { key, cc, name } = this.index!.countries[found]!;
+    return { key, cc, name };
+  }
+
+  /**
+   * The shapes, in: resolves at once when they are, else when the fetch under way (or one started now) ends. It
+   * never rejects (a failure resolves too, with no shapes), draws nothing, sets no retry timer and changes no words
+   * while the switch is off (Settings still says "off"). For the place bar's first click (placepick.ts).
+   */
+  ensureShapes(): Promise<void> {
+    if (this.index !== null) return Promise.resolve();
+    return this.fetchShapes();
+  }
+
+  /** The place lists are on this PC: the shapes are in and there are some (the place bar can say "At sea"). */
+  hasLists(): boolean {
+    return this.index !== null && this.shapes.length > 0;
+  }
+
+  /** A click on bare map is the country click's (it chooses a country): the switch is on and the shapes are in. */
+  takesClicks(): boolean {
+    return this.active();
   }
 
   // ------------------------------------------------------------ the ground
@@ -335,7 +373,8 @@ export class Countries {
   // ------------------------------------------------------------- the name
 
   private nameLayers(scale: number, ink: Ink): Layer[] {
-    if (!this.on || this.nameRow.length === 0) return [];
+    // (With the switch off a country chosen from the place bar is drawn alone, its name too.)
+    if (this.nameRow.length === 0) return [];
     return [new TextLayer<{ text: string; at: [number, number] }>({
       ...SDF_TEXT, id: "country-name", data: this.nameRow, getPosition: (row) => row.at, getText: (row) => row.text,
       getSize: NAME_SIZE * scale, getColor: ink.label, outlineWidth: 3, outlineColor: ink.halo, fontWeight: 700,
@@ -350,6 +389,16 @@ export class Countries {
   /** On, with shapes: drawn, and the pointer tested. */
   private active(): boolean {
     return this.on && this.index !== null && this.shapes.length > 0;
+  }
+
+  /**
+   * The map's layers of the countries wanted now: all three while on; with the switch off but a country chosen
+   * (from the place bar) its fill and edge alone, from the small source; else none.
+   */
+  private drawnLayers(): readonly string[] {
+    if (this.active()) return COUNTRY_LAYERS;
+    if (this.index !== null && this.chosen >= 0) return [COUNTRY_FILL, COUNTRY_CHOSEN];
+    return [];
   }
 
   private state(): CountriesState {
@@ -377,10 +426,16 @@ export class Countries {
     this.tell();
   }
 
-  /** The shapes, asked for once (after a failure, again a minute later while the switch is on). */
-  private async fetchShapes(): Promise<void> {
-    if (this.asking) return;
-    this.asking = true;
+  /**
+   * The shapes, asked for once (after a failure, again a minute later while the switch is on). A second call while
+   * one is under way gets the same promise, which never rejects.
+   */
+  private fetchShapes(): Promise<void> {
+    this.fetching ??= this.askShapes().finally(() => { this.fetching = null; });
+    return this.fetching;
+  }
+
+  private async askShapes(): Promise<void> {
     this.lists = "loading";
     this.tell();
     try {
@@ -400,12 +455,13 @@ export class Countries {
       console.warn("could not read the country outlines", error);
       this.lists = "failed";
       window.clearTimeout(this.retryTimer);
-      this.retryTimer = window.setTimeout(() => {
-        this.retryTimer = undefined;
-        if (this.on && this.index === null) void this.fetchShapes();
-      }, RETRY_MS);
-    } finally {
-      this.asking = false;
+      // (Asked for the place bar with the switch off: no timer; the next click asks again.)
+      if (this.on) {
+        this.retryTimer = window.setTimeout(() => {
+          this.retryTimer = undefined;
+          if (this.on && this.index === null) void this.fetchShapes();
+        }, RETRY_MS);
+      }
     }
     this.sync();
     this.tell();
@@ -640,12 +696,17 @@ export class Countries {
     }
   }
 
-  /** Every style the map builds: with the countries, while the switch is on and there are shapes. */
+  /**
+   * Every style the map builds: with the countries, while the switch is on and there are shapes; with a country
+   * chosen from the place bar alone while it is off.
+   */
   private addTo(style: StyleSpecification): StyleSpecification {
-    const drawn = this.active();
-    this.sourceOutlines = drawn ? this.outlines : null;
+    const wanted = this.drawnLayers();
+    const drawn = wanted.length > 0;
+    const all = this.active();
+    this.sourceOutlines = all ? this.outlines : null;
     this.sourceMarks = drawn ? this.marks : null;
-    const tint = drawn && this.tintWanted();
+    const tint = all && this.tintWanted();
     this.sourceAreas = tint ? this.areasNow() : null;
     this.appliedKey = tint ? this.paintKey : "";
     if (!drawn) return style;
@@ -654,12 +715,13 @@ export class Countries {
     const at = before === undefined ? layers.length : layers.findIndex((layer) => layer.id === before);
     const street = layers.some((layer) => /^boundaries/.test(layer.id));
     const ink = countryInk(paintOf(layers, "earth", "fill-color"), paintOf(layers, "boundaries_country", "line-color"), street);
-    layers.splice(at, 0, ...(tint ? this.tintLayers() : []), ...countryLayers(ink, street));
+    layers.splice(at, 0, ...(tint ? this.tintLayers() : []),
+      ...countryLayers(ink, street).filter((layer) => wanted.includes(layer.id)));
     return {
       ...style,
       sources: {
         ...style.sources,
-        [OUTLINE_SOURCE]: { type: "geojson", data: this.outlines, maxzoom: SOURCE_MAX_ZOOM },
+        ...(all ? { [OUTLINE_SOURCE]: { type: "geojson" as const, data: this.outlines, maxzoom: SOURCE_MAX_ZOOM } } : {}),
         [MARK_SOURCE]: { type: "geojson", data: this.marks, maxzoom: SOURCE_MAX_ZOOM },
         ...(tint ? { [AREA_SOURCE]: { type: "geojson" as const, data: this.areasNow(), maxzoom: SOURCE_MAX_ZOOM } } : {}),
       },
@@ -671,22 +733,31 @@ export class Countries {
   private sync(): void {
     const { map } = this;
     try {
-      if (!this.active()) {
+      const wanted = this.drawnLayers();
+      const all = this.active();
+      if (wanted.length === 0) {
         this.syncTint();
         for (const id of [...COUNTRY_LAYERS].reverse()) if (map.getLayer(id)) map.removeLayer(id);
         for (const id of [OUTLINE_SOURCE, MARK_SOURCE]) if (map.getSource(id)) map.removeSource(id);
         this.sourceOutlines = this.sourceMarks = null;
         return;
       }
-      const outlines = map.getSource(OUTLINE_SOURCE) as GeoJSONSource | undefined;
-      if (!outlines) map.addSource(OUTLINE_SOURCE, { type: "geojson", data: this.outlines, maxzoom: SOURCE_MAX_ZOOM });
-      else if (this.sourceOutlines !== this.outlines) void outlines.setData(this.outlines);
-      this.sourceOutlines = this.outlines;
+      if (all) {
+        const outlines = map.getSource(OUTLINE_SOURCE) as GeoJSONSource | undefined;
+        if (!outlines) map.addSource(OUTLINE_SOURCE, { type: "geojson", data: this.outlines, maxzoom: SOURCE_MAX_ZOOM });
+        else if (this.sourceOutlines !== this.outlines) void outlines.setData(this.outlines);
+        this.sourceOutlines = this.outlines;
+      } else {
+        // The chosen country alone: no outline of the others (their layer first, then its source).
+        if (map.getLayer(COUNTRY_LINE)) map.removeLayer(COUNTRY_LINE);
+        if (map.getSource(OUTLINE_SOURCE)) map.removeSource(OUTLINE_SOURCE);
+        this.sourceOutlines = null;
+      }
       const marks = map.getSource(MARK_SOURCE) as GeoJSONSource | undefined;
       if (!marks) map.addSource(MARK_SOURCE, { type: "geojson", data: this.marks, maxzoom: SOURCE_MAX_ZOOM });
       else if (this.sourceMarks !== this.marks) void marks.setData(this.marks);
       this.sourceMarks = this.marks;
-      if (COUNTRY_LAYERS.every((id) => map.getLayer(id))) {
+      if (wanted.every((id) => map.getLayer(id))) {
         this.syncTint();
         return;
       }
@@ -696,7 +767,7 @@ export class Countries {
       const street = ids.some((id) => /^boundaries/.test(id));
       const paint = (id: string, property: string): unknown => (map.getLayer(id) ? map.getPaintProperty(id, property as never) : undefined);
       const ink = countryInk(paint("earth", "fill-color"), paint("boundaries_country", "line-color"), street);
-      for (const layer of countryLayers(ink, street)) map.addLayer(layer, before);
+      for (const layer of countryLayers(ink, street)) if (wanted.includes(layer.id)) map.addLayer(layer, before);
       this.syncTint();
     } catch {
       // The style is still loading: once it has, try again (the next style carries ours anyway).

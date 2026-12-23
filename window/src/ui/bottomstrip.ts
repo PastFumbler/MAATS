@@ -1,33 +1,22 @@
-// Bottom strip: the link to the engine, one status light per source, the
-// credits that must stay in sight, the button that opens all the others, and
-// the From satellites button (ui/spacecard.ts: its card, and the dots of its
-// layers that are on).
-// What a source has to say in words (a hint, or why it failed) is also written
-// over the corner of the map, where there is room to read it. The camera
-// sources are many: they share one light, and a list that opens from it.
-// The news sources (a dozen publishers and a handful of official services)
-// share one light too, and so do the markets sources, and so do the
-// governments' travel advice services; who they are is in the light's tooltip.
+// Bottom bar: the credits that must stay in sight, the button that opens all the others, and the From
+// satellites button (ui/spacecard.ts: its card, and the dots of its layers that are on). Its Feeds button
+// (ui/feeds.ts) opens the Feeds pop-up, whose rows are built here: the link to the engine (#link) and one row
+// per feed (#sources), made by feedRows (feedslogic.ts), sorted in the page itself trouble first, so that Tab
+// and a screen reader meet them in the order they are seen. A row in trouble says why under it.
+// What a source has to say in words (a hint, or why it failed) is also written in the Notes slot over the map,
+// where there is room to read it. The camera sources are many: they share one row, whose "Sources" opens a
+// list of them beside the pop-up. The news sources (a dozen publishers and a handful of official services)
+// share one row too, and so do the markets sources, and so do the governments' travel advice services; who
+// they are is in the row's tooltip.
 //
-// Three credits must be in sight for as long as their data is: the map's
-// always, Open-Meteo's while the weather readout shows, and Windy's while its
-// cameras are on the map. Those are kept in the strip (#credits-kept), which
-// gives way to nothing. Every other credit is in the credits panel
-// (creditspanel.ts), opened with the "Credits" button: with every layer on
-// they did not all fit here. #credits holds only the "Test data" badge.
+// Three credits must be in sight for as long as their data is: the map's always, Open-Meteo's while the
+// weather readout shows, and Windy's while its cameras are on the map. Those are kept in the bar
+// (#credits-kept), which gives way to nothing. Every other credit is in the credits panel (creditspanel.ts),
+// opened with the "Credits" button. #credits holds only the "Test data" badge.
 //
-// The user's own MAATS server ("Your server", kind "maps": docs/ARCHITECTURE.md,
-// "Maps from your server") has a light of its own while a map pass is set: its
-// words say online, not reachable or limit reached, and only a server that
-// cannot be used now says so over the map (the maps on this PC are drawn then).
-//
-// The kept credits take much of the line, so the lights are fitted to what is
-// left (fitLights below), at every width: a light gives up its figures first,
-// then the words "live" and "off" (its shape and colour say those), then every
-// state word, and only then is a long source name replaced by what the source
-// is for ("Ships", "Planes", "Weather"). No letter of a name is cut while
-// anything else could still go; the full name is always in the tooltip and in
-// the credits panel.
+// The user's own MAATS server ("Your server", kind "maps": docs/ARCHITECTURE.md, "Maps from your server") has
+// a row of its own while a map pass is set: its words say online, not reachable or limit reached, and only a
+// server that cannot be used now says so over the map (the maps on this PC are drawn then).
 
 import { bus } from "../bus";
 import { summariseCameras, switchCameraSource } from "../camlogic";
@@ -42,53 +31,51 @@ import { HAZARDS_TIP } from "../hazardlogic";
 import { summariseMarkets } from "../marketlogic";
 import { summariseNews } from "../newslogic";
 import { RACES_ANSWERING, RACES_TIP } from "../raceslogic";
+import { feedRows, SHARED_KINDS } from "../feedslogic";
+import type { FeedRow } from "../feedslogic";
 import { CAMERAS_FROM_ZOOM, LIVE_CAMERAS_FROM_ZOOM } from "../protocol";
 import type { SourceStatus, State } from "../protocol";
 import { ago, count } from "./format";
-import { STRIP_WORDS } from "../fromspacelogic";
 import { byId, el, icon, watch } from "./kit";
 import { slidePanel } from "./slide";
+import { openSettings } from "./settings";
 import { setTip } from "./tooltip";
 
 const STATE_WORDS: Record<SourceStatus["state"], string> = {
-  off: "off", connecting: "connecting", live: "live", stale: "old list", error: "error",
+  off: "off", connecting: "connecting", live: "live", stale: "old list", error: "failing",
 };
-/** A live source whose newest report is older than this says so in the strip. */
+/** A live source whose newest report is older than this says so in its row. */
 const QUIET_SECONDS = 30;
-/** What a light says when its source's own name does not fit: what the source is for. */
-const KIND_WORDS: Partial<Record<SourceStatus["kind"], string>> = { ships: "Ships", planes: "Planes", weather: "Weather",
-  maps: "Maps" };
 /** Your server's light: the link's own state, in a word or two. */
 const SERVER_WORDS: Record<string, string> = {
   off: "off", checking: "connecting", online: "online", unreachable: "not reachable", limited: "limit reached",
   refused: "key refused", old: "update the app",
 };
-/** A source that is of a kind but not what the kind's word means: the weather maps beside the weather readout. */
-const OWN_WORDS: Record<string, string> = {
-  "gfs": "Weather maps", "fake-gfs": "Weather maps", "rainviewer": "Radar", "fake-rainviewer": "Radar",
-  // From satellites: each light its own word (one kind word would read "Satellites 1" .. "Satellites 4").
-  ...STRIP_WORDS,
-};
 /** Weather sources whose credit stands on their own card over the map (ui/wxcard.ts), not in the strip. */
 const CREDITED_ON_CARD = new Set(["gfs", "fake-gfs", "rainviewer", "fake-rainviewer"]);
-/** How far the lights have given way, from 0 (everything shown) to this (short names, and no light of what is off). */
-const FIT_LEVELS = 5;
+/** Why a row in trouble is in trouble, in a sentence under it (the last child of its row). */
+function withReason(item: HTMLLIElement, row: FeedRow): HTMLLIElement {
+  if ((row.state === "error" || row.state === "stale") && row.detail) item.append(el("span", "source-reason", row.detail));
+  return item;
+}
 
-function sourceLight(source: SourceStatus, short: string): HTMLLIElement {
+/** A source's own row. Its state is the row's (Your server's: by its link's state, feedslogic.ts). */
+function sourceLight(source: SourceStatus, row: FeedRow): HTMLLIElement {
   const item = el("li");
-  item.dataset.state = source.state;
+  item.dataset.state = row.state;
   item.dataset.source = source.id;
+  // Every row takes the keyboard: its tooltip says all it knows.
+  item.tabIndex = 0;
   item.append(
-    icon(`state-${source.state}`),
+    icon(`state-${row.state}`),
     el("span", "source-label", source.label),
-    // Shown in place of the name only when the name does not fit (styles.css, data-fit="4").
-    el("span", "source-short", short),
+    // What the source is for ("Ships"): the name the Feeds button's face uses. Not shown: the row has its own name.
+    el("span", "source-short", row.name),
     el("span", "source-state", stateWords(source)),
   );
 
-  // The strip is one line high and shared with the credits: it shows the
-  // count, and how old the newest report is once that is worth knowing. What
-  // the source says in words is over the map (see notes) and in the tooltip.
+  // The row shows the count, and how old the newest report is once that is worth knowing. What the source
+  // says in words is over the map (see notes), in the tooltip, and, for a row in trouble, under it.
   const facts: string[] = [];
   // The weather is one reading, not a number of things on the map.
   const counted = source.state === "live" && source.kind !== "weather" && source.kind !== "maps";
@@ -97,6 +84,15 @@ function sourceLight(source: SourceStatus, short: string): HTMLLIElement {
   if (newest && source.age! >= QUIET_SECONDS && source.kind !== "weather") facts.push(newest);
   if (facts.length) item.append(el("span", "source-detail", facts.join(", ")));
   const told = [source.label, stateWords(source), counted ? count(source.count) : "", source.detail, newest];
+  // Your server's row is a button (DESIGN.md 9.1): "Settings" opens Settings where the server is set up.
+  if (source.kind === "maps") {
+    item.classList.add("is-button");
+    item.setAttribute("role", "button");
+    item.dataset.go = "settings";
+    item.append(el("span", "feeds-go", "Settings"));
+    setTip(item, `${told.filter(Boolean).join(", ")}. Click to open Settings, where your server is set up.`);
+    return item;
+  }
   setTip(item, told.filter(Boolean).join(", "));
   return item;
 }
@@ -111,7 +107,7 @@ const sourcesWord = (n: number): string => (n === 1 ? "1 source" : `${n} sources
 
 const camerasOf = (state: State): SourceStatus[] => state.sources.filter((source) => source.kind === "cameras");
 
-/** The one light all camera sources share. It is a button: it opens the list of them. */
+/** The one row all camera sources share. It is a button ("Sources"): it opens the list of them beside the pop-up. */
 function cameraLight(sources: SourceStatus[], listOpen: boolean): HTMLLIElement {
   const sum = summariseCameras(sources);
   const item = el("li", "is-button");
@@ -126,13 +122,13 @@ function cameraLight(sources: SourceStatus[], listOpen: boolean): HTMLLIElement 
   const facts = sum.used ? [`${count(sum.count)} from ${sourcesWord(sum.used)}`] : [sourcesWord(sum.total)];
   if (sum.loading) facts.push(`${sum.loading} still loading`);
   if (sum.failing) facts.push(`${sum.failing} not answering`);
-  item.append(el("span", "source-detail", facts.join(", ")));
+  item.append(el("span", "source-detail", facts.join(", ")), el("span", "feeds-go", "Sources"));
   const told = sum.used
     ? `${count(sum.count)} cameras known, from ${sum.used} of ${sourcesWord(sum.total)}`
       + (sum.loading ? `; ${sum.loading} lists are still being fetched` : "")
       + (sum.failing ? `; ${sum.failing} did not answer` : "")
     : `${sum.total === 1 ? "1 camera source" : `${sum.total} camera sources`}, not in use while Cameras is off`;
-  setTip(item, `${told}. Click for the list.`);
+  setTip(item, `${told}. Click for the list of sources.`);
   return item;
 }
 
@@ -196,8 +192,6 @@ function marketsLight(sources: SourceStatus[], figures: number): HTMLLIElement {
 }
 
 const racesOf = (state: State): SourceStatus[] => state.sources.filter((source) => source.kind === "races");
-/** Sources that are not of one kind among many, each with a light of its own. */
-const SHARED_KINDS: readonly SourceStatus["kind"][] = ["cameras", "news", "markets", "races", "hazards", "advisories"];
 const hazardsOf = (state: State): SourceStatus[] => state.sources.filter((source) => source.kind === "hazards");
 const advisoriesOf = (state: State): SourceStatus[] => state.sources.filter((source) => source.kind === "advisories");
 
@@ -284,14 +278,38 @@ function racesLight(sources: SourceStatus[], races: number): HTMLLIElement {
   return item;
 }
 
+/** A Feeds row's element: a source's own, or the one a shared kind's sources share. */
+function lightOf(state: State, row: FeedRow): HTMLLIElement {
+  const latest = (on: boolean | undefined, figure: number | undefined): number => (on ? figure ?? 0 : 0);
+  switch (row.id) {
+    case "cameras": return cameraLight(camerasOf(state), listOpenNow());
+    case "news": return newsLight(newsOf(state), latest(state.layers.news, bus.latest("news")?.total));
+    case "markets": return marketsLight(marketsOf(state), latest(state.layers.markets, bus.latest("markets")?.figures.length));
+    case "races": return racesLight(racesOf(state), latest(state.layers.races, bus.latest("races")?.races.length));
+    case "hazards": return hazardsLight(hazardsOf(state), latest(state.layers.hazards, bus.latest("hazards")?.hazards.length));
+    case "advisories":
+      return advisoriesLight(advisoriesOf(state), latest(state.layers.advisories, bus.latest("advisories")?.rows.length));
+    default: {
+      const source = state.sources.find((one) => one.id === row.id && !SHARED_KINDS.includes(one.kind));
+      return source ? sourceLight(source, row) : el("li");
+    }
+  }
+}
+
 /** The list behind the Cameras light: every source, its state, what went wrong, and its switch. */
 function cameraList(sources: SourceStatus[]): HTMLElement[] {
   const sum = summariseCameras(sources);
   const head = el("header");
+  // Its own cross, top right (DESIGN.md 5.7: a pop-up never needs Esc).
+  const cross = el("button", "icon-button");
+  cross.type = "button";
+  cross.id = "camera-sources-close";
+  cross.setAttribute("aria-label", "Close the camera sources");
+  cross.append(icon("close"));
   head.append(el("h2", "section-label", "Camera sources"),
     el("p", "", sum.used
       ? `${count(sum.count)} cameras from ${sum.used} of ${sourcesWord(sum.total)}`
-      : "Switch Cameras on at the left to fetch the lists"));
+      : "Switch Cameras on at the left to fetch the lists"), cross);
   const list = el("ul");
   for (const source of sources) {
     const row = el("li");
@@ -361,7 +379,7 @@ function notes(state: State): HTMLElement[] {
     }
     if (sum.state === "error") {
       lines.push(line("cameras-failing", "Cameras",
-        "No camera source answered. Click Cameras in the bottom strip to see why", true));
+        "No camera source answered. Click Feeds at the bottom left, then Sources, to see why", true));
     }
   }
   if (state.layers.news) {
@@ -494,6 +512,7 @@ function fill(target: HTMLElement, children: HTMLElement[]): void {
 }
 
 let closeList: () => boolean = () => false;
+let listOpenNow: () => boolean = () => false;
 
 /** Closes the list of camera sources if it is open. True if it was. */
 export function closeCameraSources(): boolean {
@@ -508,7 +527,7 @@ export function initBottomStrip(): void {
   const sources = byId("sources");
   const creditArea = byId("credits");
   const keptArea = byId("credits-kept");
-  const spaceButton = byId("space-button");
+  const popup = byId("feeds-popup");
   const noteArea = byId("source-notes");
   const listArea = byId("camera-sources");
   let listOpen = false;
@@ -517,92 +536,44 @@ export function initBottomStrip(): void {
     const state = bus.latest("state");
     if (!state) return;
     const cameras = camerasOf(state);
-    const single = state.sources.filter((source) => !SHARED_KINDS.includes(source.kind));
-    const lights = single.map((source) => {
-      // "Ships", or "Ships 1" and "Ships 2" where two sources do the same job.
-      const wordOf = (one: SourceStatus): string => OWN_WORDS[one.id] ?? KIND_WORDS[one.kind] ?? one.label;
-      const word = wordOf(source);
-      const same = single.filter((other) => wordOf(other) === word);
-      return sourceLight(source, same.length > 1 ? `${word} ${same.indexOf(source) + 1}` : word);
-    });
-    if (cameras.length) lights.push(cameraLight(cameras, listOpen));
-    else listOpen = false;
-    const news = newsOf(state);
-    if (news.length) lights.push(newsLight(news, state.layers.news ? bus.latest("news")?.total ?? 0 : 0));
-    const markets = marketsOf(state);
-    if (markets.length) {
-      lights.push(marketsLight(markets, state.layers.markets ? bus.latest("markets")?.figures.length ?? 0 : 0));
-    }
-    const races = racesOf(state);
-    if (races.length) lights.push(racesLight(races, state.layers.races ? bus.latest("races")?.races.length ?? 0 : 0));
-    const hazards = hazardsOf(state);
-    if (hazards.length) {
-      lights.push(hazardsLight(hazards, state.layers.hazards ? bus.latest("hazards")?.hazards.length ?? 0 : 0));
-    }
-    const advisories = advisoriesOf(state);
-    if (advisories.length) {
-      lights.push(advisoriesLight(advisories,
-        state.layers.advisories ? bus.latest("advisories")?.rows.length ?? 0 : 0));
-    }
+    if (!cameras.length) listOpen = false;
+    // One row per feed, in the order feedRows gives: trouble first. Built in that order, so that the page (Tab,
+    // a screen reader) has them in the order they are seen.
+    const lights = feedRows(state.sources).map((row) => withReason(lightOf(state, row), row));
     // A rebuilt list must not take the keyboard away from the switch just pressed.
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.switch : undefined;
-    const lightFocused = document.activeElement instanceof HTMLElement
-      && document.activeElement.dataset.source === "cameras" && sources.contains(document.activeElement);
+    const crossFocused = document.activeElement?.id === "camera-sources-close";
+    // Nor from the row the keyboard is on (every row takes it): the counts change every few seconds.
+    const rowFocused = document.activeElement instanceof HTMLElement && sources.contains(document.activeElement)
+      ? document.activeElement.closest<HTMLElement>("li[data-source]")?.dataset.source : undefined;
     fill(sources, lights);
-    if (lightFocused) sources.querySelector<HTMLElement>('li[data-source="cameras"]')?.focus();
+    if (rowFocused && !sources.contains(document.activeElement)) {
+      sources.querySelector<HTMLElement>(`li[data-source="${CSS.escape(rowFocused)}"]`)?.focus({ preventScroll: true });
+    }
     // It rises from the strip and sinks back into it (ui/slide.ts); emptied once it has gone.
     if (listOpen) fill(listArea, cameraList(cameras));
     slidePanel(listArea, listOpen, { side: "bottom", clip: true, closed: () => { if (!listOpen) fill(listArea, []); } });
     if (focused) listArea.querySelector<HTMLElement>(`[data-switch="${CSS.escape(focused)}"]`)?.focus();
+    if (crossFocused && listOpen) byId("camera-sources-close").focus({ preventScroll: true });
     if (listOpen) placeList();
     fill(keptArea, keptCredits(state));
     fill(creditArea, testBadge(state));
     const lines = notes(state);
     fill(noteArea, lines);
     noteArea.hidden = lines.length === 0;
-    fitLights();
   }
-
-  /** What the lights were last fitted to: they are fitted again only when this changes. */
-  let fitted = "";
 
   /**
-   * Gives the lights as much as fits beside the credits that never give way:
-   * the first level at which every light has its natural width. Where even the
-   * last level leaves a name cut, the From satellites button gives up its words
-   * (data-tight: a satellite and its dots) and the levels are tried again.
-   * Measured, a few times at most, only when the lights, the kept credits, the
-   * From satellites button (its dots) or the strip's width have changed; never
-   * per frame.
+   * The list stands on the bottom bar beside the Feeds pop-up, to its right, never on it (styles.css,
+   * --sources-left). Only in a window too narrow for both side by side (under 20rem beside it) does it stand
+   * over the pop-up, which stays open under it; Esc or its cross closes the list first.
    */
-  function fitLights(): void {
-    const key = [sources.dataset.shown, keptArea.dataset.shown, creditArea.dataset.shown, strip.clientWidth,
-      spaceButton.offsetWidth].join("|");
-    if (key === fitted) return;
-    strip.dataset.measuring = "true";
-    const fits = (): boolean => {
-      for (let level = 0; level <= FIT_LEVELS; level++) {
-        sources.dataset.fit = String(level);
-        if (sources.scrollWidth <= sources.clientWidth + 1) return true;
-      }
-      return false;
-    };
-    delete strip.dataset.tight;
-    if (!fits()) {
-      strip.dataset.tight = "true";
-      fits();
-    }
-    delete strip.dataset.measuring;
-    // (Read after: the button's width as it now stands, so that its own change does not measure again.)
-    fitted = [sources.dataset.shown, keptArea.dataset.shown, creditArea.dataset.shown, strip.clientWidth,
-      spaceButton.offsetWidth].join("|");
-  }
-
-  /** The list stands on the strip, its left edge under the Cameras light where there is room. */
   function placeList(): void {
-    const light = sources.querySelector('li[data-source="cameras"]');
-    const left = light ? light.getBoundingClientRect().left : 0;
-    listArea.style.left = `${Math.max(0, Math.min(left, window.innerWidth - listArea.offsetWidth))}px`;
+    const box = popup.hidden ? null : popup.getBoundingClientRect();
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const left = box ? Math.round(box.right) : 0;
+    const room = window.innerWidth - left - 8;
+    listArea.style.setProperty("--sources-left", `${room < 20 * rem ? 0 : left}px`);
   }
 
   function setOpen(open: boolean): void {
@@ -610,6 +581,7 @@ export function initBottomStrip(): void {
     listOpen = open;
     render();
   }
+  listOpenNow = () => listOpen;
   closeList = () => {
     if (!listOpen) return false;
     setOpen(false);
@@ -618,11 +590,26 @@ export function initBottomStrip(): void {
 
   const onLight = (event: Event): boolean => event.target instanceof Element
     && event.target.closest('li[data-source="cameras"]') !== null;
-  sources.addEventListener("click", (event) => { if (onLight(event)) setOpen(!listOpen); });
+  /** Your server's row: Settings, Keys, with its key row in sight. */
+  const onServer = (event: Event): boolean => event.target instanceof Element
+    && event.target.closest('li[data-go="settings"]') !== null;
+  const serverSettings = (byKeyboard: boolean): void => {
+    openSettings("keys", byKeyboard);
+    document.querySelector('#settings-key-list li[data-key="maats_server"]')?.scrollIntoView({ block: "nearest" });
+  };
+  sources.addEventListener("click", (event) => {
+    if (onLight(event)) setOpen(!listOpen);
+    else if (onServer(event)) serverSettings(false);
+  });
   sources.addEventListener("keydown", (event) => {
-    if (!onLight(event) || (event.key !== "Enter" && event.key !== " ")) return;
-    event.preventDefault();
-    setOpen(!listOpen);
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (onLight(event)) {
+      event.preventDefault();
+      setOpen(!listOpen);
+    } else if (onServer(event)) {
+      event.preventDefault();
+      serverSettings(true);
+    }
   });
   // A click anywhere else puts the list away.
   document.addEventListener("mousedown", (event) => {
@@ -631,11 +618,14 @@ export function initBottomStrip(): void {
   window.addEventListener("resize", () => {
     if (listOpen) placeList();
   });
-  const resized = new ResizeObserver(fitLights);
-  resized.observe(strip);
-  resized.observe(spaceButton);
   // The switches: a source is put in or taken out of the two lists in the settings.
   listArea.addEventListener("click", (event) => {
+    // Its cross: closed, and the keyboard back on the Cameras row.
+    if (event.target instanceof Element && event.target.closest("#camera-sources-close")) {
+      setOpen(false);
+      sources.querySelector<HTMLElement>('li[data-source="cameras"]')?.focus({ preventScroll: true });
+      return;
+    }
     const flip = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-switch]") : null;
     const state = bus.latest("state");
     const source = state?.sources.find((one) => one.kind === "cameras" && one.id === flip?.dataset.switch);
@@ -660,7 +650,6 @@ export function initBottomStrip(): void {
     linkText.textContent = up
       ? "Engine connected"
       : "Engine connection lost. Positions are no longer updating.";
-    // In a narrow window "Engine connected" is only its sign: the words are one hover away.
     setTip(link, linkText.textContent);
     strip.classList.toggle("is-stale", !up);
   });

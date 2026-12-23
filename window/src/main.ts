@@ -31,6 +31,9 @@ import { Moon } from "./moon";
 import type { MoonProbe } from "./moon";
 import { News } from "./news";
 import { Places } from "./places";
+import { PlacePick } from "./placepick";
+import { initMapControls } from "./mapcontrols";
+import { initMenuPick } from "./menupick";
 import { Races } from "./races";
 import type { RacesProbe } from "./races";
 import { Sky } from "./sky";
@@ -57,6 +60,11 @@ import { racesNote } from "./ui/racepanel";
 import { marketsProbe } from "./ui/ribbon";
 import { whatsNewProbe } from "./ui/whatsnew";
 import { favouritesProbe } from "./ui/favourites";
+import { feedsProbe } from "./ui/feeds";
+import { slotsProbe } from "./ui/slots";
+import { trackingProbe } from "./ui/tracking";
+import { placeBarProbe } from "./ui/placebar";
+import { contextMenuProbe } from "./ui/contextmenu";
 
 declare global {
   interface Window {
@@ -153,6 +161,16 @@ declare global {
       world: () => WorldMarksProbe;
       /** Favourites ("Favourites (part 1)"): the list's last answer, the ids starred (not hidden), whether it is open. */
       favourites: typeof favouritesProbe;
+      /** The slots at the top of the map ("The new look, stage R1"): where the Alert slot stands and what shows in it; the notes. */
+      slots: typeof slotsProbe;
+      /** The tracking strip and the card's cross (ui/tracking.ts): what they show. */
+      tracking: typeof trackingProbe;
+      /** The Feeds button and its pop-up ("The new look, stage R1"): its face, whether it is open, its rows in page order. */
+      feeds: typeof feedsProbe;
+      /** The place bar ("The new look, stage R1"): what it names, its buttons, its weather line, where it stands. */
+      placeBar: typeof placeBarProbe;
+      /** The right-click menu ("The new look, stage R1"): how often it opened, its title and entries, where it stands. */
+      contextMenu: typeof contextMenuProbe;
     };
   }
 }
@@ -182,7 +200,15 @@ fleet.addUnderlay(countries.underlay);
 // The weather under the pointer ("Weather under the pointer") is told of the pointer where the countries are: only
 // over bare map, so that every marker, the Moon, a panel and space beside the ball keep its card away.
 const weatherHere = new WeatherHere(map);
-fleet.setGround(groundsOf(countries.ground, weatherHere.ground));
+// A plain click on bare map names the place ("The new look, stage R1"): the third ground, told of a click where the
+// countries' click does not take it (Country outlines off).
+const placePick = new PlacePick(map, countries);
+fleet.setGround(groundsOf(countries.ground, weatherHere.ground, placePick.ground));
+// The map's own buttons and its scale, at the bottom right.
+initMapControls(map, fleet);
+// The right-click menu ("The new look, stage R1"): what a right-click, the Menu key or Shift+F10 on the map picks,
+// exactly as a left click would; ui/contextmenu.ts shows the menu.
+initMenuPick(map, fleet, countries);
 // The tectonic plates ("Tectonic plates (Map library)"): in the map's own style too, under its names.
 const plates = new Plates(map);
 // The race markers, the natural hazards, the news circles and the cameras are
@@ -257,6 +283,11 @@ window.__maats = {
   wxHere: () => weatherHere.probe(),
   world: () => world.probe(),
   favourites: favouritesProbe,
+  slots: slotsProbe,
+  tracking: trackingProbe,
+  feeds: feedsProbe,
+  placeBar: placeBarProbe,
+  contextMenu: contextMenuProbe,
   races: {
     races: () => races.races(), spots: () => races.spots(), moving: () => races.moving(),
     stillGreen: () => races.stillGreen(), note: racesNote,

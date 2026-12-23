@@ -7,9 +7,9 @@
 // zooms keep tracking and zoom round the tracked object, so that nothing jumps
 // back afterwards ("snap" in the names below: each of these was tried against
 // the window as it was before, see the section). Then a click that just misses
-// a ship over a news circle, and the button "Center on <name>" that takes the
-// map back: its words, where it stands at three window sizes, click, T, Esc,
-// when it goes, and the ship's destination, which uses the same button.
+// a ship over a news circle, and the button "Center" on the tracking strip that
+// takes the map back: its words and tip, where it stands at three window sizes,
+// click, T, Esc, when it goes, and the ship's destination, which uses the same button.
 //
 //   cd window && npm run test:window
 //
@@ -158,21 +158,26 @@ const boxes = (on = page) => on.evaluate(() => {
   };
   return {
     button: box("#map-center"), map: box("#map"),
-    others: Object.fromEntries(["#strip-bottom", "#markets", "#details", "#toolbar-left", "#toolbar-right", "#alerts",
-      "#strip-top", "#source-notes", "#ship-filter-note", "#dock-handle"].map((selector) => [selector, box(selector)])),
+    strip: box("#tracking"),
+    others: Object.fromEntries(["#strip-bottom", "#markets", "#toolbar-left", "#toolbar-right", "#alerts",
+      "#strip-top", "#slot-notes", "#slot-alert", "#source-notes", "#ship-filter-note", "#dock-handle"].map((selector) => [selector, box(selector)])),
   };
 });
 
 const overlap = (a, b) => a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-/** The button stands at the bottom middle of the map, wholly inside it, covering nothing named in boxes(). */
+/**
+ * The button stands on the tracking strip's second line, at the top of the side panel (CHANGED in stage R1: it
+ * stood at the bottom middle of the map), off the map and covering nothing named in boxes().
+ */
 async function placedWell(on, where) {
-  const { button, map, others } = await boxes(on);
+  const { button, map, strip, others } = await boxes(on);
   assert.ok(button, `${where}: no button`);
-  assert.ok(button.left >= map.left + 8 && button.right <= map.right - 8 && button.top >= map.top
-    && button.bottom <= map.bottom - 8, `${where}: the button is not inside the map: ${JSON.stringify({ button, map })}`);
-  assert.ok(Math.abs((button.left + button.right) / 2 - (map.left + map.right) / 2) <= 2, `${where}: not in the middle`);
-  assert.ok(map.bottom - button.bottom <= 24, `${where}: not at the bottom (${map.bottom - button.bottom} px above it)`);
+  assert.ok(strip, `${where}: no tracking strip`);
+  assert.ok(button.left >= strip.left && button.right <= strip.right + 0.5 && button.top >= strip.top + strip.height / 3
+    && button.bottom <= strip.bottom + 0.5, `${where}: the button is not on the strip: ${JSON.stringify({ button, strip })}`);
+  assert.ok(button.left >= map.right - 0.5, `${where}: the button stands over the map: ${JSON.stringify({ button, map })}`);
+  assert.ok(button.height >= 32 - 0.5, `${where}: the button is ${button.height} px high`);
   for (const [selector, other] of Object.entries(others)) {
     assert.ok(!overlap(button, other), `${where}: the button covers ${selector}`);
   }
@@ -292,6 +297,7 @@ test("snap e: a drag lets go, and the map stays where it was put", async () => {
 test("snap f: turning the map with the right button lets go", async () => {
   await track(PILOT, 7);
   const spot = await emptySpot(150, 80);
+  const opens = await page.evaluate(() => window.__maats.contextMenu.opens());
   await page.mouse.move(spot.x, spot.y);
   await page.mouse.down({ button: "right" });
   await page.mouse.move(spot.x + 90, spot.y, { steps: 10 });
@@ -299,6 +305,9 @@ test("snap f: turning the map with the right button lets go", async () => {
   await page.waitForFunction(() => !window.__maats.map.isMoving());
   assert.ok(Math.abs(await page.evaluate(() => window.__maats.map.getBearing())) > 2, "the map did not turn");
   assert.equal((await tracked()).following, false, "turning the map did not let go");
+  // A turn is no right-click: no menu (DESIGN.md 7.1 rule 3).
+  await sleep(300);
+  assert.equal(await page.evaluate(() => window.__maats.contextMenu.opens()), opens, "the right-drag turn opened the right-click menu");
   await page.evaluate(() => window.__maats.map.jumpTo({ bearing: 0 }));
 });
 
@@ -442,16 +451,17 @@ test("near miss: a click 4 px off a ship, inside a news circle's wide pick area,
 
 // ---------------------------------------------------------------- the way back
 
-test("button a: letting go shows 'Center on <name>' at the bottom middle of the map; following hides it", async () => {
+test("button a: letting go shows Center on the tracking strip, its tip 'Center on <name>'; following hides it", async () => {
   await track(PILOT, 7);
   assert.ok(!(await visible("#map-center")), "the button shows while the camera follows");
   await drag(200, 80);
   await page.waitForSelector("#map-center", { state: "visible" });
-  assert.equal(await text("#map-center"), `Center on ${PILOT_NAME} T`);
+  assert.equal(await text("#map-center"), "Center");
+  assert.equal(await page.getAttribute("#map-center", "data-tip"), `Center on ${PILOT_NAME}`);
   assert.equal(await page.getAttribute("#map-center", "aria-label"), `Center the map on ${PILOT_NAME} and follow it again`);
   assert.equal(await page.getAttribute("#map-center", "aria-keyshortcuts"), "T Escape");
-  // While it shows, Esc is its key, not "Stop tracking"'s.
-  assert.ok(!(await visible("#details-stop kbd")));
+  assert.equal(await page.locator("#map-center kbd, #details-stop kbd").count(), 0, "a key is printed on the button");
+  // While it shows, Esc is its key, not Stop's.
   assert.equal(await page.getAttribute("#details-stop", "aria-keyshortcuts"), null);
   assert.equal(await page.$("#details-back"), null, "the old 'Back to the ship' button is still there");
   await placedWell(page, "1366 by 768, details docked");
@@ -478,7 +488,7 @@ test("button b: a click flies back calmly at the zoom the map had, follows again
   const seen = await watchMiddle(PILOT, 1200);
   assert.ok(!seen.lost && seen.worst < 3, `not followed after the flight: ${JSON.stringify(seen)}`);
   assert.ok(!(await visible("#map-center")));
-  assert.ok(await visible("#details-stop kbd"), "the Esc sign did not come back to 'Stop tracking'");
+  assert.ok(await visible("#details-stop"), "Stop went while the ship is still tracked");
   assert.equal(await page.getAttribute("#details-stop", "aria-keyshortcuts"), "Escape");
 });
 
@@ -600,7 +610,8 @@ test("button j: a drag during a flight from the search box is kept: the object i
   const away = await offMiddle(SILVER);
   assert.ok(away > 40, `the map snapped back to the ship after the drag (${away.toFixed(0)} px from the middle, zoom ${(await zoomNow()).toFixed(2)})`);
   await page.waitForSelector("#map-center", { state: "visible" });
-  assert.equal(await text("#map-center"), `Center on ${SILVER_NAME} T`);
+  assert.equal(await text("#map-center"), "Center");
+  assert.equal(await page.getAttribute("#map-center", "data-tip"), `Center on ${SILVER_NAME}`);
   // The way back goes to the zoom the search flight was going to (10 for a ship).
   await page.click("#map-center");
   await page.waitForFunction(() => window.__maats.fleet.following, null, { timeout: 4000 });
@@ -620,13 +631,13 @@ test("button j: a drag during a flight from the search box is kept: the object i
   await stopTracking();
 });
 
-test("button f: the ship's destination uses the same button: 'Center on' flies back to the ship", async () => {
+test("button f: the ship's destination uses the same button: Center flies back to the ship", async () => {
   await track(PILOT, 6);
   await page.waitForSelector("button#details-dest");
   await page.click("#details-dest");
   assert.deepEqual(await tracked(), { id: PILOT, following: false });
   await page.waitForSelector("#map-center", { state: "visible" });
-  assert.equal(await text("#map-center"), `Center on ${PILOT_NAME} T`);
+  assert.equal(await page.getAttribute("#map-center", "data-tip"), `Center on ${PILOT_NAME}`);
   await page.waitForFunction(() => window.__maats.places.shown()?.landed === true, null, { timeout: 8000 });
   await placedWell(page, "destination on show");
   await save("f-destination");
@@ -674,7 +685,7 @@ test("button h: where it stands: 1000 wide, 1920 by 1080, with the alert banner 
     const where = `${viewport.width} by ${viewport.height}`;
     await placedWell(other, where);
     await save(`h-button-${viewport.width}`, undefined, other);
-    // A long name is cut short and never runs off the map; a screen reader hears it whole.
+    // A long name is cut short in the tip; a screen reader hears it whole; the button keeps its place.
     const longName = "TESTWAVE NORTHERN STAR OF THE BALTIC EXPRESS";
     await other.evaluate(([id, name]) => {
       const { fleet } = window.__maats;
@@ -683,8 +694,9 @@ test("button h: where it stands: 1000 wide, 1920 by 1080, with the alert banner 
       item[6] += 1;
       fleet.update([item]);
     }, [PILOT, longName]);
-    await other.waitForFunction(() => document.querySelector("#map-center")?.textContent.includes("…"), null, { timeout: 3000 });
-    assert.equal(await text("#map-center", other), "Center on TESTWAVE NORTHERN STAR… T");
+    await other.waitForFunction(() => document.querySelector("#map-center")?.dataset.tip.includes("…"), null, { timeout: 3000 });
+    assert.equal(await other.getAttribute("#map-center", "data-tip"), "Center on TESTWAVE NORTHERN STAR…");
+    assert.equal(await text("#map-center", other), "Center");
     assert.equal(await other.getAttribute("#map-center", "aria-label"), `Center the map on ${longName} and follow it again`);
     await placedWell(other, `${where}, long name`);
     await save(`h-long-name-${viewport.width}`, undefined, other);

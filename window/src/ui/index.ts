@@ -14,6 +14,7 @@ import { initCreditsPanel } from "./creditspanel";
 import { initDetails } from "./details";
 import { initFilters } from "./filters";
 import { initFavourites } from "./favourites";
+import { initFeeds } from "./feeds";
 import { initHoverCard } from "./hovercard";
 import { initLayers } from "./layers";
 import { initMapBar } from "./mapbar";
@@ -26,6 +27,8 @@ import { initNewsTopics } from "./newstopics";
 import { initHazardFilters } from "./hazardfilters";
 import { initHazardPanel } from "./hazardpanel";
 import { initOutbreakPanel } from "./outbreakpanel";
+import { initPlaceBar } from "./placebar";
+import { initContextMenu } from "./contextmenu";
 import { initCountryPanel } from "./countrypanel";
 import { initInfraPanel } from "./infrapanel";
 import { initRacePanel } from "./racepanel";
@@ -33,11 +36,13 @@ import { initRibbon } from "./ribbon";
 import { initSearch } from "./search";
 import { initSettings } from "./settings";
 import { initShortcuts } from "./shortcuts";
+import { initSlots } from "./slots";
 import { initTooltips } from "./tooltip";
 import { initTopStrip } from "./topstrip";
 import { initUpdate } from "./update";
 import { initWhatsNew } from "./whatsnew";
 import { initTour } from "./tour";
+import { initTracking } from "./tracking";
 import { initWeather } from "./weather";
 import { initWxCard } from "./wxcard";
 import { initSpaceCard } from "./spacecard";
@@ -46,6 +51,9 @@ import { initSpacePanel } from "./spacepanel";
 /** Called once by main.ts when the page has loaded. */
 export function initUi(): void {
   initTooltips();
+  // The two slots at the top of the map, before everything that stands in them (the notes, the banner, the
+  // update line, the start card): it watches them come and go.
+  initSlots();
   initTopStrip();
   initSearch();
   initWeather();
@@ -57,6 +65,8 @@ export function initUi(): void {
   initWxCard();
   initSpaceCard();
   initBottomStrip();
+  // The Feeds button and its pop-up: after the bottom strip, which builds the pop-up's rows.
+  initFeeds();
   initRibbon();
   initMarketChart();
   initCreditsPanel();
@@ -79,11 +89,18 @@ export function initUi(): void {
   initInfraPanel();
   initCountryPanel();
   initCenterButton();
+  // The tracking strip over the panel's top and the card's cross: after the details and the Center button, whose
+  // buttons stand in it.
+  initTracking();
   // The topics before the panels that show them: they start from the settings.
   initNewsTopics();
   initNewsPanel();
   // After the News panel: it lists what the button finds.
   initAreaNews();
+  // After "Look for news in this area", which its News here presses.
+  initPlaceBar();
+  // The right-click menu ("The new look, stage R1"): after the place bar, whose More opens it.
+  initContextMenu();
   // After the tabs: the banner asks them whether the News tab is in front.
   initAlerts();
   // After the ship filter and the credits panel: Settings closes them when it opens.
@@ -96,7 +113,7 @@ export function initUi(): void {
   initHazardFilters();
   // After Settings: it opens the panel at the Map library.
   initMapsButton();
-  // The update line of the top strip and the Updates part of Settings > About.
+  // The update line (in the Alert slot) and the Updates part of Settings > About.
   initUpdate();
   // What's new: after the update line (it answers its buttons), before the tour (which comes first at a start).
   initWhatsNew();

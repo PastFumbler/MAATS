@@ -43,16 +43,27 @@
   --late: #ff8c2e;
 
   --bar: 6rem;             /* toolbar width */
-  --strip-top: 2.6rem;
-  --strip-bottom: 2.1rem;
+  --strip-top: 2.9rem;
+  --strip-bottom: 2.5rem;
   --ribbon: 0rem;          /* the height the markets ribbon takes: none while it is hidden */
   --details: 23rem;
+  /* The new look's sizes (stage R1): a control you steer is 32 px high at 1366 wide (--hit), a small one 28
+     (--hit-small); a row 40, a row of two lines 56; a card's head 44, its tabs 36; the gap from an edge 8;
+     the tracking strip 64. */
+  --hit: 2.5rem;
+  --hit-small: 2.2rem;
+  --row: 3.1rem;
+  --row-two: 4.3rem;
+  --head: 3.4rem;
+  --tabs: 2.8rem;
+  --pad: 0.6rem;
+  --strip: 4.92rem;
 
   font-size: clamp(13px, 0.25vw + 9.6px, 17px);
 }
 
 /* While the ribbon is on show it has its line, and whatever stands on the bottom strip stands on it. */
-:root:has(#markets:not([hidden])) { --ribbon: 2.1rem; }
+:root:has(#markets:not([hidden])) { --ribbon: 2.3rem; }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -88,8 +99,8 @@ body {
 
 #strip-top { grid-area: 1 / 1 / 2 / -1; }
 #toolbar-left { grid-area: 2 / 1; }
-#map, #start-hint, #source-notes, #dock-handle, #map-center, #area-news { grid-area: 2 / 2; }
-#details { grid-area: 2 / 3; }
+#map, #slot-notes, #slot-alert, #dock-handle, #area-news { grid-area: 2 / 2; }
+#details, #tracking { grid-area: 2 / 3; }
 #toolbar-right { grid-area: 2 / 4; }
 #markets { grid-area: 3 / 1 / 4 / -1; }
 #strip-bottom { grid-area: 4 / 1 / 5 / -1; }
@@ -151,11 +162,17 @@ kbd {
   border: 1px solid var(--line-lit); pointer-events: none;
 }
 
-/* ---------- top strip ---------- */
+/* ---------- top bar ---------- */
 
+/* A fixed plan with two forms (DESIGN.md 9.5; stage R1): the app's name, the find box (it takes the spare
+   room), Ships and Planes, the weather, the clocks. Each cell is a small label over its figures, and has its
+   own width, so that nothing moves when a number changes. Under 1280 px wide the bar takes its compact form:
+   one count per layer, the weather without its words, two clocks (what a cell leaves out is in its tooltip).
+   Nothing is measured. (Full form from 1280, not the design's 1260: the name keeps the toolbar's width until
+   the rail comes, and the full form does not fit at 1260 with it.) */
 #strip-top {
   position: relative;
-  display: flex; align-items: center; gap: 2.4rem;
+  display: flex; align-items: center; gap: 1.2rem;
   padding: 0 1.1rem 0 0;
   background: var(--panel);
   white-space: nowrap;
@@ -168,10 +185,9 @@ kbd {
 
 /* "Planeteer - MAATS" in the toolbar's width, so that it never pushes the
    counters: PLANETEER as the main word, and MAATS under it, small and widely
-   spaced between two lit hairlines. In a 1000 px window the strip is full and
-   the name gives up a little of its width; PLANETEER still fits in what is left. */
+   spaced between two lit hairlines. */
 .wordmark {
-  width: var(--bar); min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  flex: none; width: var(--bar); min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 0.2rem; line-height: 1;
 }
 .wordmark-main {
@@ -186,118 +202,82 @@ kbd {
 /* The space after the last letter would push the word off centre. */
 .wordmark-sub::after { margin-left: -0.4em; }
 
-.readout { display: flex; align-items: baseline; gap: 0.45rem; color: var(--dim); }
-.readout .icon { width: 1.2rem; height: 1.2rem; align-self: center; }
-.readout-name { margin-right: 0.3rem; }
+/* A cell: its name over its figures, in a grid that fills column by column ("SHIPS" over "18,900 known 412 in
+   view"). The layer's icon is not shown in the bar (its name says it). */
+.readout {
+  flex: none; display: grid; grid-template-rows: auto auto; grid-auto-flow: column; justify-content: start;
+  align-items: baseline; column-gap: 0.35rem; row-gap: 0.1rem;
+  min-width: 13.06rem; color: var(--dim);
+}
+.readout > .icon { display: none; }
+.readout-name {
+  grid-row: 1; grid-column: 1 / span 4;
+  font-size: 0.74rem; line-height: 1.1; text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim);
+}
+.readout output, .readout .unit { grid-row: 2; }
 .readout output {
   min-width: 3.4rem; text-align: right;
-  font-size: 1.15rem; font-weight: 500; color: var(--faint);
+  font-size: 1.15rem; font-weight: 500; line-height: 1.2; color: var(--faint);
 }
 .readout output + .unit { margin-right: 0.5rem; }
 .readout.is-on { color: var(--text); }
 .readout.is-on output { color: var(--text); }
 
 /* The weather of the area in view: temperature, wind (the arrow points where
-   it is going), the conditions in words, and what area the figures are for.
-   Dim while off; half-lit when the reading has grown old. */
-#weather { gap: 0.55rem; }
+   it is going), the conditions in words; what area the figures are for stands
+   in the label line ("WEATHER AT CENTRE"), so the figures' line keeps its room
+   for the words. Dim while off; half-lit when the reading has grown old. The
+   conditions' words give way (cut with dots, all of them in the tooltip); "at
+   centre" stays at every width, or one point's weather would pass for the
+   whole view's. In a wide window the cell grows with its words. */
+#weather {
+  width: 14.6rem; min-width: 0;
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+@media (min-width: 1500px) {
+  #weather { width: auto; max-width: 22rem; }
+}
+#weather .readout-name { grid-column: 1 / -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#weather-scope { color: inherit; }
+#weather-temp { grid-column: 1; min-width: 2.2rem; }
+#weather-wind { grid-row: 2; grid-column: 2; display: flex; align-items: baseline; gap: 0.3rem; }
+#weather-text { grid-row: 2; grid-column: 3; min-width: 0; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
 #weather output { min-width: 0; }
-#weather-temp { min-width: 2.2rem; }
-#weather-wind { display: flex; align-items: baseline; gap: 0.3rem; }
 #weather-arrow { width: 1rem; height: 1rem; align-self: center; stroke-width: 2; color: var(--accent); }
-#weather-text { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
 #weather.is-stale output, #weather.is-stale #weather-text { color: var(--dim); }
 #weather.is-stale #weather-arrow { color: var(--dim); }
-/* In a narrow window the words go first (they are in the tooltip), then the
-   names. "At centre" stays at every width: without it one point's weather
-   would pass for the whole view's. */
+/* "average in view" gives way to the tooltip in a window of 1500 px or less; "at centre" never does. */
 @media (max-width: 1500px) {
-  #weather:not(.is-centre) #weather-scope, #weather .readout-name { display: none; }
-}
-@media (max-width: 1250px) {
-  #strip-top { gap: 1.2rem; }
-  #weather-text, .readout-name { display: none; }
+  #weather:not(.is-centre) #weather-scope { display: none; }
 }
 
-/* The latest arrival or departure takes the room between the counters and the clock. */
-#news {
-  flex: 1; min-width: 0; overflow: hidden;
-  display: flex; align-items: baseline; gap: 0.6rem;
-  color: var(--dim);
-}
-#news time { color: var(--text); }
-/* Lit while it is new, then it settles. */
-#news-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; transition: color 1.5s; }
-#news.is-fresh #news-text { color: var(--accent); }
-
-/* A newer version is published (ui/update.ts): quiet, the accent only on its small arrow.
-   It takes its room only from the line of news beside it, which shortens: ui/update.ts picks
-   the widest form that fits in what is left (data-form), measured, never by the window's width
-   alone, so that the name, the counters, the weather and the clock keep their room. */
-#update-line {
-  flex: none; display: flex; align-items: center; gap: 0.55rem;
-  color: var(--text);
-}
-#update-line[hidden] { display: none; }
-#update-line .icon { width: 1.05rem; height: 1.05rem; color: var(--accent); }
-#update-words { white-space: nowrap; }
-.update-button {
-  position: relative; display: flex; align-items: center;
-  padding: 0.1rem 0.5rem; border: 1px solid var(--line-lit); border-radius: 2px; background: none;
-  color: var(--dim); cursor: pointer; white-space: nowrap;
-}
-.update-button:hover { background: var(--panel-hover); border-color: var(--accent); color: var(--text); }
-.update-button[hidden] { display: none; }
-/* Update: the one button that does something, so it stands out a little (in every form, with its word). */
-#update-install { border-color: var(--accent); color: var(--text); }
-#update-close { padding: 0.15rem 0.25rem; }
-#update-line .update-x { width: 0.9rem; height: 0.9rem; color: var(--dim); }
-/* While the update runs: a small bar beside the words (in every form). */
-#update-bar {
-  display: block; flex: none; width: 4.5rem; height: 0.4rem; overflow: hidden;
-  border: 1px solid var(--line-lit); border-radius: 2px;
-}
-#update-bar[hidden] { display: none; }
-#update-bar-fill { display: block; width: 0; height: 100%; background: var(--accent); transition: width 0.6s linear; }
-#update-words, #update-brief { font-variant-numeric: tabular-nums; }
-#update-brief { display: none; white-space: nowrap; }
-.update-short, #update-line .update-tiny { display: none; }
-/* "0.2.1 is out · Later": the arrow and the words go, and What's new says the version itself. */
-#update-line[data-form="short"] .update-sign, #update-line[data-form="short"] #update-words,
-#update-line[data-form="short"] #update-whatsnew .update-long { display: none; }
-#update-line[data-form="short"] .update-short { display: inline; }
-#update-line[data-form="short"] #update-brief:not(:empty) { display: inline; }
-/* Only an arrow (What's new) and a cross (Later); their words stay for screen readers and in the tooltips.
-   A note or the update running keeps its short words here ("0.2.1 did not start ×"), in place of the
-   arrow; only "bare", when nothing else fits, drops them too. */
-#update-line:is([data-form="icon"], [data-form="bare"]) { gap: 0.3rem; }
-#update-line:is([data-form="icon"], [data-form="bare"]) :is(.update-sign, #update-words) { display: none; }
-#update-line:is([data-form="icon"], [data-form="bare"]) .update-button { padding: 0.15rem 0.25rem; }
-#update-line:is([data-form="icon"], [data-form="bare"]) .update-tiny { display: block; }
-#update-line:is([data-form="icon"], [data-form="bare"]) #update-later .update-tiny { color: var(--dim); }
-#update-line[data-form="icon"] #update-brief:not(:empty) { display: inline; }
-#update-line[data-form="icon"] #update-bar { width: 2.5rem; }
-#update-line[data-form="icon"]:has(#update-brief:not(:empty)) #update-whatsnew { display: none; }
-/* Only when not even the arrow and the cross fit otherwise (ui/update.ts): the weather's words
-   ("Overcast", also in its tooltip) shorten for them, and nothing else does. */
-#strip-top.is-update-tight #weather { min-width: 0; flex-shrink: 1000; }
-#strip-top.is-update-tight #weather > :not(#weather-text) { flex-shrink: 0; }
-#update-line:is([data-form="icon"], [data-form="bare"]) .update-long, #update-said {
+/* What the update line says, for screen readers only (the line itself stands in the Alert slot, further down). */
+#update-said {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 
-.clock { margin-left: auto; display: flex; align-items: baseline; gap: 0.45rem; }
-.clock time { font-size: 1.15rem; font-weight: 500; }
-.clock time + .unit { margin-left: 0.9rem; }
-/* The time at the middle of the map: its place's name (at most so wide, the rest in its tooltip) and its time. */
-#clock-centre { display: flex; align-items: baseline; gap: 0.45rem; margin-left: 0.9rem; }
+/* The clocks: each a small label over its time; the third is the time where the map looks ("TOKYO"). */
+.clock {
+  flex: none; margin-left: auto; min-width: 20.9rem;
+  display: grid; grid-template-rows: auto auto; grid-auto-flow: column; justify-content: end;
+  align-items: baseline; column-gap: 0.9rem; row-gap: 0.1rem;
+}
+.clock .unit { grid-row: 1; line-height: 1.1; }
+.clock time { grid-row: 2; font-size: 1.15rem; font-weight: 500; line-height: 1.2; }
+#clock-centre { grid-row: 1 / span 2; display: grid; grid-template-rows: subgrid; align-items: baseline; }
 #clock-centre-name { max-width: 7.5rem; overflow: hidden; text-overflow: ellipsis; }
-/* Where the third time would not fit otherwise (measured: ui/topstrip.ts fit), the weather's name and its
-   "average in view" give way for it, as in any window of 1500 px or less; then its words ("Overcast"), as
-   in one of 1250 px or less (all of them are in its tooltip). */
-#strip-top.is-centre-tight #weather:not(.is-centre) #weather-scope,
-#strip-top.is-centre-tight #weather .readout-name,
-#strip-top.is-centre-tighter #weather-text { display: none; }
+
+/* The compact form: one count per layer, the weather without its words (but with "at centre"), two clocks. */
+@media (max-width: 1279px) {
+  #strip-top { gap: 0.8rem; }
+  .readout { min-width: 8rem; }
+  .readout output:nth-of-type(2), .readout output:nth-of-type(2) + .unit { display: none; }
+  .readout output + .unit { margin-right: 0; }
+  #weather { width: auto; min-width: 11.53rem; }
+  #weather-text { display: none; }
+  .clock { min-width: 14.15rem; }
+  #clock-centre { display: none; }
+}
 
 /* ---------- toolbars ---------- */
 
@@ -369,8 +349,11 @@ kbd {
    later" measure 67.62rem inside the toolbar (measured, at every width; a
    switch keeps its value's line when it says nothing, so on or off they all
    measure the same), so from 68.1rem inside down they go side by side (then
-   41.06rem inside). That is a window of 960 pixels high or less at 1366 wide
-   without the ribbon, 987 with it; 1062 and 1092 at 1920. (With ten switches
+   41.06rem inside). That is a window of 969 pixels high or less at 1366 wide
+   without the ribbon, 999 with it; 1072 and 1105 at 1920 (measured again in
+   stage R1, when the strips grew to 2.9rem and 2.5rem and the ribbon to
+   2.3rem: every step of both toolbars begins 9 to 15 pixels higher than
+   before). (With ten switches
    this step began at 62.75rem: 890 pixels at 1366 wide; with eight at 52rem.)
    The rem here is the page's own (it grows with the window's width), as
    everywhere in a container query; no rule for either toolbar goes by the
@@ -388,8 +371,8 @@ kbd {
   }
   #toolbar-left .tool-label-short { display: inline; }
 }
-/* Where not even that fits (41.6rem inside: a window of 615 pixels high or
-   less at 1366 wide without the ribbon, 642 with it; 681 and 711 at 1920):
+/* Where not even that fits (41.6rem inside: a window of 624 pixels high or
+   less at 1366 wide without the ribbon, 654 with it; 691 and 724 at 1920):
    every row a little lower (then 34.67rem inside). (The Filter rows' selector
    names the toolbar too, so that it outweighs their own rule further down.) */
 @container toolbar-left (max-height: 41.6rem) {
@@ -404,12 +387,14 @@ kbd {
 }
 /* And where not even that fits (35.2rem inside): smaller signs and
    lettering, every row as low as it can be, the values on lines as low as
-   their letters (then 24.98rem inside), so that all of it still fits without
-   scrolling in the lowest toolbar there is: a window of 560 pixels high and
-   2960 or more wide (where the lettering stops growing) with the ribbon on,
-   25.14rem inside. Only wide windows come to this: at 1920 wide, 588 pixels
-   high or less without the ribbon, 619 with it; at 1366 wide, never from 560
-   pixels up. */
+   their letters (then 24.98rem inside). Since the strips grew (stage R1: the
+   top strip 2.9rem, the bottom strip 2.5rem, the ribbon 2.3rem) more windows
+   come to this: at 1920 wide, 599 pixels high or less without the ribbon,
+   632 with it; at 1366 wide, 571 or less with the ribbon on (570 at 1000
+   wide), and never from 560 pixels up without it. The lowest toolbar there
+   is, a window of 560 pixels high and 2960 or more wide (where the lettering
+   stops growing) with the ribbon on, has 24.24rem inside: less than this
+   step needs, so it gets the one after it. */
 @container toolbar-left (max-height: 35.2rem) {
   #toolbar-left .section-label { padding: 0 0 0.05rem; line-height: 1.1; }
   #toolbar-left .tool { column-gap: 0.25rem; padding: 0.06rem 0.15rem 0.04rem; }
@@ -426,6 +411,14 @@ kbd {
   #toolbar-left :is(#outbreaks-open, #favourites-open) { padding: 0.03rem 0.25rem; font-size: 0.72rem; line-height: 1.1; }
   #toolbar-left :is(#outbreaks-open, #favourites-open) .icon { width: 0.8rem; height: 0.8rem; }
   #toolbar-left .later { padding: 0.05rem 0.2rem 0; line-height: 1.1; }
+}
+/* Until R2 (which deletes it with the toolbars): one more step, for the
+   lowest toolbar alone. From 24.95rem inside down (a window of 572 pixels
+   high or less and 2816 or more wide, with the ribbon on; never without it
+   from 560 pixels up) the eleven switches give up the last of their padding,
+   0.1rem each (then 23.88rem inside, where the lowest toolbar has 24.24rem). */
+@container toolbar-left (max-height: 24.95rem) {
+  #toolbar-left .tool { padding-top: 0; padding-bottom: 0; }
 }
 
 /* What is not built yet: one quiet line at the foot of each toolbar. */
@@ -503,8 +496,8 @@ kbd {
    and Neon looks were taken out), so every step has room to spare. So from 57.1rem
    inside down, the Globe, Day and night and Maps buttons put their sign
    beside their words (Day and night's on two short lines; then 49.6rem
-   inside). That is a window of 817 pixels high or less at 1366 wide without
-   the ribbon, 844 with it; 904 and 934 at 1920. */
+   inside). That is a window of 826 pixels high or less at 1366 wide without
+   the ribbon, 856 with it; 914 and 947 at 1920. */
 @container toolbar-right (max-height: 57.1rem) {
   #maps-open, #globe-toggle, #daynight-toggle {
     grid-template-columns: auto auto; justify-content: center; align-items: center;
@@ -516,8 +509,8 @@ kbd {
   /* "Weather maps" on one line (it took two). */
   #toolbar-right .section-label { white-space: nowrap; letter-spacing: 0.05em; }
 }
-/* Where not even that fits (50rem inside: 724 pixels high or less at 1366
-   wide without the ribbon, 752 with it; 802 and 832 at 1920): the "No map
+/* Where not even that fits (50rem inside: 734 pixels high or less at 1366
+   wide without the ribbon, 763 with it; 812 and 845 at 1920): the "No map
    installed" note puts its sign beside its words too, and the looks, the
    weather switches, the headings, the line, the "later" line and the gear
    sit a little closer (then 37.3rem inside). ("Temperature" is too long to
@@ -542,8 +535,8 @@ kbd {
     padding: 0.3rem 0.25rem; text-align: left;
   }
 }
-/* Where not even that fits (37.75rem inside: 565 pixels high or less at
-   1366 wide without the ribbon, 592 with it; 625 and 655 at 1920): lower
+/* Where not even that fits (37.75rem inside: 574 pixels high or less at
+   1366 wide without the ribbon, 604 with it; 635 and 668 at 1920): lower
    swatches, every row closer, and the gear's sign beside its word (then
    29.6rem inside). */
 @container toolbar-right (max-height: 37.75rem) {
@@ -568,8 +561,8 @@ kbd {
    lettering, every row as low as it can be (then 24.1rem inside), so that
    all of it still fits without scrolling in the lowest toolbar there is: a
    window of 560 pixels high and 2960 or more wide (where the lettering stops
-   growing) with the ribbon on, 25.1rem inside. Only wide windows come to
-   this: at 2560 wide, 604 pixels high or less with the ribbon on, 571
+   growing) with the ribbon on, 24.24rem inside. Only wide windows come to
+   this: at 2560 wide, 619 pixels high or less with the ribbon on, 582
    without; at 1920 wide or less, never from 560 pixels up. */
 @container toolbar-right (max-height: 30rem) {
   #toolbar-right .section-label { padding: 0 0 0.05rem; line-height: 1.1; }
@@ -598,36 +591,173 @@ kbd {
   #toolbar-right #settings-open[aria-expanded="true"]::before { top: 0.15rem; bottom: 0.15rem; }
 }
 
-/* ---------- start hint ---------- */
+/* ---------- the slots at the top of the map (ui/slots.ts; src/slotlogic.ts) ---------- */
 
-#start-hint {
-  z-index: 2; align-self: start; justify-self: start;
-  max-width: 24rem; margin: 1.1rem 1.2rem; padding: 0.7rem 0.9rem;
-  border-left: 2px solid var(--accent);
-  background: rgba(9, 14, 22, 0.88);
-  color: var(--dim); pointer-events: none;
+/* The Notes slot: one line at the top left of the map, 0.6rem (8 px) from its edges, never wider than 37.5rem
+   (488 px). The filter chips, and one passing note at a time; while a note shows, the chips fold into one short
+   button. The slot itself takes no pointer (the map between its parts stays the map's); what stands in it does.
+   Until R2 (the filter panel and the Favourites list still open over the map's left side): --notes-left, set by
+   ui/slots.ts, starts the slot to the right of the open panel. */
+#slot-notes {
+  z-index: 3; align-self: start; justify-self: start;
+  display: flex; align-items: stretch; gap: 0.6rem;
+  height: var(--hit-small);
+  max-width: min(37.5rem, calc(100% - 0.6rem - var(--notes-left, 0px) - max(0.6rem, var(--notes-right, 0px))));
+  margin: 0.6rem 0 0 calc(0.6rem + var(--notes-left, 0px));
+  font-size: 0.92rem; white-space: nowrap; pointer-events: none;
 }
-#start-hint b { font-weight: 500; color: var(--text); }
-
-/* ---------- what the sources say, over the corner of the map ---------- */
-
-#source-notes {
-  z-index: 2; align-self: start; justify-self: start;
-  display: grid; gap: 0.3rem;
-  max-width: min(34rem, calc(100% - 2.4rem)); margin: 0.9rem 1.2rem;
-  pointer-events: none;
+#slot-notes > * { pointer-events: auto; }
+/* A filter chip: "Filtered: 1,204 of 18,900 ships" (it opens the filter) and Clear. At most 18.5rem (240 px): the
+   words give way, cut with dots; Clear never does. */
+#ship-filter-note, #plane-filter-note {
+  flex: 0 1 auto; min-width: 0; max-width: 18.5rem;
+  display: flex; align-items: stretch;
+  border-radius: 3px; background: var(--panel-raised); box-shadow: inset 0 0 0 1px var(--line-lit);
 }
-#source-notes p {
-  padding: 0.3rem 0.7rem;
-  border-left: 2px solid var(--line-lit);
-  background: rgba(9, 14, 22, 0.88);
-  font-size: 0.92rem; color: var(--dim);
+#ship-filter-note button, #plane-filter-note button { border: 0; background: none; color: var(--text); cursor: pointer; white-space: nowrap; }
+#ship-filter-note-open, #plane-filter-note-open { flex: 0 1 auto; display: flex; align-items: center; gap: 0.4rem; min-width: 0; padding: 0 0.55rem; }
+#ship-filter-note-open .icon, #plane-filter-note-open .icon { width: 1rem; height: 1rem; color: var(--accent); }
+#ship-filter-note-text, #plane-filter-note-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#ship-filter-note-clear, #plane-filter-note-clear { flex: none; padding: 0 0.6rem; border-left: 1px solid var(--line) !important; color: var(--dim) !important; }
+#ship-filter-note button:hover, #plane-filter-note button:hover { background: var(--panel-hover); color: var(--text) !important; }
+/* While a note shows, the chips stand aside as one short button, "Filters on (2)": pressing it ends the note. */
+#slot-notes[data-note="true"] > #ship-filter-note, #slot-notes[data-note="true"] > #plane-filter-note { display: none; }
+#slot-notes-folded {
+  flex: none; max-width: 8.6rem; padding: 0 0.6rem; overflow: hidden; text-overflow: ellipsis;
+  border: 0; border-radius: 3px; background: var(--panel-raised); box-shadow: inset 0 0 0 1px var(--line-lit);
+  color: var(--text); cursor: pointer;
+}
+#slot-notes-folded:hover { background: var(--panel-hover); }
+/* What the running sources have to say (ui/bottomstrip.ts fills #source-notes as before): every line stays in
+   the page while its cause holds, and only the one whose turn it is (class is-now, ui/slots.ts) is drawn. */
+#source-notes { flex: 0 1 auto; min-width: 0; display: flex; }
+#source-notes:not(:has(> p.is-now)) { display: none; }
+#source-notes > p { display: none; }
+/* A passing note: a source's line, or one of the app's own (#slot-note) with at most one button, fenced at its
+   right end and never cut; the words give way, cut with dots. */
+#source-notes > p.is-now, #slot-note {
+  flex: 0 1 auto; min-width: 0;
+  border-radius: 3px; background: var(--panel-raised); box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--text);
+}
+#source-notes > p.is-now {
+  display: block; padding: 0 0.6rem; overflow: hidden; text-overflow: ellipsis;
+  line-height: var(--hit-small); color: var(--dim);
 }
 #source-notes b { margin-right: 0.6rem; font-weight: 500; color: var(--text); }
-#source-notes p.is-error { border-left-color: var(--alarm); color: var(--text); }
+/* A source that failed: the alarm colour on its edge, and its words (which say what failed) lit. */
+#source-notes > p.is-now.is-error { box-shadow: inset 0 0 0 1px var(--alarm); color: var(--text); }
+#slot-note { display: flex; align-items: stretch; }
+#slot-note-words { min-width: 0; padding: 0 0.6rem; overflow: hidden; text-overflow: ellipsis; line-height: var(--hit-small); }
+#slot-note-do {
+  flex: none; padding: 0 0.7rem; border: 0; border-left: 1px solid var(--line-lit); border-radius: 0 3px 3px 0;
+  background: none; color: var(--accent); cursor: pointer;
+}
+#slot-note-do:hover { background: var(--panel-hover); }
+/* A different note coming on show rises into place (ui/slots.ts sets is-rising); new words of the same note
+   ("Fetching the camera lists: 3 of 12") do not move it. */
+:is(#source-notes > p.is-now, #slot-note).is-rising { animation: note-rise 150ms ease-out; }
+@keyframes note-rise { from { opacity: 0; translate: 0 -0.3rem; } }
 
-/* ---------- bottom strip ---------- */
+/* The Alert slot: one thing at a time at the top middle of the map, by rank (the Moon bar, the news banner,
+   the update line, the start card): the others wait, not drawn (class is-waiting). ui/slots.ts places it
+   beside the notes or on the second line (--alert-left, --alert-top, --alert-width; data-line), and says
+   when it is narrow (data-narrow: under 400 px, where the banner's words take two lines). At most 36rem
+   (468 px) wide. It takes no pointer itself; what shows in it does. */
+#slot-alert {
+  z-index: 9; align-self: start; justify-self: start;
+  width: var(--alert-width, 36rem); max-width: calc(100% - 1.2rem);
+  margin: var(--alert-top, 0.6rem) 0 0 var(--alert-left, 0.6rem);
+  pointer-events: none;
+}
+#slot-alert > * { pointer-events: auto; }
+#slot-alert > .is-waiting { display: none !important; }
+/* The three quiet ones share a look: a raised panel with a lit edge. (The banner keeps its own, further down.) */
+#moon-note, #update-line, #start-hint {
+  border: 1px solid var(--line-lit); border-radius: 3px; background: var(--panel-raised);
+  box-shadow: 0 0.5rem 1.6rem rgba(0, 0, 0, 0.55);
+}
 
+/* A newer version is published (ui/update.ts): one quiet line, the accent only on its small arrow and on Update.
+   Its words run on to a second and a third line when they are long ("The update to 0.2.1 did not start; you
+   are still on 0.2.0. Nothing of yours was changed.", beside "Download it by hand"): they are never cut, the
+   line grows with them. */
+#update-line {
+  display: flex; align-items: center; gap: 0.45rem;
+  min-height: var(--head); padding: 0.3rem 0.3rem 0.3rem 0.6rem;
+  color: var(--text); white-space: nowrap;
+}
+#update-line .icon { flex: none; width: 1.05rem; height: 1.05rem; color: var(--accent); }
+#update-words, #update-brief { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+#update-words { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+#update-brief { display: none; }
+.update-button {
+  flex: none; display: flex; align-items: center; justify-content: center;
+  height: var(--hit); min-width: var(--hit); padding: 0 0.6rem;
+  border: 1px solid var(--line-lit); border-radius: 2px; background: none;
+  color: var(--dim); cursor: pointer; white-space: nowrap;
+}
+.update-button:hover { background: var(--panel-hover); border-color: var(--accent); color: var(--text); }
+/* Update: the one button that does something, so it stands out a little. */
+#update-install { border-color: var(--accent); color: var(--text); }
+#update-close { padding: 0; }
+#update-line .update-x { width: 1.05rem; height: 1.05rem; color: var(--dim); }
+/* While the update runs: a small bar beside the words. */
+#update-bar {
+  display: block; flex: none; width: 4.5rem; height: 0.4rem; overflow: hidden;
+  border: 1px solid var(--line-lit); border-radius: 2px;
+}
+#update-bar-fill { display: block; width: 0; height: 100%; background: var(--accent); transition: width 0.6s linear; }
+/* The small signs inside the buttons belonged to the top strip's narrowest forms: not drawn any more. */
+.update-short, #update-line .update-tiny { display: none; }
+/* In a narrow slot the short words show in place of the long ones ("Downloading 0.2.1"), and What's new says
+   the version itself ("0.2.1 is out"); the long words stay in the tooltip and for screen readers (#update-said). */
+#slot-alert[data-narrow="true"] #update-words { display: none; }
+#slot-alert[data-narrow="true"] #update-brief:not(:empty) { display: block; }
+#slot-alert[data-narrow="true"] #update-whatsnew .update-long { display: none; }
+#slot-alert[data-narrow="true"] #update-whatsnew .update-short:not(:empty) { display: inline; }
+#slot-alert[data-narrow="true"] #update-bar { width: 2.5rem; }
+
+/* The start card: over the empty map until a layer is switched on or its cross is pressed (ui/layers.ts).
+   5.85rem high (76 px); 8.6rem (112 px) with its first line, "No map is installed yet". */
+#start-hint {
+  position: relative; display: grid; align-content: center; row-gap: 0.4rem;
+  min-height: 5.85rem; padding: 0.45rem calc(var(--hit) + 0.6rem) 0.45rem 0.6rem;
+}
+#start-hint:has(#start-nomap:not([hidden])) { min-height: 8.6rem; }
+#start-nomap { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; color: var(--text); }
+#start-words { color: var(--dim); }
+#start-buttons { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+#start-hint .action { width: auto; height: var(--hit); padding: 0 0.6rem; white-space: nowrap; }
+#start-close {
+  position: absolute; top: 0.3rem; right: 0.3rem;
+  display: grid; place-items: center; width: var(--hit); height: var(--hit); padding: 0;
+  border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
+}
+#start-close:hover { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
+#start-close .icon { width: 1.15rem; height: 1.15rem; }
+
+/* The Moon's close-up (src/moon.ts; "Looking at the Moon"): what is seen and how to move it, then its two buttons. */
+#moon-note {
+  display: flex; flex-direction: column; align-items: center; gap: 0.3rem;
+  min-height: var(--head); padding: 0.4rem 0.6rem; color: var(--dim);
+}
+#moon-note-words { margin: 0; text-align: center; }
+#moon-note-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem; }
+#moon-note button {
+  display: inline-flex; align-items: center; gap: 0.45rem; height: var(--hit); padding: 0 0.7rem;
+  border: 1px solid var(--line-lit); border-radius: 2px; background: var(--panel); color: var(--text);
+  cursor: pointer; transition: background-color 120ms, border-color 120ms;
+}
+#moon-note button:hover { background: var(--panel-hover); border-color: var(--accent); }
+#moon-note button:focus-visible { outline-offset: 2px; }
+
+/* ---------- bottom bar ---------- */
+
+/* Left to right (DESIGN.md 9.5; stage R1): Feeds, "Latest" (the room left), the credits that never give way,
+   From satellites, the "Test data" badge, Credits (the badge stands right before Credits by `order`: the page
+   keeps its old order). What gives way first is "Latest" (cut with dots, and hidden under 120 px: ui/feeds.ts,
+   fitBar, writes data-squeezed), then the names on the Feeds button's face; never a kept credit, never the badge. */
 #strip-bottom {
   display: flex; align-items: stretch;
   background: var(--panel);
@@ -636,58 +766,105 @@ kbd {
 }
 #strip-bottom .icon { width: 1.05rem; height: 1.05rem; }
 
-#link {
-  display: flex; align-items: center; gap: 0.45rem;
-  padding: 0 1rem; border-right: 1px solid var(--line);
+/* Feeds (ui/feeds.ts): as tall as the bar, as wide as its words (cut with dots past its most). Its state is
+   said by a sign and by words, and lit by colour as well: never by colour alone. */
+#feeds {
+  flex: none; display: flex; align-items: center; gap: 0.45rem;
+  min-width: 11.5rem; max-width: 24.6rem; padding: 0 0.9rem 0 0.75rem;
+  border: 0; border-right: 1px solid var(--line); background: var(--panel-raised); color: var(--text); cursor: pointer;
+  transition: background-color 120ms;
 }
+#feeds:hover, #feeds[aria-expanded="true"] { background: var(--panel-hover); }
+#feeds[aria-expanded="true"] { box-shadow: inset 0 2px var(--accent); }
+#feeds-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#feeds .icon { color: var(--dim); }
+#feeds[data-state="live"] .icon { color: var(--accent); }
+#feeds[data-state="error"] .icon { color: var(--alarm); }
+#feeds[data-state="connecting"] .icon { animation: turn 2.4s linear infinite; }
+/* The engine gone: the whole button says so, as the engine line always did. */
+#feeds[data-state="lost"] { background: var(--alarm); color: #1b0500; font-weight: 600; }
+#feeds[data-state="lost"] .icon { color: inherit; }
+
+/* The latest arrival or departure: the room left, cut with dots. */
+#news {
+  flex: 1 1 auto; min-width: 0; overflow: hidden;
+  display: flex; align-items: center; gap: 0.6rem; padding: 0 0.9rem;
+  color: var(--dim);
+}
+#news time { color: var(--text); }
+#news[data-squeezed="true"] { display: none; }
+/* Lit while it is new, then it settles. */
+#news-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; transition: color 1.5s; }
+#news.is-fresh #news-text { color: var(--accent); }
+
+/* ---------- the Feeds pop-up (ui/feeds.ts; rows by ui/bottomstrip.ts) ---------- */
+
+/* Above the Feeds button, standing on the bar (and on the ribbon when that shows); never taller than the map:
+   its rows scroll. It rises from the bar and sinks back into it, like the credits panel. Under the list of
+   camera sources, which stands beside it. */
+#feeds-popup {
+  position: fixed; left: 0; bottom: calc(var(--strip-bottom) + var(--ribbon)); z-index: 14;
+  width: min(38rem, 100vw);
+  max-height: calc(100vh - var(--strip-top) - var(--strip-bottom) - var(--ribbon));
+  background: rgba(9, 14, 22, 0.97);
+  border-radius: 0; border-top-color: var(--accent); border-bottom: 0;
+  box-shadow: 0 -0.4rem 1.6rem rgba(0, 0, 0, 0.6);
+  font-size: 0.92rem; white-space: nowrap; color: var(--dim);
+}
+#feeds-popup .popup-head h2 { color: var(--text); }
+/* The engine line: first, its words at every width. */
+#link {
+  flex: none; display: flex; align-items: center; gap: 0.6rem;
+  min-height: var(--hit); padding: 0 0.9rem; border-bottom: 1px solid var(--line);
+}
+#link .icon { width: 1.05rem; height: 1.05rem; }
 #link[data-link="up"] { color: var(--text); }
 #link[data-link="down"] {
-  background: var(--alarm); color: #1b0500; font-weight: 600;
+  background: var(--alarm); color: #1b0500; font-weight: 600; white-space: normal;
 }
-
-/* The lights give way (see below) before the credits that must stay in sight do. */
-#sources { display: flex; list-style: none; min-width: 0; }
-#link { flex: none; }
-/* Squeezed for room, a light keeps at least its shape: that is its state. */
-#sources li {
-  display: flex; align-items: center; gap: 0.45rem;
-  padding: 0 1rem; border-right: 1px solid var(--line);
-  min-width: 3.1rem; overflow: hidden;
+/* One row per feed, trouble first (in the page as on screen). The columns line up from row to row (a subgrid):
+   its state's sign, its name, its state word, its figures, and the Cameras row's "Sources"; a row in trouble
+   says why on a second line. */
+#sources {
+  min-height: 0; overflow-y: auto; list-style: none; padding: 0.2rem 0;
+  /* (The first column is sized by its content: a row's padding is added to its first and last columns.) */
+  display: grid; grid-template-columns: auto max-content max-content minmax(0, 1fr) auto;
+  column-gap: 0.7rem; align-content: start;
+  scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin;
 }
-/* Squeezed for room, a source gives up its details first, then its name. */
-.source-label { color: var(--text); flex: 0 1 auto; min-width: 2.5rem; overflow: hidden; text-overflow: ellipsis; }
-.source-state { flex: none; }
-.source-detail { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* What the source is for ("Ships"): in place of its name only when the name does not fit. */
-.source-short { display: none; color: var(--text); flex: 0 1 auto; min-width: 2.5rem; overflow: hidden; text-overflow: ellipsis; }
-#sources li[data-state="off"] .source-short { color: var(--dim); }
-/* The lights are fitted to the room the kept credits leave (bottomstrip.ts,
-   fitLights), at every width. Step by step a light gives up: 1 its figures;
-   2 the words "live" and "off", which its shape and colour say; 3 every state
-   word; 4 a long name, for what the source is for; 5 (added with the eighth
-   layer, Hazards) the lights of what is switched off go, as the toolbar says
-   it is off. Nothing of a name is cut while one of the earlier steps would do. */
-#strip-bottom[data-measuring] #sources li { flex: none; }
-/* (While measuring, the "Test data" badge holds its room: the lights' extras go before it does.) */
-#strip-bottom[data-measuring] #credits { flex-shrink: 0; }
-#sources:is([data-fit="1"], [data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"]) .source-detail { display: none; }
-#sources:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"]) li:is([data-state="off"], [data-state="live"]) .source-state { display: none; }
-#sources:is([data-fit="3"], [data-fit="4"], [data-fit="5"]) .source-state { display: none; }
-#sources:is([data-fit="4"], [data-fit="5"]) .source-label:has(+ .source-short) { display: none; }
-#sources:is([data-fit="4"], [data-fit="5"]) .source-short { display: inline; }
-#sources[data-fit="5"] li[data-state="off"] { display: none; }
+#sources > li {
+  grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; row-gap: 0.1rem;
+  min-height: var(--hit); padding: 0.2rem 0.6rem 0.2rem 0.9rem;
+}
+#sources > li + li { border-top: 1px solid var(--line); }
+#sources li > .icon { grid-column: 1; width: 1.05rem; height: 1.05rem; }
+#sources .source-label { grid-column: 2; color: var(--text); }
+#sources li > .source-state { grid-column: 3; }
+#sources .source-detail { grid-column: 4; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* What the source is for ("Ships"): the name the Feeds button's face uses; the row says the source's own. */
+.source-short { display: none; }
+/* Why a feed is in trouble, in a sentence under it. */
+.source-reason { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; color: var(--dim); }
+#sources li[data-state="error"] .source-reason { color: var(--text); }
+/* The Cameras row's door to the list of camera sources: it looks like a button (the row is the button). */
+.feeds-go {
+  grid-column: 5; display: inline-flex; align-items: center; height: var(--hit-small); padding: 0 0.6rem;
+  border: 1px solid var(--line-lit); border-radius: 2px; color: var(--text); font-size: 0.88rem;
+}
 #sources li[data-state="off"] .source-label { color: var(--dim); }
 #sources li[data-state="live"] .icon { color: var(--accent); }
 #sources li[data-state="stale"] .icon { color: var(--dim); }
-/* The camera sources' shared light is a button: it opens the list of them. */
+/* The camera sources' shared row is a button: it opens the list of them. */
 #sources li.is-button { cursor: pointer; transition: background-color 120ms; }
 #sources li.is-button:hover, #sources li.is-button[aria-expanded="true"] { background: var(--panel-hover); }
+#sources li.is-button:hover .feeds-go, #sources li.is-button[aria-expanded="true"] .feeds-go { border-color: var(--accent); }
 
-/* The list of camera sources, standing on the bottom strip. */
+/* The list of camera sources, standing on the bottom bar beside the Feeds pop-up (ui/bottomstrip.ts, placeList,
+   writes --sources-left: the pop-up's right edge; 0, over the pop-up, only in a window too narrow for both). */
 #camera-sources {
-  position: fixed; left: 0; bottom: calc(var(--strip-bottom) + var(--ribbon)); z-index: 15;
+  position: fixed; left: var(--sources-left, 0); bottom: calc(var(--strip-bottom) + var(--ribbon)); z-index: 15;
   display: flex; flex-direction: column;
-  width: min(38rem, 100vw);
+  width: min(38rem, calc(100vw - var(--sources-left, 0px)));
   max-height: min(34rem, calc(100vh - var(--strip-top) - var(--strip-bottom) - var(--ribbon) - 1rem));
   background: rgba(9, 14, 22, 0.97);
   border: 1px solid var(--line-lit); border-top-color: var(--accent); border-bottom: 0;
@@ -698,7 +875,8 @@ kbd {
   display: flex; align-items: baseline; justify-content: space-between; gap: 1rem;
   padding: 0.6rem 0.9rem 0.5rem; border-bottom: 1px solid var(--line);
 }
-#camera-sources header p { color: var(--dim); }
+#camera-sources header p { flex: 1 1 auto; min-width: 0; color: var(--dim); }
+#camera-sources header .icon-button { flex: none; align-self: center; margin: -0.3rem -0.5rem -0.3rem 0; }
 #camera-sources ul {
   list-style: none; min-height: 0; overflow-y: auto; padding: 0.3rem 0;
   scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin;
@@ -718,7 +896,7 @@ kbd {
 .source-words { grid-column: 2 / -1; color: var(--dim); font-size: 0.88rem; overflow-wrap: anywhere; }
 #camera-sources li[data-state="error"] .source-words { color: var(--text); }
 .source-switch {
-  min-width: 5.2rem; padding: 0.1rem 0.5rem;
+  min-width: 5.2rem; min-height: var(--hit-small); padding: 0.1rem 0.5rem;
   border: 1px solid var(--line-lit); border-radius: 2px;
   background: var(--panel-raised); color: var(--dim); cursor: pointer;
   font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em;
@@ -728,26 +906,14 @@ kbd {
 #sources li[data-state="error"] .icon,
 #sources li[data-state="error"] .source-state { color: var(--alarm); }
 #sources li[data-state="connecting"] .icon { animation: turn 2.4s linear infinite; }
-/* Seven lights and the credits share one line. What a light shows is decided
-   by the room there is (data-fit above), not by the window's width alone: the
-   figures are always in its tooltip, and "off" and "live" are also said by
-   the shape and the colour. Below 1500 px the lights stand closer, and
-   "Engine connected" is only its sign ("connection lost" is always written out). */
-@media (max-width: 1500px) {
-  #sources li { padding: 0 0.8rem; }
-  #link[data-link="up"] #link-text { display: none; }
-}
-@media (max-width: 1250px) {
-  #sources li { padding: 0 0.7rem; min-width: 2.5rem; }
-}
-/* With the engine gone the lights are old news. */
-#strip-bottom.is-stale #sources { opacity: 0.45; }
+/* With the engine gone the rows are old news. */
+:root:has(#strip-bottom.is-stale) #sources { opacity: 0.45; }
 
 @keyframes turn { to { transform: rotate(360deg); } }
 
 /* The credits that never give way: the map's, Open-Meteo's while the weather
-   shows, Windy's while its cameras are on the map. The lights shrink before
-   these do. Every other credit is in the panel that the "Credits" button opens. */
+   shows, Windy's while its cameras are on the map. Latest gives way first, then the
+   Feeds face's names (ui/feeds.ts, fitBar); these never do. Every other credit is in the panel that the "Credits" button opens. */
 #credits-kept {
   flex: none; margin-left: auto; padding: 0 1.1rem;
   display: flex; align-items: center; gap: 1.2rem;
@@ -756,26 +922,15 @@ kbd {
 #credits-kept:empty { padding: 0; }
 #credits-kept a { color: var(--text); text-decoration: underline; text-decoration-color: var(--line-lit); text-underline-offset: 0.2em; }
 #credits-kept a:hover { text-decoration-color: var(--accent); }
-/* Only the "Test data" badge lives here now. In a wide window the lights'
-   figures give way to it (see the end of this block). Below 1500 px, where a
-   light is only its shape and its name, the badge gives way before a light
-   loses a letter, and wholly: when it no longer fits it wraps onto a second
-   line that is never in sight (the empty first item is what lets it wrap),
-   so it is never shown cut in half. */
+/* Only the "Test data" badge lives here: it never gives way, and stands right before Credits (order). */
 #credits {
-  display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start;
-  padding: 0 1.1rem 0 0; font-size: 0.88rem;
-  flex: 0 1000 auto; min-width: 0; overflow: hidden;
+  order: 1; flex: none; display: flex; align-items: center;
+  padding: 0 0.8rem; border-left: 1px solid var(--line); font-size: 0.88rem;
 }
-#credits::before { content: ""; width: 0; height: calc(var(--strip-bottom) - 1px); }
 #credits:empty { display: none; }
-#credits > * { flex: none; }
-@media (min-width: 1501px) {
-  #credits { flex-shrink: 0; }
-}
 .credit-test { padding: 0 0.45rem; border: 1px solid var(--dim); border-radius: 2px; color: var(--text); }
 #credits-button {
-  flex: none; padding: 0 1.1rem;
+  order: 2; flex: none; padding: 0 1.1rem;
   border: 0; border-left: 1px solid var(--line); background: none; color: var(--text); cursor: pointer;
   font-size: 0.88rem;
   transition: background-color 120ms;
@@ -792,14 +947,10 @@ kbd {
 }
 #space-button:hover, #space-button[aria-expanded="true"] { background: var(--panel-hover); }
 #space-button[aria-expanded="true"] { box-shadow: inset 0 2px var(--accent); }
-/* Where even the lights' last step leaves a name cut, the button gives up its words first: a satellite and its
-   dots (bottomstrip.ts, fitLights, data-tight); its name for screen readers and its tooltip stay whole. */
+/* The button keeps its words (its satellite sign is not shown in the bar). */
 #space-button-icon { display: none; width: 1.1rem; height: 1.1rem; }
 /* Narrow windows (1250 px or less) show the shorter "Satellites". */
 #space-button-short { display: none; }
-#strip-bottom[data-tight] #space-button-icon { display: block; }
-#strip-bottom[data-tight] #space-button-words { display: none; }
-#strip-bottom[data-tight] #space-button { gap: 0.3rem; padding: 0 0.6rem; }
 @media (max-width: 1250px) {
   #credits-kept { gap: 0.9rem; padding: 0 0.8rem; }
   #credits-button, #space-button { padding: 0 0.8rem; }
@@ -831,7 +982,7 @@ kbd {
 #credits-panel header h2 { grid-area: 1 / 1; }
 #credits-panel header p { grid-area: 2 / 1; min-width: 0; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #credits-close {
-  grid-area: 1 / 2 / 3 / 3; display: grid; place-items: center; width: 1.9rem; height: 1.9rem;
+  grid-area: 1 / 2 / 3 / 3; display: grid; place-items: center; width: var(--hit); height: var(--hit);
   border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
 }
 #credits-close:hover { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
@@ -855,7 +1006,13 @@ kbd {
 .credit-line[data-inview="true"] { border-left-color: var(--accent); }
 .credit-words { flex-basis: 100%; color: var(--text); }
 .credit-licence { font-size: 0.88rem; color: var(--dim); }
-.credit-link { font-size: 0.88rem; color: var(--focus); text-underline-offset: 0.2em; }
+/* Its hit area is 28 px tall (padding), but it takes no more of the line than its words (the negative margin): the
+   credits list keeps its length, and Weather and News stay in sight at 1366 by 768. */
+.credit-link {
+  display: inline-block; line-height: 1.4; padding-block: calc((var(--hit-small) - 1.4em) / 2);
+  margin-block: calc((1.4em - var(--hit-small)) / 2);
+  font-size: 0.88rem; color: var(--focus); text-underline-offset: 0.2em;
+}
 .credit-licence a { color: inherit; text-underline-offset: 0.2em; }
 .credit-head { padding: 0.45rem 0 0.1rem; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim); }
 .credit-words a { color: var(--focus); text-underline-offset: 0.2em; }
@@ -1020,7 +1177,7 @@ kbd {
   -webkit-user-select: text; user-select: text;
 }
 /* A new alert stays in sight over the chart. */
-:root:has(#market-chart:not([hidden])) #alerts { z-index: 20; }
+:root:has(#market-chart:not([hidden])) #slot-alert[data-shows="alerts"] { z-index: 20; }
 
 /* ---------- What's new (ui/whatsnew.ts; docs/ARCHITECTURE.md, "What's new") ---------- */
 
@@ -1034,14 +1191,14 @@ kbd {
   box-shadow: 0 0.6rem 2.2rem rgba(0, 0, 0, 0.65);
   -webkit-user-select: text; user-select: text;
 }
-:root:has(#whats-new:not([hidden])) #alerts { z-index: 20; }
+:root:has(#whats-new:not([hidden])) #slot-alert[data-shows="alerts"] { z-index: 20; }
 #whats-new-head {
   flex: none; display: flex; align-items: center; gap: 0.9rem;
   padding: 0.5rem 0.5rem 0.3rem 0.9rem;
 }
 #whats-new-title { flex: 1; min-width: 0; font-size: 1.05rem; font-weight: 500; line-height: 1.25; }
 #whats-new-close {
-  flex: none; display: grid; place-items: center; width: 1.9rem; height: 1.9rem;
+  flex: none; display: grid; place-items: center; width: var(--hit); height: var(--hit);
   border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
 }
 #whats-new-close:hover { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
@@ -1085,7 +1242,7 @@ kbd {
 .chart-range[aria-pressed="true"] { border-color: var(--accent); color: var(--text); box-shadow: inset 0 -2px var(--accent); }
 .chart-range:disabled { border-color: var(--line); background: none; color: var(--faint); cursor: default; }
 #market-chart-close {
-  flex: none; display: grid; place-items: center; width: 1.9rem; height: 1.9rem;
+  flex: none; display: grid; place-items: center; width: var(--hit); height: var(--hit);
   border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
 }
 #market-chart-close:hover { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
@@ -1280,10 +1437,51 @@ kbd {
 #details {
   display: flex; flex-direction: column;
   width: var(--details); min-height: 0;
+  /* The tracking strip's room at its top (stage R1): kept whenever the panel shows, also while it slides in and
+     out (the strip shows once it is at rest), so its cards never jump. */
+  padding-top: var(--strip);
   background: var(--panel);
   border-left: 1px solid var(--line-lit);
   -webkit-user-select: text; user-select: text;
 }
+/* The card's head (ui/tracking.ts; stage R1): the cross at its right, 44 px high as DESIGN.md 4.1 has it, the same
+   on every card, so that no card's title moves when another closes back to it, and Back and Recent can join it in
+   R3b. On the tracked thing's own card the cross is hidden (Stop stands just above) and the head keeps its height.
+   Not on the News tab, which has its own cross until R3a. */
+.dock-head {
+  flex: none; display: flex; justify-content: flex-end; align-items: center;
+  min-height: var(--head); padding: 0 var(--pad);
+}
+#details[data-tab="news"] .dock-head { display: none; }
+#dock-close:focus-visible { outline-offset: -2px; }
+
+/* The tracking strip (ui/tracking.ts; DESIGN.md 4.2): over the top of the side panel, in the panel's own cell
+   (right: var(--bar) via the grid until R2), whenever the panel is open and at rest. Line 1 names what is tracked;
+   line 2 says whether the map follows it, with Center (while it does not) and Stop at its right. 64 px high: a
+   line of words of 22 over a line of 32 px buttons. */
+#tracking {
+  align-self: start; z-index: 6;
+  width: var(--details); height: var(--strip);
+  display: grid; grid-template-rows: 1.7rem minmax(0, 1fr); align-items: center;
+  padding: 0.25rem var(--pad);
+  background: var(--panel-raised);
+  border-left: 1px solid var(--line-lit); border-bottom: 1px solid var(--line);
+}
+#tracking .line-1 {
+  margin: 0; min-width: 0; display: flex; align-items: center; gap: 0.4rem;
+  white-space: nowrap; color: var(--dim);
+}
+#tracking .line-1 .icon { flex: none; width: 1.15rem; height: 1.15rem; color: var(--accent); }
+#tracking[data-state="none"] .line-1 .icon { color: var(--faint); }
+#tracking-label { flex: none; }
+#tracking-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--text); }
+#tracking .line-2 { min-width: 0; display: flex; align-items: center; gap: 0.35rem; }
+#tracking-words { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tracking[data-state="none"] #tracking-words { color: var(--dim); }
+/* "Not following": the map has let go; said in words, with Center beside them. */
+#tracking[data-state="free"] #tracking-words { color: var(--accent); }
+#tracking .button { flex: none; width: auto; min-width: 3.6rem; height: var(--hit); padding: 0 0.6rem; }
+#tracking .button .icon { width: 1.15rem; height: 1.15rem; color: var(--accent); }
 .details-head {
   display: flex; gap: 0.8rem; align-items: flex-start;
   padding: 0.9rem 1rem 0.8rem;
@@ -1848,7 +2046,8 @@ kbd {
 #wxcard-unit { grid-column: 2; grid-row: 1 / 3; align-self: start; font-size: 0.78rem; color: var(--dim); }
 .wxcard-row { display: flex; justify-content: space-between; gap: 0.6rem; color: var(--dim); }
 .wxcard-row output { color: var(--text); }
-#wxcard input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; }
+/* 28 px high to press (stage R1: no control under 28 px), its track as drawn by the browser. */
+#wxcard input[type="range"] { width: 100%; height: var(--hit-small); margin: 0; accent-color: var(--accent); cursor: pointer; }
 #wxcard input[type="range"]:disabled { cursor: default; opacity: 0.5; }
 #wxcard-run, #wxcard-age, #wxcard-credit { font-size: 0.78rem; color: var(--dim); }
 #wxcard[data-warn="true"] #wxcard-age { color: var(--late); }
@@ -1906,7 +2105,8 @@ kbd {
 .space-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 #space-title { margin: 0; font-size: 0.92rem; font-weight: 600; }
 #space-fold {
-  display: inline-flex; padding: 0.15rem; border: 0; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; min-width: var(--hit-small); min-height: var(--hit-small);
+  padding: 0.15rem; border: 0; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
 }
 #space-fold:hover { background: var(--panel-hover); color: var(--text); }
 #space-fold .icon { width: 1.05rem; height: 1.05rem; }
@@ -1915,8 +2115,8 @@ kbd {
 .space-row + .space-row { padding-top: 0.3rem; border-top: 1px solid var(--line); }
 .space-switch {
   display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%;
-  padding: 0.2rem 0.3rem; border: 1px solid transparent; border-radius: 2px; background: none; color: var(--text);
-  font: inherit; font-size: 0.86rem; text-align: left; cursor: pointer;
+  min-height: var(--hit-small); padding: 0.2rem 0.3rem; border: 1px solid transparent; border-radius: 2px; background: none;
+  color: var(--text); font: inherit; font-size: 0.86rem; text-align: left; cursor: pointer;
 }
 .space-switch:hover { background: var(--panel-hover); }
 .space-switch.space-sub { font-size: 0.8rem; color: var(--dim); }
@@ -1941,6 +2141,87 @@ kbd {
 /* A race note on the right (beside the weather card) gives way to the open card. */
 :root:has(#wxcard:not([hidden])):has(#space[data-open="true"]) #races-note { visibility: hidden; }
 
+/* ---------- the map's own buttons, its scale and the place bar (stage R1) ---------- */
+
+/* Bottom right of the map (src/mapcontrols.ts): Zoom in, Zoom out, North up in a column, 44 x 36 px each at the
+   13 px unit. Greyed (aria-disabled) by the words' colour and a plain frame, with the reason in the tip; the needle
+   is still drawn. */
+#map-controls {
+  grid-area: 2 / 2; align-self: end; justify-self: end; z-index: 4;
+  margin: 0 8px 8px 0; display: flex; flex-direction: column; gap: 4px;
+}
+#map-controls button {
+  display: flex; align-items: center; justify-content: center; width: 3.4rem; height: 2.8rem; padding: 0;
+  border: 1px solid var(--line-lit); border-radius: 3px; background: rgba(9, 14, 22, 0.92); color: var(--text);
+  box-shadow: 0 0.2rem 0.6rem rgba(0, 0, 0, 0.45); cursor: pointer;
+  transition: background-color 120ms, border-color 120ms;
+}
+#map-controls button:hover { background: var(--panel-hover); border-color: var(--accent); }
+#map-controls button:focus-visible { outline-offset: 2px; }
+#map-controls button[aria-disabled="true"] { color: var(--faint); border-color: var(--line); cursor: default; }
+#map-controls button[aria-disabled="true"]:hover { background: rgba(9, 14, 22, 0.92); border-color: var(--line); }
+#map-controls .icon { width: 1.35rem; height: 1.35rem; }
+/* The needle turns with the map (its transform is written by mapcontrols.ts). */
+#north-up .icon { transition: none; }
+#north-up:not([aria-disabled="true"]) .icon { color: var(--accent); }
+
+/* The distance scale to the left of the buttons: a bar drawn with its end ticks (borders, not colour only), its
+   words beside it. Hidden where there is no ground under the map's middle (data-off). */
+#scale {
+  grid-area: 2 / 2; align-self: end; justify-self: end; z-index: 4;
+  margin: 0 calc(3.4rem + 16px) 8px 0; width: 9.2rem; height: 1.55rem;
+  display: flex; align-items: center; justify-content: flex-end; gap: 0.4rem;
+  pointer-events: none; font-size: 0.8rem; color: var(--text);
+}
+#scale[data-off="true"] { visibility: hidden; }
+#scale-bar {
+  order: 2; flex: none; height: 0.5rem; max-width: 100%;
+  border: 2px solid var(--text); border-top: 0; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.8), inset 0 -1px 0 rgba(0, 0, 0, 0.6);
+}
+#scale-words { order: 1; flex: none; white-space: nowrap; text-shadow: 0 0 3px #000, 0 0 2px #000; }
+
+/* The place bar at the bottom middle (ui/placebar.ts): placed by picklogic.ts's barSpan between the weather card
+   (or what stands at the bottom left) and the map controls (--place-left, --place-width), or above the card when
+   there is no room beside it (data-above, --place-bottom). One line, always: what does not fit goes behind "More"
+   (picklogic.ts, barFit, written as data-more); only the weather line makes a second. */
+#place-bar {
+  grid-area: 2 / 2; align-self: end; justify-self: start; z-index: 4;
+  margin: 0 0 var(--place-bottom, 8px) var(--place-left, 50%);
+  width: var(--place-width, auto); max-width: calc(100% - 16px); min-height: 2.8rem;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem 0.6rem; padding: 0.1rem 0.15rem 0.1rem 0.7rem;
+  border: 1px solid var(--line-lit); border-left: 2px solid var(--accent); border-radius: 3px;
+  background: rgba(9, 14, 22, 0.94); box-shadow: 0 0.35rem 1.2rem rgba(0, 0, 0, 0.5);
+  font-size: 0.9rem; color: var(--text);
+}
+#place-bar > .place-bar-buttons { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+#place-bar > .place-bar-buttons > * { flex: none; }
+#place-bar-words { flex: 1 1 0; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#place-bar-name { font-weight: 600; }
+#place-bar-name:not(:empty)::after { content: ","; }
+#place-bar-position { color: var(--dim); }
+#place-bar .button { height: var(--hit); min-width: 0; padding: 0 0.6rem; }
+#place-bar .icon-button { width: var(--hit); height: var(--hit); }
+/* Behind "More" for want of room (or News here while the map is too far out): More's menu has them. */
+#place-bar[data-more~="news"] #place-bar-news, #place-bar[data-more~="weather"] #place-bar-weather,
+#place-bar[data-more~="position"] #place-bar-position { display: none; }
+#place-bar[data-more~="position"] #place-bar-name::after { content: none; }
+#place-bar-weather-line {
+  flex: 1 0 100%; margin: 0; min-height: 2.2rem; display: flex; align-items: center;
+  border-top: 1px solid var(--line); color: var(--text); overflow-wrap: anywhere;
+}
+
+/* In the Moon's close-up the map is not there to steer or to click: its buttons, scale and place bar go. */
+:root:has(#moon-note:not([hidden]):not(.is-waiting)) :is(#map-controls, #scale, #place-bar) { display: none; }
+
+/* Until stage R3a: the From satellites card stands left of the map controls and above the scale; so does a race
+   note when the weather card sends it to the bottom right corner. */
+#space { margin-right: calc(3.4rem + 16px); margin-bottom: calc(1.55rem + 16px); }
+:root:has(#wxcard:not([hidden])) #races-note {
+  margin-right: calc(3.4rem + 16px); margin-bottom: calc(1.55rem + 16px);
+  /* and never under the weather card at its left (17.5rem wide, 1.2rem from the edge): it wraps instead */
+  max-width: min(34rem, calc(100% - 3.4rem - 16px - 18.7rem - 8px));
+}
+
 /* ---------- the panel's two tabs, and the news ---------- */
 
 /* The tabs are there only while the News layer is on. What belongs to a tab
@@ -1956,7 +2237,7 @@ kbd {
 
 #dock-tabs { flex: none; display: flex; background: var(--ink); border-bottom: 1px solid var(--line); }
 #dock-tabs [role="tab"] {
-  flex: 1; padding: 0.5rem 0.4rem 0.4rem;
+  flex: 1; min-height: var(--hit-small); padding: 0.5rem 0.4rem 0.4rem;
   border: 0; border-bottom: 2px solid transparent; background: none; color: var(--dim); cursor: pointer;
   font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.13em;
   transition: background-color 120ms, color 120ms;
@@ -1978,51 +2259,14 @@ kbd {
 #dock-handle:hover { background: var(--panel-hover); }
 #dock-handle .icon { width: 1.15rem; height: 1.15rem; color: var(--accent); }
 
-/* "Center on <name>" (ui/centerbutton.ts): at the bottom middle of the map while the camera has let go of what
-   is tracked. The map's lower edge is above the bottom strip and the ribbon, the alert banner is at the top. */
-#map-center {
-  z-index: 4; align-self: end; justify-self: center;
-  display: flex; align-items: center; gap: 0.5rem;
-  max-width: calc(100% - 2rem); margin-bottom: 0.9rem; padding: 0.42rem 0.55rem 0.42rem 0.75rem;
-  border: 1px solid var(--line-lit); border-bottom: 2px solid var(--accent); border-radius: 2px;
-  background: rgba(9, 14, 22, 0.92); cursor: pointer;
-  box-shadow: 0 0.35rem 1.2rem rgba(0, 0, 0, 0.5);
-  transition: background-color 120ms, border-color 120ms;
-}
-#map-center:hover { background: var(--panel-hover); border-color: var(--accent); }
-#map-center:focus-visible { outline-offset: 2px; }
-#map-center .icon { width: 1.15rem; height: 1.15rem; color: var(--accent); }
-#map-center-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#map-center kbd { flex: none; }
-
-/* The Moon's close-up (src/moon.ts; "Looking at the Moon"): its note at the bottom middle of the map, in the place of
-   "Center on" (which waits until it closes). */
-#moon-note {
-  grid-area: 2 / 2; z-index: 4; align-self: end; justify-self: center;
-  display: flex; flex-direction: column; align-items: center; gap: 0.45rem;
-  max-width: calc(100% - 2rem); margin-bottom: 0.9rem; padding: 0.55rem 0.8rem;
-  border-left: 2px solid var(--accent);
-  background: rgba(9, 14, 22, 0.88); color: var(--dim);
-  box-shadow: 0 0.35rem 1.2rem rgba(0, 0, 0, 0.5);
-}
-#moon-note[hidden] { display: none; }
-#moon-note-words { margin: 0; text-align: center; }
-#moon-note-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
-#moon-note button {
-  display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.3rem 0.7rem;
-  border: 1px solid var(--line-lit); border-radius: 2px; background: rgba(9, 14, 22, 0.92); color: var(--text);
-  cursor: pointer; transition: background-color 120ms, border-color 120ms;
-}
-#moon-note button:hover { background: var(--panel-hover); border-color: var(--accent); }
-#moon-note button:focus-visible { outline-offset: 2px; }
-:root:has(#moon-note:not([hidden])) #map-center { display: none; }
-
-/* "Look for news in this area" (ui/areanews.ts): at the top middle of the map, under the alert banner's place
-   (the banner, when one flashes, stands over it for its while). */
+/* "Look for news in this area" (ui/areanews.ts): at the top middle of the map. Until R3a (which moves it into
+   the news list) it stands on a line of its own: under the Alert slot while something stands in it, else on the
+   first line the Notes slot leaves free (--area-news-top, set by ui/slots.ts). */
 #area-news {
   z-index: 4; align-self: start; justify-self: center;
   display: flex; align-items: center; gap: 0.45rem;
-  max-width: calc(100% - 2rem); margin-top: 0.9rem; padding: 0.38rem 0.75rem 0.38rem 0.6rem;
+  max-width: calc(100% - 2rem); min-height: var(--hit-small);
+  margin-top: var(--area-news-top, 0.6rem); padding: 0.3rem 0.75rem 0.3rem 0.6rem;
   border: 1px solid var(--line-lit); border-top: 2px solid var(--accent); border-radius: 2px;
   background: rgba(9, 14, 22, 0.92); cursor: pointer; font-size: 0.92rem;
   box-shadow: 0 0.35rem 1.2rem rgba(0, 0, 0, 0.5);
@@ -2568,6 +2812,72 @@ button.news-briefing-cite:hover { border-color: var(--accent); color: var(--text
 .action:hover { background: var(--panel-hover); border-color: var(--accent); }
 .action:focus-visible { outline-offset: 2px; }
 
+/* ---------- the new look's kit of parts (stage R1; the mock-up's kit.css) ---------- */
+
+/* A button with words: 32 px high (a control you steer), framed. is-main: the one to press; is-quiet: no frame.
+   Pressed (aria-pressed) and greyed (disabled, aria-disabled) are said by the frame and the words' colour, and the
+   button's own words or tip say why it is greyed: never the colour alone. */
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+  height: var(--hit); min-width: 4rem; padding: 0 0.7rem;
+  border: 1px solid var(--line-lit); border-radius: 3px;
+  background: var(--panel-raised); color: var(--text); cursor: pointer;
+  white-space: nowrap; text-decoration: none;
+  transition: background-color 120ms, border-color 120ms;
+}
+.button:hover { background: var(--panel-hover); }
+.button:focus-visible { outline-offset: 2px; }
+.button.is-main { border-color: var(--accent); color: var(--accent); }
+.button.is-quiet { border-color: transparent; background: transparent; color: var(--dim); }
+.button.is-quiet:hover { background: var(--panel-hover); color: var(--text); }
+.button[aria-pressed="true"] { border-color: var(--accent); background: var(--panel-hover); }
+.button:disabled, .button[aria-disabled="true"] {
+  color: var(--faint); border-color: var(--line); background: transparent; cursor: default;
+}
+.button .icon { width: 1.25rem; height: 1.25rem; }
+/* A button that is only its sign (a cross, a star): 32 px square, its words in aria-label and its tip. */
+.icon-button {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: var(--hit); height: var(--hit); padding: 0;
+  border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--dim); cursor: pointer;
+}
+.icon-button:hover { background: var(--panel-hover); color: var(--text); }
+.icon-button:disabled { color: var(--faint); cursor: default; background: transparent; }
+.icon-button .icon { width: 1.3rem; height: 1.3rem; }
+/* A light pop-up (Feeds) and a short menu (the right-click menu, step 5): a raised panel with a head. Where each
+   stands is its own rule. */
+.popup, .menu {
+  display: flex; flex-direction: column;
+  border: 1px solid var(--line-lit); border-radius: 3px; background: var(--panel-raised);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+.popup-head {
+  flex: none; height: var(--row); display: flex; align-items: center; gap: var(--pad);
+  padding: 0 0.3rem 0 0.7rem; border-bottom: 1px solid var(--line);
+}
+.popup-head b, .popup-head h2 { flex: 1; min-width: 0; }
+.popup-head b { font-weight: 600; font-size: 1.05rem; }
+.menu { min-width: 18.5rem; max-width: 21.5rem; }
+.menu-title {
+  height: var(--hit); display: flex; align-items: center; gap: 0.3rem;
+  padding: 0 0 0 0.7rem; border-bottom: 1px solid var(--line); color: var(--dim);
+}
+.menu-title span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-item {
+  height: var(--hit); width: 100%; display: flex; align-items: center; padding: 0 0.7rem;
+  border: 0; background: transparent; text-align: left; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.menu-item:hover { background: var(--panel-hover); }
+.menu-item:disabled, .menu-item[aria-disabled="true"] { color: var(--faint); cursor: default; background: transparent; }
+.menu-line { height: 1px; margin: 2px 0; background: var(--line-lit); opacity: 0.6; }
+
+/* The right-click menu (ui/contextmenu.ts): placed at the pointer by the script, over the ring menus (21, 22),
+   under Settings (28, 29) and the tooltip (30). No fade: it is there at once (and so with reduced motion too). */
+#context-menu { position: fixed; left: 0; top: 0; z-index: 23; padding-bottom: 0.2rem; max-height: calc(100vh - 8px); overflow-y: auto; }
+#context-menu .menu-title { flex: none; }
+#context-menu-items { display: flex; flex-direction: column; padding-top: 0.2rem; }
+
 /* ---------- tooltip ---------- */
 
 #tooltip {
@@ -2581,31 +2891,34 @@ button.news-briefing-cite:hover { border-color: var(--accent); color: var(--text
 
 /* ---------- search (ui/search.ts) ---------- */
 
-/* Closed: one quiet button in the strip, after the Planes readout. Open: the
-   box stands OVER the strip from that button on and the list hangs under it,
-   over the map. Nothing in the strip moves, at any width. */
-#search { position: relative; align-self: stretch; display: flex; align-items: center; flex: none; }
-#search-open {
-  display: flex; align-items: center; gap: 0.4rem;
-  padding: 0.22rem 0.65rem 0.22rem 0.5rem;
-  border: 1px solid var(--line-lit); border-radius: 2px;
-  background: var(--panel-raised); color: var(--dim); cursor: pointer;
-  transition: background-color 120ms, color 120ms, border-color 120ms;
-}
-#search-open:hover { background: var(--panel-hover); color: var(--text); border-color: var(--accent); }
-#search-open .icon { width: 1.1rem; height: 1.1rem; stroke-width: 1.8; }
-#search[data-open="true"] #search-open { visibility: hidden; }
+/* Always open, right after the app's name (stage R1): a field 32 px high that takes the bar's spare room
+   (between 16 and 32.3rem). Its list hangs under it, over the map, only while it is open (the keyboard in
+   the box: #search[data-open]); the line under the field (#search-status) too, so that nothing of it is left
+   over the map once the list has closed. */
+#search { position: relative; align-self: stretch; flex: 1 1 23.05rem; min-width: 16rem; max-width: 32.3rem; }
 #search-box {
-  position: absolute; z-index: 25; left: -0.45rem; top: 0.25rem;
-  width: min(32rem, calc(100vw - 2rem));
-  /* Opaque: the strip under it must not show through. */
-  background: var(--panel);
-  border: 1px solid var(--line-lit); border-top: 2px solid var(--accent);
-  box-shadow: 0 0.7rem 2rem rgba(0, 0, 0, 0.65);
+  position: absolute; z-index: 25; left: 0; right: 0; top: calc((var(--strip-top) - var(--hit)) / 2);
+  background: var(--panel-raised);
+  border: 1px solid var(--line-lit); border-radius: 3px;
   white-space: normal;
+  transition: border-color 120ms;
 }
-.search-field { display: flex; align-items: center; gap: 0.5rem; padding: 0 0.3rem 0 0.6rem; height: calc(var(--strip-top) - 0.55rem); }
-.search-field > .icon { width: 1.15rem; height: 1.15rem; color: var(--accent); }
+#search-box:hover { border-color: var(--accent); }
+/* Open: opaque, lit and raised over the map. */
+#search[data-open="true"] #search-box {
+  background: var(--panel); border-color: var(--accent);
+  box-shadow: 0 0.7rem 2rem rgba(0, 0, 0, 0.65);
+}
+#search:not([data-open="true"]) :is(#search-status, #search-results) { display: none; }
+.search-field { display: flex; align-items: center; gap: 0.2rem; padding: 0 0.15rem; height: calc(var(--hit) - 2px); }
+/* The magnifier: puts the keyboard in the box (as / and Ctrl+F do). Its word is in its tooltip. */
+#search-open {
+  flex: none; display: grid; place-items: center; width: var(--hit-small); height: var(--hit-small); padding: 0;
+  border: 0; border-radius: 2px; background: none; color: var(--accent); cursor: pointer;
+}
+#search-open:hover { background: var(--panel-hover); }
+#search-open .icon { width: 1.15rem; height: 1.15rem; stroke-width: 1.8; }
+.search-word { display: none; }
 #search-input {
   flex: 1; min-width: 0; height: 100%; padding: 0;
   border: 0; background: none; color: var(--text); font: inherit; font-size: 1.05rem;
@@ -2615,8 +2928,9 @@ button.news-briefing-cite:hover { border-color: var(--accent); color: var(--text
 /* The browser's own clearing cross: the box has its own close button. */
 #search-input::-webkit-search-cancel-button { display: none; }
 #search-input:focus-visible { outline: none; }
+/* The cross: empties the box (hidden while it is empty). */
 #search-close {
-  flex: none; display: grid; place-items: center; width: 1.8rem; height: 1.8rem;
+  flex: none; display: grid; place-items: center; width: var(--hit-small); height: var(--hit-small); padding: 0;
   border: 1px solid transparent; border-radius: 2px; background: none; color: var(--dim); cursor: pointer;
 }
 #search-close:hover { background: var(--panel-hover); border-color: var(--line-lit); color: var(--text); }
@@ -2631,9 +2945,10 @@ button.news-briefing-cite:hover { border-color: var(--accent); color: var(--text
   border-top: 1px solid var(--line);
   scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin;
 }
-/* A place and a typed position ("Place search") are rows of the same shape as a ship's. */
+/* A place and a typed position ("Place search") are rows of the same shape as a ship's (a ship's and a plane's
+   have a star at the end). */
 .search-result, .search-place, .search-position {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 0.6rem; row-gap: 0.05rem;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 0.6rem; row-gap: 0.05rem;
   align-items: baseline;
   padding: 0.42rem 0.75rem 0.42rem 0.6rem;
   border-left: 3px solid transparent; border-bottom: 1px solid var(--line);
@@ -2658,45 +2973,30 @@ button.news-briefing-cite:hover { border-color: var(--accent); color: var(--text
 .search-facts b { font-weight: 500; color: var(--accent); }
 .search-where { grid-column: 2; font-size: 0.85rem; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-remote { grid-column: 3; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); white-space: nowrap; }
-/* At 1500 px and less the strip is nearly full, and the counters must not
-   move: the button is its magnifier alone (the word is in its tooltip), one
-   rem wide, framed by an outline that takes no room, with a wider unseen
-   area to click. The room it takes, 1.8rem with its gap, is given back to
-   the strip, exactly, by spacing that is always there: the margins after the
-   four counter units and in the clock. So whatever stands in the strip, the
-   counters stand where they stood before there was a search. */
-@media (max-width: 1500px) {
-  .search-word { display: none; }
-  #search { margin: 0 -0.8rem; }
-  #search-open {
-    position: relative; width: 1rem; height: 1rem; padding: 0; justify-content: center;
-    border: 0; background: none; color: var(--text);
-    outline: 1px solid var(--line-lit); outline-offset: 0.3rem;
-  }
-  #search-open::before { content: ""; position: absolute; inset: -0.4rem; }
-  #search-open:hover { background: none; outline-color: var(--accent); }
-  #search-open:focus-visible { outline: 2px solid var(--focus); outline-offset: 0.3rem; }
-  #search-open .icon { width: 1rem; height: 1rem; }
-  .readout output + .unit { margin-right: 0.2rem; }
-  .clock { gap: 0.4rem; }
-  .clock time + .unit, #clock-centre { margin-left: 0.45rem; }
-  #clock-centre { gap: 0.4rem; }
+/* A ship's or a plane's star: adds it to Favourites or takes it out, without choosing the row. 32 px square,
+   fenced off from the row; a starred one is filled as well as lit (never the colour alone). */
+.search-star {
+  grid-column: 4; grid-row: 1 / span 3; align-self: center;
+  display: grid; place-items: center; width: var(--hit); height: var(--hit); margin-right: -0.4rem; padding: 0;
+  border: 0; border-left: 1px solid var(--line); background: none; color: var(--dim); cursor: pointer;
 }
-@media (max-width: 1250px) {
-  #search { margin: 0 -0.2rem; }
-}
-
+.search-star:hover { background: var(--panel-hover); color: var(--text); }
+.search-star .icon { width: 1.2rem; height: 1.2rem; }
+.search-star[aria-pressed="true"] { color: var(--accent); }
+.search-star[aria-pressed="true"] .icon { fill: currentColor; }
 /* ---------- news alerts (ui/alerts.ts) ---------- */
 
-/* One banner at the top of the map, under the strip, centred over the map
-   and never wider than it: the details panel and the credits stand beside or
+/* One banner at the top of the map, in the Alert slot (which places it: beside the
+   notes and clear of the News handle, or on the second line), never wider than the map: the details panel and the credits stand beside or
    over it, never under it. It flashes its colour three times (one second
    each, eased in and out: it draws the eye without shouting), then stays as
-   a dark banner with a coloured edge. */
+   a dark banner with a coloured edge. Its line is 3.4rem high (44 px): the
+   headline on one line, cut with dots, over its source and age; in a narrow
+   slot (under 400 px) the headline takes two lines, 4.6rem (60 px). The whole
+   headline is in the News tab, one press away, and is what screen readers hear. */
 #alerts {
   --alert-colour: var(--news-2);
-  grid-area: 2 / 2; z-index: 9; align-self: start; justify-self: center;
-  width: min(36rem, calc(100% - 2rem)); margin-top: 0.7rem;
+  width: 100%;
   background: rgba(9, 14, 22, 0.95);
   border: 1px solid var(--line-lit); border-left: 4px solid var(--alert-colour);
   box-shadow: 0 0.5rem 1.6rem rgba(0, 0, 0, 0.55);
@@ -2709,16 +3009,21 @@ button.news-briefing-cite:hover { border-color: var(--accent); color: var(--text
   45% { background-color: color-mix(in srgb, var(--alert-colour) 58%, #090e16); }
 }
 #alerts[data-flash="true"] { animation: alert-flash 1s ease-in-out 3; }
-.alert-head { display: flex; align-items: stretch; }
+/* (Less the banner's own two edges, so that the banner itself is 3.4rem and 4.6rem high.) */
+.alert-head { display: flex; align-items: stretch; min-height: calc(var(--head) - 2px); }
+#slot-alert[data-narrow="true"] .alert-head { min-height: calc(4.6rem - 2px); }
 #alert-open {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.65rem;
-  padding: 0.5rem 0.6rem 0.5rem 0.75rem; border: 0; background: none; cursor: pointer; text-align: left;
+  padding: 0.3rem 0.6rem 0.3rem 0.75rem; border: 0; background: none; cursor: pointer; text-align: left;
   transition: background-color 120ms;
 }
 #alert-open:hover { background: rgba(21, 32, 48, 0.7); }
 #alert-glyph { width: 1.45rem; height: 1.45rem; color: var(--alert-colour); }
 .alert-words { min-width: 0; display: grid; gap: 0.1rem; }
-#alert-title { font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+#alert-title { font-weight: 500; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#slot-alert[data-narrow="true"] #alert-title {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere;
+}
 #alert-meta { font-size: 0.85rem; color: var(--dim); }
 #alert-more, #alert-close {
   flex: none; padding: 0 0.7rem; border: 0; border-left: 1px solid var(--line); background: none; color: var(--dim); cursor: pointer;
@@ -2726,12 +3031,12 @@ button.news-briefing-cite:hover { border-color: var(--accent); color: var(--text
 }
 #alert-more { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.13em; }
 #alert-more:hover, #alert-close:hover { background: var(--panel-hover); color: var(--text); }
-#alert-close { display: grid; place-items: center; width: 2.4rem; padding: 0; }
+#alert-close { display: grid; place-items: center; width: var(--hit); padding: 0; }
 #alert-close .icon { width: 1.05rem; height: 1.05rem; }
 #alert-list { list-style: none; border-top: 1px solid var(--line); padding: 0.2rem 0; }
 .alert-row {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.55rem;
-  width: 100%; padding: 0.3rem 0.75rem; border: 0; background: none; cursor: pointer; text-align: left;
+  width: 100%; min-height: var(--hit); padding: 0.3rem 0.75rem; border: 0; background: none; cursor: pointer; text-align: left;
   transition: background-color 120ms;
 }
 .alert-row:hover { background: var(--panel-hover); }
@@ -3059,31 +3364,6 @@ li[data-kind="stay"] .trip-title { color: var(--dim); }
 }
 .favourite-export[data-busy="csv"] #favourite-export-csv, .favourite-export[data-busy="gpx"] #favourite-export-gpx { border-color: var(--accent); }
 .favourite-trips-note { margin: 0; font-size: 0.75rem; line-height: 1.35; color: var(--faint); }
-
-/* "Filtered: 1,204 of 18,900 ships" with Clear, over the top left corner of the
-   map while the panel is closed. What the sources say stands under it. While a
-   news alert banner would lie over it (a narrow map), filters.ts sets
-   --filter-note-shift and both stand below the banner. */
-#ship-filter-note, #plane-filter-note {
-  grid-area: 2 / 2; z-index: 3; align-self: start; justify-self: start;
-  display: flex; align-items: stretch; max-width: calc(100% - 2.4rem);
-  margin: calc(0.9rem + var(--filter-note-shift, 0px)) 1.2rem 0.9rem;
-  border-left: 2px solid var(--accent); background: rgba(9, 14, 22, 0.92);
-  font-size: 0.92rem;
-}
-#ship-filter-note button, #plane-filter-note button { border: 0; background: none; color: var(--text); cursor: pointer; white-space: nowrap; }
-#ship-filter-note-open, #plane-filter-note-open { display: flex; align-items: center; gap: 0.45rem; min-width: 0; padding: 0.3rem 0.7rem; }
-#ship-filter-note-open .icon, #plane-filter-note-open .icon { width: 1rem; height: 1rem; color: var(--accent); }
-#ship-filter-note-text, #plane-filter-note-text { overflow: hidden; text-overflow: ellipsis; }
-#ship-filter-note-clear, #plane-filter-note-clear { padding: 0.3rem 0.75rem; border-left: 1px solid var(--line) !important; color: var(--dim) !important; }
-#ship-filter-note button:hover, #plane-filter-note button:hover { background: var(--panel-hover); color: var(--text) !important; }
-:root:has(#ship-filter-note:not([hidden])) #source-notes { margin-top: calc(3.3rem + var(--filter-note-shift, 0px)); }
-/* The planes' line stands under the ships' when both show; the sources' notes under both. */
-:root:has(#ship-filter-note:not([hidden])) #plane-filter-note { margin-top: calc(3.3rem + var(--filter-note-shift, 0px)); }
-:root:has(#plane-filter-note:not([hidden])) #source-notes { margin-top: calc(3.3rem + var(--filter-note-shift, 0px)); }
-:root:has(#ship-filter-note:not([hidden])):has(#plane-filter-note:not([hidden])) #source-notes {
-  margin-top: calc(5.7rem + var(--filter-note-shift, 0px));
-}
 
 /* The search still finds a ship the filter hides, and says so. */
 .search-hidden { grid-column: 3; grid-row: 3; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); white-space: nowrap; }
@@ -3475,13 +3755,25 @@ li[data-kind="stay"] .trip-title { color: var(--dim); }
   --advice-4: var(--news-3);
   grid-area: 2 / 2; z-index: 8; align-self: start; justify-self: end;
   display: flex; flex-direction: column;
-  width: min(25rem, calc(100% - 2.4rem)); max-height: calc(100% - 4.5rem); margin: 0.9rem 1.2rem;
+  /* Until stage R3a ("Until it moves"): its foot stays 8 px above the map's own buttons (three of 2.8rem, two
+     gaps of 4 px, 8 px from the map's foot), never on them. */
+  width: min(25rem, calc(100% - 2.4rem)); max-height: calc(100% - 0.9rem - (3 * 2.8rem + 8px) - 16px); margin: 0.9rem 1.2rem;
   background: rgba(9, 14, 22, 0.95);
   border: 1px solid var(--line-lit); border-top: 2px solid var(--accent);
   box-shadow: 0 0.5rem 1.6rem rgba(0, 0, 0, 0.55);
   font-size: 0.88rem;
 }
-:root:has(#dock-handle:not([hidden])) #advisories { margin-top: 3.6rem; max-height: calc(100% - 7.2rem); }
+:root:has(#dock-handle:not([hidden])) #advisories { margin-top: 3.6rem; max-height: calc(100% - 3.6rem - (3 * 2.8rem + 8px) - 16px); }
+/* On a short window that would leave the list no room: the panel stands left of the map's buttons instead (8 px
+   from them) and ends 8 px above the distance scale, so it still lies on neither. The place bar steps beside it
+   (ui/placebar.ts, BESIDE). */
+@media (max-height: 640px) {
+  #advisories {
+    width: min(25rem, calc(100% - 1.2rem - 3.4rem - 16px)); max-height: calc(100% - 0.9rem - 1.55rem - 16px);
+    margin-right: calc(3.4rem + 16px);
+  }
+  :root:has(#dock-handle:not([hidden])) #advisories { max-height: calc(100% - 3.6rem - 1.55rem - 16px); }
+}
 .advisories-head {
   flex: none; display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; column-gap: 0.45rem;
   padding: 0.45rem 0.5rem 0.4rem 0.65rem;

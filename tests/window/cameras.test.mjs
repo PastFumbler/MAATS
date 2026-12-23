@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  findLoneObject, freePort, goTo, launchBrowser, mapSettled, openPage, pictureFacts, shot, sleep,
+  findLoneObject, freePort, goTo, launchBrowser, mapSettled, openPage, pictureFacts, reveal, shot, sleep,
   slidesSettled, startTestEngine, stopEngine, TEST_HOME, whereOnScreen,
 } from "./harness.mjs";
 
@@ -309,7 +309,12 @@ test("a: Cameras and Weather are switches like Ships and Planes, off at the star
   assert.equal(await page.getAttribute('#toolbar-left [data-layer="cameras"]', "data-keys"), "C");
   assert.equal(await page.getAttribute('#toolbar-left [data-layer="weather"]', "data-keys"), "W");
   assert.ok(await page.isVisible("#start-hint"));
-  assert.match(await text("#start-hint"), /Cameras/);
+  // The start card: it says the map is empty and offers four buttons (it names no layer and prints no key).
+  assert.equal(await text("#start-words"), "Nothing is on the map yet.");
+  assert.deepEqual(await page.$$eval("#start-buttons button", (all) => all.map((one) => one.textContent.trim())),
+    ["Show ships", "Show planes", "Show news", "Take the tour"]);
+  assert.equal(await page.locator("#start-hint kbd").count(), 0);
+  assert.equal(await page.evaluate(() => document.getElementById("start-hint").parentElement.id), "slot-alert");
   // The eleven switches (News is the fifth, Markets the sixth, Races the seventh, Hazards the eighth, Travel advice
   // the ninth, Ports and Airports the tenth and eleventh) look alike: same size, an icon each.
   const boxes = await page.evaluate(() => [...document.querySelectorAll("#toolbar-left .tool")].map((tool) => {
@@ -336,8 +341,11 @@ test("a: Cameras and Weather are switches like Ships and Planes, off at the star
 test("b: Cameras on while zoomed out: nothing is asked for, and the map says to zoom in", async () => {
   await page.keyboard.press("c");
   await page.waitForFunction(() => document.querySelector('#toolbar-left [data-layer="cameras"]').getAttribute("aria-pressed") === "true");
-  await page.waitForSelector('#source-notes p[data-source="cameras"]');
+  // (A feed's note stays in the page while its cause holds; it is in sight, in the Notes slot at the top left
+  // of the map, for its 8 seconds only: read by its text.)
+  await page.waitForSelector('#source-notes p[data-source="cameras"]', { state: "attached" });
   assert.equal(await text('#source-notes p[data-source="cameras"]'), "CamerasZoom in to see cameras");
+  assert.equal(await page.evaluate(() => document.getElementById("source-notes").parentElement.id), "slot-notes");
   assert.equal((await text('#toolbar-left [data-layer="cameras"] .tool-value')).trim(), "zoom in");
   assert.ok(await page.isHidden("#start-hint"));
   // (From zoom 5 the hand-picked live streams are asked for: livecams.test.mjs.)
@@ -363,7 +371,7 @@ test("c: zoomed in, the cameras of the view are asked for once and drawn", async
     "the box asked for does not reach beyond the view");
   assert.ok(bbox[2] - bbox[0] < 2 * (view[2] - view[0]), "the box asked for is far larger than the view");
   await page.waitForFunction(() => document.querySelector('#toolbar-left [data-layer="cameras"] .tool-value').textContent === "9");
-  assert.ok(await page.isHidden("#source-notes p[data-source='cameras']"));
+  assert.equal(await page.locator("#source-notes p[data-source='cameras']").count(), 0, "the note stayed after zooming in");
 
   // The glyphs are really drawn: a marker's own colour is on the map where it stands.
   await sleep(300);
@@ -436,7 +444,7 @@ test("d: hover names the camera; click shows its picture, and the map stays wher
   await choose("c:fi:1");
   assert.ok(await page.isVisible("#details"));
   assert.equal(await page.getAttribute("#details", "data-form"), "camera");
-  assert.ok(await page.isHidden("#details-stop"), "the tracking form shows under the camera");
+  assert.ok(await page.isHidden("#details-stop"), "Stop shows, yet nothing is tracked under the camera");
   assert.equal(await text("#camera-kind"), "Road camera, Finland road cameras");
   await page.waitForSelector("#camera-media img");
   const img = page.locator("#camera-media img");
@@ -779,7 +787,7 @@ test("i5: while camera lists are still being fetched, the window says so instead
   stub.loading = ["fi", "is", "osm"];
   stub.pushStatus();
   await withCameras([]);
-  await page.waitForSelector('#source-notes p[data-source="cameras-loading"]');
+  await page.waitForSelector('#source-notes p[data-source="cameras-loading"]', { state: "attached" });
   assert.equal(await text('#source-notes p[data-source="cameras-loading"]'), "CamerasFetching the camera lists: 22 of 25 are in");
   assert.equal((await text('#toolbar-left [data-layer="cameras"] .tool-value')).trim(), "loading");
   assert.match(await text('#sources li[data-source="cameras"]'), /2,100 from 25 sources, 3 still loading, 2 not answering/);
@@ -813,7 +821,7 @@ test("j: a tracked ship lists the cameras near it; one click shows a camera, one
   await page.mouse.move(at.x, at.y, { steps: 4 });
   await page.waitForSelector("#hover-card:not([hidden])");
   assert.match(await text("#hover-card .card-kind"), /^Ship/);
-  assert.equal(await text("#hover-card .card-foot"), "Click to track");
+  assert.equal(await text("#hover-card .card-foot"), "Click to track. Right-click for more.");
   await page.mouse.click(at.x, at.y);
   await page.waitForSelector("#details-near li");
   assert.equal(await page.getAttribute("#details", "data-form"), "object");
@@ -911,6 +919,8 @@ test("k: the weather readout: temperature, wind with its arrow, conditions, and 
 test("l: the camera sources: one light, a list with every source, and a switch for the opt-in ones", async () => {
   const light = page.locator('#sources li[data-source="cameras"]');
   assert.ok(await page.isHidden("#camera-sources"));
+  // (The light is a row of the Feeds pop-up: Feeds opens it first.)
+  await reveal(page, '#sources li[data-source="cameras"]');
   await light.click();
   await page.waitForSelector("#camera-sources:not([hidden])");
   await slidesSettled(page);
@@ -944,24 +954,30 @@ test("l: the camera sources: one light, a list with every source, and a switch f
   await page.waitForFunction(() => document.querySelector('#camera-sources [data-switch="es-dgt"]').getAttribute("aria-checked") === "false");
   assert.deepEqual(stub.asked.settings.at(-1), { cameras_on: [], cameras_off: [] });
 
-  // A click elsewhere puts the list away.
+  // A click elsewhere puts the list away (and the Feeds pop-up with it).
   await page.mouse.click(1400, 200);
   await page.waitForSelector("#camera-sources", { state: "hidden" });
   assert.equal(await light.getAttribute("aria-expanded"), "false");
-  // So does Esc, and it puts away only the list.
+  await page.waitForSelector("#feeds-popup", { state: "hidden" });
+  // So does Esc, and it puts away only the list; the next Esc the pop-up, and only the one after it the card.
   await page.waitForFunction(() => window.__maats.cameras.list().length === 9);
   await choose("c:fi:1");
+  await reveal(page, '#sources li[data-source="cameras"]');
   await light.click();
   await page.waitForSelector("#camera-sources:not([hidden])");
   await page.keyboard.press("Escape");
   await page.waitForSelector("#camera-sources", { state: "hidden" });
+  assert.ok(await page.isVisible("#feeds-popup"));
+  assert.ok(await page.isVisible("#details"));
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#feeds-popup", { state: "hidden" });
   assert.ok(await page.isVisible("#details"));
   await page.keyboard.press("Escape");
   await page.waitForSelector("#details", { state: "hidden" });
   nothingLeftThisPc();
 });
 
-test("m: with everything on, the strips still fit in a small window", async () => {
+test("m: with everything on, the bars still fit in a small window: the bottom one holds Feeds, Latest and the credits, and the weather says at centre", async () => {
   await page.keyboard.press("w");
   await page.waitForFunction(() => document.getElementById("weather").classList.contains("is-on"));
   await page.keyboard.press("s");
@@ -993,17 +1009,15 @@ test("m: with everything on, the strips still fit in a small window", async () =
           return [credit.textContent, at.width > 0 && at.left >= 0 && at.right <= window.innerWidth && credit.contains(top)];
         }),
         toolbarFits: bar.scrollHeight <= bar.clientHeight,
+        // The bottom bar: the Feeds button and Latest at its left, whole, side by side, and the credits after them.
+        bottomFits: document.getElementById("strip-bottom").scrollWidth <= document.getElementById("strip-bottom").clientWidth,
         creditsInside: box("#credits").right <= box("#strip-bottom").right + 0.5
-          && box("#credits").left >= box("#sources").right - 0.5,
-        // Every light keeps at least its shape, and none lies over its neighbour. (Where even that does not
-        // fit, the lights of what is off go: styles.css, step 5.)
-        lights: [...document.querySelectorAll("#sources li")].filter((li) => getComputedStyle(li).display !== "none")
-          .map((li) => li.getBoundingClientRect())
-          .every((li, index, all) => li.width >= 30 && (index === 0 || li.left >= all[index - 1].right - 0.5)),
-        // ... and none runs into the credits that follow them.
-        lightsEnd: [...document.querySelectorAll("#sources li")].filter((li) => getComputedStyle(li).display !== "none")
-          .at(-1).getBoundingClientRect().right
-          <= box("#credits-kept").left + 0.5,
+          && box("#credits").left >= Math.max(box("#feeds").right, box("#news").right) - 0.5,
+        feeds: (() => {
+          const feeds = box("#feeds"), words = document.getElementById("feeds-words");
+          return feeds.left >= -0.5 && feeds.width >= 30 && words.scrollWidth <= words.clientWidth + 0.5;
+        })(),
+        latestApart: document.getElementById("news").hidden || box("#news").left >= box("#feeds").right - 0.5,
       };
     });
     await save(`m-everything-on-${width}${scope === "centre" ? "-at-centre" : ""}`);
@@ -1018,9 +1032,10 @@ test("m: with everything on, the strips still fit in a small window", async () =
     assert.ok(seen.topApart, `parts of the top strip overlap at ${width} px`);
     assert.ok(seen.temp, `the temperature is not shown at ${width} px`);
     assert.ok(seen.toolbarFits, `the left toolbar does not fit at ${width} x ${height}`);
+    assert.ok(seen.bottomFits, `the bottom bar overflows at ${width} px`);
     assert.ok(seen.creditsInside, `the credits run out of their place at ${width} px`);
-    assert.ok(seen.lights, `the source lights are squeezed away at ${width} px`);
-    assert.ok(seen.lightsEnd, `the source lights run into the credits at ${width} px`);
+    assert.ok(seen.feeds, `the Feeds button is squeezed or cut at ${width} px`);
+    assert.ok(seen.latestApart, `Latest lies over the Feeds button at ${width} px`);
   }
   await page.setViewportSize(VIEWPORT);
   stub.send({ t: "weather", ...stub.weather });

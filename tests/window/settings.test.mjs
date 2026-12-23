@@ -290,12 +290,12 @@ test("a: the gear stands at the foot of the right toolbar; it, the comma, Ctrl+c
   // The close button.
   await page.click("#settings-close");
   assert.ok(!(await visible("#settings-panel")));
-  // The search box opened above is still open: Esc in it puts it away.
-  for (let i = 0; i < 3 && (await visible("#search-box")); i++) {
+  // The find list opened above is still open: Esc in the box puts it away.
+  for (let i = 0; i < 3 && (await attr("#search", "data-open")) === "true"; i++) {
     await page.focus("#search-input");
     await page.keyboard.press("Escape");
   }
-  assert.ok(!(await visible("#search-box")));
+  assert.notEqual(await attr("#search", "data-open"), "true");
   assert.deepEqual(external, []);
 });
 
@@ -1133,11 +1133,11 @@ test("k: the keyboard stays inside; Esc from anywhere; keys that open a panel ha
   await page.keyboard.press(",");
   assert.ok(await isOpen());
   await page.keyboard.press("/");
-  await page.waitForSelector("#search-box", { state: "visible" });
+  await page.waitForSelector('#search[data-open="true"]', { state: "attached" });
   assert.ok(!(await isOpen()), "/ left Settings over the search box");
   assert.equal(await focused(), "search-input");
   await page.keyboard.press("Escape");
-  await page.waitForSelector("#search-box", { state: "hidden" });
+  await page.waitForSelector('#search[data-open="false"]', { state: "attached" });
   // Ctrl+F typed in a key box: nothing happens (the half-typed key stays); elsewhere in the window it hands over.
   await page.keyboard.press(",");
   await page.click("#settings-tab-keys");
@@ -1147,15 +1147,15 @@ test("k: the keyboard stays inside; Esc from anywhere; keys that open a panel ha
   await sleep(150);
   assert.ok(await isOpen(), "Ctrl+F in a key box closed Settings");
   assert.equal(await page.inputValue("#key-input-windy_webcams"), "made-up");
-  assert.ok(!(await page.isVisible("#search-box")));
+  assert.notEqual(await attr("#search", "data-open"), "true");
   await page.keyboard.press("Escape");
   assert.equal(await page.inputValue("#key-input-windy_webcams"), "");
   await page.focus("#settings-tab-keys");
   await page.keyboard.press("Control+f");
-  await page.waitForSelector("#search-box", { state: "visible" });
+  await page.waitForSelector('#search[data-open="true"]', { state: "attached" });
   assert.ok(!(await isOpen()), "Ctrl+F left Settings over the search box");
   await page.keyboard.press("Escape");
-  await page.waitForSelector("#search-box", { state: "hidden" });
+  await page.waitForSelector('#search[data-open="false"]', { state: "attached" });
 
   // Over the details panel and a pinned market card (they stay, dimmed, underneath).
   await page.evaluate((id) => window.__maats.bus.emit("fleet:select", { id }), SILVER);

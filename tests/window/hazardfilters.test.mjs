@@ -266,22 +266,25 @@ test("a: the Filter button under Hazards opens the filters, every kind with its 
   // eleven switches), with the markets ribbon off and on. Its own height (a container query) chooses its steps:
   // its switches side by side where the inside of the toolbar is 68.1rem high or less, every row a little lower
   // at 41.6rem or less, smaller signs and lettering at 35.2rem or less. The heights here are on either side of
-  // where that changes (measured: the lettering grows with the window's width up to 2960 wide, and the ribbon
-  // takes 2.1rem), and the lowest toolbar there is, 3840 x 560 with the ribbon on.
+  // where that changes (measured again on 16 December 2026, with the taller strips of stage R1: the lettering
+  // grows with the window's width up to 2960 wide, and the ribbon takes 2.3rem), and the lowest toolbar there is,
+  // 3840 x 560 with the ribbon on, where the switches also give up their last padding (24.95rem or less inside).
   const SIZES = [
     // [width, height, ribbon on, how the switches stand (null: either, at a switch-over)]
-    [1000, 560, false, "lower"], [1366, 615, false, null], [1366, 617, false, "side by side"],
-    [1280, 720, false, "side by side"], [1366, 768, false, "side by side"], [1366, 960, false, null],
-    [1366, 962, false, "one above the other"], [1366, 1000, false, "one above the other"], [1920, 560, false, "smallest"],
-    [1920, 588, false, null], [1920, 590, false, "lower"], [1920, 681, false, null], [1920, 683, false, "side by side"],
-    [1920, 1062, false, null], [1920, 1064, false, "one above the other"], [1920, 1080, false, "one above the other"],
-    [3840, 560, false, "smallest"], [3840, 695, false, null], [3840, 697, false, "lower"],
-    [1000, 560, true, null], [1366, 642, true, null], [1366, 644, true, "side by side"],
-    [1366, 768, true, "side by side"], [1366, 987, true, null], [1366, 989, true, "one above the other"],
-    [1920, 560, true, "smallest"], [1920, 619, true, null], [1920, 621, true, "lower"], [1920, 711, true, null],
-    [1920, 713, true, "side by side"], [1920, 1080, true, "side by side"], [1920, 1092, true, null],
-    [1920, 1094, true, "one above the other"], [2560, 560, true, "smallest"], [2560, 688, true, null],
-    [2560, 690, true, "lower"], [3840, 560, true, "smallest"], [3840, 1300, true, "one above the other"],
+    [1000, 560, false, "lower"], [1366, 624, false, null], [1366, 626, false, "side by side"],
+    [1280, 720, false, "side by side"], [1366, 768, false, "side by side"], [1366, 969, false, null],
+    [1366, 971, false, "one above the other"], [1366, 1000, false, "one above the other"], [1920, 560, false, "smallest"],
+    [1920, 599, false, null], [1920, 601, false, "lower"], [1920, 691, false, null], [1920, 693, false, "side by side"],
+    [1920, 1072, false, null], [1920, 1074, false, "one above the other"], [1920, 1080, false, "one above the other"],
+    [3840, 560, false, "smallest"], [3840, 707, false, null], [3840, 709, false, "lower"],
+    [1000, 560, true, "smallest"], [1000, 570, true, null], [1000, 572, true, "lower"],
+    [1366, 654, true, null], [1366, 656, true, "side by side"],
+    [1366, 768, true, "side by side"], [1366, 999, true, null], [1366, 1001, true, "one above the other"],
+    [1920, 560, true, "smallest"], [1920, 632, true, null], [1920, 634, true, "lower"], [1920, 724, true, null],
+    [1920, 726, true, "side by side"], [1920, 1080, true, "side by side"], [1920, 1105, true, null],
+    [1920, 1107, true, "one above the other"], [2560, 560, true, "smallest"], [2560, 702, true, null],
+    [2560, 704, true, "lower"], [3840, 560, true, "smallest"], [3840, 572, true, null], [3840, 574, true, "smallest"],
+    [3840, 1320, true, "one above the other"],
   ];
   try {
     for (const [width, height, ribbon, expected] of SIZES) {

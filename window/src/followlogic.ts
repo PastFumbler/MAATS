@@ -1,7 +1,8 @@
 // The rules of tracking and looking around that need no page
 // (docs/ARCHITECTURE.md, "Tracking and looking around"): the words of the
-// button "Center on <name>", when it shows, which keys are a hand move, and
-// the zoom a double-click goes to while the camera follows.
+// button "Center on <name>", when it shows, which keys are a hand move, the
+// zoom a double-click goes to while the camera follows, and the tracking
+// strip's words (stage R1).
 
 /** A name longer than this is cut short on the button (the aria-label keeps it whole). */
 export const NAME_AT_MOST = 24;
@@ -69,4 +70,28 @@ export function stoppedOnTheWay(elapsedMs: number, durationMs: number, jumped: b
 /** A double-click's zoom while following: one step in (out with Shift), as MapLibre's own, within the map's limits. */
 export function dblclickZoom(zoom: number, out: boolean, min: number, max: number): number {
   return Math.min(max, Math.max(min, zoom + (out ? -1 : 1)));
+}
+
+/** What the tracking strip says (ui/tracking.ts): line 1 a label and the name, line 2 the words beside the buttons. */
+export interface TrackingLines { label: string; name: string; words: string; }
+
+/**
+ * The tracking strip's words. Nothing tracked: "Nothing tracked" over "Click a ship or a plane to track it".
+ * Tracked: "Tracking" and the name, over "Following" or "Not following" (the camera has let go), and
+ * " (hidden by your filter)" after it while the filter would hide what is tracked (it is drawn while tracked).
+ */
+export function trackingLines(tracked: { name: string | null; following: boolean; hidden: boolean } | null): TrackingLines {
+  if (tracked === null) return { label: "Nothing tracked", name: "", words: "Click a ship or a plane to track it" };
+  const words = tracked.following ? "Following" : "Not following";
+  return {
+    label: "Tracking",
+    name: tracked.name?.replace(/\s+/g, " ").trim() ?? "",
+    words: tracked.hidden ? `${words} (hidden by your filter)` : words,
+  };
+}
+
+/** The note that Stop leaves for 8 seconds, beside its Undo: "Stopped tracking SILVER HARMONY." */
+export function stoppedWords(name: string): string {
+  const clean = name.replace(/\s+/g, " ").trim();
+  return clean ? `Stopped tracking ${clean}.` : "Stopped tracking.";
 }

@@ -8,6 +8,7 @@ import type { CountryCredit, CreditGroupName, PhotoShown } from "./creditlogic";
 import type { TrackShow } from "./favouritetriplogic";
 import type { HazardFilter } from "./hazardfilterlogic";
 import type { MarkerGroupView } from "./markergrouplogic";
+import type { MenuTarget } from "./menulogic";
 import type { NewsArea } from "./newslogic";
 import type { PlaceShow } from "./placelogic";
 import type {
@@ -144,11 +145,18 @@ export interface Events {
   "fleet:select": { id: string } | null;
   /**
    * The camera has let go of the selected object, which is in the picture: the
-   * button "Center on <name>" shows (name from its last report, or null); null
+   * button "Center" on the tracking strip shows, its tip "Center on <name>"
+   * (name from its last report, or null); null
    * while it is followed, flown back to, or nothing is selected. See
    * docs/ARCHITECTURE.md, "Tracking and looking around".
    */
   "fleet:camera": { id: string; name: string | null } | null;
+  /**
+   * The ship or plane tracked, by the name its card shows (ui/details.ts writes it whenever the card's heading
+   * is written), or null once nothing is tracked. The tracking strip names it, and Stop's note says it
+   * (ui/tracking.ts; docs/ARCHITECTURE.md, "The new look, stage R1").
+   */
+  "tracking:named": { id: string; name: string; kind: "ship" | "plane" } | null;
   /** Centre the map on that object again and follow it (the button, T or Esc). Only the map side acts on it. */
   "fleet:center": { id: string };
   /** One object arrived in the picture or left it (not sent while a whole layer fills or empties). */
@@ -378,6 +386,37 @@ export interface Events {
    * Sent by the interface (details, shortcuts) and by the map side (places.ts).
    */
   "place:show": PlaceShow | null;
+  /**
+   * A plain click on bare map named a place (placepick.ts, the map side): where, the country there (null on the
+   * sea, or when the place lists are not on this PC), and whether the lists are here (`lists`; without them the
+   * place bar shows only the position and "Weather here"). Null: the place bar was put away (its cross, Esc, the
+   * next click on bare map). The place bar shows it (ui/placebar.ts) and places.ts rings the point
+   * (docs/ARCHITECTURE.md, "The new look, stage R1").
+   */
+  "place:picked": { lat: number; lon: number; country: { key: string; cc: string | null; name: string } | null; lists: boolean } | null;
+  /**
+   * The map is turned or tilted (its bearing or pitch is not 0), told at the start and whenever a turn or a tilt
+   * ends (mapcontrols.ts): "North up" is greyed while it is false.
+   */
+  "map:turned": boolean;
+  /**
+   * The map side asks for the right-click menu (menupick.ts; docs/ARCHITECTURE.md, "The new look, stage R1"): a
+   * right-click, the Menu key or Shift+F10 on the map. `x`, `y`: where it opens on the page (CSS pixels from the
+   * window's top left); `at`: the point (a ship's or plane's own place; null where there is none); `what`: what a
+   * left click there would pick (menulogic.ts); `country` and `lists`: the country at the point, as
+   * "place:picked" says it; `byKeyboard`: made by a key (the keyboard goes into the menu); `token`: names this
+   * pick for "menu:run". Data only: what a left click would do stays on the map side. Null: the menu closed
+   * (ui/contextmenu.ts), or a hand move of the map closes it.
+   */
+  "menu:open": {
+    x: number; y: number; at: { lat: number; lon: number } | null; what: MenuTarget; token: number;
+    country: { key: string; cc: string | null; name: string } | null; lists: boolean; byKeyboard: boolean;
+  } | null;
+  /**
+   * The menu's "Open its card" (ui/commands.ts): the map side does what a left click on the thing picked would
+   * (menupick.ts keeps it under the token of its "menu:open"; any newer "menu:open" forgets it).
+   */
+  "menu:run": { token: number; command: "open" };
   /** The weather maps (net): the latest WXMAPS, checked; the empty one while both switches are off. */
   "wxmaps": WxMaps;
   /** The step the weather maps should show, in hours after "now" (ui: the card's slider); net posts it. */

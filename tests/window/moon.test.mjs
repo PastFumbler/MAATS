@@ -456,9 +456,21 @@ test("f: a click opens the close-up: the Moon in the middle, half the window hig
   // The note, its words and its two buttons; the map's own handlers off, the Moon's canvas takes the pointer.
   assert.equal(await page.isVisible("#moon-note"), true);
   assert.equal(await text("#moon-note-words"),
-    "The Moon (far side, which never faces Earth) · Drag to turn · Scroll to zoom · Esc or click the earth to go back");
+    "The Moon (far side, which never faces Earth) · Drag to turn · Scroll to zoom");
+  // The bar has the Alert slot, at the top middle of the map; the way back is its button, and no key is printed.
+  const bar = await page.evaluate(() => {
+    const box = (id) => document.getElementById(id).getBoundingClientRect().toJSON();
+    return { note: box("moon-note"), map: box("map"), holder: document.getElementById("moon-note").parentElement.id,
+      shows: window.__maats.slots.alert().shows, keys: document.querySelectorAll("#moon-note kbd").length,
+      scale: parseFloat(getComputedStyle(document.documentElement).fontSize) / 13 };
+  });
+  assert.equal(bar.holder, "slot-alert");
+  assert.equal(bar.shows, "moon-note");
+  assert.ok(Math.abs((bar.note.left + bar.note.right) / 2 - (bar.map.left + bar.map.right) / 2) <= 1.5
+    && Math.abs(bar.note.top - bar.map.top - 8 * bar.scale) <= 1.5, `the Moon's bar is not at the top middle: ${JSON.stringify(bar)}`);
+  assert.equal(bar.keys, 0, "the Moon's bar prints a key");
   assert.equal(await text("#moon-near-side"), "Turn to the side we see from Earth");
-  assert.match(await text("#moon-back"), /^Back to Earth/);
+  assert.equal(await text("#moon-back"), "Back to Earth");
   assert.ok(Object.values(await handlers()).every((on) => on === false), JSON.stringify(await handlers()));
   assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("moon")).pointerEvents), "auto");
   assert.equal(await page.isVisible("#hover-card"), false);
@@ -615,9 +627,12 @@ test("i: in the close-up a click on the earth goes back; a click on space or on 
   const disc = (await sky()).disc;
   // A right click on the earth: nothing (the main button only).
   const onEarthAt = { x: box.x + box.width / 2 + (seen.r + disc) / 2, y: box.y + box.height / 2 };
+  const opens = await page.evaluate(() => window.__maats.contextMenu.opens());
   await page.mouse.click(onEarthAt.x, onEarthAt.y, { button: "right" });
   await sleep(300);
   assert.equal((await moon()).mode, "inspect", "a right click on the earth closed it");
+  // No right-click menu in the close-up either.
+  assert.equal(await page.evaluate(() => window.__maats.contextMenu.opens()), opens, "a right click in the close-up opened a menu");
   // Space: the map's top right corner (outside the earth's disc).
   assert.ok(Math.hypot(box.width / 2 - 6, box.height / 2 - 6) > disc + 10);
   await page.mouse.click(box.x + box.width - 6, box.y + 6);

@@ -37,14 +37,17 @@ const VIEWPORT = { width: 1366, height: 768 };
  * measured: at this height the step is in use, one pixel higher it is not.
  * From the roomiest step to the smallest (styles.css: 57.1rem, 50rem,
  * 37.75rem and 30rem inside the toolbar). Below 560 pixels nothing is asked.
+ * Measured again on 16 December 2026, when the strips grew (stage R1 of the new
+ * look: the top strip 2.9rem, the bottom strip 2.5rem, the ribbon 2.3rem): every
+ * step begins 9 to 15 pixels higher than before.
  */
 const EDGES = {
-  1000: { off: [816, 724, 564], on: [843, 751, 592] },
-  1366: { off: [817, 724, 565], on: [844, 752, 592] },
-  1600: { off: [854, 757, 590], on: [882, 786, 619] },
-  1920: { off: [904, 802, 625], on: [934, 832, 655] },
-  2560: { off: [1004, 891, 695, 571], on: [1038, 924, 728, 604] },
-  3840: { off: [1067, 946, 738, 606], on: [1103, 982, 774, 642] },
+  1000: { off: [825, 733, 573], on: [855, 763, 603] },
+  1366: { off: [826, 734, 574], on: [856, 763, 604] },
+  1600: { off: [863, 767, 600], on: [894, 798, 631] },
+  1920: { off: [914, 812, 635], on: [947, 845, 668] },
+  2560: { off: [1016, 902, 706, 582], on: [1052, 939, 743, 619] },
+  3840: { off: [1079, 958, 750, 618], on: [1118, 997, 789, 657] },
 };
 /**
  * Where the gear at the toolbar's foot was partly cut off before these steps
@@ -101,7 +104,7 @@ const facts = (page) => page.evaluate(() => {
   if (bar.scrollHeight > bar.clientHeight) problems.push(`it scrolls (${bar.scrollHeight} > ${bar.clientHeight})`);
   if (bar.scrollTop !== 0) problems.push(`scrolled by ${bar.scrollTop}`);
   // Its own size is the grid's: the --bar column (6rem) and the map's row.
-  const rowHeight = innerHeight - (2.6 + 2.1 + (ribbonOn ? 2.1 : 0)) * rem;
+  const rowHeight = innerHeight - (2.9 + 2.5 + (ribbonOn ? 2.3 : 0)) * rem;
   if (Math.abs(edge.width - 6 * rem) > 0.6 || Math.abs(edge.height - rowHeight) > 1.5) {
     problems.push(`its size is ${edge.width} x ${edge.height}, not ${6 * rem} x ${rowHeight}`);
   }
@@ -291,12 +294,13 @@ test("e: the left toolbar fits too at the smallest and the widest low windows, r
 
 test("e2: the left toolbar's eleven switches fit, off and every one on, at 1000 to 1920 wide and 560 to 900 high and at every step's edge, ribbon off and on", async () => {
   // The steps (styles.css, container toolbar-left): side by side from 68.1rem inside down, every row lower from
-  // 41.6rem, the smallest from 35.2rem. The window height where each begins, at a width: the strips (2.6rem and
-  // 2.1rem), the ribbon (2.1rem) and the toolbar's padding (1rem) added, in that width's rem.
+  // 41.6rem, the smallest from 35.2rem (and from 24.95rem, in the lowest toolbar alone, the switches without their
+  // last padding: still "smallest" here). The window height where each begins, at a width: the strips (2.9rem and
+  // 2.5rem), the ribbon (2.3rem) and the toolbar's padding (1rem) added, in that width's rem.
   const STEPS = [68.1, 41.6, 35.2];
   const remAt = (width) => Math.min(17, Math.max(13, 0.0025 * width + 9.6));
   const standAt = (width, height, ribbon) => {
-    const inside = height / remAt(width) - (2.6 + 2.1 + 1 + (ribbon ? 2.1 : 0));
+    const inside = height / remAt(width) - (2.9 + 2.5 + 1 + (ribbon ? 2.3 : 0));
     const edges = STEPS.map((step) => Math.abs(inside - step) * remAt(width));
     if (edges.some((px) => px < 2)) return null;
     return inside > STEPS[0] ? "one above the other" : inside > STEPS[1] ? "side by side" : inside > STEPS[2] ? "lower" : "smallest";
@@ -307,7 +311,7 @@ test("e2: the left toolbar's eleven switches fit, off and every one on, at 1000 
       const heights = new Set();
       for (let height = 560; height <= 900; height += 20) heights.add(height);
       for (const step of STEPS) {
-        const edge = Math.floor((step + 2.6 + 2.1 + 1 + (ribbon ? 2.1 : 0)) * remAt(width));
+        const edge = Math.floor((step + 2.9 + 2.5 + 1 + (ribbon ? 2.3 : 0)) * remAt(width));
         for (const h of [edge - 1, edge, edge + 1, edge + 2]) if (h >= 560 && h <= 1100) heights.add(h);
       }
       for (const height of [...heights].sort((a, b) => a - b)) all.push({ width, height });

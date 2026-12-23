@@ -39,7 +39,7 @@ import {
   findLoneObject, frameTimes, freePort, launchBrowser, mapSettled, openPage, shot, sleep, startTestEngine,
   stopEngine, TEST_HOME, whereOnScreen,
 } from "./harness.mjs";
-import { slidesSettled } from "./harness.mjs";
+import { reveal, slidesSettled } from "./harness.mjs";
 
 const FOLDER = "markets";
 /** The smallest window MAATS is meant for: the ribbon must be readable in it. */
@@ -774,13 +774,13 @@ test("h: readable at 1600, 1366 and 1000 px wide; the map and its controls are n
           const at = box("#credits-button");
           return at.width > 30 && at.right <= window.innerWidth + 0.5 && top(document.getElementById("credits-button"));
         })(),
-        // (Where even the short names do not fit, the lights of what is off go: styles.css, step 5.)
-        lights: [...document.querySelectorAll("#sources li")].filter((li) => getComputedStyle(li).display !== "none")
-          .map((li) => li.getBoundingClientRect())
-          .every((li, index, all) => li.width >= 30 && (index === 0 || li.left >= all[index - 1].right - 0.5)),
-        lightsEnd: [...document.querySelectorAll("#sources li")].filter((li) => getComputedStyle(li).display !== "none")
-          .at(-1).getBoundingClientRect().right
-          <= box("#credits-kept").left + 0.5,
+        // The Feeds button at the left, whole and not covered, and the credits after it (and after Latest).
+        feeds: (() => {
+          const at = box("#feeds"), words = document.getElementById("feeds-words");
+          return at.left >= -0.5 && at.width >= 30 && top(document.getElementById("feeds"))
+            && words.scrollWidth <= words.clientWidth + 0.5;
+        })(),
+        feedsEnd: Math.max(box("#feeds").right, box("#news").right) <= box("#credits-kept").left + 0.5,
         // The badge is in sight whole, or not at all: never cut in half.
         badge: (() => {
           const badge = document.querySelector("#credits .credit-test").getBoundingClientRect();
@@ -806,8 +806,8 @@ test("h: readable at 1600, 1366 and 1000 px wide; the map and its controls are n
     assert.ok(seen.sources, `"Sources" is not wholly in sight at ${width} px`);
     assert.deepEqual(seen.kept, [["Map: © OpenStreetMap contributors, Protomaps", true]]);
     assert.ok(seen.button, `the Credits button is not in sight at ${width} px`);
-    assert.ok(seen.lights, `the source lights are squeezed away at ${width} px`);
-    assert.ok(seen.lightsEnd, `the source lights run into the credits at ${width} px`);
+    assert.ok(seen.feeds, `the Feeds button is squeezed, cut or covered at ${width} px`);
+    assert.ok(seen.feedsEnd, `the Feeds button or Latest runs into the credits at ${width} px`);
     assert.notEqual(seen.badge, "cut", `the "Test data" badge is cut in half at ${width} px`);
     if (width >= 1366) assert.equal(seen.badge, "whole", `the "Test data" badge is not shown at ${width} px`);
     // A card at the narrowest width still stands inside the window.
@@ -1071,7 +1071,8 @@ test("k: with real-looking sources every credit is there in full with its link; 
   await stage.setSources(STAGED_SOURCES.map((one) => (one.kind === "markets"
     ? { ...one, state: "error", count: 0, detail: "No answer. Trying again in 15 minutes." } : one)),
   { cameras: true, weather: true, news: true });
-  await page.waitForSelector('#source-notes p[data-source="markets-failing"]');
+  // (A note stays in the page while its cause holds; it is in sight, in the Notes slot, for its 8 seconds only.)
+  await page.waitForSelector('#source-notes p[data-source="markets-failing"]', { state: "attached" });
   assert.equal(await text('#source-notes p[data-source="markets-failing"]'), "MarketsNo market source answered. Planeteer - MAATS keeps trying");
   assert.equal(await attr('#sources li[data-source="markets"]', "data-state"), "error");
   assert.equal(await page.locator('#source-notes p[data-source^="example-"]').count(), 0, "each markets source wrote its own line over the map");
@@ -1307,20 +1308,23 @@ test("s: a long list of camera sources that are not on the map is folded, so the
   nothingLeftThisPc();
 });
 
-test("t: the lights give up figures and state words before any letter of a name, at every width; Markets says \"answering\"", async () => {
-  // staged (still): real-looking sources with long names, every layer on.
-  const lights = () => page.evaluate(() => {
+test("t: the Feeds pop-up names every feed in full with its state word, at every width; the button's face is whole; Markets says \"answering\"", async () => {
+  // staged (still): real-looking sources with long names, every layer on. The six lights are the rows of the
+  // Feeds pop-up now (they left the bottom bar, where they did not all fit): one button says how they are.
+  const rows = () => page.evaluate(() => {
     const sources = document.getElementById("sources");
-    const shown = (node) => node !== null && getComputedStyle(node).display !== "none";
+    const shown = (node) => node !== null && node.checkVisibility();
+    const words = document.getElementById("feeds-words");
     return {
-      fit: Number(sources.dataset.fit),
+      face: words.textContent, faceCut: words.scrollWidth > words.clientWidth + 0.5,
       overflow: sources.scrollWidth - sources.clientWidth,
       all: [...sources.children].map((light) => {
-        const label = [...light.querySelectorAll(".source-label, .source-short")].find(shown);
+        const label = light.querySelector(".source-label");
         return {
           id: light.dataset.source, name: label.textContent, cut: label.scrollWidth > label.clientWidth + 0.5,
           state: shown(light.querySelector(".source-state")) ? light.querySelector(".source-state").textContent : null,
           detail: shown(light.querySelector(".source-detail")), tip: light.dataset.tip ?? "",
+          high: light.getBoundingClientRect().height,
         };
       }),
     };
@@ -1329,38 +1333,35 @@ test("t: the lights give up figures and state words before any letter of a name,
   for (const width of [3200, 1920, 1700, 1366, 1100, 1000]) {
     await page.setViewportSize({ width, height: 768 });
     await sleep(400);
-    const now = await lights();
+    await reveal(page, "#sources");
+    const now = await rows();
     seen[width] = now;
     assert.equal(now.all.length, 6);
-    // The rule: while any light still shows a figure or the word "live", no name is cut.
-    const cut = now.all.filter((light) => light.cut).map((light) => light.id);
-    const extras = now.all.filter((light) => light.detail || light.state === "live" || light.state === "answering");
-    assert.ok(cut.length === 0 || (extras.length === 0 && now.fit >= 4),
-      `at ${width} px the names ${cut} are cut while ${extras.map((light) => light.id)} still show extras (step ${now.fit})`);
+    // No name is cut, every row says its state in words, and nothing runs out sideways.
+    assert.deepEqual(now.all.filter((light) => light.cut).map((light) => light.id), [], `a name is cut at ${width} px`);
+    assert.ok(now.all.every((light) => light.state !== null), `a row lost its state word at ${width} px`);
+    assert.ok(now.overflow <= 0, `the rows run out sideways at ${width} px`);
+    assert.ok(now.all.every((light) => light.high >= 32), `a row is under 32 px high at ${width} px`);
+    assert.ok(!now.faceCut, `the Feeds button's words are cut at ${width} px: ${now.face}`);
     // The full name is always one hover away.
     assert.ok(now.all.every((light) => light.tip.length > 0));
-    await save(`t-lights-${width}`, page.locator("#strip-bottom"));
+    await save(`t-feeds-${width}`, page.locator("#feeds-popup"));
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#feeds-popup", { state: "hidden" });
   }
-  // In a very wide window everything is said: names in full, state words and figures. (These staged
-  // names and figures need about 1,900 px of lights beside 560 px of kept credits: more than 2,560 px has.)
-  assert.equal(seen[3200].fit, 0);
-  assert.deepEqual(seen[3200].all.map((light) => [light.id, light.name]), [
-    ["example-ais", "Example AIS"], ["example-adsb", "Example ADS-B"], ["example-meteo", "Weather data by Example-Meteo"],
-    ["cameras", "Cameras"], ["news", "News"], ["markets", "Markets"]]);
+  // Every width says the same: names in full, state words, and what each source has to say.
+  for (const width of [1920, 1366, 1000]) {
+    assert.deepEqual(seen[width].all.map((light) => [light.id, light.name, light.state, light.detail]),
+      seen[3200].all.map((light) => [light.id, light.name, light.state, light.detail]), `the rows differ at ${width} px`);
+  }
+  assert.deepEqual(seen[3200].all.map((light) => [light.id, light.name]).sort(), [
+    ["cameras", "Cameras"], ["example-adsb", "Example ADS-B"], ["example-ais", "Example AIS"],
+    ["example-meteo", "Weather data by Example-Meteo"], ["markets", "Markets"], ["news", "News"]]);
   assert.ok(seen[3200].all.every((light) => light.detail || light.id === "example-meteo"));
-  // At full HD the figures have gone, and every name and state word is whole (a reviewer saw "Ope... LIVE" here).
-  assert.ok(seen[1920].all.every((light) => !light.cut && light.state !== null), JSON.stringify(seen[1920]));
-  // The Markets light does not say "live": no figure of it is of this moment.
-  assert.equal(seen[3200].all.at(-1).state, "answering");
-  assert.match(seen[3200].all.at(-1).tip, /None of these figures is live: each carries its date/);
-  // Narrower, the steps come in their order, and a later width never shows more than an earlier one.
-  const fits = [3200, 1920, 1700, 1366, 1100, 1000].map((width) => seen[width].fit);
-  assert.deepEqual([...fits].sort((a, b) => a - b), fits, `the steps are out of order: ${fits}`);
-  assert.ok(seen[1366].fit >= 1 && seen[1366].all.every((light) => !light.detail));
-  // At the last step a long name gives way to what the source is for; the shared lights keep theirs.
-  if (seen[1000].fit === 4) {
-    assert.deepEqual(seen[1000].all.map((light) => light.name), ["Ships", "Planes", "Weather", "Cameras", "News", "Markets"]);
-  }
+  // The Markets row does not say "live": no figure of it is of this moment.
+  const markets = seen[3200].all.find((light) => light.id === "markets");
+  assert.equal(markets.state, "answering");
+  assert.match(markets.tip, /None of these figures is live: each carries its date/);
   await page.setViewportSize(VIEWPORT);
   await sleep(300);
   await stage.setSources(null);

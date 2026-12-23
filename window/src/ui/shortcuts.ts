@@ -7,16 +7,19 @@ import { dismissAlerts } from "./alerts";
 import { closeCameraSources } from "./bottomstrip";
 import { closeCamera, shrinkCamera } from "./camerapanel";
 import { closeCameraRing } from "./camgroups";
+import { closeContextMenu } from "./contextmenu";
 import { centerAgain } from "./centerbutton";
 import { closeCredits } from "./creditspanel";
 import { pressStar, stopFollowing } from "./details";
 import { closeFavourites, toggleFavourites } from "./favourites";
+import { closeFeeds } from "./feeds";
 import { foldAdvisories, toggleAdvisories } from "./advisorypanel";
 import { closeShipFilter, toggleShipFilter } from "./filters";
-import { toggleLayer } from "./layers";
+import { closeStartCard, toggleLayer } from "./layers";
 import { chooseStyle, STYLE_IDS, toggleDayNight, toggleGlobe } from "./mapbar";
 import { closeHazard } from "./hazardpanel";
 import { closeOutbreaks } from "./outbreakpanel";
+import { closePlaceBar } from "./placebar";
 import { closeInfra } from "./infrapanel";
 import { closeMarketChart } from "./marketchart";
 import { closeMarkerRing } from "./markergroups";
@@ -28,6 +31,7 @@ import {
   closeSettings, openMapLibrary, openSettings, settingsEscape, settingsOpen, toggleCountries, togglePlates, toggleSettings,
 } from "./settings";
 import { tourEscape } from "./tour";
+import { updateEscape } from "./update";
 import { closeWhatsNew } from "./whatsnew";
 import { toggleWxMap } from "./wxcard";
 import { foldSpace, toggleSpaceCard } from "./spacecard";
@@ -86,19 +90,23 @@ const ACTIONS: Record<string, () => void> = {
   // waiting for Settings (Esc skips it; docs/ARCHITECTURE.md, "The first-open
   // tour"); the Settings panel, while it is open (it lies over everything
   // else: a key box with text in it that has the keyboard is emptied, else it
-  // closes; Esc in its text boxes is handled by the panel itself); What's new, while it is open; the ring menu of a camera group, or of a group of
+  // closes; Esc in its text boxes is handled by the panel itself); What's new, while it is open; the right-click
+  // menu (on top of everything on the map); the ring menu of a camera group, or of a group of
   // hazards and news (its "+N more" list first; only one is ever open); the alert banner, while the keyboard is in it
-  // (and nothing else); the search box, while the keyboard is in it; the Travel
-// advice panel, while the keyboard is in it (it folds); the Moon's
-  // close-up (back to the view it was opened from); the ship filter panel; the Favourites list (which
-  // stands in the same spot); the chart of a market
-  // figure; the credits panel; then a pinned market card (none of these ever
-  // touches the tracking or the tabs); then the list of camera sources; then,
+  // (and nothing else); the start card and the update line, while the keyboard is in them; the find list,
+  // while the keyboard is in the box; the bottom bar's pop-ups: the list of camera sources, then the Feeds
+  // pop-up, the credits panel, the chart of a market figure and then its pinned card (none of these ever
+  // touches the tracking or the tabs);
+  // the Travel advice panel, while the keyboard is in it (it folds); the From satellites card (it folds); the
+  // Moon's close-up (back to the view it was opened from); the ship filter panel; the Favourites list (which
+  // stands in the same spot); then,
   // with the News tab in front, the news item and then the news itself (never
   // the tracking); else a picture shown large, then the camera, then the map's
   // "Center on <name>" button while it shows (the map goes back to what is
-  // tracked, also from a ship's destination shown on the map), then a place
-  // from the search box with nothing tracked (it goes), then the tracking.
+  // tracked, also from a ship's destination shown on the map), then the place
+  // bar (the place clicked, or a place found: one Esc takes the bar and its
+  // pin; a found place whose bar is hidden, as in the Moon's close-up, goes
+  // too), then the tracking.
   // A country chosen on the map is let go just after the port and airport
   // card closes, before the map goes back to what is tracked.
   escape: () => {
@@ -111,6 +119,8 @@ const ACTIONS: Record<string, () => void> = {
     }
     // What's new next: it lies over the middle of the map, and closing it is all Esc does.
     if (closeWhatsNew()) return;
+    // The right-click menu next: it stands over everything on the map, a ring menu opened under it too.
+    if (closeContextMenu()) return;
     // The ring menu of a camera group next: it is what the user is choosing in right now.
     if (closeCameraRing()) return;
     if (closeMarkerRing()) return;
@@ -119,7 +129,17 @@ const ACTIONS: Record<string, () => void> = {
       dismissAlerts();
       return;
     }
+    // The start card and the update line, while the keyboard is in them (they share the Alert slot with the
+    // banner): the card closes as its cross does; the line is put off with Later, or a note's cross closes it.
+    if (active && document.getElementById("start-hint")?.contains(active) && closeStartCard()) return;
+    if (active && document.getElementById("update-line")?.contains(active) && updateEscape()) return;
     if (active && document.getElementById("search")?.contains(active) && closeSearch()) return;
+    // The bottom bar's pop-ups next (DESIGN.md 10.4, step 5): the list of camera sources opened from Feeds first,
+    // then the Feeds pop-up, Credits and a pinned market figure (one of them at a time); a figure's chart, which
+    // lies over its card, goes before the card.
+    if (closeCameraSources()) return;
+    if (closeFeeds()) return;
+    if (closeCredits() || closeMarketChart() || closeMarketCard()) return;
     // The Travel advice panel, while the keyboard is in it: it folds (the layer stays on).
     if (active && document.getElementById("advisories")?.contains(active) && foldAdvisories()) return;
     // The From satellites card, while the keyboard is in it: it folds (its layers stay on).
@@ -127,20 +147,21 @@ const ACTIONS: Record<string, () => void> = {
     // The Moon's close-up (docs/ARCHITECTURE.md, "Looking at the Moon"): Esc goes back to the view it was opened
     // from, before it closes a side panel or lets go of what the camera follows.
     if (moonEscape()) return;
-    if (closeShipFilter() || closeFavourites() || closeMarketChart() || closeCredits() || closeMarketCard()) return;
+    if (closeShipFilter() || closeFavourites()) return;
     // (The race form, the hazard form and the port and airport form close at the camera's step: they never share the panel.)
-    if (!closeCameraSources() && !newsEscape() && !shrinkCamera() && !closeCamera() && !closeRace() && !closeHazard()
+    if (!newsEscape() && !shrinkCamera() && !closeCamera() && !closeRace() && !closeHazard()
       && !closeOutbreaks() && !closeInfra() && !closeCountry() && !closeSpacePanel() && !centerAgain()
-      && !putAwayFoundPlace()) {
+      && !closePlaceBar() && !putAwayFoundPlace()) {
       stopFollowing();
     }
   },
 };
 
 /**
- * A place from the search box on show while nothing is tracked (so there is
- * no "Center on" button to put it away): Esc puts it away, the map stays where
- * it is. REVIEWED: nothing else could take its dot and label off the map.
+ * A place found (the find box, Busiest places, World today, Favourites) on
+ * show whose place bar is hidden (closePlaceBar() did nothing): Esc puts it
+ * away, the map stays where it is. REVIEWED: nothing else could take its dot
+ * and label off the map.
  */
 function putAwayFoundPlace(): boolean {
   const shown = bus.latest("place:show");

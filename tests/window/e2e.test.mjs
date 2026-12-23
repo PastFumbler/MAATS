@@ -382,8 +382,10 @@ test("i: the interface shows a lost engine and recovers when it is back", async 
   await page.click('#toolbar-left [data-layer="planes"]');
   await page.waitForFunction(() => window.__maats.fleet.size().planes === 1500);
   await stopEngine(engine);
-  await page.waitForSelector('#link[data-link="down"]');
+  // (#link stands in the Feeds pop-up, closed: it is read, not seen; the Feeds button says it in plain sight.)
+  await page.waitForSelector('#link[data-link="down"]', { state: "attached" });
   assert.match(await page.textContent("#link-text"), /lost/i);
+  assert.equal(await page.textContent("#feeds-words"), "Engine connection lost");
   // What was known stays on the map; it is the strip that says it is stale.
   assert.equal((await fleet("size()")).planes, 1500);
   // A switch cannot reach the engine now, so it must not pretend to work.
@@ -396,7 +398,7 @@ test("i: the interface shows a lost engine and recovers when it is back", async 
   await save("i-connection-lost");
 
   engine = await startTestEngine(port);
-  await page.waitForSelector('#link[data-link="up"]', { timeout: 15000 });
+  await page.waitForSelector('#link[data-link="up"]', { state: "attached", timeout: 15000 });
   // A new engine has no layers on: the window takes that over and empties the map.
   await page.waitForFunction(() => window.__maats.fleet.size().planes === 0);
   await page.waitForSelector('#toolbar-left [data-layer="planes"][aria-pressed="false"]');

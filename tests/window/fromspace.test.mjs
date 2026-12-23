@@ -21,8 +21,8 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  frameTimes, freePort, goTo, launchBrowser, LOOK_KEYS, mapSettled, openPage, shot, sleep, startTestEngine, stopEngine,
-  TEST_HOME, tinyPacks,
+  frameTimes, freePort, goTo, launchBrowser, LOOK_KEYS, mapSettled, openPage, reveal, shot, sleep, startTestEngine,
+  stopEngine, TEST_HOME, tinyPacks,
 } from "./harness.mjs";
 
 const FOLDER = "fromspace";
@@ -724,33 +724,33 @@ test("k: the button fits in the bottom strip and the open card inside the map at
     await sleep(400);
     await fold();
     const box = await rectOf("#map");
-    // The button, its dots in it, stands in the strip between the lights and "Credits", pushing nothing out.
+    // The button, its dots in it, stands in the strip between Feeds (and Latest) and "Credits", pushing nothing out.
     const strip = await rectOf("#strip-bottom");
     const button = await rectOf("#space-button");
     const credits = await rectOf("#credits-button");
-    const sources = await rectOf("#sources");
+    const feeds = await rectOf("#feeds");
+    const latest = await rectOf("#news");
     const dots = await rectOf("#space-dots");
     assert.ok(button && inside(button, strip), `${size.width}: the button ${JSON.stringify(button)} is not inside the strip ${JSON.stringify(strip)}`);
     assert.ok(dots && inside(dots, button), `${size.width}: the dots are not inside the button`);
-    // Its words: "From satellites", or just "Satellites" at 1250 px and less (none when the strip is tight).
-    const words = await page.evaluate(() => document.getElementById("strip-bottom").dataset.tight === "true"
-      ? null : document.getElementById("space-button-words").innerText.trim());
-    if (words !== null) assert.equal(words, size.width <= 1250 ? "Satellites" : "From satellites", `${size.width}: the button's words`);
+    // Its words: "From satellites", or just "Satellites" at 1250 px and less; never none.
+    const words = await page.evaluate(() => document.getElementById("space-button-words").innerText.trim());
+    assert.equal(words, size.width <= 1250 ? "Satellites" : "From satellites", `${size.width}: the button's words`);
     assert.equal(await attr("#space-button", "aria-label"), "From satellites, on: Live clouds, Fire hot spots, Volcanic ash, Aurora",
       `${size.width}: the button's name`);
     assert.ok(credits && inside(credits, strip) && credits.left >= button.right - 0.5 && credits.right - credits.left > 30,
       `${size.width}: "Credits" ${JSON.stringify(credits)} is pushed out by the button ${JSON.stringify(button)}`);
-    assert.ok(sources.right <= button.left + 0.5, `${size.width}: the lights run under the button`);
+    assert.ok(Math.max(feeds.right, latest?.right ?? 0) <= button.left + 0.5, `${size.width}: Feeds or Latest runs under the button`);
     assert.ok(await page.evaluate(() => {
-      const lights = document.getElementById("sources");
-      return lights.scrollWidth <= lights.clientWidth + 1;
-    }), `${size.width}: the lights do not fit beside the button`);
+      const bar = document.getElementById("strip-bottom");
+      return bar.scrollWidth <= bar.clientWidth + 1;
+    }), `${size.width}: the bottom bar does not fit with the button in it`);
     assert.equal(await rectOf("#space"), null, `${size.width}: something of the folded card lies over the map`);
     await openCard();
     assert.equal(await attr("#space-button", "aria-expanded"), "true");
     const body = await rectOf("#space-body");
     assert.ok(inside(body, box), `${size.width}: the card ${JSON.stringify(body)} is not inside the map ${JSON.stringify(box)}`);
-    for (const other of ["#map-center", "#wxcard", "#advisories", "#strip-bottom", "#races-note"]) {
+    for (const other of ["#tracking", "#wxcard", "#advisories", "#strip-bottom", "#races-note"]) {
       const there = await rectOf(other);
       if (there) assert.ok(!overlaps(body, there), `${size.width}: the card lies over ${other}`);
     }
@@ -861,46 +861,50 @@ test("l: with 200,000 hot spots (about as many as both real files may hold on a 
   noExternal();
 });
 
-test("n: with every other layer on at 1366 x 768 the strip cuts no light's name: the button gives up its words first", async () => {
+test("n: with every other layer on at 1366 x 768 the Feeds pop-up cuts no row's name, and From satellites keeps its words", async () => {
   await page.setViewportSize(VIEWPORT);
   await allOff();
   await fold();
   const was = (await engineState()).layers;
   const everything = { ships: true, planes: true, weather: true, temperature: true, news: true, hazards: true, cameras: true,
     markets: true, races: true, advisories: true };
+  // (The rows are read in the open Feeds pop-up; the button in the bottom bar.)
   const strip = () => page.evaluate(() => {
     const shown = (node) => node.getClientRects().length > 0 && getComputedStyle(node).display !== "none";
-    const lights = [...document.querySelectorAll("#sources li")].filter(shown);
-    const cut = lights.filter((li) => [...li.querySelectorAll(".source-label, .source-short")].filter(shown)
+    const lights = [...document.querySelectorAll("#sources li")];
+    const cut = lights.filter((li) => [...li.querySelectorAll(".source-label")].filter(shown)
       .some((words) => words.scrollWidth > words.clientWidth + 1)).map((li) => li.textContent.trim());
     const button = document.getElementById("space-button");
-    return { lights: lights.length, cut, tight: document.getElementById("strip-bottom").dataset.tight === "true",
-      words: shown(document.getElementById("space-button-words")), icon: shown(document.getElementById("space-button-icon")),
+    return { lights: lights.length, cut,
+      words: shown(document.getElementById("space-button-words")) ? document.getElementById("space-button-words").innerText.trim() : null,
+      icon: shown(document.getElementById("space-button-icon")),
       width: button.getBoundingClientRect().width, name: button.getAttribute("aria-label") };
   });
-  // The usual layers: room enough, the button keeps its words.
+  // The usual layers: the button keeps its words, and the pop-up cuts no name.
   await page.evaluate(() => window.__maats.bus.emit("layers:set", { ships: true, planes: true, weather: true }));
-  await until(async () => { const seen = await strip(); return seen.lights >= 3 && !seen.tight; }, "the strip did not settle");
+  await until(async () => (await strip()).lights >= 3, "the rows did not settle");
+  await reveal(page, "#sources");
   let seen = await strip();
-  assert.ok(seen.words && !seen.icon && seen.cut.length === 0, `usual layers: ${JSON.stringify(seen)}`);
-  // Every other layer on: the button stands as a satellite and its dots, and no light's name is cut.
+  assert.ok(seen.words === "From satellites" && !seen.icon && seen.cut.length === 0, `usual layers: ${JSON.stringify(seen)}`);
+  // Every other layer on: still no row's name cut, and the button keeps its words beside its dots.
   await page.evaluate((layers) => window.__maats.bus.emit("layers:set", layers), everything);
-  await until(async () => (await strip()).lights >= 10, async () => `not every light came: ${JSON.stringify(await strip())}`);
+  await until(async () => (await strip()).lights >= 10, async () => `not every row came: ${JSON.stringify(await strip())}`);
   await sleep(800);
   seen = await strip();
   assert.deepEqual(seen.cut, [], `names cut with every other layer on: ${JSON.stringify(seen)}`);
-  if (seen.tight) assert.ok(!seen.words && seen.icon, `the tight button: ${JSON.stringify(seen)}`);
+  assert.equal(seen.words, "From satellites", `the button's words: ${JSON.stringify(seen)}`);
   assert.ok(seen.name && seen.name.startsWith("From satellites"), `the button's name: ${seen.name}`);
   const button = await rectOf("#space-button");
   const credits = await rectOf("#credits-button");
   assert.ok(inside(button, await rectOf("#strip-bottom")) && credits.left >= button.right - 0.5);
   await save("n-everything-1366");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#feeds-popup", { state: "hidden" });
   // Back as it was.
   const back = Object.fromEntries(Object.keys(everything).map((layer) => [layer, was[layer] ?? false]));
   await page.evaluate((layers) => window.__maats.bus.emit("layers:set", layers), back);
   await until(async () => { const now = (await engineState()).layers; return Object.keys(back).every((layer) => now[layer] === back[layer]); },
     "the layers did not go back");
-  await until(async () => !(await strip()).tight, "the button did not get its words back");
   assert.deepEqual(realErrors(), []);
   noExternal();
 });

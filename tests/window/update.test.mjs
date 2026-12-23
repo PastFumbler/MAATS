@@ -52,37 +52,45 @@ async function until(happened, complaint, ms = 10000) {
 }
 
 /**
- * The top strip with the line as it stands: whether the line shows and in what form, whether the
- * strip overflows, and which other parts are narrower than without the line (the line may take
- * room only from the line of news; and, in its smallest form only, from the weather's words).
+ * The line as it stands in the Alert slot at the top of the map (ui/slots.ts): whether it shows and where,
+ * whether the slot is narrow (under 400 px at the 13 px unit: the short words), what is drawn of it, and
+ * whether the top bar, which it left, is as it would be without it.
  */
-function measureStrip(p) {
+function measureLine(p) {
   return p.evaluate(() => {
-    const strip = document.getElementById("strip-top");
+    const slot = document.getElementById("slot-alert");
     const line = document.getElementById("update-line");
-    const width = (part) => part.getBoundingClientRect().width;
-    const weather = document.getElementById("weather");
-    const others = [...strip.children].flatMap((part) => (part === line || part.id === "news" ? []
-      : part === weather ? [...weather.children] : [part]));
-    const withLine = others.map(width);
-    const shown = !line.hidden;
+    const strip = document.getElementById("strip-top");
+    const box = (node) => node.getBoundingClientRect();
+    const drawn = (node) => node.checkVisibility() && box(node).width > 0;
+    const words = document.getElementById("update-words");
+    const map = box(document.getElementById("map"));
+    const own = box(line);
+    const widths = () => [...strip.children].map((part) => box(part).width);
     const seen = {
-      shown, form: line.dataset.form, scrolls: strip.scrollWidth > strip.clientWidth + 1,
-      wordmark: width(strip.querySelector(".wordmark")),
-      clockInside: strip.querySelector(".clock").getBoundingClientRect().right <= strip.getBoundingClientRect().right + 0.5,
-      wordsShown: width(document.getElementById("update-words")) > 0,
-      // The buttons' words stay for screen readers in every form (clipped in "icon", not removed).
-      // (Only the buttons shown: Update and the note's cross are hidden in a developer copy.)
+      shown: !line.hidden && drawn(line), holder: line.parentElement.id, shows: window.__maats.slots.alert()?.shows ?? null,
+      narrow: slot.dataset.narrow === "true", width: own.width, height: own.height,
+      scale: parseFloat(getComputedStyle(document.documentElement).fontSize) / 13,
+      inMap: own.left >= map.left && own.right <= map.right + 0.5 && own.top >= map.top && own.top >= box(strip).bottom - 0.5,
+      stripScrolls: strip.scrollWidth > strip.clientWidth + 1,
+      clockInside: box(strip.querySelector(".clock")).right <= box(strip).right + 0.5,
+      wordsShown: drawn(words), briefShown: drawn(document.getElementById("update-brief")),
+      // Long words run on to a second or third line (the line grows with them); they are never cut.
+      wordsCut: drawn(words) && (words.scrollHeight > words.clientHeight + 1 || words.scrollWidth > words.clientWidth + 1
+        || box(words).bottom > own.bottom || box(words).top < own.top),
+      // What each button in sight reads. (Update and the note's cross are hidden in a developer copy.)
       buttonWords: [...line.querySelectorAll("button")].filter((button) => !button.hidden)
         .map((button) => [...button.querySelectorAll(".update-long, .update-short")]
         .filter((part) => getComputedStyle(part).display !== "none").map((part) => part.textContent).join("")),
+      buttonsInside: [...line.querySelectorAll("button")].filter(drawn).every((button) => box(button).right <= own.right + 0.5 && box(button).left >= own.left),
       said: document.getElementById("update-said").textContent,
     };
+    // The top bar with the line and without it: the line takes nothing from it any more.
+    const withLine = widths();
     line.hidden = true;
-    const without = others.map(width);
-    line.hidden = !shown;
-    seen.squeezed = others.filter((_, at) => withLine[at] < without[at] - 0.5).map((part) => part.id || part.className)
-      .filter((id) => !(id === "weather-text" && (seen.form === "icon" || seen.form === "bare")));
+    const without = widths();
+    line.hidden = !seen.shown;
+    seen.barChanged = withLine.some((width, at) => Math.abs(width - without[at]) > 0.5);
     return seen;
   });
 }
@@ -126,7 +134,7 @@ test("a: nothing is asked by itself: no line, and About says so", async () => {
   assert.ok(!(await visible("#settings-update-whatsnew")));
 });
 
-test("b: Check now finds the made-up 9.9.9: About and the top strip say so, with no Update button", async () => {
+test("b: Check now finds the made-up 9.9.9: About and the line at the top of the map say so, with no Update button", async () => {
   await openAbout();
   await page.click("#settings-update-check");
   await until(async () => (await text("#settings-update-result")).startsWith("Version 9.9.9"),
@@ -140,29 +148,30 @@ test("b: Check now finds the made-up 9.9.9: About and the top strip say so, with
   assert.equal(await page.locator("#update-line button:visible").count(), 2, "only What's new and Later");
   assert.ok(!(await visible("#update-install")) && !(await visible("#settings-update-install")),
     "a developer copy offered to replace itself");
-  // The line stands in the top strip, inside it, and leaves the clock where it was.
-  const placed = await page.evaluate(() => {
-    const box = (id) => document.getElementById(id).getBoundingClientRect();
-    const strip = box("strip-top");
-    const line = box("update-line");
-    return { inside: line.top >= strip.top - 0.5 && line.bottom <= strip.bottom + 0.5 && line.right <= strip.right,
-      stripScrolls: document.getElementById("strip-top").scrollWidth > document.getElementById("strip-top").clientWidth + 1 };
-  });
-  assert.ok(placed.inside, "the line is not inside the top strip");
-  assert.ok(!placed.stripScrolls, "the top strip overflows");
+  // The line stands in the Alert slot at the top of the map (not in the top bar any more), with its long
+  // words; the start card, which it outranks, waits behind it.
+  const placed = await measureLine(page);
+  assert.equal(placed.holder, "slot-alert");
+  assert.equal(placed.shows, "update-line");
+  assert.ok(placed.shown && placed.inMap, `the line is not over the map, under the top bar: ${JSON.stringify(placed)}`);
+  assert.ok(!placed.stripScrolls && !placed.barChanged, "the line still takes room in the top bar");
+  assert.ok(!(await visible("#start-hint")), "the start card shows together with the line");
   await shot(page, FOLDER, "about-and-line");
-  // The narrowest window the app allows (1000 px): the line, the clock and the readouts still fit.
+  // The narrowest window the app allows (1000 px): the slot still has its 468 px (at the unit), so the long words show.
   const narrow = await openPage(browser, port, { width: 1000, height: 700 }, prepare);
   try {
     await narrow.page.waitForSelector("#update-line", { state: "visible" });
     await sleep(300);
-    const fits = await measureStrip(narrow.page);
-    assert.ok(!fits.scrolls, "at 1000 px the top strip overflows with the line on");
-    assert.ok(fits.clockInside, "at 1000 px the clock stands outside the strip");
-    assert.deepEqual(fits.squeezed, [], "at 1000 px the line took room from the name, the counters or the clock");
-    assert.ok(fits.wordmark > 60, "the app's name gave its room to the line");
+    const fits = await measureLine(narrow.page);
+    assert.ok(fits.shown && fits.inMap, `at 1000 px: ${JSON.stringify(fits)}`);
+    assert.ok(Math.abs(fits.width - 468 * fits.scale) <= 1 && !fits.narrow, `at 1000 px the line is ${fits.width} px wide`);
+    assert.ok(fits.wordsShown && !fits.wordsCut && fits.buttonsInside, `at 1000 px: ${JSON.stringify(fits)}`);
+    assert.deepEqual(fits.buttonWords, ["What's new", "Later"]);
+    assert.ok(!fits.stripScrolls && fits.clockInside && !fits.barChanged, "at 1000 px the line changed the top bar");
     assert.equal(fits.said, "Version 9.9.9 is on GitHub");
-    await shot(narrow.page, FOLDER, "line-1000px", narrow.page.locator("#strip-top"));
+    await shot(narrow.page, FOLDER, "line-1000px", narrow.page.locator("#slot-alert"));
+    // (The narrow slot, under 400 px, where the short words show, cannot be reached in a real window in stage
+    // R1: the smallest map is about 545 px wide. Its rule is checked by slotlogic.test.ts.)
   } finally {
     await narrow.context.close();
   }
@@ -172,13 +181,12 @@ test("b: Check now finds the made-up 9.9.9: About and the top strip say so, with
     async () => `no wait was said: ${await text("#settings-update-result")}`);
   await page.click("#settings-close");
   await page.waitForSelector("#settings-panel", { state: "hidden" });
-  await shot(page, FOLDER, "line", page.locator("#strip-top"));
+  await shot(page, FOLDER, "line", page.locator("#slot-alert"));
 });
 
-test("b2: with Ships, Planes and Weather on, the line takes only the room left, in the widest form that fits", async () => {
+test("b2: with Ships, Planes and Weather on, the line shows at every width with its long words and takes nothing from the top bar", async () => {
   // The readouts then say real numbers and words, not dashes: measured at the widths people use.
   const wide = await openPage(browser, port, { width: 1920, height: 1000 }, prepare);
-  const forms = {};
   try {
     const p = wide.page;
     await p.waitForSelector("#update-line", { state: "visible" });
@@ -189,21 +197,19 @@ test("b2: with Ships, Planes and Weather on, the line takes only the room left, 
     for (const [width, height] of [[1920, 1000], [1600, 900], [1366, 768], [1280, 720], [1100, 700], [1000, 700]]) {
       await p.setViewportSize({ width, height });
       await sleep(600);
-      const seen = await measureStrip(p);
-      // At 1000 px (the narrowest window) with all three on, the strip may have no room left at all:
-      // the line then waits for room, and About still says it.
-      forms[width] = seen.shown ? seen.form : "waits";
-      assert.ok(seen.shown || width <= 1000, `at ${width} px the line found no room: ${JSON.stringify(seen)}`);
-      assert.ok(!seen.scrolls, `at ${width} px the top strip overflows: ${JSON.stringify(seen)}`);
+      const seen = await measureLine(p);
+      // The line is over the map now: it shows at every width (it no longer waits for room in the top bar),
+      // 468 px wide at the unit, with its long words.
+      assert.ok(seen.shown && seen.inMap, `at ${width} px the line does not show over the map: ${JSON.stringify(seen)}`);
+      assert.ok(Math.abs(seen.width - 468 * seen.scale) <= 1 && !seen.narrow, `at ${width} px the line is ${seen.width} px wide`);
+      assert.ok(!seen.stripScrolls, `at ${width} px the top strip overflows: ${JSON.stringify(seen)}`);
       assert.ok(seen.clockInside, `at ${width} px the clock stands outside the strip`);
-      assert.deepEqual(seen.squeezed, [], `at ${width} px the line took room from the name, the counters, the weather or the clock`);
-      assert.ok(seen.wordmark > 60, `at ${width} px the app's name gave its room to the line`);
-      assert.equal(seen.wordsShown, seen.shown && seen.form === "full", `at ${width} px: words shown in the form ${seen.form}`);
-      assert.deepEqual(seen.buttonWords, [seen.form === "short" ? "9.9.9 is out" : "What's new", "Later"], `at ${width} px`);
+      assert.ok(!seen.barChanged, `at ${width} px the line took room from the name, the counters, the weather or the clock`);
+      assert.ok(seen.wordsShown && !seen.wordsCut && seen.buttonsInside, `at ${width} px: ${JSON.stringify(seen)}`);
+      assert.deepEqual(seen.buttonWords, ["What's new", "Later"], `at ${width} px`);
       assert.equal(seen.said, "Version 9.9.9 is on GitHub");
-      await shot(p, FOLDER, `strip-layers-on-${width}px`, p.locator("#strip-top"));
+      await shot(p, FOLDER, `line-layers-on-${width}px`, p.locator("#slot-alert"));
     }
-    assert.notEqual(forms[1920], "icon", "at 1920 px there is room for words");
   } finally {
     // The layers go off again (they are settings of the engine the other tests share).
     for (const layer of ["ships", "planes", "weather"]) {
@@ -211,7 +217,6 @@ test("b2: with Ships, Planes and Weather on, the line takes only the room left, 
     }
     await wide.context.close();
   }
-  console.log(`the line's forms by width: ${JSON.stringify(forms)}`);
 });
 
 test("c: What's new shows what 9.9.9 brings, its page on GitHub one click away; Later hides the line, also after a reload", async () => {
@@ -237,8 +242,12 @@ test("c: What's new shows what 9.9.9 brings, its page on GitHub one click away; 
   await page.click("#update-later");
   await page.waitForSelector("#update-line", { state: "visible" });
   assert.equal((await update()).dismissed, null);
-  await page.click("#update-later");
+  // Esc while the keyboard is in the line is Later too (DESIGN.md 10.4); the keyboard goes to the map.
+  await page.focus("#update-later");
+  await page.keyboard.press("Escape");
   await page.waitForSelector("#update-line", { state: "hidden" });
+  assert.equal(await page.evaluate(() => document.activeElement?.classList.contains("maplibregl-canvas")), true,
+    "the keyboard did not go to the map");
   await until(async () => (await update()).dismissed === "9.9.9", "the engine was not told Later");
   await page.reload();
   await page.evaluate(() => window.__maats.ready);
@@ -279,7 +288,7 @@ test("f: playing an installed copy: Update shows, the made-up update runs with i
     await page.waitForSelector("#update-bar", { state: "visible", timeout: 5000 });
     assert.equal(await page.getAttribute("#update-line", "data-kind"), "job");
     assert.ok(!(await visible("#settings-update-install")), "Update stayed while the update runs");
-    await shot(page, FOLDER, "update-running", page.locator("#strip-top"));
+    await shot(page, FOLDER, "update-running", page.locator("#slot-alert"));
     await until(async () => (await text("#update-words")) === "Test data: nothing was installed.",
       async () => `the made-up update never ended: ${await text("#update-words")}`, 15000);
     assert.equal(await text("#settings-update-result"), "Test data: nothing was installed.");
@@ -296,8 +305,9 @@ test("f: playing an installed copy: Update shows, the made-up update runs with i
     assert.equal(await text("#update-words"), "The update to 9.9.9 did not start; you are still on "
       + `${(await update()).current}. Nothing of yours was changed.`);
     assert.ok(await visible("#update-close"));
-    await shot(page, FOLDER, "not-updated", page.locator("#strip-top"));
-    // In the narrowest window (1000 px) the note still says, in words, what happened and why.
+    await shot(page, FOLDER, "not-updated", page.locator("#slot-alert"));
+    // In the narrowest window (1000 px) the note says the whole sentence, on three lines of the slot's 468 px.
+    // Its short words are ready for a narrow slot (not reachable in a real window in stage R1).
     const narrow = await openPage(browser, port, { width: 1000, height: 700 }, prepare);
     try {
       await narrow.page.waitForSelector("#update-line", { state: "visible" });
@@ -307,17 +317,14 @@ test("f: playing an installed copy: Update shows, the made-up update runs with i
         await narrow.page.waitForFunction(() => document.getElementById("update-line").dataset.kind === "not-updated");
       }
       await sleep(400);
-      const seen = await measureStrip(narrow.page);
-      assert.ok(seen.shown && ["short", "icon"].includes(seen.form), `at 1000 px: ${JSON.stringify(seen)}`);
-      assert.ok(!seen.scrolls && seen.clockInside, `at 1000 px the top strip overflows: ${JSON.stringify(seen)}`);
-      assert.deepEqual(seen.squeezed.filter((id) => id !== "weather-text"), []);
-      const brief = await narrow.page.evaluate(() => {
-        const node = document.getElementById("update-brief");
-        return { text: node.textContent, width: node.getBoundingClientRect().width };
-      });
-      assert.equal(brief.text, "9.9.9 did not start");
-      assert.ok(brief.width > 40, "at 1000 px the note's words are not shown");
-      await shot(narrow.page, FOLDER, "not-updated-1000px", narrow.page.locator("#strip-top"));
+      const seen = await measureLine(narrow.page);
+      assert.ok(seen.shown && seen.inMap && !seen.narrow, `at 1000 px: ${JSON.stringify(seen)}`);
+      assert.ok(seen.wordsShown && !seen.wordsCut && seen.buttonsInside, `at 1000 px the note's words are cut: ${JSON.stringify(seen)}`);
+      assert.ok(seen.height <= 62 * seen.scale, `the note with its three lines of words is ${seen.height} px high`);
+      assert.ok(!seen.stripScrolls && seen.clockInside && !seen.barChanged, `at 1000 px the note changed the top bar: ${JSON.stringify(seen)}`);
+      await shot(narrow.page, FOLDER, "not-updated-1000px", narrow.page.locator("#slot-alert"));
+      assert.ok(!seen.briefShown, "the short words show in a slot of full width");
+      assert.equal(await narrow.page.textContent("#update-brief"), "9.9.9 did not start");
     } finally {
       await narrow.context.close();
     }

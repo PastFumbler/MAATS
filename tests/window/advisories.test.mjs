@@ -144,7 +144,8 @@ test("a: off at the start, nothing asked; a switch in the left toolbar under Haz
   assert.equal(await attr(SWITCH, "aria-keyshortcuts"), "V");
   assert.match(await attr(SWITCH, "data-tip"), /travel advice/i);
   assert.equal(await page.locator(`${SWITCH} svg.icon use[href="#i-advice"]`).count(), 1);
-  assert.match(await text("#start-hint"), /Travel advice/);
+  // (The start card names no layer and no key any more: it says the map is empty and offers four buttons.)
+  assert.equal(await text("#start-words"), "Nothing is on the map yet.");
   // The panel itself is not in a toolbar.
   assert.equal(await page.locator("#toolbar-left #advisories, #toolbar-right #advisories").count(), 0);
   // The switch in Settings, Display.

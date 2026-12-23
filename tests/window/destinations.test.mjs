@@ -311,12 +311,13 @@ test("c: a click shows the place: following stops, both on the map, a white ping
   await save("c-pinging");
   // The ping and the dot are white.
   assert.ok(await lightPixels(placeAt.x, placeAt.y) >= 12, "no white dot at the place");
-  // The way back is the map's "Center on" button (CHANGED, "Tracking and looking around": it was "Back to the
-  // ship" in the panel's foot); Esc is its key, and "Stop tracking" gives up the Esc sign.
+  // The way back is Center on the tracking strip (CHANGED, "Tracking and looking around": it was "Back to the
+  // ship" in the panel's foot, then "Center on NAME" at the foot of the map); Esc is its key, and Stop gives it up.
   assert.equal(await page.$("#details-back"), null);
   assert.ok(await visible("#map-center"));
-  assert.equal(await text("#map-center"), "Center on TESTWAVE PILOT T");
-  assert.ok(!(await visible("#details-stop kbd")));
+  assert.equal(await text("#map-center"), "Center");
+  assert.equal(await page.getAttribute("#map-center", "data-tip"), "Center on TESTWAVE PILOT");
+  assert.equal(await page.locator("#tracking kbd").count(), 0, "the tracking strip prints a key");
   assert.equal(await page.getAttribute("#map-center", "aria-keyshortcuts"), "T Escape");
   assert.equal(await page.getAttribute("#details-stop", "aria-keyshortcuts"), null);
   assert.ok(await visible("#details-stop"));
@@ -333,12 +334,12 @@ test("c: a click shows the place: following stops, both on the map, a white ping
   nothingLeftThisPc();
 });
 
-test("d: 'Center on' flies back to the zoom it had and follows again; the ship never stopped being tracked", async () => {
+test("d: Center flies back to the zoom it had and follows again; the ship never stopped being tracked", async () => {
   const zoomBefore = 6;
   await page.click("#map-center");
   assert.equal(await shown(), null);
   assert.ok(!(await visible("#map-center")));
-  assert.ok(await visible("#details-stop kbd"));
+  assert.ok(await visible("#details-stop"));
   assert.equal(await page.getAttribute("#details-stop", "aria-keyshortcuts"), "Escape");
   await until(async () => (await tracked()).following, "the camera did not follow the ship again", 5000);
   await page.waitForFunction(() => !window.__maats.map.isMoving());
@@ -467,7 +468,7 @@ test("j: the keyboard stays on the destination through the panel's refreshes, an
   assert.equal(await page.evaluate(() => document.activeElement?.id), "details-dest");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => window.__maats.places.shown()?.landed === true, null, { timeout: 8000 });
-  // Back with the keyboard (the map's "Center on" button): the button goes, and the keyboard returns to the destination.
+  // Back with the keyboard (Center on the tracking strip): the button goes, and the keyboard returns to the destination.
   await page.focus("#map-center");
   await page.keyboard.press("Enter");
   assert.equal(await shown(), null);

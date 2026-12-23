@@ -294,6 +294,11 @@ export class Races implements Underlay, RacesProbe {
     bus.emit("race:hover", { key: spot.key, ids: spot.races.map((race) => race.id), x: pageX, y: pageY });
   }
 
+  /** The first race's name (the right-click menu's title). */
+  titleOf(info: PickingInfo): string | null {
+    return (info.object as RaceSpot | undefined)?.races[0]?.name ?? null;
+  }
+
   click(info: PickingInfo): void {
     const spot = info.object as RaceSpot | undefined;
     if (spot) bus.emit("race:select", { ids: spot.races.map((race) => race.id) });

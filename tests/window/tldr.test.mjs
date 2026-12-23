@@ -377,6 +377,9 @@ test("G2: a slow AI: a second line after 8 seconds, and the Open button does not
 });
 
 test("H: nothing under the pointer moves", async () => {
+  // 80 px taller than the usual window: since stage R1 the tracking strip takes the side panel's top 64 px and the
+  // bars are 9 px taller, which put the Open button out of sight at 1366 x 768 (it is measured where it shows).
+  await page.setViewportSize({ width: VIEWPORT.width, height: VIEWPORT.height + 80 });
   ollama.set({ delayMs: 1500, answer: LONG_ANSWER });
   await testRoute({ forget: true });
   const answered = ollama.answered;
@@ -438,6 +441,7 @@ test("H: nothing under the pointer moves", async () => {
   await shot(page, FOLDER, "h-long-1366", page.locator("#details"));
   await pointerAway();
   await close();
+  await page.setViewportSize(VIEWPORT);
   ollama.set({ delayMs: 0, answer: SHORT_ANSWER });
   await testRoute({ forget: true });
   noProblems();

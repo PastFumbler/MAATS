@@ -152,13 +152,18 @@ async function globe(on) {
   await settled();
 }
 
+/** The page's own things over the map, hidden from the pictures pixelsAt() reads. */
+const OVER_THE_MAP_HIDDEN = "#slot-notes, #slot-alert, #map-controls, #scale, #place-bar { visibility: hidden !important; }";
+
 /**
  * The map's pixels at places [lon, lat] (each the middle of 3 x 3 pixels, the median of each colour), as the
  * map draws them now; and with `alsoOff`, also with Day and night off, and how much darker it is drawn there
  * with it on (1: the same, below 1: darker).
  */
 async function pixelsAt(places) {
-  const png = await page.locator("#map").screenshot();
+  // (What the page sets over the map is left out: the notes and alerts at its top, its own buttons, scale and place
+  // bar at its bottom. A note that came meanwhile, at the top middle, once stood over a place round the pole.)
+  const png = await page.locator("#map").screenshot({ style: OVER_THE_MAP_HIDDEN });
   return page.evaluate(async ([base64, places]) => {
     const image = new Image();
     window.__ownPicture = true;

@@ -10,9 +10,11 @@
 // ring grows out of it and fades, four times, with the same calm shape as a
 // news circle's ring. A steady white dot and the
 // place's name stay: a ship's destination until it is put away; a place of its
-// own (search box, typed position) 20 seconds after the ping, then they fade
-// out and it is put away by itself, at once on Esc, a click on the map, a new
-// search or something else chosen. From the ship, a dashed white line
+// own (the find box, a typed position, Busiest places, World today, Favourites)
+// until its place bar is put away (ui/placebar.ts: its cross, Remove, Esc, or
+// the next click on bare map, which placepick.ts tells), a new search or
+// something else chosen. It no longer fades by itself (stage R1, DESIGN.md
+// 5.1: "A found place no longer vanishes by itself"). From the ship, a dashed white line
 // runs along the great circle to the place, labelled with the distance "in a
 // straight line" and "not the sea route": it is never a route.
 //
@@ -20,6 +22,11 @@
 // is still selected, the map flies back to it, at the zoom it had before, and
 // follows it again (the fleet's flyBack, the flight of the map's "Center on"
 // button). A change of selection puts it away without flying back.
+//
+// A place named by a plain click on bare map ("place:picked", placepick.ts) has
+// a steady ring of the same look at its point, no ping, no flight, for as long
+// as its place bar shows. Nothing of it can be picked: a click on the ring is a
+// click on bare map.
 //
 // What it costs: nothing at all while no place is on show. While one is, five
 // small layers of one row each and one line whose dashes are worked out again
@@ -37,7 +44,7 @@ import type { WordsPicture } from "./glyphs";
 import { drawableText, needsShaping } from "./glyphlogic";
 import {
   dashes, FIT_MAX_ZOOM, FIT_PADDING, fitsTogether, fitView, greatCircleKm, greatCirclePoints, isPlaceShow, linePixels,
-  lineWords, mapWords, midpoint, PLACE_PING_MS, PLACE_ZOOM, placeGoneAfter, placeOpacityAt, placePingAt,
+  lineWords, mapWords, midpoint, PLACE_PING_MS, PLACE_ZOOM, placePingAt,
   WORDS_ON_LINE_FROM_PIXELS, wordsReach,
 } from "./placelogic";
 import type { PlaceShow } from "./placelogic";
@@ -120,8 +127,8 @@ export class Places implements Underlay {
   private readonly calm = window.matchMedia("(prefers-reduced-motion: reduce)");
   /** The line's dashes, and what they were worked out for. */
   private line: { key: string; pieces: LonLat[][]; middle: LonLat[]; pixels: number } | null = null;
-  /** Puts a place of its own away once it has faded (see placeGoneAfter). */
-  private goneTimer = 0;
+  /** The place named by a click on bare map ("place:picked"), as the one row of its ring; null while none. */
+  private picked: LonLat[] | null = null;
   /** The name drawn as one picture (writing that cannot be drawn letter by letter), and what it was drawn for. */
   private picture: { key: string; words: WordsPicture; mapping: { words: IconFrame } } | null = null;
 
@@ -135,12 +142,12 @@ export class Places implements Underlay {
     // the map back to what is tracked, and the place goes with nothing flying back
     // (docs/ARCHITECTURE.md, "Place search"). A destination is put away by the button itself.
     bus.on("fleet:center", () => this.dropFound());
-    // A place of its own also goes at once when something else is chosen, or the map is
-    // clicked (a click, not a drag: MapLibre tells the two apart). A destination stays.
-    map.on("click", () => this.dropFound());
+    // A place of its own also goes at once when something else is chosen. A destination stays. (A click on bare
+    // map no longer drops it here: placepick.ts decides, as the click puts its place bar away.)
     bus.on("news:locate", () => this.dropFound());
     bus.on("race:select", (chosen) => { if (chosen) this.dropFound(); });
     bus.on("camera:select", (chosen) => { if (chosen) this.dropFound(); });
+    bus.on("place:picked", (picked) => { this.picked = picked ? [[picked.lon, picked.lat]] : null; });
   }
 
   // What fleet.ts asks for (see Underlay). Nothing here can be pointed at.
@@ -150,11 +157,24 @@ export class Places implements Underlay {
   }
 
   above(zoom: number, scale: number): Layer[] {
+    const layers: Layer[] = [];
+    if (this.picked) {
+      // The place named by a click: the steady ring alone. Not pickable (deck.gl's default, said here): a click on
+      // it is a click on bare map.
+      const ring = {
+        data: this.picked, getPosition: (point: LonLat) => point, radiusUnits: "pixels" as const, billboard: true,
+        filled: false, stroked: true, lineWidthUnits: "pixels" as const, getRadius: RING_RADIUS_STILL * scale,
+        opacity: RING_OPACITY_AT_MOST, pickable: false,
+      };
+      layers.push(
+        new ScatterplotLayer<LonLat>({ ...ring, id: "place-picked-edge", getLineWidth: 5 * scale, getLineColor: EDGE }),
+        new ScatterplotLayer<LonLat>({ ...ring, id: "place-picked", getLineWidth: 2.5 * scale, getLineColor: WHITE }),
+      );
+    }
     const on = this.onShow;
-    if (!on || on.landedAt === null) return [];
+    if (!on || on.landedAt === null) return layers;
     const { show } = on;
     const place: LonLat = [show.lon, show.lat];
-    const layers: Layer[] = [];
     const ship = show.from ? this.fleet.positionOf(show.from.id) : null;
     const words = this.lineText(on);
     /** The line's words go under the place's name when its middle is out of sight or too short to hold them. */
@@ -186,8 +206,8 @@ export class Places implements Underlay {
     const elapsed = performance.now() - on.landedAt;
     const still = this.calm.matches;
     const ping = still ? null : placePingAt(elapsed);
-    // A place of its own fades out after its stay; a destination stays as it is.
-    const opacity = show.from ? 1 : placeOpacityAt(elapsed, still);
+    // (A place of its own no longer fades: it stays until its place bar is put away.)
+    const opacity = 1;
     if (elapsed < PLACE_PING_MS) {
       const ring = {
         data: on.row, getPosition: (point: LonLat) => point, radiusUnits: "pixels" as const, billboard: true,
@@ -260,7 +280,7 @@ export class Places implements Underlay {
 
   /**
    * The place on show, or null. `line`: the dashed line is drawn; `pinging`: the six seconds of the ping;
-   * `opacity`: of its dot and name (a place of its own fades out); `drawn`: its name drawn letter by letter
+   * `opacity`: of its dot and name (always 1 since stage R1: nothing fades); `drawn`: its name drawn letter by letter
    * ("letters") or as one picture by the browser ("picture", see glyphlogic.ts).
    */
   shown(): {
@@ -278,7 +298,7 @@ export class Places implements Underlay {
       line: landed && ship !== null, pinging: landed && elapsed < PLACE_PING_MS,
       alone: on.alone, km: on.km, hours: on.hours, landed, words: this.lineText(on), from: on.show.from?.id ?? null,
       bbox: on.show.bbox ?? null, zoom: on.show.zoom ?? null,
-      opacity: on.show.from ? 1 : placeOpacityAt(elapsed, this.calm.matches),
+      opacity: 1,
       drawn: needsShaping(this.labelOf(on, false)) ? "picture" : "letters",
     };
   }
@@ -317,7 +337,6 @@ export class Places implements Underlay {
     }
     this.onShow = { ...onShow, alone };
     this.line = null;
-    clearTimeout(this.goneTimer);
     const turn = ++this.turn;
     // (MapLibre jumps instead of flying for those who asked for less motion.)
     this.fly(turn, () => {
@@ -332,17 +351,10 @@ export class Places implements Underlay {
     }, () => {
       if (this.onShow?.show !== show) return;
       this.onShow.landedAt = performance.now();
-      // A place of its own goes by itself once it has faded (docs/ARCHITECTURE.md, "Place search").
-      if (!show.from) {
-        this.goneTimer = window.setTimeout(() => {
-          if (this.onShow?.show === show) this.dropQuietly();
-        }, placeGoneAfter(this.calm.matches));
-      }
     });
   }
 
   private putAway(): void {
-    clearTimeout(this.goneTimer);
     const on = this.onShow;
     if (!on) return;
     this.onShow = null;

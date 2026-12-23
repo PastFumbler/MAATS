@@ -142,7 +142,7 @@ test("e: a wide view still shows the time at its middle, and says so in the tool
   assert.doesNotMatch(narrow.tip, /wide/);
 });
 
-test("f: the strip still fits from 1000 pixels wide: the third time is the first to give way, the name keeps its room", async () => {
+test("f: the strip still fits from 1000 pixels wide: under 1280 the bar takes its compact form without the third time; the name keeps its room", async () => {
   await lookAt(139.69, 35.68, 8, "Asia/Tokyo");
   try {
     for (const weather of [false, true]) {
@@ -152,7 +152,7 @@ test("f: the strip still fits from 1000 pixels wide: the third time is the first
         await until(() => page.evaluate(() => document.getElementById("weather").classList.contains("is-on")
           || document.getElementById("weather").classList.contains("is-stale")), "the weather did not come", 15000);
       }
-      for (const width of [1000, 1100, 1250, 1366, 1500, 1536, 1600, 1920]) {
+      for (const width of [1000, 1100, 1250, 1279, 1280, 1366, 1500, 1536, 1600, 1920]) {
         await page.setViewportSize({ width, height: 700 });
         await sleep(250);
         const fits = await stripFits();
@@ -160,12 +160,13 @@ test("f: the strip still fits from 1000 pixels wide: the third time is the first
         const where = `${width} wide, weather ${weather ? "on" : "off"}: ${JSON.stringify({ fits, seen })}`;
         assert.ok(fits.over <= 0 && fits.clockInside, `the strip overflows at ${where}`);
         assert.ok(fits.word >= 5.9, `the name gave up its room at ${where}`);
-        if (width === 1920) assert.ok(seen.shown, `no room for the third time at ${where}`);
-        // From 1501 the weather's name and "average in view" come back; where they would leave the third time
-        // no room, they give way for it (and only then).
-        const tight = await page.evaluate(() => document.getElementById("strip-top").classList.contains("is-centre-tight"));
-        if (width >= 1536) assert.ok(seen.shown, `no room for the third time at ${where}`);
-        if (width === 1920) assert.equal(tight, false, `the weather's words gave way for nothing at ${where}`);
+        // One fixed break, set in the styles: from 1280 the full form with the third time, under it the compact form.
+        assert.equal(seen.shown, width >= 1280, `the third time ${seen.shown ? "shows" : "is gone"} at ${where}`);
+        if (weather) {
+          const words = await page.evaluate(() => document.getElementById("weather-text").checkVisibility());
+          const said = await page.evaluate(() => !document.getElementById("weather-text").hidden);
+          if (said) assert.equal(words, width >= 1280, `the weather's words ${words ? "show" : "are gone"} at ${where}`);
+        }
         if (width === 1536 && weather) await shot(page, FOLDER, "f-1536-weather", page.locator("#strip-top"));
         if (width === 1000 || width === 1366) await shot(page, FOLDER, `f-${width}${weather ? "-weather" : ""}`, page.locator("#strip-top"));
       }

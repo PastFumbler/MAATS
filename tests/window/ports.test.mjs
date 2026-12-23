@@ -177,7 +177,8 @@ test("a: Ports and Airports are two switches under Hazards, keys O and A, off at
     assert.equal(await attr(selector, "aria-keyshortcuts"), key);
   }
   assert.equal(await text("#toolbar-left .later"), "1 more later");
-  assert.match(await text("#start-hint"), /Ports.*Airports/);
+  // (The start card names no layer and no key any more: it says the map is empty and offers four buttons.)
+  assert.equal(await text("#start-words"), "Nothing is on the map yet.");
   const state = await engineState();
   assert.equal(state.layers.ports, false);
   assert.equal(state.layers.airports, false);

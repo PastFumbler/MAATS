@@ -502,16 +502,19 @@ test("f: the filter is saved, remembered after a reload, and both lines stand on
   await setLayer("planes", true);
   await planesLoaded();
   assert.equal((await filtered([BIZ])).drawn[0], false, "the business jet is judged as it arrives");
-  // A ship filter too: two lines over the map, the planes' under the ships', the sources' notes under both.
+  // A ship filter too: two chips on the Notes slot's one line, the planes' after the ships'. (A passing note
+  // folds the chips away for up to 8 seconds: the waits below cover it.)
   await page.evaluate(() => window.__maats.bus.emit("ship-filter:set", { class: { only: ["A"] } }));
-  await page.waitForSelector("#ship-filter-note", { state: "visible" });
-  await page.waitForSelector("#plane-filter-note", { state: "visible" });
+  await page.waitForSelector("#ship-filter-note", { state: "visible", timeout: 40000 });
+  await page.waitForSelector("#plane-filter-note", { state: "visible", timeout: 40000 });
   const boxes = await page.evaluate(() => {
     const box = (id) => document.getElementById(id).getBoundingClientRect().toJSON();
-    return { ship: box("ship-filter-note"), plane: box("plane-filter-note"), map: box("map") };
+    return { ship: box("ship-filter-note"), plane: box("plane-filter-note"), map: box("map"), slot: box("slot-notes") };
   });
-  assert.ok(boxes.plane.top >= boxes.ship.bottom - 1, "the planes' line lies under the ships'");
+  assert.ok(Math.abs(boxes.plane.top - boxes.ship.top) <= 1 && boxes.plane.left >= boxes.ship.right,
+    `the two chips are not side by side on one line: ${JSON.stringify(boxes)}`);
   assert.ok(boxes.plane.bottom <= boxes.map.bottom && boxes.ship.top >= boxes.map.top);
+  assert.ok(boxes.plane.right <= boxes.slot.right + 0.5 && boxes.slot.right <= boxes.map.right, "a chip runs out of the Notes slot");
   await save("f-two-lines", page.locator("#map"));
   // The toolbar still shows every switch at this size.
   assert.ok(await page.evaluate(() => {

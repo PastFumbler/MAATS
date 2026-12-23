@@ -379,8 +379,9 @@ test("f: Show on map while a ship is tracked: the camera lets go, the map flies 
   await save("f-item-shown-on-map");
   await backToList();
 
-  // "Center on" brings the tracked ship back, at the zoom it had, and follows it again.
-  assert.match(await text("#map-center"), /^Center on /);
+  // Center (its tip "Center on NAME") brings the tracked ship back, at the zoom it had, and follows it again.
+  assert.equal(await text("#map-center"), "Center");
+  assert.match(await page.getAttribute("#map-center", "data-tip"), /^Center on /);
   await page.click("#map-center");
   await page.waitForFunction(() => window.__maats.fleet.following, null, { timeout: 8000 });
   await page.waitForFunction(() => !window.__maats.map.isMoving());

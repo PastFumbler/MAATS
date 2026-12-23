@@ -236,7 +236,7 @@ const layout = () => page.evaluate(() => {
   return {
     panel: box("ship-filter"), map: box("map"), details: box("details"), button: box("ship-filter-open"),
     toolbar: bar.getBoundingClientRect().toJSON(), toolbarFits: bar.scrollHeight <= bar.clientHeight,
-    stripFits: strip.scrollWidth <= strip.clientWidth, note: box("ship-filter-note"), notes: box("source-notes"),
+    stripFits: strip.scrollWidth <= strip.clientWidth, note: box("ship-filter-note"), slot: box("slot-notes"),
     listScrolls: list.scrollHeight > list.clientHeight,
     later: document.querySelector("#toolbar-left .later").getBoundingClientRect().toJSON(),
   };
@@ -657,12 +657,12 @@ test("e: the search still finds a hidden ship and says so; choosing it tracks an
   assert.deepEqual((await filtered([SILVER])).drawn, [false]);
   assert.equal(await visible("#details-filtered"), false);
   assert.equal(await page.evaluate(() => window.__maats.bus.latest("fleet:counts").hiddenTracked), null);
-  // Esc in the search box closes the box first, then the panel.
+  // Esc in the find box closes its list first, then the panel.
   await openPanel();
   await page.keyboard.press("/");
-  await page.waitForSelector("#search-input", { state: "visible" });
+  await page.waitForSelector('#search[data-open="true"]', { state: "attached" });
   await page.keyboard.press("Escape");
-  await page.waitForSelector("#search-box", { state: "hidden" });
+  await page.waitForSelector('#search[data-open="false"]', { state: "attached" });
   assert.ok(await visible("#ship-filter"), "Esc in the search box also closed the panel");
   await page.keyboard.press("Escape");
   await page.waitForSelector("#ship-filter", { state: "hidden" });
@@ -763,9 +763,13 @@ test("g: the panel fits beside the details at 1920 x 1080, 1366 x 768 and 1000 p
     await page.click('#ship-filter-tabs [data-choice="type"]');
     await save(`g-panel-type-${width}`);
     await closePanel();
+    // The filter's chip stands in the Notes slot at the top left of the map, on its one line. (A passing note
+    // folds the chips away for up to 8 seconds: wait for the chip.)
+    await page.waitForSelector("#slot-notes #ship-filter-note", { state: "visible", timeout: 40000 });
     const note = await layout();
     assert.ok(note.note && note.note.right <= note.map.right && note.note.left >= note.map.left, `the note leaves the map at ${width} px`);
-    if (note.notes) assert.ok(note.notes.top >= note.note.bottom, "the source notes stand over the filter's line");
+    assert.ok(note.slot && note.note.top >= note.slot.top - 0.5 && note.note.bottom <= note.slot.bottom + 0.5
+      && note.slot.top - note.map.top < 12, `the chip is not on the Notes slot's line at ${width} px: ${JSON.stringify([note.note, note.slot])}`);
     await save(`g-note-${width}`);
   }
   await page.setViewportSize(VIEWPORT);
@@ -873,7 +877,7 @@ test("i: a new report that changes a ship's facts moves it across the filter: ma
   noErrors();
 });
 
-test("j: a news alert banner never lies over the filter's line and its Clear", async () => {
+test("j: a news alert banner never lies over the filter's chip and its Clear", async () => {
   await page.evaluate(() => window.__maats.map.jumpTo({ center: [10, 30], zoom: 1.6 }));
   await setFilter({ class: { only: ["A"] } });
   await layersOn("news");
@@ -892,31 +896,39 @@ test("j: a news alert banner never lies over the filter's line and its Clear", a
     const box = (id) => document.getElementById(id).getBoundingClientRect().toJSON();
     const clear = box("ship-filter-note-clear");
     const hit = document.elementFromPoint(clear.left + clear.width / 2, clear.top + clear.height / 2);
-    const notes = document.getElementById("source-notes");
     return { banner: box("alerts"), note: box("ship-filter-note"), map: box("map"),
+      holders: [document.getElementById("ship-filter-note").parentElement.id, document.getElementById("alerts").parentElement.id],
       clearOnTop: hit?.closest("#ship-filter-note-clear") !== null,
-      notes: notes.hidden ? null : notes.getBoundingClientRect().toJSON(),
-      shift: getComputedStyle(document.documentElement).getPropertyValue("--filter-note-shift").trim() };
+      line: window.__maats.slots.alert()?.line ?? null };
   });
+  // The chip is in the Notes slot at the top left, the banner in the Alert slot: the banner takes the free span
+  // beside the chip on the top line, or the second line where there is none (ui/slots.ts; layout.test.mjs holds
+  // the cases). (A passing note folds the chip away for up to 8 seconds: wait for the chip.)
   for (const [width, height] of [[1000, 720], [1366, 768], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
     await sleep(400);
-    await page.waitForSelector("#ship-filter-note", { state: "visible" });
+    await page.waitForSelector("#ship-filter-note", { state: "visible", timeout: 40000 });
     const seen = await boxes();
+    assert.deepEqual(seen.holders, ["slot-notes", "slot-alert"]);
     const across = seen.banner.left < seen.note.right && seen.note.left < seen.banner.right;
-    if (across) assert.ok(seen.note.top >= seen.banner.bottom - 0.5, `the banner lies over the filter's line at ${width} px`);
-    assert.ok(seen.clearOnTop, `the line's Clear cannot be clicked at ${width} px`);
-    assert.ok(seen.note.bottom <= seen.map.bottom, `the line left the map at ${width} px`);
-    if (seen.notes) assert.ok(seen.notes.top >= seen.note.bottom - 0.5, "the sources' notes stand over the filter's line");
-    if (width === 1000) assert.notEqual(seen.shift, "0px", "at 1000 px the line was not moved below the banner");
+    const level = seen.banner.top < seen.note.bottom - 0.5 && seen.note.top < seen.banner.bottom - 0.5;
+    assert.ok(!(across && level), `the banner lies over the filter's chip at ${width} px: ${JSON.stringify(seen)}`);
+    assert.ok(seen.clearOnTop, `the chip's Clear cannot be clicked at ${width} px`);
+    assert.ok(seen.note.bottom <= seen.map.bottom && seen.note.top >= seen.map.top, `the chip left the map at ${width} px`);
+    assert.ok(seen.banner.left >= seen.map.left && seen.banner.right <= seen.map.right + 0.5, `the banner left the map at ${width} px`);
     await save(`j-alert-and-note-${width}`);
   }
-  // The banner goes: the line goes back to its place.
-  await page.click("#alert-close");
-  await page.waitForSelector("#alerts", { state: "hidden" });
+  // The banner goes: the chip is where it was (the banner finds its place beside the chip, not the other way round).
   await page.setViewportSize({ width: 1000, height: 720 });
   await sleep(400);
-  assert.equal((await boxes()).shift, "0px");
+  await page.waitForSelector("#ship-filter-note", { state: "visible", timeout: 40000 });
+  const withBanner = (await boxes()).note;
+  await page.click("#alert-close");
+  await page.waitForSelector("#alerts", { state: "hidden" });
+  await sleep(400);
+  const without = (await boxes()).note;
+  assert.ok(Math.abs(without.top - withBanner.top) < 0.5 && Math.abs(without.left - withBanner.left) < 0.5,
+    `the chip moved when the banner left: ${JSON.stringify([withBanner, without])}`);
   await page.setViewportSize(VIEWPORT);
   await setLayer("news", false);
   await clearFilter();

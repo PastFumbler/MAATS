@@ -351,7 +351,8 @@ test("e: while a ship is tracked: the camera lets go, the map flies to the track
   const there = await view();
   assert.ok(Math.abs(there.lat - 52.0) < 0.05 && Math.abs(there.lon - 9.0) < 0.1, `not at the track: ${JSON.stringify(there)}`);
   await page.waitForSelector("#map-center", { state: "visible" });
-  assert.match(await text("#map-center"), /^Center on /);
+  assert.equal(await text("#map-center"), "Center");
+  assert.match(await page.getAttribute("#map-center", "data-tip"), /^Center on /);
   await save("e-tracking-let-go");
   await page.click("#map-center");
   await page.waitForFunction(() => window.__maats.fleet.following, null, { timeout: 8000 });

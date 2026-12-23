@@ -148,6 +148,24 @@ test("a: the button shows only with the News layer on and from zoom 4; nothing i
   await newsLayer(true);
   await until(async () => !(await hidden("#area-news")), "the button did not show at zoom 5");
   assert.equal(await text("#area-news"), "Look for news in this area");
+  // Its place (ui/slots.ts; tests/window/layout.test.mjs holds every case): in the middle of the map, on the top
+  // line, or on the second line (36 px lower at the 13 px unit) while a note in the Notes slot reaches the middle;
+  // never over a slot's box.
+  const placed = await page.evaluate(() => {
+    const box = (id) => {
+      const node = document.getElementById(id);
+      return node.checkVisibility() ? node.getBoundingClientRect().toJSON() : null;
+    };
+    return { button: box("area-news"), map: box("map"), notes: box("slot-notes"), alert: box("slot-alert"),
+      scale: parseFloat(getComputedStyle(document.documentElement).fontSize) / 13 };
+  });
+  const down = placed.button.top - placed.map.top;
+  assert.equal(placed.alert, null, "something stands in the Alert slot");
+  assert.ok(Math.abs((placed.button.left + placed.button.right) / 2 - (placed.map.left + placed.map.right) / 2) <= 1.5,
+    `the button is off the middle of the map: ${JSON.stringify(placed)}`);
+  const reaches = placed.notes !== null && placed.notes.right + 8 * placed.scale > placed.button.left;
+  assert.ok(Math.abs(down - (reaches ? 8 + 36 : 8) * placed.scale) <= 1.5,
+    `the button is ${down} px under the map's top with the notes ${reaches ? "reaching" : "clear of"} it: ${JSON.stringify(placed)}`);
   await goTo(page, 179.5, -18, 3.9);
   await until(() => hidden("#area-news"), "the button stayed at zoom 3.9");
   await goTo(page, 179.5, -18, 4);

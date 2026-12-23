@@ -378,6 +378,18 @@ export class Cameras implements Underlay {
     }, NAME_AFTER_MS);
   }
 
+  /** A group of cameras (its ring menu opens on a click): no right-click menu in stage R1 (fleet.ts, Underlay). */
+  group(info: PickingInfo): boolean {
+    const marker = info.object as CameraMarker | undefined;
+    return marker !== undefined && (this.groupOfHead.get(marker[0])?.spots.length ?? 0) > 1;
+  }
+
+  /** The camera's name, once it is known (the right-click menu's title). */
+  titleOf(info: PickingInfo): string | null {
+    const marker = info.object as CameraMarker | undefined;
+    return marker ? this.nameOf(marker) : null;
+  }
+
   click(info: PickingInfo): void {
     const marker = info.object as CameraMarker | undefined;
     if (!marker) return;

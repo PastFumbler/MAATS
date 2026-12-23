@@ -1,13 +1,14 @@
 // Knowing about updates and the one-button update (docs/ARCHITECTURE.md,
 // "Installing", "Knowing about updates", "The one-button update"): the quiet
-// line in the top strip, "Version 0.2.1 is available · What's new · Update ·
-// Later", its progress while the update runs and its notes after it, and the
+// line in the Alert slot at the top of the map, "Version 0.2.1 is available ·
+// What's new · Update · Later", its progress while the update runs and its notes after it, and the
 // Updates part of Settings > About (the switch, Check now, Update, what the
 // last check found). The rules and words are in updatelogic.ts.
 //
 // - The line never flashes, makes no sound and never takes the keyboard.
-// - It takes room only from the line of news: `fit` measures the strip and
-//   shows the widest form that fits (or waits for room).
+// - It is one of the four that share the Alert slot (ui/slots.ts): it waits
+//   while the Moon bar or a news banner shows. Where the slot is narrow its
+//   short words show in place of the long ones (the stylesheet's doing).
 // - The page never talks to GitHub: the engine asks and downloads. "What's
 //   new" opens the What's new panel (ui/whatsnew.ts): after an update, what
 //   changed; on an offer, what the new version brings (its release's notes,
@@ -21,9 +22,9 @@ import { bus } from "../bus";
 import { saveSettingsNow } from "../net";
 import { SAID_FOR_MS } from "../settingslogic";
 import {
-  aboutResult, CHECK_ABOUT_WORDS, cleanUpdate, copyWords, lineForm, offered, showsInstall, showsWhatsNew, updateLine,
+  aboutResult, CHECK_ABOUT_WORDS, cleanUpdate, copyWords, offered, showsInstall, showsWhatsNew, updateLine,
 } from "../updatelogic";
-import type { LineForm, UpdateLine } from "../updatelogic";
+import type { UpdateLine } from "../updatelogic";
 import { byId, watch } from "./kit";
 import { setTip } from "./tooltip";
 
@@ -58,9 +59,20 @@ function keepClosed(closed: ReadonlySet<string>): void {
   }
 }
 
+/** Esc on the line; set up by initUpdate. */
+let escapeLine: () => boolean = () => false;
+
+/**
+ * Esc while the keyboard is in the update line (ui/shortcuts.ts): Later if it shows, else the note's cross; the
+ * keyboard goes to the map. True if one of them was pressed.
+ */
+export function updateEscape(): boolean {
+  return escapeLine();
+}
+
 /** Called once by ui/index.ts. */
 export function initUpdate(): void {
-  // The top strip's line.
+  // The line in the Alert slot.
   const line = byId("update-line");
   const words = byId("update-words");
   const brief = byId("update-brief");
@@ -72,11 +84,7 @@ export function initUpdate(): void {
   const later = byId<HTMLButtonElement>("update-later");
   const laterLong = later.querySelector<HTMLElement>(".update-long")!;
   const close = byId<HTMLButtonElement>("update-close");
-  const strip = byId("strip-top");
-  const news = byId("news");
-  const weather = byId("weather");
-  const weatherWords = byId("weather-text");
-  /** The line's sentence for screen readers, whatever its form (outside the strip). */
+  /** The line's sentence for screen readers (outside the slot: said also while the line waits its turn). */
   const spoken = byId("update-said");
   // Settings > About.
   const copy = byId("settings-copy");
@@ -114,68 +122,6 @@ export function initUpdate(): void {
     if (forMs > 0) saidTimer = window.setTimeout(() => { if (flipSaid.textContent === words) setText(flipSaid, ""); }, forMs);
   }
 
-  /** Whether the line is on offer (a newer version, Later not said to it; or the update or a note); it shows when it also fits. */
-  let wanted = false;
-  /** The line's shape when it was last fitted (the sentence with its digits as 0, the buttons): a new shape is fitted again. */
-  let fitted = "";
-  /** A fit put off while the keyboard is on one of the line's buttons (hiding the line would drop it). */
-  let fitLater = false;
-
-  /**
-   * Shows the line in the widest form that fits in the room the top strip has left, or hides it
-   * when not even the smallest fits. "Fits": the strip does not overflow, and nothing in it but
-   * the line of news is narrower than without the line (the name, the counters, the weather and
-   * the clock keep their room). Measured, because that room depends on what the readouts say.
-   */
-  function fit(): void {
-    if (!wanted) {
-      line.hidden = true;
-      strip.classList.remove("is-update-tight");
-      return;
-    }
-    if (line.contains(document.activeElement)) {
-      fitLater = true;
-      return;
-    }
-    fitLater = false;
-    // What must keep its room: every part of the strip but the line of news, and inside the
-    // weather every part but its words (which may give way last, see lineForm).
-    const kept = [...strip.children].flatMap((part) => (part === line || part === news ? []
-      : part === weather ? [...weather.children].filter((inner) => inner !== weatherWords) : [part]));
-    line.hidden = true;
-    strip.classList.remove("is-update-tight");
-    const widths = kept.map((part) => part.getBoundingClientRect().width);
-    const wordsWidth = weatherWords.getBoundingClientRect().width;
-    const over = strip.scrollWidth - strip.clientWidth;
-    line.hidden = false;
-    const fits = (form: LineForm, wordsMayGo: boolean): boolean => {
-      line.dataset.form = form;
-      strip.classList.toggle("is-update-tight", wordsMayGo);
-      return strip.scrollWidth - strip.clientWidth <= Math.max(0, over) + 1
-        && kept.every((part, at) => part.getBoundingClientRect().width >= widths[at]! - 0.5)
-        && (wordsMayGo ? weather.scrollWidth <= weather.clientWidth + 1
-          : weatherWords.getBoundingClientRect().width >= wordsWidth - 0.5);
-    };
-    // (lineForm tries the forms in order: the last one tried is the one that fitted, or none did.)
-    const form = lineForm(fits);
-    if (form === null) {
-      line.hidden = true;
-      strip.classList.remove("is-update-tight");
-    } else if (line.dataset.form !== form) {
-      line.dataset.form = form;
-    }
-  }
-
-  let fitting = 0;
-  function fitSoon(): void {
-    if (wanted && fitting === 0) fitting = requestAnimationFrame(() => { fitting = 0; fit(); });
-  }
-  // The room changes with the window and with what the readouts say (counts, the weather, the line of news).
-  const watcher = new ResizeObserver(fitSoon);
-  watcher.observe(strip);
-  for (const part of strip.children) if (part !== line) watcher.observe(part);
-  line.addEventListener("focusout", () => { if (fitLater) window.setTimeout(fitSoon, 0); });
-
   function showButton(button: HTMLButtonElement, label: HTMLElement, words: string | null): void {
     button.hidden = words === null;
     if (words !== null) setText(label, words);
@@ -210,13 +156,9 @@ export function initUpdate(): void {
       close.hidden = !shown.close;
       close.dataset.key = shown.key;
     }
-    wanted = shown !== null;
-    const shape = shown ? [shown.kind, shown.words.replace(/\d/g, "0"), shown.brief.replace(/\d/g, "0"), shown.whatsNew,
-      shown.whatsNewShort, shown.install, shown.later, shown.close, shown.share !== null].join("|") : "";
-    if (shape !== fitted || !wanted) {
-      fitted = shape;
-      fit();
-    }
+    // On offer (a newer version, Later not said to it; or the update or a note): it is up. The slot shows it
+    // when its turn comes.
+    if (line.hidden !== (shown === null)) line.hidden = shown === null;
     // About.
     setText(copy, copyWords(update));
     const on = flipWished ?? (bus.latest("state")?.settings.check_updates !== false);
@@ -328,6 +270,15 @@ export function initUpdate(): void {
     render();
   });
 
+  escapeLine = () => {
+    const button = later.hidden ? (close.hidden ? null : close) : later;
+    if (line.hidden || button === null) return false;
+    // The line is about to go: the keyboard to the map first (never nowhere).
+    document.querySelector<HTMLElement>("#map canvas.maplibregl-canvas")?.focus({ preventScroll: true });
+    button.click();
+    return true;
+  };
+
   later.addEventListener("click", () => {
     const version = later.dataset.version;
     if (!version) return;
@@ -346,9 +297,7 @@ export function initUpdate(): void {
       },
       (error) => {
         console.warn("could not put the update off", error);
-        // Back as it was (fitted again: the room may have changed meanwhile).
-        line.hidden = false;
-        fitSoon();
+        // Back as it was.
         render();
       },
     );

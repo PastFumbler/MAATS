@@ -246,7 +246,8 @@ test("a: Races is a seventh switch directly under Markets, key R, off at the sta
   // At 768 pixels high the whole switch is in sight without scrolling the toolbar.
   const bar = await page.locator("#toolbar-left").boundingBox();
   assert.ok(boxes[6][3] <= bar.y + bar.height, `the Races switch ends at ${boxes[6][3]}, the toolbar at ${bar.y + bar.height}`);
-  assert.match(await text("#start-hint"), /Races, Hazards, Travel advice, Ports or Airports .*R, Z, V, O or A\./);
+  // (The start card names no layer and no key any more: it says the map is empty and offers four buttons.)
+  assert.equal(await text("#start-words"), "Nothing is on the map yet.");
   // One light in the bottom strip, off, saying what the times are.
   assert.equal(await attr('#sources li[data-source="races"]', "data-state"), "off");
   assert.match(await attr('#sources li[data-source="races"]', "data-tip"),

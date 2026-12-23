@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import {
   centerLabel, centerShows, centerWords, dblclickZoom, isHandKey, NAME_AT_MOST, objectName, shortName, stoppedOnTheWay,
+  stoppedWords, trackingLines,
 } from "./followlogic";
 
 test("the button says 'Center on' and the object's name", () => {
@@ -72,4 +73,31 @@ test("a double-click zooms one step, out with Shift, within the map's limits", (
   assert.equal(dblclickZoom(7.4, true, 1, 18), 6.4);
   assert.equal(dblclickZoom(17.6, false, 1, 18), 18);
   assert.equal(dblclickZoom(1.5, true, 1, 18), 1);
+});
+
+test("the tracking strip with nothing tracked asks for a click", () => {
+  assert.deepEqual(trackingLines(null),
+    { label: "Nothing tracked", name: "", words: "Click a ship or a plane to track it" });
+});
+
+test("the tracking strip names what is tracked, and says whether the map follows it", () => {
+  assert.deepEqual(trackingLines({ name: "TESTWAVE PILOT", following: true, hidden: false }),
+    { label: "Tracking", name: "TESTWAVE PILOT", words: "Following" });
+  assert.deepEqual(trackingLines({ name: "TST123", following: false, hidden: false }),
+    { label: "Tracking", name: "TST123", words: "Not following" });
+  assert.equal(trackingLines({ name: "  TESTER \n ONE ", following: true, hidden: false }).name, "TESTER ONE");
+  assert.equal(trackingLines({ name: null, following: true, hidden: false }).name, "");
+});
+
+test("the tracking strip says so while the filter would hide what is tracked", () => {
+  assert.equal(trackingLines({ name: "TESTWAVE PILOT", following: true, hidden: true }).words, "Following (hidden by your filter)");
+  assert.equal(trackingLines({ name: "TESTWAVE PILOT", following: false, hidden: true }).words,
+    "Not following (hidden by your filter)");
+});
+
+test("Stop's note names what was tracked, and needs no name", () => {
+  assert.equal(stoppedWords("TESTWAVE PILOT"), "Stopped tracking TESTWAVE PILOT.");
+  assert.equal(stoppedWords("  TESTER \n ONE "), "Stopped tracking TESTER ONE.");
+  assert.equal(stoppedWords(""), "Stopped tracking.");
+  assert.equal(stoppedWords("   "), "Stopped tracking.");
 });

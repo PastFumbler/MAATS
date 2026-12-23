@@ -148,6 +148,16 @@ export async function slidesSettled(page) {
   await page.waitForFunction(() => !document.querySelector('[data-slide="in"], [data-slide="out"]'), null, { timeout: 5000 });
 }
 
+/** Brings `selector` into sight when it is inside a pop-up that is closed (the Feeds pop-up), then waits for slides. */
+export async function reveal(page, selector) {
+  const button = await page.evaluate((selector) => {
+    const popup = document.querySelector(selector)?.closest("#feeds-popup");
+    return popup && popup.hidden ? "#feeds" : null;
+  }, selector);
+  if (button) await page.click(button);
+  await slidesSettled(page);
+}
+
 /** Waits until the map has drawn everything it was asked to draw. */
 export async function mapSettled(page) {
   await page.waitForFunction(() => {

@@ -188,13 +188,16 @@ test("a tracked object that leaves keeps its panel, which says so", async () => 
   await page.evaluate((item) => window.__maats.fleet.update([item]), item);
   assert.ok(await fleet(`positionOf(${JSON.stringify(id)})`));
   await page.waitForSelector("#details-notice", { state: "hidden", timeout: 8000 });
-  // Back in the picture but not followed: the map's "Center on" button shows, and the first Esc is its
+  // Back in the picture but not followed: Center on the tracking strip shows, and the first Esc is its
   // (CHANGED, "Tracking and looking around"); the next lets go.
   await page.waitForSelector("#map-center", { state: "visible" });
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => window.__maats.fleet.following, null, { timeout: 4000 });
   await page.keyboard.press("Escape");
   await page.waitForSelector("#details", { state: "hidden" });
+  // Esc lets go as Stop does (stage R1): "Stopped tracking NAME." with Undo in the Notes slot for 8 seconds, ahead
+  // of the feeds' notes.
+  await page.waitForFunction(() => window.__maats.slots.notes().now?.id === "own:stopped", null, { timeout: 3000 });
   await page.unroute("**/api/object/**");
   await page.evaluate((id) => window.__maats.fleet.remove([id]), id);
 });
@@ -206,8 +209,11 @@ test("a connection that drops for a moment does not end the tracking", async () 
   await sleep(500);
 
   await dropLink();
-  await page.waitForSelector('#link[data-link="down"]');
-  await page.waitForSelector('#link[data-link="up"]', { timeout: 10000 });
+  // (#link sits in the closed Feeds pop-up: it is read, not seen. The Feeds button says it in plain sight.)
+  await page.waitForSelector('#link[data-link="down"]', { state: "attached" });
+  assert.equal(await page.textContent("#feeds-words"), "Engine connection lost");
+  assert.equal(await page.getAttribute("#feeds", "data-state"), "lost");
+  await page.waitForSelector('#link[data-link="up"]', { state: "attached", timeout: 10000 });
   await fleetIs(3000, 1500);
   assert.equal(await fleet("selectedId"), id);
   assert.equal(await fleet("following"), true);
@@ -255,17 +261,23 @@ test("real feeds are credited by name, and what they have to say can be read", a
     source("adsbfi", "adsb.fi", "planes", "live", "Only planes near the middle of the map, and military planes world-wide. Zoom in to see every plane.", 550, "adsb.fi",
       "https://adsb.fi", "Plane positions: adsb.fi, a network of volunteer receivers. Routes by callsign: adsbdb.com"),
   ];
+  // A note of the app's own left by the tests before ("Stopped tracking NAME." after their Esc) goes ahead of the
+  // feeds' notes for 8 seconds (stage R1): it is let pass first.
+  await page.waitForFunction(() => window.__maats.slots.notes().now?.kind !== "own", null, { timeout: 12000 });
   for (const width of [1366, 1000]) {
     await page.setViewportSize({ width, height: width === 1366 ? 768 : 560 });
-    const seen = await page.evaluate((sources) => {
+    const seen = await page.evaluate(async (sources) => {
       const { bus } = window.__maats;
       const before = bus.latest("state");
       // (No place lists downloaded: the feeds alone are credited, each with its link.)
       bus.emit("state", { ...before, layers: { ships: true, planes: true }, sources,
         places: { lists: "none", built: null, credits: [] } });
+      // The Notes slot (ui/slots.ts) watches the lines: its watcher runs here, before any message of the engine can.
+      await new Promise((resolve) => queueMicrotask(resolve));
       const box = (node) => node.getBoundingClientRect();
       const strip = box(document.getElementById("strip-bottom"));
       const lights = [...document.querySelectorAll("#sources li")];
+      const tipOf = (id) => document.querySelector(`#sources li[data-source="${id}"]`).dataset.tip;
       const facts = {
         credits: document.getElementById("credits-kept").textContent + " " + document.getElementById("credits").textContent,
         stripLinks: document.querySelectorAll("#credits a, #credits .credit-group").length,
@@ -287,23 +299,26 @@ test("real feeds are credited by name, and what they have to say can be read", a
           bus.emit("credits:open", { open: false });
           return { lines, inside, closed: document.getElementById("credits-panel").hidden };
         })(),
-        // (With real feeds #credits is empty and takes no room: the kept credits are what must fit.)
+        // (With real feeds #credits is empty and takes no room: the kept credits are what must fit, right of
+        // the Feeds button and Latest.)
         creditsInside: box(document.getElementById("credits-kept")).right <= strip.right + 0.5
-          && box(document.getElementById("credits-kept")).left >= box(document.getElementById("sources")).right - 0.5,
+          && box(document.getElementById("credits-kept")).left >= Math.max(box(document.getElementById("feeds")).right,
+            box(document.getElementById("news")).right) - 0.5,
         // The From satellites button stands between the kept credits and "Credits", whole.
         spaceInside: box(document.getElementById("space-button")).left >= box(document.getElementById("credits-kept")).right - 0.5
           && box(document.getElementById("space-button")).right <= box(document.getElementById("credits-button")).left + 0.5
           && box(document.getElementById("space-button")).width > 60,
-        // Each light keeps to its own room: none is written over its neighbour.
-        lightsApart: lights.every((li, i) => i === 0 || box(li).left >= box(lights[i - 1]).right - 0.5),
-        labels: lights.map((li) => {
-          const label = li.querySelector(".source-label");
-          return [label.scrollWidth, label.clientWidth];
-        }),
-        tips: lights.map((li) => li.dataset.tip),
-        notes: [...document.querySelectorAll("#source-notes p")].map((p) => [p.textContent, p.className]),
-        notesShown: !document.getElementById("source-notes").hidden,
-        notesInMap: box(document.getElementById("source-notes")).right <= box(document.getElementById("map")).right,
+        // The Feeds button says, in its own words, which feed is failing; the failing row comes first.
+        face: [document.getElementById("feeds-words").textContent, document.getElementById("feeds").dataset.state],
+        order: lights.map((li) => li.dataset.source),
+        tips: ["openwaters", "digitraffic"].map(tipOf),
+        // Every line stays in the page while its cause holds; one at a time is in sight, in the Notes slot.
+        notes: [...document.querySelectorAll("#source-notes p")].map((p) => [p.textContent, p.classList.contains("is-error") ? "is-error" : ""]),
+        notesShown: [...document.querySelectorAll("#source-notes p")].filter((p) => p.checkVisibility() && box(p).width > 0).map((p) => p.textContent),
+        notesWaiting: window.__maats.slots.notes().waiting.length,
+        notesInMap: box(document.getElementById("slot-notes")).width > 0
+          && box(document.getElementById("slot-notes")).left >= box(document.getElementById("map")).left
+          && box(document.getElementById("slot-notes")).right <= box(document.getElementById("map")).right,
       };
       bus.emit("state", before);
       return facts;
@@ -327,20 +342,20 @@ test("real feeds are credited by name, and what they have to say can be read", a
     assert.ok(seen.panel.closed);
     assert.ok(seen.creditsInside, `the credits do not fit at ${width} px`);
     assert.ok(seen.spaceInside, `the From satellites button does not fit at ${width} px`);
-    assert.ok(seen.lightsApart, `the source lights overlap at ${width} px`);
-    if (width === 1366) {
-      assert.ok(seen.labels.every(([needed, given]) => needed <= given),
-        `a source name is cut short: ${JSON.stringify(seen.labels)}`);
-    }
-    // What a source says is in its tooltip in full, and over the map in plain sight.
+    assert.deepEqual(seen.face, ["1 feed failing: Ships 2", "error"]);
+    assert.deepEqual(seen.order, ["digitraffic", "openwaters", "adsbfi"]);
+    // What a source says is in its tooltip in full, and over the map in plain sight: one note at a time in the
+    // Notes slot (8 seconds each), the others waiting their turn behind it.
     assert.match(seen.tips[0], /Open Waters AIS, live, 9,524, A sample of the ships: zoom in to see all/);
-    assert.match(seen.tips[1], /error, Digitraffic answered HTTP 503\. Trying again shortly/);
+    assert.match(seen.tips[1], /failing, Digitraffic answered HTTP 503\. Trying again shortly/);
     assert.deepEqual(seen.notes, [
       ["Open Waters AISA sample of the ships: zoom in to see all", ""],
       ["Digitraffic (Finland)Digitraffic answered HTTP 503. Trying again shortly", "is-error"],
       ["adsb.fiOnly planes near the middle of the map, and military planes world-wide. Zoom in to see every plane.", ""],
     ]);
-    assert.ok(seen.notesShown && seen.notesInMap);
+    assert.deepEqual(seen.notesShown, ["Open Waters AISA sample of the ships: zoom in to see all"], "not exactly one note is in sight");
+    assert.equal(seen.notesWaiting, 2, "the other two notes do not wait their turn");
+    assert.ok(seen.notesInMap, `the Notes slot is not inside the map at ${width} px`);
   }
   // A picture of it (the next real status may already have replaced it: it is only a picture).
   await page.setViewportSize(VIEWPORT);
@@ -461,8 +476,10 @@ test("with no map installed the window says what to do, and fits at its smallest
 });
 
 test("the window is called Planeteer - MAATS, and the name fits in its corner without moving the counters", async () => {
-  // Where the counters stood before the rename, with ships, planes and weather on (left edge of "Ships").
-  const shipsBefore = { 1920: 121, 1366: 109, 1000: 83 };
+  // Where the counters stand, with ships, planes and weather on (left edge of "Ships"): since the find box moved
+  // into the top bar (between the name and the counters) they stand right of it. At 1000 px the weather cell is
+  // narrower since stage R1's review (its scope on its name's line), and the find box takes that room.
+  const shipsBefore = { 1920: 586, 1366: 446, 1000: 413 };
   for (const [width, height] of [[1920, 1080], [1366, 768], [1000, 560]]) {
     const opened = await openPage(browser, port, { width, height });
     const small = opened.page;
@@ -487,6 +504,7 @@ test("the window is called Planeteer - MAATS, and the name fits in its corner wi
         mark: box(".wordmark").toJSON(), mainBox: box(".wordmark-main").toJSON(), subBox: box(".wordmark-sub").toJSON(),
         toolbar: box("#toolbar-left").toJSON(), ships: box('#strip-top .readout[data-layer="ships"]').toJSON(),
         clock: box("#strip-top .clock").toJSON(), stripFits: strip.scrollWidth <= strip.clientWidth,
+        search: box("#search").toJSON(),
       };
     });
     assert.equal(seen.title, "Planeteer - MAATS");
@@ -499,6 +517,8 @@ test("the window is called Planeteer - MAATS, and the name fits in its corner wi
     }
     assert.ok(seen.mark.right <= seen.toolbar.right + 0.5, `the name is wider than the toolbar at ${width} px`);
     assert.ok(seen.mainBox.right < seen.ships.left, `the name runs into the counters at ${width} px`);
+    assert.ok(seen.mark.right <= seen.search.left && seen.search.right <= seen.ships.left,
+      `the find box does not stand between the name and the counters at ${width} px`);
     assert.equal(Math.round(seen.ships.left), shipsBefore[width], `the counters moved at ${width} px`);
     assert.ok(seen.stripFits && seen.clock.right <= width, `the top strip overflows at ${width} px`);
     await shot(small, "rename", `name-${width}`);

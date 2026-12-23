@@ -221,13 +221,30 @@ test("c: a serious item that ARRIVES flashes a banner, three times, then stays q
   assert.deepEqual(await tracked(), before.tracked);
   assert.equal(await tab(), before.tab);
   assert.ok(await hidden("#details"), "the banner opened the panel");
-  // Where it stands: at the top of the map, under the strip, within the map's width.
+  // Where it stands: in the Alert slot at the top of the map, where the slot's rule puts it (ui/slots.ts,
+  // window.__maats.slots.alert()). At 1366 wide with the side panel closed and no note beside it that is the
+  // top line, in the middle of what the News handle at the map's top right leaves free (until stage R3a puts the
+  // handle in the rail); in a narrow map with notes it would be the second line, 36 px lower.
   const at = await page.evaluate(() => {
     const box = (id) => document.getElementById(id).getBoundingClientRect().toJSON();
-    return { banner: box("alerts"), map: box("map"), strip: box("strip-top") };
+    return {
+      banner: box("alerts"), map: box("map"), strip: box("strip-top"), holder: document.getElementById("alerts").parentElement.id,
+      handle: document.getElementById("dock-handle").hidden ? null : box("dock-handle"),
+      scale: parseFloat(getComputedStyle(document.documentElement).fontSize) / 13, said: window.__maats.slots.alert(),
+    };
   });
-  assert.ok(at.banner.top >= at.strip.bottom && at.banner.top - at.map.top < 30);
+  assert.equal(at.holder, "slot-alert");
+  assert.equal(at.said.shows, "alerts");
+  assert.equal(at.said.line, "top", JSON.stringify(at.said));
+  assert.ok(Math.abs(at.banner.top - at.map.top - at.said.top) <= 1 && Math.abs(at.banner.left - at.map.left - at.said.left) <= 1
+    && Math.abs(at.banner.width - at.said.width) <= 1, `the banner stands at ${JSON.stringify(at.banner)}, the slot says ${JSON.stringify(at.said)}`);
+  assert.ok(at.banner.top >= at.strip.bottom && at.banner.top - at.map.top <= (8 + 36) * at.scale + 1);
   assert.ok(at.banner.left >= at.map.left && at.banner.right <= at.map.right);
+  assert.ok(at.handle, "the News handle is not in sight with News on and the side panel closed");
+  assert.ok(at.banner.right <= at.handle.left - 8 * at.scale + 0.5, `the banner (to ${at.banner.right}) runs onto the News handle (from ${at.handle.left})`);
+  const reserve = Math.ceil(at.handle.width + 8 * at.scale);
+  assert.ok(Math.abs((at.banner.left + at.banner.right) / 2 - (at.map.left + at.map.right - reserve) / 2) <= 1.5,
+    `the banner is off the middle of the free top line: ${JSON.stringify([at.banner, at.handle, at.map])}`);
   nothingLeftThisPc();
 });
 

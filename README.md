@@ -23,7 +23,9 @@ What works today:
 - The window opens in about two seconds, empty, with both toolbars. Nothing
   is fetched from anywhere until you switch a layer on, with one exception
   you can switch off: once a day the app asks GitHub whether a newer version
-  exists (see "Updates" below).
+  exists (see "Updates" below). Until something is on, a **start card** at
+  the top middle of the map offers Show ships, Show planes, Show news and
+  Take the tour (and Get a map when there is none).
 - The map is drawn from a map file on your own disk, in the
   **Operations** look, plus **Satellite** (photos of the whole earth from
   space, fading into the street map as you zoom in to a city) once a
@@ -40,28 +42,56 @@ What works today:
 - Objects glide smoothly between their sparse reports. Hover shows a card;
   click tracks the object, draws its trail and opens the details panel with
   everything the feeds know about it.
+- What you track is named on the **tracking strip** at the top of the side
+  panel: "Tracking NAME", "Following" or "Not following", with **Stop**.
+  Stop (or **Esc**) lets it go and says "Stopped tracking NAME." with
+  **Undo** for 8 seconds. A cross at the top of every other card in the
+  side panel closes that card and never stops the tracking.
 - While you track something you can **look around**: drag the map (or use
   the arrow keys, or turn it) and the map stays where you put it; the ship
-  or plane stays selected. A button **"Center on <name>"** then appears at
-  the bottom of the map: click it (or press **T** or **Esc**) and the map
-  glides back to it and follows it again. Zooming (the mouse wheel, a
-  double-click, **+** and **-**) keeps following and zooms round what you
-  track, so nothing jumps. If you move the map while it is still flying to
-  something you chose in the search box (or while it glides back), it stops
-  where you put it, and the same button takes you there.
+  or plane stays selected. The strip then says "Not following" and shows
+  **Center**: click it (or press **T** or **Esc**) and the map glides back
+  to it and follows it again. Zooming (the mouse wheel, a double-click,
+  **+** and **-**, or the map's own zoom buttons) keeps following and zooms
+  round what you track, so nothing jumps. If you move the map while it is
+  still flying to something you chose in the find box (or while it glides
+  back), it stops where you put it, and the same button takes you there.
+- The map has its own **buttons** at the bottom right: Zoom in, Zoom out
+  and North up (greyed while north is up), with a **scale** beside them.
+- A plain **click on bare map** (with Country outlines off) names the place
+  on a **place bar** at the bottom middle: "France, 48.86 N 2.35 E", with
+  Country card, Weather here (one line of the weather there; with Weather
+  off it switches Weather on and says so, with Undo), News here (with News
+  on), More and a cross. Where the bar is short of room, News here and
+  Weather here move into More. The next click on bare map puts it away
+  (with Country outlines on too: that click opens the country's card).
+- **Right-click** (or the Menu key, or Shift+F10) on the map, a ship, a
+  plane, a camera, a news circle, a hazard, a race, a port or an airport for
+  a short menu of what you can do there: Track, Stop tracking, Center, Add
+  to Favourites, Copy its name, Open its card, Country card, Weather here,
+  Copy the position, Country outlines on or off, North up. Dragging with the
+  right button still turns the map. The hover card ends "Click to track.
+  Right-click for more."
+- Notes and alerts no longer pile up over the map: the filter lines and a
+  passing note (8 seconds, at most three waiting) share one line at the top
+  left; the alert banner, the update line and the Moon's bar take turns at
+  the top middle. No button prints a key any more; every key still works.
 - A ship's **destination** is read into a place: "NLRTM - Rotterdam,
   Netherlands" or "*probably* Harwich, United Kingdom" instead of only the
   letters the crew typed (which always stay in sight underneath). Click it
   and the map shows that place with a white ping, a dashed straight line
-  from the ship and the distance; "Center on <ship>" (or Esc) returns. This
+  from the ship and the distance; Center (or Esc) returns. This
   needs the free place lists, downloaded once (see "Ship destinations").
-- The **search box** (**/** or **Ctrl+F**) finds a ship or plane
+- The **find box** at the top, always open (click it, or press **/** or
+  **Ctrl+F**), finds a ship or plane
   transmitting now, and also **places**: countries, towns and cities,
   ports (by name or port code such as "NLRTM"), airports (by name, or codes
   such as "LHR" and "EGLL"), seas, straits and gulfs, and a **typed
   position** ("51.5, -0.1", "51°30'N 0°7'W"). Choose a place and the map
-  flies there and pings it; whatever you were tracking stays selected and
-  "Center on <name>" brings it back (see "Search").
+  flies there and pings it; the place stays on the map, with its place bar
+  and Remove, until you put it away; whatever you were tracking stays
+  selected and Center brings it back (see "Search"). A star on each ship and
+  plane row adds it to Favourites (or takes it out) without choosing it.
 - A **ship filter** (the Filter button under the Ships switch, or **F**)
   shows only the ships you choose by flag, type, where they are registered
   and AIS class. A line over the map then says "Filtered: 1,204 of 18,900
@@ -243,12 +273,17 @@ What works today:
   code and the name for airports, with the airports' outlines and runways
   drawn on the street map. Click one for its card (see "Ports and
   airports").
-- The bottom strip shows the state of each feed and the credits that must
-  stay in sight (the map's, the weather's, Windy's). The **Credits** button
-  at its right end opens a panel that lists everybody whose data is on show
-  at that moment, in full and with links (Esc closes it). A feed that has
-  something to tell you (a hint, or why it failed) says so over the top
-  left corner of the map.
+- The bottom bar starts with one **Feeds** button whose light and words say
+  whether the data is arriving ("All 14 feeds live", "1 feed failing:
+  Planes", "Engine connection lost"); a click opens a pop-up with the engine
+  line and one row per feed, trouble first, with a sentence of why under a
+  feed in trouble (the Cameras row's Sources opens the list of camera
+  sources). **Latest** (arrivals and departures) stands beside it, then the
+  credits that must stay in sight (the map's, the weather's, Windy's). The
+  **Credits** button at its right end opens a panel that lists everybody
+  whose data is on show at that moment, in full and with links (Esc closes
+  it). A feed that has something to tell you (a hint, or why it failed)
+  says so in the line of notes at the top left of the map.
 - **Settings** (the gear at the foot of the right toolbar, or the **,**
   key) opens a window in the middle of the screen, over everything else,
   and brings the switches together in one place: the map style and units,
@@ -400,7 +435,7 @@ moves off a panel you open while it is showing (a filter, the search box).
 While Settings (or the Map library in it) is open the tour waits out of
 sight, and comes back on the same card when Settings closes.
 **Back**, **Next** and **Skip tour** are on every card, and **Esc** skips
-it (in the search box, Esc first closes the search). It shows only once (finished, skipped or closed half-way); **Settings →
+it (in the find box, Esc first closes the list). It shows only once (finished, skipped or closed half-way); **Settings →
 About → Show the tour again** brings it back. It never opens by itself with
 `--source fake` (the tests' made-up world); `--tour` makes it do so there
 too, and `--no-tour` keeps it from opening by itself anywhere. A settings.json from before the tour has no record of it, so after an
@@ -425,7 +460,7 @@ position right now can be found; a plane far from the map is looked up once
 at adsb.fi when its callsign, registration or address is typed in full and
 nothing on the map already matches it (typed again a minute later, it is
 looked up again). **Esc** lets go of what you are tracking or closes the
-camera on show; while the "Center on" button shows, the first Esc (or
+camera on show; while Center shows on the tracking strip, the first Esc (or
 **T**) takes the map back to what you track instead, and the next Esc lets
 go. While the ring of a camera group, or of a group of hazards and news,
 is open, Esc closes it first; while Settings is open, Esc closes Settings
@@ -625,8 +660,9 @@ with the server's address in the second box.
   (534 MB). The street map from the server needs the map's fonts and
   symbols on this PC: **Fetch fonts and symbols** gets only those.
 - The credits list each map's own credit and licence, and "Delivered by
-  your MAATS server". The light **Your server** in the bottom strip says
-  online, connecting, not reachable, limit reached or key refused.
+  your MAATS server". The row **Your server** in the Feeds pop-up says
+  online, connecting, not reachable, limit reached or key refused; click
+  it ("Settings") to open Settings where the server is set up.
 - The server is asked for the map pictures of the places you look at, so
   its owner could tell where you look (a MAATS server keeps no access log).
   The map cache keeps those pictures on this PC until you press **Empty map
@@ -808,8 +844,8 @@ The honest limits:
 - **Trails**: a ship's trail reaches back 24 hours where Open Waters has it;
   a plane's starts when Planeteer - MAATS first sees it.
 - **These services owe nobody anything.** They are hobby-run, with no
-  guarantee. Open Waters in particular is young. If one is down, its light in
-  the bottom strip turns to "error" with a line saying when Planeteer - MAATS tries again.
+  guarantee. Open Waters in particular is young. If one is down, its row in
+  the Feeds pop-up (the bottom bar's Feeds button) says "failing", with a line saying when Planeteer - MAATS tries again.
 
 Open Waters offers a free personal token that raises its limits. Planeteer - MAATS never
 needs one. If you have one, paste it in **Settings, Your keys, Open Waters
@@ -848,7 +884,7 @@ pings there for about six seconds with the place's name. A dashed white
 line runs from the ship to the place, with the distance and the words "in
 a straight line" and "not the sea route"; for a ship under way also a
 rough time ("about 11 h at 10.0 kn (rough, straight line)"). The button
-**Center on <ship>** at the bottom of the map (or **T** or **Esc**) flies
+**Center** on the tracking strip (or **T** or **Esc**) flies
 back and follows the ship again.
 
 **The place lists.** The names come from four free lists that
@@ -897,8 +933,8 @@ The honest limits:
 
 ## Search
 
-Press **/** (or **Ctrl+F**, or click the magnifier in the top strip) and
-type. The list shows, as you type:
+Click the find box at the top (always open: "Ship, plane, place or
+position"), or press **/** (or **Ctrl+F**), and type. The list shows, as you type:
 
 - **ships and planes transmitting now**, by name, call sign, IMO or MMSI
   number, registration or ICAO address (only those of a layer that is on);
@@ -928,9 +964,11 @@ ships.
 **Choosing a place** closes the box and flies the map there: a country or a
 sea to fit the screen, a city or town close in, a port or an airport closer
 still, a typed position at zoom 10. A white ring pings it with its name. If
-you were tracking a ship or plane, it stays selected and **Center on
-<name>** (or **T** or **Esc**) takes you back to it. With nothing tracked,
-**Esc** takes the place's ring and name off the map.
+you were tracking a ship or plane, it stays selected and **Center** on the
+tracking strip (or **T** or **Esc**) takes you back to it. The place stays on
+the map, named on the place bar at the bottom middle with **Remove**; its
+cross, a click on bare map or **Esc** takes the place's ring and name off the
+map.
 
 **Without the place lists** the line under the box says so ("Places are
 not searched: the place lists are not downloaded...") and points to
@@ -1146,7 +1184,7 @@ fetched until you switch **Cameras** on. The first time, the lists of all
 sources arrive in under a minute; they are then kept in
 `%LOCALAPPDATA%\MAATS\cameras` and asked for again at most once a day.
 
-What is covered (the bottom strip's "Cameras" entry opens the full list, with
+What is covered ("Sources" on the Cameras row of the Feeds pop-up opens the full list, with
 each source's state and a switch):
 
 - **Still pictures**, shown inside Planeteer - MAATS: Finland (2,276), ALERTCalifornia
@@ -1629,7 +1667,7 @@ beside its row (in the list and in the "Most serious on the map" block),
 and a "Show on map" button when you open it: the map flies
 there (to zoom 6 to 8) and marks the spot with a white ring for six
 seconds. If you are tracking a ship or plane, the map lets go of it and the
-"Center on ..." button at the bottom of the map brings it back. A plain
+Center button on the tracking strip brings it back. A plain
 click on a row only opens the item, as before.
 
 **Read and unread.** Once you have opened an item and closed it again, its
@@ -1970,8 +2008,8 @@ click again or press Esc to put it away. If Windows is set to show less
 motion, nothing moves: two small arrow buttons at the ends of the ribbon
 then show that there are more figures and bring them into sight (the
 wheel and the arrow keys do the same). "Sources: ..." at the right end of
-the ribbon opens the Credits panel at the market sources. The Markets light
-in the bottom strip says "answering" rather than "live" when the services
+the ribbon opens the Credits panel at the market sources. The Markets row
+in the Feeds pop-up says "answering" rather than "live" when the services
 answer, because none of the figures is of this moment.
 
 | On the ribbon | What it is | From | How old it usually is |
@@ -2083,7 +2121,7 @@ switch it on. No key, no sign-up, no account.
   from. The outline stays while the race panel is open; Esc, another flag,
   a ship, a plane or a camera chosen, or switching Races off takes it away.
   If you were tracking a ship or plane, the map lets go of it for the
-  flight, and the "Center on" button brings you back.
+  flight, and Center on the tracking strip brings you back.
   - The shapes of the 40 Formula 1 tracks come from
     [f1-circuits](https://github.com/bacinger/f1-circuits) (MIT licence):
     one small file (about 116 kB), downloaded once into

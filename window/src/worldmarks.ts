@@ -115,6 +115,11 @@ export class WorldMarks implements Underlay {
     bus.emit("world:hover", { id: mark.id, x: pageX, y: pageY, tip: mark.tip, name: mark.name });
   }
 
+  /** Its name (the right-click menu's title). */
+  titleOf(info: PickingInfo): string | null {
+    return (info.object as WorldMark | undefined)?.name ?? null;
+  }
+
   click(info: PickingInfo): void {
     const mark = info.object as WorldMark | undefined;
     if (mark) bus.emit("world:focus", { id: mark.id, ids: [...mark.ids] });

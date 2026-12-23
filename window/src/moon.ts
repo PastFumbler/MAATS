@@ -20,7 +20,7 @@
 //   handlers are off, and #moon takes the pointer: a drag turns the Moon
 //   itself (the light stays the true Sun's), the wheel or a pinch or + and -
 //   bring the camera nearer or farther, the arrows turn it, Home undoes the
-//   turn. The note at the bottom says what is seen, with "Turn to the side we
+//   turn. The note at the top (in the Alert slot) says what is seen, with "Turn to the side we
 //   see from Earth" and "Back to Earth". Esc, a click on the earth or "Back
 //   to Earth" go back to the view it was opened from; any move of the map it
 //   did not make, a ship or plane chosen, the flat map or WebGL lost close it
@@ -464,7 +464,7 @@ export class Moon implements SkyMoon {
     if (near === this.nearSideShown) return;
     this.nearSideShown = near;
     if (this.noteWords) {
-      this.noteWords.textContent = `${closeUpWords(near)} · Drag to turn · Scroll to zoom · Esc or click the earth to go back`;
+      this.noteWords.textContent = `${closeUpWords(near)} · Drag to turn · Scroll to zoom`;
     }
     if (this.sideButton) this.sideButton.textContent = near ? "Turn to the far side" : "Turn to the side we see from Earth";
   }

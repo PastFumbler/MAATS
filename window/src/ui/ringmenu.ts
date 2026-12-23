@@ -33,7 +33,17 @@ const LIST_NAME_LETTERS = 32;
 const OVER_THE_MAP = [
   "#alerts", "#dock-handle", "#map-center", "#area-news", "#source-notes", "#ship-filter-note", "#plane-filter-note", "#ship-filter",
   "#market-card",
+  // The new look's slots (stage R1; both are hidden while they show nothing, so an empty one is not kept off).
+  "#slot-notes", "#slot-alert",
+  // The tracking strip (stage R1): over the top of the side panel; kept off in case it ever stands over the map.
+  "#tracking",
   "#market-chart", "#settings-panel", "#credits-panel", "#camera-sources", "#details",
+  // The Feeds pop-up (stage R1): over the bottom left of the map while it is open.
+  "#feeds-popup",
+  // The map's own buttons, its scale and the place bar (stage R1): at the bottom of the map.
+  "#map-controls", "#scale", "#place-bar",
+  // The right-click menu (stage R1): it closes a ring as it opens, but a ring may open under it afterwards.
+  "#context-menu",
 ];
 
 /** A group as the map side tells it: where its marker is on the page, and whether it holds what is on show. */

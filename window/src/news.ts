@@ -540,6 +540,11 @@ export class News implements Underlay {
     });
   }
 
+  /** The headline of the newest item of the circle (the right-click menu's title). */
+  titleOf(info: PickingInfo): string | null {
+    return (info.object as NewsSpot | SinkSpot | undefined)?.title ?? null;
+  }
+
   click(info: PickingInfo): void {
     const spot = info.object as NewsSpot | SinkSpot | undefined;
     // The others of the circle go along: the panel lists them under "Also at this spot".

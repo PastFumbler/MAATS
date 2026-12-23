@@ -10,8 +10,8 @@
 // A ship's Destination row says where it is going in words a person reads
 // ("FIQKO - Koskela, Finland"), as the engine read the ship's text, with the
 // text as sent always beneath. When the place has a point the words are a
-// button: a click shows the place on the map ("place:show"), and the map's
-// "Center on <name>" button (or T, or Esc) takes the map back (centerbutton.ts).
+// button: a click shows the place on the map ("place:show"), and Center on the
+// tracking strip (or T, or Esc) takes the map back (centerbutton.ts).
 // See docs/ARCHITECTURE.md, "Places and ship destinations" and "Tracking and
 // looking around".
 //
@@ -23,6 +23,7 @@
 import { api, EngineSaid } from "../api";
 import { bus } from "../bus";
 import { starButton } from "../favouritelogic";
+import { stoppedWords } from "../followlogic";
 import { cleanDestination, destinationRow, placeShowFor } from "../placelogic";
 import type { DestinationRow } from "../placelogic";
 import { withShapeRow } from "../planeshapelogic";
@@ -32,6 +33,7 @@ import { ago, className, distance, kindIcon, kindName, latitude, longitude, seco
 import { byId, el, fillPairs, fillProse, valueCell, watch } from "./kit";
 import { setDetailsShown, whenDockGone } from "./newstabs";
 import { initPhoto } from "./photo";
+import { note } from "./slots";
 import { hideTooltip } from "./tooltip";
 
 /** The row in which the engine names whose data this is. It is a sentence, not a value. */
@@ -43,15 +45,35 @@ const REFRESH_MS = 3000;
 const DESTINATION_ROW = "Destination";
 
 let pressStarImpl: () => boolean = () => false;
+let destinationImpl: () => HTMLButtonElement | null = () => null;
+
+/** The tracked ship's destination can be shown on the map now (its Destination row is a button): the right-click menu. */
+export function destinationShown(): boolean {
+  return destinationImpl() !== null;
+}
+
+/** Shows the tracked ship's destination on the map, as a click on its Destination row does. */
+export function showDestination(): void {
+  destinationImpl()?.click();
+}
 
 /** The * key: presses the star of the ship or plane on show in the panel; nothing when none is. True if pressed. */
 export function pressStar(): boolean {
   return pressStarImpl();
 }
 
-/** Lets go of whatever is being followed. The panel closes itself on the event. */
+/**
+ * Lets go of whatever is being followed (Stop on the tracking strip, or Esc in its turn). The panel closes itself
+ * on the event. For 8 seconds the Notes slot says what was let go, with Undo, which tracks it again.
+ */
 export function stopFollowing(): void {
-  if (bus.latest("fleet:select")) bus.emit("fleet:select", null);
+  const selection = bus.latest("fleet:select");
+  if (!selection) return;
+  const { id } = selection;
+  const named = bus.latest("tracking:named");
+  const name = named && named.id === id ? named.name : id.slice(2).toUpperCase();
+  bus.emit("fleet:select", null);
+  note(stoppedWords(name), { id: "stopped", button: { words: "Undo", run: () => bus.emit("fleet:select", { id }) } });
 }
 
 /** "probably", set apart from the words after it. */
@@ -121,7 +143,6 @@ export function initDetails(): void {
   const nearLabel = byId("details-near-label");
   const nearList = byId("details-near");
   const stop = byId<HTMLButtonElement>("details-stop");
-  const stopKey = stop.querySelector("kbd");
   const star = byId<HTMLButtonElement>("details-star");
   const starSaid = byId("details-star-said");
   const photo = initPhoto();
@@ -163,6 +184,13 @@ export function initDetails(): void {
   /** `cls` is the class code once the engine's record is in; before that the hover's is used. */
   function showHeading(kind: 0 | 1 | null, name: string, cls: number | null = null): void {
     title.textContent = name;
+    // The tracking strip names it too (ui/tracking.ts), by the same name; said again only when it changed.
+    if (selected !== null) {
+      const said = bus.latest("tracking:named");
+      if (!said || said.id !== selected || said.name !== name) {
+        bus.emit("tracking:named", { id: selected, name, kind: selected.startsWith("p:") ? "plane" : "ship" });
+      }
+    }
     const known = lastHovered && lastHovered[I.id] === selected ? lastHovered : null;
     const shownKind = kind ?? known?.[I.kind] ?? null;
     if (shownKind === null) {
@@ -264,10 +292,9 @@ export function initDetails(): void {
     if (on) hideTooltip();
   }
 
-  // The Esc sign stands on the button that Esc presses: the map's "Center on" while it shows.
+  // Esc presses Center while it shows (the map has let go), else Stop: the key is told on that button.
   watch("fleet:camera", (offer) => {
     const centre = offer !== null;
-    if (stopKey) stopKey.hidden = centre;
     if (centre) stop.removeAttribute("aria-keyshortcuts");
     else stop.setAttribute("aria-keyshortcuts", "Escape");
   });
@@ -354,6 +381,8 @@ export function initDetails(): void {
 
   function close(): void {
     forget();
+    // Nothing is tracked any more: the tracking strip says so.
+    if (bus.latest("tracking:named")) bus.emit("tracking:named", null);
     showBack();
     arrange();
   }
@@ -492,4 +521,5 @@ export function initDetails(): void {
     if (show) bus.emit("place:show", show);
   });
   bus.on("place:show", showBack);
+  destinationImpl = () => (selected === null ? null : fields.querySelector<HTMLButtonElement>("button#details-dest"));
 }

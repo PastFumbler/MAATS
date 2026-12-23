@@ -332,3 +332,44 @@ test("f: the left toolbar still fits, Filter beside the star, the later line in 
   nothingLeftThisPc();
   noErrors();
 });
+
+test("g: the find list's star adds a ship to Favourites, or takes it out, without choosing the row", async () => {
+  const id = "s:200000001";
+  const star = `.search-result[data-id="${id}"] .search-star`;
+  const starred = () => page.evaluate((id) => window.__maats.bus.latest("favourites")?.starred.includes(id) ?? false, id);
+  try {
+    await setLayer("ships", true);
+    await page.waitForFunction(() => window.__maats.fleet.size().ships > 2900);
+    await stopTracking();
+    assert.equal(await starred(), false, "the ship is starred already");
+    await page.click("#search-input");
+    await page.fill("#search-input", "1111117");
+    await page.waitForSelector(star);
+    assert.equal(await attr(star, "aria-pressed"), "false");
+    assert.equal(await attr(star, "aria-label"), "Add SILVER TESTWAVE to Favourites");
+    const size = await page.locator(star).boundingBox();
+    assert.ok(size.height >= 28 && size.width >= 28, `the star is ${size.width} x ${size.height} px`);
+    await shot(page, FOLDER, "g-search-star");
+    // A click stars it; the list stays open and the row is not chosen.
+    await page.click(star);
+    await until(starred, "the star in the find list did not star the ship");
+    await page.waitForSelector(`${star}[aria-pressed="true"]`);
+    assert.equal(await attr(star, "aria-label"), "Remove SILVER TESTWAVE from Favourites");
+    assert.equal(await attr("#search", "data-open"), "true", "the star closed the list");
+    assert.equal(await page.evaluate(() => window.__maats.fleet.selectedId), null, "the star chose the row");
+    await shot(page, FOLDER, "g-search-star-on");
+    // Again: it is taken out.
+    await page.click(star);
+    await until(async () => !(await starred()), "the star in the find list did not take the ship out");
+    await page.waitForSelector(`${star}[aria-pressed="false"]`);
+  } finally {
+    if ((await attr("#search", "data-open")) === "true") {
+      await page.focus("#search-input");
+      await page.keyboard.press("Escape");
+    }
+    await page.fill("#search-input", "");
+    await page.evaluate(() => document.activeElement?.blur());
+  }
+  nothingLeftThisPc();
+  noErrors();
+});

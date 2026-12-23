@@ -76,8 +76,17 @@ async function engineAsk(method, path, body) {
 }
 
 async function goTo(lon, lat, zoom) {
-  await page.evaluate(([lon, lat, zoom]) => window.__maats.map.jumpTo({ center: [lon, lat], zoom, bearing: 0, pitch: 0 }),
-    [lon, lat, zoom]);
+  await page.evaluate(([lon, lat, zoom]) => {
+    const { map } = window.__maats;
+    map.jumpTo({ center: [lon, lat], zoom, bearing: 0, pitch: 0 });
+    // The place on the middle of a pixel, whatever the map's size. Where the map's middle falls (on a pixel's
+    // middle or on its edge) depends on whether its height is odd or even, which the bars decide (stage R1 made
+    // them taller: the map is 697.7 px high at 1366 x 768, not 706.9); a glyph half a pixel off is drawn softer,
+    // and the anchor's thin strokes then lose their darkest pixels. The pictures are taken where they always were.
+    const at = map.project([lon, lat]);
+    const off = (value) => value - Math.floor(value) - 0.5;
+    if (Math.abs(off(at.x)) > 0.01 || Math.abs(off(at.y)) > 0.01) map.panBy([off(at.x), off(at.y)], { duration: 0 });
+  }, [lon, lat, zoom]);
   await mapSettled(page);
 }
 

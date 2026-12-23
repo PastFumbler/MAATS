@@ -12,7 +12,8 @@ import { compileFilter, passes } from "./filterlogic";
 import type { Judge } from "./filterlogic";
 import { compilePlaneFilter, passesPlane } from "./planefilterlogic";
 import type { PlaneJudge } from "./planefilterlogic";
-import { centerShows, dblclickZoom, isHandKey, stoppedOnTheWay } from "./followlogic";
+import { centerShows, dblclickZoom, isHandKey, objectName, stoppedOnTheWay } from "./followlogic";
+import type { PickTarget } from "./menulogic";
 import { labelBox, labelLayer, LABELS_FROM_ZOOM, selectionWarmUpLayers, StoreLayers, uncrowded, warmUpLayers } from "./layers";
 import type { NameBox } from "./layers";
 import type { LabelRow } from "./layers";
@@ -92,6 +93,13 @@ export interface Underlay {
   /** The pointer is over one of its objects (x, y in page pixels), or null: it has left. */
   hover(info: PickingInfo | null, pageX: number, pageY: number): void;
   click(info: PickingInfo): void;
+  /**
+   * True where the object picked is a group marker, whose click opens a ring menu (cameras.ts, markergroups.ts):
+   * a right-click there opens no menu in stage R1 (menupick.ts).
+   */
+  group?(info: PickingInfo): boolean;
+  /** The name of the object picked, for the right-click menu's title ("Camera: Harbour mouth"); null: none known. */
+  titleOf?(info: PickingInfo): string | null;
   /** Names it has written on the map (canvas pixels, worked out now): the ships' and planes' names give way to them. */
   nameBoxes?(): NameBox[];
 }
@@ -150,6 +158,8 @@ export class Fleet implements FleetSink {
   private pointer = { x: 0, y: 0, pageX: 0, pageY: 0 };
   private hoverCheckedAt = 0;
   private userZooming = false;
+  /** Goes up with every ease of the map's own buttons (ease()): only the newest one's end lets the camera follow again. */
+  private easeTurn = 0;
   private frame = 0;
   private lastFrameAt = 0;
   private countsAt = 0;
@@ -468,6 +478,55 @@ export class Fleet implements FleetSink {
    */
   zoomHandlersReset(roundMiddle: boolean): void {
     this.zoomRoundMiddle = roundMiddle;
+  }
+
+  /**
+   * Moves the map as the map's own buttons ask (mapcontrols.ts: Zoom in, Zoom out, North up): an ease with no
+   * hand event, so it never counts as a hand move and the camera goes on following what it followed. The
+   * following step is paused while it runs (as for a double-click's zoom) and goes on at its end.
+   */
+  ease(options: Parameters<MapLibreMap["easeTo"]>[0]): void {
+    const turn = ++this.easeTurn;
+    this.userZooming = true;
+    // (A second press while the first still moves stops it, and its end then changes nothing: the newer one counts.)
+    this.map.easeTo(options);
+    // No time to take (reduced motion, or nothing to change): already done.
+    if (!this.map.isMoving()) {
+      this.userZooming = false;
+      return;
+    }
+    void this.map.once("moveend", () => { if (turn === this.easeTurn) this.userZooming = false; });
+  }
+
+  /**
+   * What a right-click at (x, y) (map pixels) means, picked EXACTLY as a left click is (menupick.ts; docs/
+   * ARCHITECTURE.md, "The new look, stage R1"): the Moon in front first (nothing under it is meant), then a ship or
+   * plane before a news circle's halo under it (fleetFirst), then what pointerMeans() says. `run`: what a left
+   * click there would do; it stays on the map side (only `target`, data, goes on the bus).
+   */
+  pickAt(x: number, y: number): { target: PickTarget; run: (() => void) | null } {
+    if (this.cover?.(x, y)) return { target: { kind: "moon" }, run: null };
+    const picked = this.overlay.pickObject({ x, y, radius: PICK_RADIUS_PIXELS });
+    const info = picked ? this.fleetFirst(picked) : null;
+    const id = info ? this.idOf(info) : null;
+    const item = id === null ? null : this.itemOf(id);
+    const owner = info?.object ? this.underlayOf(info) : undefined;
+    const means = pointerMeans({ fleet: item !== null, underlay: owner !== undefined, picked: Boolean(info?.object) }, x, y);
+    if (means === "fleet" && id !== null && item !== null) {
+      // (The name as the tracking strip gives it: a nameless one by its number, never its raw id.)
+      const target = { kind: "fleet" as const, id, name: objectName(id, item[I.name] ?? null), plane: item[I.kind] === KIND_PLANE };
+      return { target, run: () => bus.emit("fleet:select", { id }) };
+    }
+    if (means === "underlay" && owner && info) {
+      if (owner.group?.(info)) return { target: { kind: "group" }, run: null };
+      const sort = (info.object as { kind?: unknown }).kind;
+      const name = owner.titleOf?.(info)?.replace(/\s+/g, " ").trim();
+      const target = {
+        kind: "thing" as const, layerId: info.layer?.id ?? "", ...(typeof sort === "string" ? { sort } : {}), ...(name ? { name } : {}),
+      };
+      return { target, run: () => owner.click(info) };
+    }
+    return { target: { kind: means === "ground" ? "ground" : "nothing" }, run: null };
   }
 
   /** The camera follows the selected object again, if there is one. */

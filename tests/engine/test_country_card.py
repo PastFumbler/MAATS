@@ -558,9 +558,13 @@ def test_a_name_inside_a_longer_countrys_name_is_the_longer_ones():
 
 # ------------------------------------------------------------------ the route
 
-async def test_the_card_is_404_while_the_switch_is_off_or_for_an_unknown_country(start):
+async def test_the_card_is_404_for_an_unknown_country_and_served_with_the_switch_off(start):
     client = await start(source="fake")
-    assert (await client.get("/api/country/FI")).status == 404
+    # The place bar opens a country's card with the outlines off (stage R1): the switch does not hide it.
+    off = await client.get("/api/country/FI")
+    assert off.status == 200 and (await off.json())["name"] == "Finland"
+    for bad in ("XX", "fi", "A3:ZZZ"):
+        assert (await client.get(f"/api/country/{bad}")).status == 404, bad
     assert (await client.put("/api/settings", json={"countries": True})).status == 200
     for bad in ("XX", "fi", "A3:ZZZ", "A3%3Aso", "FIN", "F1"):
         assert (await client.get(f"/api/country/{bad}")).status == 404, bad
@@ -621,15 +625,17 @@ async def test_the_cards_counts_and_news_with_the_made_up_fleet(start, monkeypat
     await ws.close()
 
 
-async def test_the_engine_opens_the_article_and_the_licence_only_while_on(start):
+async def test_the_engine_opens_the_article_and_the_licence_with_the_switch_on_or_off(start):
     client = await start(source="fake")
     engine = client.engine
-    assert (await client.post("/api/open", json={"country": "wikipedia:FI"})).status == 404       # switch off
+    # Switch off (the default): the place bar's Country card still carries its links (stage R1).
+    assert (await client.post("/api/open", json={"country": "wikipedia:FI"})).status == 204
+    assert (await client.post("/api/open", json={"country": "licence"})).status == 204
     await client.put("/api/settings", json={"countries": True})
     assert (await client.post("/api/open", json={"country": "wikipedia:FI"})).status == 204
     assert (await client.post("/api/open", json={"country": "licence"})).status == 204
     assert engine.countries_opened == ["https://pages.maats.invalid/wiki/FI",
-                                       "https://creativecommons.org/licenses/by-sa/4.0/"]
+                                       "https://creativecommons.org/licenses/by-sa/4.0/"] * 2
     for bad in ("wikipedia:", "wikipedia:fi", "licence:FI", "site:FI", "wikipedia:AQ"):
         assert (await client.post("/api/open", json={"country": bad})).status == 404, bad
     assert (await client.post("/api/open", json={"country": "licence", "place": "x"})).status == 400

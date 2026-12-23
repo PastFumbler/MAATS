@@ -492,7 +492,9 @@ test("a: News is a fifth switch, off at the start, and nothing is asked for", as
   assert.equal(await attr(button, "data-keys"), "N");
   assert.equal(await attr(button, "data-tip"), "Show or hide news that affects cargo");
   assert.equal(await page.locator("#toolbar-left .tool").count(), 11);   // (Markets, Races, Hazards, Travel advice, Ports and Airports came after it)
-  assert.match(await text("#start-hint"), /News/);
+  // (The start card names no layer and no key any more: it says the map is empty and offers four buttons.)
+  assert.equal(await text("#start-words"), "Nothing is on the map yet.");
+  assert.equal(await text("#start-news"), "Show news");
   // The panel is what it always was: no tabs, no handle, hidden.
   assert.ok(await hidden("#details"));
   assert.ok(await hidden("#dock-tabs"));
@@ -572,7 +574,9 @@ test("b: the key N switches it on: the News tab opens with the list, newest firs
   assert.equal(facts.outside, 0);
   assert.ok(facts.size >= 13, `headlines are written at ${facts.size} px`);
   assert.ok(facts.small >= 11, `the smallest words of a row are ${facts.small} px`);
-  assert.ok(facts.inSight >= 3, `only ${facts.inSight} whole rows are in sight`);
+  // (Two since stage R1: the tracking strip takes the panel's top 64 px, and the bars are 9 px taller. R3a gives
+  // the news a drawer of its own.)
+  assert.ok(facts.inSight >= 2, `only ${facts.inSight} whole rows are in sight`);
 
   // Above the newest-first list: first the sinking ships on the map (newest first, at most three),
   // then the gravest items that are on the map, the most severe first and then the newest: five in

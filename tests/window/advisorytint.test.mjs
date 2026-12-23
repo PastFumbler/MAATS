@@ -641,7 +641,9 @@ test("m: small windows: the legend, the switch and the rows fit; the card's sect
   await advice(true);
   if ((await attr("#advisories-fold", "aria-expanded")) === "false") await page.click("#advisories-fold");
   await tintDrawn();
-  for (const [width, height, least] of [[1000, 560, 120], [800, 500, 80], [420, 700, 80]]) {
+  // (800 x 500 is under the smallest window the app opens, 1000 x 600; there the rows' 80 px became 76 when the top
+  // and bottom bars grew 9 px in stage R1, DESIGN.md 9.5.)
+  for (const [width, height, least] of [[1000, 560, 120], [800, 500, 72], [420, 700, 80]]) {
     await page.setViewportSize({ width, height });
     await sleep(500);
     await slidesSettled(page);

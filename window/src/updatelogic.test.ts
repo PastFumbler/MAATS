@@ -7,11 +7,10 @@ import { test } from "node:test";
 import type { UpdateJob, UpdateState } from "./protocol";
 import {
   aboutResult, CHECK_ABOUT_WORDS, cleanUpdate, cleanUpdateJob, copyWords, DEVELOPER_WORDS, isNewer, jobBrief, jobShare,
-  jobWords, leftWords, LINE_FORMS, lineForm, notUpdatedBrief, notUpdatedWords, OFFER_MOST_LINES, offered, offerNotes,
+  jobWords, leftWords, notUpdatedBrief, notUpdatedWords, OFFER_MOST_LINES, offered, offerNotes,
   plainLine, showsInstall, showsWhatsNew, updateLine,
   versionParts, whenWords,
 } from "./updatelogic";
-import type { LineForm } from "./updatelogic";
 
 /** A moment on this PC's clock, as Unix seconds. */
 const at = (day: number, hour: number, minute: number): number => new Date(2026, 11, day, hour, minute).getTime() / 1000;
@@ -246,32 +245,6 @@ test("after an update: the new version says so once; an update that did not happ
   assert.equal(notUpdatedWords(update({ not_updated: { version: "0.2.1", why: "closed" } })), "The update to 0.2.1 was "
     + "not put in place: the app did not close in time. Nothing was changed. You can try again.");
   assert.equal(updateLine(update({ not_updated: { version: "0.2.1", why: "busy" } }))?.whatsNew, "What's new");
-});
-
-test("the line takes the widest form that fits, and waits for room when none does", () => {
-  assert.deepEqual([...LINE_FORMS], ["full", "short", "icon", "bare"]);
-  const tried: string[] = [];
-  /** Room for the forms from `widest` down; with the weather's words shortened, for `lenient` too. */
-  const room = (widest: LineForm | null, lenient: LineForm | null = null) => (form: LineForm, wordsMayGo: boolean): boolean => {
-    tried.push(`${form}${wordsMayGo ? "+" : ""}`);
-    const upTo = wordsMayGo ? lenient : widest;
-    return upTo !== null && LINE_FORMS.indexOf(form) >= LINE_FORMS.indexOf(upTo);
-  };
-  assert.equal(lineForm(room("full")), "full");
-  assert.equal(lineForm(room("short")), "short");
-  assert.equal(lineForm(room("icon")), "icon");
-  tried.length = 0;
-  assert.equal(lineForm(room("short", "full")), "short", "the weather's words never give way while a form fits without");
-  assert.deepEqual(tried, ["full", "short"]);
-  tried.length = 0;
-  // Only the smallest forms may shorten the weather's words, and only as the last way.
-  assert.equal(lineForm(room(null, "full")), "icon");
-  assert.deepEqual(tried, ["full", "short", "icon", "icon+"], "every form is tried, widest first");
-  // A note's short words are dropped ("bare": the arrow and the cross alone) only when nothing else fits.
-  tried.length = 0;
-  assert.equal(lineForm(room(null, "bare")), "bare");
-  assert.deepEqual(tried, ["full", "short", "icon", "icon+", "bare+"]);
-  assert.equal(lineForm(room(null, null)), null, "no room at all: the line waits");
 });
 
 test("an offered version's notes from GitHub are kept only as a few plain lines", () => {

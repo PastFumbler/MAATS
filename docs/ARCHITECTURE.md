@@ -806,6 +806,9 @@ when due.
   the line waits for room; About still says it. While the keyboard is on
   one of the line's buttons, the fit waits until it leaves. Measured with
   Ships, Planes and Weather on at 1,000 to 1,920 px (tests/window/update.test.mjs).
+  (AMENDED, stage R1: the update line no longer shares the top bar. It stands in the
+  Alert slot over the map, always in its full form; `data-form` and `lineForm` are
+  gone, and so is `#strip-top.is-update-tight`; see "The new look, stage R1".)
   The sentence is also in `#update-said` (outside the strip, role
   `status`, seen by screen readers only), whatever the form.
 - Settings > About (see "Settings panel", About).
@@ -1218,7 +1221,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/hazards` | `{"on": bool, "rev": n, "hazards": [HAZARD, ...], "alerts": [HALERT, ...], "outbreaks": [NOTICE, ...]}`: the natural hazards and the disease outbreak notices (see "Natural hazards", "Disease outbreaks"); `{"on": false, "rev": 0, "hazards": [], "alerts": [], "outbreaks": []}` while the layer is off. Also `POST /api/open {"hazard": "<id>"}` (the engine opens that hazard's page, or a notice's by its id) and, with `--source fake` only, `POST /api/test/hazards {"arrive": true}` |
 | `GET /api/infra?bbox=w,s,e,n&zoom=z`, `GET /api/infra/<id>` | the marks of the ports and airports in a view, and one place's card (see "Ports and airports on the map"); 400 for a box that cannot be read, 404 for a card while its layer is off. Also `POST /api/open {"place": "wikipedia:<id>" \| "site:<id>"}` (the engine opens that airport's page, checked again) |
 | `GET /api/wx`, `POST /api/wx/time`, `GET /wx/map/...`, `GET /api/wx/field/wind/...`, `GET /wx/radar/...` | the weather maps (see "Weather maps", "Routes", "Wind (round W2)" and "Radar (round W2)") |
-| `GET /api/country/<key>` | one country's card (see "Countries", "The card"): its flag, its description and facts read from Wikipedia and kept on this PC, the ships and planes of that country held now, its news; 404 while the Countries switch is off, for a key not among the shapes and for any query. Also `POST /api/open {"country": "wikipedia:<key>" \| "licence"}` (the engine opens the article it read, or the licence) |
+| `GET /api/country/<key>` | one country's card (see "Countries", "The card"): its flag, its description and facts read from Wikipedia and kept on this PC, the ships and planes of that country held now, its news; 404 for a key not among the shapes and for any query, whether the Countries switch is on or off (AMENDED, stage R1: the place bar opens the card with the outlines off). Also `POST /api/open {"country": "wikipedia:<key>" \| "licence"}` (the engine opens the article it read, or the licence; whether the switch is on or off) |
 | `GET /api/advisories` | `{"on": bool, "rev": n, "govs": [GOV, ...], "rows": [ROW, ...], "alerts": [AALERT, ...], "notices": NOTES}`: the governments' travel advice, one row per country, each government in its own column, and counts of notices for ships and planes apart (see "Travel advice", "For ships and planes"); `{"on": false, "rev": 0, "govs": [], "rows": [], "alerts": []}` while the layer is off. Also `POST /api/open {"advisory": "<gov>:<KEY>"}` (the engine opens that government's own page; `<kind>:<KEY>` with `easa`, `faa` or `ukmto` that source's) and, with `--source fake` only, `POST /api/test/advisories {"rise": true}` |
 | `GET /api/countries` | `{"lists": "full" \| "fake" \| "none" \| "missing" \| "broken", "credits": [...], "countries": [{"key", "cc", "name", "label": [lon, lat], "wikidata", "parts": [[[lon, lat, ...], ...], ...]}, ...]}`: every country's shape, from the place lists' Natural Earth file, else the app's own copy (`engine/data/countries_naturalearth.geojson`), read once and kept in memory; "none", "missing" or "broken" (no shapes) only when the app's own copy cannot be read either; 404 for any query (see "Countries") |
 | `GET /api/lights` | `{"lists": "full" \| "fake" \| "none", "lights": [[lon, lat, people], ...]}`: the city lights of Day and night, from the place lists on this PC, worked out once and kept in memory; none without the place lists or without GeoNames towns in them; 404 for any query (see "Day and night") |
@@ -1476,8 +1479,13 @@ be now:
 | `fleet:counts` | fleet | `{ships, planes, shipsInView, planesInView}` about once a second |
 | `fleet:hover` | fleet | `{id, x, y, item} | null` (pointer over an object) |
 | `fleet:select` | fleet or ui | `{id} | null` (clicked: follow it and open details) |
-| `fleet:camera` | fleet | `{id, name} | null`: the camera has let go of the selected object; the button "Center on <name>" shows (see "Tracking and looking around") |
+| `fleet:camera` | fleet | `{id, name} | null`: the camera has let go of the selected object; Center shows on the tracking strip, its tip "Center on <name>" (see "Tracking and looking around") |
 | `fleet:center` | ui | `{id}`: centre the map on the selected object again and follow it |
+| `tracking:named` | ui (details) | `{id, name, kind: "ship" \| "plane"} \| null`: the tracked ship's or plane's name as the details panel writes it; null when nothing is tracked. The tracking strip and the Stop note read it (see "The new look, stage R1") |
+| `map:turned` | mapcontrols | `boolean`: the map is turned or tilted (its bearing or pitch is not 0), told at the start and at the end of every turn or tilt; North up is greyed while it is false |
+| `place:picked` | placepick, ui (placebar, commands) | `{lat, lon, country: {key, cc, name} \| null, lists} \| null`: a plain click on bare map (or the right-click menu's Weather here) named a place; null: the place bar was put away. `lists`: the place lists are on this PC. The place bar shows it and places.ts rings the point |
+| `menu:open` | menupick, ui (contextmenu) | `{x, y, at, what, token, country, lists, byKeyboard} \| null`: the map side asks for the right-click menu of what a left click at that point would pick (`what`, data only: `{kind: "fleet", id, name, plane}`, `{kind: "thing", layerId, sort?}` or `{kind: "ground"}`; `x`, `y` on the page; `at` the point; `token` names the pick); null: the menu closed |
+| `menu:run` | ui (commands) | `{token, command: "open"}`: the menu's "Open its card": the map side does what a left click on the thing picked under that token would do (menupick.ts keeps it; any newer `menu:open` forgets it) |
 | `fleet:news` | fleet | `{id, kind, name, what: "appeared" | "left", at}` one object inside the view arrived or left (not in batches of more than three, which is a layer or an area filling; not within 20 s of such a batch or of a layer being switched on; not within 15 s of the user moving the map). The top strip takes the line away 30 s after it was written |
 | `view` | map | `{bbox, zoom, center}` when the view settles |
 | `net:link` | net | `{up: boolean}` websocket connected or not |
@@ -1527,8 +1535,8 @@ interface elements outside `#map`.
 Fixed element ids in `index.html`: `#map` (fills the space between the
 toolbars), `#toolbar-left`, `#toolbar-right`, `#strip-top`, `#strip-bottom`,
 `#hover-card`, `#wx-here` (the weather under the pointer's card, see "Weather under the pointer"), `#details` (the docked panel, on the right, hidden until
-something is selected; `#details-credit` at its foot), `#source-notes` (over the top left corner of the map:
-one line per running source that has a `detail` to show). `#details` has three
+something is selected; `#details-credit` at its foot), `#source-notes` (in the Notes slot `#slot-notes` at the top
+left of the map since stage R1: one line per running source that has a `detail` to show). `#details` has three
 forms (four since 7 December 2026: `"hazard"`, `.form-hazard`, see "Natural
 hazards"), `data-form="object"`, `"camera"` or `"race"` (parts marked `.form-object`,
 `.form-camera` and `.form-race`; the race form is described in "Races", "The
@@ -1546,7 +1554,7 @@ the same for the groups of hazards and news (see "Natural hazards", "Hazards
 and news close together: groups"). `#details-photo` at the top of the
 object form is the photo of the ship or plane (see "Photos"). `#weather` in the top strip is
 the weather readout; `#camera-sources` is the list of every camera source,
-opened from "Cameras" in the bottom strip. The bottom strip's credits are in
+opened from "Sources" on the Cameras row of the Feeds pop-up. The bottom strip's credits are in
 two parts: `#credits-kept` (the credits that must stay in sight) and `#credits`
 (only the "Test data" badge); `#credits-button` beside them opens
 `#credits-panel`, where every credit is listed in full (see "The credits
@@ -1567,6 +1575,25 @@ time at the middle of the map; see "The clock: the time at the middle of
 the map"). The panels over the map carry `data-slide` (`in`, `open`,
 `out`, `closed`) while they slide (see "Panels slide in and out").
 
+Since stage R1 (the new look, see "The new look, stage R1") these ids are fixed too, and these blocks moved
+whole (no id was renamed and none went): the slots at the top of the map, `#slot-notes` (holding
+`#ship-filter-note`, `#plane-filter-note`, `#slot-notes-folded`, `#source-notes` and the app's own note
+`#slot-note` with `#slot-note-words` and `#slot-note-do`) and `#slot-alert` (holding `#moon-note`, `#alerts`,
+`#update-line`, moved out of `#strip-top`, and the start card `#start-hint` with `#start-nomap`, `#start-map`,
+`#start-words`, `#start-buttons`, `#start-ships`, `#start-planes`, `#start-news`, `#start-tour` and `#start-close`),
+`#area-news` right after it; `#search` right after the wordmark in `#strip-top`, with `#search-open` inside its
+field; `#news` ("Latest") in `#strip-bottom` after `#feeds` (with `#feeds-icon`, `#feeds-words`) and `#feeds-said`;
+the Feeds pop-up `#feeds-popup` (with `#feeds-title`, `#feeds-close`, and `#link` and `ul#sources` moved into it);
+the tracking strip `#tracking` (with `#tracking-icon`, `#tracking-label`, `#tracking-name`, `#tracking-words`, and
+`#map-center` and `#details-stop` moved into it) just before `#details`; the card's cross `#dock-close` in
+`div.dock-head` after `#dock-tabs`; at the bottom of the map `#map-controls` (`#zoom-in`, `#zoom-out`, `#north-up`,
+`#north-up-needle`), `#scale` (`#scale-bar`, `#scale-words`) and the place bar `#place-bar` (`#place-bar-words`,
+`#place-bar-name`, `#place-bar-position`, `#place-bar-country`, `#place-bar-weather`, `#place-bar-news`,
+`#place-bar-remove`, `#place-bar-more`, `#place-bar-close`, `#place-bar-weather-line`); and the right-click menu
+`#context-menu` (`#context-menu-title`, `#context-menu-close`, `#context-menu-items`) after `#hover-card`. Also
+new: the list of camera sources' cross `#camera-sources-close` (made by `ui/bottomstrip.ts`), the sign
+`#i-state-lost`; `#weather-scope` moved whole into the weather's label line.
+
 Credits: the bottom strip always names the map. Every source that is not off
 is named in the credits panel (`#credits-panel`, opened with the "Credits"
 button in the strip; see "The credits panel"), with its `credit_detail` (or
@@ -1575,29 +1602,32 @@ which the native window hands to the PC's own browser. The "Test data" badge
 (in `#credits`) shows only while a source whose id starts with `fake` is
 running.
 
-The bottom strip has one "News" light for all news sources together (how
+The bottom bar's Feeds button (`#feeds`, `ui/feeds.ts`) says in one sign and a few words whether the data is
+arriving ("All 14 feeds live", "1 feed failing: Planes", "Connecting: 3 of 14", "Engine connection lost";
+`feedslogic.ts`, `feedsFace`); a click opens `#feeds-popup` above it, with the engine line (`#link`) and one row
+per feed (`#sources`, made by `ui/bottomstrip.ts` from `feedRows`, sorted in the page itself: failing, then old
+lists, then connecting, then live, then off; under a feed in trouble a sentence of why). Its rows are what the
+lights in the strip were before stage R1. There is one "News" row for all news sources together (how
 many items from how many of the sources; the sources by name, and which are
-not answering, in its tooltip); a line over the map is written only when
-none of them answered. It has one "Cameras" light for all camera sources together;
+not answering, in its tooltip); a line in the Notes slot is written only when
+none of them answered. It has one "Cameras" row for all camera sources together;
 while lists are still being fetched it says how many ("3 still loading"), a
 line over the map says "Fetching the camera lists: 22 of 25 are in", and the
-Cameras switch reads "loading" instead of 0. It has one "Markets" light for
+Cameras switch reads "loading" instead of 0 (its "Sources" opens `#camera-sources` beside the pop-up). It has one "Markets" row for
 all markets sources together, in the same way (see "Markets", "The window"),
-and one "Races" light for all races sources, whose word for sources that
+and one "Races" row for all races sources, whose word for sources that
 answer is "answering", never "live" (see "Races", "The window"), and one
-"Hazards" light for all hazard sources (see "Natural hazards").
+"Hazards" row for all hazard sources (see "Natural hazards").
 
 Three credits must be in sight for as long as their data is, so they stand in
 `#credits-kept`, which never scrolls and gives way to nothing: the map's
 (always), "Weather data by Open-Meteo.com" as a link while the weather is on,
 and Windy's line "Webcams provided by Windy.com" as a link while Windy
 cameras are in view. No other credit is in the strip: they are in the credits
-panel. When room runs out the source lights give way: above 1500 px they
-shorten their figures; from 1500 px down a light is its shape and its name
-(its figures are in its tooltip, "off" and "live" are said by the shape and
-the colour, and "Engine connected" is only its sign), and the "Test data"
-badge goes, whole, before a light loses a letter; from 1250 px down the shape
-alone says the state.
+panel. Since stage R1 the lights no longer share the strip. Short of room "Latest" gives way first (cut with
+"...", hidden under 120 px), then the Feeds button's names ("3 feeds failing"); the Feeds button is never cut
+but at its widest, and in the pop-up every row keeps its name and its words at every width. The "Test data"
+badge never gives way and stands right before Credits.
 
 For tests the page sets `window.__maats = {map, fleet, cameras, news, markets, races, bus, ready}` (later rounds added more, among them `hazards`, see "Natural hazards")
 where `ready` is a promise that resolves when the first map style has loaded
@@ -1615,6 +1645,168 @@ on the page (see "Cameras", "Cameras close together: groups");
 (`{key, keys, ids, kinds, count, lat, lon, x, y}`, a marker alone included as
 a group of one) and `markerGroups.groupingMs()` how long their last gathering
 took.
+
+## The new look, stage R1 (22 December 2026)
+
+The owner asked for a new design "more usable with a mouse rather than keyboard shortcuts", keeping the
+management game's feel. The design is `docs/research/ui-overhaul/DESIGN.md` (with the owner's decisions in
+`AMENDMENTS.md`); it is built in stages, and stage R1, "Hands on the map", is this: everything a user does ON the
+map gets a visible, clickable place, and nothing piles up over it. The toolbars, the docked panel and the
+filter panels are as before; stage R2 replaces the toolbars with a rail and drawers.
+
+**The slots at the top of the map** (`slotlogic.ts`, pure, with `slotlogic.test.ts`; `ui/slots.ts` puts it on
+the page). Two boxes, hidden while they hold nothing:
+
+- **Notes, top left** (`#slot-notes`): one line. The filter chips side by side (18.5rem each at most), and one
+  passing note at a time: a feed's note (`#source-notes`) or the app's own (`note(words, {id, button})`:
+  "Stopped tracking NAME. Undo", "Weather switched on to show it. Undo", "Position copied"). A note shows for 8
+  seconds (held while the pointer is on it), at most three wait behind it; the app's own notes go ahead of the
+  feeds' (one added while a feed's note shows takes its place at once, and that one waits again); an own note
+  with a button is never dropped by the limit. While a note shows the chips fold into "Filters on (n)"
+  (`#slot-notes-folded`), which ends every note waiting. While the Travel advice panel stands beside its line, the
+  slot ends 8 px left of it (`notesRight`, until stage R3a).
+- **Alert, top middle** (`#slot-alert`): one thing at a time, by rank: the Moon's bar, the news banner, the
+  update line, the start card. `alertPlace()` puts it on the top line beside the notes, centred in what is
+  free and at most 468 px wide; on the second line (36 px lower) when the notes reach the middle; the top line
+  keeps clear of the News handle `#dock-handle` (until stage R3a). "Look for news in this area" (`#area-news`)
+  stands on its own line under it.
+- **The start card** (`#start-hint`): while nothing is on the map, Show ships, Show planes, Show news, Take the
+  tour (and Get a map when there is none), with a cross.
+
+**The bars.** The top bar: the wordmark, the find box (always open; the list and its status line show only while
+the list is open; a star on each ship and plane row adds it to Favourites, `ui/commands.ts`), Ships, Planes,
+the weather ("at centre" in its label line, so the conditions keep their room; from 1500 px it grows with its
+words, up to 22rem), the clocks; each figure under its label; under 1280 px wide its compact form. The bottom
+bar: Feeds and its pop-up (see "The window's internal contract"), "Latest" (`#news`), the credits, From
+satellites, the "Test data" badge, Credits. Feeds and Credits are its two pop-ups, one at a time. Short of room
+it gives way in DESIGN.md 9.5's order (`ui/feeds.ts`, `fitBar`): "Latest" is cut with dots, and hidden under
+120 px (`data-squeezed`); then the Feeds face drops its names ("3 feeds failing", `shortFace`); never a kept
+credit, never the badge. In the Feeds pop-up the keyboard stays on its row while the rows are built again; the
+list of camera sources has its own cross; Your server's row is a button, "Settings", which opens Settings at
+Keys with the server's key row in sight. "Engine connection lost" has its own sign, a crossed circle.
+
+**The tracking strip and the card's cross** (`ui/tracking.ts`, rules in `followlogic.ts`: `trackingLines`,
+`stoppedWords`). `#tracking` stands over the top of the side panel whenever it is open (4.92rem): "Nothing
+tracked / Click a ship or a plane to track it", or "Tracking NAME" over "Following" or "Not following" (and
+"(hidden by your filter)"), with Center (only while the camera has let go; `ui/centerbutton.ts`) and Stop
+(only while something is tracked). Stop, or Esc in its turn, lets go and says "Stopped tracking NAME." with
+Undo for 8 seconds. Under the strip, `#dock-close` closes the card on show (`closeTopCard()`: the camera, race,
+hazard, outbreak, port or airport, country or From satellites card) and never stops the tracking; it is not
+shown on the tracked thing's own card, nor on the News tab (which has its own cross). The head row it stands in
+(`div.dock-head`, 44 px) is the same on every card, the tracked thing's too, so no card's title moves when
+another closes back to it; only on the News tab is it not there.
+
+**The map's own buttons and scale** (`mapcontrols.ts`, `scalebarlogic.ts`). Zoom in and Zoom out (one step in
+250 ms, none with reduced motion) and North up (greyed with `aria-disabled` while north is up; its needle turns
+with the map), through `fleet.ease()`, which never counts as a hand move: zooming while tracking keeps
+following. The scale (`#scale`) beside them: the largest 1, 2 or 5 of the unit that fits in 120 px, in the
+units of Settings; hidden in the sky and in the Moon's close-up.
+
+**The place bar** (`placepick.ts` on the map side, `ui/placebar.ts`, rules in `picklogic.ts`). A plain click on
+bare map, when the country click does not take it (Country outlines off, or their shapes missing), names the
+place after the double-click wait: "France, 48.86 N 2.35 E" (the comma is drawn by styles.css;
+`countries.ensureShapes()` first, so the first click of a session over France never says "At sea"). Country
+card, Weather here (one line under the buttons; with Weather off it switches Weather on and says so, with Undo,
+which only ever switches it off), News here (while News is on; it runs "Look for news in this area"), More (the
+right-click menu of that place), and a cross. The next click on bare map only puts it away, with Country
+outlines on too (that click still chooses the country). A place found (the find box, Busiest places, World
+today, Favourites) stays on the map with its bar and Remove; putting the bar away takes its pin too. The bar is
+one line, always (`barFit`): short of room, News here, then Weather here, then the position go behind More
+(`data-more`), whose menu has them; News here goes there too while the map is too far out for the area's news,
+its entry saying "News here: zoom in first". The card button (or Remove), More and the cross never go. `barSpan()` stands the bar centred between what stands
+at the bottom left (the weather card) and the map's buttons, at most 640 px wide, or above the weather card when
+there is no room beside it.
+
+**The right-click menu** (`menupick.ts` on the map side, `menulogic.ts`, `ui/contextmenu.ts`, `ui/commands.ts`).
+
+- A right-click on the map picks EXACTLY as a left click does (`fleet.pickAt()`: the Moon in front first, then a
+  ship or plane before a news circle's halo under it, then the underlays, then bare map). What was picked goes on
+  the bus as data (`menu:open`); what a left click would do stays on the map side under the pick's token, and
+  "Open its card" asks for it with `menu:run`.
+- The menu: a title that names the thing ("Ship: NAME" (a nameless one by its number, as the tracking strip
+  names it), "Camera: NAME", "News story: HEADLINE..." cut at 40 characters, "Port: NAME"; the kind alone while
+  no name is known; `Underlay.titleOf`), or the place ("France, 46.50 N 2.35 E"), with a cross, then
+  at most nine entries, 32 px high, no keys printed. Bare map: Country card, Weather here, News here, Copy the
+  position, a line, "Country outlines: off" (or on), North up (while turned). A ship or plane: Track, Add to (or
+  Remove from) Favourites, Copy its name; the tracked one: Center (while not following), Stop tracking, Show its
+  card (while another card lies over it), Favourites, Show its destination (when its card shows one), Copy its
+  name. A news circle: Open the story. Anything else: Open its card. Every menu with a point ends with a line,
+  Weather here and Copy the position ("48.8600, 2.3500"; "Position copied" ("Name copied") or "Could not
+  copy."). No menu on a group marker, on the Moon, in the
+  Moon's close-up, in the sky or beside the ball.
+- A right-drag turns the map and opens no menu (MapLibre holds its `contextmenu` back after a turn). The Menu key
+  and Shift+F10 on the map: one capture listener on the map's container takes the browser's own event for a key
+  (Edge sends it with `button` -1, never 2), opens the menu at the tracked thing (else the map's middle) and stops
+  it, so MapLibre never passes it on as well: one press, one menu.
+- The keyboard goes into the menu; the arrows, Home, End and Tab move inside it; Enter or Space runs an entry;
+  Esc closes it and gives the keyboard back. A mousedown outside, the wheel, a hand move of the map, the window
+  losing the focus or a new size close it. Opening it hides the hover card and closes a group's ring menu. The
+  browser's own menu never shows, except in a text box.
+
+**Esc, in order** (`ui/shortcuts.ts`; DESIGN.md 10.4): the tour; Settings; What's new; the right-click menu; a
+group's ring menu (cameras, then hazards and news); the banner, the start card and the update line while the
+keyboard is in them (the line: Later, else its cross); the find list while the keyboard is in the box; the
+bottom bar's pop-ups: the list of camera sources, then the Feeds pop-up, Credits, a market figure's chart and then
+its pinned card (DESIGN.md 10.4, step 5; the chart lies over the card); the Travel advice panel while the keyboard is in it (it folds); the From satellites card (it
+folds); the Moon's close-up; the ship filter, Favourites; then the news item and the news (News tab in front), a picture shown large, the camera,
+the race, hazard, outbreak, port or airport card, the country, the From satellites panel; Center (while it
+shows); the place bar (and a found place's pin with it; a found place whose bar is hidden goes too); then the
+tracking (Stop, with Undo).
+
+**Until it moves** (temporary rules; the stage named deletes each):
+
+| Rule | Where | Goes in |
+|---|---|---|
+| The Notes slot starts beside an open ship filter or Favourites (`--notes-left`) | `ui/slots.ts`, `styles.css` | R2 (drawers) |
+| "Look for news in this area" on its own line under the Alert slot (`areaNewsTop`) | `slotlogic.ts` | R3a |
+| The Alert slot's top line keeps clear of `#dock-handle` (`alertPlace`, `rightReserve`) | `slotlogic.ts`, `ui/slots.ts` | R3a (the handle goes into the rail) |
+| `#space` and `#races-note` stand left of the map's buttons and above the scale | `styles.css` | R3a |
+| The place bar stands beside or above `#wxcard` (`barSpan`, the `BESIDE` list) | `picklogic.ts`, `ui/placebar.ts` | R3a |
+| The Travel advice panel's foot stays 8 px above the map's own buttons (its `max-height`); on a window up to 640 px tall it stands 8 px left of them instead and ends above the distance scale, and the place bar steps beside it (`BESIDE`) | `styles.css`, `ui/placebar.ts` | R3a |
+| The Notes slot ends 8 px left of the Travel advice panel (`notesRight`, `--notes-right`) | `slotlogic.ts`, `ui/slots.ts` | R3a |
+| Globe, Day and night, Maps and Settings in the right toolbar may be under 28 px, and the left toolbar's switches in a window under 600 px high (`SMALL_UNTIL_LATER` in layout.test.mjs: 20 to 31.6 px measured) | `styles.css` | R2 (the rail) |
+| The Travel advice panel's own controls may be under 28 px (`SMALL_UNTIL_LATER`) | `styles.css` | R3a (its drawer) |
+
+`tests/window/layout.test.mjs` holds the two allow-lists every later stage keeps to: what may still stand over
+the map (`STILL_OVER_THE_MAP`) and what may still be under 28 px high (`STILL_SMALL`); a stage only ever takes
+entries out. It also checks pairs that must never meet (`KEEP_CLEAR`: Travel advice against the map's buttons,
+the Notes slot and the place bar), and the small controls with Credits, Feeds and the camera sources open. The
+side panel's tabs (`#tab-details`, `#tab-news`) and the credits panel's links are 28 px high now, and the crosses
+of Credits, What's new and the market chart 32 px.
+
+**Departures from DESIGN.md, as built** (where the design and the code disagreed, the code won):
+
+1. Settings stays the centred window over a dim (AMENDMENTS.md A1): it folds no slot and is never counted as over
+   the map.
+2. The top bar's full form starts at 1280 px, not 1260: the wordmark keeps its 78 px until R2.
+3. The Feeds rows say "failing" (was "error"), as the button's words do.
+4. No "Try now" in Feeds: the engine has no call that asks one feed again, and switching a layer off and on would
+   drop its objects and let go of a tracked ship.
+5. "Favourites" keeps its name ("My fleet" comes with its drawer in R2).
+6. No rule keeps the tracking strip off `#advisories` and `#dock-handle`: in R1 it stands over the side panel,
+   never over the map.
+7. No cross on the tracked thing's own card (Stop stands just above; with no card stack yet the cross could only
+   close the panel, which tracking keeps open). R3b.
+8. News here runs "Look for news in this area" and shows only while News is on; switching News on for it comes
+   with the News drawer (R3a).
+9. The menus of things other than ships and planes have one entry of their own (Open its card, or Open the
+   story) besides Weather here and Copy the position. Not built yet (KNOWN-ISSUES.md lists them): a camera's Show
+   it large, Open in the browser and Switch this source off; a news circle's Open at SITE, News here and Stop
+   showing this source; a hazard's Open the agency's page; a race's Show the track and Watch; a port's or
+   airport's Official site and On Wikipedia; a fire's or ash warning's Full warning text.
+10. `#update-line` lost its `data-form` when it moved into the Alert slot; nothing read it.
+11. Stop is hidden, not greyed, while nothing is tracked (many tests read its sight as "something is tracked").
+12. The find list's star is 32 px square (`var(--hit)`), as the design asks.
+13. The right-click menu's title for a ship or plane is "Ship: NAME" or "Plane: NAME" (DESIGN.md 7.1); the
+    tracked one's menu also ends with Weather here and Copy the position (DESIGN.md 7.3: every menu does).
+14. `menu:open` carries the country at the point and whether the place lists are here (the bare map's title and
+    its Country card need them, and Weather here shows the place bar named right), and whether a key opened it.
+15. No menu on a group marker or on the Moon in front (DESIGN.md's "Open the group" and "Look at the Moon
+    closely" come later); a right-click there opens nothing.
+16. The Moon's bar keeps its own words ("The Moon (far side, which never faces Earth) · Drag to turn · Scroll to
+    zoom", which say which side is in view), with DESIGN.md 12.5's two buttons, "Turn to the side we see from
+    Earth" and "Back to Earth".
+17. The find box's magnifier and cross stay 28.6 px (`--hit-small`) inside the 32.5 px box, not 32.
 
 ## Cameras
 
@@ -4499,6 +4691,8 @@ ribbon say 80.25, from 79.9, for the same day.
   for (`.source-short`: "Ships", "Ships 2" where two sources do one job,
   "Planes", "Weather"). The full name is always in the tooltip and in the
   credits panel.
+  (AMENDED, stage R1: the lights are rows of the Feeds pop-up now, and every row keeps
+  its name and words at every width; `fitLights` and `data-fit` are gone; see "The new look, stage R1".)
 - **Esc** puts a pinned card away before it does anything else of the
   older order (see "The credits panel" for the whole order).
 
@@ -6206,6 +6400,15 @@ BRL204 by address in group 0. TESTWAVE PILOT stands about 15 km from the
   `aria-controls="search-results"`, `aria-activedescendant`, placeholder
   "Ship or plane: name, call sign, IMO, MMSI, registration"), with
   `#search-close` beside it. `#search` carries `data-open="true|false"`.
+- AMENDED (stage R1, "The new look, stage R1"): `#search` stands right after
+  the wordmark and its box is always open; `#search-open` is the magnifier
+  inside the field. "/", Ctrl+F or a click on it puts the keyboard in the
+  field. `data-open` now means "the list is open"; `#search-status` and
+  `#search-results` show only then. One Esc closes the list, keeps the text
+  and gives the keyboard back; `#search-close` (the field's cross, "Clear the
+  find box") empties the field. Ship and plane rows end with a star
+  (`button.search-star`, 32 px) that adds the ship or plane to Favourites or
+  takes it out without choosing the row.
 - **Opening.** "/" (when no text field has the keyboard), Ctrl+F (always;
   the browser's own find is kept from opening) or a click on
   `#search-open`: the box opens and the keyboard goes into it, the text
@@ -6529,6 +6732,12 @@ PLACE = {"id": "g:9000001", "kind": "country|town|port|airport|sea", "what": "Ci
 
 ### The window
 
+- AMENDED (stage R1): a place chosen in the list (and one named by Busiest
+  places, World today or Favourites) no longer fades and has no timer: it
+  stays on the map, named on the place bar `#place-bar` at the bottom middle
+  with Remove, until the bar is put away (its cross, a click on bare map, one
+  Esc), which takes the place's ring and name with it (see "The new look,
+  stage R1").
 - **Words.** `#search-open`'s tip: "Find a ship or plane by name, call
   sign, IMO, MMSI, registration or ICAO address, or a place or a position".
   `#search-input`: placeholder "Ship, plane, place or position",
@@ -6625,6 +6834,9 @@ PLACE = {"id": "g:9000001", "kind": "country|town|port|airport|sea", "what": "Ci
   (`ui/shortcuts.ts`) this step comes right after the Center button and
   before stopping the tracking (`putAwayFoundPlace`: the latest `place:show`
   has no `from`).
+  (AMENDED, stage R1: a found place no longer fades; it stays with its place bar until
+  Remove, its cross, a click on bare map or Esc. `PLACE_STAY_MS` and the fading are
+  gone, and a click on the map puts it away through the place bar's rule; see "The new look, stage R1".)
 - **For tests** `window.__maats.places.shown()` also gives `bbox` and
   `zoom` of the `place:show` on show.
 - **The rules without a page** (`src/searchlogic.ts`, tested by
@@ -6682,6 +6894,13 @@ banner flash at the top of the map. No sound, ever.
   the tab, never opens or closes the panel, never moves the map, never
   touches what is tracked or the camera on show. Only the user's click on
   it does anything.
+
+AMENDED (stage R1, "The new look, stage R1"): the banner `#alerts` stands in
+the Alert slot `#slot-alert` at the top middle of the map, which shows one
+thing at a time (the Moon's bar, the banner, the update line, the start card,
+in that rank); its place is worked out by `slotlogic.ts` (`alertPlace`), not
+by "Where it stands: `placement`" below, and its cross no longer says "(Esc)"
+(Esc still dismisses it while the keyboard is in it).
 
 ### Engine
 
@@ -8229,6 +8448,8 @@ ship_filter = {"flag":     {"only": ["Finland", "Malta", null]},
   map), `filters.ts` sets `--filter-note-shift` on the root, and the line
   (and `#source-notes` under it) stand 0.4rem below the banner instead; it
   is `0px` again when the banner goes.
+  (AMENDED, stage R1: the filter lines are chips in the Notes slot at the top left and
+  the banner has the Alert slot beside them; `--filter-note-shift` is gone; see "The new look, stage R1".)
 - **The counters.** `fleet:counts` gains `shipsHeld` (every ship held) and
   `hiddenTracked` (below); `ships` and `shipsInView` count only the ships
   that pass. The Ships readout in the top strip and the Ships switch show
@@ -8683,6 +8904,8 @@ flag never seen before); unticking "Other types" lists the codes held then.
   show, and `#source-notes` under both; a news alert banner moves both down
   (`--filter-note-shift`). The ships' line now also shows while the panel is
   open on its Planes side.
+  (AMENDED, stage R1: both are chips in the Notes slot; `--filter-note-shift` is gone;
+  see "The new look, stage R1".)
 - **The counters.** `fleet:counts` gains `planesHeld`; `planes` and
   `planesInView` count only the planes that pass (the Planes switch and the
   Planes readout show those); while a plane filter is set the Planes
@@ -12075,11 +12298,10 @@ round the middle. Everything else did not:
    the details panel opens on that selection the map narrows, and MapLibre
    drops a drag still under way when the map changes size: the map then
    stays where the flight stopped.)
-4. **One way back: the button.** `button#map-center` stands over the map at
-   its bottom middle, 0.9rem above the map's lower edge (so above the bottom
-   strip, and above the markets ribbon while it shows; the alert banner is at
-   the top), never wider than the map less 2rem. Words: "Center on <name>"
-   and the key sign `T`; `aria-label` "Center the map on <name> and follow it
+4. **One way back: the button.** `button#map-center` stands on the tracking
+   strip at the top of the side panel since stage R1 (before, over the map at
+   its bottom middle; see "The new look, stage R1"). Words: "Center" (its tip
+   "Center on <name>", with the key T); `aria-label` "Center the map on <name> and follow it
    again", `aria-keyshortcuts="T Escape"`. It shows while an object is
    selected, the camera does not follow it and the object is in the picture,
    except during a flight from the search box and during its own flight
@@ -12129,6 +12351,17 @@ round the middle. Everything else did not:
    layers are picked again in the same 5 px, and a ship or plane found there
    wins, for the click and for the hover card alike. This costs one more
    pick only on such a click or pointer move; nothing per frame.
+
+9. **Since stage R1 (the new look).** The strip at the top of the side panel
+   (`#tracking`, `ui/tracking.ts`) names what is tracked and whether the
+   camera follows it, with Center and **Stop** (`#details-stop`, its words
+   "Stop", its name "Stop tracking"). Stop, or Esc in its turn, lets go and
+   says "Stopped tracking NAME." in the Notes slot with **Undo** for 8 seconds
+   (Undo tracks it again). The map's own Zoom in, Zoom out and North up go
+   through `fleet.ease()`: an ease with no hand event, so it never lets go;
+   the follow step pauses while it runs, as for a double-click. The
+   right-click menu of the tracked thing offers Center, Stop tracking and
+   Show its card too.
 
 **Events** (also in "The window's internal contract"):
 
@@ -14277,6 +14510,8 @@ give way (1000 to 1600 pixels wide, with cameras and the weather on), so
 the lights' fitting (`fitLights` in `src/ui/bottomstrip.ts`) has a fifth
 step: after the short names, the lights of what is switched off go (the
 toolbar says it is off).
+(AMENDED, stage R1: the lights are rows of the Feeds pop-up, which never shorten;
+`fitLights` is gone; see "The new look, stage R1".)
 
 Settings (both in `engine/config.py` and `engine/protocol.py`):
 
@@ -16644,6 +16879,17 @@ they are there, else from the app's own copy (round CO1, 15 December 2026).
 Only the card's description and facts are, from Wikipedia, once per country
 opened, and kept on this PC.
 
+AMENDED (stage R1, "The new look, stage R1"): with Country outlines off, a
+plain click on bare map names the country on the place bar: `countries.ts`
+fetches the shapes once if they are not in yet (`ensureShapes()`, a promise
+that resolves once they are, never rejects, draws nothing and leaves the
+Settings words at "off"), and `factsAt(x, y)` names the country at a point.
+`takesClicks()` says whether the country click takes a click (outlines on and
+their shapes in): only then the place bar leaves it alone. A country chosen
+from the place bar or the right-click menu while outlines are off has its
+outline and its name drawn alone (the chosen layers only); switching the
+outlines off still lets go of a chosen country.
+
 ### The shapes (`engine/countries.py`, `GET /api/countries`)
 
 - **Where from.** `tools/get_places.py` already downloads Natural Earth's
@@ -16887,7 +17133,8 @@ stay, the rest scrolls. Its parts, top to bottom:
   - **When.** Only when a card opens for a country with nothing kept, or
     whose copy is over 30 days old (read again in the background; the old
     copy shows meanwhile, and stays if the new read fails). Never at start,
-    never for a country not opened, never while the switch is off.
+    never for a country not opened (AMENDED, stage R1: also while the switch is
+    off, since the place bar opens a country's card).
   - **Kept.** `<data folder>\countries\<key>.json` (`A3:SOL` as
     `A3-SOL.json`), written whole (a temporary file, then renamed), never in
     the repository: the key, the title, the revision, the day it was read,
@@ -16951,7 +17198,7 @@ stay, the rest scrolls. Its parts, top to bottom:
 `GET /api/country/<key>` answers `{"key", "cc", "name", "label", "flag",
 "lists", "about": {...}, "counts": {"ships": {"on", "count", "held"},
 "planes": {...}}, "news": {"on", "count", "rows": [[id, title, source,
-published, lat, lon, "in" | "names"], ...]}}`; 404 while the switch is off,
+published, lat, lon, "in" | "names"], ...]}}`; 404 (AMENDED, stage R1: whether the switch is on or off)
 for a key not among the shapes, and for any query. The shapes are kept in
 memory for it, read once (`CountryShapes`, each part's box worked out once).
 
@@ -17546,6 +17793,9 @@ December 2026).
   words are the shorter "Satellites" (`#space-button-short`). Each row: its
   switch, and while on its time line, legend, notes; the credits at the
   foot. A 30-second timer re-words the ages, only while a layer is on.
+  (AMENDED, stage R1: no lights share the bottom bar now and `fitLights` and the
+  button's `data-tight` are gone; it keeps its words, "Satellites" at 1250 px and
+  less; see "The new look, stage R1".)
 - `net.ts`: the "space" message is cleaned and published as it comes; a
   90-second safety net asks `GET /api/space` once if no message came,
   only while a layer is on.
@@ -18273,6 +18523,8 @@ this PC. Its screenshots go to `tests/artifacts/advisorytint/`.
   `#clock-centre-time` (a `<time>`, "21:04:09", en-GB like the others).
   `data-zone` carries the zone ("Asia/Tokyo"), `data-wide` whether the view
   is wide, `data-room` whether it fitted the last time it was measured.
+  (AMENDED, stage R1: the top bar has a fixed plan, with its compact form under 1280
+  px; `data-room` is gone, and the third clock shows in the full form; see "The new look, stage R1".)
 - **The zone** comes from `@photostructure/tz-lookup` 11.8.0 (pinned
   exactly, in the page's bundle; CC0-1.0, its zone shapes from
   timezone-boundary-builder, which is built from OpenStreetMap; its licence
@@ -18323,6 +18575,9 @@ this PC. Its screenshots go to `tests/artifacts/advisorytint/`.
   where the lettering is larger again, and the conditions too at 1260 to
   1290 (Buenos Aires); below 1080 it shows or goes by the readouts (shown
   at 1040 to 1070 over Tokyo, at 1010 and 1020 over Buenos Aires).
+  (AMENDED, stage R1: the fit, `is-centre-tight` and `is-centre-tighter` are gone; the
+  top bar's full form from 1280 px holds all three clocks, the compact form under it
+  two; "at centre" stands in the weather's label line; see "The new look, stage R1".)
 - **Files.** `src/zonelogic.ts` (new: the name, the offset, the words, the
   wide view; tested in `src/zonelogic.test.ts`), `src/ui/topstrip.ts`,
   `index.html`, `styles.css`, `package.json`.

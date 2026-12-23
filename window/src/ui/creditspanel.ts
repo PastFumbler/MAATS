@@ -20,6 +20,7 @@ import { api } from "../api";
 import { bus } from "../bus";
 import { creditGroups, creditsKey, isCreditGroup, wordsAndLinks } from "../creditlogic";
 import type { CreditGroup, CreditGroupName, CreditLine } from "../creditlogic";
+import { closeFeeds } from "./feeds";
 import { byId, el, watch } from "./kit";
 import { slidePanel } from "./slide";
 
@@ -181,6 +182,8 @@ export function initCreditsPanel(): void {
       panel.dataset.open = String(open);
       button.setAttribute("aria-expanded", String(open));
       if (open) {
+        // One pop-up on the bottom bar at a time, whether the mouse or the keyboard opened this one.
+        closeFeeds();
         const active = document.activeElement;
         opener = active instanceof HTMLElement && active !== document.body ? active : button;
         shown = "";

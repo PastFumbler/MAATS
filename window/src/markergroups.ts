@@ -279,6 +279,12 @@ export class MarkerGroups implements Underlay, MarkerGrouping {
     bus.emit("group:hover", { kind: "marker", key: null });
   }
 
+  /** A group of hazards and news (its ring menu opens on a click): no right-click menu in stage R1 (fleet.ts, Underlay). */
+  group(info: PickingInfo): boolean {
+    const picked = info.object as MarkerGroup | undefined;
+    return (picked ? this.groupOfKey.get(picked.key)?.items.length ?? 0 : 0) > 1;
+  }
+
   click(info: PickingInfo): void {
     const picked = info.object as MarkerGroup | undefined;
     const group = picked ? this.groupOfKey.get(picked.key) : undefined;

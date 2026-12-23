@@ -2823,11 +2823,12 @@ class Engine:
 
     async def _get_country(self, request: web.Request) -> web.Response:
         """GET /api/country/<key> (docs/ARCHITECTURE.md, "Countries", "The card"): one country's card. 404
-        while the Countries switch is off, for a key that is not one, or for a country the outlines do not hold.
+        for a key that is not one, or for a country the outlines do not hold. Served whether the Countries switch
+        is on or off: the window's place bar opens a country's card with the outlines off (stage R1).
         Its description and facts are what is kept on this PC; the first time (or after 30 days) the engine asks
         Wikipedia in the background, and the card says so until the next ask."""
         key = request.match_info["key"]
-        if request.query or not COUNTRY_KEY.match(key) or not self.settings.values["countries"]:
+        if request.query or not COUNTRY_KEY.match(key):
             raise web.HTTPNotFound()
         shapes = await self._load_countries()
         country = shapes.get(key)
@@ -2848,15 +2849,14 @@ class Engine:
 
     async def _open_country_page(self, which: str) -> web.Response:
         """A country card's links: its Wikipedia article (the address the engine kept, built again from its
-        title: https://en.wikipedia.org/wiki/...) or the page of its licence, CC BY-SA 4.0. Only while the
-        Countries switch is on."""
+        title: https://en.wikipedia.org/wiki/...) or the page of its licence, CC BY-SA 4.0. Whether the Countries
+        switch is on or off: the place bar opens a country's card with the outlines off (stage R1)."""
         kind, _, key = which.partition(":")
         address = None
-        if self.settings.values["countries"]:
-            if kind == "wikipedia" and COUNTRY_KEY.match(key):
-                address = self.country_facts.page_of(key)
-            elif kind == "licence" and not key:
-                address = COUNTRY_LICENCE_LINK
+        if kind == "wikipedia" and COUNTRY_KEY.match(key):
+            address = self.country_facts.page_of(key)
+        elif kind == "licence" and not key:
+            address = COUNTRY_LICENCE_LINK
         if address is None:
             return web.json_response({"error": "there is no page to open for this country"}, status=404)
         if not self.countries_open:

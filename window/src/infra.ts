@@ -377,6 +377,11 @@ export class Infra implements Underlay {
     bus.emit("infra:hover", { id: mark.id, kind: mark.kind, name: mark.name, code: mark.code, x: pageX, y: pageY });
   }
 
+  /** The port's or airport's name (the right-click menu's title). */
+  titleOf(info: PickingInfo): string | null {
+    return (info.object as InfraMark | undefined)?.name ?? null;
+  }
+
   click(info: PickingInfo): void {
     const mark = info.object as InfraMark | undefined;
     if (mark) bus.emit("infra:select", { id: mark.id, kind: mark.kind, name: mark.name });
