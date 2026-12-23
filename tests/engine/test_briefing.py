@@ -549,7 +549,8 @@ async def test_the_routes_and_their_page_rules(start):
         409, {"error": "Nothing is gathered with --source none."})
     assert none.engine.briefing.job is None
     # A favourite plane hidden at its owner's request leaves the day's briefing at once.
-    assert client.engine.favourites.on_hidden == client.engine.briefing.forget
+    # Chained: a plane hidden now leaves the day's briefing and every area summary (Watched areas, part 2).
+    assert client.engine.favourites.on_hidden == client.engine._favourite_hidden
 
 
 async def test_one_at_a_time_and_what_is_kept(start, fake_ollama, home, caplog):

@@ -86,7 +86,10 @@ from .hazards import ID_PATTERN as HAZARD_ID, make_hazards
 from .fromspace import LAYERS as SPACE_LAYERS, SpaceBusy, make_fromspace
 from .fromspace.fake import MODES as SPACE_TEST_MODES
 from .advisories import ID_PATTERN as ADVISORY_ID, make_advisories
-from .briefing import BriefingBusy, BriefingService, DailyRun, Held as BriefingHeld, on_mains
+from .briefing import (AreaOpenRun, AreaSummaries, BriefingBusy, BriefingService, DailyRun, Held as BriefingHeld,
+                       SummaryBusy, on_mains)
+from .briefing import summaries as area_summaries
+from .briefing.area import AreaInput, PressItem, area_points
 from .briefing.facts import LAYERS as BRIEFING_LAYERS, local_day as briefing_day, piece as briefing_piece
 from .briefing.folder import KEEP_DAYS as BRIEFING_KEEP_DAYS
 from .briefing.places import BusyWhere
@@ -469,13 +472,36 @@ class Engine:
         self.briefing = BriefingService(home / "briefings", enabled=source != "none",
                                         ollama=lambda: self.tldr.ollama, settings=self.settings,
                                         gather=self._briefing_held, still_shown=self._briefing_favourite_shown,
-                                        press_ok=self._briefing_press_ok)
+                                        press_ok=self._briefing_press_ok,
+                                        other_busy=lambda: self.summaries.running)
         # "Make one each day at" (the setting briefing_daily, off at first): only while the app is open, on mains
-        # power and with News on; at most once a day (engine/briefing/daily.py).
+        # power and with News on; at most once a day (engine/briefing/daily.py). It waits while an area summary is
+        # being written or the local AI is busy.
         self.daily = DailyRun(self.briefing, setting=lambda: self.settings.values.get("briefing_daily", ""),
-                              news_on=lambda: bool(self.layers.get("news")), power=on_mains)
-        # A favourite's facts are never written to its files; a plane hidden now leaves the day's one at once.
-        self.favourites.on_hidden = self.briefing.forget
+                              news_on=lambda: bool(self.layers.get("news")), power=on_mains,
+                              busy=lambda: self.summaries.running or self.tldr.ollama.busy)
+        # Area summaries ("Watched areas (part 2)"): a short summary of what is new in one watched area, written by
+        # the same local AI from the official material inside it and the app's own counts of its news (never a
+        # headline), checked as the briefing is, one at a time; the latest of each area kept in area-summaries\
+        # (never a headline, never a favourite), removed with the area or after 14 days.
+        self.summaries = AreaSummaries(home / area_summaries.FOLDER, enabled=source != "none",
+                                       ollama=lambda: self.tldr.ollama, settings=self.settings,
+                                       gather=self._area_summary_input, still=self._area_still,
+                                       rows=self._summary_rows, alive=self._area_ids,
+                                       still_shown=self._briefing_favourite_shown, opens_ok=self._summary_opens_ok,
+                                       briefing_busy=lambda: self.briefing.running)
+        # "Write area summaries when the app opens" (off at first): one per area with new items, once per start,
+        # only on mains power, never while the briefing, a summary or a TL;DR has the local AI.
+        self.area_open = AreaOpenRun(self.summaries,
+                                     setting=lambda: self.settings.values.get("area_summaries_on_open") is True,
+                                     news_on=lambda: bool(self.layers.get("news")),
+                                     areas=lambda: [area.id for area in self.areas.areas],
+                                     has_new=self._area_has_new, briefing_running=lambda: self.briefing.running,
+                                     ai_busy=lambda: self.tldr.ollama.busy, ai_ready=self.summaries.ai_ready,
+                                     settling=lambda: self.news.waiting() or self.watch.looking(), power=on_mains)
+        # A favourite's facts are never written to its files; a plane hidden now leaves the day's briefing and every
+        # area summary at once.
+        self.favourites.on_hidden = self._favourite_hidden
         # Their export and import ("Favourites (part 1b)"): Windows' own Save and Open boxes, opened over the app's
         # window BY THE ENGINE, never by the page (which never names or receives a path). run.py hands them over
         # once the window is made (use_file_boxes); with --no-window there are none, and both are refused.
@@ -611,6 +637,10 @@ class Engine:
             web.put("/api/areas/{id}/shape", self._put_area_shape),
             web.post("/api/areas/{id}/seen", self._post_area_seen),
             web.delete("/api/areas/{id}", self._delete_area),
+            web.post("/api/areas/{id}/summary/make", self._post_area_summary_make),
+            web.get("/api/areas/{id}/summary/make", self._get_area_summary_make),
+            web.get("/api/areas/{id}/summary", self._get_area_summary),
+            web.post("/api/areas/{id}/summary/stop", self._post_area_summary_stop),
             web.post("/api/briefing/make", self._post_briefing_make),
             web.get("/api/briefing/make", self._get_briefing_make),
             web.get("/api/briefing", self._get_briefing),
@@ -663,6 +693,14 @@ class Engine:
         self.updates.start()
         if self.briefing.enabled:
             self.daily.start()
+        if self.summaries.enabled:
+            alive = self._area_ids()
+            if alive is not None:
+                try:
+                    await self.summaries.prune(alive)
+                except Exception as error:
+                    log.warning("Area summaries could not be pruned: %s", type(error).__name__)
+            self.area_open.start()
         yield
         self._loop = None
         broadcaster.cancel()
@@ -676,8 +714,10 @@ class Engine:
         as a page stays open."""
         # First, while the stores it reads are still open: the daily run's timer, then a briefing being made stops
         # (its file is written whole or not at all; a draft left behind goes at the next make).
+        await self.area_open.stop()
         await self.daily.stop()
         await self.briefing.stop()
+        await self.summaries.stop()
         for source in self.sources:
             await source.stop()
         # What waits of the favourites' positions is written, and their file closed: early, while the window's
@@ -944,6 +984,7 @@ class Engine:
             # start() moves `rev` on without telling on_change: the watched areas look again now.
             if on:
                 self.watch.poke()
+                self.area_open.poke()
             # The Brent page changes hands: the markets ask it while the news does not.
             self.markets.poke()
             # So do EASA, NGA and UKMTO: Travel advice asks them while the news does not.
@@ -1037,6 +1078,8 @@ class Engine:
             self.updates.set_on(values["check_updates"])
         if "briefing_daily" in patch:
             await self.daily.changed()
+        if "area_summaries_on_open" in patch:
+            self.area_open.poke()
         if "map_server_on" in patch:
             self.mapserver.configure(self.keys.get(MAATS_SERVER), values["map_server_on"])
         if "map_cache_mb" in patch:
@@ -3080,7 +3123,7 @@ class Engine:
             refused.headers["Cache-Control"] = "no-store"
         return refused
 
-    async def _briefing_held(self, now: float) -> BriefingHeld:
+    async def _briefing_held(self, now: float, *, world: bool = True, press: bool = True) -> BriefingHeld:
         """What the layers that are on hold now, for the briefing's facts. Nothing is switched on and nobody
         is asked: each store gives what it holds (World today's places are worked out in a thread, as for
         GET /api/news/world). A favourite hidden at its owner's request is left out here already.
@@ -3088,8 +3131,11 @@ class Engine:
         The press stories that may go under its themes (part 2): only while News is on, only of the sources
         switched on, of the last 24 hours and with a topic that is ticked (the busiest places' own rule), with
         an address the engine may open. Each with the places it is about (the busiest places' own matching).
-        Memory only: their headlines are never given to the model and never written."""
+        Memory only: their headlines are never given to the model and never written.
+
+        An area summary asks for neither World today (`world`) nor the press entries (`press`): it counts its own."""
         on = {layer: bool(self.layers.get(layer)) for layer in BRIEFING_LAYERS}
+        with_world, with_press = world, press
         news, world, usgs_in_news, press, where = [], None, False, [], None
         busy = None
         try:
@@ -3102,7 +3148,7 @@ class Engine:
             news = self.news.brief_items()
             off = self._topics_off()
             stories = [item for item in news if item.kind == "press" and item.title
-                       and busy_counted(item, now, off)][:BRIEFING_PRESS_MOST]
+                       and busy_counted(item, now, off)][:BRIEFING_PRESS_MOST] if with_press else []
             for item in stories:
                 if self.news.link_of(item.id) is None:
                     continue
@@ -3114,11 +3160,12 @@ class Engine:
                               "publisher": briefing_piece(item.source, 80), "title": item.title,
                               "published": item.published, "tags": tuple(item.tags or ()), "keys": keys,
                               "link": item.link})
-            places = await self._load_world_places()
-            pending = places.pending(self.news.world_events())
-            if pending:
-                await asyncio.to_thread(places.prepare, pending)
-            world = self.news.world_brief(places, days=1)
+            if with_world:
+                places = await self._load_world_places()
+                pending = places.pending(self.news.world_events())
+                if pending:
+                    await asyncio.to_thread(places.prepare, pending)
+                world = self.news.world_brief(places, days=1)
             usgs = self.news.source_of("usgs")
             usgs_in_news = usgs is not None and self.news.enabled(usgs)
         hazards, outbreaks, outbreak_sources = [], [], {}
@@ -3161,7 +3208,9 @@ class Engine:
             return self._briefing_reply({"error": "Nothing is gathered with --source none."}, 409)
         try:
             job = self.briefing.start()
-        except BriefingBusy:
+        except BriefingBusy as busy:
+            if busy.other:
+                return self._briefing_reply({"error": area_summaries.BRIEFING_REFUSED}, 409)
             return self._briefing_reply({"error": "A briefing is being made already. Please wait for it to finish."},
                                         409)
         except Exception as error:
@@ -3434,6 +3483,8 @@ class Engine:
         if words is not None:
             return self._areas_reply({"error": words}, status)
         self.watch.forget(area_id)
+        # Its summary was of the old shape: it goes (a summary being written for it ends).
+        await self.summaries.drop(area_id)
         self.watch.poke()
         await self.watch.fresh()
         return await self._areas_list()
@@ -3468,7 +3519,188 @@ class Engine:
         if words is not None:
             return self._areas_reply({"error": words}, status)
         self.watch.forget(area_id)
+        # Its summary goes with it, file and all (a summary being written for it ends; one being saved first ends).
+        await self.summaries.drop(area_id)
         return await self._areas_list()
+
+    # ---------------------------------------------------- Area summaries (engine/briefing/summaries.py)
+
+    def _area_ids(self) -> set | None:
+        """The ids of the areas watched now; None while areas.json could not be read (nothing is pruned then)."""
+        return {area.id for area in self.areas.areas} if self.areas.loaded else None
+
+    def _area_still(self, area_id: str, key: str) -> bool:
+        area = self.areas.get(area_id)
+        return area is not None and area.shape.key == key
+
+    def _favourite_hidden(self, object_id: str) -> None:
+        self.briefing.forget(object_id)
+        self.summaries.forget(object_id)
+
+    async def _area_summary_input(self, area_id: str, now: float) -> AreaInput | None:
+        """What an area summary is made from, gathered on the loop (the selection runs in a thread): what the
+        layers that are on hold (as for the World briefing, without World today and its press entries), the area's
+        press stories (memory only: for counting, and to be listed under the summary), its places and the
+        countries with land inside it. Nothing is switched on and nobody is asked. None: the area is gone."""
+        if self.areas.get(area_id) is None:
+            return None
+        await self.watch.fresh()
+        held = await self._briefing_held(now, world=False, press=False)
+        area = self.areas.get(area_id)
+        if area is None:
+            return None
+        keywords = await self.watch.keywords_for(area)
+        area = self.areas.get(area_id)
+        if area is None:
+            return None
+        off = frozenset(self._topics_off())
+        press, links = [], {}
+        if self.layers.get("news"):
+            for record in area.found.values():
+                item = self.news.item(record.n)
+                if item is None or item.kind != "press" or not item.title:
+                    continue
+                if off and not any(tag not in off for tag in item.tags or ()):
+                    continue
+                link = self.news.link_of(item.id)
+                if link is None:
+                    continue
+                press.append(PressItem(item.id, item.source_id, item.title, item.place, item.lat, item.lon,
+                                       float(item.published), item.seen, tuple(item.tags or ())))
+                links[item.id] = {"source_id": item.source_id, "publisher": briefing_piece(item.source, 80),
+                                  "link": link}
+        press.sort(key=lambda one: (-one.published, one.id))
+        points = area_points(area.shape)
+        countries: set[str] = set()
+        if held.where is not None:
+            spots = list(points) + [(keyword.lat, keyword.lon) for keyword in keywords
+                                    if area.shape.contains(keyword.lat, keyword.lon)]
+            for lat, lon in spots[:80]:
+                countries.update(held.where.at(lat, lon))
+        return AreaInput(area_id=area.id, key=area.shape.key, bbox=tuple(area.shape.bbox),
+                         contains=area.shape.contains, points=points, last_looked=area.last_looked,
+                         found=dict(area.found), fresh=frozenset(area.fresh), held=held, press=tuple(press),
+                         links=links, keywords=tuple(keywords), countries=frozenset(countries), topics_off=off,
+                         new_now=self.watch.summary(area)["new"])
+
+    def _summary_rows(self, area_id: str, stories: list) -> list:
+        """(n, ROW) of a summary's press stories that are held now, with their publisher still switched on and
+        the address still allowed: by the item's id while the summary is in memory, else by its address among the
+        area's records (a file keeps no id)."""
+        area = self.areas.get(area_id)
+        if area is None or not self.layers.get("news"):
+            return []
+        by_link = {(record.s, record.l): record.n for record in area.found.values() if record.l}
+        found = []
+        for entry in stories:
+            n, source_id, link = entry.get("n"), entry.get("source_id"), entry.get("link")
+            if not isinstance(n, int) or isinstance(n, bool) or not isinstance(source_id, str) \
+                    or not isinstance(link, str):
+                continue
+            item_id = entry.get("news_id") if isinstance(entry.get("news_id"), str) else by_link.get((source_id, link))
+            if item_id is None or self.news.item(item_id) is None or self.news.press_link(source_id, link) is None:
+                continue
+            found.append((n, item_id))
+        rows = self.news.rows_of([item_id for _n, item_id in found])
+        by_id = {row["id"]: row for row in rows if isinstance(row, dict)}
+        return [(n, by_id[item_id]) for n, item_id in found if item_id in by_id]
+
+    def _summary_opens_ok(self, opens: dict) -> bool:
+        """A fact's notice can be opened now: a news item held, a hazard or notice shown, a government's page."""
+        if "news" in opens:
+            return isinstance(opens["news"], str) and self.news.item(opens["news"]) is not None
+        if "hazard" in opens:
+            return bool(self.layers.get("hazards")) and self.hazards.open_address(opens["hazard"]) is not None
+        if "advisory" in opens:
+            which = opens["advisory"]
+            return bool(self.layers.get("advisories")) and isinstance(which, str) and ADVISORY_ID.match(which) \
+                is not None and self.advisories.open_address(which) is not None
+        return False
+
+    async def _area_has_new(self, area_id: str) -> bool:
+        """For the run when the app opens: the area has new items, and no summary of them was made already (one
+        made after the user last looked, when the area had as many new items)."""
+        area = self.areas.get(area_id)
+        if area is None:
+            return False
+        new = self.watch.summary(area)["new"]
+        if new <= 0:
+            return False
+        doc = await self.summaries.latest_of(area_id)
+        return not (isinstance(doc, dict) and isinstance(doc.get("made"), (int, float))
+                    and doc["made"] > area.last_looked and doc.get("new_then") == new)
+
+    async def _summary_route(self, request: web.Request, write: bool):
+        """(area id, None) or (None, the refusal) of the summary routes: the page's own, nothing after the
+        address, an area watched now, and for a write exactly {}."""
+        refused = self._areas_refused(request)
+        if refused is not None:
+            return None, refused
+        area_id = self._area_id(request)
+        if area_id is None:
+            return None, self._areas_reply({"error": watched_areas.GONE}, 404)
+        if write:
+            _body, refused = await self._areas_body(request, set(), area_summaries.WANT_NOTHING)
+            if refused is not None:
+                return None, refused
+        return area_id, None
+
+    async def _post_area_summary_make(self, request: web.Request) -> web.Response:
+        """Write a short summary of what is new in the area: 202 with its job; it runs by itself."""
+        area_id, refused = await self._summary_route(request, True)
+        if refused is not None:
+            return refused
+        if not self.summaries.enabled:
+            return self._areas_reply({"error": area_summaries.OFF_WORDS}, 409)
+        if not self.layers.get("news"):
+            return self._areas_reply({"error": area_summaries.NEWS_OFF}, 409)
+        try:
+            job = self.summaries.start(area_id)
+        except SummaryBusy as busy:
+            if busy.why == "briefing":
+                words = area_summaries.BRIEFING_BUSY
+            elif busy.why == "other":
+                other = self.areas.get(busy.area)
+                words = area_summaries.busy_other(other.name) if other is not None else area_summaries.BUSY
+            else:
+                words = area_summaries.BUSY
+            return self._areas_reply({"error": words}, 409)
+        except Exception as error:
+            log.warning("Area summary route failed: %s", type(error).__name__)
+            return self._areas_reply({"error": area_summaries.FAILED}, 500)
+        log.info("Area summary started")
+        return self._areas_reply({"job": job.answer(time.monotonic())}, 202)
+
+    async def _get_area_summary_make(self, request: web.Request) -> web.Response:
+        """Where the area's summary being written (or the last one) stands: {"job": JOB | null}."""
+        area_id, refused = await self._summary_route(request, False)
+        if refused is not None:
+            return refused
+        return self._areas_reply({"job": self.summaries.job_for(area_id)})
+
+    async def _get_area_summary(self, request: web.Request) -> web.Response:
+        """The area's latest summary: {"summary": SUMMARY | null}."""
+        area_id, refused = await self._summary_route(request, False)
+        if refused is not None:
+            return refused
+        try:
+            return self._areas_reply({"summary": await self.summaries.public(area_id)})
+        except Exception as error:
+            log.warning("Area summary route failed: %s", type(error).__name__)
+            return self._areas_reply({"error": area_summaries.UNREAD}, 500)
+
+    async def _post_area_summary_stop(self, request: web.Request) -> web.Response:
+        """Stop the area's summary being written: its request to the local AI ends and nothing of it is kept."""
+        area_id, refused = await self._summary_route(request, True)
+        if refused is not None:
+            return refused
+        outcome = await self.summaries.cancel(area_id)
+        if outcome == "none":
+            return self._areas_reply({"error": area_summaries.NONE}, 409)
+        if outcome == "saving":
+            return self._areas_reply({"error": area_summaries.SAVING}, 409)
+        log.info("Area summary stopped")
+        return self._areas_reply({"job": self.summaries.job_for(area_id)})
 
     async def _post_test_news(self, request: web.Request) -> web.Response:
         """--source fake only: made-up items that arrive now ("Alerts"), a

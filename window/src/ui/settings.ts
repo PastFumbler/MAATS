@@ -61,6 +61,7 @@ import { setTip } from "./tooltip";
 import { closeWhatsNew } from "./whatsnew";
 import { cleanTldrModels, modelOption, modelStateWords, sourcesWords } from "../tldrlogic";
 import { briefingModelWords, DAILY_NOTE, dailyChoices, MODE_CHOICES } from "../briefinglogic";
+import { AREA_SUMMARIES_NOTE } from "../watchedareaslogic";
 import type { TldrModels } from "../protocol";
 import { NOTE_HEAD, noteAgreed, noteWords } from "./youtubenote";
 
@@ -318,6 +319,10 @@ export function initSettings(): void {
   const briefingModel = byId("settings-briefing-model");
   let briefingDailyKey = "";
   setText(byId("settings-briefing-daily-note"), DAILY_NOTE);
+  // Watched areas' summaries when the app opens (docs/ARCHITECTURE.md, "Watched areas (part 2)"), beside the briefing.
+  const areaSummariesSwitch = byId<HTMLButtonElement>("settings-area-summaries");
+  const areaSummariesSaid = byId("settings-area-summaries-row").querySelector<HTMLElement>(".setting-said")!;
+  setText(byId("settings-area-summaries-note"), AREA_SUMMARIES_NOTE);
   briefingMode.replaceChildren(...MODE_CHOICES.map(([value, words]) => {
     const option = el("option", "", words);
     option.value = value;
@@ -679,6 +684,7 @@ export function initSettings(): void {
       tldrOn: settings?.tldr_on !== false, aiOn: settings?.tldr_ai !== false,
       chosen: typeof settings?.tldr_model === "string" ? settings.tldr_model : "",
     }));
+    setSwitch(areaSummariesSwitch, settings?.area_summaries_on_open === true);
   }
 
   function renderNews(): void {
@@ -732,6 +738,11 @@ export function initSettings(): void {
   });
   briefingDaily.addEventListener("change", () => {
     void saveNow({ briefing_daily: briefingDaily.value }, briefingDailySaid).then(renderNews);
+  });
+  areaSummariesSwitch.addEventListener("click", () => {
+    const on = bus.latest("state")?.settings.area_summaries_on_open === true;
+    setSwitch(areaSummariesSwitch, !on);
+    void saveNow({ area_summaries_on_open: !on }, areaSummariesSaid).then(renderNews);
   });
 
   newsList.addEventListener("click", (event) => {

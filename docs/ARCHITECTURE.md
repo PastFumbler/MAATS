@@ -1209,6 +1209,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/news/busiest/<key>` | one of those places' stories, in the shape of `POST /api/news/area` (see "Busiest places in the news"); 404 for a key that is no place, 409 while the News layer is off |
 | `GET /api/news/world` | World today: the days held of Wikipedia's Current events, each event with the places it names (see "World today from Wikipedia"); `{"on": false, ...}` while the layer is off; 400 with anything after the address. Also `POST /api/open {"world": "page:<day>" \| "<event id>/link:<n>" \| "<event id>/topic:<n>" \| "portal" \| "licence"}` (the engine builds the address and opens it) and, with `--source fake` only, `POST /api/test/news {"world": "next"}` |
 | `GET /api/areas`, `POST /api/areas`, `GET /api/areas/<id>`, `PUT /api/areas/<id>/name`, `PUT /api/areas/<id>/shape`, `POST /api/areas/<id>/seen`, `DELETE /api/areas/<id>` | the watched areas: list, add, one area's items, rename, redraw, mark as seen, remove (see "Watched areas (part 1)"); page-only, never cached |
+| `POST /api/areas/<id>/summary/make`, `GET /api/areas/<id>/summary/make`, `GET /api/areas/<id>/summary`, `POST /api/areas/<id>/summary/stop` | an area's summary: write one, how it stands, the latest, stop (see "Watched areas (part 2)"); page-only, never cached |
 | `GET /api/markets` | `{"on": bool, "rev": n, "figures": [FIGURE, ...]}`: the market figures in their fixed order (see "Markets"); `{"on": false, "rev": 0, "figures": []}` while the layer is off |
 | `GET /api/markets/history/<id>?range=1m\|3m\|1y\|5y` | the past of one market figure, for its chart (see "Markets", "History and the chart"); 400 for another range, 404 for an id that is not one of the ten figures, 409 while the Markets layer is off, 502 or 503 as said there |
 | `GET /api/races` | `{"on": bool, "rev": n, "races": [RACE, ...], "next": {...} \| null}`: the motor races of the next 30 days (see "Races"); `{"on": false, "rev": 0, "races": [], "next": null}` while the layer is off |
@@ -2982,7 +2983,10 @@ element ids), this section is right.
   today and the two days before only, replaced each time; see "World today
   from Wikipedia". AMENDED again, 22 December 2026: and the watched areas'
   `areas.json`, the areas and per item found only its id, source id, publish
-  time and link, never a headline; see "Watched areas (part 1)".)
+  time and link, never a headline; see "Watched areas (part 1)". AMENDED
+  again, 23 December 2026: and the latest summary of each watched area in
+  `area-summaries`, with of each press story only its publisher and link,
+  never a headline; see "Watched areas (part 2)".)
 
 ### The item
 
@@ -3091,7 +3095,7 @@ source's file and may be tuned, but the meaning of 0 to
 | `POST /api/news/area` | ADDED 7 December 2026: the items held that name a place of a box, or lie in it (see "News for an area") |
 | `GET /api/news/busiest`, `GET /api/news/busiest/<key>` | ADDED 16 December 2026 (0.3.36): the busiest places of the last 24 hours, and one place's stories (see "Busiest places in the news"). Registered before `GET /api/news/<id>`, which would otherwise take "busiest" for an id |
 | `GET /api/news/world` | ADDED 16 December 2026 (0.3.37): World today (see "World today from Wikipedia"). Registered before `GET /api/news/<id>` too |
-| `/api/areas...` | ADDED 22 December 2026 (0.3.45): the watched areas, routes of their own beside the news (see "Watched areas (part 1)") |
+| `/api/areas...` | ADDED 22 December 2026 (0.3.45): the watched areas, routes of their own beside the news (see "Watched areas (part 1)"). ADDED 23 December 2026 (0.3.46): an area's summary, `/api/areas/<id>/summary...` (see "Watched areas (part 2)") |
 | `POST /api/news/<id>/tldr` | ADDED, TL;DR (0.3.28): starts the item's TL;DR, or gives the one kept; answers ANSWER (see "TL;DR in a news item"). 400 for a malformed id, 404 when the item is not held or the layer is off, 409 `{"reason": "off"}` or `{"reason": "not-allowed"}` when the item may have none now |
 | `GET /api/news/<id>/tldr` | ADDED, TL;DR (0.3.28): how the item's TL;DR stands (ANSWER, state `none` when nothing was started); never starts one. Same refusals |
 | `POST /api/news/<id>/tldr/cancel` | ADDED, TL;DR (0.3.28): the TL;DR being made for the item is dropped; 204 (also when there was none) |
@@ -15208,7 +15212,8 @@ The window:
   level 1)") and `#country-outbreaks-note`. It follows the bus's
   "hazards" and "state" as they change.
 - **Watched areas** (see "Watched areas (part 1)") do not show outbreaks
-  yet: `outbreaksFor(key, notices, hazards)` (`src/outbreaklogic.ts`), the
+  in their lists yet (an area's summary names the outbreak notices for its
+  countries: see "Watched areas (part 2)"): `outbreaksFor(key, notices, hazards)` (`src/outbreaklogic.ts`), the
   pure reckoning the country's card uses, is ready for them.
 
 `--source fake` has two more sources: `fake-thp` ("Test outbreak reports
@@ -15874,7 +15879,8 @@ Worked out once per event (kept by its id) from the place lists on this PC:
 `<data folder>\news\world-today.json` (the one thing of the news kept on
 disk besides the read marks of "News on the map" and, since 0.3.45, the
 item ids, source ids, publish times and links of "Watched areas (part 1)",
-never a headline): `{"format": 1, "read",
+and since 0.3.46 the area summaries of "Watched areas (part 2)", never a
+headline): `{"format": 1, "read",
 "revision", "modified", "etag", "days"}`, the days as read (no page, no
 outlet address), at most 256 kB (a bigger copy is not written), written as
 `.tmp` and then renamed: when the days change, when the `Last-Modified`
@@ -19681,6 +19687,180 @@ the file, matching, new and seen, pruning, the routes, the loop never
 blocked), `window/src/watchedareaslogic.test.ts`, and
 `tests/window/watchedareas.test.mjs` (the real page; screenshots to
 `tests/artifacts/watchedareas/`).
+
+## Watched areas (part 2)
+
+(23 December 2026, 0.3.46.) An open area of the Watched areas block can have
+a short summary of what is new in it, written by the local AI on this PC
+from official notices and the app's own computed facts (its counts, and
+where the user's favourites in the area are: memory only). A publisher's
+headline or article text never reaches the model and is never written to
+disk; the press stories are listed word for word under the summary by the
+engine. Where this section and part 1 disagree, this section is right.
+
+### What the summary is made from (`engine/briefing/area.py`)
+
+The facts are the World briefing's own fact sentences (`facts.py`), picked
+for one area and numbered `F01`, `F02`, ... in this order, each kind cut to
+its quota: alerts 6, the shipping lanes (chokepoints) 2, hazards 5, outbreak
+notices 3, travel advice 3, counts 7, favourites 3 (29 at most). Only the
+layers that are on give facts; those that were off are named in the
+summary (`off`).
+
+- **Inside the area.** An item, hazard or chokepoint counts when its point
+  lies in the shape (`Shape.contains`), or when it names a place found in
+  the area by part 1's matching; for a shape across the 180 degree line the
+  same test runs both ways round. Outbreak notices and travel advice count
+  for the area's countries: the countries at the area's points and at the
+  points of the places matched in it (`where.at`). The model is told that a
+  country fact is about the whole country, not only the area.
+- **New since the user last looked.** Items published or found after the
+  area's `last_looked`. When nothing is new and the user looked within the
+  last 48 hours, the summary covers the last 48 hours instead (`floor`
+  true; the block says "in the last 48 hours" and "In the press, last 48
+  hours").
+- **Counts, never headlines.** The app's own sentences about the area's new
+  press stories, in fixed templates: how many were found ("3 new news
+  stories were found in this area."), how many name a place ("2 new stories
+  name Port of Rotterdam.", up to 3 places, each with that place's point),
+  how many are on a topic (up to 2 topics), and how many sources they came
+  from. Each count keeps the numbers of the stories it counts (at most 10),
+  never their words; its source is "Counted by Planeteer - MAATS", its
+  credit says that no headline is given to the AI. A count of fewer than 2
+  stories is not made, except the total.
+- **Links.** Each fact may carry `open`: `{"news": <item id>}`,
+  `{"hazard": <hazard or notice id>}` or `{"advisory": "<gov>:<CC>"}` (an
+  official fact's notice), and `stories`: the numbers of the press stories
+  it counts. The window opens a notice by its id: a news item in the News
+  tab's item view, a hazard or a government's page through `POST
+  /api/open`. Never an address.
+- **The area's name never reaches the model**: the facts say "this area".
+  Renaming an area keeps its summary.
+
+Selection and counting run in a thread (`select_and_count`); the facts are
+then built on the engine's loop.
+
+### The request and the checker
+
+`prompt.prompt_area` (head "Facts about one watched area,") with
+`SYSTEM_AREA` and the schema `{"lead": {"text", "facts"}, "sentences":
+[{"text", "facts"}, ...]}` (1 to 4 sentences), the written briefing's
+options and the same Ollama client (`self.tldr.ollama`: loopback only, the
+same test route, never a model that runs online). `check.check_area` wraps
+the answer as one untitled theme and runs the World briefing's own checker
+(`_check_answer`): every number, name, place, time word, word of direction,
+cause, forecast or advice must be in the facts a sentence cites; a sentence
+that fails is replaced by its facts; more than a third failing sets the
+text aside (the facts in the model's order). 300 seconds at most for the
+whole job. `engine/briefing/asking.py` holds the steps shared with the
+briefing (`ask_model`, `ai_ready`).
+
+When there is nothing to write about (no fact, or only favourites), nothing
+is asked and nothing is saved: the job ends with `note` "nothing-new". A
+summary written when the app opened whose model gave no usable text keeps
+the earlier written summary (`note` "kept"). An area removed or redrawn
+while its summary is written keeps nothing (`note` "gone").
+
+### One at a time
+
+One summary at a time for all areas (`SummaryBusy`, 409 with the engine's
+words, naming the other area). `job_for(area)` gives the job being written
+for the area, else that area's own last job (`last_jobs`, set as a job
+ends, cleared by `drop()` and by the prune): the on-open run starts the
+next area at once, and a window following the first still learns how it
+ended (failed, `note` "kept" or "nothing-new"). A job stopped or dropped
+before its task first ran is ended by `cancel()`/`drop()` themselves, so
+it is never "running" for ever. None starts while the World briefing is
+being made, and no briefing starts while a summary is written (409: "The
+local AI is busy writing an area summary. Please try again in a minute.").
+The daily run waits while a summary or a TL;DR has the local AI. A TL;DR
+asked meanwhile shows the notice's opening lines (reason `ai-busy`);
+`OllamaClient.write_json` refuses a second writer at once (`busy_with`
+"briefing" or "area"). A briefing that met a busy AI gives today's figures
+with why `ai-busy`.
+
+### What is kept (`<data>\area-summaries\<12 hex>.json`)
+
+The latest summary of each area, one file named by the area's id, written
+whole (`.tmp`, then renamed), at most 1 MiB read back: `{"format": 1,
+"area", "made", "since", "floor", "new_then", "seconds", "model", "why",
+"chosen", "models", "by", "replaced", "left_out", "off", "lead", "themes",
+"facts", "stories"}`. `stories` keeps of each press story only its number,
+source id, publisher and `https` link: never a headline, never a published
+time. A favourite's fact is never written (it is shown while in memory,
+and leaves at once when the plane is hidden). A summary older than 14 days
+is not shown; at start the files of areas no longer watched and those older
+than 14 days go (a file of any other name is never touched). A new shape
+and Remove take the area's file away at once (tried once more a moment
+later if Windows holds it open); `drop()` counts up a number of the area's,
+and a read of its file begun before then is neither kept in memory nor
+shown, so the old shape's summary never comes back. This is a deliberate
+exception to "nothing of the news is kept".
+
+`GET /api/areas/<id>/summary` gives the summary as the window may see it:
+the facts without an engine-only field, a fact's `open` only while the
+notice can be opened now, and of the press stories only those the news
+still holds, as the News list's rows (`press`: `[{"n", "row"}]`, `under`:
+the up to 5 listed under it).
+
+### Routes (page-only, never cached)
+
+| Route | What |
+|---|---|
+| `POST /api/areas/<id>/summary/make` | body `{}`; 202 `{"job"}`; 409 with the engine's words while one is written, while the briefing is made, or while News is off (and with `--source none`) |
+| `GET /api/areas/<id>/summary/make` | `{"job": JOB \| null}`: JOB as the briefing's, with `area` and `note`; `by` "button" or "open" |
+| `GET /api/areas/<id>/summary` | `{"summary": SUMMARY \| null}` |
+| `POST /api/areas/<id>/summary/stop` | body `{}`; `{"job"}`; 409 when none is written or it is being saved |
+
+### Write area summaries when the app opens (`areaopen.py`)
+
+The setting `area_summaries_on_open` (default false), a row of its own in
+Settings, News beside the World briefing's. One task: 3 minutes after the
+engine started, and while the feeds' first answers and the areas' matching
+settle (10 minutes at most), it writes one summary (`by` "open") for each
+area with new items that has no summary of them yet, one after another,
+once per start. Only on mains power (never on battery, nor when Windows
+cannot say), with News on, never while the briefing, a summary or a TL;DR
+has the local AI, and only once Ollama answers with a model (else it looks
+again a minute later). Switching the setting or News on wakes it.
+
+### The window
+
+Everything is inside `#newspanel-watch`: `ui/areasummary.ts` (new) draws an
+open row's summary part with class names only, no id; `ui/watchedareas.ts`
+keeps its state and handles its buttons (`data-act` `summary`,
+`summary-stop`, `summary-facts`, `summary-stories`, `summary-map`,
+`summary-notice`, `summary-cite`; a fact's button carries `data-fact`).
+Words and the checks of the engine's answers are in
+`src/watchedareaslogic.ts` (`cleanAreaSummary`, `cleanAreaJob`). The block
+follows a running job every second while it is on show (and finds one
+started elsewhere when a row opens); the wait line's time is kept fresh in
+place. A running job started elsewhere (when the app opened, another
+window) is found as a row opens and at each refresh of the news
+(`lookSummary`), and followed with its Stop. The step is announced in the
+block's own line `#newspanel-watch-said` (role status, always on the page)
+when it changes, never each second; the summary part itself is rebuilt as
+the step changes. The top line says when the summary was made ("Made at
+14:20.", "Made on 10 Dec at 14:20."); on a later day the press heading is
+"In the press when it was made", and the layers that were off are named as
+"Off when it was made". A fact's number under a sentence opens its notice
+(`open`), else lists the stories it counts (`stories`), else shows its
+place on the map (in practice a favourite's, and only once the summary was
+read after the favourites last changed). A press story or a count's story
+opens in the item view; back from it the keyboard is on its row in the list
+it was in (`data-list`). The
+setting's row is `#settings-area-summaries-row` with the switch
+`#settings-area-summaries`. Styles are added to the watched areas' rules in
+`styles.css`.
+
+### Tests
+
+`tests/engine/test_area_summary.py` (the facts, the checker, the service
+with a fake Ollama, the routes on `--source fake`, one at a time, removal,
+the file), `tests/engine/test_area_open.py` (the run when the app opens),
+`window/src/watchedareaslogic.test.ts`, and
+`tests/window/watchedareas2.test.mjs` (the real page with a fake Ollama;
+screenshots to `tests/artifacts/watchedareas2/`).
 
 ## Maps from your server
 

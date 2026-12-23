@@ -38,7 +38,7 @@ const WHY: Partial<Record<TldrReason, string>> = {
   "model-missing": "The model chosen in Settings is not installed in Ollama now.",
   "ai-slow": "The local AI took too long.",
   "ai-failed": "The local AI gave no usable answer.",
-  "ai-busy": "The local AI is busy with the World briefing. Try again in a minute.",
+  "ai-busy": "The local AI is busy with the World briefing or an area summary. Try again in a minute.",
 };
 
 /** Why there is no TL;DR (state "failed"); the Open button stays. */

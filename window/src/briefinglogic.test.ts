@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { KIND_TITLES as TITLES, sentencesOf, whyOf } from "./briefinglogic";
 import {
   allWords, BUSY_WORDS, bylineWords, changeTitle, chipWords, cleanBriefing, cleanJob, clockWords, dayBefore,
   dayChangedWords, dayWords, FAILED_WORDS, hasMachineText, KIND_TITLES, leadWords, localDay, NO_ENGINE_WORDS, offWords,
@@ -137,7 +138,7 @@ test("the wait line for every step", () => {
 
 test("why, in plain words, for every code", () => {
   const codes: WhyCode[] = ["ai-off", "no-facts", "ollama-elsewhere", "ollama-absent", "no-model", "model-missing",
-    "model-cloud", "ai-slow", "ai-failed", "discarded", "lead-replaced", "written-discarded"];
+    "model-cloud", "ai-slow", "ai-failed", "discarded", "lead-replaced", "written-discarded", "ai-busy"];
   for (const why of codes) {
     const words = whyWords({ why, chosen: "llama3.1:8b", models: ["qwen2.5:3b"] });
     assert.ok(words.endsWith(".") && words.length > 20, why);
@@ -428,4 +429,18 @@ test("the daily run's choices and the model note", () => {
     + "a small one such as qwen2.5:3b.");
   assert.match(briefingModelWords({ tldrOn: false, aiOn: true, chosen: "qwen2.5:3b" }),
     /^The briefing uses the TL;DR model above: qwen2\.5:3b\. The model can be changed while TL;DR/);
+});
+
+test("shared with area summaries: the app's counts, four sentences at most, and only known reasons", () => {
+  assert.equal(TITLES.count, "Counted by the app");
+  const known = new Set(["F01"]);
+  const lines = Array.from({ length: 6 }, () => ({ text: "A made-up line.", facts: ["F01", "F07"] }));
+  assert.equal(sentencesOf(lines, known).length, 3);
+  assert.equal(sentencesOf(lines, known, 4).length, 4);
+  assert.deepEqual(sentencesOf(lines, known, 4)[0]?.facts, ["F01"]);
+  assert.equal(whyOf("ai-busy"), "ai-busy");
+  assert.equal(whyOf("made-up"), null);
+  assert.equal(whyOf(3), null);
+  const busy = whyWords({ why: "ai-busy", chosen: null, models: [] });
+  assert.ok(busy.endsWith("."), busy);
 });

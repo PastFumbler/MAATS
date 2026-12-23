@@ -377,6 +377,16 @@ export const api = {
   getAreaItems: (id: string) => ask<unknown>("GET", `/api/areas/${encodeURIComponent(id)}`),
   /** "Mark as seen": the area was looked at at `at` (the engine's clock, from its last answer). */
   areaSeen: (id: string, at: number) => ask<unknown>("POST", `/api/areas/${encodeURIComponent(id)}/seen`, { at }),
+  // docs/ARCHITECTURE.md, "Watched areas (part 2)": an area's summary, written by the local AI from official notices
+  // and the app's own counts. Only the area's id is sent; never a headline.
+  /** Starts writing the area's summary: {"job"} (202), or a refusal with the engine's sentence (409 while busy). */
+  makeAreaSummary: (id: string) => ask<unknown>("POST", `/api/areas/${encodeURIComponent(id)}/summary/make`, {}),
+  /** Where the area's summary being written stands: {"job": JOB | null}. */
+  getAreaSummaryJob: (id: string) => ask<unknown>("GET", `/api/areas/${encodeURIComponent(id)}/summary/make`),
+  /** The area's latest summary: {"summary": SUMMARY | null}. */
+  getAreaSummary: (id: string) => ask<unknown>("GET", `/api/areas/${encodeURIComponent(id)}/summary`),
+  /** Stops the area's summary being written: {"job"}, or a refusal (409). */
+  stopAreaSummary: (id: string) => ask<unknown>("POST", `/api/areas/${encodeURIComponent(id)}/summary/stop`, {}),
 };
 
 /** A TL;DR route: never from the browser's cache; a refusal carries its status and the engine's reason code. */

@@ -1,4 +1,4 @@
-// Watched areas (docs/ARCHITECTURE.md, "Watched areas (part 1)"): ONE block, #newspanel-watch, in the News tab above
+// Watched areas (docs/ARCHITECTURE.md, "Watched areas (part 1)" and "(part 2)"): ONE block, #newspanel-watch, in the News tab above
 // the list, built here whole so that it can move as one piece (the panel only says when it is on show).
 //
 // "Draw an area" offers a box or a freehand shape; the map side (watchedmap.ts) draws it and says how it ended; a name
@@ -12,8 +12,15 @@
 // front), when the block comes on show, and while it is on show when the news changes (at most every few seconds), or
 // a moment after an answer that says the engine is still looking (then "Mark as seen" waits). A late answer is dropped. Everything the engine sends is checked in watchedareaslogic.ts and put on the page as plain
 // text (textContent) only; the window never receives an article's address: an item opens by its id.
+//
+// Part 2: an open row also has "Write a summary" (ui/areasummary.ts draws it): the local AI on this PC writes a short
+// summary of what is new in the area from official notices, the app's own counts and where the user's favourites in it
+// are (never a headline); the engine does the work, this block follows its job each second while on show (one started
+// elsewhere, or when the app opened, is found as the row opens and at each refresh of the news), announces its step in
+// the block's own line as it changes, and reads the summary when it ends.
 
 import { api, EngineSaid } from "../api";
+import { factShowOf, POLL_FOR_MS, POLL_MS, STOP_GUARD_MS } from "../briefinglogic";
 import { bus } from "../bus";
 import { engineNow } from "../clock";
 import { isNewsId, newsAge } from "../newslogic";
@@ -27,7 +34,13 @@ import {
   REDRAW_WORDS, REDRAWN_WORDS, REFRESH_MS, refusedWords, REMOVE_WORDS, removedWords, RENAME_LABEL, RENAME_WORDS,
   RENAMED_WORDS, SAVE_WORDS, savedWords, SEEN_DONE_WORDS, SEEN_WORDS, SHOW_WORDS, WAITING_WORDS, YES_WORDS, yesLabel,
 } from "../watchedareaslogic";
-import type { AreaItems, DrawKind, DrawResult, WatchedArea, WatchedList, WireShape } from "../watchedareaslogic";
+import {
+  cleanAreaJob, cleanAreaSummary, NOTICE_GONE, SUMMARY_TOO_LONG, summaryEndWords, summaryStepSaid, summaryTimeWords,
+} from "../watchedareaslogic";
+import type {
+  AreaFact, AreaItems, AreaJob, AreaSummary, DrawKind, DrawResult, WatchedArea, WatchedList, WireShape,
+} from "../watchedareaslogic";
+import { summaryPart } from "./areasummary";
 import { byId, el, watch } from "./kit";
 import { onDock } from "./newstabs";
 import { setTip } from "./tooltip";
@@ -67,7 +80,7 @@ function sourceWords(row: Pick<NewsRow, "source" | "also">): string {
 }
 
 /** An item's row, as the News list has it (the panel's 20-second rewrite keeps its age fresh). */
-function itemRow(row: NewsRow): HTMLLIElement {
+export function itemRow(row: NewsRow): HTMLLIElement {
   const line = el("li", "news-line");
   const choose = button("news-row", "");
   choose.dataset.news = row.id;
@@ -168,8 +181,19 @@ export function initWatchedAreas(): WatchedAreasView {
   let lookTimer = 0, lookTries = 0;
   let askedAt = -Infinity;
   let rowsKey = "", mapKey = "";
-  /** The item opened from the block: back from its view, the keyboard comes back to its row here. */
+  /** The item opened from the block, and the list it was in: back from its view, the keyboard comes back to it. */
   let openedFrom: string | null = null;
+  let openedList: string | null = null;
+  /** The open row's summary (part 2): what was read, and the job being followed. */
+  let sum: {
+    area: string; summary: AreaSummary | null; job: AreaJob | null; factsOpen: boolean; storiesOpen: string | null;
+  } | null = null;
+  /** Goes up when the summary on show changes hands (another row, a Stop): a late answer is dropped. */
+  let sumTurn = 0, sumAsked = 0;
+  let pollTimer = 0, tickTimer = 0, pollSince = 0, jobAt = 0, stopFrom = 0;
+  let starting = false, stopping = false;
+  /** A favourite's fact moves the map only once the summary was read after the favourites last changed. */
+  let favouritesNow = 0, favouritesRead = 0;
 
   const say = (text: string): void => setText(said, text);
   const areaNamed = (id: string | null): WatchedArea | undefined => list?.areas.find((one) => one.id === id);
@@ -218,6 +242,7 @@ export function initWatchedAreas(): WatchedAreasView {
     if (shownItems.looking) box.append(el("p", "news-watch-looking", LOOKING_WORDS));
     if (shownItems.fresh.length) {
       const fresh = el("ul", "news-watch-new");
+      fresh.dataset.list = "new";
       fresh.append(...shownItems.fresh.map(itemRow));
       box.append(fresh);
       if (!shownItems.looking) box.append(button("news-watch-button news-watch-seen", SEEN_WORDS, "seen"));
@@ -225,6 +250,7 @@ export function initWatchedAreas(): WatchedAreasView {
     if (shownItems.earlier.length) {
       box.append(el("h4", "news-watch-items-head", EARLIER_HEAD));
       const earlier = el("ul", "news-watch-earlier");
+      earlier.dataset.list = "earlier";
       earlier.append(...shownItems.earlier.map(itemRow));
       box.append(earlier);
     }
@@ -284,7 +310,14 @@ export function initWatchedAreas(): WatchedAreasView {
       form.append(box, ok, button("news-watch-button news-watch-rename-cancel", CANCEL_WORDS, "rename-cancel"));
       line.append(form);
     }
-    if (openId === area.id) line.append(itemsPart(area));
+    if (openId === area.id) {
+      if (sum && sum.area === area.id) {
+        const working = sum.job?.state === "running" ? { step: sum.job.step, seconds: jobSecondsNow() } : null;
+        line.append(summaryPart({ name: area.name, summary: sum.summary, working, factsOpen: sum.factsOpen,
+          storiesOpen: sum.storiesOpen, now: engineNow() }, itemRow));
+      }
+      line.append(itemsPart(area));
+    }
     return line;
   }
 
@@ -294,13 +327,16 @@ export function initWatchedAreas(): WatchedAreasView {
     const rowKey = (row: NewsRow): unknown[] => [row.id, row.title, row.source, row.also, row.published, row.read];
     const key = JSON.stringify([areas.map((area) => [area.id, area.name, area.newCount]), openId, confirming, renaming,
       items && openId === items.area.id ? [items.fresh.map(rowKey), items.earlier.map(rowKey), items.freshTotal,
-        items.earlierTotal, items.looking] : null]);
+        items.earlierTotal, items.looking] : null,
+      sum && sum.area === openId ? [sum.summary, sum.job?.state === "running" ? sum.job.step : null, sum.factsOpen,
+        sum.storiesOpen] : null]);
     if (key === rowsKey) return;
     rowsKey = key;
     const active = document.activeElement instanceof HTMLElement && listEl.contains(document.activeElement)
       ? document.activeElement : null;
     const where = active?.closest<HTMLElement>("[data-area]")?.dataset.area;
-    const act = active?.dataset.act, news = active?.dataset.news;
+    const act = active?.dataset.act, news = active?.dataset.news, fact = active?.dataset.fact;
+    const inList = active?.closest<HTMLElement>("[data-list]")?.dataset.list;
     const typing = active instanceof HTMLInputElement ? { value: active.value, from: active.selectionStart, to: active.selectionEnd } : null;
     const oldBox = listEl.querySelector<HTMLInputElement>(".news-watch-rename-box");
     const draft = oldBox ? { area: oldBox.closest<HTMLElement>("[data-area]")?.dataset.area, value: oldBox.value } : null;
@@ -313,8 +349,23 @@ export function initWatchedAreas(): WatchedAreasView {
     if (typing && newBox) {
       newBox.focus({ preventScroll: true });
       newBox.setSelectionRange(typing.from, typing.to);
-    } else if (news && isNewsId(news)) row.querySelector<HTMLElement>(`[data-news="${news}"]`)?.focus({ preventScroll: true });
-    else if (act) row.querySelector<HTMLElement>(`[data-act="${act}"]`)?.focus({ preventScroll: true });
+    } else if (news && isNewsId(news)) newsIn(row, news, inList ?? null)?.focus({ preventScroll: true });
+    else if (act && fact && /^F\d{2}$/.test(fact)) {
+      (row.querySelector<HTMLElement>(`[data-act="${act}"][data-fact="${fact}"]`)
+        ?? row.querySelector<HTMLElement>(`[data-act="${act === "summary-cite" ? "summary-cite" : "summary-facts"}"]`)
+        ?? row.querySelector<HTMLElement>(`[data-act="open"]`))?.focus({ preventScroll: true });
+    } else if (act) {
+      // "Write a summary" turns into Stop and back: the keyboard stays on that button.
+      const same = act === "summary" || act === "summary-stop" ? ".news-watch-write" : `[data-act="${act}"]`;
+      row.querySelector<HTMLElement>(same)?.focus({ preventScroll: true });
+    }
+  }
+
+  /** An item's row in the block: in the list it was in (the summary's press, a count's stories, the area's items). */
+  function newsIn(scope: ParentNode, id: string, list: string | null): HTMLElement | null {
+    const inside = list && /^[a-z0-9-]{1,40}$/i.test(list) ? scope.querySelector<HTMLElement>(`[data-list="${list}"]`) : null;
+    return (inside ?? scope).querySelector<HTMLElement>(`[data-news="${id}"]`)
+      ?? scope.querySelector<HTMLElement>(`[data-news="${id}"]`);
   }
 
   function show(): void {
@@ -337,6 +388,7 @@ export function initWatchedAreas(): WatchedAreasView {
       openId = null;
       items = null;
     }
+    if (sum && sum.area !== openId) dropSummary();
     if (confirming && !areaNamed(confirming)) confirming = null;
     if (renaming && !areaNamed(renaming)) renaming = null;
     show();
@@ -397,6 +449,9 @@ export function initWatchedAreas(): WatchedAreasView {
     const next = cleanAreaItems(answer);
     if (!next) return;
     items = next;
+    // The summary's press stories are those held now: read again with the items (not while one is being written), and
+    // a summary being written for the area meanwhile (when the app opened, or in another window) is found and followed.
+    if (sum?.area === id && sum.job?.state !== "running" && !starting) void lookSummary(id);
     // The row's count follows the items' own answer.
     if (list) list = { ...list, areas: list.areas.map((area) => (area.id === id ? next.area : area)) };
     show();
@@ -410,6 +465,226 @@ export function initWatchedAreas(): WatchedAreasView {
       refreshTimer = 0;
       if (shown && layerOn) void load();
     }, wait);
+  }
+
+  // ------------------------------------------------------------ an area's summary (part 2)
+
+  function jobSecondsNow(): number {
+    return (sum?.job?.seconds ?? 0) + (performance.now() - jobAt) / 1000;
+  }
+
+  function stopTimers(): void {
+    clearTimeout(pollTimer);
+    clearInterval(tickTimer);
+    pollTimer = tickTimer = 0;
+  }
+
+  function dropSummary(): void {
+    sumTurn++;
+    stopTimers();
+    sum = null;
+  }
+
+  /** The wait line's time, kept fresh in place (the rows are not rebuilt each second). */
+  function tick(): void {
+    const time = listEl.querySelector<HTMLElement>(".news-watch-summary-time");
+    if (time) setText(time, summaryTimeWords(jobSecondsNow()));
+  }
+
+  /** The open row's summary: its job (followed while it runs) and the summary itself. */
+  function openSummary(id: string): void {
+    dropSummary();
+    sum = { area: id, summary: null, job: null, factsOpen: false, storiesOpen: null };
+    void lookSummary(id);
+  }
+
+  async function loadSummary(id: string): Promise<AreaSummary | null | false> {
+    const mine = sumTurn, asked = ++sumAsked, favourites = favouritesNow;
+    let answer: unknown;
+    try {
+      answer = await api.getAreaSummary(id);
+    } catch (error) {
+      if (mine === sumTurn && asked === sumAsked && sum?.area === id) say(refused(error));
+      return false;
+    }
+    if (mine !== sumTurn || asked !== sumAsked || sum?.area !== id) return false;
+    const raw = typeof answer === "object" && answer !== null ? (answer as { summary?: unknown }).summary : null;
+    const next = raw === null || raw === undefined ? null : cleanAreaSummary(raw, id);
+    sum.summary = next;
+    favouritesRead = favourites;
+    if (sum.storiesOpen && !next?.facts.some((fact) => fact.id === sum?.storiesOpen)) sum.storiesOpen = null;
+    show();
+    return next;
+  }
+
+  async function askJob(id: string): Promise<AreaJob | null | false> {
+    const mine = sumTurn;
+    try {
+      const answer = await api.getAreaSummaryJob(id);
+      if (mine !== sumTurn || sum?.area !== id) return false;
+      return cleanAreaJob(typeof answer === "object" && answer !== null ? (answer as { job?: unknown }).job : null, id);
+    } catch (error) {
+      if (mine === sumTurn) console.warn("could not ask how the area summary stands", error);
+      return false;
+    }
+  }
+
+  /** Where the area's summary being written stands (a job started elsewhere, or when the app opened), and the
+   * summary. */
+  async function lookSummary(id: string): Promise<void> {
+    const job = await askJob(id);
+    if (job === false && sum?.area !== id) return;
+    // Not while this page's own press of Write is under way or followed already (that one is followed as it is).
+    if (job && job.state === "running" && !starting && sum?.job?.state !== "running") {
+      pollSince = performance.now();
+      follow(job);
+    }
+    await loadSummary(id);
+  }
+
+  /** Follows a running job. Its step is announced in the block's line when it changes (`announce` false: the line
+   * says something else first, a refusal). */
+  function follow(job: AreaJob, announce = true): void {
+    if (!sum || sum.area !== job.area) return;
+    const was = sum.job?.state === "running" ? sum.job.step : undefined;
+    sum.job = job;
+    jobAt = performance.now();
+    if (was !== job.step) {
+      show();
+      if (announce) say(summaryStepSaid(job.step));
+    } else tick();
+    if (!tickTimer) tickTimer = window.setInterval(tick, 1000);
+    clearTimeout(pollTimer);
+    const mine = sumTurn;
+    pollTimer = window.setTimeout(() => void poll(job.area, mine), POLL_MS);
+  }
+
+  async function poll(id: string, mine: number): Promise<void> {
+    if (mine !== sumTurn || !shown || sum?.area !== id) return;
+    if (performance.now() - pollSince > POLL_FOR_MS) {
+      stopTimers();
+      if (sum.job) sum.job = { ...sum.job, state: "failed" };
+      show();
+      say(SUMMARY_TOO_LONG);
+      return;
+    }
+    const job = await askJob(id);
+    if (mine !== sumTurn || sum?.area !== id) return;
+    if (job === false) {
+      pollTimer = window.setTimeout(() => void poll(id, mine), POLL_MS * 2);
+      return;
+    }
+    if (job?.state === "running") {
+      follow(job);
+      return;
+    }
+    await ended(id, job);
+  }
+
+  /** A job that is over: the summary read again, and the block's line says how it ended (announced). */
+  async function ended(id: string, job: AreaJob | null): Promise<void> {
+    stopTimers();
+    if (!sum || sum.area !== id) return;
+    sum.job = job;
+    show();
+    const s = await loadSummary(id);
+    if (s !== false) say(summaryEndWords(job, s));
+  }
+
+  async function writeSummary(area: WatchedArea): Promise<void> {
+    if (!sum || sum.area !== area.id || sum.job?.state === "running" || starting) return;
+    const mine = sumTurn;
+    say(summaryStepSaid("gathering"));
+    starting = true;
+    pollSince = performance.now();
+    sum.job = { state: "running", step: "gathering", seconds: 0, model: null, by: "button", area: area.id, note: null };
+    jobAt = performance.now();
+    stopFrom = performance.now() + STOP_GUARD_MS;
+    show();
+    try {
+      const answer = await api.makeAreaSummary(area.id);
+      if (mine !== sumTurn || !sum) return;
+      const job = cleanAreaJob(typeof answer === "object" && answer !== null ? (answer as { job?: unknown }).job : null,
+        area.id);
+      if (!job) {
+        sum.job = null;
+        show();
+        say(summaryEndWords({ state: "failed", note: null }, null));
+        return;
+      }
+      if (job.state === "running") follow(job);
+      else await ended(area.id, job);
+    } catch (error) {
+      if (mine !== sumTurn || !sum) return;
+      sum.job = null;
+      show();
+      say(refused(error));
+      // Busy with this area already (started when the app opened, or in another window): follow that one.
+      if (error instanceof EngineSaid && error.status === 409) {
+        const job = await askJob(area.id);
+        if (mine === sumTurn && job && job.state === "running") {
+          pollSince = performance.now();
+          follow(job, false);
+        }
+      }
+    } finally {
+      starting = false;
+    }
+  }
+
+  async function stopSummary(area: WatchedArea): Promise<void> {
+    if (!sum || sum.area !== area.id || sum.job?.state !== "running" || stopping || starting) return;
+    if (performance.now() < stopFrom) return;     // the second click of a double-click
+    stopping = true;
+    const mine = sumTurn;
+    try {
+      await api.stopAreaSummary(area.id);
+      if (mine !== sumTurn || !sum) return;
+      await ended(area.id, { ...sum.job, state: "stopped" });
+    } catch (error) {
+      if (mine !== sumTurn || !sum) return;
+      say(refused(error));
+      // Too late (being saved, or it ended): follow it to its end, which says how it went.
+      const job = await askJob(area.id);
+      if (mine !== sumTurn) return;
+      if (job && job.state === "running") follow(job);
+      else await ended(area.id, job === false ? null : job);
+    } finally {
+      stopping = false;
+    }
+  }
+
+  function factOf(id: string | undefined): AreaFact | undefined {
+    return id ? sum?.summary?.facts.find((fact) => fact.id === id) : undefined;
+  }
+
+  function fly(fact: AreaFact): void {
+    if (!fact.place || (fact.kind === "favourite" && favouritesNow !== favouritesRead)) return;
+    bus.emit("place:show", factShowOf(fact.place));
+  }
+
+  /** "Open the notice": a news item in the News tab's own item view; a hazard's or a government's page by the
+   * engine, which is sent only the notice's id. */
+  function openNotice(fact: AreaFact): void {
+    const open = fact.open;
+    if (!open) return;
+    if ("news" in open) {
+      if (isNewsId(open.news)) openItem(open.news, `notice-${fact.id}`);
+      return;
+    }
+    const opened = "hazard" in open ? api.openHazard(open.hazard)
+      : api.openAdvisory(open.advisory.slice(0, open.advisory.indexOf(":")),
+        open.advisory.slice(open.advisory.indexOf(":") + 1));
+    opened.catch((error) => {
+      console.warn("could not open the notice", error);
+      say(NOTICE_GONE);
+    });
+  }
+
+  function toggleStories(fact: AreaFact): void {
+    if (!sum || fact.stories.length === 0) return;
+    sum.storiesOpen = sum.storiesOpen === fact.id ? null : fact.id;
+    show();
   }
 
   // ------------------------------------------------------------ drawing
@@ -472,6 +747,8 @@ export function initWatchedAreas(): WatchedAreasView {
       say(REDRAWN_WORDS);
       if (openId === id) {
         items = null;
+        // A new shape: its summary went with what was found in the old one.
+        openSummary(id);
         void loadItems(id);
       }
     } catch (error) {
@@ -525,8 +802,9 @@ export function initWatchedAreas(): WatchedAreasView {
     focusArea(focus.id, focus.act);
   }
 
-  function openItem(id: string): void {
+  function openItem(id: string, list: string | null): void {
     openedFrom = id;
+    openedList = list;
     bus.emit("news:select", { id, from: "list" });
     document.getElementById("newsitem-back")?.focus({ preventScroll: true });
   }
@@ -535,7 +813,7 @@ export function initWatchedAreas(): WatchedAreasView {
     const target = event.target instanceof Element ? event.target : null;
     const item = target?.closest<HTMLElement>("[data-news]");
     if (item?.dataset.news && isNewsId(item.dataset.news)) {
-      openItem(item.dataset.news);
+      openItem(item.dataset.news, item.closest<HTMLElement>("[data-list]")?.dataset.list ?? null);
       return;
     }
     const act = target?.closest<HTMLElement>("button[data-act]")?.dataset.act;
@@ -546,9 +824,47 @@ export function initWatchedAreas(): WatchedAreasView {
       case "open":
         openId = openId === area.id ? null : area.id;
         if (items?.area.id !== openId) items = null;
+        if (openId) openSummary(openId);
+        else dropSummary();
         show();
         if (openId) void loadItems(openId);
         break;
+      case "summary":
+        void writeSummary(area);
+        break;
+      case "summary-stop":
+        void stopSummary(area);
+        break;
+      case "summary-facts":
+        if (sum?.area === area.id) {
+          sum.factsOpen = !sum.factsOpen;
+          show();
+        }
+        break;
+      case "summary-stories": {
+        const fact = factOf(target?.closest<HTMLElement>("[data-fact]")?.dataset.fact);
+        if (fact) toggleStories(fact);
+        break;
+      }
+      case "summary-map": {
+        const fact = factOf(target?.closest<HTMLElement>("[data-fact]")?.dataset.fact);
+        if (fact) fly(fact);
+        break;
+      }
+      case "summary-notice": {
+        const fact = factOf(target?.closest<HTMLElement>("[data-fact]")?.dataset.fact);
+        if (fact) openNotice(fact);
+        break;
+      }
+      case "summary-cite": {
+        // An official fact's number opens its notice; a count's lists the stories it counts; else its place.
+        const fact = factOf(target?.closest<HTMLElement>("[data-fact]")?.dataset.fact);
+        if (!fact) break;
+        if (fact.open) openNotice(fact);
+        else if (fact.stories.length) toggleStories(fact);
+        else fly(fact);
+        break;
+      }
       case "show":
         bus.emit("areas:fit", { id: area.id, bbox: area.bbox });
         break;
@@ -661,7 +977,8 @@ export function initWatchedAreas(): WatchedAreasView {
         redrawing = null;
         pending = null;
         confirming = renaming = null;
-        openedFrom = null;
+        openedFrom = openedList = null;
+        dropSummary();
         say("");
       }
     }
@@ -671,17 +988,29 @@ export function initWatchedAreas(): WatchedAreasView {
     if (!shown || !layerOn || brief.rev === heldRev) return;
     refreshSoon();
   });
+  // The favourites changed (one starred or unstarred, or a plane hidden at its owner's request): the summary on show
+  // is read again, and no favourite's fact moves the map until it is here.
+  bus.on("favourites", () => {
+    if (!sum?.summary?.facts.some((fact) => fact.kind === "favourite")) return;
+    favouritesNow++;
+    if (shown && sum.job?.state !== "running") void loadSummary(sum.area);
+  });
   // Back from an item opened here: the keyboard comes back to its row in the block, after the panel has done its own
   // (it would put it on the same item in the list below, and scroll there).
   onDock((now, before) => {
     if (now.item === before.item) return;
     if (openedFrom !== null && before.item === openedFrom && now.item === null) {
-      const id = openedFrom;
-      openedFrom = null;
+      const id = openedFrom, list = openedList;
+      openedFrom = openedList = null;
       const active = document.activeElement;
       if (active instanceof HTMLElement && itemView.contains(active)) active.blur();
-      queueMicrotask(() => listEl.querySelector<HTMLElement>(`[data-news="${id}"]`)?.focus({ preventScroll: true }));
-    } else if (now.item !== openedFrom) openedFrom = null;
+      // Opened by "Open the notice": back on that button; else on the item's row in its own list.
+      const notice = list?.match(/^notice-(F\d{2})$/)?.[1];
+      queueMicrotask(() => (notice
+        ? listEl.querySelector<HTMLElement>(`[data-act="summary-notice"][data-fact="${notice}"]`)
+          ?? listEl.querySelector<HTMLElement>(`[data-act="summary-cite"][data-fact="${notice}"]`)
+        : newsIn(listEl, id, list))?.focus({ preventScroll: true }));
+    } else if (now.item !== openedFrom) openedFrom = openedList = null;
   });
 
   show();
@@ -694,10 +1023,16 @@ export function initWatchedAreas(): WatchedAreasView {
         clearTimeout(refreshTimer);
         refreshTimer = 0;
         stopLooking();
+        // A summary being written goes on in the engine: followed again when the block is back.
+        stopTimers();
         if (mode === "drawing") bus.emit("areas:draw", null);
         return;
       }
       void load();
+      if (sum) {
+        sumTurn++;
+        void lookSummary(sum.area);
+      }
     },
   };
 }

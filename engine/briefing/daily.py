@@ -58,8 +58,10 @@ def next_day(day: str) -> str:
 
 class DailyRun:
     def __init__(self, service, *, setting, news_on, power=on_mains, clock=time.time,
-                 start_delay: float = START_DELAY_S, nap_most: float = NAP_MOST_S, retry_s: float = BUSY_RETRY_S):
+                 start_delay: float = START_DELAY_S, nap_most: float = NAP_MOST_S, retry_s: float = BUSY_RETRY_S,
+                 busy=lambda: False):
         self.service = service
+        self._busy = busy               # () -> bool: the local AI is busy elsewhere (an area summary): wait
         self._setting = setting         # () -> the briefing_daily value
         self._news_on = news_on         # () -> bool
         self._power = power             # () -> True | False | None
@@ -172,7 +174,7 @@ class DailyRun:
         try:
             if not service.enabled:
                 return "disabled"
-            if service.running:
+            if service.running or self._busy():
                 self.tried_day, self.retry_at = before, now + self.retry_s
                 return "busy"
             latest = service.latest

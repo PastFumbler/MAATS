@@ -429,6 +429,20 @@ def test_the_0_3_42_whats_new_entry_tells_of_trips_tracks_and_files_of_a_favouri
         assert 10 <= len(line) <= 200 and line.endswith(".") and not set(line) & set("<>`*_[]#|")
 
 
+def test_the_0_3_46_whats_new_entry_tells_of_area_summaries():
+    entry = next(one for one in shipped()["notes"] if one["version"] == "0.3.46")
+    words = " ".join(entry["lines"])
+    assert entry["date"] == "2026-12-23" and "Write a summary" in words and "official notices" in words
+    assert "Headlines are never given to the AI" in words and "plugged in" in words
+    # What a fact's number does, as the app does it (an official fact's opens its notice, a count's lists its
+    # stories), and that the favourites in the area are given to the AI too.
+    assert "open its notice" in words and "list the stories it counts" in words and "Show on the map" in words
+    assert "see its place on the map" not in words and "where your favourites in the area are" in words
+    assert 2 <= len(entry["lines"]) <= 5
+    for line in entry["lines"]:
+        assert 10 <= len(line) <= 200 and line.endswith(".") and not set(line) & set("<>`*_[]#|")
+
+
 def test_the_0_3_45_whats_new_entry_tells_of_watched_areas():
     entry = next(one for one in shipped()["notes"] if one["version"] == "0.3.45")
     words = " ".join(entry["lines"])

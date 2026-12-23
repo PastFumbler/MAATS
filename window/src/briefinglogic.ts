@@ -65,10 +65,12 @@ export const MODE_CHOICES: readonly [BriefingMode, string][] = [
   ["written", "Written by the AI, checked"], ["facts", "Facts only, put in order"],
 ];
 
+/** "count": the app's own count of news stories (area summaries, "Watched areas (part 2)"). */
 export type FactKind = "change" | "market" | "chokepoint" | "alert" | "hazard" | "outbreak" | "advisory" | "world"
-  | "favourite";
+  | "favourite" | "count";
+/** "ai-busy": the local AI was writing an area summary (area summaries and the briefing never run together). */
 export type WhyCode = "ai-off" | "no-facts" | "ollama-elsewhere" | "ollama-absent" | "no-model" | "model-missing"
-  | "model-cloud" | "ai-slow" | "ai-failed" | "discarded" | "lead-replaced" | "written-discarded";
+  | "model-cloud" | "ai-slow" | "ai-failed" | "discarded" | "lead-replaced" | "written-discarded" | "ai-busy";
 export type Step = "gathering" | "asking" | "writing" | "checking" | "saving";
 export type BriefLayer = "news" | "markets" | "hazards" | "advisories";
 
@@ -124,11 +126,11 @@ export interface PastDay {
 export const KIND_TITLES: Record<FactKind, string> = {
   change: "Since yesterday", market: "Markets", chokepoint: "Shipping lanes", alert: "Official alerts",
   hazard: "Natural hazards", outbreak: "Outbreaks", advisory: "Travel advice", world: "World today, from Wikipedia",
-  favourite: "Your favourites",
+  favourite: "Your favourites", count: "Counted by the app",
 };
 const KINDS = Object.keys(KIND_TITLES) as FactKind[];
 const WHYS: readonly WhyCode[] = ["ai-off", "no-facts", "ollama-elsewhere", "ollama-absent", "no-model",
-  "model-missing", "model-cloud", "ai-slow", "ai-failed", "discarded", "lead-replaced", "written-discarded"];
+  "model-missing", "model-cloud", "ai-slow", "ai-failed", "discarded", "lead-replaced", "written-discarded", "ai-busy"];
 const STEPS: readonly Step[] = ["gathering", "asking", "writing", "checking", "saving"];
 const PAST_KINDS: readonly PastKind[] = ["written", "ordered", "set-aside", "plain"];
 export const LAYER_WORDS: Record<BriefLayer, string> = {
@@ -144,9 +146,9 @@ const FACT_ID = /^F\d{2}$/;
 export const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_WORDS = /^\d{1,2} [A-Z][a-z]{2} \d{4}$/;
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
+export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+export const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 /** Plain text: control and direction-changing characters out, white space as single spaces, at most `atMost`. */
 export function plain(value: unknown, atMost: number): string {
@@ -155,11 +157,16 @@ export function plain(value: unknown, atMost: number): string {
     .replace(/\s+/g, " ").trim().slice(0, atMost);
 }
 
-function modelOf(value: unknown): string | null {
+/** A reason code the engine may send, or null. */
+export function whyOf(value: unknown): WhyCode | null {
+  return typeof value === "string" && (WHYS as readonly string[]).includes(value) ? value as WhyCode : null;
+}
+
+export function modelOf(value: unknown): string | null {
   return typeof value === "string" && MODEL.test(value) ? value : null;
 }
 
-function factOf(raw: unknown): BriefingFact | null {
+export function factOf(raw: unknown): BriefingFact | null {
   if (!isObject(raw)) return null;
   const id = typeof raw.id === "string" && FACT_ID.test(raw.id) ? raw.id : null;
   const kind = typeof raw.kind === "string" && (KINDS as string[]).includes(raw.kind) ? raw.kind as FactKind : null;
@@ -173,7 +180,7 @@ function factOf(raw: unknown): BriefingFact | null {
   };
 }
 
-function placeOf(raw: unknown): BriefingPlace | null {
+export function placeOf(raw: unknown): BriefingPlace | null {
   if (!isObject(raw)) return null;
   const name = plain(raw.name, 80);
   const { lat, lon } = raw;
@@ -201,10 +208,11 @@ function pressOf(raw: unknown): BriefingPress[] {
   return kept;
 }
 
-function sentencesOf(raw: unknown, known: Set<string>): BriefingSentence[] {
+/** At most `most` checked sentences (a theme's 3; an area summary's 4), each citing facts in `known`. */
+export function sentencesOf(raw: unknown, known: Set<string>, most = 3): BriefingSentence[] {
   if (!Array.isArray(raw)) return [];
   const kept: BriefingSentence[] = [];
-  for (const one of raw.slice(0, 3)) {
+  for (const one of raw.slice(0, most)) {
     if (!isObject(one)) continue;
     const facts = citedOf(one.facts, known, 6);
     if (facts.length === 0) continue;
@@ -214,7 +222,7 @@ function sentencesOf(raw: unknown, known: Set<string>): BriefingSentence[] {
   return kept;
 }
 
-function citedOf(value: unknown, known: Set<string>, most: number): string[] {
+export function citedOf(value: unknown, known: Set<string>, most: number): string[] {
   if (!Array.isArray(value)) return [];
   const kept: string[] = [];
   for (const one of value) {
@@ -409,6 +417,8 @@ export function whyWords(b: Pick<Briefing, "why" | "chosen" | "models"> & Partia
       + "shown instead.";
     case "written-discarded": return "Too many of the AI's sentences did not match their facts, so its text was set "
       + "aside and the facts are shown in its order instead.";
+    case "ai-busy": return "The local AI was busy writing an area summary, so here are today's figures only. Try "
+      + "again in a minute.";
     default: return "";
   }
 }

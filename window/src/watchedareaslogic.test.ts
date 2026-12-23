@@ -6,6 +6,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  areaBylineWords, areaMadeWords, areaOffWords, areaSheetWords, areaWhenWords, areaWhyWords, cleanAreaJob,
+  cleanAreaSummary, noteWords, openOf, pressHeadWords, storiesWords, SUMMARY_NOTE, SUMMARY_NOTHING,
+  SUMMARY_PRESS_FLOOR_HEAD, SUMMARY_PRESS_HEAD, SUMMARY_PRESS_OLD_HEAD, SUMMARY_READY, SUMMARY_READY_PLAIN,
+  SUMMARY_STOPPED, summaryCiteTip, summaryEndWords, summaryStepSaid, summaryStepWords, summaryWaitWords, WRITE_TIP,
+} from "./watchedareaslogic";
+import type { Step, WhyCode } from "./briefinglogic";
+import {
   AREAS_MOST, awayWords, bboxOf, boxFromCorners, BUTTONS, checkShape, cleanAreaItems, cleanAreaName, cleanShape,
   cleanWatched, closeLoop, containsRing, crosses, densify, drawnWords, FAILED_WORDS, fitBoundsOf, labelPoint, madeOf,
   LOOKING_WORDS, mapAreaOf, NO_ENGINE_WORDS, newWords, refusedWords, ringOf, SENTENCES, shoelace, simplifyLoop,
@@ -189,4 +196,168 @@ test("the words, singular and plural; sentences end with a full stop, buttons do
   assert.equal(refusedWords("Give the area a name.", 400), "Give the area a name.");
   assert.equal(drawnWords("large"), TOO_LARGE_WORDS);
   assert.equal(drawnWords("escape"), STOPPED_WORDS);
+});
+
+// ---------------------------------------------------------------- part 2: an area's summary
+
+const AREA = "a:0123456789ab";
+
+function fact(id: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return { id, kind: "alert", level: "warning", source: "Made-up Coastguard", day: "2026-12-23", date: "23 Dec 2026",
+    age: "2 hours old", age_days: 0, text: "A made-up warning was issued for the made-up port.", credit: "",
+    place: null, open: null, stories: [], ...extra };
+}
+
+function summary(extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    area: AREA, made: 2_000_000, since: 1_990_000, floor: false, seconds: 12, model: "qwen2.5:3b", why: null,
+    chosen: null, models: ["qwen2.5:3b"], by: "button", replaced: 0, left_out: 0, saved: true, off: [], written: true,
+    lead: { text: "A made-up warning is in force.", facts: ["F01"], replaced: false },
+    sentences: [{ text: "Two made-up stories were found.", facts: ["F02"], replaced: false }], order: [],
+    facts: [fact("F01", { open: { news: "n:fake-press:000000000001" } }),
+      fact("F02", { kind: "count", source: "Counted by the app", stories: [0, 1, 7] })],
+    press: [{ n: 0, row: row("n:fake-press:000000000002") }, { n: 1, row: row("n:fake-press:000000000003") }], under: [0, 1, 5], ...extra,
+  };
+}
+
+test("an area's summary is checked field by field, and never keeps an address", () => {
+  const s = cleanAreaSummary(summary(), AREA);
+  assert.ok(s);
+  assert.equal(s.written, true);
+  assert.equal(s.lead?.text, "A made-up warning is in force.");
+  assert.deepEqual(s.sentences.map((one) => one.facts), [["F02"]]);
+  assert.deepEqual(s.facts[0]?.open, { news: "n:fake-press:000000000001" });
+  // A count's stories are only those held now; the stories under the summary too.
+  assert.deepEqual(s.facts[1]?.stories, [0, 1]);
+  assert.deepEqual(s.under, [0, 1]);
+  assert.deepEqual(s.press.map((one) => one.row.id), ["n:fake-press:000000000002", "n:fake-press:000000000003"]);
+  assert.ok(!JSON.stringify(s).includes("https://"), "no address is kept");
+  // Another area's, or not one at all.
+  assert.equal(cleanAreaSummary(summary(), "a:ffffffffffff"), null);
+  assert.equal(cleanAreaSummary(summary({ made: "soon" }), AREA), null);
+  assert.equal(cleanAreaSummary(null, AREA), null);
+  // A sentence naming no fact the summary has is left out; with none left it is the plain list.
+  const plainList = cleanAreaSummary(summary({ sentences: [{ text: "Made up.", facts: ["F09"] }] }), AREA);
+  assert.equal(plainList?.written, false);
+  assert.equal(plainList?.lead, null);
+  // At most four sentences.
+  const many = Array.from({ length: 6 }, () => ({ text: "A made-up line.", facts: ["F01"] }));
+  assert.equal(cleanAreaSummary(summary({ sentences: many }), AREA)?.sentences.length, 4);
+  // A why the window does not know is dropped; the layers that were off are only the known ones.
+  const odd = cleanAreaSummary(summary({ why: "<b>", off: ["news", "hazards", "x"] }), AREA);
+  assert.equal(odd?.why, null);
+  assert.deepEqual(odd?.off, ["news", "hazards"]);
+});
+
+test("what a fact opens is an id of the engine's own shape, never an address", () => {
+  assert.deepEqual(openOf({ news: "n:fake-press:000000000001" }), { news: "n:fake-press:000000000001" });
+  assert.deepEqual(openOf({ hazard: "h:usgs:us7000abcd" }), { hazard: "h:usgs:us7000abcd" });
+  assert.deepEqual(openOf({ advisory: "uk:NL" }), { advisory: "uk:NL" });
+  assert.equal(openOf({ advisory: "https://example.com/" }), null);
+  assert.equal(openOf({ hazard: "h:usgs:../../x y" }), null);
+  assert.equal(openOf({ news: "n:fake-press:000000000001", hazard: "h:usgs:a" }), null);
+  assert.equal(openOf("n:fake-press:000000000001"), null);
+});
+
+test("an area's job is checked, and only this area's is taken", () => {
+  const raw = { state: "running", step: "writing", seconds: 4.6, model: "llama3.1:8b", by: "open", area: AREA,
+    note: null };
+  assert.deepEqual(cleanAreaJob(raw, AREA), { state: "running", step: "writing", seconds: 4, model: "llama3.1:8b",
+    by: "open", area: AREA, note: null });
+  assert.equal(cleanAreaJob(raw, "a:ffffffffffff"), null);
+  assert.equal(cleanAreaJob({ ...raw, state: "odd" }, AREA), null);
+  assert.equal(cleanAreaJob({ ...raw, note: "kept" }, AREA)?.note, "kept");
+  assert.equal(cleanAreaJob({ ...raw, note: "<i>" }, AREA)?.note, null);
+});
+
+test("the summary's words: who wrote it, from what, since when", () => {
+  const now = new Date(2026, 11, 23, 18, 0).getTime() / 1000;
+  const since = new Date(2026, 11, 23, 14, 5).getTime() / 1000;
+  assert.equal(areaWhenWords({ since, floor: false }, now), "since 14:05");
+  assert.equal(areaWhenWords({ since, floor: true }, now), "in the last 48 hours");
+  const yesterday = new Date(2026, 11, 21, 9, 30).getTime() / 1000;
+  assert.equal(areaWhenWords({ since: yesterday, floor: false }, now), "since 21 Dec at 09:30");
+  assert.equal(areaBylineWords("qwen2.5:3b", 3, "Made-up port", { since, floor: false }, now),
+    "Written by qwen2.5:3b on this PC from 3 facts about Made-up port since 14:05. A machine summary; can be wrong. "
+    + "Not for decisions. No sentence was replaced.");
+  assert.equal(areaSheetWords(1, "Made-up port", { since, floor: true }, now),
+    "1 fact about Made-up port in the last 48 hours, from what the app holds.");
+  assert.match(areaWhyWords({ why: "no-facts", chosen: null, models: [], since, floor: false }, now),
+    /^The app holds no news, notices or hazards for this area since 14:05\.$/);
+  assert.equal(areaWhyWords({ why: "lead-replaced", chosen: null, models: [], since, floor: false }, now), "");
+  assert.equal(areaOffWords([]), "");
+  assert.equal(areaOffWords(["hazards", "advisories"]),
+    "Off when it was made, so not in this summary: Hazards and Travel advice.");
+  assert.equal(storiesWords(1), "Show the story");
+  assert.equal(storiesWords(3), "Show the 3 stories");
+  assert.equal(summaryWaitWords("writing", 12.7), "The local AI is writing: 12 seconds so far.");
+  assert.equal(noteWords(null), "");
+  assert.equal(noteWords("nothing-new"), SUMMARY_NOTHING);
+  const s = cleanAreaSummary(summary(), AREA)!;
+  assert.equal(summaryEndWords({ state: "done", note: null }, s), SUMMARY_READY);
+  assert.equal(summaryEndWords({ state: "done", note: null }, { ...s, written: false }), SUMMARY_READY_PLAIN);
+  assert.equal(summaryEndWords({ state: "stopped", note: null }, s), SUMMARY_STOPPED);
+  assert.equal(summaryEndWords({ state: "done", note: "nothing-new" }, null), SUMMARY_NOTHING);
+  assert.match(summaryCiteTip(s.facts[0]!), /Press to open the notice\.$/);
+  assert.match(summaryCiteTip(s.facts[1]!), /Press to show the stories it counts\.$/);
+  assert.ok(WRITE_TIP.endsWith("."));
+  for (const words of [areaWhyWords({ why: "ai-busy", chosen: null, models: [], since, floor: false }, now),
+    areaWhyWords({ why: "ollama-absent", chosen: null, models: [], since, floor: false }, now)]) {
+    assert.ok(words.endsWith("."), words);
+  }
+});
+
+test("area why words, for every code: the area's own words, never the briefing's", () => {
+  const now = new Date(2026, 11, 23, 18, 0).getTime() / 1000;
+  const since = new Date(2026, 11, 23, 14, 5).getTime() / 1000;
+  // Every code the engine may send (a new one makes this fail to compile until it is listed here).
+  const every: Record<WhyCode, true> = {
+    "ai-off": true, "no-facts": true, "ollama-elsewhere": true, "ollama-absent": true, "no-model": true,
+    "model-missing": true, "model-cloud": true, "ai-slow": true, "ai-failed": true, "discarded": true,
+    "lead-replaced": true, "written-discarded": true, "ai-busy": true,
+  };
+  for (const why of Object.keys(every) as WhyCode[]) {
+    const words = areaWhyWords({ why, chosen: "llama3.1:8b", models: ["qwen2.5:3b"], since, floor: false }, now);
+    if (why === "lead-replaced") {
+      assert.equal(words, "", why);
+      continue;
+    }
+    assert.ok(words.endsWith(".") && words.length > 20, `${why}: ${words}`);
+    // An area row has no "Make it again" and no day's figures; only the busy AI names the World briefing.
+    assert.ok(!words.includes("today's") && !words.includes("Make it again"), `${why}: ${words}`);
+    assert.ok(why === "ai-busy" || !words.includes("briefing"), `${why}: ${words}`);
+  }
+  const words = (why: WhyCode): string => areaWhyWords({ why, chosen: null, models: [], since, floor: false }, now);
+  assert.equal(words("ai-slow"), "The local AI took too long, so here are the area's facts only.");
+  assert.equal(words("ai-failed"), "The local AI gave no answer, so here are the area's facts only.");
+  assert.equal(words("discarded"), "The local AI's text could not be used, so here are the area's facts.");
+  assert.equal(words("ollama-absent"), "Ollama is not running on this PC. Start it, then press Write it again.");
+  assert.equal(words("ai-busy"), "The local AI was busy with the World briefing, so here are the area's facts only. "
+    + "Try again in a minute.");
+});
+
+test("a kept summary says when it was made, and its words fit a later day", () => {
+  const now = new Date(2026, 11, 20, 9, 0).getTime() / 1000;
+  const today = new Date(2026, 11, 20, 8, 15).getTime() / 1000;
+  const earlier = new Date(2026, 11, 10, 14, 20).getTime() / 1000;
+  assert.equal(areaMadeWords(today, now), "Made at 08:15.");
+  assert.equal(areaMadeWords(earlier, now), "Made on 10 Dec at 14:20.");
+  assert.equal(pressHeadWords({ made: today, floor: false }, now), SUMMARY_PRESS_HEAD);
+  assert.equal(pressHeadWords({ made: today, floor: true }, now), SUMMARY_PRESS_FLOOR_HEAD);
+  assert.equal(pressHeadWords({ made: earlier, floor: false }, now), SUMMARY_PRESS_OLD_HEAD);
+  assert.equal(pressHeadWords({ made: earlier, floor: true }, now), SUMMARY_PRESS_OLD_HEAD);
+  assert.equal(SUMMARY_PRESS_OLD_HEAD, "In the press when it was made");
+  assert.equal(areaOffWords(["hazards"]), "Off when it was made, so not in this summary: Hazards.");
+});
+
+test("the wait line's step, as the block's line announces it", () => {
+  const steps: Step[] = ["gathering", "asking", "writing", "checking", "saving"];
+  for (const step of steps) assert.equal(summaryStepSaid(step), `${summaryStepWords(step)}.`);
+  assert.equal(summaryStepSaid("writing"), "The local AI is writing.");
+  assert.equal(summaryStepSaid(null), "Gathering the facts.");
+});
+
+test("the note under Write a summary names everything the local AI is given", () => {
+  assert.equal(SUMMARY_NOTE, "A short summary of what is new here, written by the local AI on this PC from official "
+    + "notices, the app's own counts and where your favourites in the area are. Headlines are never given to the AI.");
 });

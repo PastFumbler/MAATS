@@ -4,7 +4,8 @@
 //
 //   GET  /api/version   {"version": "0.0.0-test"}
 //   GET  /api/tags      the made-up list of models
-//   POST /api/generate  {"model", "response", "done": true} after `delayMs`, or the `status` it was given
+//   POST /api/generate  {"model", "response", "done": true} after `delayMs`, or the `status` it was given; the
+//                       response is `answer`, or what `answerOf(request body)` makes of the request when it is set
 //
 // `asked` gets each /api/tags and /api/generate request ({path, body}) as soon as its body has arrived (before
 // the wait), so a test can wait for it; `aborted` counts the requests whose connection closed before the answer.
@@ -63,7 +64,10 @@ export async function startFakeOllama(options = {}) {
           done = true;
           fake.answered++;
           if (settings.status !== 200) reply(response, settings.status, { error: "made-up trouble" });
-          else reply(response, 200, { model: body?.model ?? "", response: settings.answer, done: true });
+          else {
+            const answer = typeof settings.answerOf === "function" ? settings.answerOf(body) : settings.answer;
+            reply(response, 200, { model: body?.model ?? "", response: answer, done: true });
+          }
         }, settings.delayMs);
         response.on("close", () => {
           if (done) return;
@@ -84,7 +88,7 @@ export async function startFakeOllama(options = {}) {
   return Object.assign(fake, {
     port,
     url: `http://127.0.0.1:${port}`,
-    /** Changes the answers from now on: any of models, answer, delayMs, status. */
+    /** Changes the answers from now on: any of models, answer, answerOf, delayMs, status. */
     set(next) { Object.assign(settings, next); },
     /** The /api/generate requests seen so far. */
     generated() { return asked.filter((one) => one.path === "/api/generate"); },

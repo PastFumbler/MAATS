@@ -556,10 +556,13 @@ def number_problem(text: str, cited) -> bool:
     return False
 
 
-def _cited_words(cited) -> tuple[frozenset, frozenset]:
+def _cited_words(cited, known=()) -> tuple[frozenset, frozenset]:
     words = set()
     for fact in cited:
         for text in (fact.text, fact.source, fact.date, fact.credit, (fact.place or {}).get("name") or ""):
+            words.update(_words(_fold(text)))
+    for text in known:                  # names the caller allows besides the facts' own words (none by default)
+        if isinstance(text, str):
             words.update(_words(_fold(text)))
     words |= {_possessive(word) for word in words}
     return frozenset(words), frozenset(word.lower() for word in words)
@@ -596,9 +599,9 @@ def _word_passes(word: str, exact, lower, first: bool) -> bool:
     return False
 
 
-def word_problem(text: str, cited) -> bool:
-    """True when a capitalised word is in none of the cited facts (in any case), nor an everyday word."""
-    exact, lower = _cited_words(cited)
+def word_problem(text: str, cited, known=()) -> bool:
+    """True when a capitalised word is in none of the cited facts (in any case), nor an everyday word, nor `known`."""
+    exact, lower = _cited_words(cited, known)
     text = _fold(text)
     for match in WORD.finditer(text):
         word = _possessive(match.group(0))
@@ -679,7 +682,7 @@ def meaning_problem(text: str, cited) -> bool:
     return bool(_groups(text) - have)
 
 
-def sentence_problem(text: str, cited: list, most: int = SENTENCE_CHARS) -> str | None:
+def sentence_problem(text: str, cited: list, most: int = SENTENCE_CHARS, known=()) -> str | None:
     """Why a sentence of the model's may not be shown, or None. `text` without its fact markers."""
     if not cited:
         return "no-facts"
@@ -691,7 +694,7 @@ def sentence_problem(text: str, cited: list, most: int = SENTENCE_CHARS) -> str 
         return "favourite-word"
     if number_problem(text, cited):
         return "number"
-    if word_problem(text, cited):
+    if word_problem(text, cited, known):
         return "unknown-word"
     if time_problem(text, cited):
         return "time-word"
@@ -720,24 +723,54 @@ def _written_unusable(why: str, dropped: dict | None = None) -> Written:
     return Written(False, False, None, [], {**dropped, "unusable": why}, 0, 0)
 
 
+def _answer_of(raw):
+    """The model's answer as JSON, or None when it is not JSON (or too long to look at)."""
+    if not isinstance(raw, str) or len(raw) > ANSWER_MOST:
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
+
+
 def check_written(raw, facts) -> Written:
     """What of the model's written answer may be shown (docs/ARCHITECTURE.md, "World briefing (part 2)")."""
+    answer = _answer_of(raw)
+    if answer is None:
+        return _written_unusable("not-json")
+    if not isinstance(answer, dict) or not isinstance(answer.get("lead"), dict) \
+            or not isinstance(answer.get("themes"), list):
+        return _written_unusable("wrong-shape")
+    return _check_answer(answer, facts)
+
+
+AREA_SENTENCES_MOST = 4             # an area summary: one lead and at most 4 sentences (SCHEMA_AREA)
+
+
+def check_area(raw, facts, *, known_words=()) -> Written:
+    """What of the model's area summary may be shown (docs/ARCHITECTURE.md, "Watched areas (part 2)"): the very
+    checks of the World briefing's written mode, on one untitled theme of at most AREA_SENTENCES_MOST sentences."""
+    answer = _answer_of(raw)
+    if answer is None:
+        return _written_unusable("not-json")
+    if not isinstance(answer, dict) or not isinstance(answer.get("lead"), dict) \
+            or not isinstance(answer.get("sentences"), list):
+        return _written_unusable("wrong-shape")
+    return _check_answer({"lead": answer["lead"], "themes": [{"title": "", "sentences": answer["sentences"]}]},
+                         facts, sentences_most=AREA_SENTENCES_MOST, themes_most=1, titled=False,
+                         known_words=known_words)
+
+
+def _check_answer(answer: dict, facts, *, sentences_most: int = SENTENCES_MOST, themes_most: int = THEMES_MOST,
+                  titled: bool = True, known_words=()) -> Written:
+    """The checks of a written answer already read as {"lead", "themes"}. `titled` False: no theme has a title
+    (none is asked for, none is counted as taken away)."""
     known = {fact.id: fact for fact in facts}
     dropped = {"citations": [], "sentences": [], "lead": None, "titles": 0, "unusable": None, "written": None}
 
     def drop(value, why: str) -> None:
         if len(dropped["citations"]) < DROPPED_MOST:
             dropped["citations"].append({"cited": str(value)[:8], "why": why})
-
-    if not isinstance(raw, str) or len(raw) > ANSWER_MOST:
-        return _written_unusable("not-json")
-    try:
-        answer = json.loads(raw)
-    except ValueError:
-        return _written_unusable("not-json")
-    if not isinstance(answer, dict) or not isinstance(answer.get("lead"), dict) \
-            or not isinstance(answer.get("themes"), list):
-        return _written_unusable("wrong-shape")
 
     def one(value, listed, most_chars: int, most_facts: int):
         """(shown sentence or None when removed, problem or None, valid ids)."""
@@ -761,7 +794,7 @@ def check_written(raw, facts) -> Written:
             return None, "no-facts", []
         if bad:
             return {"text": None, "facts": valid, "replaced": True, "why": "unknown-fact"}, "unknown-fact", valid
-        problem = sentence_problem(bare, [known[id_] for id_ in valid], most_chars)
+        problem = sentence_problem(bare, [known[id_] for id_ in valid], most_chars, known_words)
         if problem:
             return {"text": None, "facts": valid, "replaced": True, "why": problem}, problem, valid
         return {"text": clean(bare, most_chars + 10), "facts": valid, "replaced": False, "why": None}, None, valid
@@ -769,12 +802,12 @@ def check_written(raw, facts) -> Written:
     total = failed = replaced = left_out = 0
     kept_themes = []
     order = []                       # (title, every valid citation) per theme, for the fallback
-    for at, theme in enumerate(answer["themes"][:THEMES_MOST]):
+    for at, theme in enumerate(answer["themes"][:themes_most]):
         if not isinstance(theme, dict):
             continue
         sentences = theme.get("sentences") if isinstance(theme.get("sentences"), list) else []
         kept, cited_all = [], []
-        for place, sentence in enumerate(sentences[:SENTENCES_MOST]):
+        for place, sentence in enumerate(sentences[:sentences_most]):
             total += 1
             if not isinstance(sentence, dict):
                 failed += 1
@@ -813,7 +846,9 @@ def check_written(raw, facts) -> Written:
             checked_lead = shown
             replaced += shown["replaced"]
 
-    def titled(title, cited) -> tuple[str | None, int]:
+    def title_of(title, cited) -> tuple[str | None, int]:
+        if not titled:
+            return None, 0
         title = clean(title, 60, end=False).rstrip(" .") if isinstance(title, str) else ""
         if _title_problem(title, [known[id_] for id_ in cited]):
             return None, 1
@@ -827,7 +862,7 @@ def check_written(raw, facts) -> Written:
             if not mine:
                 continue
             used.update(mine)
-            title, again = titled(title, mine)
+            title, again = title_of(title, mine)
             retitled += again
             themes.append({"title": title, "kind": known[mine[0]].kind, "facts": mine, "sentences": []})
         dropped["titles"] = retitled
@@ -840,7 +875,7 @@ def check_written(raw, facts) -> Written:
         cited = []
         for sentence in kept:
             cited += [id_ for id_ in sentence["facts"] if id_ not in cited]
-        title, again = titled(title, cited)
+        title, again = title_of(title, cited)
         retitled += again
         themes.append({"title": title, "kind": known[cited[0]].kind, "facts": cited, "sentences": kept})
     dropped["titles"] = retitled

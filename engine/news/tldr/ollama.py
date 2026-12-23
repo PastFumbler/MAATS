@@ -220,7 +220,7 @@ class OllamaClient:
         self._one_at_a_time = asyncio.Lock()
         self.requests = 0
         self.cloud: frozenset[str] = frozenset()     # the names of the listed models that run online
-        self.busy_with: str | None = None             # "briefing" while the World briefing's request runs
+        self.busy_with: str | None = None             # "briefing" | "area" while write_json's request runs
 
     # ------------------------------------------------------------ where
 
@@ -330,17 +330,26 @@ class OllamaClient:
             raise AiFailed("too short")
         return answer
 
+    @property
+    def busy(self) -> bool:
+        """Any request to the local AI is under way or waiting (a TL;DR's too)."""
+        return self.busy_with is not None or self._one_at_a_time.locked()
+
     async def write_json(self, model: str, system: str, prompt: str, schema: dict, *, options: dict,
-                         keep_alive: str, seconds: float) -> str:
-        """The World briefing's request: the model's answer forced into `schema` (Ollama's "format"), as the
-        raw text it gave (engine/briefing checks it). Raises AiSlow (no answer in `seconds`, the wait for the
-        one-at-a-time lock included) or AiFailed (anything else). While it runs, a TL;DR fails at once."""
+                         keep_alive: str, seconds: float, busy_with: str = "briefing") -> str:
+        """The World briefing's request, or an area summary's (`busy_with` "area"): the model's answer forced
+        into `schema` (Ollama's "format"), as the raw text it gave (engine/briefing checks it). Raises AiBusy at
+        once while another such request runs, AiSlow (no answer in `seconds`, the wait for the one-at-a-time lock
+        included) or AiFailed (anything else). While it runs, a TL;DR fails at once."""
         base, _problem = self.address()
         if base is None:
             raise AiFailed("no address")
         body = {"model": model, "stream": False, "think": False, "keep_alive": keep_alive, "format": schema,
                 "options": dict(options), "system": system, "prompt": prompt}
-        self.busy_with = "briefing"
+        # No await between the check and the claim: two requests on the engine's loop cannot both pass.
+        if self.busy_with is not None:
+            raise AiBusy()
+        self.busy_with = busy_with
         try:
             status, data = await self._ask(base, model, body, seconds)
         finally:

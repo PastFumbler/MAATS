@@ -39,20 +39,19 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from ..news.tldr.ollama import AiFailed, AiSlow
-from .check import check, check_written, choose_for_briefing
+from .asking import Ask, ask_model
+from .check import check, check_written
 from .facts import Held, age_words, build, date_words, day_before, local_day, snapshot_of
 from .folder import BriefingFolder
 from .press import attach
-from .prompt import (AI_SECONDS, KEEP_ALIVE, OPTIONS, OPTIONS_WRITTEN, SCHEMA, SCHEMA_WRITTEN, SYSTEM,
-                     SYSTEM_WRITTEN, prompt_of, prompt_written)
+from .prompt import (OPTIONS, OPTIONS_WRITTEN, SCHEMA, SCHEMA_WRITTEN, SYSTEM, SYSTEM_WRITTEN, prompt_of,
+                     prompt_written)
 
 log = logging.getLogger(__name__)
 
 JOB_SECONDS = 300.0                 # one deadline per job, every wait included
 LATE_SECONDS = 600.0                # a briefing made across midnight is still today's this long after its job
 SNAPSHOT_PARTS = ("markets", "advice", "chokepoints", "outbreaks")
-MODELS_MOST = 20
 MODES = ("written", "facts")
 BY = ("button", "daily")
 STORED_PRESS = ("n", "source_id", "publisher", "link")     # of a press story, all a day's file keeps
@@ -61,7 +60,11 @@ FAVOURITE_WORDS = re.compile(r"(?<![\w'’])(?:yours?|favou?rites?)(?![\w'’])"
 
 
 class BriefingBusy(Exception):
-    """A briefing is being made already: 409."""
+    """A briefing is being made already (or, `other`, the local AI is busy with an area summary): 409."""
+
+    def __init__(self, other: bool = False):
+        super().__init__()
+        self.other = other
 
 
 @dataclass
@@ -86,7 +89,7 @@ class Job:
 
 class BriefingService:
     def __init__(self, folder, *, enabled: bool, ollama, settings, gather, still_shown=None,
-                 clock=time.time, monotonic=time.monotonic, press_ok=None):
+                 clock=time.time, monotonic=time.monotonic, press_ok=None, other_busy=None):
         self.folder = BriefingFolder(folder)
         self.enabled = enabled
         self._ollama = ollama           # () -> OllamaClient | None (the TL;DR's: one lock, one test route)
@@ -98,6 +101,8 @@ class BriefingService:
         # (source id, link) -> bool: a press story's headline may still be shown (its publisher still shown, News
         # on). None (tests): always.
         self._press_ok = press_ok
+        # () -> bool: an area summary is being written (they never ask the local AI at the same time). None: never.
+        self.other_busy = other_busy
         self.job: Job | None = None
         self.latest: dict | None = None
 
@@ -120,6 +125,8 @@ class BriefingService:
     def start(self, by: str = "button") -> Job:
         if self.running:
             raise BriefingBusy()
+        if self.other_busy is not None and self.other_busy():
+            raise BriefingBusy(other=True)
         job = Job(started=self._clock(), t0=self._monotonic(), by=by if by in BY else "button")
         self.job = job
         job.task = asyncio.get_running_loop().create_task(self._make(job))
@@ -257,71 +264,13 @@ class BriefingService:
 
     async def _ask(self, job: Job, facts, now: float, deadline: float, mode: str = "facts") -> dict:
         """What the model made of the facts: {"why", "model", "chosen", "models", "checked"}. `mode`: "written"
-        (its sentences, check_written) or "facts" (its choice and order, check)."""
-        found = {"why": None, "model": None, "chosen": None, "models": [], "checked": None}
-        if not facts:
-            found["why"] = "no-facts"
-            return found
-        if not self._setting("tldr_ai", True):
-            found["why"] = "ai-off"
-            return found
-        job.step = "asking"
-        client = self._ollama() if self._ollama is not None else None
-        if client is None:
-            found["why"] = "ollama-absent"
-            return found
-        base, problem = client.address()
-        if base is None:
-            found["why"] = problem or "ollama-absent"
-            return found
-        if not await client.running():
-            found["why"] = "ollama-absent"
-            return found
-        state, models = await client.models(fresh=True)
-        if state != "running":
-            found["why"] = "ollama-absent"
-            return found
-        chosen = self._setting("tldr_model", "")
-        name, problem = choose_for_briefing(models, client.cloud, chosen)
-        if name is None:
-            found["why"] = problem
-            found["chosen"] = chosen or None
-            if problem in ("no-model", "model-missing"):
-                found["models"] = [model["name"] for model in models][:MODELS_MOST]
-            return found
-        found["model"] = job.model = name
-        job.step = "writing"
-        seconds = min(AI_SECONDS, deadline - self._monotonic())
-        written = mode == "written"
-        try:
-            if written:
-                raw = await client.write_json(name, SYSTEM_WRITTEN, prompt_written(facts, now), SCHEMA_WRITTEN,
-                                              options=OPTIONS_WRITTEN, keep_alive=KEEP_ALIVE, seconds=seconds)
-            else:
-                raw = await client.write_json(name, SYSTEM, prompt_of(facts, now), SCHEMA, options=OPTIONS,
-                                              keep_alive=KEEP_ALIVE, seconds=seconds)
-        except AiSlow:
-            found["why"] = "ai-slow"
-            return found
-        except AiFailed:
-            found["why"] = "ai-failed"
-            return found
-        job.step = "checking"
-        if written:
-            checked = check_written(raw, facts)
-            found["checked"] = checked
-            if not checked.usable:
-                found["why"] = "discarded"
-            elif not checked.written:
-                found["why"] = "written-discarded"
-            return found
-        checked = check(raw, facts)
-        found["checked"] = checked
-        if not checked.usable:
-            found["why"] = "discarded"
-        elif checked.lead is None:
-            found["why"] = "lead-replaced"
-        return found
+        (its sentences, check_written) or "facts" (its choice and order, check). The steps are asking.py's."""
+        if mode == "written":
+            ask = Ask(SYSTEM_WRITTEN, prompt_written(facts, now), SCHEMA_WRITTEN, OPTIONS_WRITTEN, check_written, True)
+        else:
+            ask = Ask(SYSTEM, prompt_of(facts, now), SCHEMA, OPTIONS, check, False)
+        return await ask_model(job, facts, ask, ollama=self._ollama, setting=self._setting,
+                               monotonic=self._monotonic, deadline=deadline)
 
     async def _make(self, job: Job) -> None:
         try:

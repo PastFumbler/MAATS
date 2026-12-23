@@ -2412,6 +2412,20 @@ button.news-briefing-cite:hover { border-color: var(--accent); color: var(--text
 .news-watch-none-new, .news-watch-looking { font-size: 0.82rem; color: var(--dim); }
 .news-watch-seen { margin: 0.35rem 0; }
 .news-watch-kept { margin-top: 0.35rem; }
+/* Part 2: an area's summary, inside its open row: Write a summary (Stop while writing), the wait line, the line that
+   says who wrote it, the checked sentences with their facts' numbers, Show the facts, and the press stories under it. */
+.news-watch-summary { margin-top: 0.4rem; padding-left: 0.5rem; border-left: 2px solid var(--accent); }
+.news-watch-summary .news-watch-write { margin: 0.15rem 0 0.25rem; }
+.news-watch-summary-wait { font-size: 0.82rem; color: var(--text); }
+.news-watch-summary-by { margin: 0.25rem 0; font-size: 0.78rem; color: var(--dim); overflow-wrap: anywhere; }
+.news-watch-summary-lead {
+  margin: 0.3rem 0; padding: 0.4rem 0.6rem; background: var(--panel-raised); line-height: 1.45; overflow-wrap: anywhere;
+}
+.news-watch-summary .news-watch-facts { margin: 0.35rem 0 0.15rem; }
+.news-watch-fact-acts { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.news-watch-summary .news-briefing-map:hover { border-color: var(--accent); color: var(--text); }
+.news-watch-counted, .news-watch-press { list-style: none; margin: 0.2rem 0 0; padding: 0; }
+.news-watch-summary-press h5 { margin-top: 0.45rem; font-size: 0.76rem; font-weight: 600; color: var(--dim); }
 #map[data-drawing] .maplibregl-canvas { cursor: crosshair !important; }
 #map[data-drawing] .maplibregl-canvas-container { touch-action: none; }
 #newspanel-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin; }

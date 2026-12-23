@@ -888,6 +888,14 @@ class Watcher:
                 "earlier": self.store.rows_of(earlier[:ROWS_MOST]), "new_total": len(new),
                 "earlier_total": len(earlier)}
 
+    async def keywords_for(self, area: Area) -> list:
+        """The names of an area's places (an area summary counts its stories by them): the list of its shape that
+        the last pass used, else worked out now in a thread (not kept: the next pass keeps its own)."""
+        found = self._keywords.get(area.shape.key)
+        if found is None:
+            found = await asyncio.to_thread(shape_keywords, area.shape, self._places_of())
+        return list(found)
+
     def still_fresh(self, item_id: str, moment: float) -> bool:
         """For "Mark as seen": an item first found after that moment stays new (however it came)."""
         item = self.store.item(item_id)

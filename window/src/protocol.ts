@@ -422,6 +422,11 @@ export interface Settings {
    */
   briefing_mode?: "written" | "facts"; briefing_daily?: string;
   /**
+   * Watched areas (docs/ARCHITECTURE.md, "Watched areas (part 2)"): a summary of each area with new items is written
+   * once each time the app opens (only on mains power, with News on). Absent: false.
+   */
+  area_summaries_on_open?: boolean;
+  /**
    * From satellites (docs/ARCHITECTURE.md, "From satellites"): each layer was on when last switched (switched on
    * again at start), and the Aurora layer's option "Where long-range radio fades". Optional: an older engine.
    */

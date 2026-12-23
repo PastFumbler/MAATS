@@ -1,4 +1,11 @@
 {"notes": [
+  {"version": "0.3.46", "date": "2026-12-23", "lines": [
+    "Watched areas: open an area and press Write a summary for a few short sentences on what is new there, written by the local AI on this PC.",
+    "The AI writes only from official notices, the app's own counts and where your favourites in the area are, and every number and name is checked. Headlines are never given to the AI.",
+    "Each sentence shows the numbers of its facts: press one to open its notice or list the stories it counts. Show the facts has Show on the map for each place.",
+    "New press stories are listed under the summary as their publishers wrote them, put there by the app.",
+    "Write area summaries when the app opens, in Settings, News, writes them one area at a time, only while the PC is plugged in."
+  ]},
   {"version": "0.3.45", "date": "2026-12-23", "lines": [
     "Watched areas: in the News tab, press Draw an area and drag a box or draw a freehand shape on the flat map or the globe, then name it.",
     "The app keeps looking for news in each area among the news it already has, and keeps only which items it found on this PC, never their headlines.",

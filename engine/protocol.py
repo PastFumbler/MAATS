@@ -145,6 +145,9 @@ CAMERA_KINDS = ("road", "city", "port", "airport", "weather", "other")
 # Aurora layer's option "Where long-range radio fades" (D-RAP). All off at first; true or false only.
 # areas_on_map: "Show my areas on the map" (News tab, Watched areas): the outlines of the watched areas are
 # drawn while News is on. True or false only; on at first. Only the page reads it.
+# area_summaries_on_open: "Write area summaries when the app opens" (Settings, News): one summary per watched area
+# with new items, once per app start, one after another, only while plugged in (docs/ARCHITECTURE.md, "Watched
+# areas (part 2)"). True or false only; off at first.
 # whats_new_seen: the newest version whose What's new notes were shown ("X.Y.Z"; docs/ARCHITECTURE.md,
 # "What's new"). NOT in DEFAULT_SETTINGS: absent until it is first saved, so that its absence says "never
 # saved" (the engine then works out a value once, engine/whatsnew.py resolve_seen). Accepted by config.py.
@@ -167,7 +170,7 @@ DEFAULT_SETTINGS = {"map_style": "ops", "chart": "none", "units": "metric",
                     # Maps from your server (docs/ARCHITECTURE.md, "Maps from your server"): the switch and the
                     # map cache's size in MB. The server's map pass itself is a key (keys.json), never a setting.
                     "map_server_on": True, "map_cache_mb": 2048,
-                    "areas_on_map": True}
+                    "areas_on_map": True, "area_summaries_on_open": False}
 # The map cache's sizes to choose from, in MB (2 GB by default, or 1 GB).
 MAP_CACHE_CHOICES = (1024, 2048)
 # The states of the link to the user's server (engine/serverlink.py; GET /api/server "state").

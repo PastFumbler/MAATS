@@ -1730,8 +1730,8 @@ The honest limits:
   program to, so only what the feeds already brought in is searched.
 - **Nothing is kept.** The news lives in memory only, at most 300 items and a
   week of press. Close Planeteer - MAATS and it is gone; the next start fills it again
-  in about a minute. (The World briefing and Watched areas are deliberate
-  exceptions: see World briefing and Watched areas below.)
+  in about a minute. (The World briefing, Watched areas and their summaries
+  are deliberate exceptions: see World briefing and Watched areas below.)
 - **Feeds come and go.** Each publisher and service has its own line in the
   status list; one that stops answering is tried again later and the rest
   carry on. To leave a publisher out for good, switch it off in
@@ -1907,6 +1907,50 @@ and press **Save**. From then on the app keeps looking for news there.
 - **Limits.** At most 20 areas, each with its own name (up to 60 letters).
   An area must not be too small or too large, must not cross itself and
   cannot go round the North or South Pole.
+- **Write a summary.** An open area has **Write a summary**: if Ollama is
+  running on this PC, its model writes a short opening line and up to 4
+  short sentences about what is new in the area since you last looked (or,
+  when nothing is new, in the last 48 hours). It writes only from official
+  notices in the area (alerts, the shipping lanes, hazards, outbreak notices
+  and travel advice for the area's countries, from the layers that are on)
+  and from the app's own facts: its counts of the news ("3 new stories name
+  Port of Rotterdam.") and where your favourites in the area are. A publisher's headline or article text is never given to
+  the AI, and neither is the area's name. Each sentence is checked against
+  its facts the same way as the World briefing's, and ends with the numbers
+  of its facts: an official fact's number opens its notice, a count's number
+  lists the stories it counts, a favourite's number shows its place on the
+  map. **Show the facts** lists every fact, each
+  with **Show on the map**, **Open the notice** or **Show the stories** where
+  it has one. Under the summary, the app (never the AI) lists up to 5 new
+  press stories from the area with their headlines word for word, their
+  publisher and age; each opens like any other news item. While a summary
+  is being written its step ("The local AI is writing.") is read out as it
+  changes. A summary started when the app opened, or in another window, is
+  found when you open the area's row and each time the news changes, with
+  its **Stop**.
+- **One at a time.** The summary, the World briefing and the TL;DR share
+  the local AI: while one is being written, the others wait or say the AI
+  is busy. **Stop** ends the request and keeps nothing of it. Without
+  Ollama you get the plain list of the area's facts, with one line saying
+  why.
+- **Write area summaries when the app opens**, in **Settings, News** (off
+  unless you switch it on): once each time the app opens, for each area
+  with new items that has no summary of them yet. Only while the PC is
+  plugged in (never on battery, nor when the app cannot tell), News is on
+  and the local AI is free; it waits a few minutes after the app opens.
+- **What a summary keeps.** The latest summary of each area is saved in the
+  `area-summaries` folder of the data folder
+  (`%LOCALAPPDATA%\MAATS\area-summaries`), one small file per area: its
+  facts, the model's name, its checked sentences, and for each press story
+  only its number, its publisher and its `https` link. No headline or article
+  text is ever written there, and where your favourites are is never written
+  there either. The line at the top of a summary says when it was made ("Made
+  on 10 Dec at 14:20."), and on a later day its press stories are headed "In
+  the press when it was made", and the layers that were off then are named as
+  off when it was made. A summary older than 14 days is not shown and its file
+  goes; a new shape or **Remove** takes the area's file away at once (a read
+  of the old file that was under way then is not shown). Renaming an area
+  keeps its summary.
 
 ## Market figures
 
