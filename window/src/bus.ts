@@ -2,6 +2,7 @@
 // See docs/ARCHITECTURE.md, "The window's internal contract". Do not change
 // the event names or payloads without changing that table too.
 
+import type { BusyHover, OpenablePlace } from "./busymaplogic";
 import type { CameraGroupView } from "./camgrouplogic";
 import type { CountriesState } from "./countrylogic";
 import type { CountryCredit, CreditGroupName, PhotoShown } from "./creditlogic";
@@ -18,7 +19,7 @@ import type {
 } from "./protocol";
 import type { SpinState } from "./spinlogic";
 import type { TrackLineState } from "./tracklogic";
-import type { Box, DrawKind, DrawResult, MapArea } from "./watchedareaslogic";
+import type { Box, DrawKind, DrawResult, MapArea, WireShape } from "./watchedareaslogic";
 import type { WhatsNewMode } from "./whatsnewlogic";
 import type { WorldMark } from "./worldlogic";
 import type { WxMaps } from "./wxlogic";
@@ -483,6 +484,20 @@ export interface Events {
   "areas:map": { areas: MapArea[] } | null;
   /** "Show on map" of a watched area (ui/watchedareas.ts): the map fits that box (watchedmap.ts). */
   "areas:fit": { id: string; bbox: Box };
+  /**
+   * A busiest place's Watch button (ui/busiest.ts; "Busy places on the map"): Watched areas (ui/watchedareas.ts) goes
+   * straight to its naming step with this name and box, and says `hint` of the box.
+   */
+  "areas:offer": { name: string; shape: WireShape; hint: string };
+  /**
+   * Pointer over a busy place's count tag on the map (busymap.ts; x, y in page pixels), or null: the hover card shows
+   * its name and `words` (its count and how serious its most serious story is; never a headline).
+   */
+  "busy:hover": BusyHover | null;
+  /** A busy place's count tag was clicked (busymap.ts): the News tab shows that place's news (ui/newspanel.ts). */
+  "busy:open": { place: OpenablePlace };
+  /** The busiest view found a place's count gone or out of date (ui/busiest.ts): the map's rings ask again. */
+  "busy:stale": { key: string };
 }
 
 type Handler<K extends keyof Events> = (payload: Events[K]) => void;

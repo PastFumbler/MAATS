@@ -44,6 +44,8 @@ import { RaceTracks } from "./tracks";
 import { FavouriteTrack } from "./favouritetrack";
 import type { FavouriteTrackProbe } from "./favouritetrack";
 import { WatchedMap } from "./watchedmap";
+import { BusyMap } from "./busymap";
+import type { BusyMapProbe } from "./busymap";
 import type { WatchedMapProbe } from "./watchedmap";
 import type { TracksProbe } from "./tracks";
 import { WindLayer } from "./wind";
@@ -171,6 +173,12 @@ declare global {
       placeBar: typeof placeBarProbe;
       /** The right-click menu ("The new look, stage R1"): how often it opened, its title and entries, where it stands. */
       contextMenu: typeof contextMenuProbe;
+      /**
+       * Busy places on the map ("Busy places on the map"): whether it asks and draws, how many asks went to the
+       * engine, the rings (busiest first, with their radius), whether the rings show at this zoom, the place whose
+       * news is on show and the tag under the pointer.
+       */
+      busyMap: () => BusyMapProbe;
     };
   }
 }
@@ -237,6 +245,10 @@ fleet.addUnderlay(infra);
 // World today's markers (worldmarks.ts) lie under the news circles.
 const world = new WorldMarks(map, fleet);
 fleet.addUnderlay(world);
+// Busy places on the map ("Busy places on the map"): soft rings at the ten busiest places, above World today's
+// markers and under the news circles (their count tags lose the pointer to everything drawn above them).
+const busyMap = new BusyMap(map);
+fleet.addUnderlay(busyMap);
 const news = new News(map, fleet, markerGroups);
 fleet.addUnderlay(news);
 fleet.addUnderlay(markerGroups);
@@ -288,6 +300,7 @@ window.__maats = {
   feeds: feedsProbe,
   placeBar: placeBarProbe,
   contextMenu: contextMenuProbe,
+  busyMap: () => busyMap.probe(),
   races: {
     races: () => races.races(), spots: () => races.spots(), moving: () => races.moving(),
     stillGreen: () => races.stillGreen(), note: racesNote,

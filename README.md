@@ -1485,6 +1485,26 @@ stories in the list and on the map, and "Back to busiest places" to return.
 Nothing new is fetched for it: it counts the news the app already holds, with
 the same topics and sources.
 
+**Busy places on the map** (0.3.48): while News is on, soft violet rings
+mark the ten busiest places on the map. The bigger the ring, the more
+stories; the count stands on a small tag at the top of each ring. Point at a
+tag for the place's name, its count and how serious its most serious story
+is, a notice or a warning (never a headline). Click the tag, or right-click it and choose **Open
+its card**, to see that place's news in the News tab, as if you had chosen it
+under Busiest places; "Back to busiest places" takes you to its row. Closer in
+than zoom 7 only the tags stay. Each place under Busiest places also has a
+**Watch** button: it opens the naming step of **Watched areas** (below) with
+the place's box. For a country that is the box round it, so news close by
+counts too; a country too wide or too tall is cut to its middle part, and one
+that reaches a pole cannot be watched (draw a part of it instead). For a sea,
+only the waters near its point are watched: draw a larger area for the whole
+sea. A very small country gets a box a little larger than itself. Check the
+name and press **Save**. The rings are on unless you hide them: to hide
+them, switch off **Show the busiest places on the map** in **Settings,
+News**. Nothing new is fetched or kept for the rings: they count the news the
+app already holds, and only that setting is saved (a place you watch is kept
+like any other watched area).
+
 **World today, from Wikipedia** (0.3.37) stands under the busiest places:
 short world events from Wikipedia's
 [Current events](https://en.wikipedia.org/wiki/Portal:Current_events) page,

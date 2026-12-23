@@ -429,6 +429,21 @@ def test_the_0_3_42_whats_new_entry_tells_of_trips_tracks_and_files_of_a_favouri
         assert 10 <= len(line) <= 200 and line.endswith(".") and not set(line) & set("<>`*_[]#|")
 
 
+def test_the_0_3_48_whats_new_entry_tells_of_busy_places_on_the_map():
+    entry = next(one for one in shipped()["notes"] if one["version"] == "0.3.48")
+    words = " ".join(entry["lines"])
+    assert entry["date"] == "2026-12-23" and "rings" in words and "24 hours" in words and "Watch" in words
+    assert "Back to busiest places" in words and "Show the busiest places on the map" in words
+    # The switch shows the rings: switching it off hides them.
+    assert "To hide the rings, switch off Show the busiest places on the map" in words
+    assert "turns the rings off" not in words
+    # A sea's box is small round its point: the notes say so, as the naming step does.
+    assert "only the waters near its point are watched" in words
+    assert 2 <= len(entry["lines"]) <= 5
+    for line in entry["lines"]:
+        assert 10 <= len(line) <= 200 and line.endswith(".") and not set(line) & set("<>`*_[]#|")
+
+
 def test_the_0_3_46_whats_new_entry_tells_of_area_summaries():
     entry = next(one for one in shipped()["notes"] if one["version"] == "0.3.46")
     words = " ".join(entry["lines"])

@@ -912,6 +912,22 @@ export function initNewsPanel(): void {
   });
   viewNewest.addEventListener("click", () => chooseView("newest"));
   viewBusiest.addEventListener("click", () => chooseView("busiest"));
+  // A busy place's count tag clicked on the map ("Busy places on the map"): the News tab in front with that place's
+  // news, by way of the busiest places (so that "Back to busiest places" leads there, to its row). Its news already
+  // on show: only the tab comes forward. (The only listener: the view is put in front before the place is asked for.)
+  bus.on("busy:open", ({ place: chosen }) => {
+    if (!dockNow().layerOn) return;
+    if (area?.place?.key === chosen.key) {
+      dockDo({ type: "tab", tab: "news" });
+      return;
+    }
+    if (bus.latest("news:select")) bus.emit("news:select", null);
+    if (area) bus.emit("news:area", null);
+    chooseView("busiest");
+    dockDo({ type: "tab", tab: "news" });
+    showView();
+    void busy.openPlace(chosen);
+  });
   ship.addEventListener("click", () => {
     if (!shipOf || ship.disabled) return;
     bus.emit("search:go", { id: shipOf.id, kind: 0, lat: shipOf.lat, lon: shipOf.lon });

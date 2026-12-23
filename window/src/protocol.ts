@@ -440,6 +440,11 @@ export interface Settings {
   /** "Show my areas on the map" (Watched areas, News tab): on when absent. Optional: an older engine. */
   areas_on_map?: boolean;
   /**
+   * "Show the busiest places on the map" (Settings, News; docs/ARCHITECTURE.md, "Busy places on the map"): rings at
+   * the ten busiest places while News is on. On when absent. Optional: an older engine.
+   */
+  busy_on_map?: boolean;
+  /**
    * The first-open tour was finished or skipped (docs/ARCHITECTURE.md, "The first-open tour").
    * Default false. An older engine that does not send it: the tour never opens by itself.
    */

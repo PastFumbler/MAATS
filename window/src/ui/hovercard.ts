@@ -134,7 +134,8 @@ export function initHoverCard(): void {
   function hideUnlessHeld(): void {
     if (!bus.latest("fleet:hover") && !bus.latest("camera:hover") && !bus.latest("news:hover")
       && !bus.latest("race:hover") && !bus.latest("hazard:hover") && !bus.latest("infra:hover")
-      && !bus.latest("sky:hover") && !bus.latest("space:hover") && !bus.latest("world:hover")) card.hidden = true;
+      && !bus.latest("sky:hover") && !bus.latest("space:hover") && !bus.latest("world:hover")
+      && !bus.latest("busy:hover")) card.hidden = true;
   }
 
   function fill(item: Item): void {
@@ -305,6 +306,21 @@ export function initHoverCard(): void {
     kind.textContent = `${whose}. ${hover.name}`;
     fillPairs(table, []);
     foot.textContent = "Click to find it in the News tab";
+    card.hidden = false;
+    place(hover.x, hover.y);
+  });
+  // A busy place's count tag on the map ("Busy places on the map"): its name, count and how serious its most serious
+  // story is (a notice, a warning). Never a headline. No request.
+  bus.on("busy:hover", (hover) => {
+    if (!hover) {
+      hideUnlessHeld();
+      return;
+    }
+    setIcon("globe");
+    name.textContent = hover.name;
+    kind.textContent = hover.words;
+    fillPairs(table, []);
+    foot.textContent = "Click for its news. Right-click for more.";
     card.hidden = false;
     place(hover.x, hover.y);
   });

@@ -2442,6 +2442,15 @@ kbd {
   overflow: hidden; font-size: 0.85rem; line-height: 1.3; color: var(--dim); overflow-wrap: anywhere;
 }
 .busy-row .news-age { grid-column: 3; align-self: start; font-size: 0.85rem; color: var(--dim); }
+/* Busy places on the map: each busiest place's Watch button, beside its row (it offers the place to Watched areas). */
+.busy-line { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.busy-line .busy-row { flex: 1 1 auto; min-width: 0; border-bottom: 0; }
+.busy-watch {
+  flex: none; margin-right: 0.7rem; padding: 0.15rem 0.5rem; border: 1px solid var(--line-lit); border-radius: 2px;
+  background: var(--panel-raised); color: var(--dim); cursor: pointer; font-size: 0.76rem;
+}
+.busy-watch:hover { background: var(--panel-hover); border-color: var(--accent); color: var(--text); }
+.busy-watch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #newspanel-busiest-more {
   margin: 0.55rem 1rem 0; padding: 0.3rem 0.65rem;
   border: 1px solid var(--line-lit); border-radius: 2px; background: none; cursor: pointer;

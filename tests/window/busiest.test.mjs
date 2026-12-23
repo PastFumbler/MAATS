@@ -11,6 +11,9 @@
 //   - the layer off and on: the list starts on Newest again; the keyboard alone does it all;
 //   - no page-policy violation, nothing left this PC, no error.
 //
+// The map's rings ("Busy places on the map") ask the same route on their own: switched off here, so that every ask
+// counted is the view's (tests/window/busymap.test.mjs tests the rings).
+//
 // A data folder of its own (a COPY of the test map pack, deleted afterwards). Every headline and place
 // here is made up. Screenshots go to tests/artifacts/busiest/.
 //
@@ -116,6 +119,8 @@ before(async () => {
   engine = await startTestEngine(port, home);
   browser = await launchBrowser();
   ({ page, external, errors } = await openPage(browser, port, VIEWPORT, prepare));
+  await page.evaluate(() => window.__maats.bus.emit("settings:set", { busy_on_map: false }));
+  await until(async () => (await engineState()).settings.busy_on_map === false, "the rings were not switched off");
   await goTo(page, 10, 25, 1.6);
 });
 

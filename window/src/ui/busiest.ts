@@ -12,6 +12,10 @@
 // says has changed, and the keyboard stays on the row it was on.
 //
 // Everything in it is put on the page as plain text (textContent). Nothing of it is an address.
+//
+// Busy places on the map (docs/ARCHITECTURE.md, "Busy places on the map"): each row has a Watch button, which offers
+// the place's box to Watched areas ("areas:offer"; it asks for a name there), and a ring's count tag clicked on the
+// map opens a place's news through openPlace (the News tab puts this view in front first).
 
 import { api } from "../api";
 import { bus } from "../bus";
@@ -21,6 +25,8 @@ import {
 } from "../busiestlogic";
 import type { Busiest, BusyPlace } from "../busiestlogic";
 import { engineNow } from "../clock";
+import { watchActionOf, WATCH_TIP, WATCH_WORDS, watchLabel } from "../busymaplogic";
+import type { OpenablePlace } from "../busymaplogic";
 import { cleanArea, newsAge } from "../newslogic";
 import { NEWS_TAGS } from "../protocol";
 import { byId, el } from "./kit";
@@ -43,6 +49,8 @@ export interface BusyView {
   leave(): void;
   /** Back from a place's news: the keyboard goes to that place's row, if it is still in the list. */
   focusPlace(key: string): void;
+  /** A ring's count tag was clicked on the map: that place's news, as a click on its row gives (the view in front). */
+  openPlace(place: OpenablePlace): Promise<void>;
 }
 
 export function initBusiest(): BusyView {
@@ -72,6 +80,12 @@ export function initBusiest(): BusyView {
   /** "More places" was pressed: every place sent is shown until the view is left. */
   let all = false;
   let listKey = "";
+  /**
+   * Back from a place's news before a fresh list was here: the keyboard goes to its row once it is, if it is still
+   * where it was left (on nothing, or on `wantFallback`, the first row of the older list).
+   */
+  let wantFocus: string | null = null;
+  let wantFallback: HTMLElement | null = null;
 
   const wantedRev = (): number => bus.latest("news")?.rev ?? 0;
   const engineTopics = (): string => JSON.stringify(bus.latest("state")?.settings.news_topics_off ?? []);
@@ -124,6 +138,8 @@ export function initBusiest(): BusyView {
     askedTopics = topics;
     draw();
     if (again || heldRev !== wantedRev() || askedTopics !== engineTopics()) void ask();
+    // A fresh list came: the place's row was found in it or is not there.
+    else wantFocus = wantFallback = null;
   }
 
   function rowOf(place: BusyPlace): HTMLLIElement {
@@ -146,7 +162,13 @@ export function initBusiest(): BusyView {
     const label = rowLabel(place, age);
     choose.setAttribute("aria-label", label);
     choose.dataset.tip = label;
-    line.append(choose);
+    // Watch this area: the place's box, offered to Watched areas.
+    const watch = el("button", "busy-watch", WATCH_WORDS);
+    watch.type = "button";
+    watch.dataset.watch = place.key;
+    watch.dataset.tip = WATCH_TIP;
+    watch.setAttribute("aria-label", watchLabel(placeName(place)));
+    line.append(choose, watch);
     return line;
   }
 
@@ -178,10 +200,21 @@ export function initBusiest(): BusyView {
     const key = JSON.stringify([busyKey(answer), all, words === ""]);
     if (key !== listKey) {
       listKey = key;
+      // The keyboard stays on the button it was on: a row's own, or its Watch.
       const active = document.activeElement instanceof HTMLElement && list.contains(document.activeElement)
-        ? document.activeElement.dataset.place : undefined;
+        ? document.activeElement : null;
       list.replaceChildren(...visible.map(rowOf));
-      if (active) focusRow(active, false);
+      if (active?.dataset.watch) focusRow(active.dataset.watch, false, "watch");
+      else if (active?.dataset.place) focusRow(active.dataset.place, false);
+      if (wantFocus && loaded && words === "") {
+        const key = wantFocus, fallback = wantFallback;
+        wantFocus = wantFallback = null;
+        const at = document.activeElement;
+        // Only while the keyboard is where it was left: on nothing, or still on the row it fell back to.
+        if (at === null || at === document.body || (fallback ? active === fallback : list.contains(at))) {
+          if (!focusRow(key)) list.querySelector<HTMLElement>("[data-place]")?.focus();
+        }
+      }
     } else relabel();
     list.hidden = visible.length === 0;
     const rest = places.length - visible.length;
@@ -193,17 +226,39 @@ export function initBusiest(): BusyView {
     foot.hidden = footing === "";
   }
 
-  function focusRow(key: string, scroll = true): boolean {
+  function focusRow(key: string, scroll = true, which: "place" | "watch" = "place"): boolean {
     if (!isBusyKey(key)) return false;
-    const row = [...list.querySelectorAll<HTMLElement>("[data-place]")].find((one) => one.dataset.place === key);
+    const row = [...list.querySelectorAll<HTMLElement>(`[data-${which}]`)].find((one) => one.dataset[which] === key);
     row?.focus({ preventScroll: !scroll });
     return row !== undefined;
   }
 
-  /** A place was chosen: its news in the list and on the map, and the map goes there. */
-  async function choose(key: string): Promise<void> {
+  /** A place was chosen in the list: its news in the list and on the map, and the map goes there. */
+  function choose(key: string): void {
+    const place = answer?.places.find((one) => one.key === key);
+    if (place) void openPlace(place);
+  }
+
+  /** Watch on a place's row: its box offered to Watched areas, or why it cannot be. */
+  function watchPlace(key: string): void {
     const place = answer?.places.find((one) => one.key === key);
     if (!place) return;
+    const action = watchActionOf({ name: place.name, waters: place.kind === "waters", lat: place.lat, lon: place.lon,
+      bbox: place.bbox });
+    if ("refused" in action) {
+      say(action.refused, SAID_MS);
+      return;
+    }
+    say("");
+    bus.emit("areas:offer", action.offer);
+  }
+
+  /**
+   * A place's news in the list and on the map, and the map goes there, only while the view is still in front when
+   * the engine answers (from a row; from the map the panel has put the view in front first, and the place need not
+   * be in the list). An item opened or another tab chosen meanwhile wins: nothing is put away or moved.
+   */
+  async function openPlace(place: OpenablePlace): Promise<void> {
     const mine = ++clickTurn, turnNow = turn;
     const name = placeName(place);
     const called = theName(name, place.kind);
@@ -211,16 +266,20 @@ export function initBusiest(): BusyView {
     let raw: unknown = null;
     let gone = false;
     try {
-      raw = await api.getBusyPlace(key);
+      raw = await api.getBusyPlace(place.key);
     } catch (error) {
       gone = error instanceof Error && error.message.endsWith(" 404");
       if (!gone) console.warn("could not read a busiest place's news", error);
     }
-    if (mine !== clickTurn || turnNow !== turn || !shown) return;
+    if (mine !== clickTurn || !dockNow().layerOn || turnNow !== turn || !shown) return;
     const found = gone ? null : cleanArea(raw);
     if (!found || found.rows.length === 0) {
       say(gone || found ? placeCountWords(0, called) : "The engine did not answer. Try again", SAID_MS);
-      if (gone || found) void ask();
+      if (gone || found) {
+        void ask();
+        // The map's ring of it is out of date too.
+        bus.emit("busy:stale", { key: place.key });
+      }
       return;
     }
     say("");
@@ -232,8 +291,14 @@ export function initBusiest(): BusyView {
   }
 
   list.addEventListener("click", (event) => {
-    const key = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-place]")?.dataset.place : undefined;
-    if (key && isBusyKey(key)) void choose(key);
+    const target = event.target instanceof Element ? event.target : null;
+    const watching = target?.closest<HTMLElement>("[data-watch]")?.dataset.watch;
+    if (watching !== undefined) {
+      if (isBusyKey(watching)) watchPlace(watching);
+      return;
+    }
+    const key = target?.closest<HTMLElement>("[data-place]")?.dataset.place;
+    if (key && isBusyKey(key)) choose(key);
   });
   more.addEventListener("click", () => {
     const first = BUSY_SHOWN;
@@ -265,6 +330,7 @@ export function initBusiest(): BusyView {
         turn++;
         clearTimeout(retryTimer);
         say("");
+        wantFocus = wantFallback = null;
         return;
       }
       draw();
@@ -272,6 +338,7 @@ export function initBusiest(): BusyView {
     },
     leave(): void {
       all = false;
+      wantFocus = wantFallback = null;
       if (!dockNow().layerOn) {
         // Nothing of the news is kept on the page while the layer is off.
         answer = null;
@@ -282,7 +349,18 @@ export function initBusiest(): BusyView {
       }
     },
     focusPlace(key: string): void {
-      if (!focusRow(key)) list.querySelector<HTMLElement>("[data-place]")?.focus();
+      wantFocus = wantFallback = null;
+      if (focusRow(key)) return;
+      // The list is still being counted (its answer was dropped while the place's news was on show), or an older list
+      // is on show while a fresh one is asked for: the keyboard goes to the place's row once the fresh one is here.
+      if (!loaded || !answer || asking) wantFocus = key;
+      if (!loaded || !answer) return;
+      const first = list.querySelector<HTMLElement>("[data-place]");
+      first?.focus();
+      if (wantFocus) wantFallback = first;
+    },
+    openPlace(place: OpenablePlace): Promise<void> {
+      return openPlace(place);
     },
   };
 }

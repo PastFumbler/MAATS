@@ -98,6 +98,9 @@ ALERT_SEVERITY = 2                  # severity 2 and 3 alert; so does every sink
 ALERT_SECONDS = 10 * 60.0           # an alert stays in the message this long after it arrived
 ALERT_STALE_SECONDS = 3 * 3600.0    # published longer than this before it arrived: no alert
 ALERTS_MAX = 20
+# busiest(): its answer is kept for the rest of the minute while nothing else changes (the busiest view and the
+# map's rings both ask).
+BUSY_MEMO_SECONDS = 60
 SINKINGS_MAX = 50
 # Sinking ships: the ship placement is worked out again this often, and
 # counts as moved past this distance.
@@ -247,6 +250,9 @@ class NewsStore:
         # Which items the user has read: in memory only unless the engine hands
         # over one kept in the data folder ("News on the map").
         self.marks = ReadMarks(None)
+        # The last answer of busiest(), with what it was made from (the busiest view and the map's rings both
+        # ask; asked again with nothing changed, the count is not made again). In memory only.
+        self._busy_memo: tuple[object, tuple, dict] | None = None
 
     # --------------------------------------------------------------- outside
 
@@ -283,6 +289,7 @@ class NewsStore:
         await self.fetcher.leave(self)
         for source in self.sources:
             source.state, source.detail = "off", ""
+        self._busy_memo = None
 
     def set_switches(self, switched_off, switched_on=None) -> None:
         """The settings `news_off` and `news_on` (None: `news_on` unchanged): take effect at once."""
@@ -456,8 +463,17 @@ class NewsStore:
         Nothing is asked."""
         if not self.running:
             return busiest_off(lists)
-        return {"on": True, "rev": self.rev, "lists": lists,
-                **busy.tally(self._visible(), self._clock(), frozenset(off or ()))}
+        now = self._clock()
+        off = frozenset(off or ())
+        # The same news, topics, lists, sources and counting within the same minute: the same answer (the 24
+        # hours slide on, so a new minute counts again).
+        key = (self.rev, off, lists, frozenset(self._off), int(now // BUSY_MEMO_SECONDS))
+        memo = self._busy_memo
+        if memo is not None and memo[0] is busy and memo[1] == key:
+            return memo[2]
+        answer = {"on": True, "rev": self.rev, "lists": lists, **busy.tally(self._visible(), now, off)}
+        self._busy_memo = (busy, key, answer)
+        return answer
 
     def busy_place(self, busy, key: str, off=(), lists: str = "none") -> dict | None:
         """GET /api/news/busiest/<key>: one place's stories of the last 24 hours, newest first, in the shape

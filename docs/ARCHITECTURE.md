@@ -1494,6 +1494,7 @@ be now:
 | `news:select` | news or ui | `{id, from: "map" | "list", mates?: [id, ...]} | null` (show that item in the News tab; null closes the item view; `mates` are the other items of the circle that was clicked). It never touches `fleet:select` or `camera:select` |
 | `news:area` | ui (areanews, newspanel) | `NewsArea \| null`: the answer of 'Look for news in this area', or null to end it (see "News for an area") |
 | `areas:draw`, `areas:drawn`, `areas:map`, `areas:fit` | ui (watchedareas), watchedmap | draw an area and its result, the areas to draw on the map, fit the map to one (see "Watched areas (part 1)") |
+| `areas:offer`, `busy:hover`, `busy:open`, `busy:stale` | ui (busiest), busymap | a busiest place's box offered to Watched areas, the pointer on a ring's count tag, a tag clicked, a place's count gone (see "Busy places on the map") |
 | `markets` | net | `{rev, figures}`: the body of the latest `markets` message, already checked; `rev` 0 and no figures while the markets layer is off (see "Markets", "The window") |
 | `market:select` | ui | `{id} | null`: the figure whose card is pinned open on the ribbon, or null. It touches nothing else |
 | `market:chart` | ui (ribbon, chart) | `{id} | null`: open the chart of that figure's past, or close it (see "Markets", "History and the chart"). It touches nothing else |
@@ -14075,7 +14076,7 @@ Display, under "Globe") is gone. A fling sets the globe turning instead.
   not moved, the frame loop stops, the way is kept): the mouse or a pen
   over something that shows a hover card (`fleet:hover`, `camera:hover`,
   `news:hover`, `race:hover`, `hazard:hover`, `infra:hover`, `space:hover`,
-  `world:hover`, `sky:hover`: the Moon and the Sun too, they have a card)
+  `world:hover`, `busy:hover`, `sky:hover`: the Moon and the Sun too, they have a card)
   or over a group's marker (`group:hover`, which `markergroups.ts` and
   `cameras.ts` send when the pointer comes onto a group's marker and when
   it leaves; a group shows no card but opens its ring menu after a rest);
@@ -15997,6 +15998,124 @@ place's words and way back), `window/src/newslogic.ts` (`cleanArea` keeps
   from the map; the topics; a story arriving now; the keyboard alone; the layer off
   and on; no page-policy violation, nothing leaving the PC, no error.
   Screenshots at 1366 by 768 and 1920 by 1080 go to `tests/artifacts/busiest/`.
+
+## Busy places on the map (round s23r, 23 December 2026, 0.3.48)
+
+The owner asked on 7 December 2026 for soft rings on the map at the ten
+busiest places, sized by story count, a click for that place's news, and a
+"Watch this area" button on each busy place that feeds Watched areas.
+
+### What it shows
+
+- **Rings.** `window/src/busymap.ts`, one map module (an `Underlay`, added
+  in `main.ts` straight after World today's markers and before the news
+  circles, so the circles, groups, cameras, ships and planes all lie above
+  it). For each of the first ten places of `GET /api/news/busiest`
+  (`RINGS_AT_MOST`, the list's own `BUSY_SHOWN`), in the answer's order:
+  `busy-glow` (a faint wider ring), `busy-rings` (the ring, a faint fill)
+  and `busy-counts` (the count on a small tag on the ring's top edge, its
+  baseline at the bottom, 3 px above the ring, digits only). Radius
+  `14 + 30 * sqrt(count / most)` px times the map's scale, so the ring's
+  area follows the count and the busiest is 44 px. One violet for every ring
+  (`#c4b5fd` on a dark map, `#6d28d9` on a light one, the tag's words at
+  least 4.5:1 on it); the place whose news is on show has a stronger line.
+  Both ScatterplotLayers carry `billboard: true` ("Globe"). Rings and glows
+  are drawn while the zoom is below 7 (`RINGS_ZOOM_MOST`); closer in only
+  the tags stay. The smallest are drawn first, so the busiest tag is on top.
+- **Pointing.** Only `busy-counts` can be picked; a click inside a ring is a
+  click on the map below (the countries, the place bar). The tag's hover
+  card (`busy:hover`, `{key, x, y, name, words}`) gives the place's name and
+  "3 stories in the last 24 hours, most serious a warning." Spin holds under
+  it like any card. A click sends `busy:open` with the place; `titleOf` names
+  it in the right-click menu ("On the map: Greece"), whose Open its card does
+  the same click.
+- **No headline.** The map reads the answer with its own
+  `busymaplogic.ts` `mapPlacesFromRaw`, which reads only key, name, kind
+  (kept as whether it is a water), count, seriousness, point and box, by the
+  busiest view's own rules: the answer's `newest` (headline, publisher) is
+  never read, so it never reaches the map module, the hover card (built by
+  `hoverOf`), the menu or disk.
+
+### Asking
+
+The map asks `GET /api/news/busiest` itself (the busiest view's answer is
+its own), only while the News layer is on, `busy_on_map` is not false and
+the engine is connected (`net:link`): when that comes true; when the news
+changes, at most every 15 seconds (`NEWS_SPACING_MS`); when the topics
+change; every 60 seconds; 4 seconds after a failed ask; and on `busy:stale`
+(the busiest view found a place's count gone). One ask at a time; a late
+answer is dropped. A change of the news asks at once if the last ask is 15
+seconds old (`newsAskWait`), else once when they have passed. The engine keeps the last answer of `store.busiest` for
+the rest of the minute while the news (`rev`), the topics, the place lists,
+the sources and the counting are the same (`BUSY_MEMO_SECONDS`), so the
+view and the map asking together count once; it is dropped when the layer
+goes off. `window.__maats.busyMap()` tells the tests what is drawn.
+
+### A click on a tag
+
+Only `ui/newspanel.ts` listens to `busy:open`. If that place's news is
+already on show it only brings the News tab forward. Otherwise it closes an
+open item and any area's news, chooses the Busiest places view, brings the
+News tab forward, and then calls `BusyView.openPlace(place)` in
+`ui/busiest.ts`: the same path as a click on the place's row (its news in
+the list and on the map, `place:show` with its box), except that the place
+need not be in the list. As from a row, the answer is used only if the view
+is still in front when it comes: an item opened or another tab chosen in the
+meantime wins, and nothing is closed or moved. A
+place whose count has gone says so in the view's own line and sends
+`busy:stale`. "Back to busiest places" puts the keyboard on the place's row;
+when the list's answer was dropped while the place's news was on show, the
+row takes the keyboard once the list is counted again (only while the
+keyboard is on nothing else). When an older list without the place is on
+show while a fresh one is asked for, the keyboard waits on its first row and
+goes on to the place's row when the fresh list has it.
+
+### Watch
+
+Each row of `#newspanel-busiest-list` has a second button, `.busy-watch`
+("Watch", `data-watch` the place's key, its label "Watch this area: Greece").
+The list keeps the keyboard on the same button when it is rebuilt.
+`watchActionOf` (with `watchBoxOf`) takes the place's box (across the 180
+degree line too), grows a side under 0.2 degrees (`WATCH_SIDE_LEAST`;
+Vatican City is boxed 0.008 degrees tall, under the 0.01 a watched area
+needs) round its middle, cuts a box wider than 149.5 or taller than 84.5
+degrees to a window round the place's point inside the box, rounds outward
+to 3 places and puts it through
+`boxFromCorners` and `checkShape`. A box that touches a pole is refused, and
+so is one Watched areas would refuse: the view's line says why ("...
+reaches a pole, so it cannot be watched as one area. Draw a part of it in
+Watched areas instead."). Otherwise `areas:offer {name, shape, hint}` goes
+to `ui/watchedareas.ts`, which goes straight to its naming step with the
+name filled in and says the hint: for a country "The area is the box round
+Greece, so news close by counts too." (and "Only its middle part fits."
+when cut); for a water "Only the waters near its point are watched. To watch
+the whole sea, draw a larger area." (a water's box is only about 1.5 degrees
+round its point). It refuses an offer while an area is being drawn, named or
+saved, and past the 20 areas. Save and Cancel are the drawing's own, and
+the area is saved with `POST /api/areas` like a drawn one.
+
+### The setting
+
+`busy_on_map` (default true; "Show the busiest places on the map", one row
+`#settings-busy-rings-row` in Settings, News, after the area summaries'
+row). True or false only. It is the only thing the rings add to disk.
+
+### Bus events (added to `bus.ts`)
+
+| Event | Payload | Sent by | Heard by |
+|---|---|---|---|
+| `busy:hover` | `{key, x, y, name, words} \| null` | `busymap.ts` | `ui/hovercard.ts`, `spin.ts` |
+| `busy:open` | `{place}`: key, name, kind, point, box | `busymap.ts` | `ui/newspanel.ts` |
+| `busy:stale` | `{key}` | `ui/busiest.ts` | `busymap.ts` |
+| `areas:offer` | `{name, shape, hint}` | `ui/busiest.ts` | `ui/watchedareas.ts` |
+
+### Tests
+
+`tests/engine/test_busy_on_map.py` (the setting, the answer unchanged,
+every country box inside the world, the box limits, the answer kept within
+the minute), `window/src/busymaplogic.test.ts`, and
+`tests/window/busymap.test.mjs` (the real page; screenshots to
+`tests/artifacts/busymap/`).
 
 ## World today from Wikipedia (round W2, 16 December 2026, 0.3.37)
 
@@ -19900,7 +20019,9 @@ Pure parts (words, checks, shapes, the 180 degree maths) are in
 one block in `styles.css`.
 
 The setting `areas_on_map` (default true; "Show my areas on the map") is
-saved with the other settings.
+saved with the other settings. A busiest place's Watch button ("Busy places
+on the map") offers a name and box with `areas:offer`: the block goes
+straight to its naming step, as after a drawing.
 
 ### The map and the drawing tool (`src/watchedmap.ts`)
 

@@ -62,6 +62,7 @@ import { closeWhatsNew } from "./whatsnew";
 import { cleanTldrModels, modelOption, modelStateWords, sourcesWords } from "../tldrlogic";
 import { briefingModelWords, DAILY_NOTE, dailyChoices, MODE_CHOICES } from "../briefinglogic";
 import { AREA_SUMMARIES_NOTE } from "../watchedareaslogic";
+import { BUSY_RINGS_NOTE } from "../busymaplogic";
 import type { TldrModels } from "../protocol";
 import { NOTE_HEAD, noteAgreed, noteWords } from "./youtubenote";
 
@@ -323,6 +324,10 @@ export function initSettings(): void {
   const areaSummariesSwitch = byId<HTMLButtonElement>("settings-area-summaries");
   const areaSummariesSaid = byId("settings-area-summaries-row").querySelector<HTMLElement>(".setting-said")!;
   setText(byId("settings-area-summaries-note"), AREA_SUMMARIES_NOTE);
+  // Busy places on the map (docs/ARCHITECTURE.md, "Busy places on the map"): the rings' one switch.
+  const busyRingsSwitch = byId<HTMLButtonElement>("settings-busy-rings");
+  const busyRingsSaid = byId("settings-busy-rings-row").querySelector<HTMLElement>(".setting-said")!;
+  setText(byId("settings-busy-rings-note"), BUSY_RINGS_NOTE);
   briefingMode.replaceChildren(...MODE_CHOICES.map(([value, words]) => {
     const option = el("option", "", words);
     option.value = value;
@@ -685,6 +690,7 @@ export function initSettings(): void {
       chosen: typeof settings?.tldr_model === "string" ? settings.tldr_model : "",
     }));
     setSwitch(areaSummariesSwitch, settings?.area_summaries_on_open === true);
+    setSwitch(busyRingsSwitch, settings?.busy_on_map !== false);
   }
 
   function renderNews(): void {
@@ -743,6 +749,11 @@ export function initSettings(): void {
     const on = bus.latest("state")?.settings.area_summaries_on_open === true;
     setSwitch(areaSummariesSwitch, !on);
     void saveNow({ area_summaries_on_open: !on }, areaSummariesSaid).then(renderNews);
+  });
+  busyRingsSwitch.addEventListener("click", () => {
+    const on = bus.latest("state")?.settings.busy_on_map !== false;
+    setSwitch(busyRingsSwitch, !on);
+    void saveNow({ busy_on_map: !on }, busyRingsSaid).then(renderNews);
   });
 
   newsList.addEventListener("click", (event) => {

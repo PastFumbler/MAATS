@@ -209,6 +209,7 @@ export class Spin {
     bus.on("infra:hover", (hover) => this.hovered("infra", hover?.id));
     bus.on("space:hover", (hover) => this.hovered("space", hover?.id));
     bus.on("world:hover", (hover) => this.hovered("world", hover?.id));
+    bus.on("busy:hover", (hover) => this.hovered("busy", hover?.key));
     bus.on("sky:hover", (hover) => this.hovered("sky", hover?.body));
     // Each kind of group has its own say: a camera group's "left" never takes back a marker group's "onto".
     bus.on("group:hover", (hover) => this.hovered(`group-${hover.kind}`, hover.key ?? undefined));

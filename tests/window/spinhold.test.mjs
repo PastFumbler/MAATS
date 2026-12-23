@@ -137,6 +137,7 @@ function madeUp(event, at, id) {
     case "infra:hover": return { id: `port-${id}`, kind: "port", name: "A made-up port", code: null, x: at.x, y: at.y };
     case "space:hover": return { id: `ash-${id}`, x: at.x, y: at.y };
     case "world:hover": return { id: `world-${id}`, x: at.x, y: at.y, tip: "Made-up words\nMade-up", name: "Somewhere" };
+    case "busy:hover": return { key: `busy-${id}`, x: at.x, y: at.y, name: "Somewhere", words: "3 stories in the last 24 hours." };
     case "sky:hover": return { body: "moon", x: at.x, y: at.y, lat: 0, lon: 0, km: 384400 };
     case "group:hover": return { kind: "marker", key: `group-${id}` };
     default: throw new Error(event);
@@ -347,7 +348,7 @@ test("c: it never starts a globe that is still, nor one on the flat map", async 
 
 test("d: every source of a hover card holds it, and a group's marker; bare map does not", async () => {
   const events = ["fleet:hover", "camera:hover", "news:hover", "race:hover", "hazard:hover", "infra:hover",
-    "space:hover", "world:hover", "sky:hover", "group:hover"];
+    "space:hover", "world:hover", "busy:hover", "sky:hover", "group:hover"];
   await turning();
   for (const event of events) {
     assert.equal((await spin()).state, "turning", `not turning before ${event}`);

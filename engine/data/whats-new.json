@@ -1,4 +1,11 @@
 {"notes": [
+  {"version": "0.3.48", "date": "2026-12-23", "lines": [
+    "Busy places on the map: soft rings mark the ten places with the most news stories of the last 24 hours. The bigger the ring, the more stories.",
+    "Press the number on a ring to see that place's news in the News tab. Back to busiest places takes you to its row.",
+    "Each place in News, Busiest places, now has a Watch button that makes it a watched area: check the name and press Save.",
+    "A watched country covers the box round it, so news close by counts too. For a sea, only the waters near its point are watched.",
+    "To hide the rings, switch off Show the busiest places on the map in Settings, News."
+  ]},
   {"version": "0.3.47", "date": "2026-12-23", "lines": [
     "The new layout starts here. The map has its own buttons: zoom in, zoom out and north up, with a scale beside them.",
     "Right-click a ship, a plane, a camera or the map itself for a short menu of what you can do there.",

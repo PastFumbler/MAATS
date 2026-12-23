@@ -6047,6 +6047,24 @@ notes and alerts, one Feeds button and an always-open find box. What it leaves o
 - **The menu key and Shift+F10 open the menu only while the keyboard is on the map** (Tab to the map first),
   at the tracked thing or the map's middle; a right-drag turns the map and opens no menu, as before.
 
+## Busy places on the map (23 December 2026, 0.3.48)
+
+- **Tags can hide each other.** A ring's count tag can lie under a news
+  circle, a group's marker or another place's tag, and then cannot be
+  pointed at there. The tags stand on the rings' top edges and the busiest is
+  drawn on top; the list under Busiest places always has every place.
+- **Rings cannot be reached by the keyboard.** The Busiest places list is
+  the keyboard's way to the same places and their Watch buttons.
+- **A watched country is a box.** Watch takes the box round the country, so
+  it also holds bits of its neighbours, and a country wider than 149.5
+  degrees keeps only its middle part. A country that reaches a pole cannot be
+  watched as one area.
+- **A watched sea is small.** A sea's box is about 1.5 degrees round its
+  point, so most of the stories its ring counted lie outside it. The naming
+  step says so; draw a larger area for the whole sea.
+- **Watching a place twice** asks for another name: there is no "already
+  watched" mark on the button.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

@@ -18,6 +18,9 @@
 // are (never a headline); the engine does the work, this block follows its job each second while on show (one started
 // elsewhere, or when the app opened, is found as the row opens and at each refresh of the news), announces its step in
 // the block's own line as it changes, and reads the summary when it ends.
+//
+// Busy places on the map: a busiest place's Watch button offers its name and box ("areas:offer"), and the block goes
+// straight to its naming step; Save and Cancel are the drawing's own.
 
 import { api, EngineSaid } from "../api";
 import { factShowOf, POLL_FOR_MS, POLL_MS, STOP_GUARD_MS } from "../briefinglogic";
@@ -40,6 +43,7 @@ import {
 import type {
   AreaFact, AreaItems, AreaJob, AreaSummary, DrawKind, DrawResult, WatchedArea, WatchedList, WireShape,
 } from "../watchedareaslogic";
+import { OFFER_BUSY_WORDS } from "../busymaplogic";
 import { summaryPart } from "./areasummary";
 import { byId, el, watch } from "./kit";
 import { onDock } from "./newstabs";
@@ -758,6 +762,38 @@ export function initWatchedAreas(): WatchedAreasView {
     backToList(id, "redraw");
   }
 
+  /**
+   * A busiest place's Watch button ("Busy places on the map"): straight to the naming step with its name and box, as
+   * after a drawing. Not while an area is being drawn, named or saved, nor past the most areas the app keeps.
+   */
+  async function offered(offer: { name: string; shape: WireShape; hint: string }): Promise<void> {
+    if (!layerOn || !shown) return;
+    const busy = (): boolean => mode === "drawing" || mode === "naming" || mode === "saving";
+    if (!busy() && !list) {
+      const mine = turn;
+      await load();
+      if (mine !== turn || !layerOn || !shown || !list) return;
+    }
+    root.scrollIntoView({ block: "nearest" });
+    if (busy()) {
+      say(OFFER_BUSY_WORDS);
+      return;
+    }
+    if (list && list.areas.length >= list.most) {
+      say(LIMIT_WORDS);
+      return;
+    }
+    pending = offer.shape;
+    mode = "naming";
+    redrawing = null;
+    confirming = renaming = null;
+    nameBox.value = offer.name.slice(0, NAME_MOST);
+    say(offer.hint);
+    show();
+    nameBox.focus({ preventScroll: true });
+    nameBox.select();
+  }
+
   async function saveName(): Promise<void> {
     if (mode !== "naming" || !pending) return;
     const name = cleanAreaName(nameBox.value);
@@ -958,6 +994,7 @@ export function initWatchedAreas(): WatchedAreasView {
   });
   onMap.addEventListener("click", () => bus.emit("settings:set", { areas_on_map: !onMapNow() }));
   bus.on("areas:drawn", (result) => void drawn(result));
+  bus.on("areas:offer", (offer) => void offered(offer));
 
   watch("state", (state) => {
     const on = state.layers.news === true;
