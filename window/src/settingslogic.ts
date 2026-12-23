@@ -262,7 +262,7 @@ export function filterStateWords(filter: ShipFilter, shipsOn: boolean, shown: nu
 
 // ---------------------------------------------------------------- the news sources
 
-export type NewsGroupId = "press" | "regional" | "alerts" | "chokepoints" | "oil" | "world" | "other";
+export type NewsGroupId = "press" | "regional" | "trucking" | "alerts" | "chokepoints" | "oil" | "world" | "other";
 
 export interface NewsSourceRow {
   id: string; name: string;
@@ -282,7 +282,8 @@ export interface NewsSourceRow {
 export interface NewsGroup { id: NewsGroupId; heading: string; note: string; rows: NewsSourceRow[]; }
 
 const GROUP_HEADINGS: Record<NewsGroupId, string> = {
-  press: "Trade press", regional: "Regional and local news", alerts: "Official alerts", chokepoints: "Chokepoints",
+  press: "Trade press", regional: "Regional and local news", trucking: "US trucking", alerts: "Official alerts",
+  chokepoints: "Chokepoints",
   oil: "Oil price", world: "World today", other: "Other",
 };
 const GROUP_NOTES: Partial<Record<NewsGroupId, string>> = {
@@ -297,6 +298,9 @@ const GROUP_NOTES: Partial<Record<NewsGroupId, string>> = {
     + "open one (see TL;DR above).",
   world: "Short world events from Wikipedia's Current events page, by Wikipedia's contributors (CC BY-SA 4.0), "
     + "shown under the busiest places. Read at most every 30 minutes while the News layer is on.",
+  trucking: "Road freight news for the United States, also gathered in its own US trucking part of the News tab. "
+    + "Stories that name a US city and tell of a closure, crash, strike or bad weather get a pin on the map. "
+    + "Land Line shows only the headline and a link to the article.",
   regional: "General news from local and regional publishers, so that the Area button finds more. Planeteer - "
     + "MAATS shows only the headline and a link to the article. These headlines never set off the alert banner, "
     + "except for a ship sinking. Feeds whose terms allow personal use only or websites only, and a news agency "
@@ -311,6 +315,13 @@ export const REGIONAL_NEWS: readonly string[] = [
   "press-premium-times", "press-africanews", "press-egypt-independent", "press-aa", "press-middle-east-eye",
   "press-ukrinform", "press-err", "press-notes-from-poland", "press-iceland-review", "press-vnexpress",
   "press-bangkok-post", "press-antara", "press-economynext", "press-post-courier",
+];
+/**
+ * US trucking (23 December 2026): the engine's sources.TRUCKING_IDS and its made-up ones, the same ids in the same
+ * order (a test compares the two). Checked before the "press-" rule, so Land Line is in this group, not the trade press.
+ */
+export const TRUCKING_NEWS: readonly string[] = [
+  "press-land-line", "fmcsa", "diesel-retail", "fake-trucking", "fake-diesel",
 ];
 /** Feeds added on 7 and 10 December 2026: personal use only by their terms, or no terms to be found. */
 const PERSONAL_USE = "Off at first: its terms allow personal use only.";
@@ -328,6 +339,7 @@ const OFFICIAL: readonly (readonly [string, string])[] = [
 const NAMES: Record<string, string> = {
   ...Object.fromEntries(OFFICIAL), portwatch: "IMF PortWatch", oil: "Brent oil price in the News panel",
   wikipedia: "Wikipedia: Current events (World today)",
+  fmcsa: "FMCSA rules (Federal Register)", "diesel-retail": "US diesel price (EIA)",
 };
 const NOTES: Record<string, string> = {
   gdacs: "Off at first. This site's robots file asks programs to stay away: visits only 04:00 to 06:45 UTC. "
@@ -370,11 +382,18 @@ const NOTES: Record<string, string> = {
   "press-err": NO_TERMS, "press-batimes": NO_TERMS, "press-premium-times": NO_TERMS, "press-post-courier": NO_TERMS,
   "press-notes-from-poland": NO_TERMS, "press-vnexpress": NO_TERMS,
   oil: "The Markets ribbon has its own Brent figure and keeps it; to hide the ribbon, switch Markets off.",
+  // 23 December 2026: US trucking.
+  fmcsa: "Official US trucking rules and proposed rules, read through the Federal Register's public service. "
+    + "US government work, free to use.",
+  "diesel-retail": "Off at first: when it was checked, its website turned plain requests away (HTTP 403), so it may "
+    + "not answer this app. The weekly average pump price of diesel across the US, from the U.S. Energy Information "
+    + "Administration. US government work, free to use with credit.",
 };
 
 /** Which group a news source belongs to, by its id. */
 export function newsGroupOf(id: string): NewsGroupId {
   if (REGIONAL_NEWS.includes(id)) return "regional";
+  if (TRUCKING_NEWS.includes(id)) return "trucking";
   if (id === "fake-press" || id.startsWith("press-")) return "press";
   if (id === "fake-alerts" || OFFICIAL.some(([known]) => known === id)) return "alerts";
   if (id === "fake-chokepoints" || id === "portwatch") return "chokepoints";
@@ -384,7 +403,7 @@ export function newsGroupOf(id: string): NewsGroupId {
 }
 
 /**
- * The News tab's sources, in six groups (and "Other" for an id the window
+ * The News tab's sources, in their groups (and "Other" for an id the window
  * does not know), from the status entries of kind `news`: every source is
  * listed whether the News layer is on or off.
  */

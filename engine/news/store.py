@@ -5,6 +5,7 @@ the counter `rev`, the pins and the filters.
     store.on_change = callback            # called (no arguments) whenever `rev` grows
     await store.start()                   # the News layer was switched on
     store.listing(bbox, tag, map_only, limit)   # the dict of GET /api/news
+    store.listing(..., group="trucking")  # GET /api/news?group=trucking: the US trucking part, with the diesel price
     store.get(item_id)                    # the full item, or None
     store.link_of(item_id)                # the address the ENGINE may open, or None
     store.message()                       # the body of the websocket message "news"
@@ -65,12 +66,19 @@ from .fetch import Fetcher
 from .model import CEILING, PINS_MAX, PRESS_PER_SOURCE_MAX, TAGS, NewsItem
 from .places import is_area
 from .readmarks import ReadMarks
+from .sources import TRUCKING_IDS
 from .sinking import ship_names
 from .worldtoday import BY as WORLD_BY, LICENCE as WORLD_LICENCE, LICENCE_LINK as WORLD_LICENCE_LINK
 from .worldtoday import PORTAL as WORLD_PORTAL, SOURCE_NAME as WORLD_SOURCE_NAME
 from .worldtoday import article_address as world_article, kept_window as world_window, today_of
 
 log = logging.getLogger(__name__)
+
+# The items of GET /api/news?group=trucking: the US trucking sources' (and --source fake's made-up ones).
+GROUP_IDS = {"trucking": frozenset(TRUCKING_IDS + ("fake-trucking", "fake-diesel"))}
+# The flags a source raises when something that is no item changed (the oil price, World today's days, the
+# US diesel price): the store's `rev` goes up for them too.
+CHANGE_FLAGS = ("oil_changed", "world_changed", "diesel_changed")
 
 FIRST_RETRY = 15 * 60.0             # after a failure; doubles each time
 MAX_RETRY = 6 * 3600.0
@@ -168,9 +176,10 @@ def empty_tags() -> list[list]:
     return [[tag, label, 0] for tag, label in TAGS]
 
 
-def off_listing() -> dict:
-    """GET /api/news while the layer is off."""
-    return {"on": False, "rev": 0, "total": 0, "items": [], "tags": empty_tags(), "oil": None}
+def off_listing(group: str | None = None) -> dict:
+    """GET /api/news while the layer is off (a group's answer: the same, with its name and no diesel price)."""
+    listing = {"on": False, "rev": 0, "total": 0, "items": [], "tags": empty_tags(), "oil": None}
+    return {**listing, "group": group, "diesel": None} if group else listing
 
 
 def busiest_off(lists: str = "none") -> dict:
@@ -322,6 +331,8 @@ class NewsStore:
             count = counts.get(source.id, 0)
             if source.kind == "oil":
                 count = 1 if shown and getattr(source, "oil", None) else 0
+            elif source.kind == "diesel":
+                count = 1 if shown and getattr(source, "reading", None) is not None else 0
             elif source.kind == "world":
                 count = sum(len(group["events"]) for day in self._world_days(source)
                             for group in day["groups"]) if shown else 0
@@ -368,11 +379,27 @@ class NewsStore:
                 return dict(figure) if figure else None
         return None
 
-    def listing(self, bbox=None, tag: str | None = None, map_only: bool = False,
-                limit: int = CEILING) -> dict:
+    def diesel(self) -> dict | None:
+        """The US diesel price as a market FIGURE, or None (the layer or the source is off, nothing is held, or
+        the figure is too old: sources/diesel.py)."""
         if not self.running:
-            return off_listing()
+            return None
+        for source in self.sources:
+            if source.kind == "diesel" and self._enabled(source):
+                made = getattr(source, "figure", None)
+                return made(self._clock()) if callable(made) else None
+        return None
+
+    def listing(self, bbox=None, tag: str | None = None, map_only: bool = False,
+                limit: int = CEILING, group: str | None = None) -> dict:
+        """GET /api/news. With `group` ("trucking"), only that group's items, its tags counted among them,
+        and the diesel price; without, the answer is as it always was."""
+        if not self.running:
+            return off_listing(group)
         held = self._sorted()
+        if group is not None:
+            members = GROUP_IDS.get(group, frozenset())
+            held = [item for item in held if item.source_id in members]
         counts = {tag_id: 0 for tag_id, _label in TAGS}
         for item in held:
             for own in item.tags:
@@ -381,10 +408,13 @@ class NewsStore:
                   if (tag is None or tag in item.tags)
                   and (not map_only or item.ping)
                   and (bbox is None or item.inside(bbox))]
-        return {"on": True, "rev": self.rev, "total": len(held),
-                "items": [item.row(self._read(item)) for item in chosen[:limit]],
-                "tags": [[tag_id, label, counts[tag_id]] for tag_id, label in TAGS],
-                "oil": self.oil()}
+        answer = {"on": True, "rev": self.rev, "total": len(held),
+                  "items": [item.row(self._read(item)) for item in chosen[:limit]],
+                  "tags": [[tag_id, label, counts[tag_id]] for tag_id, label in TAGS],
+                  "oil": self.oil()}
+        if group is not None:
+            answer.update(group=group, diesel=self.diesel())
+        return answer
 
     def area(self, bbox, keywords, lists: str = "none") -> dict:
         """POST /api/news/area (docs/ARCHITECTURE.md, "News for an area"): the
@@ -1019,12 +1049,8 @@ class NewsStore:
             source.state = "stale" if source.answered is not None else "error"
             source.detail = f"{source.label}: {error}; trying again in {_minutes(pause)}"
             log.warning("news source %s failed: %s (next try in %d s)", source.id, error, pause)
-            if getattr(source, "oil_changed", False):
-                # The oil price was taken off show (a figure that could not be believed).
-                source.oil_changed = False
-                self._changed()
-            if getattr(source, "world_changed", False):
-                source.world_changed = False
+            # The oil or diesel price was taken off show (a figure that could not be believed).
+            if self._flagged(source):
                 self._changed()
             return
         finally:
@@ -1040,15 +1066,21 @@ class NewsStore:
         source.filled = True            # what it brings from now on arrived while the layer was on
         self._expire(now)
         changed = self._signature() != before
-        if getattr(source, "oil_changed", False):
-            source.oil_changed = False
-            changed = True
-        if getattr(source, "world_changed", False):
-            source.world_changed = False      # World today's days changed (they are no items)
-            changed = True
+        if self._flagged(source):
+            changed = True                    # the oil or diesel price, or World today's days (no items)
         self._prune_marks()
         if changed:
             self._changed()
+
+    @staticmethod
+    def _flagged(source: NewsSource) -> bool:
+        """Did something of the source that is no item change (CHANGE_FLAGS)? The flags are lowered."""
+        flagged = False
+        for flag in CHANGE_FLAGS:
+            if getattr(source, flag, False):
+                setattr(source, flag, False)
+                flagged = True
+        return flagged
 
     def _signature(self) -> tuple:
         """Everything a window could see of the list, to tell whether an answer changed it."""
@@ -1159,8 +1191,14 @@ class NewsStore:
         publisher, or the same publisher's own second telling."""
         numbers = numbers_in(item.title)        # once per new story (3,000 may be held)
         general = {source.id for source in self.sources if getattr(source, "general", False)}
+        trucking = GROUP_IDS["trucking"]
         for held_id, held_words in self._words.items():
             held = self._items[held_id]
+            if (item.source_id in trucking) != (held.source_id in trucking):
+                # A US trucking telling and another publisher's are never one item: the earlier would take the
+                # other's place (same id, its own source), and the story would leave the US trucking part, or a
+                # telling from outside it would be shown there. Each stays an item of its own.
+                continue
             own = held.source == item.source or held.source_id == item.source_id
             apart = abs(held.published - item.published)
             if apart > (OWN_SECONDS if own else MERGE_SECONDS):

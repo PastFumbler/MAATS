@@ -10,6 +10,11 @@ made-up countries of the made-up outlines and have no position. "fake-world"
 holds a made-up World today (WORLD, never Wikipedia's words) for today and
 yesterday (UTC, by the store's clock), in the shape of Wikipedia's portal as
 engine/news/worldtoday.py reads it; nothing is written to disk.
+"fake-trucking" and "fake-diesel" (23 December 2026, "US trucking news") fill
+the News tab's US trucking part: six made-up US road freight items (two of
+them pinned, at Cheyenne and Laredo, and one an official-style rule with its
+text) and a made-up weekly diesel price. Both are opt-in, so they are off
+(and change nothing anywhere) until a test names them in `news_on`.
 
 The list is exactly the tables in docs/ARCHITECTURE.md ("News" and "Sinking
 ships", "--source fake"): complete the moment the layer is switched on, then
@@ -29,6 +34,7 @@ from datetime import datetime, timedelta, timezone
 
 from .base import NewsSource
 from .model import NewsItem
+from .sources.diesel import spec as diesel_spec
 from .store import NewsStore
 from .symbols import SYMBOLS
 from .worldtoday import day_page, event_id, today_of
@@ -38,6 +44,12 @@ PRESS_HOSTS = ("news.example.com", "freight.example.org", "aircargo.example.net"
 ALERT_HOSTS = ("alerts.example.org",)
 ALERT_CREDIT = "Test alerts (made-up data)"
 CHOKEPOINT_CREDIT = "Test chokepoints (made-up data). The comparison is calculated by Planeteer - MAATS."
+TRUCKING_HOSTS = ("trucking.example.com", "rules.example.org")
+TRUCKING_PUBLISHER = "Example Road Freight News"
+TRUCKING_RULES = "Test trucking rules"
+DIESEL_CREDIT = "Test diesel price (made-up data, {date})"
+DIESEL_LINK = "https://diesel.example.org/"
+DIESEL_VALUE, DIESEL_PREVIOUS = 4.786, 5.015
 
 # (id ending, title, publisher, its site, age, tags, severity, position or None, also)
 PRESS = (
@@ -114,6 +126,22 @@ ALERTS = (
      None, None, None, False,
      "This is made-up test data. The anchorage of Testhaven is closed to all traffic until further notice."),
 )
+# The made-up US trucking news ("fake-trucking"): (id ending, kind, title, age, tags, severity,
+# position (lat, lon, place) or None, text). The press stories are Example Road Freight News's, the rule is
+# the Test trucking rules' (an official notice: its text is shown). f1 and f2 are circles on the map.
+TRUCKING = (
+    ("f1", "press", "Snow closes Interstate 80 near Cheyenne", 40 * MINUTE, ("weather", "closure"), 1,
+     (41.14, -104.82, "Cheyenne, Wyoming"), None),
+    ("f2", "press", "Drivers walk out at a Laredo truck yard", 3 * HOUR, ("strike",), 1,
+     (27.51, -99.51, "Laredo, Texas"), None),
+    ("f3", "press", "Diesel demand slows as freight volumes ease", 6 * HOUR, ("oil", "trade"), 0, None, None),
+    ("f4", "press", "Carriers add trucks ahead of the holiday rush", 20 * HOUR, ("trade",), 0, None, None),
+    ("f5", "alert", "Proposed rule: FMCSA proposes a new broker rule", 2 * DAY, ("other",), 0, None,
+     "This is made-up test data. Proposed rule. The made-up rule would ask freight brokers to show a "
+     "larger bond before they arrange loads."),
+    ("f6", "press", "Truck parking survey opens for drivers", 5 * DAY, ("other",), 0, None, None),
+)
+
 # Sinking ships: (id ending, kind, title, publisher, its site, age, severity,
 # position (lat, lon, place, located) or None). Tags: sinking, accident.
 SINKINGS = (
@@ -248,15 +276,36 @@ class FakeSource(NewsSource):
 
     period = math.inf
 
-    def __init__(self, source_id: str, label: str, kind: str, link_hosts=()):
+    def __init__(self, source_id: str, label: str, kind: str, link_hosts=(), opt_in: bool = False):
         super().__init__()
         self.id, self.label, self.kind = source_id, label, kind
         self.link_hosts = tuple(link_hosts)
+        self.opt_in = bool(opt_in)      # off until named in `news_on` (the US trucking ones)
         self.oil: dict | None = None
         self.days: list[dict] = []      # kind "world" only
 
     async def fetch(self, fetcher, now: float):
         return None
+
+
+class FakeDiesel(FakeSource):
+    """The made-up US diesel price ("fake-diesel"): 4.786, down from 5.015, for the last Monday before the day
+    the engine started and the Monday before that. Shown like the real one (sources/diesel.py)."""
+
+    def __init__(self, started: float):
+        super().__init__("fake-diesel", "Test diesel price", "diesel", opt_in=True)
+        from ..markets.base import Reading
+        today = datetime.fromtimestamp(started, timezone.utc).date()
+        monday = today - timedelta(days=(today.weekday() or 7))
+        self.reading = Reading(DIESEL_VALUE, monday.isoformat(), DIESEL_PREVIOUS,
+                               (monday - timedelta(days=7)).isoformat())
+
+    def figure(self, now: float) -> dict | None:
+        from ..markets.base import date_words, figure
+        today = datetime.fromtimestamp(now, timezone.utc).date()
+        return figure(diesel_spec(), self.reading, today, credit=DIESEL_CREDIT.replace(
+            "{date}", date_words(self.reading.date)), credit_link=DIESEL_LINK, source="Test EIA",
+            source_id=self.id)
 
 
 def made_up_items(started: float) -> list[NewsItem]:
@@ -289,6 +338,17 @@ def made_up_items(started: float) -> list[NewsItem]:
                   f"The same days a year before: {before} ships a day on average.\n"
                   f"Counted to {data_day}."),
             credit=CHOKEPOINT_CREDIT))
+    for ending, kind, title, age, tags, severity, position, text in TRUCKING:
+        lat, lon, place = position or (None, None, None)
+        site = "trucking.example.com" if kind == "press" else "rules.example.org"
+        link = f"https://{site}/{'story' if kind == 'press' else 'rule'}/{ending}"
+        items.append(NewsItem(
+            id=f"n:fake-trucking:0000000000{ending}", kind=kind, source_id="fake-trucking",
+            source=TRUCKING_PUBLISHER if kind == "press" else TRUCKING_RULES, key=link, title=title,
+            published=started - age, tags=list(tags), severity=severity, lat=lat, lon=lon, place=place,
+            located="headline" if position else None, link=link, text=text,
+            credit=TRUCKING_PUBLISHER if kind == "press" else f"{TRUCKING_RULES} (made-up data)",
+            credit_link=f"https://{site}/"))
     for ending, kind, title, publisher, site, age, severity, position in SINKINGS:
         lat, lon, place, located = position or (None, None, None, None)
         source_id = "fake-press" if kind == "press" else "fake-alerts"
@@ -320,6 +380,8 @@ class FakeNews(NewsStore):
             FakeSource("fake-chokepoints", "Test chokepoints", "chokepoint"),
             oil,
             world,
+            FakeSource("fake-trucking", "Test US trucking", "press", TRUCKING_HOSTS, opt_in=True),
+            FakeDiesel(self.started),
         ], switched_off=switched_off, clock=clock, switched_on=switched_on)
         for item in made_up_items(self.started):
             self._items[item.id] = item

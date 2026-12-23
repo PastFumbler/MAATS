@@ -102,6 +102,29 @@ Left out on their terms (news.md): Air Cargo Week, FreightWaves, Hellenic
 Shipping News, Supply Chain Dive, WorldCargo News; GDELT, Google News and
 Bing News for good.
 
+US trucking (round s15h, 23 December 2026; docs/ARCHITECTURE.md, "US trucking
+news"). Land Line (TRUCKING below) is also gathered in the News tab's own US
+trucking part, with the official FMCSA rules (fmcsa.py) and the weekly US
+diesel price (diesel.py). Its headlines are placed by the US matcher
+(places.us_place_of: US freight cities as well as the world list) and never
+raise the alert banner (severity at most 1, like the regional news; a ship
+sinking still does). Transport Topics stays where it was, in the trade press
+and off at first: its robots file names and blocks two AI crawlers, and its
+publisher's terms ask permission for "republishing, displaying ... or
+transmitting" its content, so whether it stays at all is the owner's choice
+(docs/KNOWN-ISSUES.md). Its dates have a two-digit year and a zone name ("Tue,
+22 Dec 26 16:55:54 EST"); read_feed reads them as 2026.
+
+Checked for the US trucking part and left out on their terms: FleetOwner
+and the other Endeavor titles (Bulk Transporter, Trailer/Body Builders,
+American Trucker: automated collection banned), Trucking Info (displaying or
+transmitting banned), Trucking Dive (automatic programs banned), CDLLife
+(automated means banned), The Trucker (turns a plain request away),
+FreightWaves (already out); FMCSA's own site, transportation.gov and
+GovDelivery (they turn programs away or need a session). Overdrive and CCJ
+(Randall-Reilly): terms unreadable (403 to a plain request), undecided; not
+added.
+
 Twenty-seven more feeds were added on 10 December 2026, so that the Area
 button finds more of the world (docs/ARCHITECTURE.md, "More news sources
 (10 December 2026)"): a coast guard, an air safety agency, ports and
@@ -160,7 +183,7 @@ from urllib.parse import urlsplit
 from ..base import NewsSource
 from ..feeds import read_feed, same_link
 from ..model import PRESS_DAYS, NewsItem
-from ..places import place_of
+from ..places import place_of, us_place_of
 from ..topics import press_severity, tags_of
 from .portwatch import CHOKEPOINTS
 
@@ -355,6 +378,11 @@ GENERAL = ("press-mercopress", "press-mexico-news-daily", "press-tico-times", "p
            "press-notes-from-poland", "press-iceland-review", "press-vnexpress", "press-bangkok-post",
            "press-antara", "press-economynext", "press-post-courier")
 
+# US trucking (the Settings group "US trucking", and the News tab's US trucking part): placed by the US
+# matcher (US freight cities as well as the world list); headlines never raise the alert banner (only a ship
+# sinking does). The official FMCSA rules and the US diesel price join them in sources.TRUCKING_IDS.
+TRUCKING = ("press-land-line",)
+
 # The feeds whose links are written with plain http on their own site: read as https on the same host.
 HTTPS_LINKS = ("press-africanews",)
 
@@ -428,6 +456,7 @@ class PressFeed(NewsSource):
         self.opt_in = bool(opt_in)
         self.air = source_id in AIR
         self.general = source_id in GENERAL           # never raises the alert banner (a sinking still does)
+        self.trucking = source_id in TRUCKING         # the same, and placed by the US matcher
         self.https_links = source_id in HTTPS_LINKS
         self.skip = SKIP.get(source_id)
         self.id, self.label, self.url = source_id, name, url
@@ -464,14 +493,14 @@ class PressFeed(NewsSource):
             if published < now - PRESS_DAYS * 86400.0:
                 continue
             tags = tags_of(entry.title)
-            place = place_of(entry.title)
+            place = (us_place_of if self.trucking else place_of)(entry.title)
             if place is not None and place.kind != "airport" and (
                     self.air or ("air" in tags and not {"port", "chokepoint"}.intersection(tags))):
                 place = None                     # an air-cargo story: the city's seaport is the wrong spot
             spot = COUNTED_AT.get(place.name, (place.lat, place.lon)) if place else (None, None)
             severity = press_severity(tags, entry.title)
-            if self.general:
-                severity = min(severity, 1)      # general news: no banner (NewsItem still lifts a sinking to 2)
+            if self.general or self.trucking:
+                severity = min(severity, 1)      # general and US trucking news: no banner (a sinking still is 2)
             item = NewsItem(
                 kind="press", source_id=self.id, source=self.label, key=same_link(address),
                 title=entry.title, published=published, tags=tags,

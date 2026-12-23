@@ -462,8 +462,9 @@ test("e: News and Cameras: every source with its switch, taking effect at once i
   await page.waitForSelector('#settings-news-list li[data-source="fake-press"]');
   assert.deepEqual(await page.$$eval("#settings-news-list section", (groups) => groups.map((group) =>
     [group.querySelector("h4").textContent, [...group.querySelectorAll("li")].map((li) => li.dataset.source)])), [
-    ["Trade press", ["fake-press"]], ["Official alerts", ["fake-alerts"]], ["Chokepoints", ["fake-chokepoints"]],
-    ["Oil price", ["fake-oil"]], ["World today", ["fake-world"]]]);
+    ["Trade press", ["fake-press"]], ["US trucking", ["fake-trucking", "fake-diesel"]],
+    ["Official alerts", ["fake-alerts"]], ["Chokepoints", ["fake-chokepoints"]], ["Oil price", ["fake-oil"]],
+    ["World today", ["fake-world"]]]);
   assert.match(await text('#settings-news-list section[data-group="press"] .group-note'), /only the headline and a link/);
   const press = '#settings-news-list li[data-source="fake-press"]';
   assert.equal(await attr(`${press} [role=switch]`, "aria-checked"), "true");
@@ -504,7 +505,7 @@ test("e: News and Cameras: every source with its switch, taking effect at once i
   await page.waitForSelector("#settings-news-layer", { state: "visible" });
   assert.ok(!(await visible('#settings-news-list li[data-source="fake-press"] .setting-light')));
   await sleep(300);
-  assert.equal(await page.$$eval("#settings-news-list li", (rows) => rows.length), 5);
+  assert.equal(await page.$$eval("#settings-news-list li", (rows) => rows.length), 7);
   // The alerts switch is the News tab's bell.
   assert.equal(await attr("#settings-news-alerts", "aria-checked"), "true");
   await page.click("#settings-news-alerts");
@@ -1009,7 +1010,8 @@ test("j: News: the regional group, the new feeds that start off and why, the tsu
   }, "the staged rows were never drawn");
   // The regional group sits between the trade press and the official alerts, with its own note.
   assert.deepEqual(seen.groups.map(([, heading]) => heading),
-    ["Trade press", "Regional and local news", "Official alerts", "Chokepoints", "Oil price", "World today"]);
+    ["Trade press", "Regional and local news", "US trucking", "Official alerts", "Chokepoints", "Oil price",
+      "World today"]);
   assert.deepEqual(seen.groups.find(([id]) => id === "regional")[2], ["press-ukrinform", "press-bangkok-post", "press-aa"]);
   assert.equal(seen.regionalNote, "General news from local and regional publishers, so that the Area button finds more. "
     + "Planeteer - MAATS shows only the headline and a link to the article. These headlines never set off the alert "

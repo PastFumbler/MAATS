@@ -306,6 +306,9 @@ def test_the_made_up_news_has_the_contracts_symbols():
         # 16 December 2026: the made-up news of "Busiest places in the news".
         "e1": ("strike", None), "e2": ("port", None), "e3": ("trade", None), "e4": ("oil", None),
         "e5": ("weather", None), "e6": ("weather", None), "e7": ("other", None), "e8": ("air", None),
+        # 23 December 2026: the made-up US trucking news ("US trucking news").
+        "f1": ("closure", None), "f2": ("strike", None), "f3": ("oil", None), "f4": ("trade", None),
+        "f5": ("other", None), "f6": ("other", None),
     }
 
 

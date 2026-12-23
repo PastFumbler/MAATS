@@ -423,6 +423,7 @@ def outbreak_sort_problem(value) -> str | None:
 # [id, severity, kind, title, source, published, seen, sinking, lat, lon].
 NEWS_KINDS = ("press", "alert", "chokepoint")
 NEWS_LIMIT = 300                # items in one answer of GET /api/news, at most (the store holds up to its CEILING)
+NEWS_GROUPS = ("trucking",)     # GET /api/news?group=...: the US trucking part ("US trucking news")
 NEWS_PUSH_SECONDS = 5.0         # the "news" message goes out at most this often
 NEWS_READ_MOST = 50             # ids in one POST /api/news/read, at most
 # Busiest places in the news (docs/ARCHITECTURE.md, "Busiest places in the news"): engine/news/busiest.py.

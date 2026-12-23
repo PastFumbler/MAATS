@@ -210,14 +210,16 @@ def test_the_live_sources_are_the_ones_the_contract_names():
         "press-ukrinform", "press-err", "press-notes-from-poland", "press-iceland-review", "press-vnexpress",
         "press-bangkok-post", "press-antara", "press-economynext", "press-post-courier",
         # 16 December 2026: World today from Wikipedia's Current events (no items; "World today from Wikipedia").
-        "wikipedia"}
-    assert len(LIVE_IDS) == 72
+        "wikipedia",
+        # 23 December 2026: the FMCSA rules and the US diesel price ("US trucking news").
+        "fmcsa", "diesel-retail"}
+    assert len(LIVE_IDS) == 74
     for source in sources:
         assert source.hosts and all("*" not in host for host in source.hosts)
         assert source.link == "" or source.link.startswith("https://")
         assert source.credit and source.credit_detail and "@" not in source.credit_detail
         # Never more often than the contract says.
-        least = {"press": 900, "oil": 6 * 3600, "chokepoint": 86400}.get(source.kind, 900)
+        least = {"press": 900, "oil": 6 * 3600, "diesel": 6 * 3600, "chokepoint": 86400}.get(source.kind, 900)
         assert source.period >= least
     by_id = {source.id: source for source in sources}
     assert by_id["nhc"].period == by_id["faa"].period == 1800
@@ -227,7 +229,10 @@ def test_the_live_sources_are_the_ones_the_contract_names():
     # Only the NEW personal-use feeds start off; the five older personal-use ones stay on, and so do the
     # new ones without a terms page, as the owner chose.
     assert [source.id for source in sources if source.opt_in] == [
-        "ukmto", "press-pancanal", "press-railway-gazette", "press-railfreight",
+        "ukmto",
+        # 23 December 2026: the US diesel price, until the app's own client has read EIA's page.
+        "diesel-retail",
+        "press-pancanal", "press-railway-gazette", "press-railfreight",
         "press-railwaypro", "press-transport-topics", "press-logistics-manager", "press-waterways-journal",
         "press-offshore-engineer",
         # 10 December 2026: personal-use terms, terms that could not be read, or a news seller without terms.
@@ -241,7 +246,11 @@ def test_the_live_sources_are_the_ones_the_contract_names():
     # Left out for good.
     everything = " ".join(host for source in sources for host in (*source.hosts, *source.link_hosts))
     for banned in ("gdelt", "google", "bing", "freightwaves", "hellenic", "aircargoweek", "yahoo",
-                   "aerotime", "rigzone", "truckinginfo", "portstrategy", "offshore-technology", "ship-technology"):
+                   "aerotime", "rigzone", "truckinginfo", "portstrategy", "offshore-technology", "ship-technology",
+                   # 23 December 2026, US trucking: out on their terms, or they turn programs away.
+                   "overdriveonline", "ccjdigital", "fleetowner", "bulktransporter", "trailer-bodybuilders",
+                   "americantrucker", "truckingdive", "cdllife", "thetrucker", "fmcsa.dot.gov",
+                   "transportation.gov", "govdelivery"):
         assert banned not in everything
 
 

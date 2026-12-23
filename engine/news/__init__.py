@@ -19,15 +19,16 @@ store.py say so).
 """
 
 from .fake import FakeNews
-from .sources import LIVE_IDS, OPT_IN_IDS, live_sources
+from .sources import LIVE_IDS, OPT_IN_IDS, TRUCKING_IDS, live_sources
 from .store import OFF_MESSAGE, NewsStore, off_listing
 
-FAKE_IDS = ("fake-press", "fake-alerts", "fake-chokepoints", "fake-oil", "fake-world")
+FAKE_IDS = ("fake-press", "fake-alerts", "fake-chokepoints", "fake-oil", "fake-world", "fake-trucking",
+            "fake-diesel")
 # Every news source id the settings `news_off` and `news_on` may name.
 ALL_SOURCE_IDS = frozenset(LIVE_IDS + FAKE_IDS)
 
-__all__ = ["ALL_SOURCE_IDS", "FAKE_IDS", "LIVE_IDS", "OFF_MESSAGE", "OPT_IN_IDS", "FakeNews", "NewsStore",
-           "make_news", "off_listing"]
+__all__ = ["ALL_SOURCE_IDS", "FAKE_IDS", "LIVE_IDS", "OFF_MESSAGE", "OPT_IN_IDS", "TRUCKING_IDS", "FakeNews",
+           "NewsStore", "make_news", "off_listing"]
 
 
 def make_news(choice: str, switched_off=(), switched_on=(), places=None, world_folder=None) -> NewsStore:

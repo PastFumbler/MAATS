@@ -1205,7 +1205,7 @@ Publishing needs the owner's "go": a tag is pushed only then.
 | `GET /api/photo-sample/<name>` | `--source fake` only: a made-up picture (SVG) for the made-up photos; 404 otherwise, and 404 for the one sample that is meant to fail |
 | `GET /api/weather` | the weather reading (shape below); every value null while unknown or the layer is off |
 | `GET /api/weather/at?lat=..&lon=..` | the weather of the spot under the resting pointer (shape in "Weather under the pointer"): always 200 with a `state`; 400 `{"error": "wanted: lat and lon"}` unless the query is exactly `lat` and `lon`, both finite numbers of a place on Earth; 409 while the Weather layer is off. The spot is never logged |
-| `GET /api/news` | the news list, newest first, with the optional filters `bbox`, `tag`, `map` and `limit` (see "News", "Routes"); as if there were nothing while the layer is off |
+| `GET /api/news` | the news list, newest first, with the optional filters `bbox`, `tag`, `map`, `limit` and (0.3.49) `group=trucking` (see "News", "Routes", "US trucking news"); as if there were nothing while the layer is off |
 | `GET /api/news/<id>` | one news item in full (see "News"); 404 when unknown or the layer is off |
 | `POST /api/news/area` | body `{"bbox": [west, south, east, north]}`: the news held that names a place of the box or lies in it, with the keywords looked for and one circle per item (see "News for an area"); 400 for another body, a box too wide, or one whose west and east are equal, 409 while the News layer is off |
 | `GET /api/news/busiest` | the places with the most stories held of the last 24 hours (see "Busiest places in the news"); as if there were nothing while the layer is off; 400 with anything after the address |
@@ -3283,7 +3283,7 @@ source's file and may be tuned, but the meaning of 0 to
 
 | Route | Meaning |
 |---|---|
-| `GET /api/news` | `{"on": bool, "rev": n, "total": n, "items": [ROW, ...], "tags": [[id, label, count], ...], "oil": OIL or null}`. `items` newest first by `published` (ties by `id`). Optional, all combinable: `bbox=w,s,e,n` (only items with a position inside the box; west greater than east spans the 180 degree line), `tag=<id>` (only items carrying that tag), `map=1` (only items with `ping` true), `limit=n` (1 to 300, default 300). `total` is how many items are held before any filter; `tags` always lists all eleven tags in the fixed order with the count of held items carrying each, whatever the filter. While the layer is off: `{"on": false, "rev": 0, "total": 0, "items": [], "tags": [the eleven, each with 0], "oil": null}`. 400 for a malformed `bbox`, an unknown `tag`, or a `map` or `limit` that is not as described |
+| `GET /api/news` | `{"on": bool, "rev": n, "total": n, "items": [ROW, ...], "tags": [[id, label, count], ...], "oil": OIL or null}`. `items` newest first by `published` (ties by `id`). Optional, all combinable: `bbox=w,s,e,n` (only items with a position inside the box; west greater than east spans the 180 degree line), `tag=<id>` (only items carrying that tag), `map=1` (only items with `ping` true), `limit=n` (1 to 300, default 300), (ADDED, 23 December 2026, 0.3.49) `group=trucking` (only the US trucking sources, and the answer gains `"group": "trucking"` and `"diesel"`: see "US trucking news"; any other group is a 400). `total` is how many items are held before any filter; `tags` always lists all eleven tags in the fixed order with the count of held items carrying each, whatever the filter. While the layer is off: `{"on": false, "rev": 0, "total": 0, "items": [], "tags": [the eleven, each with 0], "oil": null}`. 400 for a malformed `bbox`, an unknown `tag`, or a `map` or `limit` that is not as described |
 | `GET /api/news/<id>` | the full item (shape above). 404 when the id is unknown or the layer is off |
 | `POST /api/news/area` | ADDED 7 December 2026: the items held that name a place of a box, or lie in it (see "News for an area") |
 | `GET /api/news/busiest`, `GET /api/news/busiest/<key>` | ADDED 16 December 2026 (0.3.36): the busiest places of the last 24 hours, and one place's stories (see "Busiest places in the news"). Registered before `GET /api/news/<id>`, which would otherwise take "busiest" for an id |
@@ -3381,7 +3381,9 @@ switch saves; it keeps no list of its own. The opt-in sources
 personal-use feeds of "More news sources (7 December 2026)"; the six feeds
 of that day without a terms page start on, by the owner's choice; AMENDED,
 10 December 2026: nineteen in all, with the ten that start off in "More
-news sources (10 December 2026)"). The five older press feeds whose terms also say personal
+news sources (10 December 2026)"; AMENDED, 23 December 2026: twenty, with
+`diesel-retail`, the US diesel price, until the app's own client has read
+EIA's page; see "US trucking news"). The five older press feeds whose terms also say personal
 use (JOC, MarineLink, Seatrade, STAT Times, OilPrice.com) stay on by
 default, as before: the owner chose to keep them so.
 
@@ -9580,6 +9582,17 @@ closes (the rule that kept the banner beside the sheet, with
     read for the whole world once an hour. The Area button finds them where
     they are; the Hazards layer draws them, and icebergs too. A point far
     from the place its title names is left out.")
+  - (ADDED, 23 December 2026, 0.3.49) **US trucking** (`fake-trucking`,
+    `fake-diesel`; the ids of `TRUCKING_NEWS` in `settingslogic.ts`, the
+    engine's `sources.TRUCKING_IDS` and the two made-up ones, a test compares
+    them), after "Regional and local news": `press-land-line` "Land Line"
+    (moved here from the trade press; checked before the `press-` rule),
+    `fmcsa` "FMCSA rules (Federal Register)" and `diesel-retail` "US diesel
+    price (EIA)". Under the group: "Road freight news for the United States,
+    also gathered in its own US trucking part of the News tab. Stories that
+    name a US city and tell of a closure, crash, strike or bad weather get a
+    pin on the map. Land Line shows only the headline and a link to the
+    article." See "US trucking news".
   - **Chokepoints** (`fake-chokepoints`): `portwatch` "IMF PortWatch".
   - **Oil price** (`fake-oil`): `oil` "Brent oil price in the News panel",
     with the line "The Markets ribbon has its own Brent figure and keeps
@@ -16116,6 +16129,218 @@ every country box inside the world, the box limits, the answer kept within
 the minute), `window/src/busymaplogic.test.ts`, and
 `tests/window/busymap.test.mjs` (the real page; screenshots to
 `tests/artifacts/busymap/`).
+
+## US trucking news (round s15h, 23 December 2026, 0.3.49)
+
+The owner asked on 3 December 2026 for a separate Trucking section in the
+News tab for US trucking: industry press and official notices (FMCSA), each
+checked for its terms first and with its own switch in Settings; stories
+that name a place get a pin like other news; the US diesel price is shown
+beside the section.
+
+### The sources and their terms (checked on 23 December 2026)
+
+Land Line, Transport Topics and the Federal Register were read by hand on
+23 December 2026 with a plain request sending `MAATS/0.3.48 (desktop
+tracker)`; nothing was done to get round a block. EIA was not: a plain
+request from this PC got a 403 (Akamai) from `www.eia.gov` for every page,
+robots.txt included, so EIA's robots.txt, its reuse page and the diesel
+table were read through a separate fetch tool. The check through the app's
+own client (its User-Agent, a plain request) is still to come: it is the
+source's first live read. Until that read gets a 200, `diesel-retail` starts
+OFF (`opt_in`, on only when named in `news_on`), the same rule that keeps
+out sources whose robots or terms answered only 403 (Overdrive and CCJ,
+below).
+
+| Source (id) | What is read | Robots and terms | How often | Shown |
+|---|---|---|---|---|
+| Land Line (`press-land-line`, on; in the app since 7 December 2026) | `https://landline.media/feed/` (RSS 2.0, about 10 items) | robots.txt allows everything; `/terms-of-use/` and `/terms/` answer 404, and the footer and privacy page say nothing about programs or feeds (the owner chose, on 7 December 2026, to have feeds without terms on) | at most every 15 minutes, as before | headline, publisher, age and link only, like every press story |
+| Federal Register, FMCSA documents (`fmcsa`, on) | `GET https://www.federalregister.gov/api/v1/documents.json` with `per_page=20`, `order=newest`, `conditions[agencies][]=federal-motor-carrier-safety-administration`, `conditions[type][]=RULE` and `PRORULE`, `conditions[publication_date][gte]=<30 days ago>` and the fields title, type, action, abstract, publication_date, html_url, document_number (the brackets sent as `%5B%5D`) | robots.txt has one group for every program and does not block `/api/`; no Crawl-delay. The site's own notice (the page a program is sent to when it asks for HTML) says "programmatic access to these sites is limited to access to our extensive developer APIs", so the API is the way in and the HTML pages are never fetched (`html_url` only opens in the browser). No key. US government work (17 USC 105). No written rate limit could be read: the developer pages send programs to the same notice | at most every 6 hours (it answers `Cache-Control: no-store` with no ETag or Last-Modified, so every ask is a full read of about 6 KB) | title (with "Rule: " or "Proposed rule: " before it), the document's own action and abstract cut at a sentence end to at most 400 characters, its number and date in the credit ("Source: Federal Register, document 2026-25469, published 15 Dec 2026. US government work.") |
+| EIA weekly retail diesel (`diesel-retail`, off until switched on) | `GET https://www.eia.gov/dnav/pet/pet_pri_gnd_a_epd2d_pte_dpgal_w.htm` (the all-areas table: the last six Mondays, US first, dollars a gallon to three places), conditional (`If-Modified-Since`, `If-None-Match`) | Read through a separate fetch tool, not a plain request (a plain request from this PC got a 403 from Akamai, robots.txt included; the read through the app's own client is still to come, so the source starts off). robots.txt allows `/dnav/` and `/petroleum/`; no Crawl-delay. The reuse page: "U.S. government publications are in the public domain and are not subject to copyright protection", with a dated acknowledgment asked for, given as "Source: U.S. Energy Information Administration (22 Dec 2026)". The figures are EIA's own survey (Form EIA-888), not a third party's | at most every 6 hours (EIA publishes it once a week, usually on Monday or Tuesday; the credit gives the page's own release date) | a FIGURE beside the US trucking part: value, week, change on the week before, credit and link |
+| Transport Topics (`press-transport-topics`) | unchanged: trade press, off until switched on (7 December 2026) | Its robots.txt names and blocks ExaSearchBot and OAI-AdsBot, two AI crawlers. The ATA terms it links to allow "your own personal non-commercial use" and also say "You may not, without our express permission, use the Content in any other way for any other purpose, including ... republishing, displaying, ... or transmitting it." So it is NOT part of US trucking: not in `TRUCKING`, not in the part, not in the group note, not in What's new. Whether to remove it is the owner's question (docs/KNOWN-ISSUES.md) | as before | as before |
+
+Left out, each on its own terms (the banned list in
+`tests/engine/test_news_sources.py` holds them all, Overdrive and CCJ
+included; `tests/engine/test_news_trucking.py` checks them again):
+
+- **Overdrive** and **CCJ** (Randall-Reilly): their feeds answer, but
+  robots.txt, the home pages and every terms page answer 403 (Cloudflare) to
+  a plain request, and the terms could not be found elsewhere. Their terms
+  are unreadable without getting round a block, so they are out
+  (`overdriveonline`, `ccjdigital`), until the publisher's terms can be read.
+- **FreightWaves**: its terms ban "any robot, spider or other automatic
+  device", monitoring included, and links to anything but the home page.
+- **FleetOwner**, and every other Endeavor title (Bulk Transporter,
+  Trailer/Body Builders, American Trucker): the Endeavor terms ban collecting
+  content "using automated means" without written consent.
+- **Trucking Info** (Bobit, now b2x): the terms bar downloading,
+  displaying or transmitting any material.
+- **Trucking Dive** (Industry Dive): the terms ban any automatic program that
+  accesses or monitors the platform.
+- **CDLLife**: the terms ban automated means.
+- **The Trucker**: answers 403 to a plain request, feed and robots.txt alike.
+- **FMCSA's own site** (`www.fmcsa.dot.gov`) and **transportation.gov**:
+  403 (Akamai) to every plain request, robots.txt included. FMCSA's
+  regional emergency declarations (hours-of-service waivers) are only
+  there, so they cannot be had.
+- **FMCSA's GovDelivery bulletins**: the page sends a program to a session
+  step; no public feed.
+- **EIA's API v2** (`api.eia.gov`): needs a key that comes with a sign-up.
+
+GDELT, Google News, Bing News, Yahoo Finance and ReliefWeb stay out, as
+before.
+
+### The engine
+
+- **Land Line** stays a `PressFeed` in `press.py` (`FEEDS` unchanged); its id
+  is in `press.TRUCKING` (`("press-land-line",)`). A trucking feed finds its
+  place with the US matcher (below) and its severity is capped at 1, like the
+  regional feeds: its headlines never set off the alert banner.
+- **`engine/news/sources/fmcsa.py`**, `FmcsaRules`: id `fmcsa`, kind
+  `alert`, credit "Federal Register", link the agency's page on the Federal
+  Register, hosts and link hosts `www.federalregister.gov` only (a redirect
+  anywhere else is a failure with the usual back-off). The answer must be a
+  JSON object with a `results` list. A document is kept only with a text
+  title, `type` exactly "Rule" or "Proposed Rule", `document_number` like
+  `2026-25469`, an `https` `html_url` on the Federal Register, no word
+  "exemption" in its title (exemption notices name people), and a
+  `publication_date` that is not in the future and within 30 days. Its id is
+  made from the document number; `published` is noon UTC of its day (never
+  after now); severity 0, so it never sets off the banner and never gets a
+  pin, even when the US matcher finds a town in its title (its `place` is
+  kept for the Area button). It leaves the list 30 days after its day. A
+  title longer than the list allows is cut, not dropped. FMCSA documents are
+  NOT added to the World briefing's facts or to TL;DR's allowed lists
+  (`facts.ALERT_IDS`, `allow.py` unchanged): they are shown, never given to
+  the local AI.
+- **`engine/news/sources/diesel.py`**, `DieselPrice`: id `diesel-retail`,
+  kind `diesel`, holds no items, only a markets `Reading`. `read_table`
+  tokenises the page's rows and cells; the header row is the first with a
+  whole-cell `MM/DD/YY` date; the dates must stand together, 6 to 8 days
+  apart, at most six; the U.S. row is the one whose first cell with words
+  in it is "U.S." (empty spacer cells that indent a name, in the table
+  held inside the name cell, are skipped); the cells after its name must be
+  exactly the header's cells from the first date on, and are lined up with
+  the dates by their place after the name; each figure cell is either empty or a legend mark
+  (`W`, `NA`, `-`, `--`, skipped) or `d.ddd`; anything else is a failure.
+  The page's "Release Date:" (not "Next Release Date:") is kept only when it
+  falls between the figure's Monday and today. Weeks in the future are
+  dropped, then markets' `pick()` chooses the newest believable figure (band
+  1.0 to 10.0 USD a gallon, a week-on-week swing of at most 1.25). A page
+  with nothing believable is a failure; a held figure that has become too
+  old is dropped. 304 keeps what is held. A figure whose Monday is more than
+  21 days ago is not shown (`STALE_DAYS`). Its markets `Spec` is
+  `diesel-retail`, "US diesel", unit "USD a gallon", three places, group
+  energy. Credit "Source: U.S. Energy Information Administration (<release
+  date, else the Monday>)", link `https://www.eia.gov/petroleum/gasdiesel/`.
+  This markup reader was written from a description of the page on
+  23 December 2026 (six date columns, then "View History"; "U.S." first; a
+  "States" heading row; "Release Date" and "Next Release Date" lines): the
+  build used no network, so its first live read is the check.
+- **Status.** `fmcsa` and `diesel-retail` are in `OFFICIAL_IDS`. `fmcsa` is
+  on from the start; `diesel-retail` is opt-in (in `OPT_IN_IDS`) until the
+  app's own client has read EIA's page (above). The status count of a `diesel` source is 1 while it holds a
+  shown figure, else 0. `CHANGE_FLAGS` (`oil_changed`, `world_changed`,
+  `diesel_changed`) is how a source with no items moves `rev` on.
+- **The group filter.** `NewsStore.GROUP_IDS = {"trucking": TRUCKING_IDS
+  + the two made-up ids}`; `protocol.NEWS_GROUPS = ("trucking",)`.
+  `listing(group="trucking")` gives only items from those sources (the
+  other filters still apply) and adds `"group": "trucking"` and `"diesel"`:
+  the FIGURE, or null when the diesel source is off or holds nothing shown.
+  While the layer is off the answer is the usual off answer with `group` and
+  `diesel: null`. Nothing of it is written to disk.
+- **No merging across the group.** `_twin` never makes one item of a US
+  trucking telling and another publisher's: the earlier telling would take
+  the item's place with its own source, so a merged Land Line story would
+  leave the US trucking part (or never reach it), or another paper's telling
+  would be shown there. Both stay items of their own in the main list.
+
+### The US matcher (`engine/news/places.py`)
+
+`us_matcher()` and `us_place_of()` serve the trucking feeds only; the world
+matcher is unchanged. It looks at about ninety hand-written US freight towns
+first (`engine/data/us-places.json`: name, state, point, and `"alone":
+false` for a name used elsewhere or a common word, such as Springfield,
+Columbus, Phoenix, Mobile or Buffalo), then at the world list. Each town is
+matched as "<Town>, <State>" and "<Town>, <AP abbreviation>" ("Columbus,
+Ohio", "Memphis, Tenn."), and alone only when it may stand alone. A state is
+never an answer on its own, so "Texas sues" or "California's rule" get no
+pin; states count only inside those forms. Like the world matcher, a name
+followed by a word that makes it a body or a thing ("Memphis Trucking",
+"Houston Police", "Dallas Mavericks") or a verb that makes it a government
+("Chicago sues", "Phoenix proposes") does not count (`US_NAME_AFTER`,
+`US_SPEAKS`, for this matcher only). Since US towns come first, "Memphis"
+alone means the city, not its airport as in the world matcher, while longer
+names that hold a town's name ("Port of Houston", "Houston Ship Channel")
+keep their own world-list entries. A
+press story gets a pin by the usual rule: a place from its headline,
+severity at least 1 and a disruption tag. "United States" (the country) can
+rise in Busiest places, like any country.
+
+### The window
+
+- **`window/src/ui/trucking.ts`** with **`window/src/truckinglogic.ts`**:
+  one block, `<section id="newspanel-trucking" class="news-trucking">` in
+  `index.html` after `#newspanel-watch` and before `#newspanel-busiest`.
+  Its ids: `newspanel-trucking-head`, `-title` ("US trucking"), `-fold`,
+  `-status`, `-diesel`, `-diesel-value`, `-diesel-change`, `-diesel-credit`, `-body`,
+  `-list`, `-more`, `-empty`, `-note`. `newspanel.ts` calls `setShown` with
+  "Newest is on show, no area chosen, the layer on, no item open and the
+  News tab in front"; the block also needs one of its sources on
+  (`truckingOn` from the status entries and `news_off` / `news_on`).
+- Folded at first: "Show (6)" opens it, "Hide" folds it; eight rows, then
+  "Show all N" / "Show fewer". Rows are `itemRow` from `watchedareas.ts`, so
+  a click opens the item as in the list (`news:select`) and focus comes back
+  to the row when the item closes. It reads `GET
+  /api/news?group=trucking&limit=40` (`api.getTruckingNews`) when shown, on
+  a change of the store's `rev` (throttled to once every 5 seconds) and at
+  once when a switch changes; "No US trucking stories at present." when
+  empty (in the folded part).
+- **The line under the heading** (`-status`, `role="status"`, outside the
+  folded part, so it is seen and announced while folded and with only the
+  diesel price on): "Looking for US trucking news…" until the first answer,
+  "The engine did not answer. It will try again." when nothing is held, and
+  "The engine did not answer, so this may be out of date. It will try
+  again." when a later ask fails while stories are held (they stay). While
+  nothing is held the fold says just "Show", never "Show (0)".
+- **The diesel line** shows only while `diesel-retail` (or `fake-diesel`)
+  is on: "US diesel $4.786 a gallon, 21 Dec", "down 0.229 on the week
+  before", and the credit link with the source's short name, opened through
+  the engine like every link (`https` only). Its tooltip: "Average pump
+  price of No. 2 diesel across the US, all taxes included, for Monday
+  21 December 2026. <credit>. EIA publishes it once a week. This is not the
+  wholesale diesel price in the markets ribbon." A figure 11 to 21 days old
+  gets " (no newer figure from EIA yet)"; with no figure: "US diesel price:
+  not available at present."
+- The note under the rows names the sources that are on ("From Land Line
+  and FMCSA rules (Federal Register). Choose sources in Settings, News, US
+  trucking.").
+- Coordination with the layout work: no new toolbar button, map control,
+  panel, Settings tab, side-panel tab or badge; one block in the News tab
+  and one group in the existing Settings news list.
+
+### `--source fake`
+
+Two more made-up sources, both opt-in (off, and changing nothing anywhere,
+until named in `news_on`): `fake-trucking` "Test US trucking" (kind
+`press`) and `fake-diesel` "Test diesel price" (kind `diesel`). The six
+items of `fake-trucking` (ids `n:fake-trucking:0000000000f1` to `f6`):
+
+| id ending | kind | Title | Age | Tags | Sev. | Position | `ping` |
+|---|---|---|---|---|---|---|---|
+| `f1` | press | Snow closes Interstate 80 near Cheyenne | 40 min | weather, closure | 1 | 41.14, -104.82 "Cheyenne, Wyoming" | yes |
+| `f2` | press | Drivers walk out at a Laredo truck yard | 3 h | strike | 1 | 27.51, -99.51 "Laredo, Texas" | yes |
+| `f3` | press | Diesel demand slows as freight volumes ease | 6 h | oil, trade | 0 | none | no |
+| `f4` | press | Carriers add trucks ahead of the holiday rush | 20 h | trade | 0 | none | no |
+| `f5` | alert | Proposed rule: FMCSA proposes a new broker rule | 2 days | other | 0 | none | no |
+| `f6` | press | Truck parking survey opens for drivers | 5 days | other | 0 | none | no |
+
+The press items are "Example Road Freight News" on `trucking.example.com`;
+`f5` is "Test trucking rules" on `rules.example.org`, with a made-up text.
+`fake-diesel` holds 4.786 USD a gallon for the last Monday before the engine
+started, down from 5.015 the Monday before, credit "Test diesel price
+(made-up data, <date>)", link `https://diesel.example.org/`, short name
+"Test EIA".
 
 ## World today from Wikipedia (round W2, 16 December 2026, 0.3.37)
 

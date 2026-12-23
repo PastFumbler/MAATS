@@ -882,7 +882,7 @@ async def test_the_brief_is_plain_text_with_its_credit_and_each_days_page():
 
 
 def test_the_fake_ids_and_the_made_up_days():
-    assert FAKE_IDS[-1] == "fake-world"
+    assert FAKE_IDS[4] == "fake-world"
     days = made_up_world(NOW)
     assert [day["day"] for day in days] == ["2026-12-16", "2026-12-15"]
     assert clean_days(days, TODAY) == days

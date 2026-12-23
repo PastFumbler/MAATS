@@ -496,3 +496,13 @@ def test_the_0_3_41_whats_new_entry_tells_of_export_and_import_of_favourites():
     assert 2 <= len(entry["lines"]) <= 5
     for line in entry["lines"]:
         assert 10 <= len(line) <= 200 and line.endswith(".") and not set(line) & set("<>`*_[]#|")
+
+
+def test_the_0_3_49_whats_new_entry_tells_of_us_trucking_news():
+    entry = next(one for one in shipped()["notes"] if one["version"] == "0.3.49")
+    words = " ".join(entry["lines"])
+    assert entry["date"] == "2026-12-23" and "US trucking" in words and "Land Line" in words
+    assert "FMCSA" in words and "diesel" in words and "Settings, News, under US trucking" in words
+    assert "diesel pump price" in words and "It is off at first." in words      # opt-in until EIA is read live
+    assert "Transport Topics" not in words
+    assert shipped()["notes"][0]["version"] == "0.3.49"

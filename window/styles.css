@@ -2679,6 +2679,35 @@ button.news-briefing-cite:hover { border-color: var(--accent); color: var(--text
 .news-watch-summary .news-briefing-map:hover { border-color: var(--accent); color: var(--text); }
 .news-watch-counted, .news-watch-press { list-style: none; margin: 0.2rem 0 0; padding: 0; }
 .news-watch-summary-press h5 { margin-top: 0.45rem; font-size: 0.76rem; font-weight: 600; color: var(--dim); }
+/* US trucking (ui/trucking.ts): one block in the News tab, at the top of Newest, folded at first so the list under it
+   keeps its room. The diesel price stands under its heading like the Brent line in the header. */
+.news-trucking {
+  flex: 0 0 auto; max-height: 40vh; overflow-y: auto; padding: 0.45rem 1rem 0.5rem;
+  border-bottom: 1px solid var(--line-lit); scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin;
+}
+.news-trucking[hidden], .news-trucking [hidden] { display: none; }
+.news-trucking-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.news-trucking h3 {
+  flex: 1 1 auto; min-width: 0; font-size: 0.74rem; font-weight: normal;
+  text-transform: uppercase; letter-spacing: 0.13em; color: var(--dim);
+}
+.news-trucking-fold, .news-trucking-more {
+  padding: 0.15rem 0.55rem; border: 1px solid var(--line-lit); border-radius: 2px;
+  background: var(--panel-raised); color: var(--dim); cursor: pointer; font-size: 0.78rem;
+}
+.news-trucking-fold:hover, .news-trucking-more:hover { background: var(--panel-hover); border-color: var(--accent); color: var(--text); }
+.news-trucking button:focus-visible, .news-trucking a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.news-trucking-diesel { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.5rem; margin-top: 0.25rem; }
+.news-trucking-diesel-value { font-size: 0.9rem; color: var(--text); }
+.news-trucking-diesel[data-age="old"] .news-trucking-diesel-value { color: var(--dim); }
+.news-trucking-diesel-change { font-size: 0.84rem; color: var(--dim); }
+.news-trucking-diesel-credit { font-size: 0.78rem; color: var(--dim); }
+.news-trucking-diesel-credit a { color: inherit; text-decoration-color: var(--line-lit); text-underline-offset: 0.2em; }
+.news-trucking-diesel-credit a:hover { color: var(--text); text-decoration-color: var(--accent); }
+.news-trucking-list { list-style: none; margin: 0.3rem 0 0; padding: 0; }
+.news-trucking-more { margin-top: 0.35rem; }
+.news-trucking-small:not(:empty) { margin-top: 0.3rem; font-size: 0.84rem; color: var(--dim); }
+.news-trucking-note { margin-top: 0.35rem; font-size: 0.78rem; color: var(--dim); }
 #map[data-drawing] .maplibregl-canvas { cursor: crosshair !important; }
 #map[data-drawing] .maplibregl-canvas-container { touch-action: none; }
 #newspanel-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; scrollbar-color: var(--line-lit) transparent; scrollbar-width: thin; }

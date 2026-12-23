@@ -178,11 +178,11 @@ async def test_news_is_the_fifth_layer_and_off_at_start(start):
 async def test_nothing_of_the_news_is_contacted_or_made_until_the_layer_is_on(dist):
     engine = Engine(token=TOKEN, source="live", dist=dist)
     try:
-        assert len(engine.news.sources) == 72 and engine.news.running is False
+        assert len(engine.news.sources) == 74 and engine.news.running is False
         assert engine.news.fetcher.requests == 0
         assert all(source.requests == 0 and source.state == "off" for source in engine.news.sources)
         assert engine.news.fetcher._session is None         # not even a connection pool exists yet
-        assert [entry["state"] for entry in engine.news.status()] == ["off"] * 72
+        assert [entry["state"] for entry in engine.news.status()] == ["off"] * 74
         assert all(entry["kind"] == "news" for entry in engine.news.status())
         # EIA's article feed and GDACS start switched off (their robots files), and so do the opt-in
         # ones: UKMTO (its host refuses the app), the Panama Canal Authority and seven feeds of
@@ -193,7 +193,9 @@ async def test_nothing_of_the_news_is_contacted_or_made_until_the_layer_is_on(di
                   "press-transport-topics", "press-logistics-manager", "press-waterways-journal",
                   "press-offshore-engineer", "press-mpa", "press-manifold-times", "press-logupdate-africa",
                   "press-africanews", "press-egypt-independent", "press-aa", "press-middle-east-eye",
-                  "press-bangkok-post", "press-antara", "press-economynext"}
+                  "press-bangkok-post", "press-antara", "press-economynext",
+                  # 23 December 2026: the US diesel price, until the app's own client has read EIA's page.
+                  "diesel-retail"}
         assert {entry["id"] for entry in engine.news.status() if not entry["enabled"]} == {"eia", "gdacs", *opt_in}
         assert {entry["id"] for entry in engine.news.status() if entry["opt_in"]} == opt_in
     finally:
@@ -476,9 +478,14 @@ async def test_five_status_entries_live_while_the_layer_is_on(start):
     assert [(entry["id"], entry["label"], entry["state"], entry["count"]) for entry in news] == [
         ("fake-press", "Test press", "live", 23), ("fake-alerts", "Test alerts", "live", 6),
         ("fake-chokepoints", "Test chokepoints", "live", 3), ("fake-oil", "Test oil price", "live", 1),
-        ("fake-world", "Test world today", "live", 8)]           # World today's made-up events
+        ("fake-world", "Test world today", "live", 8),           # World today's made-up events
+        # The made-up US trucking news (23 December 2026): opt-in, off until named in `news_on`.
+        ("fake-trucking", "Test US trucking", "off", 0), ("fake-diesel", "Test diesel price", "off", 0)]
     for entry in news:
         assert (entry["credit"], entry["link"], entry["credit_detail"]) == ("", "", "")   # like the fake fleet
+        if entry["opt_in"]:
+            assert entry["enabled"] is False and entry["detail"] == "" and entry["age"] is None
+            continue
         assert entry["enabled"] is True and entry["detail"] == "" and entry["age"] == 0
     await client.post("/api/layers", json={"news": False})
     state = await (await client.get("/api/state")).json()

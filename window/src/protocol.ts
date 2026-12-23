@@ -889,6 +889,13 @@ export interface NewsList {
 }
 
 /**
+ * Answer of GET /api/news?group=trucking ("US trucking news"): the US trucking sources' items only, and the weekly
+ * US diesel price at the pump in a market figure's shape (null while its source is off, or its figure is too old).
+ * Checked by cleanTrucking (truckinglogic.ts) before use.
+ */
+export interface TruckingList extends NewsList { group: "trucking"; diesel: Figure | null; }
+
+/**
  * A news item that ARRIVED while the layer was on and is serious enough to
  * flash (docs/ARCHITECTURE.md, "Alerts"). `seen`: when the engine took it in.
  */

@@ -6065,6 +6065,60 @@ notes and alerts, one Feeds button and an always-open find box. What it leaves o
 - **Watching a place twice** asks for another name: there is no "already
   watched" mark on the button.
 
+## News: US trucking (23 December 2026, 0.3.49)
+
+- **One trade source only.** Land Line is the only trade press source in
+  the US trucking part. Every other US trucking publisher that was checked
+  is out on its own terms (see `docs/ARCHITECTURE.md`, "US trucking news"),
+  so the part leans on FMCSA's rules, which come a few a month.
+- **Transport Topics: the owner's question.** It stays where it was, in the
+  trade press group, off until switched on. Its robots file blocks two AI
+  crawlers by name, and its terms ask for express permission for any use
+  but personal reading, including displaying the content. Should it be
+  removed altogether (and added to the banned list)?
+- **Overdrive and CCJ are undecided.** Their feeds answer, but their terms
+  and robots files cannot be read without getting round a block. They stay
+  out until their terms can be read or the publisher says yes.
+- **No FMCSA emergency declarations.** FMCSA's own site turns programs
+  away, and its regional emergency declarations and waivers are only there.
+  Only rules and proposed rules come in, through the Federal Register.
+  Notices (exemptions, information collections) are left out.
+- **The Federal Register's rate limits could not be read.** Its developer
+  pages send programs to a notice page. The app asks at most every 6 hours,
+  a small read each time.
+- **FMCSA rules never get a pin**, even when their title names a town. The
+  Area button still finds them by the town.
+- **A short list of US towns.** About ninety freight towns, written by hand.
+  A town not on it gets no pin, nor does a state alone ("Texas sues"). A
+  town whose name is used elsewhere counts only with its state ("Columbus,
+  Ohio").
+- **The diesel price starts off.** On 23 December 2026 a plain request
+  from the PC this was built on got a 403 from EIA's front door for every
+  page, robots.txt included. EIA's robots.txt, its reuse page and the table
+  were read through a separate fetch tool instead. The check with the
+  app's own client is still to come: its first live read. Until that read
+  works, the US diesel price is off until you switch it on in
+  Settings, News, US trucking.
+- **The diesel page was not read live by this build.** The reader was
+  written from a description of the EIA page of 23 December 2026, and the
+  build used no network. If the page looks different, the line says the
+  price is not available, and the status light shows the failure.
+- **EIA may turn some networks away.** If EIA answers 403, the diesel
+  price shows as not available and is asked again later, with the usual
+  back-off. Nothing tries to get round it.
+- **The diesel price is weekly.** EIA publishes it once a week, usually on
+  Monday or Tuesday; the credit gives the page's own release date. Older
+  than 10 days it says so; older than 21 days it is not shown.
+- **A Land Line story told by another paper too shows twice** in the main
+  list: once from Land Line (also in the US trucking part) and once from
+  the other paper. They are not merged, so that the US trucking part keeps
+  its own sources' stories and shows no one else's.
+- **"United States" may rise in Busiest places.** US trucking stories that
+  name a US town count for the United States like any other story.
+- **The existing EIA articles source (off at first)** reads a feed under a
+  path that EIA's robots file asks programs to keep away from (`/rss`). It
+  is off by default; the owner may want to remove it.
+
 ## Behaviour
 
 - **A photo is looked up once each time a details panel opens** and not

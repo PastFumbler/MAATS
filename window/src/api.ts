@@ -79,6 +79,11 @@ export const api = {
     call<WeatherHere>("GET", `/api/weather/at?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, undefined, signal),
   /** The whole news list (at most 300 rows), newest first. The window filters it itself. */
   getNews: () => call<NewsList>("GET", "/api/news"),
+  /**
+   * The US trucking part of the News tab ("US trucking news"): only the US trucking sources' items, newest first,
+   * with the weekly US diesel price (null while its source is off). Untrusted: cleanTrucking (truckinglogic.ts).
+   */
+  getTruckingNews: (limit = 40) => call<unknown>("GET", `/api/news?group=trucking&limit=${limit}`),
   /** One news item in full: an official text and its credit; for a press story the headline only. */
   getNewsItem: (id: string) => call<NewsItem>("GET", `/api/news/${encodeURIComponent(id)}`),
   /** Asks the engine to open a news item's page in the PC's browser. Only the id is sent: the window holds no address. */

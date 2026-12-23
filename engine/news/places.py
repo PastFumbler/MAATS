@@ -32,6 +32,29 @@ and a dozen more short coasts give the sea off that coast, under a name that
 says so ("Sea off Bulgaria (approximate area)"). Only coasts short enough
 for one spot to be honest are in the list; "off Egypt" (two seas) or "off
 Somalia" (two thousand kilometres) are not.
+
+US TRUCKING (round s15h, 23 December 2026). The US trucking news (Land Line,
+press.TRUCKING, and the FMCSA rules) is placed by a second matcher,
+us_place_of(), which knows the world list AND `engine/data/us-places.json`: a
+hand-written list of US freight cities and hubs, written by hand from general
+knowledge like the world list (no geocoding, ever). Only the trucking sources
+use it; every other feed keeps place_of() exactly as it was.
+
+  * a town is named as "Cheyenne", "Cheyenne, Wyoming" or "Cheyenne, Wyo."
+    (the state written out or in the AP's short form): the longest form wins,
+    so the state goes with its town. Its place is "Cheyenne, Wyoming";
+  * a town whose name is also an ordinary word, a person or a town of
+    another state (Columbus, Jackson, Mobile, Charlotte, Buffalo, Phoenix,
+    Portland, Springfield, Aurora ...) counts only with its state written;
+  * a state alone is never a place: a state is far too big for one spot, and
+    a headline names a state mostly as a government ("California sues");
+  * the US towns come first, so a bare "Memphis" or "Houston" is the city,
+    not the airport or the port; "Port of Houston", "Houston Ship Channel"
+    and "Memphis International Airport" still name their own entries;
+  * interstates and highways are lines, not points: never placed;
+  * more words make a name ("Dallas Cowboys", "Detroit Diesel", "Chicago
+    Transit Authority") or a speaker ("Chicago sues"): US_NAME_AFTER and
+    US_SPEAKS, used by this matcher only.
 """
 
 import functools
@@ -43,7 +66,24 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PLACES_FILE = Path(__file__).resolve().parent.parent / "data" / "places.json"
+US_PLACES_FILE = Path(__file__).resolve().parent.parent / "data" / "us-places.json"
 KINDS = ("chokepoint", "waterway", "port", "airport", "sea")
+US_KINDS = ("town",)
+
+# The states and the AP's short forms of their names ("Wyo."); a state written out in full is the same.
+US_STATES = {
+    "Alabama": "Ala.", "Alaska": "Alaska", "Arizona": "Ariz.", "Arkansas": "Ark.", "California": "Calif.",
+    "Colorado": "Colo.", "Connecticut": "Conn.", "Delaware": "Del.", "Florida": "Fla.", "Georgia": "Ga.",
+    "Hawaii": "Hawaii", "Idaho": "Idaho", "Illinois": "Ill.", "Indiana": "Ind.", "Iowa": "Iowa", "Kansas": "Kan.",
+    "Kentucky": "Ky.", "Louisiana": "La.", "Maine": "Maine", "Maryland": "Md.", "Massachusetts": "Mass.",
+    "Michigan": "Mich.", "Minnesota": "Minn.", "Mississippi": "Miss.", "Missouri": "Mo.", "Montana": "Mont.",
+    "Nebraska": "Neb.", "Nevada": "Nev.", "New Hampshire": "N.H.", "New Jersey": "N.J.", "New Mexico": "N.M.",
+    "New York": "N.Y.", "North Carolina": "N.C.", "North Dakota": "N.D.", "Ohio": "Ohio", "Oklahoma": "Okla.",
+    "Oregon": "Ore.", "Pennsylvania": "Pa.", "Rhode Island": "R.I.", "South Carolina": "S.C.",
+    "South Dakota": "S.D.", "Tennessee": "Tenn.", "Texas": "Texas", "Utah": "Utah", "Vermont": "Vt.",
+    "Virginia": "Va.", "Washington": "Wash.", "West Virginia": "W.Va.", "Wisconsin": "Wis.", "Wyoming": "Wyo.",
+    "District of Columbia": "D.C.",
+}
 
 # A word just BEFORE a place name that makes it a ship's or a company's name.
 NAME_BEFORE = frozenset((
@@ -77,6 +117,27 @@ SPEAKS = frozenset((
     "threatens", "imposes", "bans", "tells", "orders", "summons", "condemns", "retaliates", "announces",
     "signs", "sign", "agrees", "plans", "eyes", "mulls", "considers", "approves", "blames", "claims",
     "hits", "say", "warn", "urge", "vow", "agree", "plan",
+))
+# ... and for the US matcher only: a word after a US town that makes it a company's, a body's or a team's
+# name ("Dallas Cowboys", "Detroit Diesel", "Chicago Transit Authority", "Ohio River" for a state's name).
+US_NAME_AFTER = frozenset((
+    "Trucking", "Truck", "Trucks", "Transport", "Transportation", "Transit", "Association", "Department", "DOT",
+    "Diesel", "Fed", "Federal", "River", "Toll", "Turnpike", "Tollway", "County", "Police", "Council", "Mayor",
+    "Area", "Metro", "Regional", "Freightliner", "Terminal", "Distribution", "Warehouse",
+    # teams
+    "Cowboys", "Mavericks", "Stars", "Rangers", "Texans", "Rockets", "Astros", "Bears", "Bulls", "Cubs", "Sox",
+    "Blackhawks", "Fire", "Grizzlies", "Hawks", "Falcons", "Braves", "Colts", "Pacers", "Broncos", "Nuggets",
+    "Avalanche", "Rockies", "Suns", "Cardinals", "Diamondbacks", "Jazz", "Chiefs", "Royals", "Steelers",
+    "Pirates", "Penguins", "Lions", "Tigers", "Pistons", "Vikings", "Twins", "Timberwolves", "Wild", "Packers",
+    "Bucks", "Brewers", "Rams", "Chargers", "Dodgers", "Lakers", "Clippers", "Kings", "Raiders", "Warriors",
+    "49ers", "Giants", "Seahawks", "Mariners", "Saints", "Pelicans", "Titans", "Predators", "Jaguars",
+    "Dolphins", "Heat", "Marlins", "Panthers", "Bills", "Bengals", "Reds", "Browns", "Guardians", "Cavaliers",
+    "Ravens", "Orioles", "Eagles", "Phillies", "76ers", "Patriots", "Celtics", "Commanders", "Nationals",
+    "Spurs", "Thunder", "Magic", "Buccaneers", "Rays", "Hornets", "Kraken", "Sounders", "Union", "FC",
+))
+US_SPEAKS = frozenset((
+    "sues", "sued", "sue", "requires", "require", "proposes", "propose", "adopts", "adopt", "fines", "fined",
+    "delays", "mandates", "votes", "passes", "weighs", "unveils", "lawmakers", "officials", "leaders",
 ))
 _SUFFIX = re.compile(r"^-(flagged|based|bound|registered|owned|listed|headquartered|backed|built|linked|born)\b")
 _ROMAN = re.compile(r"^(II|III|IV|V|VI|VII|VIII|IX|X|XI|XII)$")
@@ -131,7 +192,7 @@ def _forms(entry: dict) -> list[str]:
     return forms
 
 
-def load_places(path: Path = PLACES_FILE) -> list[dict]:
+def load_places(path: Path = PLACES_FILE, kinds=KINDS) -> list[dict]:
     """The place list as written, with the entries that make no sense left out."""
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
@@ -142,7 +203,7 @@ def load_places(path: Path = PLACES_FILE) -> list[dict]:
         if not isinstance(entry, dict):
             continue
         name, lat, lon = entry.get("name"), entry.get("lat"), entry.get("lon")
-        if not isinstance(name, str) or not name.strip() or entry.get("kind") not in KINDS:
+        if not isinstance(name, str) or not name.strip() or entry.get("kind") not in kinds:
             continue
         if isinstance(lat, bool) or isinstance(lon, bool):
             continue
@@ -156,8 +217,41 @@ def load_places(path: Path = PLACES_FILE) -> list[dict]:
     return kept
 
 
+def load_us_towns(path: Path = US_PLACES_FILE) -> list[dict]:
+    """The US towns of us-places.json, each named "<town>, <state>" and with its other forms: "<town>, <AP
+    short form>" and, unless it is marked "alone": false, "<town>" by itself. An entry that makes no sense
+    (an unknown state, a point outside the US's bounds) is left out."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    kept = []
+    for entry in raw if isinstance(raw, list) else ():
+        if not isinstance(entry, dict) or entry.get("kind") not in US_KINDS:
+            continue
+        town, state, lat, lon = entry.get("name"), entry.get("state"), entry.get("lat"), entry.get("lon")
+        if not isinstance(town, str) or not town.strip() or state not in US_STATES:
+            continue
+        if isinstance(lat, bool) or isinstance(lon, bool):
+            continue
+        if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
+            continue
+        if not (17.0 <= lat <= 72.0 and -180.0 <= lon <= -64.0):
+            continue
+        names = [f"{town}, {US_STATES[state]}"]
+        if entry.get("alone", True) is not False:
+            names.append(town)
+        names += [n for n in entry.get("names", []) if isinstance(n, str) and n.strip()]
+        kept.append({"name": f"{town}, {state}", "names": names, "lat": float(lat), "lon": float(lon),
+                     "kind": "town"})
+    return kept
+
+
 class Matcher:
-    def __init__(self, places: list[dict]):
+    def __init__(self, places: list[dict], name_after=frozenset(), speaks=frozenset()):
+        # More words that make a name or a speaker (the US matcher's); none for the world matcher.
+        self._name_after = NAME_AFTER | frozenset(name_after)
+        self._speaks = SPEAKS | frozenset(speaks)
         self.places = [Place(p["name"], p["lat"], p["lon"], p["kind"]) for p in places]
         self._by_form: dict[str, int] = {}
         for index, entry in enumerate(places):
@@ -199,8 +293,7 @@ class Matcher:
                 order.append(index)
         return [self.places[index] for index in order]
 
-    @staticmethod
-    def _is_a_name(text: str, start: int, end: int) -> bool:
+    def _is_a_name(self, text: str, start: int, end: int) -> bool:
         """Is the place at [start, end) part of a ship's or company's name, or
         a place that speaks?"""
         before, after = text[:start], text[end:]
@@ -216,7 +309,7 @@ class Matcher:
         next_word = _WORD.match(after.lstrip(" "))
         if next_word and after[:1] in (" ", ""):
             word = next_word.group(0).strip(".,'")
-            if word in NAME_AFTER or _ROMAN.match(word) or word.lower() in SPEAKS:
+            if word in self._name_after or _ROMAN.match(word) or word.lower() in self._speaks:
                 return True
         return False
 
@@ -257,3 +350,14 @@ def place_of(headline: str) -> Place | None:
     """Where a press headline belongs, or None. Marked "place named in the
     headline" wherever it is shown."""
     return matcher().find(headline)
+
+
+@functools.cache
+def us_matcher() -> Matcher:
+    """The US trucking news's matcher: the US towns FIRST (a bare "Memphis" is the city), then the world list."""
+    return Matcher(load_us_towns() + load_places(), name_after=US_NAME_AFTER, speaks=US_SPEAKS)
+
+
+def us_place_of(headline: str) -> Place | None:
+    """Where a US trucking headline belongs, or None (the US trucking sources only; see the top)."""
+    return us_matcher().find(headline)

@@ -108,7 +108,7 @@ from .races import make_races
 from .races.base import ID_PATTERN as RACE_ID
 from .races.tracks import TRACK_WAIT_SECONDS, answer as track_answer
 from .protocol import (BUSIEST_KEY, CAMERA_FIRST_ZOOM, CAMERA_MIN_ZOOM, I_CLS, I_COURSE, I_ID, I_KIND, I_LAT, I_LON, I_NAME, I_PLANE_SHAPE, I_SPEED,
-                       I_TS, KIND_PLANE, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
+                       I_TS, KIND_PLANE, KIND_SHIP, LAYERS, MARKETS_PUSH_SECONDS, NEWS_GROUPS, NEWS_LIMIT, NEWS_PUSH_SECONDS,
                        NEWS_READ_MOST, PROTOCOL_VERSION, RACES_PUSH_SECONDS, HAZARDS_PUSH_SECONDS, ADVISORIES_PUSH_SECONDS,
                        SPACE_PUSH_SECONDS, plane_types,
                        STANDINGS_PUSH_SECONDS,
@@ -2894,10 +2894,11 @@ class Engine:
 
     async def _get_news(self, request: web.Request) -> web.Response:
         """The news list (docs/ARCHITECTURE.md, "News"): newest first, with
-        the optional filters bbox, tag, map and limit. As if there were
+        the optional filters bbox, tag, map, limit and group (group=trucking:
+        the US trucking part, with the diesel price). As if there were
         nothing while the layer is off."""
         query = request.query
-        bbox = tag = None
+        bbox = tag = group = None
         map_only, limit = False, NEWS_LIMIT
         try:
             if "bbox" in query:
@@ -2919,12 +2920,19 @@ class Engine:
                 limit = int(query["limit"])
                 if not 1 <= limit <= NEWS_LIMIT:
                     raise ValueError
+            if "group" in query:
+                group = query["group"]
+                if group not in NEWS_GROUPS:
+                    raise ValueError
         except ValueError:
             return web.json_response(
                 {"error": "wanted, all optional: bbox=west,south,east,north as numbers, "
-                          f"tag=one of {', '.join(NEWS_TAGS)}, map=1, limit=1 to {NEWS_LIMIT}"},
+                          f"tag=one of {', '.join(NEWS_TAGS)}, map=1, limit=1 to {NEWS_LIMIT}, "
+                          f"group={' or '.join(NEWS_GROUPS)}"},
                 status=400)
-        return self._reply(self.news.listing(bbox, tag, map_only, limit))
+        if group is None:
+            return self._reply(self.news.listing(bbox, tag, map_only, limit))
+        return self._reply(self.news.listing(bbox, tag, map_only, limit, group=group))
 
     async def _get_news_item(self, request: web.Request) -> web.Response:
         """Everything the News tab shows of one item, and whether it may get a TL;DR

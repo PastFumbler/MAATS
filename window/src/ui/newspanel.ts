@@ -39,6 +39,7 @@ import { initBriefing } from "./briefing";
 import { initBusiest } from "./busiest";
 import { initWorldToday } from "./worldtoday";
 import { initWatchedAreas } from "./watchedareas";
+import { initTrucking } from "./trucking";
 import { latitude, longitude } from "./format";
 import { byId, el, icon } from "./kit";
 import { dockDo, dockNow, newsInFront, onDock } from "./newstabs";
@@ -187,6 +188,8 @@ export function initNewsPanel(): void {
   const brief = initBriefing();
   // Watched areas: one block above the list, in both views (ui/watchedareas.ts).
   const watched = initWatchedAreas();
+  // US trucking: one block above the list, in the Newest view only (ui/trucking.ts).
+  const trucking = initTrucking();
   /** What the list view shows: the newest news, or the busiest places. Not kept: Newest each time the layer comes on. */
   let view: "newest" | "busiest" = "newest";
   /** The note under a press story's Open button, as index.html has it. */
@@ -433,6 +436,7 @@ export function initNewsPanel(): void {
     world.setShown(inFront);
     brief.setShown(inFront);
     watched.setShown(area === null && now.layerOn && now.item === null && newsInFront());
+    trucking.setShown(view === "newest" && area === null && now.layerOn && now.item === null && newsInFront());
   }
 
   function chooseView(next: "newest" | "busiest"): void {
@@ -709,7 +713,8 @@ export function initNewsPanel(): void {
   /** A new list is in: an item on show that is no longer in it says so, and stays readable. */
   function checkItemHeld(): void {
     if (shownId === null || !loaded) return;
-    const held = rows.some((row) => row.id === shownId);
+    // An item opened from the US trucking block may be older than the list's newest 300: it is held there.
+    const held = rows.some((row) => row.id === shownId) || trucking.holds(shownId);
     if (!held && !saidGone) showNotice(GONE);
     else if (held && saidGone) showNotice("");
   }
@@ -745,6 +750,7 @@ export function initNewsPanel(): void {
   function markRead(id: string): void {
     const severity = rows.find((row) => row.id === id)?.severity
       ?? area?.rows.find((one) => one.row.id === id)?.row.severity
+      ?? trucking.severityOf(id)
       ?? cleanPins(bus.latest("news")?.pins).find((pin) => pin[0] === id)?.[3]
       ?? bus.latest("news")?.sinkings.find((sink) => sink[0] === id)?.[3]
       ?? (shownId === id && shownSeverity >= 0 ? shownSeverity : undefined);

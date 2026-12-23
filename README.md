@@ -699,12 +699,13 @@ lists** or a map's **Download**. It has eight tabs:
   TL;DR group (TL;DR in news items on or off, whether to use a local AI,
   and which AI model; see "TL;DR"), the
   topics shown in the list and on the map (the same tick boxes as the News
-  panel's), and one switch per news source, in five groups: trade press,
-  regional and local news, official alerts, chokepoints and the oil price.
+  panel's), and one switch per news source, in six groups: trade press,
+  regional and local news, US trucking, official alerts, chokepoints and
+  the oil price.
   GDACS, the EIA articles, the Panama Canal Authority's feed, seven feeds
   of 7 December 2026 (their terms allow personal use only), ten feeds of
   10 December 2026 (personal-use or websites-only terms, terms that could
-  not be read, or a news agency with no terms to be found) and UKMTO (its host turns the app away) start off, each row saying why
+  not be read, or a news agency with no terms to be found), UKMTO (its host turns the app away) and the US diesel price (EIA's website turned plain requests away when it was checked) start off, each row saying why
   (see "News"); you can switch them on here.
 - **Hazards**: the hazard filters (folded until you open them; see "Hazard
   filters"), what flashes as an alert, and one switch per hazard source
@@ -791,7 +792,7 @@ full path holds your Windows user name.
 | Weather | [Open-Meteo](https://open-meteo.com/) | The area in view, and the spot under the mouse |
 | Weather maps | [NOAA GFS](https://registry.opendata.aws/noaa-gfs-bdp-pds/) on AWS Open Data | Temperature, rain and wind forecasts of the whole world, now to 48 hours ahead |
 | Rain radar | [RainViewer](https://www.rainviewer.com/) ("Weather data by RainViewer") | Rain and snow seen by weather radars in the last minutes, where there are radars |
-| News | 41 trade, official, regional and local feeds (among them the UK's three accident investigation branches, HM Coastguard, the European Maritime Safety Agency, EASA's news, and regional news from Latin America, Africa, Asia, the Pacific and Europe; 18 more, the Panama Canal Authority's and other publishers' whose terms allow personal use only, allow websites only, or could not be read or found, off until you switch them on), GDACS, USGS, NOAA (hurricanes and tsunami messages), NASA EONET, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch (see "News") | Cargo news world-wide; alerts and chokepoints with positions |
+| News | 41 trade, official, regional and local feeds (among them the UK's three accident investigation branches, HM Coastguard, the European Maritime Safety Agency, EASA's news, and regional news from Latin America, Africa, Asia, the Pacific and Europe; 18 more, the Panama Canal Authority's and other publishers' whose terms allow personal use only, allow websites only, or could not be read or found, off until you switch them on), GDACS, USGS, NOAA (hurricanes and tsunami messages), NASA EONET, NGA, UKMTO, EASA, FAA, US EIA, IMF PortWatch, and for US trucking the [Federal Register](https://www.federalregister.gov/agencies/federal-motor-carrier-safety-administration) (FMCSA rules, public domain) and the [EIA's weekly diesel price](https://www.eia.gov/petroleum/gasdiesel/) (public domain), each read at most every 6 hours (see "News" and "US trucking") | Cargo news world-wide; alerts and chokepoints with positions |
 | World today | [Wikipedia's Current events](https://en.wikipedia.org/wiki/Portal:Current_events) (English), its page read at most every 30 minutes while News is on (CC BY-SA 4.0) | Short world events of today and the two days before, under the busiest places in the News tab |
 | Races | [f1calendar.com's open data](https://github.com/sportstimes/f1) (F1, F2, F3, F1 Academy, Formula E, IndyCar, MotoGP), read once a day; a list typed by hand from each series' own calendar for the others (see "Races"); track outlines from [f1-circuits](https://github.com/bacinger/f1-circuits) (once) and OpenStreetMap (once per track clicked) | Published race schedules world-wide |
 | Race results | [Jolpica F1 API](https://github.com/jolpica/jolpica-f1) (CC BY-NC-SA 4.0), asked only after an F1 race or sprint has finished, every 10 minutes until the result is in | F1 race and sprint results; no series has live timing that may be shown (see "Races", "Standings and results") |
@@ -2009,6 +2010,47 @@ and press **Save**. From then on the app keeps looking for news there.
   goes; a new shape or **Remove** takes the area's file away at once (a read
   of the old file that was under way then is not shown). Renaming an area
   keeps its summary.
+
+### US trucking
+
+In the **News** tab, under **Newest**, the **US trucking** part (0.3.49)
+gathers road freight news for the United States. It is folded at first:
+**Show** opens it with the count of its stories, **Hide** folds it again,
+and **Show all** lists more than the first eight. It holds:
+
+- **Land Line** headlines (the magazine of the Owner-Operator Independent
+  Drivers Association), each with its publisher, its age and a button that
+  opens the article in your browser, as for other press stories. No article
+  text, no summary. Land Line stories no longer set off the alert banner.
+- **FMCSA rules**: final and proposed rules of the US Federal Motor Carrier
+  Safety Administration from the last 30 days, read from the
+  [Federal Register API](https://www.federalregister.gov/developers/documentation/api/v1)
+  at most every 6 hours (US government work, no key). Each shows the
+  document's own short summary, its number and a link to it on the Federal
+  Register. Exemptions granted to single companies are left out. FMCSA rules
+  never get a pin on the map, and they are not given to the local AI.
+- **The US diesel price**: the weekly average pump price of No. 2 diesel
+  across the US, all taxes included, from the
+  [U.S. Energy Information Administration](https://www.eia.gov/petroleum/gasdiesel/),
+  read at most every 6 hours, with its week and the change from the week
+  before. Point at it for the full date and the credit. A figure more than
+  21 days old is not shown. It is the price at the pump, not the wholesale
+  diesel price in the markets ribbon. EIA publishes it once a week, usually
+  on Monday or Tuesday. It is **off at first**: when EIA's website was
+  checked, it turned plain requests away (HTTP 403), so it may not answer
+  the app. Switch it on in **Settings**, **News**, **US trucking**.
+
+A story that names a US city and tells of a closure, a crash, a strike or
+bad weather gets a pin on the map like other news. A state alone ("Texas")
+never gets a pin. The app knows about ninety US freight towns, written by
+hand; a town whose name is also used elsewhere (Springfield, Columbus,
+Phoenix) counts only with its state ("Columbus, Ohio").
+
+Each source has its own switch in **Settings, News**, in the group **US
+trucking**; the part shows only while one of them is on. Transport Topics
+stays in the trade press group, off until you switch it on, and is not part
+of US trucking. Nothing of this is written to disk: the headlines and the
+figure are kept in memory only.
 
 ## Market figures
 

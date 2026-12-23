@@ -1,4 +1,10 @@
 {"notes": [
+  {"version": "0.3.49", "date": "2026-12-23", "lines": [
+    "US trucking in the News tab: a new part at the top of Newest gathers US road freight stories from Land Line and official FMCSA rules.",
+    "Beside it you can show the weekly US diesel pump price from the U.S. Energy Information Administration, with its week and its change. It is off at first.",
+    "Stories that name a US city and tell of a closure, crash, strike or bad weather get a pin on the map like other news.",
+    "Each source has its own switch in Settings, News, under US trucking. Land Line stories no longer set off the alert banner."
+  ]},
   {"version": "0.3.48", "date": "2026-12-23", "lines": [
     "Busy places on the map: soft rings mark the ten places with the most news stories of the last 24 hours. The bigger the ring, the more stories.",
     "Press the number on a ring to see that place's news in the News tab. Back to busiest places takes you to its row.",
