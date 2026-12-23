@@ -449,7 +449,8 @@ test("g: one at a time: Write in another area is refused with the engine's words
   assert.equal(await page.locator(`${part(BENGAL)} .news-watch-summary-wait`).count(), 1);
   // Write pressed in another area's row: refused with the engine's words, and the button stays Write.
   await openRow(ROTTERDAM);
-  assert.equal(await text(write(ROTTERDAM)), AGAIN);
+  // The row asks for its stored summary when it opens; its button reads Write it again once that has come.
+  await until(async () => (await text(write(ROTTERDAM))) === AGAIN, "the row did not find its stored summary");
   await page.click(write(ROTTERDAM));
   await until(async () => (await text("#newspanel-watch-said"))
     === `A summary is being written for ${BENGAL}. Please wait for it to finish.`,
