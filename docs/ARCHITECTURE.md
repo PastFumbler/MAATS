@@ -1762,7 +1762,7 @@ tracking (Stop, with Undo).
 | The Alert slot's top line keeps clear of `#dock-handle` (`alertPlace`, `rightReserve`) | `slotlogic.ts`, `ui/slots.ts` | R3a (the handle goes into the rail) |
 | `#space` and `#races-note` stand left of the map's buttons and above the scale | `styles.css` | R3a |
 | The place bar stands beside or above `#wxcard` (`barSpan`, the `BESIDE` list) | `picklogic.ts`, `ui/placebar.ts` | R3a |
-| The Travel advice panel's foot stays 8 px above the map's own buttons (its `max-height`); on a window up to 640 px tall it stands 8 px left of them instead and ends above the distance scale, and the place bar steps beside it (`BESIDE`) | `styles.css`, `ui/placebar.ts` | R3a |
+| The Travel advice panel's foot stays 8 px above the map's own buttons (its `max-height`); on a window up to 640 px tall it stands 8 px left of them instead and ends above the distance scale, and the place bar steps beside it (`BESIDE`); narrower than the app's smallest window (1000 px) it keeps its height from before R1 and may lie over them | `styles.css`, `ui/placebar.ts` | R3a |
 | The Notes slot ends 8 px left of the Travel advice panel (`notesRight`, `--notes-right`) | `slotlogic.ts`, `ui/slots.ts` | R3a |
 | Globe, Day and night, Maps and Settings in the right toolbar may be under 28 px, and the left toolbar's switches in a window under 600 px high (`SMALL_UNTIL_LATER` in layout.test.mjs: 20 to 31.6 px measured) | `styles.css` | R2 (the rail) |
 | The Travel advice panel's own controls may be under 28 px (`SMALL_UNTIL_LATER`) | `styles.css` | R3a (its drawer) |

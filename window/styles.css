@@ -3774,6 +3774,13 @@ li[data-kind="stay"] .trip-title { color: var(--dim); }
   }
   :root:has(#dock-handle:not([hidden])) #advisories { max-height: calc(100% - 3.6rem - 1.55rem - 16px); }
 }
+/* Narrower than the smallest window the app opens (1000 px), the panel's words wrap into so many lines that
+   ending above the map's buttons would leave the list almost no room: there it keeps its height from before
+   stage R1 and may lie over the buttons. */
+@media (max-width: 999px) and (min-height: 641px) {
+  #advisories { max-height: calc(100% - 4.5rem); }
+  :root:has(#dock-handle:not([hidden])) #advisories { max-height: calc(100% - 7.2rem); }
+}
 .advisories-head {
   flex: none; display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; column-gap: 0.45rem;
   padding: 0.45rem 0.5rem 0.4rem 0.65rem;

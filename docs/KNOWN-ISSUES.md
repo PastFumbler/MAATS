@@ -6029,7 +6029,8 @@ notes and alerts, one Feeds button and an always-open find box. What it leaves o
   (R3a); "Look for news in this area" (`#area-news`) has its own line under the Alert slot (R3a); the Notes
   slot starts beside an open ship filter or Favourites (R2) and ends left of the Travel advice panel (R3a); the
   Travel advice panel ends above the map's buttons, so it is shorter than before; on a window up to 640 px tall it
-  stands left of them instead, a little narrower (R3a).
+  stands left of them instead, a little narrower (R3a). In a page narrower than the app's smallest window (1000 px)
+  it keeps its height from before and may lie over the buttons.
 - **The toolbars are still there**, and Globe, Day and night, Maps and Settings may be under 28 px high
   (`SMALL_UNTIL_LATER`: 20 to 31.6 px measured at 1366 x 768 and 1000 x 560 with Weather on), and the left
   toolbar's switches too in the smallest window with the markets' ribbon on (23.6 px); the rail replaces them in
